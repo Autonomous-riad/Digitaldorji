@@ -1,26 +1,184 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
-import { 
-  Search, 
-  ArrowUpDown, 
-  X, 
-  ShieldCheck, 
-  Truck, 
+import {
+  Search,
+  ArrowUpDown,
+  X,
   Sparkles,
   ShoppingBag,
   Filter,
   AlertTriangle,
   RefreshCw,
   Scissors,
-  Shirt
+  Shirt,
+  Check,
+  SlidersHorizontal,
+  Tag,
 } from 'lucide-react';
 import { ReadyMadeProduct, ReadyMadeCategory } from '../types/readyMade';
 import { ProductCard } from '../components/readymade/ProductCard';
+import { ActiveFilterBar, ActiveFilterPill } from '../components/common/ActiveFilterBar';
+import {
+  buildDynamicPriceBrackets,
+  countFacetValues,
+  crossFilterItems,
+  matchesPriceBrackets,
+  parseCsvParam,
+  toggleArrayValue,
+} from '../utils/facetedFilter';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 
+type ReadyMadeGender = 'all' | 'men' | 'women' | 'kids';
+
+const MEN_CATEGORY_SLUGS = new Set([
+  'panjabi-kurta',
+  'panjabi',
+  'formal-shirt',
+  'casual-shirt',
+  'formal-trousers',
+  'pajama',
+  'waistcoat',
+]);
+
+const WOMEN_CATEGORY_SLUGS = new Set([
+  'three-piece',
+  'kurti',
+  'saree-blouse',
+  'saree',
+  'hijab-dupatta',
+  'burkha',
+  'abaya',
+]);
+
+const KIDS_CATEGORY_SLUGS = new Set(['kids-wear', 'kids']);
+
+function getCategoryGender(slug?: string, name?: string): Exclude<ReadyMadeGender, 'all'> | 'other' {
+  const s = (slug || '').toLowerCase().trim();
+  const n = (name || '').toLowerCase().trim();
+  if (KIDS_CATEGORY_SLUGS.has(s) || s.includes('kid') || n.includes('kid')) return 'kids';
+  if (
+    WOMEN_CATEGORY_SLUGS.has(s) ||
+    s.includes('women') ||
+    s.includes('saree') ||
+    s.includes('blouse') ||
+    s.includes('kurti') ||
+    s.includes('three-piece') ||
+    s.includes('hijab') ||
+    s.includes('dupatta') ||
+    s.includes('abaya') ||
+    s.includes('burkha') ||
+    n.includes('women') ||
+    n.includes('saree') ||
+    n.includes('kurti') ||
+    n.includes('hijab')
+  ) {
+    return 'women';
+  }
+  if (
+    MEN_CATEGORY_SLUGS.has(s) ||
+    s.includes('men') ||
+    s.includes('panjabi') ||
+    s.includes('shirt') ||
+    s.includes('trouser') ||
+    s.includes('pant') ||
+    s.includes('pajama') ||
+    s.includes('waistcoat') ||
+    n.includes('panjabi') ||
+    n.includes('shirt') ||
+    n.includes('trouser') ||
+    n.includes('pajama') ||
+    n.includes('waistcoat')
+  ) {
+    return 'men';
+  }
+  return 'other';
+}
+
+function doesVariantSizeMatch(variantSize: string, selectedSize: string): boolean {
+  const v = (variantSize || '').toLowerCase().trim();
+  const target = (selectedSize || '').toLowerCase().trim();
+  if (!v || !target) return false;
+  if (v === target) return true;
+
+  if (target === 'free / standard') {
+    return v.includes('standard') || v.includes('free');
+  }
+  if (target === 'kids') {
+    return v.includes('yr') || v.includes('kid');
+  }
+
+  // Numeric size (e.g., "32", "38", "40") matches exact token or range like "38-40" / "39-40"
+  if (/^\d+$/.test(target)) {
+    const targetNum = parseInt(target, 10);
+    if (v.includes('yr')) return false;
+    const exactNumRegex = new RegExp(`(^|[^\\d])${target}([^\\d]|$)`);
+    if (exactNumRegex.test(v)) return true;
+    const rangeMatch = v.match(/(\d+)\s*-\s*(\d+)/);
+    if (rangeMatch) {
+      const start = parseInt(rangeMatch[1], 10);
+      const end = parseInt(rangeMatch[2], 10);
+      if (targetNum >= start && targetNum <= end) return true;
+    }
+    return false;
+  }
+
+  // Letter size (S, M, L, XL, XXL) matches whole token so "S" doesn't match "Standard" and "L" doesn't match "XL"
+  const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tokenRegex = new RegExp(`(^|[\\s(/-])${escaped}($|[\\s)/-])`, 'i');
+  return tokenRegex.test(v);
+}
+
+function productHasSize(product: ReadyMadeProduct, sizeOption: string): boolean {
+  const hasVariantList = Array.isArray(product.variants) && product.variants.length > 0;
+  return hasVariantList
+    ? product.variants!.some(
+        (v) =>
+          doesVariantSizeMatch(v.size, sizeOption) &&
+          v.stock_quantity - (v.reserved_quantity || 0) > 0
+      )
+    : Boolean(product.available_sizes?.some((s) => doesVariantSizeMatch(s, sizeOption)));
+}
+
+function getProductColors(product: ReadyMadeProduct): Array<{ key: string; name: string; hex: string }> {
+  const result = new Map<string, { key: string; name: string; hex: string }>();
+  if (Array.isArray(product.available_colors)) {
+    product.available_colors.forEach((c) => {
+      if (!c?.name && !c?.hex) return;
+      const key = (c.name || c.hex).trim().toLowerCase();
+      if (!result.has(key)) {
+        result.set(key, {
+          key,
+          name: c.name || c.hex,
+          hex: c.hex || '#4B5565',
+        });
+      }
+    });
+  }
+  if (result.size === 0 && Array.isArray(product.variants)) {
+    product.variants.forEach((v) => {
+      if (!v.color) return;
+      const key = v.color.trim().toLowerCase();
+      if (!result.has(key)) {
+        result.set(key, {
+          key,
+          name: v.color,
+          hex: v.color_code || '#4B5565',
+        });
+      }
+    });
+  }
+  return Array.from(result.values());
+}
+
+function isProductOnSale(product: ReadyMadeProduct): boolean {
+  return product.sale_price != null && product.sale_price > 0 && product.sale_price < product.base_price;
+}
+
+const CANDIDATE_SIZES = ['32', '34', '36', '38', '40', '42', '44', 'S', 'M', 'L', 'XL', 'XXL', 'Free / Standard', 'Kids'];
+
 export const ReadyMadeCatalogPage: React.FC = () => {
   const { t, lang } = useTailor();
-  const { navigate, search: currentSearchQuery } = useRouter();
+  const { navigate } = useRouter();
 
   // Data states
   const [products, setProducts] = useState<ReadyMadeProduct[]>([]);
@@ -35,29 +193,54 @@ export const ReadyMadeCatalogPage: React.FC = () => {
   }, []);
 
   const initialParams = getUrlParams();
-  const [selectedCategory, setSelectedCategory] = useState<string>(initialParams.get('category') || 'all');
-  const [searchQuery, setSearchQuery] = useState<string>(initialParams.get('q') || initialParams.get('search') || '');
+  const initialGenderParam = (initialParams.get('gender') || 'all').toLowerCase();
+  const [selectedGender, setSelectedGender] = useState<ReadyMadeGender>(
+    initialGenderParam === 'men' || initialGenderParam === 'women' || initialGenderParam === 'kids'
+      ? initialGenderParam
+      : 'all'
+  );
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(() =>
+    parseCsvParam(initialParams, ['category', 'categories'], true)
+  );
+  const [selectedColors, setSelectedColors] = useState<string[]>(() =>
+    parseCsvParam(initialParams, ['colors', 'color'], true)
+  );
+  const [selectedPriceBrackets, setSelectedPriceBrackets] = useState<string[]>(() =>
+    parseCsvParam(initialParams, ['prices', 'price'])
+  );
+  const [searchQuery, setSearchQuery] = useState<string>(
+    initialParams.get('q') || initialParams.get('search') || ''
+  );
   const [selectedSize, setSelectedSize] = useState<string>(initialParams.get('size') || '');
   const [onlyInStock, setOnlyInStock] = useState<boolean>(
-    initialParams.get('in_stock') === 'true' || 
-    initialParams.get('in_stock') === '1' ||
-    initialParams.get('inStock') === 'true'
+    initialParams.get('in_stock') === 'true' ||
+      initialParams.get('in_stock') === '1' ||
+      initialParams.get('inStock') === 'true'
+  );
+  const [onlyOnSale, setOnlyOnSale] = useState<boolean>(
+    initialParams.get('on_sale') === 'true' || initialParams.get('on_sale') === '1'
   );
   const [sortBy, setSortBy] = useState<string>(initialParams.get('sort') || 'featured');
-  const [showFiltersMobile, setShowFiltersMobile] = useState<boolean>(false);
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState<boolean>(false);
 
   // Sync state when browser back/forward buttons are clicked
   useEffect(() => {
     const handlePopState = () => {
+      if (window.location.pathname !== '/ready-made') return;
       const params = new URLSearchParams(window.location.search);
-      setSelectedCategory(params.get('category') || 'all');
+      const g = (params.get('gender') || 'all').toLowerCase();
+      setSelectedGender(g === 'men' || g === 'women' || g === 'kids' ? g : 'all');
+      setSelectedCategories(parseCsvParam(params, ['category', 'categories'], true));
+      setSelectedColors(parseCsvParam(params, ['colors', 'color'], true));
+      setSelectedPriceBrackets(parseCsvParam(params, ['prices', 'price']));
       setSearchQuery(params.get('q') || params.get('search') || '');
       setSelectedSize(params.get('size') || '');
       setOnlyInStock(
-        params.get('in_stock') === 'true' || 
-        params.get('in_stock') === '1' ||
-        params.get('inStock') === 'true'
+        params.get('in_stock') === 'true' ||
+          params.get('in_stock') === '1' ||
+          params.get('inStock') === 'true'
       );
+      setOnlyOnSale(params.get('on_sale') === 'true' || params.get('on_sale') === '1');
       setSortBy(params.get('sort') || 'featured');
     };
 
@@ -72,7 +255,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
     try {
       const [catRes, prodRes] = await Promise.all([
         fetch('/api/ready-made/categories'),
-        fetch('/api/ready-made/products')
+        fetch('/api/ready-made/products'),
       ]);
 
       if (!catRes.ok) {
@@ -107,9 +290,10 @@ export const ReadyMadeCatalogPage: React.FC = () => {
   }, [loadCatalogData]);
 
   // Debounced URL synchronization for filters
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || window.location.pathname !== '/ready-made') return;
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
@@ -117,21 +301,15 @@ export const ReadyMadeCatalogPage: React.FC = () => {
     debounceTimerRef.current = setTimeout(() => {
       const params = new URLSearchParams();
 
-      if (selectedCategory && selectedCategory !== 'all') {
-        params.set('category', selectedCategory);
-      }
-      if (searchQuery.trim()) {
-        params.set('q', searchQuery.trim());
-      }
-      if (selectedSize) {
-        params.set('size', selectedSize);
-      }
-      if (onlyInStock) {
-        params.set('in_stock', 'true');
-      }
-      if (sortBy && sortBy !== 'featured') {
-        params.set('sort', sortBy);
-      }
+      if (selectedGender && selectedGender !== 'all') params.set('gender', selectedGender);
+      if (selectedCategories.length > 0) params.set('category', selectedCategories.join(','));
+      if (selectedColors.length > 0) params.set('colors', selectedColors.join(','));
+      if (selectedPriceBrackets.length > 0) params.set('prices', selectedPriceBrackets.join(','));
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (selectedSize) params.set('size', selectedSize);
+      if (onlyInStock) params.set('in_stock', 'true');
+      if (onlyOnSale) params.set('on_sale', 'true');
+      if (sortBy && sortBy !== 'featured') params.set('sort', sortBy);
 
       const newQuery = params.toString();
       const targetUrl = newQuery ? `/ready-made?${newQuery}` : '/ready-made';
@@ -147,62 +325,177 @@ export const ReadyMadeCatalogPage: React.FC = () => {
         clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [selectedCategory, searchQuery, selectedSize, onlyInStock, sortBy]);
+  }, [
+    selectedGender,
+    selectedCategories,
+    selectedColors,
+    selectedPriceBrackets,
+    searchQuery,
+    selectedSize,
+    onlyInStock,
+    onlyOnSale,
+    sortBy,
+  ]);
 
-  // Filter and Sort logic
-  const filteredProducts = useMemo(() => {
-    return products.filter(product => {
-      // Category filter
-      if (selectedCategory !== 'all') {
-        const cat = selectedCategory.toLowerCase();
-        const pCatSlug = (product.category_slug || '').toLowerCase();
-        const pCatName = (product.category || '').toLowerCase();
+  // Gender counts for primary tabs
+  const genderCounts = useMemo(() => {
+    let men = 0;
+    let women = 0;
+    let kids = 0;
+    products.forEach((p) => {
+      const g = getCategoryGender(p.category_slug, p.category);
+      if (g === 'men') men++;
+      else if (g === 'women') women++;
+      else if (g === 'kids') kids++;
+    });
+    return { all: products.length, men, women, kids };
+  }, [products]);
 
-        const match =
-          pCatSlug === cat ||
-          pCatName === cat ||
-          (cat === 'panjabi' && pCatSlug.includes('panjabi')) ||
-          (cat === 'shirt' && pCatSlug.includes('shirt'));
+  const productMatchesCategories = useCallback((product: ReadyMadeProduct, cats: string[]) => {
+    if (cats.length === 0) return true;
+    const pCatSlug = (product.category_slug || '').toLowerCase();
+    const pCatName = (product.category || '').toLowerCase();
+    return cats.some(
+      (cat) =>
+        pCatSlug === cat ||
+        pCatName === cat ||
+        (cat === 'panjabi' && pCatSlug.includes('panjabi')) ||
+        (cat === 'shirt' && pCatSlug.includes('shirt'))
+    );
+  }, []);
 
-        if (!match) return false;
-      }
+  // Dynamic Price Range Brackets from effective selling prices
+  const priceBrackets = useMemo(
+    () => buildDynamicPriceBrackets(products.map((p) => p.sale_price ?? p.base_price)),
+    [products]
+  );
 
-      // Search query (Bengali, English, SKU, fabric, category)
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase().trim();
+  // Unified Facet Predicates for Cross-Filtering
+  const facetPredicates = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return {
+      gender: (product: ReadyMadeProduct) =>
+        selectedGender === 'all' ||
+        getCategoryGender(product.category_slug, product.category) === selectedGender,
+      category: (product: ReadyMadeProduct) =>
+        productMatchesCategories(product, selectedCategories),
+      search: (product: ReadyMadeProduct) => {
+        if (!q) return true;
         const matchNameEn = (product.name_en || '').toLowerCase().includes(q);
         const matchNameBn = (product.name_bn || '').toLowerCase().includes(q);
         const matchCat = (product.category || '').toLowerCase().includes(q);
         const matchFabric = (product.fabric_description || '').toLowerCase().includes(q);
         const matchDescEn = (product.description_en || '').toLowerCase().includes(q);
         const matchDescBn = (product.description_bn || '').toLowerCase().includes(q);
+        const matchSku = product.variants?.some((v) => (v.sku || '').toLowerCase().includes(q));
+        const matchColor = getProductColors(product).some((c) => c.name.toLowerCase().includes(q));
+        return (
+          matchNameEn ||
+          matchNameBn ||
+          matchCat ||
+          matchFabric ||
+          matchDescEn ||
+          matchDescBn ||
+          Boolean(matchSku) ||
+          matchColor
+        );
+      },
+      size: (product: ReadyMadeProduct) => !selectedSize || productHasSize(product, selectedSize),
+      color: (product: ReadyMadeProduct) =>
+        selectedColors.length === 0 ||
+        getProductColors(product).some((c) => selectedColors.includes(c.key)),
+      price: (product: ReadyMadeProduct) =>
+        matchesPriceBrackets(
+          product.sale_price ?? product.base_price,
+          selectedPriceBrackets,
+          priceBrackets
+        ),
+      inStock: (product: ReadyMadeProduct) => !onlyInStock || (product.total_stock ?? 0) > 0,
+      onSale: (product: ReadyMadeProduct) => !onlyOnSale || isProductOnSale(product),
+    };
+  }, [
+    selectedGender,
+    selectedCategories,
+    productMatchesCategories,
+    searchQuery,
+    selectedSize,
+    selectedColors,
+    selectedPriceBrackets,
+    priceBrackets,
+    onlyInStock,
+    onlyOnSale,
+  ]);
 
-        // SKU match across variants
-        const matchSku = product.variants?.some(v => (v.sku || '').toLowerCase().includes(q));
+  // Categories visible in chip bar with live cross-filtered counts
+  const visibleCategoryFacets = useMemo(() => {
+    const scope = crossFilterItems(products, facetPredicates, 'category');
+    const filteredCats =
+      selectedGender === 'all'
+        ? categories
+        : categories.filter((cat) => getCategoryGender(cat.slug, cat.name_en) === selectedGender);
 
-        if (!matchNameEn && !matchNameBn && !matchCat && !matchFabric && !matchDescEn && !matchDescBn && !matchSku) {
-          return false;
+    return filteredCats.map((cat) => {
+      const slug = cat.slug.toLowerCase();
+      const liveCount = scope.filter((p) => productMatchesCategories(p, [slug])).length;
+      return { ...cat, liveCount };
+    });
+  }, [categories, selectedGender, products, facetPredicates, productMatchesCategories]);
+
+  // Dynamic size chips with live cross-filtered counts
+  const visibleSizeFacets = useMemo(() => {
+    const scope = crossFilterItems(products, facetPredicates, 'size');
+    const matching = CANDIDATE_SIZES.map((sizeOption) => ({
+      size: sizeOption,
+      count: scope.filter((p) => productHasSize(p, sizeOption)).length,
+    })).filter((entry) => entry.count > 0 || entry.size === selectedSize);
+
+    return matching;
+  }, [products, facetPredicates, selectedSize]);
+
+  // Dynamic Color Swatch facets with live cross-filtered counts
+  const colorFacets = useMemo(() => {
+    const scope = crossFilterItems(products, facetPredicates, 'color');
+    const counts = countFacetValues(scope, (p) => getProductColors(p).map((c) => c.key));
+    const seen = new Map<string, { name: string; hex: string }>();
+
+    products.forEach((p) => {
+      getProductColors(p).forEach((c) => {
+        if (!seen.has(c.key)) {
+          seen.set(c.key, { name: c.name, hex: c.hex });
         }
-      }
+      });
+    });
 
-      // Size filter
-      if (selectedSize) {
-        const targetSize = selectedSize.toLowerCase();
-        const hasSize = 
-          product.variants?.some(v => v.size.toLowerCase() === targetSize && v.stock_quantity > 0) ||
-          product.available_sizes?.some(s => s.toLowerCase() === targetSize);
-        if (!hasSize) return false;
-      }
+    return Array.from(seen.entries())
+      .map(([key, meta]) => ({
+        key,
+        name: meta.name,
+        hex: meta.hex,
+        count: counts.get(key) || 0,
+      }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }, [products, facetPredicates]);
 
-      // In stock only filter
-      if (onlyInStock) {
-        if ((product.total_stock ?? 0) <= 0) {
-          return false;
-        }
-      }
+  // Dynamic Price Bracket facets with live cross-filtered counts
+  const priceBracketFacets = useMemo(() => {
+    const scope = crossFilterItems(products, facetPredicates, 'price');
+    return priceBrackets.map((br) => ({
+      ...br,
+      count: scope.filter((p) =>
+        matchesPriceBrackets(p.sale_price ?? p.base_price, [br.id], priceBrackets)
+      ).length,
+    }));
+  }, [products, facetPredicates, priceBrackets]);
 
-      return true;
-    }).sort((a, b) => {
+  // On Sale cross-filtered count
+  const onSaleCount = useMemo(() => {
+    const scope = crossFilterItems(products, facetPredicates, 'onSale');
+    return scope.filter((p) => isProductOnSale(p)).length;
+  }, [products, facetPredicates]);
+
+  // Final Filtered & Sorted products
+  const filteredProducts = useMemo(() => {
+    return crossFilterItems(products, facetPredicates).sort((a, b) => {
       if (sortBy === 'price_asc') {
         return (a.sale_price ?? a.base_price) - (b.sale_price ?? b.base_price);
       }
@@ -215,88 +508,251 @@ export const ReadyMadeCatalogPage: React.FC = () => {
       if (sortBy === 'newest') {
         return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
       }
-      // default: featured
       return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
     });
-  }, [products, selectedCategory, searchQuery, selectedSize, onlyInStock, sortBy]);
+  }, [products, facetPredicates, sortBy]);
 
-  const allSizes = ['36', '38', '40', '42', '44', '46', 'S', 'M', 'L', 'XL', 'XXL'];
+  const handleSelectGender = (gender: ReadyMadeGender) => {
+    setSelectedGender(gender);
+    setSelectedCategories([]);
+    setSelectedSize('');
+  };
+
+  const handleToggleCategory = (slug: string) => {
+    const normalized = slug.toLowerCase();
+    if (normalized === 'all') {
+      setSelectedCategories([]);
+      setSelectedSize('');
+      return;
+    }
+    setSelectedCategories((prev) => toggleArrayValue(prev, normalized));
+    setSelectedSize('');
+  };
 
   const clearAllFilters = () => {
-    setSelectedCategory('all');
+    setSelectedGender('all');
+    setSelectedCategories([]);
+    setSelectedColors([]);
+    setSelectedPriceBrackets([]);
     setSearchQuery('');
     setSelectedSize('');
     setOnlyInStock(false);
+    setOnlyOnSale(false);
     setSortBy('featured');
     window.history.replaceState({}, '', '/ready-made');
   };
 
-  const hasActiveFilters = selectedCategory !== 'all' || searchQuery || selectedSize || onlyInStock || sortBy !== 'featured';
+  const drawerActiveCount =
+    selectedColors.length + selectedPriceBrackets.length + (onlyOnSale ? 1 : 0);
+
+  // Build unified removable pills for ActiveFilterBar
+  const activeFilterPills = useMemo<ActiveFilterPill[]>(() => {
+    const pills: ActiveFilterPill[] = [];
+
+    if (selectedGender !== 'all') {
+      pills.push({
+        key: 'gender',
+        label:
+          selectedGender === 'men'
+            ? t("Men's", 'পুরুষ')
+            : selectedGender === 'women'
+            ? t("Women's", 'নারী')
+            : t("Kids'", 'ছোটদের'),
+        onRemove: () => handleSelectGender('all'),
+      });
+    }
+
+    selectedCategories.forEach((slug) => {
+      const catObj = categories.find((c) => c.slug.toLowerCase() === slug);
+      pills.push({
+        key: `cat-${slug}`,
+        label: catObj ? (lang === 'bn' ? catObj.name_bn : catObj.name_en) : slug,
+        variant: 'accent',
+        onRemove: () => handleToggleCategory(slug),
+      });
+    });
+
+    if (selectedSize) {
+      pills.push({
+        key: 'size',
+        label: `${t('Size:', 'সাইজ:')} ${selectedSize}`,
+        onRemove: () => setSelectedSize(''),
+      });
+    }
+
+    selectedColors.forEach((ckey) => {
+      const cf = colorFacets.find((c) => c.key === ckey);
+      pills.push({
+        key: `color-${ckey}`,
+        label: cf?.name || ckey,
+        colorHex: cf?.hex,
+        onRemove: () => setSelectedColors((prev) => prev.filter((k) => k !== ckey)),
+      });
+    });
+
+    selectedPriceBrackets.forEach((bid) => {
+      const br = priceBrackets.find((b) => b.id === bid);
+      if (br) {
+        pills.push({
+          key: `price-${bid}`,
+          label: lang === 'bn' ? br.labelBn : br.labelEn,
+          onRemove: () => setSelectedPriceBrackets((prev) => prev.filter((id) => id !== bid)),
+        });
+      }
+    });
+
+    if (onlyOnSale) {
+      pills.push({
+        key: 'on-sale',
+        label: t('On Sale', 'ডিসকাউন্ট'),
+        variant: 'accent',
+        onRemove: () => setOnlyOnSale(false),
+      });
+    }
+
+    if (onlyInStock) {
+      pills.push({
+        key: 'in-stock',
+        label: t('In Stock', 'স্টকে আছে'),
+        variant: 'emerald',
+        onRemove: () => setOnlyInStock(false),
+      });
+    }
+
+    if (searchQuery.trim()) {
+      pills.push({
+        key: 'search',
+        label: `"${searchQuery.trim()}"`,
+        onRemove: () => setSearchQuery(''),
+      });
+    }
+
+    return pills;
+  }, [
+    selectedGender,
+    selectedCategories,
+    selectedSize,
+    selectedColors,
+    selectedPriceBrackets,
+    onlyOnSale,
+    onlyInStock,
+    searchQuery,
+    categories,
+    colorFacets,
+    priceBrackets,
+    lang,
+    t,
+  ]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-6 sm:space-y-8 pb-28 sm:pb-24">
       {/* Filter and Search Controls */}
       <div className="space-y-2.5 sm:space-y-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 bg-cream-50 p-2.5 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
-          
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 sm:gap-3 bg-cream-50 p-2.5 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
           {/* Primary Gender Switcher Tabs */}
-          <div className="grid grid-cols-3 sm:flex bg-cream-200 p-1 rounded-xl border border-cream-300 w-full sm:w-auto gap-1" role="tablist" aria-label="পোশাক ক্যাটাগরি ফিল্টার">
+          <div
+            className="grid grid-cols-4 sm:flex bg-cream-200 p-1 rounded-xl border border-cream-300 w-full lg:w-auto gap-1"
+            role="tablist"
+            aria-label="পোশাক ক্যাটাগরি ফিল্টার"
+          >
             <button
-              onClick={() => setSelectedCategory('all')}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedCategory === 'all'
+              onClick={() => handleSelectGender('all')}
+              role="tab"
+              aria-selected={selectedGender === 'all'}
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                selectedGender === 'all'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <span className="truncate">{t('All Clothes', 'সকল পোশাক')}</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                selectedCategory === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
-              }`}>
-                {products.length}
+              <span className="truncate">{t('All', 'সব')}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                  selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                }`}
+              >
+                {genderCounts.all}
               </span>
             </button>
 
             <button
-              onClick={() => setSelectedCategory('panjabi')}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedCategory === 'panjabi'
+              onClick={() => handleSelectGender('men')}
+              role="tab"
+              aria-selected={selectedGender === 'men'}
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                selectedGender === 'men'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <Shirt className={`w-3.5 h-3.5 shrink-0 ${selectedCategory === 'panjabi' ? 'text-cream-50' : 'text-purple-950'}`} />
+              <Shirt className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
               <span className="truncate">{t("Men's", 'পুরুষ')}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                  selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                }`}
+              >
+                {genderCounts.men}
+              </span>
             </button>
 
             <button
-              onClick={() => setSelectedCategory('women-kurti')}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedCategory === 'women-kurti'
+              onClick={() => handleSelectGender('women')}
+              role="tab"
+              aria-selected={selectedGender === 'women'}
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                selectedGender === 'women'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <Sparkles className={`w-3.5 h-3.5 shrink-0 ${selectedCategory === 'women-kurti' ? 'text-cream-50' : 'text-purple-950'}`} />
+              <Sparkles className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${selectedGender === 'women' ? 'text-cream-50' : 'text-purple-950'}`} />
               <span className="truncate">{t("Women's", 'নারী')}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                  selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                }`}
+              >
+                {genderCounts.women}
+              </span>
+            </button>
+
+            <button
+              onClick={() => handleSelectGender('kids')}
+              role="tab"
+              aria-selected={selectedGender === 'kids'}
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                selectedGender === 'kids'
+                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                  : 'text-purple-950 hover:text-purple-900'
+              }`}
+            >
+              <span className="truncate">{t("Kids'", 'ছোটদের')}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                  selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                }`}
+              >
+                {genderCounts.kids}
+              </span>
             </button>
           </div>
 
-          {/* Search Input and Sort/Stock */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:w-64">
+          {/* Search Input, Sort, Stock & More Filters Controls */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div className="relative flex-1 min-w-[150px] sm:w-52">
               <Search className="w-4 h-4 text-purple-950/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('Search Panjabi, Shirt, Pajama...', 'পাঞ্জাবি, শার্ট বা পায়জামা খুঁজুন...')}
+                placeholder={t('Search Panjabi, Saree, Color...', 'পাঞ্জাবি, শাড়ি বা রঙ খুঁজুন...')}
                 className="w-full h-10 pl-9 pr-8 py-2 text-xs sm:text-sm rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-all"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-purple-950/40 hover:text-purple-950 p-1"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-purple-950/40 hover:text-purple-950 p-1 cursor-pointer"
                   aria-label="Clear search query"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -304,10 +760,29 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               )}
             </div>
 
+            {/* Sort By selector */}
+            <div className="relative flex items-center shrink-0">
+              <ArrowUpDown className="w-3.5 h-3.5 text-purple-950/60 absolute left-2.5 pointer-events-none" />
+              <select
+                aria-label={t('Sort products', 'পণ্য সাজান')}
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="h-10 pl-8 pr-3 py-2 text-xs font-semibold rounded-xl border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors"
+              >
+                <option value="featured">{t('Featured', 'জনপ্রিয়')}</option>
+                <option value="price_asc">{t('Price: Low to High', 'দাম: কম থেকে বেশি')}</option>
+                <option value="price_desc">{t('Price: High to Low', 'দাম: বেশি থেকে কম')}</option>
+                <option value="rating">{t('Top Rated', 'সেরা রেটিং')}</option>
+                <option value="newest">{t('Newest', 'নতুন')}</option>
+              </select>
+            </div>
+
             {/* In Stock toggle button */}
             <button
+              type="button"
               onClick={() => setOnlyInStock(!onlyInStock)}
-              className={`h-10 px-3 py-2 text-xs font-semibold rounded-xl border transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+              aria-pressed={onlyInStock}
+              className={`h-10 px-3 py-2 text-xs font-semibold rounded-xl border transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                 onlyInStock
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 shadow-2xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
@@ -316,80 +791,294 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               <span className={`w-2 h-2 rounded-full ${onlyInStock ? 'bg-emerald-600' : 'bg-cream-400'}`} />
               <span>{t('In Stock', 'স্টক')}</span>
             </button>
+
+            {/* Collapsible Color / Price / Sale Facets Trigger */}
+            <button
+              type="button"
+              onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+              aria-expanded={isFilterPanelOpen}
+              className={`flex items-center gap-1.5 h-10 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                isFilterPanelOpen || drawerActiveCount > 0
+                  ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs font-bold'
+                  : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
+              }`}
+            >
+              <Filter className="w-3.5 h-3.5" />
+              <span>{t('Filters', 'ফিল্টার')}</span>
+              {drawerActiveCount > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-400 text-purple-950 font-bold">
+                  {drawerActiveCount}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
-        {/* Category Filter Chips Carousel with Smooth Scroll */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs" role="tablist" aria-label="রেডিমেড ক্যাটাগরি ফিল্টার">
-          <span className="text-[11px] font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-1">
-            {t('Category:', 'ক্যাটাগরি:')}
+        {/* Category Filter Chips Carousel with Multi-Select & Live Cross-Filtered Counts */}
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs"
+          role="group"
+          aria-label="রেডিমেড ক্যাটাগরি ফিল্টার"
+        >
+          <span className="text-[11px] font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-1 flex items-center gap-1">
+            <SlidersHorizontal className="w-3 h-3" />
+            {selectedGender === 'men'
+              ? t("Men's:", 'পুরুষ:')
+              : selectedGender === 'women'
+              ? t("Women's:", 'নারী:')
+              : selectedGender === 'kids'
+              ? t("Kids':", 'ছোটদের:')
+              : t('Category:', 'ক্যাটাগরি:')}
           </span>
           <button
-            onClick={() => setSelectedCategory('all')}
+            onClick={() => handleToggleCategory('all')}
+            aria-pressed={selectedCategories.length === 0}
             className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all ${
-              selectedCategory === 'all'
+              selectedCategories.length === 0
                 ? 'bg-purple-950 text-cream-50 shadow-xs'
                 : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
             }`}
           >
-            {t('All Ready-Made', 'সব পোশাক')}
+            {selectedGender === 'men'
+              ? t("All Men's", 'সব পুরুষ')
+              : selectedGender === 'women'
+              ? t("All Women's", 'সব নারী')
+              : selectedGender === 'kids'
+              ? t("All Kids'", 'সব ছোটদের')
+              : t('All Ready-Made', 'সব পোশাক')}
           </button>
 
-          {categories.map((cat) => (
-            <button
-              key={cat.id || cat.slug}
-              onClick={() => setSelectedCategory(cat.slug)}
-              className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all flex items-center gap-1 ${
-                selectedCategory === cat.slug
-                  ? 'bg-purple-950 text-cream-50 shadow-xs'
-                  : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
-              }`}
-            >
-              <span>{lang === 'bn' ? cat.name_bn : cat.name_en}</span>
-              {(cat.count !== undefined || cat.product_count !== undefined) && (
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  selectedCategory === cat.slug ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
-                }`}>
-                  {cat.count ?? cat.product_count}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        {/* Secondary Filter Bar: Horizontal Scrollable Size Chips on Mobile */}
-        <div className="bg-cream-50 p-2.5 sm:p-3.5 rounded-xl border border-cream-300 flex items-center justify-between gap-2 text-xs shadow-2xs overflow-x-auto no-scrollbar">
-          {/* Sizes */}
-          <div className="flex items-center gap-1.5 shrink-0 sm:flex-wrap">
-            <span className="font-semibold text-purple-950/70 mr-1 text-[11px] uppercase tracking-wider shrink-0">
-              {t('Size:', 'সাইজ:')}
-            </span>
-            {allSizes.map((s) => (
+          {visibleCategoryFacets.map((cat) => {
+            const isSelected = selectedCategories.includes(cat.slug.toLowerCase());
+            const isZero = cat.liveCount === 0 && !isSelected;
+            return (
               <button
-                key={s}
-                onClick={() => setSelectedSize(selectedSize === s ? '' : s)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer min-h-[32px] min-w-[34px] shrink-0 ${
-                  selectedSize === s
-                    ? 'bg-purple-950 text-cream-50 shadow-2xs'
-                    : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
+                key={cat.id || cat.slug}
+                disabled={isZero}
+                onClick={() => handleToggleCategory(cat.slug)}
+                aria-pressed={isSelected}
+                className={`px-3 py-1.5 rounded-full font-semibold shrink-0 transition-all flex items-center gap-1 ${
+                  isSelected
+                    ? 'bg-purple-950 text-cream-50 shadow-xs cursor-pointer'
+                    : isZero
+                    ? 'bg-cream-100 text-purple-950/35 border border-cream-200 cursor-not-allowed'
+                    : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200 cursor-pointer'
                 }`}
               >
-                {s}
+                {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                <span>{lang === 'bn' ? cat.name_bn : cat.name_en}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                    isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                  }`}
+                >
+                  {cat.liveCount}
+                </span>
               </button>
-            ))}
-          </div>
-
-          {/* Reset button if filters active */}
-          {hasActiveFilters && (
-            <button
-              onClick={clearAllFilters}
-              className="text-xs text-rose-700 hover:text-rose-900 font-bold flex items-center gap-1 hover:underline cursor-pointer shrink-0 pl-2"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>{t('Reset', 'রিসেট')}</span>
-            </button>
-          )}
+            );
+          })}
         </div>
+
+        {/* Secondary Filter Bar: Dynamic Cross-Filtered Size Chips */}
+        {visibleSizeFacets.length > 0 && (
+          <div className="bg-cream-50 p-2.5 sm:p-3.5 rounded-xl border border-cream-300 flex items-center justify-between gap-2 text-xs shadow-2xs overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1.5 shrink-0 sm:flex-wrap">
+              <span className="font-semibold text-purple-950/70 mr-1 text-[11px] uppercase tracking-wider shrink-0">
+                {t('Size:', 'সাইজ:')}
+              </span>
+              {visibleSizeFacets.map(({ size, count }) => {
+                const isSelected = selectedSize === size;
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    onClick={() => setSelectedSize(isSelected ? '' : size)}
+                    aria-pressed={isSelected}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer min-h-[32px] min-w-[34px] shrink-0 flex items-center gap-1 ${
+                      isSelected
+                        ? 'bg-purple-950 text-cream-50 shadow-2xs'
+                        : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
+                    }`}
+                  >
+                    <span>
+                      {size === 'Free / Standard'
+                        ? t('Free / Standard', 'ফ্রি / স্ট্যান্ডার্ড')
+                        : size === 'Kids'
+                        ? t('Kids (2-9 Yrs)', 'ছোটদের (২-৯ বছর)')
+                        : size}
+                    </span>
+                    <span
+                      className={`text-[10px] px-1 rounded-full font-bold ${
+                        isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Collapsible More Filters Panel (Color Swatches, Price Range, On Sale Only) */}
+        {isFilterPanelOpen && (
+          <div className="bg-cream-50 rounded-2xl border border-cream-300 p-3.5 sm:p-4 space-y-4 text-xs shadow-xs animate-fadeIn">
+            <div className="flex items-center justify-between border-b border-cream-200 pb-2">
+              <span className="font-bold text-purple-950 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                {t('Color, Price & Offers (Multi-Select)', 'রঙ, দাম এবং অফার ফিল্টার')}
+              </span>
+              {drawerActiveCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedColors([]);
+                    setSelectedPriceBrackets([]);
+                    setOnlyOnSale(false);
+                  }}
+                  className="text-xs text-rose-700 hover:text-rose-900 font-bold flex items-center gap-1 hover:underline cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{t('Clear Panel Filters', 'প্যানেল ফিল্টার মুছুন')}</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Dynamic Color Swatches */}
+              {colorFacets.length > 0 && (
+                <div className="md:col-span-2">
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                    {t('Color Shades:', 'রঙের শেড:')}
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {colorFacets.map((c) => {
+                      const isSelected = selectedColors.includes(c.key);
+                      const isZero = c.count === 0 && !isSelected;
+                      return (
+                        <button
+                          key={c.key}
+                          type="button"
+                          disabled={isZero}
+                          onClick={() => setSelectedColors((prev) => toggleArrayValue(prev, c.key))}
+                          aria-pressed={isSelected}
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all min-h-[30px] ${
+                            isSelected
+                              ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-2xs cursor-pointer'
+                              : isZero
+                              ? 'bg-cream-100 text-purple-950/35 border-cream-200 opacity-50 cursor-not-allowed'
+                              : 'bg-cream-100 text-purple-950 border-cream-300 hover:bg-cream-200 cursor-pointer'
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-purple-950/30 shrink-0"
+                            style={{ backgroundColor: c.hex }}
+                          />
+                          <span className="max-w-[100px] truncate">{c.name}</span>
+                          <span
+                            className={`text-[10px] px-1 rounded-full font-bold ${
+                              isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                            }`}
+                          >
+                            {c.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Price Brackets + On Sale Toggle */}
+              <div className="space-y-3">
+                {priceBracketFacets.length > 0 && (
+                  <div>
+                    <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                      {t('Price Range:', 'মূল্য পরিসীমা:')}
+                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {priceBracketFacets.map((br) => {
+                        const isSelected = selectedPriceBrackets.includes(br.id);
+                        const isZero = br.count === 0 && !isSelected;
+                        return (
+                          <button
+                            key={br.id}
+                            type="button"
+                            disabled={isZero}
+                            onClick={() =>
+                              setSelectedPriceBrackets((prev) => toggleArrayValue(prev, br.id))
+                            }
+                            aria-pressed={isSelected}
+                            className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors flex items-center gap-1 ${
+                              isSelected
+                                ? 'bg-purple-950 text-cream-50 font-bold cursor-pointer'
+                                : isZero
+                                ? 'bg-cream-100 text-purple-950/35 border border-cream-200 cursor-not-allowed'
+                                : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200 cursor-pointer'
+                            }`}
+                          >
+                            {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                            <span>{lang === 'bn' ? br.labelBn : br.labelEn}</span>
+                            <span
+                              className={`text-[10px] px-1 rounded-full font-bold ${
+                                isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                              }`}
+                            >
+                              {br.count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <div>
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                    {t('Special Offers:', 'বিশেষ অফার:')}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={onSaleCount === 0 && !onlyOnSale}
+                    onClick={() => setOnlyOnSale((prev) => !prev)}
+                    aria-pressed={onlyOnSale}
+                    className={`px-3 py-1.5 rounded-lg font-semibold text-[11px] transition-colors flex items-center gap-1.5 ${
+                      onlyOnSale
+                        ? 'bg-purple-950 text-cream-50 border border-purple-950 font-bold cursor-pointer'
+                        : onSaleCount === 0
+                        ? 'bg-cream-100 text-purple-950/35 border border-cream-200 cursor-not-allowed'
+                        : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200 cursor-pointer'
+                    }`}
+                  >
+                    <Tag className="w-3.5 h-3.5" />
+                    <span>{t('On Sale / Discounted Only', 'শুধু ডিসকাউন্ট পণ্য')}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                        onlyOnSale ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                      }`}
+                    >
+                      {onSaleCount}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Unified Active Filters & Live Result Counter Bar */}
+        {!loading && !error && products.length > 0 && (
+          <ActiveFilterBar
+            shownCount={filteredProducts.length}
+            totalCount={products.length}
+            itemLabelEn="ready-made garments"
+            itemLabelBn="টি রেডিমেড পোশাক"
+            pills={activeFilterPills}
+            onResetAll={clearAllFilters}
+            t={t}
+          />
+        )}
 
         {/* ========================================================= */}
         {/* FOUR DISTINCT UI STATES                                    */}
@@ -423,14 +1112,12 @@ export const ReadyMadeCatalogPage: React.FC = () => {
             <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-8 h-8" />
             </div>
-            
+
             <div className="space-y-1.5">
               <h3 className="text-lg font-bold text-slate-900">
                 {t('Ready-Made Catalog Unavailable', 'রেডিমেড ক্যাটালগ লোড করা যায়নি')}
               </h3>
-              <p className="text-xs text-rose-600 font-medium">
-                {error}
-              </p>
+              <p className="text-xs text-rose-600 font-medium">{error}</p>
               <p className="text-xs text-slate-500 leading-relaxed max-w-md mx-auto pt-1">
                 {t(
                   'We are unable to connect to the Ready-Made product inventory service right now. Please verify your connection or retry.',
@@ -458,13 +1145,13 @@ export const ReadyMadeCatalogPage: React.FC = () => {
           </div>
         )}
 
-        {/* STATE 3: Genuine Empty Catalog State (When API confirms 0 products in catalog) */}
+        {/* STATE 3: Genuine Empty Catalog State */}
         {!loading && !error && products.length === 0 && (
           <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-lg mx-auto my-8 space-y-4 shadow-sm">
             <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-700 flex items-center justify-center mx-auto">
               <Scissors className="w-8 h-8" />
             </div>
-            
+
             <div className="space-y-2">
               <h3 className="text-xl font-bold text-slate-900 font-serif-title">
                 {t('Ready-Made Catalog Empty', 'বর্তমানে কোনো রেডিমেড পণ্য নেই')}
@@ -498,7 +1185,10 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               {t('No Products Match Your Criteria', 'কোনো পণ্য পাওয়া যায়নি')}
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              {t('Try adjusting your search keyword, category, or size filters to view more items.', 'অন্য কোনো কি-ওয়ার্ড অথবা ফিল্টার নির্বাচন করে আবার চেষ্টা করুন।')}
+              {t(
+                'Try adjusting your search keyword, category, color, price, or size filters to view more items.',
+                'অন্য কোনো কি-ওয়ার্ড অথবা ফিল্টার নির্বাচন করে আবার চেষ্টা করুন।'
+              )}
             </p>
             <button
               onClick={clearAllFilters}
@@ -511,21 +1201,12 @@ export const ReadyMadeCatalogPage: React.FC = () => {
 
         {/* Successful Product Grid Display */}
         {!loading && !error && filteredProducts.length > 0 && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between text-xs text-slate-500 font-medium px-1">
-              <span>
-                {t('Showing', 'প্রদর্শিত')} <strong className="text-slate-800">{filteredProducts.length}</strong> {t('ready-made garments', 'টি রেডিমেড পোশাক')}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-              {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} />
-              ))}
-            </div>
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 pt-1">
+            {filteredProducts.map((product) => (
+              <ProductCard key={product.id} product={product} />
+            ))}
           </div>
         )}
-
       </div>
     </div>
   );

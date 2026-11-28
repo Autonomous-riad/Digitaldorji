@@ -181,3 +181,58 @@ export function canAccessRoute(
 
   return true;
 }
+
+/**
+ * Identify whether a staff account is a dedicated Local Delivery & Pickup Staff member
+ */
+export function isDeliveryStaffUser(user: Partial<UserProfile> | null | undefined): boolean {
+  if (!user || user.role !== 'staff') return false;
+  if (user.permissions?.staffSpecialty === 'delivery') return true;
+  const title = (user.title || '').toLowerCase();
+  return title.includes('delivery') || title.includes('rider') || title.includes('pickup');
+}
+
+/**
+ * Staff Portal (/staff/*) route protection mapping.
+ * Strictly blocks Admin-only modules (settings, staff management, reports, database).
+ */
+export function canAccessStaffRoute(
+  user: Partial<UserProfile> | null | undefined,
+  path: string
+): boolean {
+  if (!user || user.role !== 'staff') return false;
+
+  const cleanPath = path.split('?')[0].replace(/\/+$/, '');
+  const isDelivery = isDeliveryStaffUser(user);
+
+  if (cleanPath === '/staff' || cleanPath === '/staff/dashboard' || cleanPath === '/staff/profile') {
+    return true;
+  }
+
+  if (
+    cleanPath.startsWith('/staff/local-logistics') ||
+    cleanPath.startsWith('/staff/pickups') ||
+    cleanPath.startsWith('/staff/delivery')
+  ) {
+    return isDelivery || hasPermission(user, 'orders', 'view');
+  }
+
+  if (cleanPath.startsWith('/staff/orders') || cleanPath.startsWith('/staff/production')) {
+    return !isDelivery && hasPermission(user, 'orders', 'view');
+  }
+
+  if (cleanPath.startsWith('/staff/ready-made')) {
+    return hasPermission(user, 'readyMade', 'view');
+  }
+
+  if (cleanPath.startsWith('/staff/catalog')) {
+    return hasPermission(user, 'catalog', 'view');
+  }
+
+  if (cleanPath.startsWith('/staff/customers')) {
+    return hasPermission(user, 'customers', 'view');
+  }
+
+  return false;
+}
+

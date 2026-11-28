@@ -7,6 +7,7 @@ export default defineConfig((): UserConfig => {
   return {
     plugins: [react(), tailwindcss()],
     resolve: {
+      dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
@@ -22,6 +23,18 @@ export default defineConfig((): UserConfig => {
       target: 'es2022',
     },
     optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'recharts',
+        'sonner',
+        'zod',
+        'canvas-confetti',
+      ],
       esbuildOptions: {
         target: 'es2022',
       },

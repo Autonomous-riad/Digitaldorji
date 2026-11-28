@@ -13,6 +13,9 @@ export interface UserPermissions {
   // Granular role tier (admin, editor, viewer/view-only)
   staffRole?: StaffRoleTier;
 
+  // Optional operational specialty (e.g., dedicated local delivery & pickup follow-up staff)
+  staffSpecialty?: 'workshop' | 'orders' | 'delivery' | 'auditor';
+
   // Granular module and action permissions
   modules?: {
     orders?: { view: boolean; create: boolean; edit: boolean; delete: boolean };

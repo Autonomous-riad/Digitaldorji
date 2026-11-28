@@ -43,9 +43,9 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const canAccessCurrent = canAccessRoute(user, activeRoute);
   const canManageStaff = hasPermission(user, 'staff', 'view') || hasPermission(user, 'staff', 'manage');
 
-  const handleLogout = () => {
-    logout();
-    navigate('/admin/login');
+  const handleLogout = async () => {
+    await logout();
+    navigate('/');
   };
 
   const allNavItems = [

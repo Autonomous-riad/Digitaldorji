@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { toast } from 'sonner';
+import { ModalShell } from '../common/ModalShell';
 import { 
   BarChart2, 
   Download, 
@@ -509,102 +510,108 @@ export const AdminReports: React.FC = () => {
 
       {/* Add Expense Modal */}
       {showExpenseModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-cream-50 rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-4 shadow-xl border border-cream-300">
-            <h3 className="text-base font-bold text-purple-950 font-serif-title">
-              {t('Record Workshop / Showroom Expense', 'নতুন খরচের হিসাব যোগ করুন')}
-            </h3>
-            <form onSubmit={handleAddExpense} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-purple-950 mb-1">
-                  {t('Expense Title / Purpose *', 'খরচের বিবরণ *')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder={t('e.g., 30 Gaz Cotton Fabric Purchase', 'যেমন: ৩০ গজ কটন কাপড় ক্রয়')}
-                  value={expenseForm.title}
-                  onChange={e => setExpenseForm({ ...expenseForm, title: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block font-semibold text-purple-950 mb-1">
-                    {t('Category', 'খরচের খাত')}
-                  </label>
-                  <select
-                    value={expenseForm.category}
-                    onChange={e => setExpenseForm({ ...expenseForm, category: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                  >
-                    {Object.entries(EXPENSE_CATEGORIES).map(([k, v]) => (
-                      <option key={k} value={k}>{t(v.labelEn, v.labelBn)}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-purple-950 mb-1">
-                    {t('Amount (BDT) *', 'টাকার পরিমাণ (৳) *')}
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    placeholder="2500"
-                    value={expenseForm.amount}
-                    onChange={e => setExpenseForm({ ...expenseForm, amount: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950 font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-purple-950 mb-1">
-                  {t('Date', 'তারিখ')}
-                </label>
-                <input
-                  type="date"
-                  required
-                  value={expenseForm.date}
-                  onChange={e => setExpenseForm({ ...expenseForm, date: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-purple-950 mb-1">
-                  {t('Notes / Voucher Ref (Optional)', 'নোট বা ভাউচার নম্বর')}
-                </label>
-                <input
-                  type="text"
-                  value={expenseForm.notes}
-                  onChange={e => setExpenseForm({ ...expenseForm, notes: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowExpenseModal(false)}
-                  className="px-4 py-2 rounded-xl border border-cream-300 text-purple-950 font-semibold cursor-pointer"
-                >
-                  {t('Cancel', 'বাতিল')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingExpense}
-                  className="px-5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-white font-bold cursor-pointer"
-                >
-                  {savingExpense ? t('Saving...', 'সেভ হচ্ছে...') : t('Save Expense', 'খরচ সংরক্ষণ করুন')}
-                </button>
-              </div>
-            </form>
+        <ModalShell
+          onClose={() => setShowExpenseModal(false)}
+          onSubmit={handleAddExpense}
+          maxWidthClass="max-w-lg"
+          panelClassName="bg-cream-50 border-cream-300 text-purple-950"
+          headerClassName="border-cream-300 bg-cream-50"
+          footerClassName="border-cream-300 bg-cream-100/70"
+          closeButtonClassName="text-purple-950/60 hover:text-purple-950 hover:bg-cream-200"
+          title={<span className="font-serif-title">{t('Record Workshop / Showroom Expense', 'নতুন খরচের হিসাব যোগ করুন')}</span>}
+          bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
+          footer={
+            <div className="flex items-center justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowExpenseModal(false)}
+                className="px-4 py-2 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 font-semibold cursor-pointer"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="submit"
+                disabled={savingExpense}
+                className="px-5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-white font-bold cursor-pointer disabled:opacity-50"
+              >
+                {savingExpense ? t('Saving...', 'সেভ হচ্ছে...') : t('Save Expense', 'খরচ সংরক্ষণ করুন')}
+              </button>
+            </div>
+          }
+        >
+          <div>
+            <label className="block font-semibold text-purple-950 mb-1">
+              {t('Expense Title / Purpose *', 'খরচের বিবরণ *')}
+            </label>
+            <input
+              type="text"
+              required
+              placeholder={t('e.g., 30 Gaz Cotton Fabric Purchase', 'যেমন: ৩০ গজ কটন কাপড় ক্রয়')}
+              value={expenseForm.title}
+              onChange={e => setExpenseForm({ ...expenseForm, title: e.target.value })}
+              className="w-full px-3 py-2.5 rounded-xl border border-cream-300 bg-white text-purple-950"
+            />
           </div>
-        </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-purple-950 mb-1">
+                {t('Category', 'খরচের খাত')}
+              </label>
+              <select
+                value={expenseForm.category}
+                onChange={e => setExpenseForm({ ...expenseForm, category: e.target.value })}
+                className="w-full px-3 py-2.5 rounded-xl border border-cream-300 bg-white text-purple-950"
+              >
+                {Object.entries(EXPENSE_CATEGORIES).map(([k, v]) => (
+                  <option key={k} value={k}>{t(v.labelEn, v.labelBn)}</option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-purple-950 mb-1">
+                {t('Amount (BDT) *', 'টাকার পরিমাণ (৳) *')}
+              </label>
+              <input
+                type="number"
+                min="1"
+                required
+                placeholder="2500"
+                value={expenseForm.amount}
+                onChange={e => setExpenseForm({ ...expenseForm, amount: e.target.value })}
+                className="w-full px-3 py-2.5 rounded-xl border border-cream-300 bg-white text-purple-950 font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-purple-950 mb-1">
+                {t('Date', 'তারিখ')}
+              </label>
+              <input
+                type="date"
+                required
+                value={expenseForm.date}
+                onChange={e => setExpenseForm({ ...expenseForm, date: e.target.value })}
+                className="w-full px-3 py-2.5 rounded-xl border border-cream-300 bg-white text-purple-950"
+              />
+            </div>
+
+            <div>
+              <label className="block font-semibold text-purple-950 mb-1">
+                {t('Notes / Voucher Ref (Optional)', 'নোট বা ভাউচার নম্বর')}
+              </label>
+              <input
+                type="text"
+                value={expenseForm.notes}
+                onChange={e => setExpenseForm({ ...expenseForm, notes: e.target.value })}
+                className="w-full px-3 py-2.5 rounded-xl border border-cream-300 bg-white text-purple-950"
+              />
+            </div>
+          </div>
+        </ModalShell>
       )}
     </div>
   );

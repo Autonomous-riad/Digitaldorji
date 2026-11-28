@@ -3,6 +3,7 @@ import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { toast } from 'sonner';
+import { ModalShell } from '../common/ModalShell';
 import { 
   ShoppingBag, 
   Search, 
@@ -653,66 +654,87 @@ export const AdminOrders: React.FC = () => {
 
       {/* Proof Photo Modal */}
       {showProofModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full space-y-4 shadow-xl">
-            <h3 className="text-sm font-bold text-slate-950">Attach Fabric Photo or Delivery Proof URL</h3>
-            <input
-              type="text"
-              value={proofUrlInput}
-              onChange={(e) => setProofUrlInput(e.target.value)}
-              placeholder="https://images.unsplash.com/photo-..."
-              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none"
-            />
+        <ModalShell
+          onClose={() => setShowProofModal(false)}
+          maxWidthClass="max-w-md"
+          title="Attach Fabric Photo or Delivery Proof URL"
+          bodyClassName="p-5 space-y-3"
+          footer={
             <div className="flex justify-end gap-2 text-xs font-semibold">
-              <button onClick={() => setShowProofModal(false)} className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200">
+              <button
+                type="button"
+                onClick={() => setShowProofModal(false)}
+                className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-100 cursor-pointer"
+              >
                 Cancel
               </button>
-              <button onClick={handleSaveProofPhoto} className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl">
+              <button
+                type="button"
+                onClick={handleSaveProofPhoto}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer"
+              >
                 Save Image Link
               </button>
             </div>
-          </div>
-        </div>
+          }
+        >
+          <input
+            type="text"
+            value={proofUrlInput}
+            onChange={(e) => setProofUrlInput(e.target.value)}
+            placeholder="https://images.unsplash.com/photo-..."
+            className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          />
+        </ModalShell>
       )}
 
       {/* Refund Trigger Modal */}
       {showRefundModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full space-y-4 shadow-xl">
-            <h3 className="text-sm font-bold text-red-700">Trigger Refund for Order #{selectedOrder?.orderNumber}</h3>
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Refund Amount (BDT):</label>
-                <input
-                  type="number"
-                  value={refundAmountInput}
-                  onChange={(e) => setRefundAmountInput(e.target.value)}
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Reason for Refund:</label>
-                <textarea
-                  value={refundReasonInput}
-                  onChange={(e) => setRefundReasonInput(e.target.value)}
-                  placeholder="e.g. Fabric unavailable or customer requested cancellation"
-                  rows={2}
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none"
-                />
-              </div>
-            </div>
-
+        <ModalShell
+          onClose={() => setShowRefundModal(false)}
+          maxWidthClass="max-w-md"
+          title={<span className="text-red-700">Trigger Refund for Order #{selectedOrder?.orderNumber}</span>}
+          bodyClassName="p-5 space-y-3 text-xs"
+          footer={
             <div className="flex justify-end gap-2 text-xs font-semibold">
-              <button onClick={() => setShowRefundModal(false)} className="px-3 py-1.5 bg-slate-100 text-slate-700 rounded-xl hover:bg-slate-200">
+              <button
+                type="button"
+                onClick={() => setShowRefundModal(false)}
+                className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-100 cursor-pointer"
+              >
                 Cancel
               </button>
-              <button onClick={handleTriggerRefund} className="px-3 py-1.5 bg-red-700 hover:bg-red-800 text-white rounded-xl">
+              <button
+                type="button"
+                onClick={handleTriggerRefund}
+                className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white rounded-xl cursor-pointer"
+              >
                 Confirm & Issue Refund
               </button>
             </div>
+          }
+        >
+          <div>
+            <label className="text-slate-600 font-semibold block mb-1">Refund Amount (BDT):</label>
+            <input
+              type="number"
+              value={refundAmountInput}
+              onChange={(e) => setRefundAmountInput(e.target.value)}
+              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950 focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
           </div>
-        </div>
+
+          <div>
+            <label className="text-slate-600 font-semibold block mb-1">Reason for Refund:</label>
+            <textarea
+              value={refundReasonInput}
+              onChange={(e) => setRefundReasonInput(e.target.value)}
+              placeholder="e.g. Fabric unavailable or customer requested cancellation"
+              rows={3}
+              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-red-500"
+            />
+          </div>
+        </ModalShell>
       )}
     </div>
   );

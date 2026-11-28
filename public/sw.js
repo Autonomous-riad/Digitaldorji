@@ -1,5 +1,5 @@
 // Digital Dorji - Service Worker for Offline Caching and Chrome Performance
-const CACHE_NAME = 'digital-dorji-cache-v1';
+const CACHE_NAME = 'digital-dorji-cache-v2';
 
 // Essential static resources to pre-cache on install
 const PRECACHE_ASSETS = [
@@ -53,11 +53,16 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Bypass API, WebSocket, and upload routes (always live network)
+  // 2. Bypass API, WebSocket, uploads, service worker, and ALL Vite dev/module paths (always live network)
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/socket.io/') ||
-    url.pathname.startsWith('/uploads/')
+    url.pathname.startsWith('/uploads/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname === '/sw.js' ||
+    /\.(tsx?|jsx?)(\?.*)?$/.test(url.pathname)
   ) {
     return;
   }

@@ -5,6 +5,7 @@ import { useTailor } from '../../context/TailorContext';
 import { customerApi } from '../../services/api';
 import { formatBDT } from '../../utils/currency';
 import { OptimizedImage } from '../common/OptimizedImage';
+import { ModalShell } from '../common/ModalShell';
 import { toast } from 'sonner';
 import { 
   User, 
@@ -660,77 +661,81 @@ export const AccountPage: React.FC = () => {
 
           {/* Add Measurement Modal */}
           {showMeasurementModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-cream-50 rounded-3xl p-6 sm:p-8 max-w-lg w-full space-y-4 shadow-xl border border-cream-300">
-                <h3 className="text-base font-bold text-purple-950 font-serif-title">
-                  {t('Save Body Measurement Profile (Inches)', 'শারীরিক মাপের নতুন প্রোফাইল সংরক্ষণ (ইঞ্চি)')}
-                </h3>
-                <form onSubmit={handleSaveNewMeasurement} className="space-y-3 text-xs">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-semibold text-purple-950 mb-1">{t('Profile Title *', 'প্রোফাইলের নাম *')}</label>
-                      <input
-                        type="text"
-                        required
-                        value={newProfileForm.profileName}
-                        onChange={e => setNewProfileForm({ ...newProfileForm, profileName: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-purple-950 mb-1">{t('Garment Type', 'পোশাকের ধরন')}</label>
-                      <input
-                        type="text"
-                        required
-                        value={newProfileForm.garmentName}
-                        onChange={e => setNewProfileForm({ ...newProfileForm, garmentName: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2.5 pt-1">
-                    {[
-                      { key: 'chest', label: 'Chest (বুক)' },
-                      { key: 'length', label: 'Length (ঝুল)' },
-                      { key: 'shoulder', label: 'Shoulder (কাঁধ)' },
-                      { key: 'sleeve', label: 'Sleeve (হাতা)' },
-                      { key: 'waist', label: 'Waist (কোমর)' },
-                      { key: 'neck', label: 'Neck (কলার)' },
-                    ].map(f => (
-                      <div key={f.key}>
-                        <label className="block font-semibold text-purple-950 mb-1">{f.label}</label>
-                        <input
-                          type="number"
-                          step="0.25"
-                          required
-                          value={(newProfileForm as any)[f.key]}
-                          onChange={e => setNewProfileForm({ ...newProfileForm, [f.key]: Number(e.target.value) })}
-                          className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950 font-mono"
-                        />
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowMeasurementModal(false)}
-                      className="px-4 py-2 rounded-xl border border-cream-300 text-purple-950 font-semibold cursor-pointer"
-                    >
-                      {t('Cancel', 'বাতিল')}
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={savingMeasurement}
-                      className="px-5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-white font-bold cursor-pointer"
-                    >
-                      {savingMeasurement ? t('Saving...', 'সেভ হচ্ছে...') : t('Save Profile', 'মাপ সংরক্ষণ করুন')}
-                    </button>
-                  </div>
-                </form>
+            <ModalShell
+              onClose={() => setShowMeasurementModal(false)}
+              onSubmit={handleSaveNewMeasurement}
+              maxWidthClass="max-w-lg"
+              panelClassName="bg-cream-50 border-cream-300 text-purple-950"
+              headerClassName="border-cream-300 bg-cream-50"
+              footerClassName="border-cream-300 bg-cream-100/70"
+              closeButtonClassName="text-purple-950/60 hover:text-purple-950 hover:bg-cream-200"
+              title={<span className="font-serif-title">{t('Save Body Measurement Profile (Inches)', 'শারীরিক মাপের নতুন প্রোফাইল সংরক্ষণ (ইঞ্চি)')}</span>}
+              bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
+              footer={
+                <div className="flex items-center justify-end gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowMeasurementModal(false)}
+                    className="px-4 py-2 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 font-semibold cursor-pointer"
+                  >
+                    {t('Cancel', 'বাতিল')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingMeasurement}
+                    className="px-5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-white font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {savingMeasurement ? t('Saving...', 'সেভ হচ্ছে...') : t('Save Profile', 'মাপ সংরক্ষণ করুন')}
+                  </button>
+                </div>
+              }
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Profile Title *', 'প্রোফাইলের নাম *')}</label>
+                  <input
+                    type="text"
+                    required
+                    value={newProfileForm.profileName}
+                    onChange={e => setNewProfileForm({ ...newProfileForm, profileName: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Garment Type', 'পোশাকের ধরন')}</label>
+                  <input
+                    type="text"
+                    required
+                    value={newProfileForm.garmentName}
+                    onChange={e => setNewProfileForm({ ...newProfileForm, garmentName: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  />
+                </div>
               </div>
-            </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
+                {[
+                  { key: 'chest', label: 'Chest (বুক)' },
+                  { key: 'length', label: 'Length (ঝুল)' },
+                  { key: 'shoulder', label: 'Shoulder (কাঁধ)' },
+                  { key: 'sleeve', label: 'Sleeve (হাতা)' },
+                  { key: 'waist', label: 'Waist (কোমর)' },
+                  { key: 'neck', label: 'Neck (কলার)' },
+                ].map(f => (
+                  <div key={f.key}>
+                    <label className="block font-semibold text-purple-950 mb-1">{f.label}</label>
+                    <input
+                      type="number"
+                      step="0.25"
+                      required
+                      value={(newProfileForm as any)[f.key]}
+                      onChange={e => setNewProfileForm({ ...newProfileForm, [f.key]: Number(e.target.value) })}
+                      className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950 font-mono"
+                    />
+                  </div>
+                ))}
+              </div>
+            </ModalShell>
           )}
         </div>
       )}
@@ -819,97 +824,102 @@ export const AccountPage: React.FC = () => {
 
           {/* New Address Modal */}
           {showAddressModal && (
-            <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-              <div className="bg-cream-50 rounded-3xl p-6 sm:p-8 max-w-md w-full space-y-4 shadow-xl border border-cream-300">
-                <h3 className="text-base font-bold text-purple-950 font-serif-title">
-                  {t('Add New Address to Central Database', 'নতুন ঠিকানা যোগ করুন')}
-                </h3>
-                <form onSubmit={handleAddAddress} className="space-y-3 text-xs">
-                  <div>
-                    <label className="block font-semibold text-purple-950 mb-1">Label (e.g. Home, Office)</label>
-                    <input
-                      type="text"
-                      required
-                      value={newAddress.label}
-                      onChange={e => setNewAddress({ ...newAddress, label: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block font-semibold text-purple-950 mb-1">District</label>
-                      <input
-                        type="text"
-                        required
-                        value={newAddress.district}
-                        onChange={e => setNewAddress({ ...newAddress, district: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-purple-950 mb-1">Thana</label>
-                      <input
-                        type="text"
-                        required
-                        value={newAddress.thana}
-                        onChange={e => setNewAddress({ ...newAddress, thana: e.target.value })}
-                        className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-purple-950 mb-1">Area / Neighborhood *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newAddress.area}
-                      onChange={e => setNewAddress({ ...newAddress, area: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-purple-950 mb-1">Street / House / Road *</label>
-                    <input
-                      type="text"
-                      required
-                      value={newAddress.street}
-                      onChange={e => setNewAddress({ ...newAddress, street: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-purple-950 mb-1">Landmark (Optional)</label>
-                    <input
-                      type="text"
-                      value={newAddress.landmark}
-                      onChange={e => setNewAddress({ ...newAddress, landmark: e.target.value })}
-                      className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-3">
-                    <button
-                      type="button"
-                      onClick={() => setShowAddressModal(false)}
-                      className="px-4 py-2 rounded-xl border border-cream-300 text-purple-950 font-semibold cursor-pointer"
-                    >
-                      {t('Cancel', 'বাতিল')}
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={savingAddress}
-                      className="px-5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-white font-bold cursor-pointer"
-                    >
-                      {savingAddress ? t('Saving...', 'সেভ হচ্ছে...') : t('Save Address', 'ঠিকানা সংরক্ষণ করুন')}
-                    </button>
-                  </div>
-                </form>
+            <ModalShell
+              onClose={() => setShowAddressModal(false)}
+              onSubmit={handleAddAddress}
+              maxWidthClass="max-w-lg"
+              panelClassName="bg-cream-50 border-cream-300 text-purple-950"
+              headerClassName="border-cream-300 bg-cream-50"
+              footerClassName="border-cream-300 bg-cream-100/70"
+              closeButtonClassName="text-purple-950/60 hover:text-purple-950 hover:bg-cream-200"
+              title={<span className="font-serif-title">{t('Add New Address to Central Database', 'নতুন ঠিকানা যোগ করুন')}</span>}
+              bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
+              footer={
+                <div className="flex items-center justify-end gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddressModal(false)}
+                    className="px-4 py-2 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 font-semibold cursor-pointer"
+                  >
+                    {t('Cancel', 'বাতিল')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingAddress}
+                    className="px-5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-white font-bold cursor-pointer disabled:opacity-50"
+                  >
+                    {savingAddress ? t('Saving...', 'সেভ হচ্ছে...') : t('Save Address', 'ঠিকানা সংরক্ষণ করুন')}
+                  </button>
+                </div>
+              }
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">Label (e.g. Home, Office)</label>
+                  <input
+                    type="text"
+                    required
+                    value={newAddress.label}
+                    onChange={e => setNewAddress({ ...newAddress, label: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">Area / Neighborhood *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newAddress.area}
+                    onChange={e => setNewAddress({ ...newAddress, area: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  />
+                </div>
               </div>
-            </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">District</label>
+                  <input
+                    type="text"
+                    required
+                    value={newAddress.district}
+                    onChange={e => setNewAddress({ ...newAddress, district: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">Thana</label>
+                  <input
+                    type="text"
+                    required
+                    value={newAddress.thana}
+                    onChange={e => setNewAddress({ ...newAddress, thana: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">Street / House / Road *</label>
+                <input
+                  type="text"
+                  required
+                  value={newAddress.street}
+                  onChange={e => setNewAddress({ ...newAddress, street: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">Landmark (Optional)</label>
+                <input
+                  type="text"
+                  value={newAddress.landmark}
+                  onChange={e => setNewAddress({ ...newAddress, landmark: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                />
+              </div>
+            </ModalShell>
           )}
         </div>
       )}

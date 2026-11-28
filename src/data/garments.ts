@@ -711,6 +711,131 @@ export const GARMENTS_DATA: GarmentItem[] = [
       '54 (Medium)': { length: 54, chest_loose: 44, shoulder: 15.5, sleeve: 23, bottom_flare: 42 },
       '56 (Tall)': { length: 56, chest_loose: 46, shoulder: 16, sleeve: 24, bottom_flare: 45 },
     }
+  },
+
+  // ================= KIDS' GARMENTS =================
+  {
+    id: 'kids-panjabi-set',
+    slug: 'kids-panjabi',
+    nameEn: 'Kids Panjabi & Pajama Set',
+    nameBn: 'ছোটদের পাঞ্জাবি ও পায়জামা সেট',
+    gender: 'kids',
+    categoryEn: 'Kids Traditional',
+    categoryBn: 'ছোটদের ঐতিহ্যবাহী',
+    basePrice: 380,
+    standardDays: 3,
+    recommendedFabricGaz: 1.75,
+    popular: true,
+    image: '/images/ready-made/kids-wear-front.jpg',
+    descriptionEn: 'Soft, skin-friendly custom tailored kids Panjabi and elasticated pajama set with smooth inner seams and comfort ease.',
+    descriptionBn: 'শিশুদের কোমল ত্বকের জন্য আরামদায়ক নরম সেলাই ও ইলাস্টিক কোমর সহ কাস্টম পাঞ্জাবি ও পায়জামা সেট।',
+    measurement_schema: {
+      default_unit: 'inch',
+      fields: [
+        { key: 'length', label_bn: 'পাঞ্জাবির ঝুল', label_en: 'Panjabi Length', required: true, min: 16, max: 36, default: 24, diagram: 'length', hint_en: '16"-36" shoulder down to knee', hint_bn: '১৬"-৩৬" (কাঁধ থেকে হাঁটু পর্যন্ত)' },
+        { key: 'chest', label_bn: 'বুক / বডি', label_en: 'Chest', required: true, min: 18, max: 38, default: 26, diagram: 'chest', hint_en: '18"-38" chest with play comfort ease', hint_bn: '১৮"-৩৮" (আরামদায়ক বুকের ঘের)' },
+        { key: 'shoulder', label_bn: 'কাঁধ', label_en: 'Shoulder', required: true, min: 8, max: 16, default: 11.5, diagram: 'shoulder', hint_en: '8"-16" across shoulders', hint_bn: '৮"-১৬" (কাঁধের মাপ)' },
+        { key: 'sleeve', label_bn: 'হাতা', label_en: 'Sleeve Length', required: true, min: 8, max: 22, default: 14, diagram: 'sleeve', hint_en: '8"-22" shoulder to wrist', hint_bn: '৮"-২২" (হাতার লম্বা)' },
+        { key: 'pajama_length', label_bn: 'পায়জামার ঝুল', label_en: 'Pajama Length', required: true, min: 16, max: 36, default: 25, diagram: 'pant_length', hint_en: '16"-36" waist to ankle', hint_bn: '১৬"-৩৬" (কোমর থেকে গোড়ালি)' }
+      ]
+    },
+    measurementFields: [
+      { id: 'length', key: 'length', nameEn: 'Panjabi Length', nameBn: 'পাঞ্জাবির ঝুল', description: 'From shoulder down to knee', minInch: 16, maxInch: 36, defaultInch: 24, required: true, diagram: 'length', unit: 'inch', category: 'upper', hintEn: 'Age 4-5: 23"-25"', hintBn: '৪-৫ বছর: ২৩"-২৫"' },
+      { id: 'chest', key: 'chest', nameEn: 'Chest (Comfort Ease)', nameBn: 'বুকের ঘের', description: 'Around fullest chest with easy breathing room', minInch: 18, maxInch: 38, defaultInch: 26, required: true, diagram: 'chest', unit: 'inch', category: 'upper', hintEn: 'Age 4-5: 25"-27"', hintBn: '৪-৫ বছর: ২৫"-২৭"' },
+      { id: 'shoulder', key: 'shoulder', nameEn: 'Shoulder', nameBn: 'কাঁধ', description: 'Across back shoulder bones', minInch: 8, maxInch: 16, defaultInch: 11.5, required: true, diagram: 'shoulder', unit: 'inch', category: 'upper', hintEn: 'Standard kids: 10"-13"', hintBn: 'সাধারণত ১০"-১৩"' },
+      { id: 'sleeve', key: 'sleeve', nameEn: 'Sleeve Length', nameBn: 'হাতার লম্বা', description: 'Shoulder seam to wrist', minInch: 8, maxInch: 22, defaultInch: 14, required: true, diagram: 'sleeve', unit: 'inch', category: 'upper', hintEn: 'Standard kids: 12"-17"', hintBn: 'সাধারণত ১২"-১৭"' },
+      { id: 'pajama_length', key: 'pajama_length', nameEn: 'Pajama Length', nameBn: 'পায়জামার ঝুল', description: 'Waistband down to ankle', minInch: 16, maxInch: 36, defaultInch: 25, required: true, diagram: 'pant_length', unit: 'inch', category: 'lower', hintEn: 'Age 4-5: 24"-26"', hintBn: '৪-৫ বছর: ২৪"-২৬"' }
+    ],
+    customizationGroups: [
+      {
+        id: 'kids_collar',
+        titleEn: 'Collar Style',
+        titleBn: 'কলার স্টাইল',
+        defaultOptionId: 'soft_mandarin',
+        options: [
+          { id: 'soft_mandarin', labelEn: 'Soft Mandarin Collar (Skin-Friendly)', labelBn: 'নরম ম্যান্ডারিন কলার (আরামদায়ক)', priceDelta: 0 },
+          { id: 'piping_collar', labelEn: 'Contrast Piping Collar', labelBn: 'কনট্রাস্ট পাইপিং কলার', priceDelta: 30 }
+        ]
+      },
+      {
+        id: 'kids_sleeve',
+        titleEn: 'Sleeve Length',
+        titleBn: 'হাতার ধরন',
+        defaultOptionId: 'full_comfort',
+        options: [
+          { id: 'full_comfort', labelEn: 'Full Comfort Sleeve', labelBn: 'ফুল হাতা', priceDelta: 0 },
+          { id: 'half_summer', labelEn: 'Half Summer Sleeve', labelBn: 'হাফ হাতা (গরমের জন্য)', priceDelta: 0 }
+        ]
+      }
+    ],
+    sizePresets: {
+      '2-3 Yrs': { length: 20, chest: 24, shoulder: 10.5, sleeve: 12, pajama_length: 21 },
+      '4-5 Yrs': { length: 23.5, chest: 26, shoulder: 11.5, sleeve: 14, pajama_length: 24.5 },
+      '6-7 Yrs': { length: 26.5, chest: 28.5, shoulder: 12.5, sleeve: 16, pajama_length: 28 },
+      '8-10 Yrs': { length: 30, chest: 31, shoulder: 13.5, sleeve: 18, pajama_length: 31.5 }
+    }
+  },
+  {
+    id: 'kids-festive-frock',
+    slug: 'kids-frock',
+    nameEn: 'Kids Festive Frock / Kamiz',
+    nameBn: 'ছোটদের উৎসবের ফ্রক / কামিজ',
+    gender: 'kids',
+    categoryEn: 'Kids Festive Wear',
+    categoryBn: 'ছোটদের উৎসবের পোশাক',
+    basePrice: 420,
+    standardDays: 3,
+    recommendedFabricGaz: 2.0,
+    popular: true,
+    image: '/images/ready-made/kids-wear-detail.jpg',
+    descriptionEn: 'Twirly custom-fitted festive frock or salwar kamiz for girls with breathable cotton lining and concealed back zipper.',
+    descriptionBn: 'মেয়ে শিশুদের জন্য সুতি লাইনিং ও আরামদায়ক ব্যাক জিপার সহ উৎসবের কাস্টম ফ্রক বা সালোয়ার কামিজ।',
+    measurement_schema: {
+      default_unit: 'inch',
+      fields: [
+        { key: 'length', label_bn: 'ফ্রকের ঝুল', label_en: 'Dress Length', required: true, min: 18, max: 42, default: 28, diagram: 'length', hint_en: '18"-42" shoulder to hem', hint_bn: '১৮"-৪২" (কাঁধ থেকে নিচ পর্যন্ত)' },
+        { key: 'chest', label_bn: 'বুক / বডি', label_en: 'Chest', required: true, min: 18, max: 36, default: 25, diagram: 'chest', hint_en: '18"-36" around chest', hint_bn: '১৮"-৩৬" (বুকের মাপ)' },
+        { key: 'waist', label_bn: 'কোমর', label_en: 'Waist', required: true, min: 17, max: 34, default: 23, diagram: 'waist', hint_en: '17"-34" natural waist', hint_bn: '১৭"-৩৪" (কোমরের মাপ)' },
+        { key: 'shoulder', label_bn: 'কাঁধ', label_en: 'Shoulder', required: true, min: 8, max: 15, default: 11, diagram: 'shoulder', hint_en: '8"-15" across shoulders', hint_bn: '৮"-১৫" (কাঁধের মাপ)' },
+        { key: 'sleeve', label_bn: 'হাতা', label_en: 'Sleeve Length', required: false, min: 3, max: 20, default: 8, diagram: 'sleeve', hint_en: '3"-20" cap, elbow or full', hint_bn: '৩"-২০" (হাতার মাপ)' }
+      ]
+    },
+    measurementFields: [
+      { id: 'length', key: 'length', nameEn: 'Frock / Dress Length', nameBn: 'ফ্রক / কামিজের ঝুল', description: 'Shoulder down to desired hem', minInch: 18, maxInch: 42, defaultInch: 28, required: true, diagram: 'length', unit: 'inch', category: 'full', hintEn: 'Age 4-5: 25"-28"', hintBn: '৪-৫ বছর: ২৫"-২৮"' },
+      { id: 'chest', key: 'chest', nameEn: 'Chest', nameBn: 'বুকের ঘের', description: 'Around chest with soft ease', minInch: 18, maxInch: 36, defaultInch: 25, required: true, diagram: 'chest', unit: 'inch', category: 'upper', hintEn: 'Age 4-5: 24"-26"', hintBn: '৪-৫ বছর: ২৪"-২৬"' },
+      { id: 'waist', key: 'waist', nameEn: 'Waist', nameBn: 'কোমরের মাপ', description: 'Around waistline', minInch: 17, maxInch: 34, defaultInch: 23, required: true, diagram: 'waist', unit: 'inch', category: 'upper', hintEn: 'Comfortable fit', hintBn: 'আরামদায়ক মাপ' },
+      { id: 'shoulder', key: 'shoulder', nameEn: 'Shoulder', nameBn: 'কাঁধ', description: 'Shoulder tip to tip', minInch: 8, maxInch: 15, defaultInch: 11, required: true, diagram: 'shoulder', unit: 'inch', category: 'upper', hintEn: 'Standard kids: 9.5"-13"', hintBn: 'সাধারণত ৯.৫"-১৩"' },
+      { id: 'sleeve', key: 'sleeve', nameEn: 'Sleeve Length', nameBn: 'হাতার লম্বা', description: 'Cap, short, or full sleeve', minInch: 3, maxInch: 20, defaultInch: 8, required: false, diagram: 'sleeve', unit: 'inch', category: 'upper', hintEn: 'Puff/Short: 5"-8"', hintBn: 'ছোট হাতা: ৫"-৮"' }
+    ],
+    customizationGroups: [
+      {
+        id: 'frock_flare',
+        titleEn: 'Skirt Silhouette',
+        titleBn: 'ঘের ও ডিজাইন',
+        defaultOptionId: 'pleated_flare',
+        options: [
+          { id: 'pleated_flare', labelEn: 'Box Pleated Full Flare', labelBn: 'বক্স প্লিট ফুল ঘের', priceDelta: 0 },
+          { id: 'umbrella_twirl', labelEn: 'Umbrella Circle Flare + Back Bow', labelBn: 'আমব্রেলা ঘের ও ব্যাক বো ফিতা', priceDelta: 60 }
+        ]
+      },
+      {
+        id: 'frock_sleeve',
+        titleEn: 'Sleeve Style',
+        titleBn: 'হাতার স্টাইল',
+        defaultOptionId: 'flutter_ruffle',
+        options: [
+          { id: 'flutter_ruffle', labelEn: 'Soft Flutter / Puff Sleeve', labelBn: 'পাফ / ফ্রিল হাতা', priceDelta: 0 },
+          { id: 'three_quarter_kids', labelEn: '3/4th Comfort Sleeve', labelBn: 'থ্রি-কোয়ার্টার হাতা', priceDelta: 20 },
+          { id: 'sleeveless_ribbon', labelEn: 'Sleeveless with Soft Piping', labelBn: 'স্লিভলেস সফট পাইপিং', priceDelta: 0 }
+        ]
+      }
+    ],
+    sizePresets: {
+      '2-3 Yrs': { length: 22, chest: 22.5, waist: 21, shoulder: 9.5, sleeve: 5 },
+      '4-5 Yrs': { length: 26, chest: 25, waist: 23, shoulder: 10.5, sleeve: 7 },
+      '6-7 Yrs': { length: 30, chest: 27.5, waist: 25, shoulder: 11.5, sleeve: 9 },
+      '8-10 Yrs': { length: 34, chest: 30, waist: 27.5, shoulder: 12.5, sleeve: 11 }
+    }
   }
 ];
 

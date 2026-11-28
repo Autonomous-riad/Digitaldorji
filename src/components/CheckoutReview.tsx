@@ -878,8 +878,15 @@ export const CheckoutReview: React.FC = () => {
 
       {/* Post Add to Cart Choice Modal */}
       {showPostAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-dorji animate-fadeIn">
-          <div className="bg-[#FCFBF8] rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#C5CBD4] text-center space-y-4 animate-modalPop">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-dorji animate-fadeIn"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowPostAddModal(false);
+          }}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-[#FCFBF8] rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-[#C5CBD4] text-center space-y-4 animate-modalPop">
             <div className="w-14 h-14 rounded-full bg-[#EDF7F0] text-[#166534] border border-[#B8E1C6] flex items-center justify-center mx-auto shadow-inner">
               <Check className="w-7 h-7" />
             </div>

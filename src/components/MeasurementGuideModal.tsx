@@ -104,7 +104,14 @@ export const MeasurementGuideModal: React.FC<Props> = ({ isOpen, onClose, garmen
   const guides = activeTab === 'men' ? menGuides : womenGuides;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto modal-backdrop-dorji flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
+    <div
+      className="fixed inset-0 z-50 modal-backdrop-dorji flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="bg-[#FCFBF8] rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden">
         {/* Header */}
         <div className="px-6 py-4 bg-[#EFECE6] border-b border-[#DCE0E6] text-[#1E2530] flex items-center justify-between">

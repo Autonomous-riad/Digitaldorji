@@ -108,6 +108,7 @@ router.get('/products', (req: Request, res: Response) => {
     }
 
     const {
+      gender,
       category,
       search,
       minPrice,
@@ -120,6 +121,20 @@ router.get('/products', (req: Request, res: Response) => {
     } = req.query;
 
     let products = rawProducts.filter(p => p.status === 'published');
+
+    if (gender && typeof gender === 'string' && gender !== 'all') {
+      const g = gender.toLowerCase().trim();
+      const menSlugs = new Set(['panjabi-kurta', 'panjabi', 'formal-shirt', 'casual-shirt', 'formal-trousers', 'pajama', 'waistcoat']);
+      const womenSlugs = new Set(['three-piece', 'kurti', 'saree-blouse', 'saree', 'hijab-dupatta', 'burkha', 'abaya']);
+      const kidsSlugs = new Set(['kids-wear', 'kids']);
+      products = products.filter(p => {
+        const s = (p.category_slug || '').toLowerCase();
+        if (g === 'men') return menSlugs.has(s) || s.includes('panjabi') || s.includes('shirt') || s.includes('trouser') || s.includes('pajama') || s.includes('waistcoat');
+        if (g === 'women') return womenSlugs.has(s) || s.includes('women') || s.includes('saree') || s.includes('blouse') || s.includes('kurti') || s.includes('three-piece') || s.includes('hijab') || s.includes('dupatta');
+        if (g === 'kids') return kidsSlugs.has(s) || s.includes('kid');
+        return true;
+      });
+    }
 
     if (category && typeof category === 'string' && category !== 'all') {
       const catLower = category.toLowerCase().trim();
@@ -167,9 +182,26 @@ router.get('/products', (req: Request, res: Response) => {
 
     if (size && typeof size === 'string') {
       const targetSize = size.trim().toLowerCase();
-      hydrated = hydrated.filter(p => 
-        p.variants?.some(v => v.size.toLowerCase() === targetSize && v.stock_quantity > 0) ||
-        p.available_sizes?.some(s => s.toLowerCase() === targetSize)
+      const matchesCompositeSize = (vSize: string) => {
+        const v = (vSize || '').toLowerCase().trim();
+        if (v === targetSize) return true;
+        if (targetSize === 'free / standard') return v.includes('standard') || v.includes('free');
+        if (targetSize === 'kids') return v.includes('yr') || v.includes('kid');
+        if (/^\d+$/.test(targetSize)) {
+          if (v.includes('yr')) return false;
+          const targetNum = parseInt(targetSize, 10);
+          if (new RegExp(`(^|[^\\d])${targetSize}([^\\d]|$)`).test(v)) return true;
+          const range = v.match(/(\d+)\s*-\s*(\d+)/);
+          if (range && targetNum >= parseInt(range[1], 10) && targetNum <= parseInt(range[2], 10)) return true;
+          return false;
+        }
+        const escaped = targetSize.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`(^|[\\s(/-])${escaped}($|[\\s)/-])`, 'i').test(v);
+      };
+      hydrated = hydrated.filter(p =>
+        Array.isArray(p.variants) && p.variants.length > 0
+          ? p.variants.some(v => matchesCompositeSize(v.size) && (v.stock_quantity - (v.reserved_quantity || 0)) > 0)
+          : p.available_sizes?.some(s => matchesCompositeSize(s))
       );
     }
 

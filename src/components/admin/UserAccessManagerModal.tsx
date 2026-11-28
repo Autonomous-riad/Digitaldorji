@@ -467,8 +467,15 @@ export const UserAccessManagerModal: React.FC<UserAccessManagerModalProps> = ({
   const totalCustomizationUsers = users.filter(u => u.permissions?.canManageCustomizations !== false).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-cream-50 rounded-2xl border border-cream-300 shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col overflow-hidden text-purple-950 animate-in fade-in zoom-in-95 duration-150">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="bg-cream-50 rounded-2xl border border-cream-300 shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden text-purple-950 animate-in fade-in zoom-in-95 duration-150">
         
         {/* Header */}
         <div className="px-5 py-4 border-b border-cream-300 flex items-center justify-between bg-cream-100 shrink-0">
@@ -501,7 +508,7 @@ export const UserAccessManagerModal: React.FC<UserAccessManagerModalProps> = ({
         </div>
 
         {/* Content Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1 bg-cream-50">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1 min-h-0 bg-cream-50">
           
           {/* Quick Metrics Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

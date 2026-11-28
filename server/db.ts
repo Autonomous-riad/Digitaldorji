@@ -29,6 +29,7 @@ export interface UserPermissions {
   canManageCatalog: boolean;
   canManageStaff: boolean;
   staffRole?: 'admin' | 'editor' | 'viewer';
+  staffSpecialty?: 'workshop' | 'orders' | 'delivery' | 'auditor';
   modules?: {
     orders?: { view: boolean; create: boolean; edit: boolean; delete: boolean };
     catalog?: { view: boolean; create: boolean; edit: boolean; delete: boolean };
@@ -122,7 +123,7 @@ export interface MeasurementProfile {
   id: string;
   customer_id: string;
   profile_name: string;
-  gender: 'men' | 'women';
+  gender: 'men' | 'women' | 'kids';
   unit: 'inch' | 'cm';
   notes: string | null;
   created_at: string;
@@ -142,7 +143,7 @@ export interface Garment {
   slug: string;
   name_bn: string;
   name_en: string;
-  gender: 'men' | 'women';
+  gender: 'men' | 'women' | 'kids';
   base_price: number;
   fabric_yards: number;
   delivery_days: number;
@@ -1256,7 +1257,13 @@ class Database {
           const demoOrder = INITIAL_DB.orders.find(o => o.orderNumber === 'DEMO-2026-0001');
           if (demoOrder) merged.orders.push(demoOrder);
         }
-
+        // Ensure default Kids tailoring garments are present in garments_catalog without overwriting existing entries
+        const defaultKidsGarments = GARMENTS_DATA.filter((g) => g.gender === 'kids');
+        defaultKidsGarments.forEach((kg) => {
+          if (!merged.garments_catalog.some((existing: any) => existing.id === kg.id)) {
+            merged.garments_catalog.push(kg);
+          }
+        });
         // Ensure all built-in staff users (including view-only auditor) from INITIAL_DB are present
         if (!merged.users) merged.users = [];
         for (const initUser of INITIAL_DB.users) {

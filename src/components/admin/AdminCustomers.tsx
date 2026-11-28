@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
-import { Users, Search, Phone, MapPin, ShoppingBag, Ruler, Calendar, Award, RefreshCw, X, ChevronRight, ExternalLink } from 'lucide-react';
+import { Users, Search, Phone, MapPin, ShoppingBag, Ruler, Calendar, Award, RefreshCw, ChevronRight, ExternalLink } from 'lucide-react';
+import { ModalShell } from '../common/ModalShell';
 
 export const AdminCustomers: React.FC = () => {
   const { t } = useTailor();
@@ -136,96 +137,93 @@ export const AdminCustomers: React.FC = () => {
 
       {/* Customer Detail Inspector Modal */}
       {selectedCustomer && (
-        <div className="fixed inset-0 bg-purple-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 overflow-y-auto">
-          <div className="bg-cream-50 border border-cream-300 rounded-3xl p-6 max-w-2xl w-full space-y-5 my-8 shadow-xl">
-            <div className="flex items-center justify-between border-b border-cream-300 pb-4">
-              <div className="flex items-center gap-3">
-                <img
-                  src={selectedCustomer.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80'}
-                  alt={selectedCustomer.name}
-                  className="w-12 h-12 rounded-full object-cover border border-cream-300"
-                />
-                <div>
-                  <h2 className="text-lg font-bold text-purple-950">{selectedCustomer.name}</h2>
-                  <p className="text-xs text-purple-950/70 font-mono">{selectedCustomer.email}</p>
-                </div>
-              </div>
-
+        <ModalShell
+          onClose={() => setSelectedCustomer(null)}
+          maxWidthClass="max-w-2xl"
+          backdropClassName="bg-purple-950/60 backdrop-blur-xs"
+          panelClassName="bg-cream-50 border-cream-300 text-purple-950"
+          headerClassName="border-cream-300 bg-cream-50"
+          footerClassName="border-cream-300 bg-cream-100/70"
+          closeButtonClassName="text-purple-950/70 hover:text-purple-950 hover:bg-cream-200"
+          icon={
+            <img
+              src={selectedCustomer.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80'}
+              alt={selectedCustomer.name}
+              className="w-11 h-11 rounded-full object-cover border border-cream-300"
+            />
+          }
+          title={selectedCustomer.name}
+          subtitle={<span className="font-mono">{selectedCustomer.email}</span>}
+          bodyClassName="p-5 sm:p-6 space-y-5"
+          footer={
+            <div className="flex justify-end">
               <button
-                onClick={() => setSelectedCustomer(null)}
-                className="p-2 text-purple-950/70 hover:text-purple-950 hover:bg-cream-200 rounded-xl cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Quick Contact & Action */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3 bg-cream-100 rounded-xl border border-cream-300 space-y-1">
-                <span className="text-[10px] text-purple-950/70 uppercase font-bold">Contact Phone</span>
-                <p className="font-mono font-bold text-purple-950 text-sm">
-                  <a href={`tel:${selectedCustomer.phone}`}>{selectedCustomer.phone || 'N/A'}</a>
-                </p>
-              </div>
-
-              <div className="p-3 bg-cream-100 rounded-xl border border-cream-300 space-y-1">
-                <span className="text-[10px] text-purple-950/70 uppercase font-bold">Primary Address</span>
-                <p className="font-semibold text-purple-950 truncate">{selectedCustomer.address || selectedCustomer.city || 'Dhaka, Bangladesh'}</p>
-              </div>
-            </div>
-
-            {/* Lifetime Stats */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center text-xs">
-              <div className="p-3 bg-cream-100 rounded-xl border border-cream-300">
-                <span className="text-[10px] text-purple-950/70 block font-semibold">Lifetime Orders</span>
-                <span className="text-base font-bold text-purple-950 font-mono">{selectedCustomer.orderCount || 0}</span>
-              </div>
-              <div className="p-3 bg-cream-100 rounded-xl border border-cream-300">
-                <span className="text-[10px] text-purple-950/70 block font-semibold">Total Spent</span>
-                <span className="text-base font-bold text-purple-950 font-mono">৳{(selectedCustomer.totalSpent || 0).toLocaleString()}</span>
-              </div>
-              <div className="p-3 bg-cream-100 rounded-xl border border-cream-300 col-span-2 sm:col-span-1">
-                <span className="text-[10px] text-purple-950/70 block font-semibold">Member Since</span>
-                <span className="text-xs font-bold text-purple-950 font-mono">{selectedCustomer.createdAt ? new Date(selectedCustomer.createdAt).toLocaleDateString() : 'Recent'}</span>
-              </div>
-            </div>
-
-            {/* Saved Measurement Profile Snapshot */}
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
-                <Ruler className="w-4 h-4 text-purple-900" />
-                <span>Saved Measurement Vault Snapshot</span>
-              </h3>
-              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 text-center text-xs">
-                <div className="p-2 bg-cream-100 rounded-lg border border-cream-300">
-                  <span className="text-[10px] text-purple-950/70 uppercase block font-semibold">Chest</span>
-                  <span className="text-sm font-bold text-purple-950 font-mono">38.5"</span>
-                </div>
-                <div className="p-2 bg-cream-100 rounded-lg border border-cream-300">
-                  <span className="text-[10px] text-purple-950/70 uppercase block font-semibold">Waist</span>
-                  <span className="text-sm font-bold text-purple-950 font-mono">32.0"</span>
-                </div>
-                <div className="p-2 bg-cream-100 rounded-lg border border-cream-300">
-                  <span className="text-[10px] text-purple-950/70 uppercase block font-semibold">Length</span>
-                  <span className="text-sm font-bold text-purple-950 font-mono">40.0"</span>
-                </div>
-                <div className="p-2 bg-cream-100 rounded-lg border border-cream-300">
-                  <span className="text-[10px] text-purple-950/70 uppercase block font-semibold">Shoulder</span>
-                  <span className="text-sm font-bold text-purple-950 font-mono">17.5"</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end border-t border-cream-300 pt-3">
-              <button
+                type="button"
                 onClick={() => setSelectedCustomer(null)}
                 className="px-4 py-2 bg-cream-200 hover:bg-cream-300 text-purple-950 rounded-xl text-xs font-bold cursor-pointer transition-colors"
               >
                 Close Profile
               </button>
             </div>
+          }
+        >
+          {/* Quick Contact & Action */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3 bg-cream-100 rounded-xl border border-cream-300 space-y-1">
+              <span className="text-[10px] text-purple-950/70 uppercase font-bold">Contact Phone</span>
+              <p className="font-mono font-bold text-purple-950 text-sm">
+                <a href={`tel:${selectedCustomer.phone}`}>{selectedCustomer.phone || 'N/A'}</a>
+              </p>
+            </div>
+
+            <div className="p-3 bg-cream-100 rounded-xl border border-cream-300 space-y-1">
+              <span className="text-[10px] text-purple-950/70 uppercase font-bold">Primary Address</span>
+              <p className="font-semibold text-purple-950 break-words">{selectedCustomer.address || selectedCustomer.city || 'Dhaka, Bangladesh'}</p>
+            </div>
           </div>
-        </div>
+
+          {/* Lifetime Stats */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-center text-xs">
+            <div className="p-3 bg-cream-100 rounded-xl border border-cream-300">
+              <span className="text-[10px] text-purple-950/70 block font-semibold">Lifetime Orders</span>
+              <span className="text-base font-bold text-purple-950 font-mono">{selectedCustomer.orderCount || 0}</span>
+            </div>
+            <div className="p-3 bg-cream-100 rounded-xl border border-cream-300">
+              <span className="text-[10px] text-purple-950/70 block font-semibold">Total Spent</span>
+              <span className="text-base font-bold text-purple-950 font-mono">৳{(selectedCustomer.totalSpent || 0).toLocaleString()}</span>
+            </div>
+            <div className="p-3 bg-cream-100 rounded-xl border border-cream-300 col-span-2 sm:col-span-1">
+              <span className="text-[10px] text-purple-950/70 block font-semibold">Member Since</span>
+              <span className="text-xs font-bold text-purple-950 font-mono">{selectedCustomer.createdAt ? new Date(selectedCustomer.createdAt).toLocaleDateString() : 'Recent'}</span>
+            </div>
+          </div>
+
+          {/* Saved Measurement Profile Snapshot */}
+          <div className="space-y-2">
+            <h3 className="text-xs font-bold text-purple-950 flex items-center gap-1.5">
+              <Ruler className="w-4 h-4 text-purple-900" />
+              <span>Saved Measurement Vault Snapshot</span>
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+              <div className="p-2 bg-cream-100 rounded-lg border border-cream-300">
+                <span className="text-[10px] text-purple-950/70 uppercase block font-semibold">Chest</span>
+                <span className="text-sm font-bold text-purple-950 font-mono">38.5"</span>
+              </div>
+              <div className="p-2 bg-cream-100 rounded-lg border border-cream-300">
+                <span className="text-[10px] text-purple-950/70 uppercase block font-semibold">Waist</span>
+                <span className="text-sm font-bold text-purple-950 font-mono">32.0"</span>
+              </div>
+              <div className="p-2 bg-cream-100 rounded-lg border border-cream-300">
+                <span className="text-[10px] text-purple-950/70 uppercase block font-semibold">Length</span>
+                <span className="text-sm font-bold text-purple-950 font-mono">40.0"</span>
+              </div>
+              <div className="p-2 bg-cream-100 rounded-lg border border-cream-300">
+                <span className="text-[10px] text-purple-950/70 uppercase block font-semibold">Shoulder</span>
+                <span className="text-sm font-bold text-purple-950 font-mono">17.5"</span>
+              </div>
+            </div>
+          </div>
+        </ModalShell>
       )}
     </div>
   );

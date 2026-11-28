@@ -39,6 +39,7 @@ import {
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { uploadApi } from '../../services/api';
+import { ModalShell } from '../common/ModalShell';
 
 const ATELIER_READY_MADE_PRESETS = [
   { name: 'Classic Panjabi Front', category: 'Panjabi', url: '/images/ready-made/panjabi-front.jpg' },
@@ -1424,724 +1425,715 @@ export const ReadyMadeAdminSection: React.FC = () => {
           MODAL: PRODUCT CREATE & EDIT
          ==================================================== */}
       {productModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 font-serif-title">
-                  {editingProduct ? t('Edit Ready-Made Product', 'রেডিমেড পণ্য সম্পাদনা') : t('Create Ready-Made Product', 'নতুন রেডিমেড পণ্য তৈরি')}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {editingProduct ? `ID: ${editingProduct.id}` : t('Add to catalog with standard variant generator', 'ক্যাটালগে নতুন আইটেম যুক্ত করুন')}
-                </p>
-              </div>
-              <button onClick={() => setProductModalOpen(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
+        <ModalShell
+          onClose={() => setProductModalOpen(false)}
+          onSubmit={handleSaveProduct}
+          maxWidthClass="max-w-2xl"
+          title={
+            <span className="font-serif-title">
+              {editingProduct ? t('Edit Ready-Made Product', 'রেডিমেড পণ্য সম্পাদনা') : t('Create Ready-Made Product', 'নতুন রেডিমেড পণ্য তৈরি')}
+            </span>
+          }
+          subtitle={editingProduct ? `ID: ${editingProduct.id}` : t('Add to catalog with standard variant generator', 'ক্যাটালগে নতুন আইটেম যুক্ত করুন')}
+          bodyClassName="p-5 sm:p-6 space-y-4 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setProductModalOpen(false)}
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl font-bold transition-colors cursor-pointer"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                {editingProduct ? t('Save Changes', 'পরিবর্তন সংরক্ষণ') : t('Create Product', 'পণ্য তৈরি করুন')}
               </button>
             </div>
+          }
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Product Title (English)', 'পণ্যের নাম (ইংরেজি)')} *</label>
+              <input
+                type="text"
+                required
+                value={productFormData.name_en}
+                onChange={(e) => setProductFormData({ ...productFormData, name_en: e.target.value })}
+                placeholder="e.g. Royal Egyptian Cotton Embroidered Panjabi"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
 
-            <form onSubmit={handleSaveProduct} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Product Title (English)', 'পণ্যের নাম (ইংরেজি)')} *</label>
-                  <input
-                    type="text"
-                    required
-                    value={productFormData.name_en}
-                    onChange={(e) => setProductFormData({ ...productFormData, name_en: e.target.value })}
-                    placeholder="e.g. Royal Egyptian Cotton Embroidered Panjabi"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Product Title (Bengali)', 'পণ্যের নাম (বাংলা)')}</label>
+              <input
+                type="text"
+                value={productFormData.name_bn}
+                onChange={(e) => setProductFormData({ ...productFormData, name_bn: e.target.value })}
+                placeholder="e.g. রয়্যাল মিশরীয় কটন এমব্রয়ডারি পাঞ্জাবি"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+          </div>
 
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Product Title (Bengali)', 'পণ্যের নাম (বাংলা)')}</label>
-                  <input
-                    type="text"
-                    value={productFormData.name_bn}
-                    onChange={(e) => setProductFormData({ ...productFormData, name_bn: e.target.value })}
-                    placeholder="e.g. রয়্যাল মিশরীয় কটন এমব্রয়ডারি পাঞ্জাবি"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
-              </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Category', 'ক্যাটাগরি')}</label>
+              <select
+                value={productFormData.category}
+                onChange={(e) => setProductFormData({ ...productFormData, category: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="Panjabi">Panjabi</option>
+                <option value="Shirts">Shirts</option>
+                <option value="Trousers">Trousers</option>
+                <option value="Waistcoats">Waistcoats</option>
+                <option value="Suits">Suits</option>
+              </select>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Category', 'ক্যাটাগরি')}</label>
-                  <select
-                    value={productFormData.category}
-                    onChange={(e) => setProductFormData({ ...productFormData, category: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  >
-                    <option value="Panjabi">Panjabi</option>
-                    <option value="Shirts">Shirts</option>
-                    <option value="Trousers">Trousers</option>
-                    <option value="Waistcoats">Waistcoats</option>
-                    <option value="Suits">Suits</option>
-                  </select>
-                </div>
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Base Price (৳)', 'রেগুলার মূল্য (৳)')} *</label>
+              <input
+                type="number"
+                required
+                min={0}
+                value={productFormData.base_price}
+                onChange={(e) => setProductFormData({ ...productFormData, base_price: Number(e.target.value) })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
+              />
+            </div>
 
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Base Price (৳)', 'রেগুলার মূল্য (৳)')} *</label>
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    value={productFormData.base_price}
-                    onChange={(e) => setProductFormData({ ...productFormData, base_price: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
-                  />
-                </div>
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Sale Price (৳)', 'অফার মূল্য (৳)')}</label>
+              <input
+                type="number"
+                min={0}
+                placeholder={t('Optional', 'ঐচ্ছিক')}
+                value={productFormData.sale_price}
+                onChange={(e) => setProductFormData({ ...productFormData, sale_price: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
+              />
+            </div>
+          </div>
 
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Sale Price (৳)', 'অফার মূল্য (৳)')}</label>
-                  <input
-                    type="number"
-                    min={0}
-                    placeholder={t('Optional', 'ঐচ্ছিক')}
-                    value={productFormData.sale_price}
-                    onChange={(e) => setProductFormData({ ...productFormData, sale_price: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="block font-bold text-slate-800">{t('Primary Image URL', 'মূল ছবির ইউআরএল')}</label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="file"
-                      ref={editFormFileInputRef}
-                      onChange={(e) => handlePhotoUpload(e, 'editForm')}
-                      accept="image/jpeg,image/png,image/webp"
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => editFormFileInputRef.current?.click()}
-                      className="text-[11px] text-indigo-700 hover:text-indigo-800 font-bold flex items-center gap-1 cursor-pointer bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded-lg border border-indigo-200"
-                    >
-                      <Upload className="w-3 h-3" />
-                      <span>{t('Upload Image', 'ছবি আপলোড')}</span>
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    required
-                    value={productFormData.primary_image}
-                    onChange={(e) => setProductFormData({ ...productFormData, primary_image: e.target.value })}
-                    placeholder="/images/ready-made/panjabi-front.jpg"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                  <img
-                    src={productFormData.primary_image}
-                    alt="Preview"
-                    className="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0"
-                    onError={(e) => { (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg'; }}
-                  />
-                </div>
-                {/* Quick preset chips */}
-                <div className="flex items-center gap-1.5 mt-1.5 overflow-x-auto pb-1 text-[10px]">
-                  <span className="text-slate-500 font-medium shrink-0">{t('Presets:', 'প্রিসেট:')}</span>
-                  {ATELIER_READY_MADE_PRESETS.slice(0, 5).map((p) => (
-                    <button
-                      key={p.url}
-                      type="button"
-                      onClick={() => setProductFormData({ ...productFormData, primary_image: p.url })}
-                      className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 shrink-0 cursor-pointer"
-                    >
-                      {p.name.split(' ')[0]} {p.category}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Description (English)', 'বিবরণ (ইংরেজি)')}</label>
-                  <textarea
-                    rows={2}
-                    value={productFormData.description_en}
-                    onChange={(e) => setProductFormData({ ...productFormData, description_en: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Description (Bengali)', 'বিবরণ (বাংলা)')}</label>
-                  <textarea
-                    rows={2}
-                    value={productFormData.description_bn}
-                    onChange={(e) => setProductFormData({ ...productFormData, description_bn: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Fabric Specs', 'কাপড়ের বিবরণ')}</label>
-                  <input
-                    type="text"
-                    value={productFormData.fabric_description}
-                    onChange={(e) => setProductFormData({ ...productFormData, fabric_description: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Care Instructions', 'যত্ন নির্দেশিকা')}</label>
-                  <input
-                    type="text"
-                    value={productFormData.care_instructions}
-                    onChange={(e) => setProductFormData({ ...productFormData, care_instructions: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Status', 'স্ট্যাটাস')}</label>
-                  <select
-                    value={productFormData.status}
-                    onChange={(e) => setProductFormData({ ...productFormData, status: e.target.value as any })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  >
-                    <option value="published">Published</option>
-                    <option value="draft">Draft</option>
-                    <option value="archived">Archived</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-800 mb-1">{t('Delivery Promise', 'ডেলিভারি সময়')}</label>
-                  <input
-                    type="text"
-                    value={productFormData.delivery_time_days}
-                    onChange={(e) => setProductFormData({ ...productFormData, delivery_time_days: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                  />
-                </div>
-
-                <div className="flex items-center gap-4 pt-4">
-                  <label className="flex items-center gap-1.5 font-bold text-slate-800 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={productFormData.ready_to_ship}
-                      onChange={(e) => setProductFormData({ ...productFormData, ready_to_ship: e.target.checked })}
-                      className="rounded text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <span>{t('Ready to Ship', 'রেডি টু শিপ')}</span>
-                  </label>
-
-                  <label className="flex items-center gap-1.5 font-bold text-slate-800 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={productFormData.featured}
-                      onChange={(e) => setProductFormData({ ...productFormData, featured: e.target.checked })}
-                      className="rounded text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <span>{t('Featured', 'ফিচার্ড')}</span>
-                  </label>
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="block font-bold text-slate-800">{t('Primary Image URL', 'মূল ছবির ইউআরএল')}</label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="file"
+                  ref={editFormFileInputRef}
+                  onChange={(e) => handlePhotoUpload(e, 'editForm')}
+                  accept="image/jpeg,image/png,image/webp"
+                  className="hidden"
+                />
                 <button
                   type="button"
-                  onClick={() => setProductModalOpen(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold transition-colors cursor-pointer"
+                  onClick={() => editFormFileInputRef.current?.click()}
+                  className="text-[11px] text-indigo-700 hover:text-indigo-800 font-bold flex items-center gap-1 cursor-pointer bg-indigo-50 hover:bg-indigo-100 px-2 py-0.5 rounded-lg border border-indigo-200"
                 >
-                  {t('Cancel', 'বাতিল')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl font-bold shadow-sm transition-colors cursor-pointer"
-                >
-                  {editingProduct ? t('Save Changes', 'পরিবর্তন সংরক্ষণ') : t('Create Product', 'পণ্য তৈরি করুন')}
+                  <Upload className="w-3 h-3" />
+                  <span>{t('Upload Image', 'ছবি আপলোড')}</span>
                 </button>
               </div>
-            </form>
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                required
+                value={productFormData.primary_image}
+                onChange={(e) => setProductFormData({ ...productFormData, primary_image: e.target.value })}
+                placeholder="/images/ready-made/panjabi-front.jpg"
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              />
+              <img
+                src={productFormData.primary_image}
+                alt="Preview"
+                className="w-10 h-10 object-cover rounded-lg border border-slate-200 shrink-0"
+                onError={(e) => { (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg'; }}
+              />
+            </div>
+            {/* Quick preset chips */}
+            <div className="flex items-center gap-1.5 mt-1.5 overflow-x-auto pb-1 text-[10px]">
+              <span className="text-slate-500 font-medium shrink-0">{t('Presets:', 'প্রিসেট:')}</span>
+              {ATELIER_READY_MADE_PRESETS.slice(0, 5).map((p) => (
+                <button
+                  key={p.url}
+                  type="button"
+                  onClick={() => setProductFormData({ ...productFormData, primary_image: p.url })}
+                  className="px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 shrink-0 cursor-pointer"
+                >
+                  {p.name.split(' ')[0]} {p.category}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Description (English)', 'বিবরণ (ইংরেজি)')}</label>
+              <textarea
+                rows={2}
+                value={productFormData.description_en}
+                onChange={(e) => setProductFormData({ ...productFormData, description_en: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Description (Bengali)', 'বিবরণ (বাংলা)')}</label>
+              <textarea
+                rows={2}
+                value={productFormData.description_bn}
+                onChange={(e) => setProductFormData({ ...productFormData, description_bn: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Fabric Specs', 'কাপড়ের বিবরণ')}</label>
+              <input
+                type="text"
+                value={productFormData.fabric_description}
+                onChange={(e) => setProductFormData({ ...productFormData, fabric_description: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Care Instructions', 'যত্ন নির্দেশিকা')}</label>
+              <input
+                type="text"
+                value={productFormData.care_instructions}
+                onChange={(e) => setProductFormData({ ...productFormData, care_instructions: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Status', 'স্ট্যাটাস')}</label>
+              <select
+                value={productFormData.status}
+                onChange={(e) => setProductFormData({ ...productFormData, status: e.target.value as any })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              >
+                <option value="published">Published</option>
+                <option value="draft">Draft</option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-bold text-slate-800 mb-1">{t('Delivery Promise', 'ডেলিভারি সময়')}</label>
+              <input
+                type="text"
+                value={productFormData.delivery_time_days}
+                onChange={(e) => setProductFormData({ ...productFormData, delivery_time_days: e.target.value })}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+
+            <div className="flex items-center gap-4 pt-2 sm:pt-5">
+              <label className="flex items-center gap-1.5 font-bold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={productFormData.ready_to_ship}
+                  onChange={(e) => setProductFormData({ ...productFormData, ready_to_ship: e.target.checked })}
+                  className="rounded text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>{t('Ready to Ship', 'রেডি টু শিপ')}</span>
+              </label>
+
+              <label className="flex items-center gap-1.5 font-bold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={productFormData.featured}
+                  onChange={(e) => setProductFormData({ ...productFormData, featured: e.target.checked })}
+                  className="rounded text-indigo-600 focus:ring-indigo-500"
+                />
+                <span>{t('Featured', 'ফিচার্ড')}</span>
+              </label>
+            </div>
+          </div>
+        </ModalShell>
       )}
 
       {/* ====================================================
           MODAL: PRODUCT VARIANTS CONFIGURATION
          ==================================================== */}
       {variantModalOpen && selectedProductForVariants && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-3xl w-full p-6 space-y-5 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 font-serif-title">
-                  {t('Manage Variants & SKUs', 'ভ্যারিয়েন্ট ও এসকেইউ ব্যবস্থাপনা')}
-                </h3>
-                <p className="text-xs text-slate-500">
-                  {selectedProductForVariants.name_en} ({selectedProductForVariants.category})
-                </p>
-              </div>
-              <button onClick={() => setVariantModalOpen(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
+        <ModalShell
+          onClose={() => setVariantModalOpen(false)}
+          maxWidthClass="max-w-3xl"
+          title={<span className="font-serif-title">{t('Manage Variants & SKUs', 'ভ্যারিয়েন্ট ও এসকেইউ ব্যবস্থাপনা')}</span>}
+          subtitle={`${selectedProductForVariants.name_en} (${selectedProductForVariants.category})`}
+          bodyClassName="p-5 sm:p-6 space-y-5"
+          footer={
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setVariantModalOpen(false)}
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                {t('Done', 'সম্পন্ন')}
               </button>
             </div>
+          }
+        >
+          {/* List of existing variants */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+              {t('Existing Variants', 'বর্তমান ভ্যারিয়েন্টসমূহ')} ({selectedProductForVariants.variants?.length || 0})
+            </h4>
 
-            {/* List of existing variants */}
-            <div className="space-y-2">
-              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                {t('Existing Variants', 'বর্তমান ভ্যারিয়েন্টসমূহ')} ({selectedProductForVariants.variants?.length || 0})
-              </h4>
-
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
-                {selectedProductForVariants.variants?.map((v) => (
-                  <div key={v.id} className="p-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50 transition-colors">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0" style={{ backgroundColor: v.color_code }} />
-                      <div>
-                        <p className="font-mono font-bold text-slate-900">{v.sku}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {t('Size:', 'সাইজ:')} <strong className="text-slate-700">{v.size}</strong> • {t('Color:', 'রং:')} {v.color}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-4">
-                      <div className="text-right">
-                        <span className="font-bold text-slate-900 block">{v.stock_quantity} {t('in stock', 'স্টকে')}</span>
-                        {v.price_adjustment !== 0 && (
-                          <span className="text-[10px] text-indigo-700 font-mono">
-                            {v.price_adjustment > 0 ? `+৳${v.price_adjustment}` : `-৳${Math.abs(v.price_adjustment)}`}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => {
-                            setEditingVariant(v);
-                            setVariantFormData({
-                              sku: v.sku,
-                              size: v.size,
-                              color: v.color,
-                              color_code: v.color_code,
-                              price_adjustment: v.price_adjustment,
-                              stock_quantity: v.stock_quantity,
-                              low_stock_threshold: v.low_stock_threshold,
-                              active: v.active
-                            });
-                          }}
-                          className="p-1.5 text-slate-600 hover:text-slate-950 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                          title="Edit"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-
-                        <button
-                          onClick={() => handleDeleteVariant(v.id)}
-                          className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Add / Edit Variant Form */}
-            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
-              <h4 className="text-xs font-bold text-slate-900 flex items-center justify-between">
-                <span>{editingVariant ? t('Edit Variant', 'ভ্যারিয়েন্ট পরিবর্তন') : t('Add New Variant', 'নতুন ভ্যারিয়েন্ট যুক্ত করুন')}</span>
-                {editingVariant && (
-                  <button
-                    onClick={() => {
-                      setEditingVariant(null);
-                      setVariantFormData({
-                        sku: `${selectedProductForVariants.slug.toUpperCase().slice(0, 4)}-40-NVY`,
-                        size: '40',
-                        color: 'Navy Blue',
-                        color_code: '#1E3A8A',
-                        price_adjustment: 0,
-                        stock_quantity: 10,
-                        low_stock_threshold: 4,
-                        active: true
-                      });
-                    }}
-                    className="text-[11px] text-rose-600 font-semibold hover:underline"
-                  >
-                    {t('Cancel Edit', 'এডিট বাতিল')}
-                  </button>
-                )}
-              </h4>
-
-              <form onSubmit={handleSaveVariant} className="space-y-3 text-xs">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">SKU</label>
-                    <input
-                      type="text"
-                      required
-                      value={variantFormData.sku}
-                      onChange={(e) => setVariantFormData({ ...variantFormData, sku: e.target.value.toUpperCase() })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">{t('Size', 'সাইজ')}</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. 38, 40, M, L"
-                      value={variantFormData.size}
-                      onChange={(e) => setVariantFormData({ ...variantFormData, size: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">{t('Color Name', 'রং')}</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="e.g. White, Black"
-                      value={variantFormData.color}
-                      onChange={(e) => setVariantFormData({ ...variantFormData, color: e.target.value })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">{t('Color Hex', 'হেক্স কোড')}</label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="color"
-                        value={variantFormData.color_code}
-                        onChange={(e) => setVariantFormData({ ...variantFormData, color_code: e.target.value })}
-                        className="w-7 h-7 p-0 rounded border-0 cursor-pointer"
-                      />
-                      <input
-                        type="text"
-                        value={variantFormData.color_code}
-                        onChange={(e) => setVariantFormData({ ...variantFormData, color_code: e.target.value })}
-                        className="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white font-mono uppercase text-[11px]"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2.5">
-                  {!editingVariant && (
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden text-xs">
+              {selectedProductForVariants.variants?.map((v) => (
+                <div key={v.id} className="p-3 flex items-center justify-between gap-3 bg-white hover:bg-slate-50 transition-colors">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="w-3.5 h-3.5 rounded-full border border-black/20 shrink-0" style={{ backgroundColor: v.color_code }} />
                     <div>
-                      <label className="block font-semibold text-slate-700 mb-1">{t('Initial Stock', 'শুরুতেই স্টক')}</label>
-                      <input
-                        type="number"
-                        min={0}
-                        required
-                        value={variantFormData.stock_quantity}
-                        onChange={(e) => setVariantFormData({ ...variantFormData, stock_quantity: Number(e.target.value) })}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
-                      />
+                      <p className="font-mono font-bold text-slate-900">{v.sku}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {t('Size:', 'সাইজ:')} <strong className="text-slate-700">{v.size}</strong> • {t('Color:', 'রং:')} {v.color}
+                      </p>
                     </div>
-                  )}
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">{t('Price Adj. (৳)', 'মূল্য বৃদ্ধি (৳)')}</label>
-                    <input
-                      type="number"
-                      value={variantFormData.price_adjustment}
-                      onChange={(e) => setVariantFormData({ ...variantFormData, price_adjustment: Number(e.target.value) })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
-                    />
                   </div>
 
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">{t('Low Stock Alert', 'সতর্কতা সীমা')}</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={variantFormData.low_stock_threshold}
-                      onChange={(e) => setVariantFormData({ ...variantFormData, low_stock_threshold: Number(e.target.value) })}
-                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
-                    />
+                  <div className="flex items-center gap-4">
+                    <div className="text-right">
+                      <span className="font-bold text-slate-900 block">{v.stock_quantity} {t('in stock', 'স্টকে')}</span>
+                      {v.price_adjustment !== 0 && (
+                        <span className="text-[10px] text-indigo-700 font-mono">
+                          {v.price_adjustment > 0 ? `+৳${v.price_adjustment}` : `-৳${Math.abs(v.price_adjustment)}`}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingVariant(v);
+                          setVariantFormData({
+                            sku: v.sku,
+                            size: v.size,
+                            color: v.color,
+                            color_code: v.color_code,
+                            price_adjustment: v.price_adjustment,
+                            stock_quantity: v.stock_quantity,
+                            low_stock_threshold: v.low_stock_threshold,
+                            active: v.active
+                          });
+                        }}
+                        className="p-1.5 text-slate-600 hover:text-slate-950 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                        title="Edit"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteVariant(v.id)}
+                        className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                        title="Delete"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-
-                <div className="flex justify-end pt-1">
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white font-bold rounded-xl transition-colors cursor-pointer"
-                  >
-                    {editingVariant ? t('Save Variant', 'সংরক্ষণ') : t('Add Variant', 'ভ্যারিয়েন্ট তৈরি')}
-                  </button>
-                </div>
-              </form>
+              ))}
             </div>
           </div>
-        </div>
+
+          {/* Add / Edit Variant Form */}
+          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
+            <h4 className="text-xs font-bold text-slate-900 flex items-center justify-between">
+              <span>{editingVariant ? t('Edit Variant', 'ভ্যারিয়েন্ট পরিবর্তন') : t('Add New Variant', 'নতুন ভ্যারিয়েন্ট যুক্ত করুন')}</span>
+              {editingVariant && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingVariant(null);
+                    setVariantFormData({
+                      sku: `${selectedProductForVariants.slug.toUpperCase().slice(0, 4)}-40-NVY`,
+                      size: '40',
+                      color: 'Navy Blue',
+                      color_code: '#1E3A8A',
+                      price_adjustment: 0,
+                      stock_quantity: 10,
+                      low_stock_threshold: 4,
+                      active: true
+                    });
+                  }}
+                  className="text-[11px] text-rose-600 font-semibold hover:underline cursor-pointer"
+                >
+                  {t('Cancel Edit', 'এডিট বাতিল')}
+                </button>
+              )}
+            </h4>
+
+            <form onSubmit={handleSaveVariant} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">SKU</label>
+                  <input
+                    type="text"
+                    required
+                    value={variantFormData.sku}
+                    onChange={(e) => setVariantFormData({ ...variantFormData, sku: e.target.value.toUpperCase() })}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('Size', 'সাইজ')}</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 38, 40, M, L"
+                    value={variantFormData.size}
+                    onChange={(e) => setVariantFormData({ ...variantFormData, size: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-bold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('Color Name', 'রং')}</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. White, Black"
+                    value={variantFormData.color}
+                    onChange={(e) => setVariantFormData({ ...variantFormData, color: e.target.value })}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('Color Hex', 'হেক্স কোড')}</label>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="color"
+                      value={variantFormData.color_code}
+                      onChange={(e) => setVariantFormData({ ...variantFormData, color_code: e.target.value })}
+                      className="w-7 h-7 p-0 rounded border-0 cursor-pointer"
+                    />
+                    <input
+                      type="text"
+                      value={variantFormData.color_code}
+                      onChange={(e) => setVariantFormData({ ...variantFormData, color_code: e.target.value })}
+                      className="w-full px-2 py-1 rounded-lg border border-slate-200 bg-white font-mono uppercase text-[11px]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {!editingVariant && (
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">{t('Initial Stock', 'শুরুতেই স্টক')}</label>
+                    <input
+                      type="number"
+                      min={0}
+                      required
+                      value={variantFormData.stock_quantity}
+                      onChange={(e) => setVariantFormData({ ...variantFormData, stock_quantity: Number(e.target.value) })}
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('Price Adj. (৳)', 'মূল্য বৃদ্ধি (৳)')}</label>
+                  <input
+                    type="number"
+                    value={variantFormData.price_adjustment}
+                    onChange={(e) => setVariantFormData({ ...variantFormData, price_adjustment: Number(e.target.value) })}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">{t('Low Stock Alert', 'সতর্কতা সীমা')}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={variantFormData.low_stock_threshold}
+                    onChange={(e) => setVariantFormData({ ...variantFormData, low_stock_threshold: Number(e.target.value) })}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white font-bold rounded-xl transition-colors cursor-pointer"
+                >
+                  {editingVariant ? t('Save Variant', 'সংরক্ষণ') : t('Add Variant', 'ভ্যারিয়েন্ট তৈরি')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </ModalShell>
       )}
 
       {/* ====================================================
           MODAL: DELETE PRODUCT CONFIRMATION
          ==================================================== */}
       {deleteProductConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 space-y-4 shadow-2xl border border-slate-200 text-center">
-            <div className="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto">
-              <Trash2 className="w-6 h-6" />
+        <ModalShell
+          onClose={() => setDeleteProductConfirm(null)}
+          maxWidthClass="max-w-sm"
+          title={<span className="font-serif-title">{t('Delete Product?', 'পণ্য মুছে ফেলবেন?')}</span>}
+          icon={
+            <div className="w-9 h-9 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center">
+              <Trash2 className="w-5 h-5" />
             </div>
-
-            <div className="space-y-1">
-              <h3 className="text-base font-bold text-slate-950 font-serif-title">
-                {t('Delete Product?', 'পণ্য মুছে ফেলবেন?')}
-              </h3>
-              <p className="text-xs text-slate-600">
-                {t('This will permanently delete', 'এটি স্থায়ীভাবে মুছে ফেলবে')} <strong>{deleteProductConfirm.name_en}</strong> {t('and all associated SKU variants and stock records.', 'এবং সংশ্লিষ্ট সকল ভ্যারিয়েন্ট ও স্টক রেকর্ড।')}
-              </p>
-            </div>
-
-            <div className="flex justify-center gap-2 pt-2">
+          }
+          bodyClassName="p-5 text-xs text-slate-600 leading-relaxed"
+          footer={
+            <div className="flex justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setDeleteProductConfirm(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
                 {t('Cancel', 'বাতিল')}
               </button>
               <button
+                type="button"
                 onClick={handleDeleteProduct}
                 className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-sm transition-colors cursor-pointer"
               >
                 {t('Yes, Delete', 'হ্যাঁ, মুছুন')}
               </button>
             </div>
-          </div>
-        </div>
+          }
+        >
+          <p>
+            {t('This will permanently delete', 'এটি স্থায়ীভাবে মুছে ফেলবে')} <strong className="text-slate-900">{deleteProductConfirm.name_en}</strong> {t('and all associated SKU variants and stock records.', 'এবং সংশ্লিষ্ট সকল ভ্যারিয়েন্ট ও স্টক রেকর্ড।')}
+          </p>
+        </ModalShell>
       )}
 
       {/* ====================================================
           MODAL: STOCK ADJUSTMENT (WITH REASON)
          ==================================================== */}
       {adjustModalOpen && selectedVariant && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl border border-slate-200">
-            <div className="flex justify-between items-center">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {t('Adjust Variant Stock', 'স্টক সমন্বয়')}
-                </h3>
-                <p className="text-[11px] text-slate-500 font-mono">SKU: {selectedVariant.sku}</p>
-              </div>
-              <button onClick={() => setAdjustModalOpen(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
+        <ModalShell
+          onClose={() => setAdjustModalOpen(false)}
+          onSubmit={handleAdjustStock}
+          maxWidthClass="max-w-md"
+          title={t('Adjust Variant Stock', 'স্টক সমন্বয়')}
+          subtitle={<span className="font-mono">SKU: {selectedVariant.sku}</span>}
+          bodyClassName="p-5 space-y-4 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setAdjustModalOpen(false)}
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl font-bold shadow-sm cursor-pointer"
+              >
+                {t('Save Adjustment', 'স্টক সংরক্ষণ')}
               </button>
             </div>
-
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
-              <p><strong>{t('Product:', 'পণ্য:')}</strong> {selectedVariant.product_name_en}</p>
-              <p><strong>{t('Size / Color:', 'সাইজ ও রং:')}</strong> {selectedVariant.size} • {selectedVariant.color}</p>
-              <p><strong>{t('Current Stock in System:', 'বর্তমান স্টক:')}</strong> <span className="font-mono font-bold text-indigo-700">{selectedVariant.stock_quantity}</span></p>
-            </div>
-
-            <form onSubmit={handleAdjustStock} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">{t('New Quantity in Hand', 'নতুন মোট স্টক সংখ্যা')}</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={0}
-                    required
-                    value={newStockVal}
-                    onChange={(e) => setNewStockVal(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-base font-bold text-slate-900"
-                  />
-                  <div className="text-xs font-mono font-bold text-slate-500 whitespace-nowrap">
-                    {newStockVal - selectedVariant.stock_quantity >= 0 ? `+${newStockVal - selectedVariant.stock_quantity}` : newStockVal - selectedVariant.stock_quantity} {t('pcs delta', 'টি পরিবর্তন')}
-                  </div>
-                </div>
-              </div>
-
-              {/* Quick adjustment buttons */}
-              <div className="flex items-center gap-1.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setNewStockVal(Math.max(0, newStockVal - 5))}
-                  className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg font-mono font-bold text-slate-700 text-[11px]"
-                >
-                  -5
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewStockVal(Math.max(0, newStockVal - 1))}
-                  className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg font-mono font-bold text-slate-700 text-[11px]"
-                >
-                  -1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewStockVal(newStockVal + 1)}
-                  className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg font-mono font-bold text-slate-700 text-[11px]"
-                >
-                  +1
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewStockVal(newStockVal + 5)}
-                  className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg font-mono font-bold text-slate-700 text-[11px]"
-                >
-                  +5
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNewStockVal(newStockVal + 10)}
-                  className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg font-mono font-bold text-slate-700 text-[11px]"
-                >
-                  +10
-                </button>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">{t('Audit Reason / Notes', 'কারণ / অডিট নোট')}</label>
-                <input
-                  type="text"
-                  required
-                  value={adjustReason}
-                  onChange={(e) => setAdjustReason(e.target.value)}
-                  placeholder="e.g. Factory restock, physical count reconciliation, damaged return"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setAdjustModalOpen(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold"
-                >
-                  {t('Cancel', 'বাতিল')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl font-bold shadow-sm"
-                >
-                  {t('Save Adjustment', 'স্টক সংরক্ষণ')}
-                </button>
-              </div>
-            </form>
+          }
+        >
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+            <p><strong>{t('Product:', 'পণ্য:')}</strong> {selectedVariant.product_name_en}</p>
+            <p><strong>{t('Size / Color:', 'সাইজ ও রং:')}</strong> {selectedVariant.size} • {selectedVariant.color}</p>
+            <p><strong>{t('Current Stock in System:', 'বর্তমান স্টক:')}</strong> <span className="font-mono font-bold text-indigo-700">{selectedVariant.stock_quantity}</span></p>
           </div>
-        </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">{t('New Quantity in Hand', 'নতুন মোট স্টক সংখ্যা')}</label>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={0}
+                required
+                value={newStockVal}
+                onChange={(e) => setNewStockVal(Number(e.target.value))}
+                className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-base font-bold text-slate-900"
+              />
+              <div className="text-xs font-mono font-bold text-slate-500 whitespace-nowrap">
+                {newStockVal - selectedVariant.stock_quantity >= 0 ? `+${newStockVal - selectedVariant.stock_quantity}` : newStockVal - selectedVariant.stock_quantity} {t('pcs delta', 'টি পরিবর্তন')}
+              </div>
+            </div>
+          </div>
+
+          {/* Quick adjustment buttons */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[-5, -1, 1, 5, 10].map((delta) => (
+              <button
+                key={delta}
+                type="button"
+                onClick={() => setNewStockVal(Math.max(0, newStockVal + delta))}
+                className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 rounded-lg font-mono font-bold text-slate-700 text-[11px] cursor-pointer"
+              >
+                {delta > 0 ? `+${delta}` : delta}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">{t('Audit Reason / Notes', 'কারণ / অডিট নোট')}</label>
+            <input
+              type="text"
+              required
+              value={adjustReason}
+              onChange={(e) => setAdjustReason(e.target.value)}
+              placeholder="e.g. Factory restock, physical count reconciliation, damaged return"
+              className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"
+            />
+          </div>
+        </ModalShell>
       )}
 
       {/* ====================================================
           MODAL: ORDER DETAILS & STATUS UPDATE
          ==================================================== */}
       {orderDetailModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-center">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  {t('Order Details', 'অর্ডার বিবরণ')}: {orderDetailModal.order_number}
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  {new Date(orderDetailModal.created_at).toLocaleString()}
-                </p>
-              </div>
-              <button onClick={() => setOrderDetailModal(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
+        <ModalShell
+          onClose={() => setOrderDetailModal(null)}
+          maxWidthClass="max-w-lg"
+          title={`${t('Order Details', 'অর্ডার বিবরণ')}: ${orderDetailModal.order_number}`}
+          subtitle={new Date(orderDetailModal.created_at).toLocaleString()}
+          bodyClassName="p-5 sm:p-6 space-y-4 text-xs"
+          footer={
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setOrderDetailModal(null)}
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+              >
+                {t('Close', 'বন্ধ করুন')}
               </button>
             </div>
+          }
+        >
+          <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+            <p><strong>{t('Customer:', 'গ্রাহক:')}</strong> {orderDetailModal.customer_name} ({orderDetailModal.customer_phone})</p>
+            <p><strong>{t('Address:', 'ঠিকানা:')}</strong> {orderDetailModal.delivery_address}, {orderDetailModal.area}, {orderDetailModal.district}</p>
+            <p><strong>{t('Payment:', 'পেমেন্ট:')}</strong> {orderDetailModal.payment_method.toUpperCase()} ({orderDetailModal.payment_status})</p>
+            {orderDetailModal.notes && (
+              <p className="text-amber-800"><strong>{t('Notes:', 'নোট:')}</strong> {orderDetailModal.notes}</p>
+            )}
+          </div>
 
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
-              <p><strong>{t('Customer:', 'গ্রাহক:')}</strong> {orderDetailModal.customer_name} ({orderDetailModal.customer_phone})</p>
-              <p><strong>{t('Address:', 'ঠিকানা:')}</strong> {orderDetailModal.delivery_address}, {orderDetailModal.area}, {orderDetailModal.district}</p>
-              <p><strong>{t('Payment:', 'পেমেন্ট:')}</strong> {orderDetailModal.payment_method.toUpperCase()} ({orderDetailModal.payment_status})</p>
-              {orderDetailModal.notes && (
-                <p className="text-amber-800"><strong>{t('Notes:', 'নোট:')}</strong> {orderDetailModal.notes}</p>
-              )}
-            </div>
-
-            <div className="space-y-2 text-xs">
-              <p className="font-bold text-slate-800">{t('Items:', 'পণ্যসমূহ:')}</p>
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-                {orderDetailModal.items?.map((item, idx) => (
-                  <div key={idx} className="p-2.5 flex items-center justify-between gap-2 bg-white">
-                    <div className="min-w-0">
-                      <p className="font-bold text-slate-900 truncate">{item.product_name_en}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {item.selected_size} • {item.selected_color} • Qty: {item.quantity}
-                      </p>
-                    </div>
-                    <div className="font-bold text-slate-900 shrink-0">
-                      ৳{item.total_price.toLocaleString()}
-                    </div>
+          <div className="space-y-2 text-xs">
+            <p className="font-bold text-slate-800">{t('Items:', 'পণ্যসমূহ:')}</p>
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+              {orderDetailModal.items?.map((item, idx) => (
+                <div key={idx} className="p-2.5 flex items-center justify-between gap-2 bg-white">
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900 truncate">{item.product_name_en}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {item.selected_size} • {item.selected_color} • Qty: {item.quantity}
+                    </p>
                   </div>
-                ))}
-              </div>
-              <div className="flex justify-between font-extrabold text-sm pt-1">
-                <span>{t('Total Bill:', 'সর্বমোট বিল:')}</span>
-                <span className="text-indigo-900 font-serif-title">৳{orderDetailModal.total.toLocaleString()}</span>
-              </div>
+                  <div className="font-bold text-slate-900 shrink-0">
+                    ৳{item.total_price.toLocaleString()}
+                  </div>
+                </div>
+              ))}
             </div>
-
-            <div className="pt-3 border-t border-slate-200 space-y-2 text-xs">
-              <label className="block font-bold text-slate-900">
-                {t('Update Order Status', 'অর্ডার স্ট্যাটাস পরিবর্তন')}
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {['Confirmed', 'Processing', 'Packed', 'Shipped', 'Delivered', 'Cancelled'].map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => handleUpdateOrderStatus(orderDetailModal.id, st)}
-                    className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                      orderDetailModal.order_status === st
-                        ? 'bg-indigo-700 text-white shadow-2xs'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    {st}
-                  </button>
-                ))}
-              </div>
+            <div className="flex justify-between font-extrabold text-sm pt-1">
+              <span>{t('Total Bill:', 'সর্বমোট বিল:')}</span>
+              <span className="text-indigo-900 font-serif-title">৳{orderDetailModal.total.toLocaleString()}</span>
             </div>
           </div>
-        </div>
+
+          <div className="pt-3 border-t border-slate-200 space-y-2 text-xs">
+            <label className="block font-bold text-slate-900">
+              {t('Update Order Status', 'অর্ডার স্ট্যাটাস পরিবর্তন')}
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {['Confirmed', 'Processing', 'Packed', 'Shipped', 'Delivered', 'Cancelled'].map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => handleUpdateOrderStatus(orderDetailModal.id, st)}
+                  className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                    orderDetailModal.order_status === st
+                      ? 'bg-indigo-700 text-white shadow-2xs'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+          </div>
+        </ModalShell>
       )}
 
       {/* ====================================================
           MODAL: PRODUCT PHOTOS & GALLERY MANAGEMENT
          ==================================================== */}
       {photoModalOpen && selectedProductForPhotos && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
-            {/* Header */}
-            <div className="flex justify-between items-start border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
-                  <Camera className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900 font-serif-title">
-                    {t('Product Pictures & Gallery', 'পণ্যের ছবি ও গ্যালারি ব্যবস্থাপনা')}
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    {selectedProductForPhotos.name_en} • <span className="font-semibold text-slate-700">{selectedProductForPhotos.category}</span> • ID: <span className="font-mono">{selectedProductForPhotos.id}</span>
-                  </p>
-                </div>
-              </div>
-              <button 
-                onClick={() => setPhotoModalOpen(false)} 
-                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
+        <ModalShell
+          onClose={() => setPhotoModalOpen(false)}
+          maxWidthClass="max-w-3xl"
+          icon={
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <Camera className="w-5 h-5" />
+            </div>
+          }
+          title={<span className="font-serif-title">{t('Product Pictures & Gallery', 'পণ্যের ছবি ও গ্যালারি ব্যবস্থাপনা')}</span>}
+          subtitle={
+            <>
+              {selectedProductForPhotos.name_en} • <span className="font-semibold text-slate-700">{selectedProductForPhotos.category}</span> • ID: <span className="font-mono">{selectedProductForPhotos.id}</span>
+            </>
+          }
+          bodyClassName="p-5 sm:p-6 space-y-4"
+          footer={
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setPhotoModalOpen(false)}
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                {t('Cancel', 'বাতিল')}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleSaveProductPhotos}
+                disabled={isSavingPhotos}
+                className="px-5 py-2 bg-indigo-700 hover:bg-indigo-800 text-white font-bold rounded-xl text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {isSavingPhotos ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{t('Saving Pictures...', 'সংরক্ষণ হচ্ছে...')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4" />
+                    <span>{t('Save Product Pictures', 'ছবি সংরক্ষণ করুন')}</span>
+                  </>
+                )}
               </button>
             </div>
+          }
+        >
 
             {/* Current Primary Photo Preview Bar */}
             <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-wrap sm:flex-nowrap items-center gap-4">
@@ -2488,37 +2480,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
               </div>
             )}
 
-            {/* Modal Actions Footer */}
-            <div className="flex items-center justify-between pt-4 border-t border-slate-200">
-              <button
-                type="button"
-                onClick={() => setPhotoModalOpen(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer"
-              >
-                {t('Cancel', 'বাতিল')}
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSaveProductPhotos}
-                disabled={isSavingPhotos}
-                className="px-5 py-2 bg-indigo-700 hover:bg-indigo-800 text-white font-bold rounded-xl text-xs shadow-md transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                {isSavingPhotos ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>{t('Saving Pictures...', 'সংরক্ষণ হচ্ছে...')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Check className="w-4 h-4" />
-                    <span>{t('Save Product Pictures', 'ছবি সংরক্ষণ করুন')}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
+        </ModalShell>
       )}
 
     </div>

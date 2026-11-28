@@ -186,7 +186,7 @@ schemaRouter.post('/measurement-profiles', (req: Request, res: Response) => {
     id: `prof-${Date.now()}`,
     customer_id,
     profile_name,
-    gender: gender === 'women' ? 'women' : 'men',
+    gender: gender === 'women' ? 'women' : gender === 'kids' ? 'kids' : 'men',
     unit: unit === 'cm' ? 'cm' : 'inch',
     notes: notes || null,
     created_at: new Date().toISOString()
@@ -259,7 +259,7 @@ schemaRouter.post('/garments', (req: Request, res: Response) => {
     slug,
     name_bn,
     name_en,
-    gender: gender === 'women' ? 'women' : 'men',
+    gender: gender === 'women' ? 'women' : gender === 'kids' ? 'kids' : 'men',
     base_price: Number(base_price),
     fabric_yards: Number(fabric_yards || 2.5),
     delivery_days: Number(delivery_days || 4),

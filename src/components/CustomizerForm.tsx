@@ -4,6 +4,7 @@ import { CustomizationOptionArt } from './CustomizationArt';
 import { GarmentLiveVisualizer } from './GarmentLiveVisualizer';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { SizeGuideTooltip } from './common/SizeGuideTooltip';
+import { ModalShell } from './common/ModalShell';
 import { CUSTOMIZATION_GUIDES, CustomizationOptionGuide } from '../data/customizationGuides';
 import { getPresetsForGarment, StylePreset } from '../data/stylePresets';
 import { GarmentCustomizationGroup } from '../types/tailor';
@@ -24,7 +25,8 @@ import {
   CheckCircle2,
   SlidersHorizontal,
   Star,
-  CheckCheck
+  CheckCheck,
+  Search
 } from 'lucide-react';
 
 export const CustomizerForm: React.FC = () => {
@@ -51,6 +53,8 @@ export const CustomizerForm: React.FC = () => {
   const [showMobileVisualizer, setShowMobileVisualizer] = useState(false);
   const [showFloatingPreviewModal, setShowFloatingPreviewModal] = useState(false);
   const [selectedGroupTab, setSelectedGroupTab] = useState<string>('all');
+  const [optionPriceFilter, setOptionPriceFilter] = useState<'all' | 'free' | 'premium'>('all');
+  const [optionSearch, setOptionSearch] = useState<string>('');
   const [appliedPresetToast, setAppliedPresetToast] = useState<string | null>(null);
 
   if (!activeGarment) {
@@ -386,14 +390,132 @@ export const CustomizerForm: React.FC = () => {
                 );
               })}
             </div>
+
+            {/* Option Pricing Facet & Quick Option Search */}
+            {(() => {
+              const visibleGroups =
+                selectedGroupTab === 'all'
+                  ? activeGarment.customizationGroups
+                  : activeGarment.customizationGroups.filter((g) => g.id === selectedGroupTab);
+              const allVisibleOpts = visibleGroups.flatMap((g) => g.options);
+              const freeCount = allVisibleOpts.filter((o) => o.priceDelta === 0).length;
+              const premiumCount = allVisibleOpts.filter((o) => o.priceDelta > 0).length;
+
+              return (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-[#DCE0E6]">
+                  <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setOptionPriceFilter('all')}
+                      className={`px-2.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
+                        optionPriceFilter === 'all'
+                          ? 'bg-[#2C3A52] text-[#FCFBF8]'
+                          : 'bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#E8ECF2]'
+                      }`}
+                    >
+                      {t('All Options', 'সব অপশন')} ({allVisibleOpts.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOptionPriceFilter('free')}
+                      className={`px-2.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
+                        optionPriceFilter === 'free'
+                          ? 'bg-[#2C3A52] text-[#FCFBF8]'
+                          : 'bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#E8ECF2]'
+                      }`}
+                    >
+                      {t('Included (৳0)', 'ফ্রি (৳০)')} ({freeCount})
+                    </button>
+                    {premiumCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setOptionPriceFilter('premium')}
+                        className={`px-2.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
+                          optionPriceFilter === 'premium'
+                            ? 'bg-[#2C3A52] text-[#FCFBF8]'
+                            : 'bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#E8ECF2]'
+                        }`}
+                      >
+                        {t('Premium (+৳)', 'প্রিমিয়াম (+৳)')} ({premiumCount})
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="relative sm:w-56">
+                    <Search className="w-3.5 h-3.5 text-[#5C6677] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={optionSearch}
+                      onChange={(e) => setOptionSearch(e.target.value)}
+                      placeholder={t('Filter style options...', 'স্টাইল অপশন খুঁজুন...')}
+                      className="w-full h-8 pl-8 pr-7 text-xs rounded-lg border border-[#C5CBD4] bg-[#F6F4EF]/70 text-[#1E2530] focus:bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                    />
+                    {optionSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setOptionSearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Main Garment Customization Groups (Collar, Sleeve, Pocket, etc.) */}
           <div className="space-y-5">
-            {(selectedGroupTab === 'all' 
-              ? activeGarment.customizationGroups 
-              : activeGarment.customizationGroups.filter(g => g.id === selectedGroupTab)
-            ).map((group) => {
+            {(() => {
+              const q = optionSearch.trim().toLowerCase();
+              const visibleGroups = (
+                selectedGroupTab === 'all'
+                  ? activeGarment.customizationGroups
+                  : activeGarment.customizationGroups.filter((g) => g.id === selectedGroupTab)
+              )
+                .map((group) => {
+                  const filteredOptions = group.options.filter((opt) => {
+                    if (optionPriceFilter === 'free' && opt.priceDelta > 0) return false;
+                    if (optionPriceFilter === 'premium' && opt.priceDelta === 0) return false;
+                    if (q) {
+                      const guide = CUSTOMIZATION_GUIDES[opt.id];
+                      const hit =
+                        (opt.labelEn || '').toLowerCase().includes(q) ||
+                        (opt.labelBn || '').toLowerCase().includes(q) ||
+                        (guide?.badge || '').toLowerCase().includes(q) ||
+                        (guide?.simpleExplanation || '').toLowerCase().includes(q) ||
+                        (guide?.simpleExplanationBn || '').toLowerCase().includes(q);
+                      if (!hit) return false;
+                    }
+                    return true;
+                  });
+                  return { group, filteredOptions };
+                })
+                .filter((entry) => entry.filteredOptions.length > 0);
+
+              if (visibleGroups.length === 0) {
+                return (
+                  <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-8 text-center space-y-2.5">
+                    <p className="text-xs font-semibold text-[#434C5E]">
+                      {t('No style options match your filter.', 'এই ফিল্টারে কোনো স্টাইল অপশন পাওয়া যায়নি।')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOptionPriceFilter('all');
+                        setOptionSearch('');
+                        setSelectedGroupTab('all');
+                      }}
+                      className="px-4 py-1.5 bg-[#2C3A52] text-[#FCFBF8] text-xs font-bold rounded-lg cursor-pointer"
+                    >
+                      {t('Show All Style Options', 'সব স্টাইল অপশন দেখুন')}
+                    </button>
+                  </div>
+                );
+              }
+
+              return visibleGroups.map(({ group, filteredOptions }) => {
               const currentSelected = selectedCustomizations[group.id] || group.defaultOptionId;
 
               return (
@@ -434,7 +556,7 @@ export const CustomizerForm: React.FC = () => {
                       ? "grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3.5"
                       : "grid grid-cols-1 sm:grid-cols-2 gap-3.5"
                   }>
-                    {group.options.map((option) => {
+                    {filteredOptions.map((option) => {
                       const isSelected = currentSelected === option.id;
                       const guide = CUSTOMIZATION_GUIDES[option.id];
 
@@ -558,7 +680,8 @@ export const CustomizerForm: React.FC = () => {
                   </div>
                 </div>
               );
-            })}
+            });
+            })()}
 
             {/* Monogramming & Bespoke Initials Section */}
             <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 shadow-xs space-y-4">
@@ -732,211 +855,218 @@ export const CustomizerForm: React.FC = () => {
 
       {/* Floating Preview Modal for Mobile */}
       {showFloatingPreviewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 modal-backdrop-dorji animate-in fade-in duration-200">
-          <div className="bg-[#FCFBF8] rounded-2xl max-w-lg w-full p-4 sm:p-5 shadow-2xl border border-[#C5CBD4] space-y-4 relative max-h-[90vh] overflow-y-auto">
-            <button
-              onClick={() => setShowFloatingPreviewModal(false)}
-              className="absolute top-3 right-3 p-1.5 rounded-full text-[#434C5E] hover:text-[#1E2530] hover:bg-[#EFECE6] cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-2 pb-2 border-b border-[#DCE0E6]">
-              <Sparkles className="w-4 h-4 text-[#2C3A52]" />
-              <h3 className="text-base font-bold text-[#1E2530] font-serif-title">
-                {t('Live 2D Interactive Preview', 'লাইভ ২ডি পোশাক প্রিভিউ')}
-              </h3>
+        <ModalShell
+          onClose={() => setShowFloatingPreviewModal(false)}
+          maxWidthClass="max-w-lg"
+          backdropClassName="modal-backdrop-dorji"
+          panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
+          headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
+          footerClassName="border-[#DCE0E6] bg-[#F6F4EF]"
+          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#EFECE6]"
+          icon={
+            <div className="w-8 h-8 rounded-lg bg-[#E8ECF2] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52]">
+              <Sparkles className="w-4 h-4" />
             </div>
-
-            <GarmentLiveVisualizer
-              garment={activeGarment}
-              selectedCustomizations={selectedCustomizations}
-              stitchingSpecs={stitchingSpecs}
-              fabricDetails={fabricDetails}
-              t={t}
-            />
-
+          }
+          title={
+            <span className="font-serif-title text-[#1E2530]">
+              {t('Live 2D Interactive Preview', 'লাইভ ২ডি পোশাক প্রিভিউ')}
+            </span>
+          }
+          bodyClassName="p-4 sm:p-5"
+          footer={
             <button
+              type="button"
               onClick={() => setShowFloatingPreviewModal(false)}
               className="w-full py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
             >
               {t('Continue Selecting Options', 'অপশন নির্বাচন চালিয়ে যান')}
             </button>
-          </div>
-        </div>
+          }
+        >
+          <GarmentLiveVisualizer
+            garment={activeGarment}
+            selectedCustomizations={selectedCustomizations}
+            stitchingSpecs={stitchingSpecs}
+            fabricDetails={fabricDetails}
+            t={t}
+          />
+        </ModalShell>
       )}
 
       {/* Category Side-by-Side Comparison Modal */}
       {activeCompareGroup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-dorji animate-in fade-in duration-200">
-          <div className="bg-[#FCFBF8] rounded-2xl max-w-2xl w-full p-4 sm:p-6 shadow-2xl border border-[#C5CBD4] space-y-4 relative max-h-[90vh] overflow-y-auto">
-            <button
-              onClick={() => setActiveCompareGroup(null)}
-              className="absolute top-3 right-3 p-1.5 rounded-full text-[#434C5E] hover:text-[#1E2530] hover:bg-[#EFECE6] cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            <div className="flex items-center gap-3 pb-3 border-b border-[#DCE0E6]">
-              <div className="w-9 h-9 rounded-xl bg-[#E8ECF2] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] font-bold">
-                <Sparkles className="w-4 h-4 text-[#2C3A52]" />
-              </div>
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4]">
-                  {t('Side-by-Side Comparison', 'পাশাপাশি তুলনা')}
-                </span>
-                <h3 className="text-lg font-bold text-[#1E2530] font-serif-title mt-0.5">
-                  {t(activeCompareGroup.titleEn, activeCompareGroup.titleBn)} {t('Options', 'অপশন')}
-                </h3>
+        <ModalShell
+          onClose={() => setActiveCompareGroup(null)}
+          maxWidthClass="max-w-2xl"
+          backdropClassName="modal-backdrop-dorji"
+          panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
+          headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
+          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#EFECE6]"
+          icon={
+            <div className="w-9 h-9 rounded-xl bg-[#E8ECF2] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] font-bold">
+              <Sparkles className="w-4 h-4 text-[#2C3A52]" />
+            </div>
+          }
+          title={
+            <div>
+              <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4] mb-0.5">
+                {t('Side-by-Side Comparison', 'পাশাপাশি তুলনা')}
+              </span>
+              <div className="font-serif-title text-[#1E2530]">
+                {t(activeCompareGroup.titleEn, activeCompareGroup.titleBn)} {t('Options', 'অপশন')}
               </div>
             </div>
+          }
+          bodyClassName="p-4 sm:p-6"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {activeCompareGroup.options.map((opt) => {
+              const isSelected = (selectedCustomizations[activeCompareGroup.id] || activeCompareGroup.defaultOptionId) === opt.id;
+              const guide = CUSTOMIZATION_GUIDES[opt.id];
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              {activeCompareGroup.options.map((opt) => {
-                const isSelected = (selectedCustomizations[activeCompareGroup.id] || activeCompareGroup.defaultOptionId) === opt.id;
-                const guide = CUSTOMIZATION_GUIDES[opt.id];
+              return (
+                <div
+                  key={opt.id}
+                  className={`p-3 rounded-xl border transition-all flex flex-col justify-between gap-2.5 ${
+                    isSelected
+                      ? 'border-[#2C3A52] bg-[#E8ECF2]/60 ring-2 ring-[#2C3A52]/20'
+                      : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#1E2530]">
+                      {t(opt.labelEn, opt.labelBn)}
+                    </span>
+                    {isSelected ? (
+                      <span className="text-[10px] font-bold bg-[#2C3A52] text-[#FCFBF8] px-2 py-0.5 rounded-full">
+                        {t('Selected', 'নির্বাচিত')}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-semibold text-[#5C6677]">
+                        {opt.priceDelta === 0 ? t('Included', 'অন্তর্ভুক্ত') : `+৳${opt.priceDelta}`}
+                      </span>
+                    )}
+                  </div>
 
-                return (
-                  <div
-                    key={opt.id}
-                    className={`p-3 rounded-xl border transition-all flex flex-col justify-between gap-2.5 ${
+                  <div className="w-full h-24 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] flex items-center justify-center overflow-hidden relative group/art">
+                    <CustomizationOptionArt optionId={opt.id} customImage={opt.image} isSelected={isSelected} />
+                  </div>
+
+                  {guide && (
+                    <p className="text-[11px] text-[#434C5E] leading-relaxed">
+                      {t(guide.simpleExplanation, guide.simpleExplanationBn)}
+                    </p>
+                  )}
+
+                  {guide && (
+                    <div className="text-[10px] text-[#1E2530] bg-[#EFECE6] px-2 py-1 rounded font-medium border border-[#C5CBD4]">
+                      {t(`Best for: ${guide.bestFor}`, `উপযুক্ত: ${guide.bestFor}`)}
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      updateCustomization(activeCompareGroup.id, opt.id);
+                      setActiveCompareGroup(null);
+                    }}
+                    className={`w-full py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                       isSelected
-                        ? 'border-[#2C3A52] bg-[#E8ECF2]/60 ring-2 ring-[#2C3A52]/20'
-                        : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
+                        ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
+                        : 'bg-[#EFECE6] hover:bg-[#2C3A52] text-[#1E2530] hover:text-[#FCFBF8] border border-[#C5CBD4]'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#1E2530]">
-                        {t(opt.labelEn, opt.labelBn)}
-                      </span>
-                      {isSelected ? (
-                        <span className="text-[10px] font-bold bg-[#2C3A52] text-[#FCFBF8] px-2 py-0.5 rounded-full">
-                          {t('Selected', 'নির্বাচিত')}
-                        </span>
-                      ) : (
-                        <span className="text-[10px] font-semibold text-[#5C6677]">
-                          {opt.priceDelta === 0 ? t('Included', 'অন্তর্ভুক্ত') : `+৳${opt.priceDelta}`}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="w-full h-24 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] flex items-center justify-center overflow-hidden relative group/art">
-                      <CustomizationOptionArt optionId={opt.id} customImage={opt.image} isSelected={isSelected} />
-                    </div>
-
-                    {guide && (
-                      <p className="text-[11px] text-[#434C5E] leading-relaxed">
-                        {t(guide.simpleExplanation, guide.simpleExplanationBn)}
-                      </p>
-                    )}
-
-                    {guide && (
-                      <div className="text-[10px] text-[#1E2530] bg-[#EFECE6] px-2 py-1 rounded font-medium border border-[#C5CBD4]">
-                        {t(`Best for: ${guide.bestFor}`, `উপযুক্ত: ${guide.bestFor}`)}
-                      </div>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        updateCustomization(activeCompareGroup.id, opt.id);
-                        setActiveCompareGroup(null);
-                      }}
-                      className={`w-full py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                        isSelected
-                          ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
-                          : 'bg-[#EFECE6] hover:bg-[#2C3A52] text-[#1E2530] hover:text-[#FCFBF8] border border-[#C5CBD4]'
-                      }`}
-                    >
-                      {isSelected ? t('Keep Selected', 'নির্বাচিত রাখা হয়েছে') : t('Choose This Style', 'এই স্টাইল বেছে নিন')}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+                    {isSelected ? t('Keep Selected', 'নির্বাচিত রাখা হয়েছে') : t('Choose This Style', 'এই স্টাইল বেছে নিন')}
+                  </button>
+                </div>
+              );
+            })}
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* Option Guide Explanation Modal */}
       {activeGuideModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-dorji animate-in fade-in duration-200">
-          <div className="bg-[#FCFBF8] rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-[#C5CBD4] space-y-4 relative">
-            <button
-              onClick={() => setActiveGuideModal(null)}
-              className="absolute top-4 right-4 p-1.5 rounded-full text-[#434C5E] hover:text-[#1E2530] hover:bg-[#EFECE6] cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {/* Modal Header */}
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#E8ECF2] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] font-bold">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4]">
-                  {activeGuideModal.guide.badge}
-                </span>
-                <h3 className="text-lg font-bold text-[#1E2530] font-serif-title mt-0.5">
-                  {t(activeGuideModal.labelEn, activeGuideModal.labelBn)}
-                </h3>
-              </div>
+        <ModalShell
+          onClose={() => setActiveGuideModal(null)}
+          maxWidthClass="max-w-lg"
+          backdropClassName="modal-backdrop-dorji"
+          panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
+          headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
+          footerClassName="border-[#DCE0E6] bg-[#F6F4EF]"
+          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#EFECE6]"
+          icon={
+            <div className="w-10 h-10 rounded-xl bg-[#E8ECF2] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] font-bold">
+              <Sparkles className="w-5 h-5" />
             </div>
-
-            {/* High-def illustration */}
-            <div className="w-full h-36 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] overflow-hidden flex items-center justify-center p-2">
-              <CustomizationOptionArt 
-                optionId={activeGuideModal.guide.id} 
-                customImage={activeGarment?.customizationGroups?.flatMap(g => g.options)?.find(o => o.id === activeGuideModal.guide.id)?.image}
-                isSelected={true} 
-                className="w-full h-32" 
-              />
-            </div>
-
-            {/* Explanation & Bengali */}
-            <div className="space-y-2">
-              <h4 className="text-xs font-bold text-[#2C3A52] uppercase tracking-wider">
-                {t('Style Overview & What Makes It Unique', 'এই ডিজাইনের বৈশিষ্ট্য ও সুবিধা')}
-              </h4>
-              <p className="text-xs text-[#1E2530] leading-relaxed bg-[#F6F4EF] p-3 rounded-lg border border-[#DCE0E6]">
-                {t(activeGuideModal.guide.simpleExplanation, activeGuideModal.guide.simpleExplanationBn)}
-              </p>
-            </div>
-
-            {/* Key Visual Highlights */}
-            <div className="space-y-1.5">
-              <h4 className="text-xs font-bold text-[#2C3A52] uppercase tracking-wider">
-                {t('Visual Highlights', 'প্রধান হাইলাইটস')}
-              </h4>
-              <ul className="grid grid-cols-1 gap-1.5">
-                {activeGuideModal.guide.visualHighlights.map((highlight, idx) => (
-                  <li key={idx} className="flex items-center gap-2 text-xs text-[#434C5E]">
-                    <Check className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
-                    <span>{highlight}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Best For */}
-            <div className="pt-2 border-t border-[#DCE0E6] flex items-center justify-between">
-              <span className="text-xs text-[#5C6677] font-medium">
-                {t('Recommended Occasion:', 'উপযুক্ত উপলক্ষ:')}
+          }
+          title={
+            <div>
+              <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4] mb-0.5">
+                {activeGuideModal.guide.badge}
               </span>
-              <span className="text-xs font-bold text-[#1E2530] bg-[#EFECE6] border border-[#C5CBD4] px-2.5 py-1 rounded-lg">
-                {activeGuideModal.guide.bestFor}
-              </span>
+              <div className="font-serif-title text-[#1E2530]">
+                {t(activeGuideModal.labelEn, activeGuideModal.labelBn)}
+              </div>
             </div>
-
+          }
+          bodyClassName="p-5 sm:p-6 space-y-4"
+          footer={
             <button
+              type="button"
               onClick={() => setActiveGuideModal(null)}
               className="w-full py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
             >
               {t('Got It, Close Guide', 'বুঝেছি, বন্ধ করুন')}
             </button>
+          }
+        >
+          {/* High-def illustration */}
+          <div className="w-full h-36 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] overflow-hidden flex items-center justify-center p-2">
+            <CustomizationOptionArt 
+              optionId={activeGuideModal.guide.id} 
+              customImage={activeGarment?.customizationGroups?.flatMap(g => g.options)?.find(o => o.id === activeGuideModal.guide.id)?.image}
+              isSelected={true} 
+              className="w-full h-32" 
+            />
           </div>
-        </div>
+
+          {/* Explanation & Bengali */}
+          <div className="space-y-2">
+            <h4 className="text-xs font-bold text-[#2C3A52] uppercase tracking-wider">
+              {t('Style Overview & What Makes It Unique', 'এই ডিজাইনের বৈশিষ্ট্য ও সুবিধা')}
+            </h4>
+            <p className="text-xs text-[#1E2530] leading-relaxed bg-[#F6F4EF] p-3 rounded-lg border border-[#DCE0E6]">
+              {t(activeGuideModal.guide.simpleExplanation, activeGuideModal.guide.simpleExplanationBn)}
+            </p>
+          </div>
+
+          {/* Key Visual Highlights */}
+          <div className="space-y-1.5">
+            <h4 className="text-xs font-bold text-[#2C3A52] uppercase tracking-wider">
+              {t('Visual Highlights', 'প্রধান হাইলাইটস')}
+            </h4>
+            <ul className="grid grid-cols-1 gap-1.5">
+              {activeGuideModal.guide.visualHighlights.map((highlight, idx) => (
+                <li key={idx} className="flex items-center gap-2 text-xs text-[#434C5E]">
+                  <Check className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                  <span>{highlight}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Best For */}
+          <div className="pt-2 border-t border-[#DCE0E6] flex items-center justify-between gap-2">
+            <span className="text-xs text-[#5C6677] font-medium">
+              {t('Recommended Occasion:', 'উপযুক্ত উপলক্ষ:')}
+            </span>
+            <span className="text-xs font-bold text-[#1E2530] bg-[#EFECE6] border border-[#C5CBD4] px-2.5 py-1 rounded-lg">
+              {activeGuideModal.guide.bestFor}
+            </span>
+          </div>
+        </ModalShell>
       )}
     </div>
   );

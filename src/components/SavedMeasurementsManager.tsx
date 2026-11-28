@@ -258,7 +258,7 @@ export const SavedMeasurementsManager: React.FC = () => {
                 >
                   {GARMENTS_DATA.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {t(g.nameEn, g.nameBn)} ({t(g.gender === 'men' ? "Men's" : "Women's", g.gender === 'men' ? 'পুরুষ' : 'নারী')})
+                      {t(g.nameEn, g.nameBn)} ({g.gender === 'men' ? t("Men's", 'পুরুষ') : g.gender === 'women' ? t("Women's", 'নারী') : t("Kids'", 'ছোটদের')})
                     </option>
                   ))}
                 </select>

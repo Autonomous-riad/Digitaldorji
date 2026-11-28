@@ -65,6 +65,7 @@ async function startServer() {
   // Rate-Limited Sensitive API Routes
   app.use('/api/auth/login', loginRateLimiter);
   app.use('/api/auth/admin-login', loginRateLimiter);
+  app.use('/api/auth/staff-login', loginRateLimiter);
   app.use('/api/auth', authRouter);
 
   app.use('/api/orders', ordersRouter);
@@ -101,8 +102,14 @@ async function startServer() {
     next(err);
   });
 
-  // Serve static files from public directory
-  app.use(express.static(path.join(process.cwd(), 'public')));
+  // Serve static files from public directory (never cache sw.js so updates apply immediately)
+  app.use(express.static(path.join(process.cwd(), 'public'), {
+    setHeaders: (res, filePath) => {
+      if (filePath.endsWith('sw.js')) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      }
+    }
+  }));
 
   // Determine if running in production mode (or compiled bundle)
   const isProduction =

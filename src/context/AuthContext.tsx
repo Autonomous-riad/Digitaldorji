@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { UserProfile, UserRole } from '../types/auth';
 import { authApi, getStoredToken, setStoredToken } from '../services/api';
+import { isDeliveryStaffUser } from '../utils/permissions';
 
 interface AuthContextType {
   user: UserProfile | null;
@@ -9,12 +10,14 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isAdmin: boolean;
   isStaff: boolean;
+  isDeliveryStaff: boolean;
   isStaffOrAdmin: boolean;
   isCustomer: boolean;
   isLoggedInCustomer: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<UserProfile>;
   adminLogin: (email: string, password: string) => Promise<UserProfile>;
+  staffLogin: (email: string, password: string) => Promise<UserProfile>;
   sendPhoneOtp: (phone: string) => Promise<{ success: boolean; message?: string }>;
   verifyPhoneOtp: (phone: string, token: string, name?: string) => Promise<UserProfile>;
   register: (data: { name: string; email: string; password: string; phone?: string; address?: string; city?: string; gender?: string }) => Promise<UserProfile>;
@@ -22,6 +25,7 @@ interface AuthContextType {
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
   verifyAdminSession: () => Promise<boolean>;
+  verifyStaffSession: () => Promise<boolean>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -128,6 +132,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  const staffLogin = async (email: string, password: string): Promise<UserProfile> => {
+    setIsLoading(true);
+    try {
+      const res = await authApi.staffLogin(email, password);
+      setStoredToken(res.token);
+      setToken(res.token);
+      setUser(res.user);
+      return res.user;
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const register = async (data: { name: string; email: string; password: string; phone?: string; address?: string; city?: string; gender?: string }): Promise<UserProfile> => {
     setIsLoading(true);
     try {
@@ -171,10 +188,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  const verifyStaffSession = async (): Promise<boolean> => {
+    try {
+      const res = await authApi.verifyStaff();
+      return !!res.authorized;
+    } catch {
+      return false;
+    }
+  };
+
   const role: UserRole = user?.role || 'customer';
   const isAuthenticated = !!user;
   const isAdmin = user?.role === 'admin';
   const isStaff = user?.role === 'staff';
+  const isDeliveryStaff = isDeliveryStaffUser(user);
   const isStaffOrAdmin = isAdmin || isStaff;
   const isLoggedInCustomer = isAuthenticated && user?.role === 'customer';
   const isCustomer = user?.role === 'customer' || !user;
@@ -188,19 +215,22 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         isAuthenticated,
         isAdmin,
         isStaff,
+        isDeliveryStaff,
         isStaffOrAdmin,
         isCustomer,
         isLoggedInCustomer,
         isLoading,
         login,
         adminLogin,
+        staffLogin,
         sendPhoneOtp,
         verifyPhoneOtp,
         register,
         updateProfile,
         logout,
         refreshUser,
-        verifyAdminSession
+        verifyAdminSession,
+        verifyStaffSession
       }}
     >
       {children}

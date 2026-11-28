@@ -1,4 +1,4 @@
-export type GenderCategory = 'men' | 'women';
+export type GenderCategory = 'men' | 'women' | 'kids';
 
 export type MeasurementMethod = 'custom_manual' | 'preset_size' | 'reference_sample' | 'home_technician' | 'use_my_clothes';
 

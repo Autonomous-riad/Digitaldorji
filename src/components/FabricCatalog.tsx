@@ -1,83 +1,512 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
-import { FabricProduct, GarmentItem } from '../types/tailor';
-import { GARMENTS_DATA } from '../data/garments';
+import { FabricProduct, GarmentItem, GenderCategory } from '../types/tailor';
 import { formatBDT } from '../utils/currency';
+import {
+  buildDynamicPriceBrackets,
+  countFacetValues,
+  crossFilterItems,
+  matchesPriceBrackets,
+  parseCsvParam,
+  toggleArrayValue,
+} from '../utils/facetedFilter';
+import { ActiveFilterBar, ActiveFilterPill } from './common/ActiveFilterBar';
 import { OptimizedImage } from './common/OptimizedImage';
 import { EmptyState } from './common/EmptyState';
 import { ItemCard } from './common/ItemCard';
-import { 
-  Sparkles, 
-  Search, 
-  Filter, 
-  SlidersHorizontal, 
-  Scissors, 
-  Eye, 
-  Check, 
-  Layers, 
-  Droplet, 
-  Sun, 
-  ShieldCheck, 
-  X, 
+import { ModalShell } from './common/ModalShell';
+import {
+  Search,
+  Filter,
+  SlidersHorizontal,
+  Scissors,
+  Check,
+  Layers,
+  X,
   ArrowRight,
-  Info,
-  ChevronRight,
+  ArrowUpDown,
+  Sparkles,
+  User,
   Heart,
-  Tag
+  Baby,
 } from 'lucide-react';
 
+type FabricSortBy = 'featured' | 'price_low' | 'price_high' | 'weight_light';
+
+const MATERIAL_LABELS: Record<string, { en: string; bn: string }> = {
+  cotton: { en: 'Cotton', bn: 'কটন (সুতি)' },
+  linen: { en: 'Linen', bn: 'লিনেন' },
+  silk: { en: 'Pure Silk', bn: 'র সিল্ক' },
+  wool_blend: { en: 'Merino Wool & Suiting', bn: 'মেরিনো উল ও স্যুট' },
+  georgette_chiffon: { en: 'Georgette & Chiffon', bn: 'জর্জেট ও শিফন' },
+  khadi: { en: 'Heritage Khadi', bn: 'তাঁতের খাদি' },
+  brocade_jamdani: { en: 'Jamdani & Brocade', bn: 'জামদানি ও ব্রোকেড' },
+  twill_poplin: { en: 'Twill & Poplin', bn: 'টুইল ও পপলিন' },
+};
+
+const SEASON_LABELS: Record<string, { en: string; bn: string }> = {
+  'All-Season': { en: 'All-Season', bn: 'সব মৌসুম' },
+  'Summer Cool': { en: 'Summer Cool', bn: 'গ্রীষ্মকালীন আরামদায়ক' },
+  'Festive / Wedding': { en: 'Festive / Wedding', bn: 'উৎসব ও বিয়ে' },
+  'Winter Warm': { en: 'Winter Warm', bn: 'শীতকালীন উষ্ণ' },
+};
+
+function formatMaterialLabel(key: string, lang: 'en' | 'bn'): string {
+  const known = MATERIAL_LABELS[key];
+  if (known) return lang === 'bn' ? known.bn : known.en;
+  return key
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatSeasonLabel(season: string, lang: 'en' | 'bn'): string {
+  const known = SEASON_LABELS[season];
+  if (known) return lang === 'bn' ? known.bn : known.en;
+  return season;
+}
+
+function isFabricInStock(fab: FabricProduct): boolean {
+  return fab.inStock !== false && (fab.stockGaz === undefined || fab.stockGaz > 0);
+}
+
 export const FabricCatalog: React.FC = () => {
-  const { t, fabrics, garments, startOrderWithFabric, setActiveStep } = useTailor();
-  
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedMaterial, setSelectedMaterial] = useState<string>('all');
-  const [selectedPattern, setSelectedPattern] = useState<string>('all');
-  const [selectedSeason, setSelectedSeason] = useState<string>('all');
-  const [selectedColor, setSelectedColor] = useState<string>('all');
-  const [sortBy, setSortBy] = useState<'featured' | 'price_low' | 'price_high'>('featured');
-  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
-  
+  const { t, lang, fabrics, garments, startOrderWithFabric } = useTailor();
+
+  const getInitialParams = () => {
+    if (typeof window === 'undefined') return new URLSearchParams();
+    return new URLSearchParams(window.location.search);
+  };
+
+  const initialParams = getInitialParams();
+
+  const [searchQuery, setSearchQuery] = useState<string>(
+    initialParams.get('q') || initialParams.get('search') || ''
+  );
+  const [selectedMaterials, setSelectedMaterials] = useState<string[]>(() =>
+    parseCsvParam(initialParams, ['materials', 'material'], true)
+  );
+  const [selectedPatterns, setSelectedPatterns] = useState<string[]>(() =>
+    parseCsvParam(initialParams, ['patterns', 'pattern'])
+  );
+  const [selectedSeasons, setSelectedSeasons] = useState<string[]>(() =>
+    parseCsvParam(initialParams, ['seasons', 'season'])
+  );
+  const [selectedColors, setSelectedColors] = useState<string[]>(() =>
+    parseCsvParam(initialParams, ['colors', 'color'])
+  );
+  const [selectedGarmentIds, setSelectedGarmentIds] = useState<string[]>(() =>
+    parseCsvParam(initialParams, ['garments', 'garment'])
+  );
+  const [selectedPriceBrackets, setSelectedPriceBrackets] = useState<string[]>(() =>
+    parseCsvParam(initialParams, ['prices', 'price'])
+  );
+  const [onlyInStock, setOnlyInStock] = useState<boolean>(
+    initialParams.get('in_stock') === 'true' || initialParams.get('in_stock') === '1'
+  );
+  const [sortBy, setSortBy] = useState<FabricSortBy>(() => {
+    const s = initialParams.get('sort') || 'featured';
+    return s === 'price_low' || s === 'price_high' || s === 'weight_light' ? s : 'featured';
+  });
+  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState<boolean>(false);
+
   const [inspectFabric, setInspectFabric] = useState<FabricProduct | null>(null);
   const [showGarmentSelectModal, setShowGarmentSelectModal] = useState<FabricProduct | null>(null);
 
-  // Filter fabrics
-  const filteredFabrics = fabrics.filter(fab => {
-    const matchesSearch = fab.nameEn.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          fab.nameBn.includes(searchQuery) ||
-                          fab.materialComposition.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          fab.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          fab.colorName.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    const matchesMaterial = selectedMaterial === 'all' || fab.materialCategory === selectedMaterial;
-    const matchesPattern = selectedPattern === 'all' || fab.pattern === selectedPattern;
-    const matchesSeason = selectedSeason === 'all' || fab.season === selectedSeason;
-    const matchesColor = selectedColor === 'all' || fab.colorHex === selectedColor;
+  // Modal internal filter state (Fabric -> Garment picker)
+  const [modalGenderFilter, setModalGenderFilter] = useState<'all' | GenderCategory>('all');
+  const [modalRecommendedOnly, setModalRecommendedOnly] = useState<boolean>(false);
+  const [modalGarmentSearch, setModalGarmentSearch] = useState<string>('');
 
-    return matchesSearch && matchesMaterial && matchesPattern && matchesSeason && matchesColor;
-  }).sort((a, b) => {
-    if (sortBy === 'price_low') return a.pricePerGaz - b.pricePerGaz;
-    if (sortBy === 'price_high') return b.pricePerGaz - a.pricePerGaz;
-    return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
-  });
+  // Reset modal filters whenever a new fabric modal opens
+  useEffect(() => {
+    if (showGarmentSelectModal) {
+      setModalGenderFilter('all');
+      setModalRecommendedOnly(false);
+      setModalGarmentSearch('');
+    }
+  }, [showGarmentSelectModal]);
 
-  const uniqueColors = Array.from(new Set(fabrics.map(f => f.colorHex))).map(hex => {
-    const matched = fabrics.find(f => f.colorHex === hex);
-    return { hex, name: matched?.colorName || '' };
-  });
+  // Sync state with browser back/forward navigation
+  useEffect(() => {
+    const handlePopState = () => {
+      if (window.location.pathname !== '/fabric-catalog') return;
+      const params = new URLSearchParams(window.location.search);
+      setSearchQuery(params.get('q') || params.get('search') || '');
+      setSelectedMaterials(parseCsvParam(params, ['materials', 'material'], true));
+      setSelectedPatterns(parseCsvParam(params, ['patterns', 'pattern']));
+      setSelectedSeasons(parseCsvParam(params, ['seasons', 'season']));
+      setSelectedColors(parseCsvParam(params, ['colors', 'color']));
+      setSelectedGarmentIds(parseCsvParam(params, ['garments', 'garment']));
+      setSelectedPriceBrackets(parseCsvParam(params, ['prices', 'price']));
+      setOnlyInStock(params.get('in_stock') === 'true' || params.get('in_stock') === '1');
+      const s = params.get('sort') || 'featured';
+      setSortBy(s === 'price_low' || s === 'price_high' || s === 'weight_light' ? s : 'featured');
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
-  const activeFiltersCount = 
-    (selectedMaterial !== 'all' ? 1 : 0) +
-    (selectedPattern !== 'all' ? 1 : 0) +
-    (selectedSeason !== 'all' ? 1 : 0) +
-    (selectedColor !== 'all' ? 1 : 0);
+  // Debounced URL query sync when on /fabric-catalog
+  const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.location.pathname !== '/fabric-catalog') return;
+    if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+
+    syncTimerRef.current = setTimeout(() => {
+      const params = new URLSearchParams();
+      if (selectedMaterials.length > 0) params.set('materials', selectedMaterials.join(','));
+      if (selectedPatterns.length > 0) params.set('patterns', selectedPatterns.join(','));
+      if (selectedSeasons.length > 0) params.set('seasons', selectedSeasons.join(','));
+      if (selectedColors.length > 0) params.set('colors', selectedColors.join(','));
+      if (selectedGarmentIds.length > 0) params.set('garments', selectedGarmentIds.join(','));
+      if (selectedPriceBrackets.length > 0) params.set('prices', selectedPriceBrackets.join(','));
+      if (onlyInStock) params.set('in_stock', 'true');
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      if (sortBy !== 'featured') params.set('sort', sortBy);
+
+      const qs = params.toString();
+      const targetUrl = qs ? `/fabric-catalog?${qs}` : '/fabric-catalog';
+      const currentFullUrl = `${window.location.pathname}${window.location.search}`;
+      if (targetUrl !== currentFullUrl) {
+        window.history.replaceState({}, '', targetUrl);
+      }
+    }, 200);
+
+    return () => {
+      if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    };
+  }, [
+    selectedMaterials,
+    selectedPatterns,
+    selectedSeasons,
+    selectedColors,
+    selectedGarmentIds,
+    selectedPriceBrackets,
+    onlyInStock,
+    searchQuery,
+    sortBy,
+  ]);
+
+  const allFabrics = fabrics || [];
+  const allGarments = garments || [];
+
+  // Dynamic price brackets built from actual catalog prices
+  const priceBrackets = useMemo(
+    () => buildDynamicPriceBrackets(allFabrics.map((f) => f.pricePerGaz)),
+    [allFabrics]
+  );
+
+  // Build facet predicates for standard cross-filtering
+  const facetPredicates = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return {
+      search: (fab: FabricProduct) => {
+        if (!q) return true;
+        return (
+          (fab.nameEn || '').toLowerCase().includes(q) ||
+          (fab.nameBn || '').toLowerCase().includes(q) ||
+          (fab.materialComposition || '').toLowerCase().includes(q) ||
+          (fab.materialCategory || '').toLowerCase().includes(q) ||
+          (fab.sku || '').toLowerCase().includes(q) ||
+          (fab.colorName || '').toLowerCase().includes(q) ||
+          (fab.colorNameBn || '').toLowerCase().includes(q) ||
+          (fab.pattern || '').toLowerCase().includes(q) ||
+          (fab.patternBn || '').toLowerCase().includes(q) ||
+          (fab.season || '').toLowerCase().includes(q) ||
+          (fab.descriptionEn || '').toLowerCase().includes(q) ||
+          (fab.descriptionBn || '').toLowerCase().includes(q) ||
+          (fab.tags || []).some((tag) => tag.toLowerCase().includes(q))
+        );
+      },
+      material: (fab: FabricProduct) =>
+        selectedMaterials.length === 0 ||
+        selectedMaterials.includes((fab.materialCategory || '').toLowerCase()),
+      pattern: (fab: FabricProduct) =>
+        selectedPatterns.length === 0 || selectedPatterns.includes(fab.pattern),
+      season: (fab: FabricProduct) =>
+        selectedSeasons.length === 0 || selectedSeasons.includes(fab.season),
+      color: (fab: FabricProduct) =>
+        selectedColors.length === 0 || selectedColors.includes(fab.colorHex),
+      garment: (fab: FabricProduct) =>
+        selectedGarmentIds.length === 0 ||
+        selectedGarmentIds.some((gid) => (fab.suitableGarmentIds || []).includes(gid)),
+      price: (fab: FabricProduct) =>
+        matchesPriceBrackets(fab.pricePerGaz, selectedPriceBrackets, priceBrackets),
+      inStock: (fab: FabricProduct) => !onlyInStock || isFabricInStock(fab),
+    };
+  }, [
+    searchQuery,
+    selectedMaterials,
+    selectedPatterns,
+    selectedSeasons,
+    selectedColors,
+    selectedGarmentIds,
+    selectedPriceBrackets,
+    priceBrackets,
+    onlyInStock,
+  ]);
+
+  // Cross-filtered facet options with live counts
+  const materialFacets = useMemo(() => {
+    const scope = crossFilterItems(allFabrics, facetPredicates, 'material');
+    const counts = countFacetValues(scope, (f) => [(f.materialCategory || '').toLowerCase()]);
+    const allKeys = Array.from(
+      new Set(allFabrics.map((f) => (f.materialCategory || '').toLowerCase()).filter(Boolean))
+    );
+    return allKeys
+      .map((key) => ({
+        key,
+        label: formatMaterialLabel(key, lang),
+        count: counts.get(key) || 0,
+      }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [allFabrics, facetPredicates, lang]);
+
+  const patternFacets = useMemo(() => {
+    const scope = crossFilterItems(allFabrics, facetPredicates, 'pattern');
+    const counts = countFacetValues(scope, (f) => (f.pattern ? [f.pattern] : []));
+    const seen = new Map<string, string>();
+    allFabrics.forEach((f) => {
+      if (f.pattern && !seen.has(f.pattern)) {
+        seen.set(f.pattern, f.patternBn || f.pattern);
+      }
+    });
+    return Array.from(seen.entries())
+      .map(([patternEn, patternBn]) => ({
+        key: patternEn,
+        label: lang === 'bn' ? patternBn : patternEn,
+        count: counts.get(patternEn) || 0,
+      }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [allFabrics, facetPredicates, lang]);
+
+  const seasonFacets = useMemo(() => {
+    const scope = crossFilterItems(allFabrics, facetPredicates, 'season');
+    const counts = countFacetValues(scope, (f) => (f.season ? [f.season] : []));
+    const allKeys = Array.from(new Set(allFabrics.map((f) => f.season).filter(Boolean)));
+    return allKeys
+      .map((key) => ({
+        key,
+        label: formatSeasonLabel(key, lang),
+        count: counts.get(key) || 0,
+      }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [allFabrics, facetPredicates, lang]);
+
+  const colorFacets = useMemo(() => {
+    const scope = crossFilterItems(allFabrics, facetPredicates, 'color');
+    const counts = countFacetValues(scope, (f) => (f.colorHex ? [f.colorHex] : []));
+    const seen = new Map<string, { nameEn: string; nameBn: string }>();
+    allFabrics.forEach((f) => {
+      if (f.colorHex && !seen.has(f.colorHex)) {
+        seen.set(f.colorHex, {
+          nameEn: f.colorName || f.colorHex,
+          nameBn: f.colorNameBn || f.colorName || f.colorHex,
+        });
+      }
+    });
+    return Array.from(seen.entries())
+      .map(([hex, meta]) => ({
+        hex,
+        label: lang === 'bn' ? meta.nameBn : meta.nameEn,
+        count: counts.get(hex) || 0,
+      }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [allFabrics, facetPredicates, lang]);
+
+  const garmentFacets = useMemo(() => {
+    const scope = crossFilterItems(allFabrics, facetPredicates, 'garment');
+    const counts = countFacetValues(scope, (f) => f.suitableGarmentIds || []);
+    const allIds = Array.from(
+      new Set(allFabrics.flatMap((f) => f.suitableGarmentIds || []).filter(Boolean))
+    );
+    return allIds
+      .map((gid) => {
+        const gObj = allGarments.find((g) => g.id === gid);
+        const fallback = gid
+          .replace(/[-_]+/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+        return {
+          id: gid,
+          label: gObj ? (lang === 'bn' ? gObj.nameBn : gObj.nameEn) : fallback,
+          count: counts.get(gid) || 0,
+        };
+      })
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [allFabrics, allGarments, facetPredicates, lang]);
+
+  const priceBracketFacets = useMemo(() => {
+    const scope = crossFilterItems(allFabrics, facetPredicates, 'price');
+    return priceBrackets.map((br) => ({
+      ...br,
+      count: scope.filter((f) => matchesPriceBrackets(f.pricePerGaz, [br.id], priceBrackets)).length,
+    }));
+  }, [allFabrics, facetPredicates, priceBrackets]);
+
+  // Final filtered & sorted fabric list
+  const filteredFabrics = useMemo(() => {
+    return crossFilterItems(allFabrics, facetPredicates).sort((a, b) => {
+      if (sortBy === 'price_low') return a.pricePerGaz - b.pricePerGaz;
+      if (sortBy === 'price_high') return b.pricePerGaz - a.pricePerGaz;
+      if (sortBy === 'weight_light') return (a.weightGsm || 999) - (b.weightGsm || 999);
+      return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
+    });
+  }, [allFabrics, facetPredicates, sortBy]);
+
+  const drawerActiveFiltersCount =
+    selectedPatterns.length +
+    selectedSeasons.length +
+    selectedColors.length +
+    selectedGarmentIds.length +
+    selectedPriceBrackets.length;
 
   const resetAllFilters = () => {
-    setSelectedMaterial('all');
-    setSelectedPattern('all');
-    setSelectedSeason('all');
-    setSelectedColor('all');
+    setSelectedMaterials([]);
+    setSelectedPatterns([]);
+    setSelectedSeasons([]);
+    setSelectedColors([]);
+    setSelectedGarmentIds([]);
+    setSelectedPriceBrackets([]);
+    setOnlyInStock(false);
     setSearchQuery('');
+    setSortBy('featured');
   };
+
+  // Build unified removable pills for ActiveFilterBar
+  const activeFilterPills = useMemo<ActiveFilterPill[]>(() => {
+    const pills: ActiveFilterPill[] = [];
+
+    selectedMaterials.forEach((mat) => {
+      pills.push({
+        key: `mat-${mat}`,
+        label: formatMaterialLabel(mat, lang),
+        variant: 'accent',
+        onRemove: () => setSelectedMaterials((prev) => prev.filter((m) => m !== mat)),
+      });
+    });
+
+    selectedGarmentIds.forEach((gid) => {
+      const f = garmentFacets.find((g) => g.id === gid);
+      pills.push({
+        key: `garment-${gid}`,
+        label: `${t('For:', 'জন্য:')} ${f?.label || gid}`,
+        variant: 'accent',
+        onRemove: () => setSelectedGarmentIds((prev) => prev.filter((id) => id !== gid)),
+      });
+    });
+
+    selectedSeasons.forEach((season) => {
+      pills.push({
+        key: `season-${season}`,
+        label: formatSeasonLabel(season, lang),
+        onRemove: () => setSelectedSeasons((prev) => prev.filter((s) => s !== season)),
+      });
+    });
+
+    selectedPatterns.forEach((pat) => {
+      const f = patternFacets.find((p) => p.key === pat);
+      pills.push({
+        key: `pat-${pat}`,
+        label: f?.label || pat,
+        onRemove: () => setSelectedPatterns((prev) => prev.filter((p) => p !== pat)),
+      });
+    });
+
+    selectedColors.forEach((hex) => {
+      const f = colorFacets.find((c) => c.hex === hex);
+      pills.push({
+        key: `color-${hex}`,
+        label: f?.label || hex,
+        colorHex: hex,
+        onRemove: () => setSelectedColors((prev) => prev.filter((c) => c !== hex)),
+      });
+    });
+
+    selectedPriceBrackets.forEach((bid) => {
+      const br = priceBrackets.find((b) => b.id === bid);
+      if (br) {
+        pills.push({
+          key: `price-${bid}`,
+          label: lang === 'bn' ? br.labelBn : br.labelEn,
+          onRemove: () => setSelectedPriceBrackets((prev) => prev.filter((id) => id !== bid)),
+        });
+      }
+    });
+
+    if (onlyInStock) {
+      pills.push({
+        key: 'in-stock',
+        label: t('In Stock Only', 'স্টকে আছে'),
+        variant: 'emerald',
+        onRemove: () => setOnlyInStock(false),
+      });
+    }
+
+    if (searchQuery.trim()) {
+      pills.push({
+        key: 'search',
+        label: `"${searchQuery.trim()}"`,
+        onRemove: () => setSearchQuery(''),
+      });
+    }
+
+    return pills;
+  }, [
+    selectedMaterials,
+    selectedGarmentIds,
+    selectedSeasons,
+    selectedPatterns,
+    selectedColors,
+    selectedPriceBrackets,
+    onlyInStock,
+    searchQuery,
+    garmentFacets,
+    patternFacets,
+    colorFacets,
+    priceBrackets,
+    lang,
+    t,
+  ]);
+
+  // Modal filtered garments (Fabric -> Garment Selection Modal)
+  const modalGarmentGenderCounts = useMemo(() => {
+    let men = 0;
+    let women = 0;
+    let kids = 0;
+    allGarments.forEach((g) => {
+      if (g.gender === 'men') men++;
+      else if (g.gender === 'women') women++;
+      else if (g.gender === 'kids') kids++;
+    });
+    return { all: allGarments.length, men, women, kids };
+  }, [allGarments]);
+
+  const modalFilteredGarments = useMemo(() => {
+    if (!showGarmentSelectModal) return [];
+    const q = modalGarmentSearch.trim().toLowerCase();
+    const suitableSet = new Set(showGarmentSelectModal.suitableGarmentIds || []);
+
+    return allGarments
+      .filter((garment) => {
+        if (modalGenderFilter !== 'all' && garment.gender !== modalGenderFilter) return false;
+        if (modalRecommendedOnly && !suitableSet.has(garment.id)) return false;
+        if (q) {
+          const hit =
+            (garment.nameEn || '').toLowerCase().includes(q) ||
+            (garment.nameBn || '').toLowerCase().includes(q) ||
+            (garment.categoryEn || '').toLowerCase().includes(q) ||
+            (garment.categoryBn || '').toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const aRec = suitableSet.has(a.id) ? 1 : 0;
+        const bRec = suitableSet.has(b.id) ? 1 : 0;
+        if (bRec !== aRec) return bRec - aRec;
+        return (b.popular ? 1 : 0) - (a.popular ? 1 : 0);
+      });
+  }, [showGarmentSelectModal, allGarments, modalGenderFilter, modalRecommendedOnly, modalGarmentSearch]);
 
   const handleStartCustomization = (fabric: FabricProduct, garment?: GarmentItem) => {
     setInspectFabric(null);
@@ -87,294 +516,406 @@ export const FabricCatalog: React.FC = () => {
 
   return (
     <div className="space-y-6 sm:space-y-8 pb-12">
-      {/* Filter and Search Controls */}
+      {/* Modern Data-Driven Faceted Filter & Search Controls */}
       <div className="space-y-2.5 sm:space-y-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 bg-cream-50 p-2.5 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
-          {/* Primary Material Switcher Tabs */}
-          <div className="grid grid-cols-3 sm:flex bg-cream-200 p-1 rounded-xl border border-cream-300 w-full sm:w-auto gap-1" role="tablist" aria-label="কাপড়ের বিভাগ ফিল্টার">
-            <button
-              onClick={() => setSelectedMaterial('all')}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedMaterial === 'all'
-                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
-                  : 'text-purple-950 hover:text-purple-900'
-              }`}
-            >
-              <span className="truncate">{t('All Fabrics', 'সব কাপড়')}</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
-                selectedMaterial === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
-              }`}>
-                {fabrics.length}
-              </span>
-            </button>
-
-            <button
-              onClick={() => setSelectedMaterial('cotton')}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedMaterial === 'cotton'
-                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
-                  : 'text-purple-950 hover:text-purple-900'
-              }`}
-            >
-              <Droplet className={`w-3.5 h-3.5 shrink-0 ${selectedMaterial === 'cotton' ? 'text-cream-50' : 'text-purple-950'}`} />
-              <span className="truncate">{t('Cotton', 'কটন')}</span>
-            </button>
-
-            <button
-              onClick={() => setSelectedMaterial('linen')}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedMaterial === 'linen'
-                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
-                  : 'text-purple-950 hover:text-purple-900'
-              }`}
-            >
-              <Layers className={`w-3.5 h-3.5 shrink-0 ${selectedMaterial === 'linen' ? 'text-cream-50' : 'text-purple-950'}`} />
-              <span className="truncate">{t('Linen & Silk', 'লিনেন ও সিল্ক')}</span>
-            </button>
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 sm:gap-3 bg-cream-50 p-2.5 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
+          {/* Search input */}
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-purple-950/50 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              aria-label="কাপড় অনুসন্ধান"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t(
+                'Search Giza Cotton, Linen, Silk, Color, Pattern, SKU...',
+                'গিজা কটন, লিনেন, সিল্ক, রঙ, প্যাটার্ন বা SKU খুঁজুন...'
+              )}
+              className="w-full h-10 pl-9 pr-8 py-2 text-xs sm:text-sm rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-purple-950/50 hover:text-purple-950 p-1 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
 
-          {/* Search input & Filter drawer button */}
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 text-purple-950/50 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                aria-label="কাপড় অনুসন্ধান"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('Search Cotton, Linen, Silk, Color...', 'কটন, লিনেন, সিল্ক বা রঙ খুঁজুন...')}
-                className="w-full h-10 pl-9 pr-4 py-2 text-xs sm:text-sm rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
-              />
+          {/* Sort, In-Stock & Faceted Drawer Trigger */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            {/* Sort By Dropdown */}
+            <div className="relative flex items-center shrink-0">
+              <ArrowUpDown className="w-3.5 h-3.5 text-purple-950/60 absolute left-2.5 pointer-events-none" />
+              <select
+                aria-label={t('Sort fabrics', 'কাপড় সাজান')}
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as FabricSortBy)}
+                className="h-10 pl-8 pr-3 py-2 text-xs font-semibold rounded-xl border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors"
+              >
+                <option value="featured">{t('Featured', 'জনপ্রিয়')}</option>
+                <option value="price_low">{t('Price/Gaz: Low to High', 'দাম: কম থেকে বেশি')}</option>
+                <option value="price_high">{t('Price/Gaz: High to Low', 'দাম: বেশি থেকে কম')}</option>
+                <option value="weight_light">{t('Weight: Lightest First (GSM)', 'হালকা কাপড় আগে (GSM)')}</option>
+              </select>
             </div>
 
+            {/* In Stock Only Toggle */}
             <button
-              onClick={() => setIsFilterPanelOpen(!isFilterPanelOpen)}
-              className={`flex items-center gap-1.5 h-10 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer whitespace-nowrap ${
-                isFilterPanelOpen || activeFiltersCount > 0
+              type="button"
+              onClick={() => setOnlyInStock((prev) => !prev)}
+              aria-pressed={onlyInStock}
+              className={`h-10 px-3 py-2 text-xs font-semibold rounded-xl border transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                onlyInStock
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 shadow-2xs font-bold'
+                  : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${onlyInStock ? 'bg-emerald-600' : 'bg-cream-400'}`} />
+              <span>{t('In Stock', 'স্টক')}</span>
+            </button>
+
+            {/* Collapsible Faceted Drawer Toggle */}
+            <button
+              type="button"
+              onClick={() => setIsFilterPanelOpen((prev) => !prev)}
+              aria-expanded={isFilterPanelOpen}
+              className={`flex items-center gap-1.5 h-10 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                isFilterPanelOpen || drawerActiveFiltersCount > 0
                   ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
               }`}
               aria-label="ফিল্টার অপশন টগল"
             >
               <Filter className="w-3.5 h-3.5" />
-              <span>{t('Filters', 'ফিল্টার')}</span>
-              {activeFiltersCount > 0 && (
+              <span>{t('More Filters', 'আরো ফিল্টার')}</span>
+              {drawerActiveFiltersCount > 0 && (
                 <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] bg-amber-400 text-purple-950 font-bold">
-                  {activeFiltersCount}
+                  {drawerActiveFiltersCount}
                 </span>
               )}
             </button>
           </div>
         </div>
 
-        {/* Quick Category Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
-          <span className="text-[11px] font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-1">
-            {t('Fabric Type:', 'কাপড়ের ধরন:')}
+        {/* Dynamic Multi-Select Material Facet Chips (100% Data-Driven with Live Cross-Filtered Counts) */}
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs"
+          role="group"
+          aria-label="কাপড়ের উপাদান ফিল্টার"
+        >
+          <span className="text-[11px] font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-1 flex items-center gap-1">
+            <SlidersHorizontal className="w-3 h-3" />
+            {t('Material:', 'কাপড়:')}
           </span>
+
           <button
-            onClick={() => { setSelectedMaterial('all'); setSelectedPattern('all'); }}
-            className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all ${
-              selectedMaterial === 'all' && selectedPattern === 'all'
+            type="button"
+            onClick={() => setSelectedMaterials([])}
+            aria-pressed={selectedMaterials.length === 0}
+            className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all flex items-center gap-1.5 ${
+              selectedMaterials.length === 0
                 ? 'bg-purple-950 text-cream-50 shadow-xs'
                 : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
             }`}
           >
-            {t('All Types', 'সব ধরন')}
+            <span>{t('All Materials', 'সব কাপড়')}</span>
+            <span
+              className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                selectedMaterials.length === 0
+                  ? 'bg-purple-900 text-cream-50'
+                  : 'bg-cream-200 text-purple-950'
+              }`}
+            >
+              {crossFilterItems(allFabrics, facetPredicates, 'material').length}
+            </span>
           </button>
-          <button
-            onClick={() => setSelectedMaterial('cotton')}
-            className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all ${
-              selectedMaterial === 'cotton'
-                ? 'bg-purple-950 text-cream-50 shadow-xs'
-                : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
-            }`}
-          >
-            {t('Giza Cotton (সুতি)', 'গিজা কটন')}
-          </button>
-          <button
-            onClick={() => setSelectedMaterial('linen')}
-            className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all ${
-              selectedMaterial === 'linen'
-                ? 'bg-purple-950 text-cream-50 shadow-xs'
-                : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
-            }`}
-          >
-            {t('Irish Linen (লিনেন)', 'আইরিশ লিনেন')}
-          </button>
-          <button
-            onClick={() => setSelectedMaterial('silk')}
-            className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all ${
-              selectedMaterial === 'silk'
-                ? 'bg-purple-950 text-cream-50 shadow-xs'
-                : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
-            }`}
-          >
-            {t('Pure Silk (র সিল্ক)', 'র সিল্ক')}
-          </button>
-          <button
-            onClick={() => setSelectedMaterial('wool')}
-            className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all ${
-              selectedMaterial === 'wool'
-                ? 'bg-purple-950 text-cream-50 shadow-xs'
-                : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
-            }`}
-          >
-            {t('Merino Wool (স্যুট ক্লথ)', 'মেরিনো উল স্যুট')}
-          </button>
-          <button
-            onClick={() => setSelectedMaterial('brocade')}
-            className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all ${
-              selectedMaterial === 'brocade'
-                ? 'bg-purple-950 text-cream-50 shadow-xs'
-                : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
-            }`}
-          >
-            {t('Jamdani Brocade (ব্রোকেড)', 'জামদানি ব্রোকেড')}
-          </button>
+
+          {materialFacets.map((facet) => {
+            const isSelected = selectedMaterials.includes(facet.key);
+            const isZero = facet.count === 0 && !isSelected;
+            return (
+              <button
+                key={facet.key}
+                type="button"
+                disabled={isZero}
+                onClick={() => setSelectedMaterials((prev) => toggleArrayValue(prev, facet.key))}
+                aria-pressed={isSelected}
+                className={`px-3 py-1.5 rounded-full font-semibold shrink-0 transition-all flex items-center gap-1.5 ${
+                  isSelected
+                    ? 'bg-purple-950 text-cream-50 shadow-xs cursor-pointer'
+                    : isZero
+                    ? 'bg-cream-100 text-purple-950/35 border border-cream-200 cursor-not-allowed'
+                    : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200 cursor-pointer'
+                }`}
+              >
+                {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                <span>{facet.label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                    isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                  }`}
+                >
+                  {facet.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Collapsible Filter Panel (Material, Pattern, Color) */}
+        {/* Collapsible Faceted Filter Panel (Best For Garment, Season, Pattern, Price/Gaz, Colors) */}
         {isFilterPanelOpen && (
-          <div className="space-y-3 pt-3 border-t border-cream-300 text-xs animate-fadeIn">
-            {/* Header row in panel */}
-            <div className="flex items-center justify-between">
-              <span className="font-bold text-purple-950 text-xs uppercase tracking-wider">
-                {t('Refine Fabric Selection', 'কাপড় ফিল্টার করুন')}
+          <div className="bg-cream-50 rounded-2xl border border-cream-300 p-3.5 sm:p-4 space-y-4 text-xs shadow-xs animate-fadeIn">
+            <div className="flex items-center justify-between border-b border-cream-200 pb-2">
+              <span className="font-bold text-purple-950 text-xs uppercase tracking-wider flex items-center gap-1.5">
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+                {t('Refine Fabric Selection (Multi-Select)', 'একাধিক ফিল্টার দিয়ে কাপড় বাছাই করুন')}
               </span>
-              {activeFiltersCount > 0 && (
+              {activeFilterPills.length > 0 && (
                 <button
+                  type="button"
                   onClick={resetAllFilters}
                   className="text-xs text-rose-700 hover:text-rose-900 font-bold flex items-center gap-1 hover:underline cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
-                  <span>{t('Reset Filters', 'ফিল্টার রিসেট')}</span>
+                  <span>{t('Reset All', 'সব রিসেট')}</span>
                 </button>
               )}
             </div>
 
-            {/* Material categories */}
-            <div>
-              <span className="text-purple-950/70 font-bold block mb-1.5">{t('Material Composition:', 'উপাদান:')}</span>
-              <div className="flex items-center gap-1.5 flex-wrap" role="tablist" aria-label="কাপড়ের উপাদান ফিল্টার">
-                <button
-                  onClick={() => setSelectedMaterial('all')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer min-h-[32px] ${
-                    selectedMaterial === 'all'
-                      ? 'bg-purple-950 text-cream-50 font-bold shadow-xs'
-                      : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                  }`}
-                >
-                  {t('All Materials', 'সব কাপড়')} ({fabrics.length})
-                </button>
-                <button
-                  onClick={() => setSelectedMaterial('cotton')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer min-h-[32px] ${
-                    selectedMaterial === 'cotton' ? 'bg-purple-950 text-cream-50 font-bold shadow-xs' : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                  }`}
-                >
-                  {t('Egyptian & Oxford Cotton', 'মিশরীয় ও সুতি')}
-                </button>
-                <button
-                  onClick={() => setSelectedMaterial('linen')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer min-h-[32px] ${
-                    selectedMaterial === 'linen' ? 'bg-purple-950 text-cream-50 font-bold shadow-xs' : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                  }`}
-                >
-                  {t('Pure Irish Linen', 'আইরিশ লিনেন')}
-                </button>
-                <button
-                  onClick={() => setSelectedMaterial('wool_blend')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer min-h-[32px] ${
-                    selectedMaterial === 'wool_blend' ? 'bg-purple-950 text-cream-50 font-bold shadow-xs' : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                  }`}
-                >
-                  {t('Merino Wool & Suiting', 'মেরিনো উল ও স্যুট')}
-                </button>
-                <button
-                  onClick={() => setSelectedMaterial('silk')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer min-h-[32px] ${
-                    selectedMaterial === 'silk' ? 'bg-purple-950 text-cream-50 font-bold shadow-xs' : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                  }`}
-                >
-                  {t('Mulberry & Raw Silk', 'তসর ও র সিল্ক')}
-                </button>
-                <button
-                  onClick={() => setSelectedMaterial('georgette_chiffon')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer min-h-[32px] ${
-                    selectedMaterial === 'georgette_chiffon' ? 'bg-purple-950 text-cream-50 font-bold shadow-xs' : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                  }`}
-                >
-                  {t('Georgette & Chiffon', 'জর্জেট ও শিফন')}
-                </button>
-                <button
-                  onClick={() => setSelectedMaterial('khadi')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer min-h-[32px] ${
-                    selectedMaterial === 'khadi' ? 'bg-purple-950 text-cream-50 font-bold shadow-xs' : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                  }`}
-                >
-                  {t('Heritage Khadi Handloom', 'তাঁতের খাদি')}
-                </button>
-                <button
-                  onClick={() => setSelectedMaterial('brocade_jamdani')}
-                  className={`px-3 py-1.5 rounded-lg font-semibold transition-all whitespace-nowrap cursor-pointer min-h-[32px] ${
-                    selectedMaterial === 'brocade_jamdani' ? 'bg-purple-950 text-cream-50 font-bold shadow-xs' : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                  }`}
-                >
-                  {t('Zari Brocade Jamdani', 'জরি ব্রোকেড জামদানি')}
-                </button>
-              </div>
-            </div>
-
-            {/* Patterns & Colors */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2 border-t border-cream-200">
-              {/* Pattern filters */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-purple-950/70 font-bold">{t('Pattern:', 'প্যাটার্ন:')}</span>
-                {['all', 'Solid', 'Bengal Stripe', 'Gingham Check', 'Houndstooth', 'Floral Jaal', 'Dobby Textured'].map(pat => (
-                  <button
-                    key={pat}
-                    onClick={() => setSelectedPattern(pat)}
-                    className={`px-2.5 py-1 rounded-lg font-medium text-[11px] cursor-pointer transition-colors min-h-[30px] ${
-                      selectedPattern === pat
-                        ? 'bg-purple-950 text-cream-50 font-bold'
-                        : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                    }`}
-                  >
-                    {pat === 'all' ? t('All', 'সব') : pat}
-                  </button>
-                ))}
-              </div>
-
-              {/* Color swatches */}
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-purple-950/70 font-bold">{t('Color:', 'রং:')}</span>
-                <button
-                  onClick={() => setSelectedColor('all')}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-semibold cursor-pointer min-h-[30px] ${
-                    selectedColor === 'all' ? 'bg-purple-950 text-cream-50' : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                  }`}
-                >
-                  {t('All', 'সব')}
-                </button>
-                <div className="flex items-center gap-1.5">
-                  {uniqueColors.slice(0, 8).map(c => (
-                    <button
-                      key={c.hex}
-                      onClick={() => setSelectedColor(selectedColor === c.hex ? 'all' : c.hex)}
-                      aria-label={`রঙ ফিল্টার: ${c.name}`}
-                      title={c.name}
-                      className={`w-6 h-6 rounded-full border cursor-pointer transition-transform ${
-                        selectedColor === c.hex ? 'scale-125 ring-2 ring-purple-950 ring-offset-1 border-purple-950' : 'border-cream-400 hover:scale-110'
-                      }`}
-                      style={{ backgroundColor: c.hex }}
-                    />
-                  ))}
+            {/* Row 1: Best For Garment */}
+            {garmentFacets.length > 0 && (
+              <div>
+                <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                  {t('Best For Garment:', 'কোন পোশাকের জন্য উপযোগী:')}
+                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {garmentFacets.map((gf) => {
+                    const isSelected = selectedGarmentIds.includes(gf.id);
+                    const isZero = gf.count === 0 && !isSelected;
+                    return (
+                      <button
+                        key={gf.id}
+                        type="button"
+                        disabled={isZero}
+                        onClick={() => setSelectedGarmentIds((prev) => toggleArrayValue(prev, gf.id))}
+                        aria-pressed={isSelected}
+                        className={`px-2.5 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 min-h-[30px] ${
+                          isSelected
+                            ? 'bg-purple-950 text-cream-50 shadow-2xs cursor-pointer'
+                            : isZero
+                            ? 'bg-cream-100 text-purple-950/35 border border-cream-200 cursor-not-allowed'
+                            : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200 cursor-pointer'
+                        }`}
+                      >
+                        {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                        <span>{gf.label}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                            isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                          }`}
+                        >
+                          {gf.count}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+            )}
+
+            {/* Row 2: Season & Price Range side-by-side */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-cream-200">
+              {/* Season / Occasion */}
+              {seasonFacets.length > 0 && (
+                <div>
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                    {t('Season & Occasion:', 'মৌসুম ও উপলক্ষ:')}
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {seasonFacets.map((sf) => {
+                      const isSelected = selectedSeasons.includes(sf.key);
+                      const isZero = sf.count === 0 && !isSelected;
+                      return (
+                        <button
+                          key={sf.key}
+                          type="button"
+                          disabled={isZero}
+                          onClick={() => setSelectedSeasons((prev) => toggleArrayValue(prev, sf.key))}
+                          aria-pressed={isSelected}
+                          className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors flex items-center gap-1 min-h-[30px] ${
+                            isSelected
+                              ? 'bg-purple-950 text-cream-50 font-bold cursor-pointer'
+                              : isZero
+                              ? 'bg-cream-100 text-purple-950/35 border border-cream-200 cursor-not-allowed'
+                              : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200 cursor-pointer'
+                          }`}
+                        >
+                          {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                          <span>{sf.label}</span>
+                          <span
+                            className={`text-[10px] px-1 rounded-full font-bold ${
+                              isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                            }`}
+                          >
+                            {sf.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Dynamic Price Per Gaz Brackets */}
+              {priceBracketFacets.length > 0 && (
+                <div>
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                    {t('Price per Gaz:', 'প্রতি গজ মূল্য:')}
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {priceBracketFacets.map((br) => {
+                      const isSelected = selectedPriceBrackets.includes(br.id);
+                      const isZero = br.count === 0 && !isSelected;
+                      return (
+                        <button
+                          key={br.id}
+                          type="button"
+                          disabled={isZero}
+                          onClick={() =>
+                            setSelectedPriceBrackets((prev) => toggleArrayValue(prev, br.id))
+                          }
+                          aria-pressed={isSelected}
+                          className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors flex items-center gap-1 min-h-[30px] ${
+                            isSelected
+                              ? 'bg-purple-950 text-cream-50 font-bold cursor-pointer'
+                              : isZero
+                              ? 'bg-cream-100 text-purple-950/35 border border-cream-200 cursor-not-allowed'
+                              : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200 cursor-pointer'
+                          }`}
+                        >
+                          {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                          <span>{lang === 'bn' ? br.labelBn : br.labelEn}</span>
+                          <span
+                            className={`text-[10px] px-1 rounded-full font-bold ${
+                              isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                            }`}
+                          >
+                            {br.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Row 3: Pattern & Color Swatches */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-cream-200">
+              {/* Pattern Multi-Select */}
+              {patternFacets.length > 0 && (
+                <div>
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                    {t('Pattern & Weave:', 'প্যাটার্ন ও উইভ:')}
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {patternFacets.map((pf) => {
+                      const isSelected = selectedPatterns.includes(pf.key);
+                      const isZero = pf.count === 0 && !isSelected;
+                      return (
+                        <button
+                          key={pf.key}
+                          type="button"
+                          disabled={isZero}
+                          onClick={() => setSelectedPatterns((prev) => toggleArrayValue(prev, pf.key))}
+                          aria-pressed={isSelected}
+                          className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors flex items-center gap-1 min-h-[30px] ${
+                            isSelected
+                              ? 'bg-purple-950 text-cream-50 font-bold cursor-pointer'
+                              : isZero
+                              ? 'bg-cream-100 text-purple-950/35 border border-cream-200 cursor-not-allowed'
+                              : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200 cursor-pointer'
+                          }`}
+                        >
+                          {isSelected && <Check className="w-3 h-3 shrink-0" />}
+                          <span>{pf.label}</span>
+                          <span
+                            className={`text-[10px] px-1 rounded-full font-bold ${
+                              isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                            }`}
+                          >
+                            {pf.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* All Available Color Swatches (No 8-item cap, Multi-Select with Live Counts) */}
+              {colorFacets.length > 0 && (
+                <div>
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                    {t('Color Shades:', 'রঙের শেড:')}
+                  </span>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {colorFacets.map((c) => {
+                      const isSelected = selectedColors.includes(c.hex);
+                      const isZero = c.count === 0 && !isSelected;
+                      return (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          disabled={isZero}
+                          onClick={() => setSelectedColors((prev) => toggleArrayValue(prev, c.hex))}
+                          aria-label={`রঙ ফিল্টার: ${c.label}`}
+                          aria-pressed={isSelected}
+                          title={`${c.label} (${c.count})`}
+                          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] font-semibold border transition-all min-h-[30px] ${
+                            isSelected
+                              ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-2xs cursor-pointer'
+                              : isZero
+                              ? 'bg-cream-100 text-purple-950/35 border-cream-200 opacity-50 cursor-not-allowed'
+                              : 'bg-cream-100 text-purple-950 border-cream-300 hover:bg-cream-200 cursor-pointer'
+                          }`}
+                        >
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-purple-950/30 shrink-0"
+                            style={{ backgroundColor: c.hex }}
+                          />
+                          <span className="max-w-[96px] truncate">{c.label}</span>
+                          <span
+                            className={`text-[10px] px-1 rounded-full font-bold ${
+                              isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                            }`}
+                          >
+                            {c.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
+
+        {/* Unified Active Filters Summary & Result Counter Bar */}
+        <ActiveFilterBar
+          shownCount={filteredFabrics.length}
+          totalCount={allFabrics.length}
+          itemLabelEn="fabrics"
+          itemLabelBn="টি কাপড়"
+          pills={activeFilterPills}
+          onResetAll={resetAllFilters}
+          t={t}
+        />
       </div>
 
       {/* Fabric Cards Grid - Responsive CSS Grid with equal height ItemCards */}
@@ -397,8 +938,8 @@ export const FabricCatalog: React.FC = () => {
           icon={Layers}
           titleEn="No fabrics matched your criteria"
           titleBn="কোনো কাপড় পাওয়া যায়নি"
-          descriptionEn="Try resetting your filters or searching for cotton, linen, silk, or stripe."
-          descriptionBn="ফিল্টার রিসেট করে অথবা সুতি, লিনেন বা সিল্ক লিখে অনুসন্ধান করুন।"
+          descriptionEn="Try removing a filter chip or searching for cotton, linen, silk, twill, or stripe."
+          descriptionBn="কিছু ফিল্টার বাদ দিয়ে অথবা সুতি, লিনেন, সিল্ক বা টুইল লিখে অনুসন্ধান করুন।"
           actionText={t('Reset All Filters', 'সব ফিল্টার রিসেট')}
           onAction={resetAllFilters}
         />
@@ -406,141 +947,146 @@ export const FabricCatalog: React.FC = () => {
 
       {/* Fabric Detail Modal (Quick View & Texture Zoom) */}
       {inspectFabric && (
-        <div className="fixed inset-0 z-50 modal-backdrop-dorji flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#FCFBF8] text-[#1E2530] rounded-2xl max-w-2xl w-full overflow-hidden border border-[#C5CBD4] shadow-xl my-8 animate-in fade-in zoom-in-95">
-            {/* Modal Header */}
-            <div className="p-5 bg-[#EFECE6] text-[#1E2530] border-b border-[#DCE0E6] flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#2C3A52]"></span>
-                <h3 className="font-bold text-base font-serif-title">{inspectFabric.nameEn}</h3>
+        <ModalShell
+          onClose={() => setInspectFabric(null)}
+          maxWidthClass="max-w-2xl"
+          backdropClassName="modal-backdrop-dorji"
+          panelClassName="bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4]"
+          headerClassName="bg-[#EFECE6] text-[#1E2530] border-[#DCE0E6]"
+          footerClassName="bg-[#F6F4EF] border-[#DCE0E6]"
+          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#DCE0E6]"
+          icon={<span className="w-2.5 h-2.5 rounded-full bg-[#2C3A52] inline-block mt-2" />}
+          title={<span className="font-serif-title">{inspectFabric.nameEn}</span>}
+          bodyClassName="p-5 sm:p-6 space-y-6"
+          footer={
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-xs text-purple-950/70 block">
+                  {t('Price per Gaz', 'প্রতি গজ মূল্য')}
+                </span>
+                <span className="text-xl sm:text-2xl font-black text-purple-950 font-mono">
+                  {formatBDT(inspectFabric.pricePerGaz)}
+                </span>
               </div>
-              <button 
-                onClick={() => setInspectFabric(null)}
-                aria-label="বিবরণ বন্ধ করুন"
-                className="p-1.5 rounded-lg text-[#434C5E] hover:text-[#1E2530] hover:bg-[#DCE0E6] cursor-pointer focus-visible:ring-2 focus-visible:ring-[#2C3A52]"
+
+              <button
+                type="button"
+                disabled={!isFabricInStock(inspectFabric)}
+                onClick={() => {
+                  const fab = inspectFabric;
+                  setInspectFabric(null);
+                  setShowGarmentSelectModal(fab);
+                }}
+                className="px-6 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
               >
-                <X className="w-5 h-5" />
+                <Scissors className="w-4 h-4" />
+                <span>{t('Tailor with this Fabric', 'এই কাপড় দিয়ে সেলাই করুন')}</span>
+                <ArrowRight className="w-4 h-4" />
               </button>
             </div>
-
-            <div className="p-6 space-y-6 max-h-[75vh] overflow-y-auto">
-              {/* Images side-by-side: Main texture & Swatch */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="relative h-48 rounded-xl overflow-hidden border border-cream-300">
-                  <OptimizedImage
-                    src={inspectFabric.image}
-                    alt={`${inspectFabric.nameEn} - Macro Texture Swatch`}
-                    fallbackSrc="/images/fabrics/giza-egyptian-cotton.jpg"
-                    loading="lazy"
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-[10px] rounded font-bold">
-                    {t('Fabric Texture Macro', 'ফেব্রিক ম্যাক্রো টেক্সচার')}
-                  </span>
-                </div>
-                <div className="relative h-48 rounded-xl overflow-hidden border border-cream-300">
-                  <OptimizedImage
-                    src={inspectFabric.swatchImage}
-                    alt={`${inspectFabric.nameEn} - Drape & Weave Swatch`}
-                    fallbackSrc="/images/fabrics/giza-egyptian-cotton.jpg"
-                    loading="lazy"
-                    className="w-full h-full object-cover"
-                  />
-                  <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-[10px] rounded font-bold">
-                    {t('Weave & Draping View', 'উইভ ও ড্রাপিং ভিউ')}
-                  </span>
-                </div>
-              </div>
-
-              {/* Description */}
-              <div>
-                <h4 className="text-xs font-bold text-purple-950/70 uppercase tracking-wider mb-1">
-                  {t('Fabric Overview', 'কাপড়ের বিস্তারিত')}
-                </h4>
-                <p className="text-xs sm:text-sm text-purple-950 leading-relaxed">
-                  {t(inspectFabric.descriptionEn, inspectFabric.descriptionBn)}
-                </p>
-              </div>
-
-              {/* Technical Spec Table */}
-              <div className="border border-cream-300 rounded-xl overflow-hidden text-xs">
-                <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
-                  <span className="text-purple-950/70">{t('Material Composition', 'উপাদান:')}</span>
-                  <span className="font-bold text-purple-950">{inspectFabric.materialComposition}</span>
-                </div>
-                <div className="grid grid-cols-2 p-2.5 border-b border-cream-300">
-                  <span className="text-purple-950/70">{t('Pattern & Weave', 'প্যাটার্ন:')}</span>
-                  <span className="font-bold text-purple-950">{inspectFabric.pattern} ({inspectFabric.patternBn})</span>
-                </div>
-                <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
-                  <span className="text-purple-950/70">{t('Weight & Yarn Count', 'ওজন ও সুতা:')}</span>
-                  <span className="font-bold text-purple-950">{inspectFabric.weightGsm} GSM ({inspectFabric.yarnCount})</span>
-                </div>
-                <div className="grid grid-cols-2 p-2.5 border-b border-cream-300">
-                  <span className="text-purple-950/70">{t('Season & Transparency', 'মৌসুম ও স্বচ্ছতা:')}</span>
-                  <span className="font-bold text-purple-950">{inspectFabric.season} • {inspectFabric.opacity}</span>
-                </div>
-                <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
-                  <span className="text-purple-950/70">{t('Available Roll Stock', 'স্টকে মজুত থান কাপড়:')}</span>
-                  <span className="font-bold text-emerald-800 font-mono">
-                    {inspectFabric.stockGaz !== undefined ? `${inspectFabric.stockGaz} Gaz (গজ)` : 'In Stock'}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 p-2.5">
-                  <span className="text-purple-950/70">{t('Wash & Care', 'পরিচর্যা ও ওয়াশ:')}</span>
-                  <span className="font-bold text-purple-950">{t(inspectFabric.washCareEn, inspectFabric.washCareBn)}</span>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <div>
-                  <span className="text-xs text-purple-950/70 block">{t('Price per Gaz', 'প্রতি গজ মূল্য')}</span>
-                  <span className="text-2xl font-black text-purple-950 font-mono">{formatBDT(inspectFabric.pricePerGaz)}</span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    disabled={inspectFabric.inStock === false || (inspectFabric.stockGaz !== undefined && inspectFabric.stockGaz <= 0)}
-                    onClick={() => {
-                      const fab = inspectFabric;
-                      setInspectFabric(null);
-                      setShowGarmentSelectModal(fab);
-                    }}
-                    className="flex-1 sm:flex-initial px-6 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
-                  >
-                    <Scissors className="w-4 h-4" />
-                    <span>{t('Tailor with this Fabric', 'এই কাপড় দিয়ে সেলাই করুন')}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+          }
+        >
+          {/* Images side-by-side: Main texture & Swatch */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="relative h-48 rounded-xl overflow-hidden border border-cream-300">
+              <OptimizedImage
+                src={inspectFabric.image}
+                alt={`${inspectFabric.nameEn} - Macro Texture Swatch`}
+                fallbackSrc="/images/fabrics/giza-egyptian-cotton.jpg"
+                loading="lazy"
+                className="w-full h-full object-cover"
+              />
+              <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-[10px] rounded font-bold">
+                {t('Fabric Texture Macro', 'ফেব্রিক ম্যাক্রো টেক্সচার')}
+              </span>
+            </div>
+            <div className="relative h-48 rounded-xl overflow-hidden border border-cream-300">
+              <OptimizedImage
+                src={inspectFabric.swatchImage}
+                alt={`${inspectFabric.nameEn} - Drape & Weave Swatch`}
+                fallbackSrc="/images/fabrics/giza-egyptian-cotton.jpg"
+                loading="lazy"
+                className="w-full h-full object-cover"
+              />
+              <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-[10px] rounded font-bold">
+                {t('Weave & Draping View', 'উইভ ও ড্রাপিং ভিউ')}
+              </span>
             </div>
           </div>
-        </div>
+
+          {/* Description */}
+          <div>
+            <h4 className="text-xs font-bold text-purple-950/70 uppercase tracking-wider mb-1">
+              {t('Fabric Overview', 'কাপড়ের বিস্তারিত')}
+            </h4>
+            <p className="text-xs sm:text-sm text-purple-950 leading-relaxed">
+              {t(inspectFabric.descriptionEn, inspectFabric.descriptionBn)}
+            </p>
+          </div>
+
+          {/* Technical Spec Table */}
+          <div className="border border-cream-300 rounded-xl overflow-hidden text-xs">
+            <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
+              <span className="text-purple-950/70">{t('Material Composition', 'উপাদান:')}</span>
+              <span className="font-bold text-purple-950">{inspectFabric.materialComposition}</span>
+            </div>
+            <div className="grid grid-cols-2 p-2.5 border-b border-cream-300">
+              <span className="text-purple-950/70">{t('Pattern & Weave', 'প্যাটার্ন:')}</span>
+              <span className="font-bold text-purple-950">
+                {inspectFabric.pattern} ({inspectFabric.patternBn})
+              </span>
+            </div>
+            <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
+              <span className="text-purple-950/70">{t('Weight & Yarn Count', 'ওজন ও সুতা:')}</span>
+              <span className="font-bold text-purple-950">
+                {inspectFabric.weightGsm} GSM ({inspectFabric.yarnCount})
+              </span>
+            </div>
+            <div className="grid grid-cols-2 p-2.5 border-b border-cream-300">
+              <span className="text-purple-950/70">{t('Season & Transparency', 'মৌসুম ও স্বচ্ছতা:')}</span>
+              <span className="font-bold text-purple-950">
+                {inspectFabric.season} • {inspectFabric.opacity}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
+              <span className="text-purple-950/70">{t('Available Roll Stock', 'স্টকে মজুত থান কাপড়:')}</span>
+              <span className="font-bold text-emerald-800 font-mono">
+                {inspectFabric.stockGaz !== undefined
+                  ? `${inspectFabric.stockGaz} Gaz (গজ)`
+                  : 'In Stock'}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 p-2.5">
+              <span className="text-purple-950/70">{t('Wash & Care', 'পরিচর্যা ও ওয়াশ:')}</span>
+              <span className="font-bold text-purple-950">
+                {t(inspectFabric.washCareEn, inspectFabric.washCareBn)}
+              </span>
+            </div>
+          </div>
+        </ModalShell>
       )}
 
-      {/* Garment Selection Modal (Choose which garment to tailor with this fabric) */}
+      {/* Garment Selection Modal (Choose which garment to tailor with this fabric) — Enhanced with Faceted Filters */}
       {showGarmentSelectModal && (
-        <div className="fixed inset-0 z-50 modal-backdrop-dorji flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-[#FCFBF8] text-[#1E2530] rounded-2xl max-w-xl w-full overflow-hidden border border-[#C5CBD4] shadow-xl my-8 animate-in fade-in zoom-in-95">
-            <div className="p-5 bg-[#EFECE6] text-[#1E2530] border-b border-[#DCE0E6] flex items-center justify-between">
-              <div>
-                <span className="text-[#2C3A52] text-xs font-bold uppercase">{t('Step 2: Choose Garment to Tailor', 'ধাপ ২: পোশাক নির্বাচন করুন')}</span>
-                <h3 className="font-bold text-base font-serif-title">
-                  {t('Tailoring with', 'বাছাইকৃত কাপড়:')} {showGarmentSelectModal.nameEn}
-                </h3>
-              </div>
-              <button 
-                onClick={() => setShowGarmentSelectModal(null)}
-                aria-label="মডাল বন্ধ করুন"
-                className="p-1.5 rounded-lg text-[#434C5E] hover:text-[#1E2530] hover:bg-[#DCE0E6] cursor-pointer focus-visible:ring-2 focus-visible:ring-[#2C3A52]"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+        <ModalShell
+          onClose={() => setShowGarmentSelectModal(null)}
+          maxWidthClass="max-w-2xl"
+          backdropClassName="modal-backdrop-dorji"
+          panelClassName="bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4]"
+          headerClassName="bg-[#EFECE6] text-[#1E2530] border-[#DCE0E6]"
+          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#DCE0E6]"
+          title={
+            <span className="font-serif-title">
+              {t('Tailoring with', 'বাছাইকৃত কাপড়:')} {showGarmentSelectModal.nameEn}
+            </span>
+          }
+          subtitle={
+            <span className="text-[#2C3A52] font-bold uppercase tracking-wide text-[11px]">
+              {t('Step 2: Choose Garment to Tailor', 'ধাপ ২: পোশাক নির্বাচন করুন')}
+            </span>
+          }
+          bodyClassName="p-5 space-y-4"
+        >
               <p className="text-xs text-purple-950/80">
                 {t(
                   'Select the garment you want our master tailors to craft using this selected fabric. Fabric required (Gaz) will be auto-calculated.',
@@ -548,58 +1094,150 @@ export const FabricCatalog: React.FC = () => {
                 )}
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {(garments || []).map((garment) => {
-                  const isRecommended = showGarmentSelectModal.suitableGarmentIds.includes(garment.id);
-                  const totalEstFabricCost = garment.recommendedFabricGaz * showGarmentSelectModal.pricePerGaz;
-
-                  return (
-                    <button
-                      key={garment.id}
-                      onClick={() => handleStartCustomization(showGarmentSelectModal, garment)}
-                      className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between group cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 ${
-                        isRecommended 
-                          ? 'border-purple-800 bg-purple-50 hover:bg-purple-100/70' 
-                          : 'border-cream-300 hover:border-purple-900 hover:bg-cream-100'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3 mb-2">
-                        <OptimizedImage
-                          src={garment.image}
-                          alt={garment.nameEn}
-                          loading="lazy"
-                          className="w-12 h-12 rounded-lg object-cover border border-cream-300 shrink-0"
-                        />
-                        <div>
-                          <h4 className="font-bold text-xs sm:text-sm text-purple-950 group-hover:text-purple-800 transition-colors">
-                            {t(garment.nameEn, garment.nameBn)}
-                          </h4>
-                          <span className="text-[10px] text-purple-950/70">{t(garment.categoryEn, garment.categoryBn)}</span>
-                          {isRecommended && (
-                            <span className="block mt-0.5 text-[9px] font-bold text-purple-950 bg-cream-200 border border-cream-300 px-1.5 py-0.2 rounded w-fit">
-                              ★ {t('Best Match', 'সেরা মানানসই')}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="pt-2 border-t border-cream-300 flex items-center justify-between text-[11px]">
-                        <span className="text-purple-950/70">
-                          {garment.recommendedFabricGaz} {t('Gaz needed', 'গজ লাগবে')}
+              {/* Modal Filter Controls: Gender Tabs + Recommended Toggle + Search */}
+              <div className="space-y-2.5 bg-cream-100/70 p-3 rounded-xl border border-cream-300">
+                <div className="grid grid-cols-4 gap-1 bg-cream-200 p-1 rounded-lg border border-cream-300 text-xs">
+                  {(
+                    [
+                      { id: 'all', label: t('All', 'সব'), count: modalGarmentGenderCounts.all },
+                      { id: 'men', label: t("Men's", 'পুরুষ'), count: modalGarmentGenderCounts.men, icon: User },
+                      { id: 'women', label: t("Women's", 'নারী'), count: modalGarmentGenderCounts.women, icon: Heart },
+                      { id: 'kids', label: t("Kids'", 'ছোটদের'), count: modalGarmentGenderCounts.kids, icon: Baby },
+                    ] as const
+                  ).map((tab) => {
+                    const active = modalGenderFilter === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setModalGenderFilter(tab.id)}
+                        className={`flex items-center justify-center gap-1 px-2 py-1.5 rounded-md font-semibold transition-all cursor-pointer ${
+                          active
+                            ? 'bg-purple-950 text-cream-50 font-bold shadow-2xs'
+                            : 'text-purple-950 hover:bg-cream-300/60'
+                        }`}
+                      >
+                        <span className="truncate">{tab.label}</span>
+                        <span
+                          className={`text-[10px] px-1 rounded-full font-bold ${
+                            active ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                          }`}
+                        >
+                          {tab.count}
                         </span>
-                        <span className="font-bold text-purple-950">
-                          +{formatBDT(totalEstFabricCost)} {t('fabric', 'কাপড়')}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <div className="relative flex-1">
+                    <Search className="w-3.5 h-3.5 text-purple-950/50 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={modalGarmentSearch}
+                      onChange={(e) => setModalGarmentSearch(e.target.value)}
+                      placeholder={t('Filter garments by name...', 'পোশাকের নাম দিয়ে খুঁজুন...')}
+                      className="w-full h-9 pl-8 pr-7 text-xs rounded-lg border border-cream-300 bg-cream-50 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20"
+                    />
+                    {modalGarmentSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setModalGarmentSearch('')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-purple-950/50 hover:text-purple-950 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setModalRecommendedOnly((prev) => !prev)}
+                    aria-pressed={modalRecommendedOnly}
+                    className={`h-9 px-3 rounded-lg text-xs font-semibold border transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      modalRecommendedOnly
+                        ? 'bg-purple-950 text-cream-50 border-purple-950 font-bold'
+                        : 'bg-cream-50 text-purple-950 border-cream-300 hover:bg-cream-200'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{t('Best Matches Only', 'শুধু সেরা মানানসই')}</span>
+                  </button>
+                </div>
               </div>
-            </div>
-          </div>
-        </div>
+
+              {modalFilteredGarments.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {modalFilteredGarments.map((garment) => {
+                    const isRecommended = showGarmentSelectModal.suitableGarmentIds.includes(garment.id);
+                    const totalEstFabricCost =
+                      garment.recommendedFabricGaz * showGarmentSelectModal.pricePerGaz;
+
+                    return (
+                      <button
+                        key={garment.id}
+                        onClick={() => handleStartCustomization(showGarmentSelectModal, garment)}
+                        className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between group cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 ${
+                          isRecommended
+                            ? 'border-purple-800 bg-purple-50 hover:bg-purple-100/70'
+                            : 'border-cream-300 hover:border-purple-900 hover:bg-cream-100'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3 mb-2">
+                          <OptimizedImage
+                            src={garment.image}
+                            alt={garment.nameEn}
+                            loading="lazy"
+                            className="w-12 h-12 rounded-lg object-cover border border-cream-300 shrink-0"
+                          />
+                          <div>
+                            <h4 className="font-bold text-xs sm:text-sm text-purple-950 group-hover:text-purple-800 transition-colors">
+                              {t(garment.nameEn, garment.nameBn)}
+                            </h4>
+                            <span className="text-[10px] text-purple-950/70">
+                              {t(garment.categoryEn, garment.categoryBn)}
+                            </span>
+                            {isRecommended && (
+                              <span className="block mt-0.5 text-[9px] font-bold text-purple-950 bg-cream-200 border border-cream-300 px-1.5 py-0.2 rounded w-fit">
+                                ★ {t('Best Match', 'সেরা মানানসই')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-cream-300 flex items-center justify-between text-[11px]">
+                          <span className="text-purple-950/70">
+                            {garment.recommendedFabricGaz} {t('Gaz needed', 'গজ লাগবে')}
+                          </span>
+                          <span className="font-bold text-purple-950">
+                            +{formatBDT(totalEstFabricCost)} {t('fabric', 'কাপড়')}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="text-center py-8 bg-cream-100/60 rounded-xl border border-cream-300 space-y-2">
+                  <p className="text-xs font-semibold text-purple-950/80">
+                    {t('No garments match this filter.', 'এই ফিল্টারে কোনো পোশাক পাওয়া যায়নি।')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModalGenderFilter('all');
+                      setModalRecommendedOnly(false);
+                      setModalGarmentSearch('');
+                    }}
+                    className="text-xs font-bold text-purple-950 underline cursor-pointer"
+                  >
+                    {t('Show all garments', 'সব পোশাক দেখুন')}
+                  </button>
+                </div>
+              )}
+        </ModalShell>
       )}
     </div>
   );
 };
-

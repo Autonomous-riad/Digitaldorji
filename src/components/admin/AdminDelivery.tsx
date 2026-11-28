@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { PackageCheck, Truck, CheckCircle2, Phone, MapPin, Search, RefreshCw } from 'lucide-react';
+import { ModalShell } from '../common/ModalShell';
 
 export const AdminDelivery: React.FC = () => {
   const { t } = useTailor();
@@ -219,95 +220,96 @@ export const AdminDelivery: React.FC = () => {
 
       {/* Dispatch Modal */}
       {dispatchingOrder && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <form onSubmit={handleConfirmDispatch} className="bg-white border border-slate-200 rounded-2xl p-6 max-w-md w-full space-y-4 shadow-xl text-xs">
-            <h3 className="text-sm font-bold text-slate-950">
-              {t('Dispatch Order:', 'অর্ডার ডিসপ্যাচ করুন:')} {dispatchingOrder.orderNumber}
-            </h3>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setDeliveryMode('local_rider')}
-                className={`p-2.5 rounded-xl border font-bold cursor-pointer ${
-                  deliveryMode === 'local_rider'
-                    ? 'border-indigo-600 bg-indigo-50 text-indigo-950'
-                    : 'border-slate-200 text-slate-600'
-                }`}
-              >
-                🛵 Oxygen Local Rider (3km)
-              </button>
-              <button
-                type="button"
-                onClick={() => setDeliveryMode('nationwide_courier')}
-                className={`p-2.5 rounded-xl border font-bold cursor-pointer ${
-                  deliveryMode === 'nationwide_courier'
-                    ? 'border-indigo-600 bg-indigo-50 text-indigo-950'
-                    : 'border-slate-200 text-slate-600'
-                }`}
-              >
-                🚚 Nationwide Courier
-              </button>
-            </div>
-
-            {deliveryMode === 'local_rider' ? (
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Assign Oxygen Local Rider:</label>
-                <select
-                  value={riderName}
-                  onChange={(e) => setRiderName(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold"
-                >
-                  <option value="Rashedul Karim (Oxygen Local Rider)">Rashedul Karim (Oxygen Local Rider)</option>
-                  <option value="Tanvir Hossain (Bayazid Zone Rider)">Tanvir Hossain (Bayazid Zone Rider)</option>
-                  <option value="Sajjad Mahmud (Panchlaish Rider)">Sajjad Mahmud (Panchlaish Rider)</option>
-                </select>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Courier Partner:</label>
-                  <select
-                    value={courierName}
-                    onChange={(e) => setCourierName(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold"
-                  >
-                    <option value="Steadfast Courier">Steadfast Courier</option>
-                    <option value="Pathao Courier">Pathao Courier</option>
-                    <option value="RedX Logistics">RedX Logistics</option>
-                    <option value="Sundarban Courier Service">Sundarban Courier Service</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Consignment / Tracking Number:</label>
-                  <input
-                    type="text"
-                    value={courierTrackingNumber}
-                    onChange={(e) => setCourierTrackingNumber(e.target.value)}
-                    placeholder="e.g. SF-CTG-984120"
-                    className="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 font-mono"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+        <ModalShell
+          onClose={() => setDispatchingOrder(null)}
+          onSubmit={handleConfirmDispatch}
+          maxWidthClass="max-w-md"
+          title={`${t('Dispatch Order:', 'অর্ডার ডিসপ্যাচ করুন:')} ${dispatchingOrder.orderNumber}`}
+          bodyClassName="p-5 space-y-4 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs">
               <button
                 type="button"
                 onClick={() => setDispatchingOrder(null)}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-semibold"
+                className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl font-semibold cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold cursor-pointer"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold cursor-pointer"
               >
                 Confirm Dispatch
               </button>
             </div>
-          </form>
-        </div>
+          }
+        >
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setDeliveryMode('local_rider')}
+              className={`p-2.5 rounded-xl border font-bold cursor-pointer ${
+                deliveryMode === 'local_rider'
+                  ? 'border-indigo-600 bg-indigo-50 text-indigo-950'
+                  : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              🛵 Oxygen Local Rider (3km)
+            </button>
+            <button
+              type="button"
+              onClick={() => setDeliveryMode('nationwide_courier')}
+              className={`p-2.5 rounded-xl border font-bold cursor-pointer ${
+                deliveryMode === 'nationwide_courier'
+                  ? 'border-indigo-600 bg-indigo-50 text-indigo-950'
+                  : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              🚚 Nationwide Courier
+            </button>
+          </div>
+
+          {deliveryMode === 'local_rider' ? (
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Assign Oxygen Local Rider:</label>
+              <select
+                value={riderName}
+                onChange={(e) => setRiderName(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold"
+              >
+                <option value="Rashedul Karim (Oxygen Local Rider)">Rashedul Karim (Oxygen Local Rider)</option>
+                <option value="Tanvir Hossain (Bayazid Zone Rider)">Tanvir Hossain (Bayazid Zone Rider)</option>
+                <option value="Sajjad Mahmud (Panchlaish Rider)">Sajjad Mahmud (Panchlaish Rider)</option>
+              </select>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Courier Partner:</label>
+                <select
+                  value={courierName}
+                  onChange={(e) => setCourierName(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold"
+                >
+                  <option value="Steadfast Courier">Steadfast Courier</option>
+                  <option value="Pathao Courier">Pathao Courier</option>
+                  <option value="RedX Logistics">RedX Logistics</option>
+                  <option value="Sundarban Courier Service">Sundarban Courier Service</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Consignment / Tracking Number:</label>
+                <input
+                  type="text"
+                  value={courierTrackingNumber}
+                  onChange={(e) => setCourierTrackingNumber(e.target.value)}
+                  placeholder="e.g. SF-CTG-984120"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 font-mono"
+                />
+              </div>
+            </div>
+          )}
+        </ModalShell>
       )}
     </div>
   );

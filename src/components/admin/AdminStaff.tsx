@@ -4,6 +4,7 @@ import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { toast } from 'sonner';
+import { ModalShell } from '../common/ModalShell';
 import {
   ShieldAlert,
   UserPlus,
@@ -27,7 +28,12 @@ import {
   Sparkles,
   HelpCircle,
   Eye,
-  CheckCircle2
+  CheckCircle2,
+  Copy,
+  Navigation,
+  ChevronDown,
+  ChevronUp,
+  KeyRound
 } from 'lucide-react';
 import { UserPermissions } from '../../types/auth';
 import {
@@ -40,7 +46,8 @@ import {
   getStaffRoleTier,
   hasPermission,
   buildUserPermissions,
-  DEFAULT_ROLE_PERMISSIONS
+  DEFAULT_ROLE_PERMISSIONS,
+  isDeliveryStaffUser
 } from '../../utils/permissions';
 import { PermissionMatrixEditor } from './PermissionMatrixEditor';
 
@@ -94,6 +101,7 @@ export const AdminStaff: React.FC = () => {
     role: 'admin' | 'staff' | 'customer';
     active: boolean;
     staffRole: StaffRoleTier;
+    staffSpecialty?: 'workshop' | 'orders' | 'delivery' | 'auditor';
     modules: GranularPermissions;
     canFollowUpOrders: boolean;
     canManageCustomizations: boolean;
@@ -108,6 +116,7 @@ export const AdminStaff: React.FC = () => {
     role: 'staff',
     active: true,
     staffRole: 'editor',
+    staffSpecialty: 'workshop',
     modules: { ...DEFAULT_ROLE_PERMISSIONS.editor },
     canFollowUpOrders: true,
     canManageCustomizations: true,
@@ -116,6 +125,18 @@ export const AdminStaff: React.FC = () => {
   });
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [savingUser, setSavingUser] = useState(false);
+  const [showAdvancedPerms, setShowAdvancedPerms] = useState(false);
+  const [selectedRoleCard, setSelectedRoleCard] = useState<'delivery' | 'followup' | 'editor' | 'viewer' | 'admin'>('editor');
+
+  const generateQuickPassword = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    let suffix = '';
+    for (let i = 0; i < 6; i++) {
+      suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    const generated = `Dorji@${suffix}`;
+    setUserFormData(prev => ({ ...prev, password: generated }));
+  };
 
   // Fetch Artisans
   const fetchStaff = async () => {
@@ -149,53 +170,81 @@ export const AdminStaff: React.FC = () => {
   }, []);
 
   // Quick Preset Helper
-  const applyUserPreset = (preset: 'viewer' | 'editor' | 'admin' | 'followup' | 'customizer') => {
-    if (preset === 'viewer') {
+  const applyUserPreset = (preset: 'viewer' | 'editor' | 'admin' | 'followup' | 'customizer' | 'delivery') => {
+    if (preset === 'delivery') {
+      setSelectedRoleCard('delivery');
+      const deliveryMods: GranularPermissions = {
+        orders: { view: true, create: false, edit: true, delete: false },
+        catalog: { view: false, create: false, edit: false, delete: false },
+        readyMade: { view: false, create: false, edit: false, delete: false },
+        customers: { view: false, create: false, edit: false, delete: false },
+        staff: { view: false, create: false, edit: false, delete: false, manage: false },
+        reports: { view: false, create: false, edit: false, delete: false },
+        settings: { view: false, create: false, edit: false, delete: false }
+      };
+      setUserFormData(prev => ({
+        ...prev,
+        title: 'Local Delivery & Pickup Staff (Oxygen 3km)',
+        role: 'staff',
+        staffRole: 'editor',
+        staffSpecialty: 'delivery',
+        modules: deliveryMods,
+        canFollowUpOrders: true,
+        canManageCustomizations: false,
+        canManageCatalog: false,
+        canManageStaff: false
+      }));
+    } else if (preset === 'viewer') {
+      setSelectedRoleCard('viewer');
       const viewerMods = { ...DEFAULT_ROLE_PERMISSIONS.viewer };
       setUserFormData(prev => ({
         ...prev,
         title: 'Auditor & Floor Observer (View-Only)',
         role: 'staff',
         staffRole: 'viewer',
+        staffSpecialty: 'auditor',
         modules: viewerMods,
         canFollowUpOrders: false,
         canManageCustomizations: false,
         canManageCatalog: false,
         canManageStaff: false
       }));
-      toast.success(t('Template: View-Only (Auditor) set', 'ভিউ-অনলি অডিটর টেমপ্লেট সেট করা হয়েছে'));
     } else if (preset === 'editor') {
+      setSelectedRoleCard('editor');
       const editorMods = { ...DEFAULT_ROLE_PERMISSIONS.editor };
       setUserFormData(prev => ({
         ...prev,
-        title: 'Workshop Production Editor',
+        title: 'Workshop Production Staff',
         role: 'staff',
         staffRole: 'editor',
+        staffSpecialty: 'workshop',
         modules: editorMods,
         canFollowUpOrders: true,
         canManageCustomizations: true,
         canManageCatalog: true,
         canManageStaff: false
       }));
-      toast.success(t('Template: Workshop Editor set', 'ওয়ার্কশপ এডিটর টেমপ্লেট সেট করা হয়েছে'));
     } else if (preset === 'followup') {
+      setSelectedRoleCard('followup');
       const followupMods = {
         ...DEFAULT_ROLE_PERMISSIONS.editor,
-        catalog: { view: true, create: false, edit: false, delete: false }
+        catalog: { view: true, create: false, edit: false, delete: false },
+        readyMade: { view: true, create: false, edit: false, delete: false }
       };
       setUserFormData(prev => ({
         ...prev,
-        title: 'Order Follow-up Specialist',
+        title: 'Order Follow-up Coordinator',
         role: 'staff',
         staffRole: 'editor',
+        staffSpecialty: 'orders',
         modules: followupMods,
         canFollowUpOrders: true,
         canManageCustomizations: false,
         canManageCatalog: false,
         canManageStaff: false
       }));
-      toast.success(t('Template: Order Follow-up Specialist set', 'অর্ডার ফলো-আপ স্পেশালিস্ট টেমপ্লেট সেট করা হয়েছে'));
     } else if (preset === 'customizer') {
+      setSelectedRoleCard('editor');
       const customizerMods = {
         ...DEFAULT_ROLE_PERMISSIONS.editor
       };
@@ -204,41 +253,45 @@ export const AdminStaff: React.FC = () => {
         title: 'Customization & Tailoring Specialist',
         role: 'staff',
         staffRole: 'editor',
+        staffSpecialty: 'workshop',
         modules: customizerMods,
         canFollowUpOrders: true,
         canManageCustomizations: true,
         canManageCatalog: false,
         canManageStaff: false
       }));
-      toast.success(t('Template: Customization Specialist set', 'কাস্টমাইজেশন স্পেশালিস্ট টেমপ্লেট সেট করা হয়েছে'));
     } else if (preset === 'admin') {
+      setSelectedRoleCard('admin');
       const adminMods = { ...DEFAULT_ROLE_PERMISSIONS.admin };
       setUserFormData(prev => ({
         ...prev,
         title: 'Workshop Admin & Manager',
         role: 'admin',
         staffRole: 'admin',
+        staffSpecialty: undefined,
         modules: adminMods,
         canFollowUpOrders: true,
         canManageCustomizations: true,
         canManageCatalog: true,
         canManageStaff: true
       }));
-      toast.success(t('Template: Workshop Admin set', 'ওয়ার্কশপ অ্যাডমিন টেমপ্লেট সেট করা হয়েছে'));
     }
   };
 
   const handleOpenAddUser = () => {
     setEditingUserId(null);
+    setShowAdvancedPerms(false);
+    setSelectedRoleCard('editor');
     setUserFormData({
       name: '',
       email: '',
       password: '',
-      title: 'Workshop Production Editor',
-      phone: '017',
+      title: 'Workshop Production Staff',
+      phone: '',
       role: 'staff',
       active: true,
       staffRole: 'editor',
+      staffSpecialty: 'workshop',
       modules: { ...DEFAULT_ROLE_PERMISSIONS.editor },
       canFollowUpOrders: true,
       canManageCustomizations: true,
@@ -250,6 +303,7 @@ export const AdminStaff: React.FC = () => {
 
   const handleOpenEditUser = (u: ManagedUser) => {
     setEditingUserId(u.id);
+    setShowAdvancedPerms(false);
     const resolvedTier = getStaffRoleTier(u);
     const tierDefaults = DEFAULT_ROLE_PERMISSIONS[resolvedTier];
     const userMods: any = u.permissions?.modules;
@@ -269,6 +323,18 @@ export const AdminStaff: React.FC = () => {
         }
       : { ...tierDefaults };
 
+    if (resolvedTier === 'admin') {
+      setSelectedRoleCard('admin');
+    } else if (isDeliveryStaffUser(u)) {
+      setSelectedRoleCard('delivery');
+    } else if (resolvedTier === 'viewer') {
+      setSelectedRoleCard('viewer');
+    } else if (u.permissions?.staffSpecialty === 'orders') {
+      setSelectedRoleCard('followup');
+    } else {
+      setSelectedRoleCard('editor');
+    }
+
     setUserFormData({
       name: u.name || '',
       email: u.email || '',
@@ -278,6 +344,7 @@ export const AdminStaff: React.FC = () => {
       role: u.role,
       active: u.active !== false,
       staffRole: resolvedTier,
+      staffSpecialty: u.permissions?.staffSpecialty,
       modules: existingModules,
       canFollowUpOrders: existingModules.orders.edit,
       canManageCustomizations: existingModules.catalog.edit,
@@ -320,6 +387,7 @@ export const AdminStaff: React.FC = () => {
     try {
       const payloadPermissions = {
         staffRole: userFormData.staffRole,
+        staffSpecialty: userFormData.role === 'staff' ? userFormData.staffSpecialty : undefined,
         modules: userFormData.modules,
         canFollowUpOrders: Boolean(userFormData.modules.orders.edit),
         canManageCustomizations: Boolean(userFormData.modules.catalog.edit),
@@ -399,6 +467,7 @@ export const AdminStaff: React.FC = () => {
 
       const updatedPermissions: UserPermissions = {
         staffRole: targetTier,
+        staffSpecialty: targetUser.permissions?.staffSpecialty,
         modules: updatedModules,
         canFollowUpOrders: targetUser.permissions?.canFollowUpOrders ?? true,
         canManageCustomizations: targetUser.permissions?.canManageCustomizations ?? true,
@@ -562,6 +631,43 @@ export const AdminStaff: React.FC = () => {
       ======================================================== */}
       {activeTab === 'users' && (
         <div className="space-y-4">
+          {/* Dedicated Staff Portal Link Banner */}
+          <div className="p-3.5 sm:p-4 bg-teal-50/80 rounded-2xl border border-teal-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-[#115E59] text-white flex items-center justify-center shrink-0 mt-0.5">
+                <Navigation className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="text-xs font-bold text-teal-950">
+                  {t('Dedicated Staff & Delivery Portal URL', 'আলাদা স্টাফ ও ডেলিভারি পোর্টাল লিংক')}
+                </div>
+                <p className="text-[11px] text-teal-900/80 mt-0.5">
+                  {t(
+                    'Share this direct link with Workshop Staff and Local Delivery & Pickup staff to open the /staff portal.',
+                    'ওয়ার্কশপ স্টাফ এবং লোকাল ডেলিভারি ও পিকআপ স্টাফদের সাথে /staff পোর্টালের এই লিংক শেয়ার করুন।'
+                  )}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+              <code className="px-2.5 py-1.5 rounded-lg bg-white border border-teal-200 text-xs font-mono font-bold text-teal-950">
+                {typeof window !== 'undefined' ? `${window.location.origin}/staff` : '/staff'}
+              </code>
+              <button
+                type="button"
+                onClick={() => {
+                  const staffUrl = `${window.location.origin}/staff`;
+                  navigator.clipboard?.writeText(staffUrl);
+                  toast.success(t('Staff Portal URL copied!', 'স্টাফ পোর্টাল লিংক কপি হয়েছে!'));
+                }}
+                className="px-3 py-1.5 rounded-lg bg-[#115E59] hover:bg-[#0F4C48] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>{t('Copy', 'কপি')}</span>
+              </button>
+            </div>
+          </div>
+
           {/* Quick Metrics Bar */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="p-3.5 bg-white rounded-xl border border-cream-300 shadow-2xs">
@@ -730,6 +836,11 @@ export const AdminStaff: React.FC = () => {
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-950 border border-emerald-300 flex items-center gap-1">
                                 <ShieldCheck className="w-3 h-3 text-emerald-700" />
                                 <span>{t('Shop Master (Admin)', 'অ্যাডমিন')}</span>
+                              </span>
+                            ) : isDeliveryStaffUser(u) ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-950 border border-teal-300 flex items-center gap-1">
+                                <Truck className="w-3 h-3 text-teal-700" />
+                                <span>{t('Delivery & Pickup Staff', 'ডেলিভারি ও পিকআপ স্টাফ')}</span>
                               </span>
                             ) : roleTier === 'editor' ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-950 border border-indigo-300 flex items-center gap-1">
@@ -992,210 +1103,323 @@ export const AdminStaff: React.FC = () => {
       )}
 
       {/* ========================================================
-          USER ADD / EDIT MODAL
+          USER ADD / EDIT MODAL (Viewport-Fitted 3-Part Layout)
       ======================================================== */}
       {showUserModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white border border-cream-300 rounded-2xl max-w-xl w-full p-5 sm:p-6 space-y-4 shadow-2xl text-purple-950">
-            <div className="flex items-center justify-between border-b border-cream-200 pb-3">
-              <h3 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-purple-900" />
-                <span>
-                  {editingUserId ? t('Edit User & Permissions', 'ইউজার ও পারমিশন এডিট') : t('Add New Atelier User', 'নতুন ইউজার যোগ করুন')}
-                </span>
-              </h3>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowUserModal(false);
+          }}
+        >
+          <div className="bg-white border border-cream-300 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl text-purple-950">
+            {/* Fixed Modal Header */}
+            <div className="shrink-0 flex items-center justify-between px-5 sm:px-6 py-4 border-b border-cream-200 bg-white">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-purple-950 text-cream-50 flex items-center justify-center shrink-0">
+                  <UserPlus className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-base font-bold text-purple-950 font-serif-title truncate">
+                    {editingUserId
+                      ? t('Edit Staff & Access', 'স্টাফ ও পারমিশন এডিট')
+                      : t('Add New Staff Account', 'নতুন স্টাফ অ্যাকাউন্ট তৈরি করুন')}
+                  </h3>
+                  <p className="text-[11px] text-purple-900/60 truncate">
+                    {t(
+                      'Pick a role, enter basic details, and save in seconds.',
+                      'একটি দায়িত্ব বেছে নিন, সাধারণ তথ্য দিন এবং সেভ করুন।'
+                    )}
+                  </p>
+                </div>
+              </div>
               <button
+                type="button"
                 onClick={() => setShowUserModal(false)}
-                className="p-1.5 text-purple-900/70 hover:text-purple-950 rounded-lg hover:bg-cream-100"
+                className="p-1.5 text-purple-900/70 hover:text-purple-950 rounded-lg hover:bg-cream-100 cursor-pointer shrink-0"
+                aria-label="Close modal"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Presets if adding new */}
-            {!editingUserId && (
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs font-semibold text-purple-900/70 mr-1">
-                  {t('Quick Presets:', 'টেমপ্লেট:')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => applyUserPreset('viewer')}
-                  className="px-2.5 py-1 text-xs bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-lg font-medium cursor-pointer"
-                >
-                  {t('View-Only (Auditor)', 'ভিউ-অনলি')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyUserPreset('editor')}
-                  className="px-2.5 py-1 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-900 border border-indigo-200 rounded-lg font-medium cursor-pointer"
-                >
-                  {t('Workshop Editor', 'এডিটর')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applyUserPreset('followup')}
-                  className="px-2.5 py-1 text-xs bg-cream-100 hover:bg-cream-200 text-purple-900 border border-cream-300 rounded-lg font-medium cursor-pointer"
-                >
-                  {t('Order Follow-up', 'অর্ডার ফলো-আপ')}
-                </button>
-                <button
-                  type="button"
-                  disabled={currentUser?.role !== 'admin'}
-                  onClick={() => applyUserPreset('admin')}
-                  className={`px-2.5 py-1 text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border border-emerald-200 rounded-lg font-medium ${
-                    currentUser?.role === 'admin' ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'
-                  }`}
-                >
-                  {t('Shop Master (Admin)', 'অ্যাডমিন')}
-                </button>
-              </div>
-            )}
+            {/* Form wraps Scrollable Body + Sticky Footer */}
+            <form onSubmit={handleSaveUser} className="flex flex-col flex-1 min-h-0">
+              <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-5 text-xs">
+                {/* STEP 1: 1-Click Role Selection */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-purple-950">
+                      {t('1. Choose Staff Role', '১. স্টাফের দায়িত্ব নির্বাচন করুন')}
+                    </span>
+                    <span className="text-[11px] text-purple-900/60">
+                      {t('Auto-configures access & portal permissions', 'স্বয়ংক্রিয়ভাবে পারমিশন সেট হবে')}
+                    </span>
+                  </div>
 
-            <form onSubmit={handleSaveUser} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-purple-950 font-semibold mb-1">
-                    {t('Full Name', 'পুরো নাম')} <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={userFormData.name}
-                    onChange={e => setUserFormData({ ...userFormData, name: e.target.value })}
-                    placeholder="e.g. Master Rafiqul Islam"
-                    className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {(
+                      [
+                        {
+                          key: 'delivery',
+                          icon: Truck,
+                          label: t('Delivery & Pickup', 'ডেলিভারি ও পিকআপ'),
+                          desc: t('Local 3km pickups & doorstep deliveries', '৩ কি.মি. লোকাল পিকআপ ও ডেলিভারি'),
+                          activeClass: 'bg-teal-50 border-teal-500 ring-2 ring-teal-500/20 text-teal-950',
+                          iconClass: 'text-teal-700'
+                        },
+                        {
+                          key: 'followup',
+                          icon: ShoppingBag,
+                          label: t('Order Follow-up', 'অর্ডার ফলো-আপ'),
+                          desc: t('Manage orders, pickups & customer calls', 'অর্ডার, পিকআপ ও কাস্টমার ফলো-আপ'),
+                          activeClass: 'bg-amber-50 border-amber-500 ring-2 ring-amber-500/20 text-amber-950',
+                          iconClass: 'text-amber-700'
+                        },
+                        {
+                          key: 'editor',
+                          icon: Scissors,
+                          label: t('Workshop Staff', 'ওয়ার্কশপ স্টাফ'),
+                          desc: t('Tailoring queue, designs & ready-made', 'দর্জিদের কাজ, ডিজাইন ও রেডিমেড'),
+                          activeClass: 'bg-indigo-50 border-indigo-500 ring-2 ring-indigo-500/20 text-indigo-950',
+                          iconClass: 'text-indigo-700'
+                        },
+                        {
+                          key: 'viewer',
+                          icon: Eye,
+                          label: t('View-Only Auditor', 'ভিউ-অনলি অডিটর'),
+                          desc: t('Read-only inspection, no edits allowed', 'শুধুমাত্র দেখা যাবে, এডিট নিষেধ'),
+                          activeClass: 'bg-slate-100 border-slate-500 ring-2 ring-slate-500/20 text-slate-950',
+                          iconClass: 'text-slate-700'
+                        },
+                        {
+                          key: 'admin',
+                          icon: ShieldCheck,
+                          label: t('Shop Master Admin', 'শপ মাস্টার অ্যাডমিন'),
+                          desc: t('Full control over shop, reports & staff', 'শপ, রিপোর্ট ও স্টাফের সম্পূর্ণ নিয়ন্ত্রণ'),
+                          activeClass: 'bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20 text-emerald-950',
+                          iconClass: 'text-emerald-700',
+                          disabled: currentUser?.role !== 'admin'
+                        }
+                      ] as const
+                    ).map((roleOption) => {
+                      const Icon = roleOption.icon;
+                      const isSelected = selectedRoleCard === roleOption.key;
+                      const isDisabled =
+                        Boolean('disabled' in roleOption && roleOption.disabled) ||
+                        Boolean(editingUserId && currentUser?.id === editingUserId);
+
+                      return (
+                        <button
+                          key={roleOption.key}
+                          type="button"
+                          disabled={isDisabled}
+                          onClick={() => applyUserPreset(roleOption.key)}
+                          className={`p-3 rounded-xl border text-left transition-all flex flex-col gap-1 ${
+                            isSelected
+                              ? roleOption.activeClass
+                              : 'bg-cream-50/60 border-cream-300 hover:bg-cream-100 text-purple-950'
+                          } ${isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Icon className={`w-3.5 h-3.5 shrink-0 ${roleOption.iconClass}`} />
+                              <span className="font-bold text-xs truncate">{roleOption.label}</span>
+                            </div>
+                            {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                          </div>
+                          <p className="text-[10px] opacity-75 leading-snug">{roleOption.desc}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-purple-950 font-semibold mb-1">
-                    {t('Designation / Title', 'পদবী / দায়িত্ব')}
-                  </label>
-                  <input
-                    type="text"
-                    value={userFormData.title}
-                    onChange={e => setUserFormData({ ...userFormData, title: e.target.value })}
-                    placeholder="e.g. Workshop Production Editor"
-                    className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
-                  />
+                {/* STEP 2: Essential Account Details */}
+                <div className="space-y-3 pt-4 border-t border-cream-200">
+                  <span className="text-xs font-bold text-purple-950 block">
+                    {t('2. Staff Details & Login Credentials', '২. স্টাফের তথ্য ও লগইন বিবরণ')}
+                  </span>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-purple-950 font-semibold mb-1">
+                        {t('Full Name', 'পুরো নাম')} <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={userFormData.name}
+                        onChange={e => setUserFormData({ ...userFormData, name: e.target.value })}
+                        placeholder={t('e.g. Rahim Uddin', 'যেমন: রহিম উদ্দিন')}
+                        className="w-full px-3 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-purple-950 font-semibold mb-1">
+                        {t('Phone Number', 'মোবাইল নম্বর')}
+                      </label>
+                      <input
+                        type="text"
+                        value={userFormData.phone}
+                        onChange={e => setUserFormData({ ...userFormData, phone: e.target.value })}
+                        placeholder="01711-XXXXXX"
+                        className="w-full px-3 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-purple-950 font-semibold mb-1">
+                        {t('Login Email', 'লগইন ইমেইল')} <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        type="email"
+                        required
+                        disabled={Boolean(editingUserId)}
+                        value={userFormData.email}
+                        onChange={e => setUserFormData({ ...userFormData, email: e.target.value })}
+                        placeholder="staff@company.com"
+                        className="w-full px-3 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900 disabled:opacity-60"
+                      />
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-purple-950 font-semibold">
+                          {editingUserId
+                            ? t('New Password (optional)', 'নতুন পাসওয়ার্ড (ঐচ্ছিক)')
+                            : t('Password', 'পাসওয়ার্ড')} {!editingUserId && <span className="text-rose-600">*</span>}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={generateQuickPassword}
+                          className="text-[10px] font-bold text-teal-800 hover:text-teal-950 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <KeyRound className="w-3 h-3" />
+                          <span>{t('Auto-Generate', 'অটো তৈরি')}</span>
+                        </button>
+                      </div>
+                      <input
+                        type="text"
+                        required={!editingUserId}
+                        value={userFormData.password}
+                        onChange={e => setUserFormData({ ...userFormData, password: e.target.value })}
+                        placeholder={
+                          editingUserId
+                            ? t('Leave blank to keep unchanged', 'অপরিবর্তিত রাখতে খালি রাখুন')
+                            : t('Enter or auto-generate password', 'পাসওয়ার্ড লিখুন বা তৈরি করুন')
+                        }
+                        className="w-full px-3 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900 font-mono"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-purple-950 font-semibold mb-1">
+                        {t('Designation / Job Title', 'পদবী / দায়িত্ব')}
+                      </label>
+                      <input
+                        type="text"
+                        value={userFormData.title}
+                        onChange={e => setUserFormData({ ...userFormData, title: e.target.value })}
+                        placeholder={t('Auto-filled from selected role (editable)', 'রোল অনুযায়ী অটো পূরণ হবে')}
+                        className="w-full px-3 py-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
+                      />
+                    </div>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-purple-950 font-semibold mb-1">
-                    {t('Login Email', 'লগইন ইমেইল')} <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    disabled={Boolean(editingUserId)}
-                    value={userFormData.email}
-                    onChange={e => setUserFormData({ ...userFormData, email: e.target.value })}
-                    placeholder="orders@digitaldorji.com"
-                    className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900 disabled:opacity-60"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-purple-950 font-semibold mb-1">
-                    {editingUserId
-                      ? t('New Password (optional)', 'নতুন পাসওয়ার্ড (ঐচ্ছিক)')
-                      : t('Password', 'পাসওয়ার্ড')} {!editingUserId && <span className="text-rose-600">*</span>}
-                  </label>
-                  <input
-                    type="text"
-                    required={!editingUserId}
-                    value={userFormData.password}
-                    onChange={e => setUserFormData({ ...userFormData, password: e.target.value })}
-                    placeholder={editingUserId ? t('Leave blank to keep unchanged', 'অপরিবর্তিত রাখতে খালি রাখুন') : 'editor123'}
-                    className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-purple-950 font-semibold mb-1">
-                    {t('Phone Number', 'মোবাইল নম্বর')}
-                  </label>
-                  <input
-                    type="text"
-                    value={userFormData.phone}
-                    onChange={e => setUserFormData({ ...userFormData, phone: e.target.value })}
-                    placeholder="01711-XXXXXX"
-                    className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-purple-950 font-semibold mb-1">
-                    {t('Account Category', 'অ্যাকাউন্ট ক্যাটাগরি')}
-                  </label>
-                  <select
-                    value={userFormData.role}
-                    disabled={Boolean(editingUserId && currentUser?.id === editingUserId)}
-                    onChange={e => {
-                      const newRole = e.target.value as any;
-                      const newTier = newRole === 'admin' ? 'admin' : (userFormData.staffRole === 'admin' ? 'editor' : userFormData.staffRole);
-                      setUserFormData({
-                        ...userFormData,
-                        role: newRole,
-                        staffRole: newTier,
-                        modules: { ...DEFAULT_ROLE_PERMISSIONS[newTier] }
-                      });
-                    }}
-                    className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 font-medium focus:outline-none focus:ring-2 focus:ring-purple-900 disabled:opacity-60"
+                {/* STEP 3: Optional Collapsible Advanced Permissions */}
+                <div className="rounded-xl border border-cream-300 bg-cream-50/50 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedPerms(prev => !prev)}
+                    className="w-full px-4 py-3 flex items-center justify-between gap-3 hover:bg-cream-100/70 transition-colors cursor-pointer text-left"
                   >
-                    <option value="staff">{t('Workshop Staff / Artisan Team', 'ওয়ার্কশপ স্টাফ / কারিগর টিম')}</option>
-                    {currentUser?.role === 'admin' && (
-                      <option value="admin">{t('Shop Master Admin', 'শপ মাস্টার অ্যাডমিন')}</option>
-                    )}
-                    <option value="customer">{t('Storefront Customer', 'গ্রাহক')}</option>
-                  </select>
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Sliders className="w-4 h-4 text-purple-900 shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-bold text-purple-950 block">
+                          {t('Customize Individual Permissions (Optional)', 'আলাদা পারমিশন কাস্টমাইজ করুন (ঐচ্ছিক)')}
+                        </span>
+                        <span className="text-[11px] text-purple-900/65 block truncate">
+                          {userFormData.role === 'admin'
+                            ? t('Full access across all modules', 'সব মডিউলে সম্পূর্ণ এক্সেস')
+                            : userFormData.staffSpecialty === 'delivery'
+                            ? t('Local pickups & doorstep deliveries only', 'শুধুমাত্র লোকাল পিকআপ ও ডেলিভারি')
+                            : t(
+                                `Orders: ${userFormData.modules.orders.edit ? 'Edit' : 'View'} • Catalog: ${
+                                  userFormData.modules.catalog.edit ? 'Edit' : userFormData.modules.catalog.view ? 'View' : 'Off'
+                                } • Ready-Made: ${
+                                  userFormData.modules.readyMade.edit ? 'Edit' : userFormData.modules.readyMade.view ? 'View' : 'Off'
+                                }`,
+                                `অর্ডার: ${userFormData.modules.orders.edit ? 'এডিট' : 'ভিউ'} • ক্যাটালগ: ${
+                                  userFormData.modules.catalog.edit ? 'এডিট' : userFormData.modules.catalog.view ? 'ভিউ' : 'বন্ধ'
+                                }`
+                              )}
+                        </span>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-purple-900 shrink-0">
+                      <span>{showAdvancedPerms ? t('Hide', 'লুকান') : t('Advanced', 'অ্যাডভান্সড')}</span>
+                      {showAdvancedPerms ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </span>
+                  </button>
+
+                  {showAdvancedPerms && (
+                    <div className="p-4 border-t border-cream-200 bg-white">
+                      <PermissionMatrixEditor
+                        roleTier={userFormData.staffRole}
+                        onRoleTierChange={(newTier) => {
+                          setUserFormData(prev => ({
+                            ...prev,
+                            staffRole: newTier,
+                            role: newTier === 'admin' ? 'admin' : (prev.role === 'customer' ? 'customer' : 'staff')
+                          }));
+                        }}
+                        modules={userFormData.modules}
+                        onModulesChange={(newModules) => {
+                          setUserFormData(prev => ({
+                            ...prev,
+                            modules: newModules,
+                            canFollowUpOrders: Boolean(newModules.orders.edit),
+                            canManageCustomizations: Boolean(newModules.catalog.edit),
+                            canManageCatalog: Boolean(newModules.catalog.create || newModules.catalog.edit),
+                            canManageStaff: Boolean(newModules.staff.manage || prev.staffRole === 'admin')
+                          }));
+                        }}
+                        isSelf={Boolean(editingUserId && currentUser?.id === editingUserId)}
+                        canAssignAdmin={currentUser?.role === 'admin'}
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Granular Permission Matrix & Role Tier */}
-              <div className="pt-2 border-t border-cream-200">
-                <PermissionMatrixEditor
-                  roleTier={userFormData.staffRole}
-                  onRoleTierChange={(newTier) => {
-                    setUserFormData(prev => ({
-                      ...prev,
-                      staffRole: newTier,
-                      role: newTier === 'admin' ? 'admin' : (prev.role === 'customer' ? 'customer' : 'staff')
-                    }));
-                  }}
-                  modules={userFormData.modules}
-                  onModulesChange={(newModules) => {
-                    setUserFormData(prev => ({
-                      ...prev,
-                      modules: newModules,
-                      canFollowUpOrders: Boolean(newModules.orders.edit),
-                      canManageCustomizations: Boolean(newModules.catalog.edit),
-                      canManageCatalog: Boolean(newModules.catalog.create || newModules.catalog.edit),
-                      canManageStaff: Boolean(newModules.staff.manage || prev.staffRole === 'admin')
-                    }));
-                  }}
-                  isSelf={Boolean(editingUserId && currentUser?.id === editingUserId)}
-                  canAssignAdmin={currentUser?.role === 'admin'}
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-cream-200">
-                <button
-                  type="button"
-                  onClick={() => setShowUserModal(false)}
-                  className="px-4 py-2 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-xl font-semibold cursor-pointer"
-                >
-                  {t('Cancel', 'বাতিল')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingUser}
-                  className="px-5 py-2 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl font-semibold shadow-xs cursor-pointer flex items-center gap-1.5"
-                >
-                  {savingUser ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  <span>{editingUserId ? t('Save Changes', 'সংরক্ষণ করুন') : t('Create User Account', 'তৈরি করুন')}</span>
-                </button>
+              {/* Fixed Modal Footer */}
+              <div className="shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 sm:px-6 py-3.5 border-t border-cream-200 bg-cream-50/80 text-xs">
+                <span className="text-[11px] text-purple-900/70">
+                  {userFormData.role === 'staff'
+                    ? t('Staff signs in at /staff with this email & password.', 'স্টাফ এই ইমেইল ও পাসওয়ার্ড দিয়ে /staff পোর্টালে লগইন করবে।')
+                    : t('Admin account has full Shop Master privileges.', 'অ্যাডমিন অ্যাকাউন্টের সম্পূর্ণ শপ মাস্টার এক্সেস থাকবে।')}
+                </span>
+                <div className="flex items-center justify-end gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowUserModal(false)}
+                    className="px-4 py-2 bg-white hover:bg-cream-100 text-purple-950 border border-cream-300 rounded-xl font-semibold cursor-pointer"
+                  >
+                    {t('Cancel', 'বাতিল')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingUser}
+                    className="px-5 py-2 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl font-semibold shadow-xs cursor-pointer flex items-center gap-1.5 disabled:opacity-60"
+                  >
+                    {savingUser ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                    <span>{editingUserId ? t('Save Changes', 'সংরক্ষণ করুন') : t('Create Staff Account', 'স্টাফ তৈরি করুন')}</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>
@@ -1206,76 +1430,82 @@ export const AdminStaff: React.FC = () => {
           ADD ARTISAN MODAL
       ======================================================== */}
       {showAddArtisanModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
-          <div className="bg-white border border-cream-300 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl text-purple-950">
-            <h3 className="text-base font-bold text-purple-950 font-serif-title">
-              {t('Add New Workshop Artisan', 'নতুন কারিগর যোগ করুন')}
-            </h3>
-            <form onSubmit={handleAddArtisan} className="space-y-3 text-xs">
-              <div>
-                <label className="block text-purple-950 font-semibold mb-1">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={artisanName}
-                  onChange={(e) => setArtisanName(e.target.value)}
-                  placeholder="e.g. Master Rafiqul Islam"
-                  className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
-                />
-              </div>
-              <div>
-                <label className="block text-purple-950 font-semibold mb-1">Role</label>
-                <select
-                  value={artisanRole}
-                  onChange={(e) => setArtisanRole(e.target.value)}
-                  className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 font-medium focus:outline-none"
-                >
-                  <option value="Master Tailor">Master Tailor</option>
-                  <option value="Cutting Master">Cutting Master</option>
-                  <option value="Artisan Stitcher">Artisan Stitcher</option>
-                  <option value="Quality Inspector">Quality Inspector</option>
-                  <option value="Delivery Rider">Delivery Rider</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-purple-950 font-semibold mb-1">Phone</label>
-                <input
-                  type="text"
-                  required
-                  value={artisanPhone}
-                  onChange={(e) => setArtisanPhone(e.target.value)}
-                  placeholder="01711-XXXXXX"
-                  className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
-                />
-              </div>
-              <div>
-                <label className="block text-purple-950 font-semibold mb-1">Experience (Years)</label>
-                <input
-                  type="number"
-                  value={artisanExperience}
-                  onChange={(e) => setArtisanExperience(e.target.value)}
-                  className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAddArtisanModal(false)}
-                  className="px-3 py-2 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-xl font-semibold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl font-semibold"
-                >
-                  Save Artisan
-                </button>
-              </div>
-            </form>
+        <ModalShell
+          onClose={() => setShowAddArtisanModal(false)}
+          onSubmit={handleAddArtisan}
+          maxWidthClass="max-w-lg"
+          panelClassName="bg-white border-cream-300 text-purple-950"
+          headerClassName="border-cream-200 bg-cream-50/60"
+          footerClassName="border-cream-200 bg-cream-50/80"
+          closeButtonClassName="text-purple-950/60 hover:text-purple-950 hover:bg-cream-200"
+          title={<span className="font-serif-title">{t('Add New Workshop Artisan', 'নতুন কারিগর যোগ করুন')}</span>}
+          bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setShowAddArtisanModal(false)}
+                className="px-3.5 py-2 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-xl font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl font-semibold cursor-pointer"
+              >
+                Save Artisan
+              </button>
+            </div>
+          }
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-purple-950 font-semibold mb-1">Full Name</label>
+              <input
+                type="text"
+                required
+                value={artisanName}
+                onChange={(e) => setArtisanName(e.target.value)}
+                placeholder="e.g. Master Rafiqul Islam"
+                className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
+              />
+            </div>
+            <div>
+              <label className="block text-purple-950 font-semibold mb-1">Role</label>
+              <select
+                value={artisanRole}
+                onChange={(e) => setArtisanRole(e.target.value)}
+                className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 font-medium focus:outline-none"
+              >
+                <option value="Master Tailor">Master Tailor</option>
+                <option value="Cutting Master">Cutting Master</option>
+                <option value="Artisan Stitcher">Artisan Stitcher</option>
+                <option value="Quality Inspector">Quality Inspector</option>
+                <option value="Delivery Rider">Delivery Rider</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-purple-950 font-semibold mb-1">Phone</label>
+              <input
+                type="text"
+                required
+                value={artisanPhone}
+                onChange={(e) => setArtisanPhone(e.target.value)}
+                placeholder="01711-XXXXXX"
+                className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900"
+              />
+            </div>
+            <div>
+              <label className="block text-purple-950 font-semibold mb-1">Experience (Years)</label>
+              <input
+                type="number"
+                value={artisanExperience}
+                onChange={(e) => setArtisanExperience(e.target.value)}
+                className="w-full p-2.5 bg-cream-50 border border-cream-300 rounded-xl text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900"
+              />
+            </div>
           </div>
-        </div>
+        </ModalShell>
       )}
     </div>
   );

@@ -77,6 +77,13 @@ const AdminSettings = lazy(() => import('./components/admin/AdminSettings').then
 const AdminReports = lazy(() => import('./components/admin/AdminReports').then(m => ({ default: m.AdminReports })));
 const DatabaseSchemaViewer = lazy(() => import('./components/admin/DatabaseSchemaViewer').then(m => ({ default: m.DatabaseSchemaViewer })));
 
+// Lazy Loaded Dedicated Staff Portal Components (/staff)
+const StaffLogin = lazy(() => import('./components/staff/StaffLogin').then(m => ({ default: m.StaffLogin })));
+const StaffLayout = lazy(() => import('./components/staff/StaffLayout').then(m => ({ default: m.StaffLayout })));
+const StaffDashboard = lazy(() => import('./components/staff/StaffDashboard').then(m => ({ default: m.StaffDashboard })));
+const StaffLocalLogistics = lazy(() => import('./components/staff/StaffLocalLogistics').then(m => ({ default: m.StaffLocalLogistics })));
+const StaffProfile = lazy(() => import('./components/staff/StaffProfile').then(m => ({ default: m.StaffProfile })));
+
 import { Loader2 } from 'lucide-react';
 
 const AdminLoadingFallback = () => (
@@ -126,6 +133,12 @@ const AppRouterContent: React.FC = () => {
       return {
         title: 'Master Atelier Admin Portal | Digital Dorji',
         description: 'Shop Master Order Management, Tailoring Logistics, and Customer Directory.',
+      };
+    }
+    if (currentPath === '/staff' || currentPath.startsWith('/staff/')) {
+      return {
+        title: 'Staff & Local Delivery Portal | Digital Dorji',
+        description: 'Workshop staff operations, 3km fabric pickups, and local doorstep delivery follow-up.',
       };
     }
     if (currentPath === '/track-orders' || activeStep === 'track_orders') {
@@ -187,9 +200,9 @@ const AppRouterContent: React.FC = () => {
     );
   }
 
-  // Dedicated Master Portal entry route: /Autonomous (or /autonomous, /admin/login)
+  // Dedicated Master Portal entry route: /Autonomous only (do not expose via /admin or /admin/login)
   const lowerPath = currentPath.toLowerCase();
-  if (lowerPath === '/autonomous' || lowerPath === '/autonomous/' || currentPath === '/admin/login') {
+  if (lowerPath === '/autonomous' || lowerPath === '/autonomous/') {
     if (!isLoading && user && (user.role === 'admin' || user.role === 'staff')) {
       return <Navigate to="/admin/dashboard" replace />;
     }
@@ -197,6 +210,72 @@ const AppRouterContent: React.FC = () => {
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-orange-600" /></div>}>
         <SEOHead title="Atelier Master Portal | Digital Dorji" />
         <AdminLogin />
+      </Suspense>
+    );
+  }
+
+  // ==========================================
+  // 1B. DEDICATED STAFF PORTAL (/staff, /staff/*)
+  // Strictly for role === 'staff' ONLY
+  // ==========================================
+  if (lowerPath === '/staff' || lowerPath === '/staff/' || lowerPath === '/staff/login') {
+    if (!isLoading && user) {
+      if (user.role === 'staff') {
+        return <Navigate to="/staff/dashboard" replace />;
+      }
+      if (user.role === 'admin') {
+        return <Navigate to="/admin/dashboard" replace />;
+      }
+    }
+    return (
+      <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#115E59]" /></div>}>
+        <SEOHead title="Staff & Delivery Portal Login | Digital Dorji" />
+        <StaffLogin />
+      </Suspense>
+    );
+  }
+
+  if (lowerPath.startsWith('/staff/')) {
+    if (isLoading) {
+      return (
+        <div className="min-h-screen bg-[#F4F6F5] flex flex-col items-center justify-center p-4">
+          <Loader2 className="w-8 h-8 animate-spin text-[#115E59] mb-2" />
+          <p className="text-xs text-slate-600 font-medium">Verifying staff credentials...</p>
+        </div>
+      );
+    }
+
+    if (!user) {
+      return <Navigate to="/staff" replace />;
+    }
+
+    if (user.role === 'admin') {
+      return <Navigate to="/admin/dashboard" replace />;
+    }
+
+    if (user.role !== 'staff') {
+      return <Navigate to="/account" replace />;
+    }
+
+    const staffPath = currentPath.split('?')[0];
+    const renderStaffPage = () => {
+      if (staffPath === '/staff/dashboard') return <StaffDashboard />;
+      if (staffPath === '/staff/local-logistics') return <StaffLocalLogistics />;
+      if (staffPath === '/staff/pickups') return <AdminPickups />;
+      if (staffPath === '/staff/delivery') return <AdminDelivery />;
+      if (staffPath === '/staff/orders' || staffPath.startsWith('/staff/orders/')) return <AdminOrders />;
+      if (staffPath === '/staff/production') return <AdminProduction />;
+      if (staffPath === '/staff/ready-made') return <ReadyMadeAdminSection />;
+      if (staffPath === '/staff/catalog') return <AdminCatalog />;
+      if (staffPath === '/staff/customers') return <AdminCustomers />;
+      if (staffPath === '/staff/profile') return <StaffProfile />;
+      return <Navigate to="/staff/dashboard" replace />;
+    };
+
+    return (
+      <Suspense fallback={<AdminLoadingFallback />}>
+        <SEOHead {...seo} />
+        <StaffLayout>{renderStaffPage()}</StaffLayout>
       </Suspense>
     );
   }
@@ -216,11 +295,11 @@ const AppRouterContent: React.FC = () => {
     }
 
     if (!user) {
-      return <Navigate to="/Autonomous" replace />;
+      return <Navigate to="/" replace />;
     }
 
     if (user.role !== 'admin' && user.role !== 'staff') {
-      return <Navigate to="/account" replace />;
+      return <Navigate to="/" replace />;
     }
 
     return (

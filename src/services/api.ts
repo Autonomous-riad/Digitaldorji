@@ -72,6 +72,12 @@ export const authApi = {
       body: JSON.stringify({ email, password })
     }),
 
+  staffLogin: (email: string, password: string) =>
+    apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/staff-login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password })
+    }),
+
   register: (payload: { name: string; email: string; password: string; phone?: string; address?: string; gender?: string }) =>
     apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/register', {
       method: 'POST',
@@ -83,6 +89,9 @@ export const authApi = {
 
   verifyAdmin: () =>
     apiRequest<{ authorized: boolean; user: UserProfile; role: UserRole; isAdmin: boolean; isStaff: boolean }>('/api/auth/verify-admin'),
+
+  verifyStaff: () =>
+    apiRequest<{ authorized: boolean; user: UserProfile; role: UserRole; isAdmin: boolean; isStaff: boolean }>('/api/auth/verify-staff'),
 
   logout: () =>
     apiRequest('/api/auth/logout', { method: 'POST' }).finally(() => {
@@ -205,10 +214,10 @@ export const adminApi = {
   getCustomers: () => apiRequest<{ customers: any[] }>('/api/admin/customers'),
   getMeasurements: () => apiRequest<{ measurements: any[]; ordersMeasurements: any[] }>('/api/admin/measurements'),
   getPickups: () => apiRequest<{ pickups: any[] }>('/api/admin/pickups'),
-  updatePickup: (id: string, status: string, assignedRider?: string) =>
+  updatePickup: (id: string, status?: string, assignedRider?: string, followUpNote?: string) =>
     apiRequest(`/api/admin/pickups/${id}/status`, {
       method: 'PUT',
-      body: JSON.stringify({ status, assignedRider })
+      body: JSON.stringify({ status, assignedRider, followUpNote })
     }),
   getProduction: () => apiRequest('/api/admin/production'),
   assignArtisan: (id: string, assignedTailor: string, currentStage?: string, tailorNotes?: string) =>
@@ -219,10 +228,10 @@ export const adminApi = {
   getDelivery: () => apiRequest('/api/admin/delivery'),
   dispatchDelivery: (
     id: string,
-    currentStage: string,
+    currentStage?: string,
     assignedRider?: string,
     trackingNumber?: string,
-    extra?: { deliveryMode?: 'local_rider' | 'nationwide_courier'; courierName?: string; courierTrackingNumber?: string }
+    extra?: { deliveryMode?: 'local_rider' | 'nationwide_courier'; courierName?: string; courierTrackingNumber?: string; followUpNote?: string }
   ) =>
     apiRequest(`/api/admin/delivery/${id}/dispatch`, {
       method: 'PUT',

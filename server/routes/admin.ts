@@ -730,6 +730,9 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
     : (permissions?.staffRole ? permissions.staffRole : (newUserRole === 'staff' ? 'editor' : 'viewer'));
 
   const finalPermissions = buildUserPermissions(resolvedStaffTier, permissions?.modules);
+  if (permissions?.staffSpecialty && ['workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
+    finalPermissions.staffSpecialty = permissions.staffSpecialty;
+  }
   if (permissions?.canFollowUpOrders !== undefined) finalPermissions.canFollowUpOrders = Boolean(permissions.canFollowUpOrders);
   if (permissions?.canManageCustomizations !== undefined) finalPermissions.canManageCustomizations = Boolean(permissions.canManageCustomizations);
   if (permissions?.canManageCatalog !== undefined) finalPermissions.canManageCatalog = Boolean(permissions.canManageCatalog);
@@ -793,6 +796,9 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
       if (permissions && req.user?.id !== id) {
         const staffTier = permissions.staffRole || (user.role === 'admin' ? 'admin' : (permissions.canFollowUpOrders === false ? 'viewer' : 'editor'));
         const nextPerms = buildUserPermissions(staffTier, permissions.modules);
+        if (permissions.staffSpecialty && ['workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
+          nextPerms.staffSpecialty = permissions.staffSpecialty;
+        }
         if (permissions.canFollowUpOrders !== undefined) nextPerms.canFollowUpOrders = Boolean(permissions.canFollowUpOrders);
         if (permissions.canManageCustomizations !== undefined) nextPerms.canManageCustomizations = Boolean(permissions.canManageCustomizations);
         if (permissions.canManageCatalog !== undefined) nextPerms.canManageCatalog = Boolean(permissions.canManageCatalog);
@@ -1161,7 +1167,7 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
 // PUT /api/admin/pickups/:id/status - Update pickup status & trigger fabric picked up alert
 adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const { status, assignedRider } = req.body;
+  const { status, assignedRider, followUpNote } = req.body;
 
   let updatedPickup: any = null;
   let updatedOrder: any = null;
@@ -1169,14 +1175,25 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
 
   db.mutate(data => {
     if (!data.pickups) data.pickups = [];
-    const pickup = data.pickups.find(p => p.id === id || p.order_id === id);
+    const pickup: any = data.pickups.find(p => p.id === id || p.order_id === id);
     if (pickup) {
-      pickup.status = status;
+      if (status) pickup.status = status;
       if (assignedRider) pickup.assigned_rider = assignedRider;
+      if (followUpNote && String(followUpNote).trim()) {
+        if (!Array.isArray(pickup.followUpLogs)) pickup.followUpLogs = [];
+        pickup.followUpLogs.unshift({
+          id: 'fup-' + Date.now().toString(36),
+          note: String(followUpNote).trim(),
+          by: req.user?.name || 'Delivery Staff',
+          timestamp: new Date().toISOString()
+        });
+        pickup.lastFollowUpNote = String(followUpNote).trim();
+        pickup.lastFollowUpAt = new Date().toISOString();
+      }
       updatedPickup = pickup;
 
       // Also update linked order stage
-      const order = data.orders.find(o => o.id === pickup.order_id || o.orderNumber === pickup.order_number);
+      const order: any = data.orders.find(o => o.id === pickup.order_id || o.orderNumber === pickup.order_number);
       if (order) {
         if (status === 'completed' || status === 'collected') {
           order.currentStage = 'fabric_received_at_shop';
@@ -1186,8 +1203,20 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
           order.status = 'deliveryman_enroute_pickup';
         }
         if (assignedRider) order.assignedRider = assignedRider;
+        if (followUpNote && String(followUpNote).trim()) {
+          if (!Array.isArray(order.followUpLogs)) order.followUpLogs = [];
+          order.followUpLogs.unshift({
+            id: 'fup-' + Date.now().toString(36),
+            type: 'pickup',
+            note: String(followUpNote).trim(),
+            by: req.user?.name || 'Delivery Staff',
+            timestamp: new Date().toISOString()
+          });
+        }
 
-        createdNotif = createAdminOrderNotification(order, order.currentStage);
+        if (status) {
+          createdNotif = createAdminOrderNotification(order, order.currentStage, followUpNote);
+        }
         updatedOrder = order;
       }
     }
@@ -1318,6 +1347,8 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
       grandTotal: ro.total,
       paymentMethod: ro.payment_method,
       paymentStatus: ro.payment_status,
+      followUpLogs: ro.followUpLogs || [],
+      lastFollowUpNote: ro.lastFollowUpNote || '',
       currentStage: mappedStage,
       status: mappedStage
     };
@@ -1356,13 +1387,13 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
 // PUT /api/admin/delivery/:id/dispatch - Dispatch delivery rider or nationwide courier (supports both bespoke and ready-made orders)
 adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const { currentStage, assignedRider, trackingNumber, deliveryMode, courierName, courierTrackingNumber } = req.body;
+  const { currentStage, assignedRider, trackingNumber, deliveryMode, courierName, courierTrackingNumber, followUpNote } = req.body;
 
   let updatedOrder: any = null;
   let createdNotif: any = null;
 
   db.mutate(data => {
-    const order = data.orders.find(o => o.id === id || o.orderNumber === id);
+    const order: any = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
       if (assignedRider) order.assignedRider = assignedRider;
       if (deliveryMode) order.deliveryMode = deliveryMode;
@@ -1372,19 +1403,33 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
         order.trackingNumber = resolvedTracking;
         order.courierTrackingNumber = resolvedTracking;
       }
+      if (followUpNote && String(followUpNote).trim()) {
+        if (!Array.isArray(order.followUpLogs)) order.followUpLogs = [];
+        order.followUpLogs.unshift({
+          id: 'fup-' + Date.now().toString(36),
+          type: 'delivery',
+          note: String(followUpNote).trim(),
+          by: req.user?.name || 'Delivery Staff',
+          timestamp: new Date().toISOString()
+        });
+        order.lastFollowUpNote = String(followUpNote).trim();
+        order.lastFollowUpAt = new Date().toISOString();
+      }
       if (currentStage) {
         order.currentStage = currentStage;
         order.status = currentStage;
         if (!order.statusHistory) order.statusHistory = [];
         const dispatchNote =
-          order.deliveryMode === 'nationwide_courier' && order.courierName
+          followUpNote && String(followUpNote).trim()
+            ? String(followUpNote).trim()
+            : order.deliveryMode === 'nationwide_courier' && order.courierName
             ? `Dispatched via ${order.courierName} Courier${order.courierTrackingNumber ? ` (Tracking: ${order.courierTrackingNumber})` : ''}`
             : `Delivery updated: ${currentStage.replace(/_/g, ' ')}`;
         order.statusHistory.push({
           id: 'his-' + Date.now().toString(36),
           stage: currentStage,
           timestamp: new Date().toISOString(),
-          changedBy: req.user?.name || 'Admin',
+          changedBy: req.user?.name || 'Staff',
           noteEn: dispatchNote,
           noteBn: `ডেলিভারি আপডেট: ${dispatchNote}`
         });
@@ -1406,6 +1451,18 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
         rmOrder.trackingNumber = resolvedTracking;
         rmOrder.courierTrackingNumber = resolvedTracking;
       }
+      if (followUpNote && String(followUpNote).trim()) {
+        if (!Array.isArray(rmOrder.followUpLogs)) rmOrder.followUpLogs = [];
+        rmOrder.followUpLogs.unshift({
+          id: 'fup-' + Date.now().toString(36),
+          type: 'delivery',
+          note: String(followUpNote).trim(),
+          by: req.user?.name || 'Delivery Staff',
+          timestamp: new Date().toISOString()
+        });
+        rmOrder.lastFollowUpNote = String(followUpNote).trim();
+        rmOrder.lastFollowUpAt = new Date().toISOString();
+      }
       if (currentStage) {
         const mappedRmStatus =
           currentStage === 'delivered'
@@ -1418,7 +1475,9 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
         rmOrder.order_status = mappedRmStatus;
         rmOrder.updated_at = new Date().toISOString();
         const dispatchNote =
-          rmOrder.deliveryMode === 'nationwide_courier' && rmOrder.courierName
+          followUpNote && String(followUpNote).trim()
+            ? String(followUpNote).trim()
+            : rmOrder.deliveryMode === 'nationwide_courier' && rmOrder.courierName
             ? `Dispatched via ${rmOrder.courierName} Courier${rmOrder.courierTrackingNumber ? ` (Tracking: ${rmOrder.courierTrackingNumber})` : ''}`
             : `Delivery updated to ${mappedRmStatus}`;
         if (!rmOrder.status_history) rmOrder.status_history = [];

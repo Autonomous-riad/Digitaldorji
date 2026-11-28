@@ -6,6 +6,7 @@ import { adminApi, uploadApi } from '../../services/api';
 import { BookOpen, Scissors, Sparkles, Check, X, Plus, Edit3, Edit2, Ruler, Eye, EyeOff, Loader2, Camera, Upload, Image as ImageIcon, CheckCircle2, RefreshCw, SlidersHorizontal, Trash2, RotateCcw, AlertCircle } from 'lucide-react';
 import { AdminOptionPictureModal } from './AdminOptionPictureModal';
 import { CustomizationOptionArt } from '../CustomizationArt';
+import { ModalShell } from '../common/ModalShell';
 
 const ATELIER_FABRIC_PRESETS = [
   { name: 'Giza Egyptian Cotton', category: 'Cotton', url: '/images/fabrics/giza-egyptian-cotton.jpg' },
@@ -958,193 +959,19 @@ export const AdminCatalog: React.FC = () => {
 
       {/* Fabric Picture Modal */}
       {editingFabricPhoto && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 max-w-xl w-full space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-950 flex items-center gap-2">
-                  <Camera className="w-5 h-5 text-indigo-700" />
-                  <span>{t('Update Fabric Picture', 'কাপড়ের ছবি পরিবর্তন')}</span>
-                </h2>
-                <p className="text-xs text-slate-600 mt-0.5 truncate max-w-sm">
-                  {editingFabricPhoto.nameEn} ({editingFabricPhoto.colorName})
-                </p>
-              </div>
+        <ModalShell
+          onClose={() => setEditingFabricPhoto(null)}
+          maxWidthClass="max-w-xl"
+          icon={<Camera className="w-5 h-5 text-indigo-700" />}
+          title={t('Update Fabric Picture', 'কাপড়ের ছবি পরিবর্তন')}
+          subtitle={`${editingFabricPhoto.nameEn} (${editingFabricPhoto.colorName})`}
+          bodyClassName="p-5 sm:p-6 space-y-5"
+          footer={
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingFabricPhoto(null)}
-                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Current & Preview Banner */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4">
-              <div className="relative shrink-0">
-                <img
-                  src={imageDraftUrl}
-                  alt="Fabric Preview"
-                  loading="lazy"
-                  className="w-24 h-24 rounded-xl object-cover border-2 border-indigo-600 shadow-sm bg-white"
-                  onError={(e) => { (e.target as HTMLImageElement).src = '/images/fabrics/giza-egyptian-cotton.jpg'; }}
-                />
-                <span className="absolute -bottom-2 -right-2 bg-indigo-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">
-                  Active
-                </span>
-              </div>
-              <div className="space-y-1 text-xs text-center sm:text-left">
-                <h4 className="font-bold text-slate-900">{editingFabricPhoto.nameEn}</h4>
-                <p className="text-slate-500 font-mono text-[11px] truncate max-w-xs">{imageDraftUrl}</p>
-                <div className="flex flex-wrap gap-1.5 pt-1 justify-center sm:justify-start">
-                  <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">
-                    {editingFabricPhoto.materialCategory}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">
-                    ৳{editingFabricPhoto.pricePerGaz} / গজ
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Method Tabs */}
-            <div className="flex border-b border-slate-200 gap-2 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setPhotoTab('presets')}
-                className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer ${
-                  photoTab === 'presets'
-                    ? 'border-indigo-600 text-indigo-700'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {t('Atelier Presets Swatches', 'প্রিসেট টেক্সচার')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPhotoTab('upload')}
-                className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer ${
-                  photoTab === 'upload'
-                    ? 'border-indigo-600 text-indigo-700'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {t('Upload File', 'ডিভাইস থেকে আপলোড')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPhotoTab('url')}
-                className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer ${
-                  photoTab === 'url'
-                    ? 'border-indigo-600 text-indigo-700'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {t('Direct URL', 'ছবি লিংক (URL)')}
-              </button>
-            </div>
-
-            {/* Tab 1: Presets Swatches */}
-            {photoTab === 'presets' && (
-              <div className="space-y-3">
-                <p className="text-xs text-slate-600">
-                  {t('Click on any atelier swatch below to apply it to this fabric:', 'নিচের যেকোনো ফেব্রিক টেক্সচারে ক্লিক করে সিলেক্ট করুন:')}
-                </p>
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5 max-h-56 overflow-y-auto pr-1">
-                  {ATELIER_FABRIC_PRESETS.map((preset) => {
-                    const isSelected = imageDraftUrl === preset.url;
-                    return (
-                      <button
-                        key={preset.url}
-                        type="button"
-                        onClick={() => setImageDraftUrl(preset.url)}
-                        className={`p-1.5 rounded-xl border text-left transition-all relative group cursor-pointer ${
-                          isSelected
-                            ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-600/30'
-                            : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-                        }`}
-                      >
-                        <img
-                          src={preset.url}
-                          alt={preset.name}
-                          loading="lazy"
-                          className="w-full h-16 object-cover rounded-lg mb-1 border border-slate-100"
-                        />
-                        <p className="text-[10px] font-bold text-slate-900 leading-tight truncate">{preset.name}</p>
-                        <p className="text-[9px] text-slate-500 truncate">{preset.category}</p>
-                        {isSelected && (
-                          <div className="absolute top-2 right-2 bg-indigo-600 text-white rounded-full p-0.5 shadow-sm">
-                            <Check className="w-3 h-3" />
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Tab 2: Upload File */}
-            {photoTab === 'upload' && (
-              <div className="space-y-4">
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileUpload}
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                />
-                <div
-                  onClick={() => fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-slate-300 hover:border-indigo-600 hover:bg-indigo-50/30 rounded-2xl p-6 text-center cursor-pointer transition-colors space-y-2"
-                >
-                  <div className="w-12 h-12 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center mx-auto">
-                    {isUploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Upload className="w-6 h-6" />}
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-800">
-                      {isUploading ? t('Uploading image...', 'আপলোড হচ্ছে...') : t('Click or drag image file here', 'এখানে ক্লিক করে ছবি নির্বাচন করুন')}
-                    </p>
-                    <p className="text-[10px] text-slate-500 mt-1">
-                      JPG, PNG, or WebP (Max 5MB)
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Tab 3: Custom URL */}
-            {photoTab === 'url' && (
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    {t('Fabric Image URL', 'ছবির ওয়েব লিংক / পাথ')}:
-                  </label>
-                  <input
-                    type="text"
-                    value={imageDraftUrl}
-                    onChange={(e) => setImageDraftUrl(e.target.value)}
-                    placeholder="https://... or /images/fabrics/..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600 font-mono text-xs"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setImageDraftUrl('/images/fabrics/giza-egyptian-cotton.jpg')}
-                    className="text-[11px] text-indigo-700 hover:underline font-semibold"
-                  >
-                    Reset to Default Giza Cotton
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
-              <button
-                type="button"
-                onClick={() => setEditingFabricPhoto(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer"
               >
                 {t('Cancel', 'বাতিল')}
               </button>
@@ -1158,190 +985,186 @@ export const AdminCatalog: React.FC = () => {
                 <span>{t('Save Fabric Picture', 'ছবি সংরক্ষণ করুন')}</span>
               </button>
             </div>
+          }
+        >
+          {/* Current & Preview Banner */}
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4">
+            <div className="relative shrink-0">
+              <img
+                src={imageDraftUrl}
+                alt="Fabric Preview"
+                loading="lazy"
+                className="w-24 h-24 rounded-xl object-cover border-2 border-indigo-600 shadow-sm bg-white"
+                onError={(e) => { (e.target as HTMLImageElement).src = '/images/fabrics/giza-egyptian-cotton.jpg'; }}
+              />
+              <span className="absolute -bottom-2 -right-2 bg-indigo-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                Active
+              </span>
+            </div>
+            <div className="space-y-1 text-xs text-center sm:text-left min-w-0">
+              <h4 className="font-bold text-slate-900">{editingFabricPhoto.nameEn}</h4>
+              <p className="text-slate-500 font-mono text-[11px] truncate max-w-xs">{imageDraftUrl}</p>
+              <div className="flex flex-wrap gap-1.5 pt-1 justify-center sm:justify-start">
+                <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">
+                  {editingFabricPhoto.materialCategory}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">
+                  ৳{editingFabricPhoto.pricePerGaz} / গজ
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
+
+          {/* Method Tabs */}
+          <div className="flex border-b border-slate-200 gap-2 text-xs font-bold overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => setPhotoTab('presets')}
+              className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                photoTab === 'presets'
+                  ? 'border-indigo-600 text-indigo-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {t('Atelier Presets Swatches', 'প্রিসেট টেক্সচার')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPhotoTab('upload')}
+              className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                photoTab === 'upload'
+                  ? 'border-indigo-600 text-indigo-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {t('Upload File', 'ডিভাইস থেকে আপলোড')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPhotoTab('url')}
+              className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                photoTab === 'url'
+                  ? 'border-indigo-600 text-indigo-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {t('Direct URL', 'ছবি লিংক (URL)')}
+            </button>
+          </div>
+
+          {/* Tab 1: Presets Swatches */}
+          {photoTab === 'presets' && (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-600">
+                {t('Click on any atelier swatch below to apply it to this fabric:', 'নিচের যেকোনো ফেব্রিক টেক্সচারে ক্লিক করে সিলেক্ট করুন:')}
+              </p>
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                {ATELIER_FABRIC_PRESETS.map((preset) => {
+                  const isSelected = imageDraftUrl === preset.url;
+                  return (
+                    <button
+                      key={preset.url}
+                      type="button"
+                      onClick={() => setImageDraftUrl(preset.url)}
+                      className={`p-1.5 rounded-xl border text-left transition-all relative group cursor-pointer ${
+                        isSelected
+                          ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-600/30'
+                          : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <img
+                        src={preset.url}
+                        alt={preset.name}
+                        loading="lazy"
+                        className="w-full h-16 object-cover rounded-lg mb-1 border border-slate-100"
+                      />
+                      <p className="text-[10px] font-bold text-slate-900 leading-tight truncate">{preset.name}</p>
+                      <p className="text-[9px] text-slate-500 truncate">{preset.category}</p>
+                      {isSelected && (
+                        <div className="absolute top-2 right-2 bg-indigo-600 text-white rounded-full p-0.5 shadow-sm">
+                          <Check className="w-3 h-3" />
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Tab 2: Upload File */}
+          {photoTab === 'upload' && (
+            <div className="space-y-4">
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileUpload}
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+              />
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-slate-300 hover:border-indigo-600 hover:bg-indigo-50/30 rounded-2xl p-6 text-center cursor-pointer transition-colors space-y-2"
+              >
+                <div className="w-12 h-12 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center mx-auto">
+                  {isUploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Upload className="w-6 h-6" />}
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-800">
+                    {isUploading ? t('Uploading image...', 'আপলোড হচ্ছে...') : t('Click or drag image file here', 'এখানে ক্লিক করে ছবি নির্বাচন করুন')}
+                  </p>
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    JPG, PNG, or WebP (Max 5MB)
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 3: Custom URL */}
+          {photoTab === 'url' && (
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {t('Fabric Image URL', 'ছবির ওয়েব লিংক / পাথ')}:
+                </label>
+                <input
+                  type="text"
+                  value={imageDraftUrl}
+                  onChange={(e) => setImageDraftUrl(e.target.value)}
+                  placeholder="https://... or /images/fabrics/..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600 font-mono text-xs"
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setImageDraftUrl('/images/fabrics/giza-egyptian-cotton.jpg')}
+                  className="text-[11px] text-indigo-700 hover:underline font-semibold cursor-pointer"
+                >
+                  Reset to Default Giza Cotton
+                </button>
+              </div>
+            </div>
+          )}
+        </ModalShell>
       )}
 
       {/* Garment Picture Modal */}
       {editingGarmentPhoto && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 max-w-xl w-full space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <div>
-                <h2 className="text-base font-bold text-slate-950 flex items-center gap-2">
-                  <Camera className="w-5 h-5 text-indigo-700" />
-                  <span>{t('Update Garment Style Picture', 'পোশাকের ছবি পরিবর্তন')}</span>
-                </h2>
-                <p className="text-xs text-slate-600 mt-0.5 truncate max-w-sm">
-                  {editingGarmentPhoto.nameEn}
-                </p>
-              </div>
+        <ModalShell
+          onClose={() => setEditingGarmentPhoto(null)}
+          maxWidthClass="max-w-xl"
+          icon={<Camera className="w-5 h-5 text-indigo-700" />}
+          title={t('Update Garment Style Picture', 'পোশাকের ছবি পরিবর্তন')}
+          subtitle={editingGarmentPhoto.nameEn}
+          bodyClassName="p-5 sm:p-6 space-y-5"
+          footer={
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingGarmentPhoto(null)}
-                className="text-slate-400 hover:text-slate-700 p-1 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Current & Preview Banner */}
-            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4">
-              <div className="relative shrink-0">
-                <img
-                  src={imageDraftUrl}
-                  alt="Garment Preview"
-                  loading="lazy"
-                  className="w-24 h-24 rounded-xl object-cover border-2 border-indigo-600 shadow-sm bg-white"
-                  onError={(e) => { (e.target as HTMLImageElement).src = '/images/garments/panjabi-kurta.jpg'; }}
-                />
-                <span className="absolute -bottom-2 -right-2 bg-indigo-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">
-                  Active
-                </span>
-              </div>
-              <div className="space-y-1 text-xs text-center sm:text-left">
-                <h4 className="font-bold text-slate-900">{editingGarmentPhoto.nameEn}</h4>
-                <p className="text-slate-500 font-mono text-[11px] truncate max-w-xs">{imageDraftUrl}</p>
-                <div className="flex flex-wrap gap-1.5 pt-1 justify-center sm:justify-start">
-                  <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">
-                    {editingGarmentPhoto.gender}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">
-                    ৳{editingGarmentPhoto.basePrice}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Method Tabs */}
-            <div className="flex border-b border-slate-200 gap-2 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setPhotoTab('presets')}
-                className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer ${
-                  photoTab === 'presets'
-                    ? 'border-indigo-600 text-indigo-700'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {t('Garment Style Presets', 'পোশাকের প্রিসেট')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPhotoTab('upload')}
-                className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer ${
-                  photoTab === 'upload'
-                    ? 'border-indigo-600 text-indigo-700'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {t('Upload File', 'ডিভাইস থেকে আপলোড')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPhotoTab('url')}
-                className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer ${
-                  photoTab === 'url'
-                    ? 'border-indigo-600 text-indigo-700'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
-                }`}
-              >
-                {t('Direct URL', 'ছবি লিংক (URL)')}
-              </button>
-            </div>
-
-            {/* Tab 1: Presets */}
-            {photoTab === 'presets' && (
-              <div className="space-y-3">
-                <p className="text-xs text-slate-600">
-                  {t('Click on any preset below to apply to this garment style:', 'যেকোনো পোশাকে ক্লিক করে সিলেক্ট করুন:')}
-                </p>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto pr-1">
-                  {ATELIER_GARMENT_PRESETS.map((preset) => {
-                    const isSelected = imageDraftUrl === preset.url;
-                    return (
-                      <button
-                        key={preset.url}
-                        type="button"
-                        onClick={() => setImageDraftUrl(preset.url)}
-                        className={`p-2 rounded-xl border text-left transition-all relative group cursor-pointer ${
-                          isSelected
-                            ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-600/30'
-                            : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
-                        }`}
-                      >
-                        <img
-                          src={preset.url}
-                          alt={preset.name}
-                          loading="lazy"
-                          className="w-full h-20 object-cover rounded-lg mb-1 border border-slate-100"
-                        />
-                        <p className="text-[11px] font-bold text-slate-900 leading-tight truncate">{preset.name}</p>
-                        <p className="text-[10px] text-slate-500">{preset.category}</p>
-                        {isSelected && (
-                          <div className="absolute top-2 right-2 bg-indigo-600 text-white rounded-full p-0.5 shadow-sm">
-                            <Check className="w-3 h-3" />
-                          </div>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Tab 2: Upload File */}
-            {photoTab === 'upload' && (
-              <div className="space-y-4">
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleFileUpload}
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                />
-                <div
-                  onClick={() => fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-slate-300 hover:border-indigo-600 hover:bg-indigo-50/30 rounded-2xl p-6 text-center cursor-pointer transition-colors space-y-2"
-                >
-                  <div className="w-12 h-12 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center mx-auto">
-                    {isUploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Upload className="w-6 h-6" />}
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-slate-800">
-                      {isUploading ? t('Uploading image...', 'আপলোড হচ্ছে...') : t('Click or drag image file here', 'এখানে ক্লিক করে ছবি নির্বাচন করুন')}
-                    </p>
-                    <p className="text-[10px] text-slate-500 mt-1">
-                      JPG, PNG, or WebP (Max 5MB)
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Tab 3: Custom URL */}
-            {photoTab === 'url' && (
-              <div className="space-y-3 text-xs">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">
-                    {t('Garment Image URL', 'ছবির ওয়েব লিংক / পাথ')}:
-                  </label>
-                  <input
-                    type="text"
-                    value={imageDraftUrl}
-                    onChange={(e) => setImageDraftUrl(e.target.value)}
-                    placeholder="https://... or /images/garments/..."
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600 font-mono text-xs"
-                  />
-                </div>
-              </div>
-            )}
-
-            <div className="flex justify-end gap-2 border-t border-slate-200 pt-3">
-              <button
-                type="button"
-                onClick={() => setEditingGarmentPhoto(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer"
               >
                 {t('Cancel', 'বাতিল')}
               </button>
@@ -1355,433 +1178,596 @@ export const AdminCatalog: React.FC = () => {
                 <span>{t('Save Garment Picture', 'ছবি সংরক্ষণ করুন')}</span>
               </button>
             </div>
+          }
+        >
+          {/* Current & Preview Banner */}
+          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center gap-4">
+            <div className="relative shrink-0">
+              <img
+                src={imageDraftUrl}
+                alt="Garment Preview"
+                loading="lazy"
+                className="w-24 h-24 rounded-xl object-cover border-2 border-indigo-600 shadow-sm bg-white"
+                onError={(e) => { (e.target as HTMLImageElement).src = '/images/garments/panjabi-kurta.jpg'; }}
+              />
+              <span className="absolute -bottom-2 -right-2 bg-indigo-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                Active
+              </span>
+            </div>
+            <div className="space-y-1 text-xs text-center sm:text-left min-w-0">
+              <h4 className="font-bold text-slate-900">{editingGarmentPhoto.nameEn}</h4>
+              <p className="text-slate-500 font-mono text-[11px] truncate max-w-xs">{imageDraftUrl}</p>
+              <div className="flex flex-wrap gap-1.5 pt-1 justify-center sm:justify-start">
+                <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold text-[10px]">
+                  {editingGarmentPhoto.gender}
+                </span>
+                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[10px]">
+                  ৳{editingGarmentPhoto.basePrice}
+                </span>
+              </div>
+            </div>
           </div>
-        </div>
+
+          {/* Method Tabs */}
+          <div className="flex border-b border-slate-200 gap-2 text-xs font-bold overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => setPhotoTab('presets')}
+              className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                photoTab === 'presets'
+                  ? 'border-indigo-600 text-indigo-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {t('Garment Style Presets', 'পোশাকের প্রিসেট')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPhotoTab('upload')}
+              className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                photoTab === 'upload'
+                  ? 'border-indigo-600 text-indigo-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {t('Upload File', 'ডিভাইস থেকে আপলোড')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPhotoTab('url')}
+              className={`pb-2.5 px-3 border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+                photoTab === 'url'
+                  ? 'border-indigo-600 text-indigo-700'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {t('Direct URL', 'ছবি লিংক (URL)')}
+            </button>
+          </div>
+
+          {/* Tab 1: Presets */}
+          {photoTab === 'presets' && (
+            <div className="space-y-3">
+              <p className="text-xs text-slate-600">
+                {t('Click on any preset below to apply to this garment style:', 'যেকোনো পোশাকে ক্লিক করে সিলেক্ট করুন:')}
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {ATELIER_GARMENT_PRESETS.map((preset) => {
+                  const isSelected = imageDraftUrl === preset.url;
+                  return (
+                    <button
+                      key={preset.url}
+                      type="button"
+                      onClick={() => setImageDraftUrl(preset.url)}
+                      className={`p-2 rounded-xl border text-left transition-all relative group cursor-pointer ${
+                        isSelected
+                          ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-600/30'
+                          : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+                      }`}
+                    >
+                      <img
+                        src={preset.url}
+                        alt={preset.name}
+                        loading="lazy"
+                        className="w-full h-20 object-cover rounded-lg mb-1 border border-slate-100"
+                      />
+                      <p className="text-[11px] font-bold text-slate-900 leading-tight truncate">{preset.name}</p>
+                      <p className="text-[10px] text-slate-500">{preset.category}</p>
+                      {isSelected && (
+                        <div className="absolute top-2 right-2 bg-indigo-600 text-white rounded-full p-0.5 shadow-sm">
+                          <Check className="w-3 h-3" />
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Tab 2: Upload File */}
+          {photoTab === 'upload' && (
+            <div className="space-y-4">
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileUpload}
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+              />
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="border-2 border-dashed border-slate-300 hover:border-indigo-600 hover:bg-indigo-50/30 rounded-2xl p-6 text-center cursor-pointer transition-colors space-y-2"
+              >
+                <div className="w-12 h-12 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center mx-auto">
+                  {isUploading ? <Loader2 className="w-6 h-6 animate-spin" /> : <Upload className="w-6 h-6" />}
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-slate-800">
+                    {isUploading ? t('Uploading image...', 'আপলোড হচ্ছে...') : t('Click or drag image file here', 'এখানে ক্লিক করে ছবি নির্বাচন করুন')}
+                  </p>
+                  <p className="text-[10px] text-slate-500 mt-1">
+                    JPG, PNG, or WebP (Max 5MB)
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Tab 3: Custom URL */}
+          {photoTab === 'url' && (
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">
+                  {t('Garment Image URL', 'ছবির ওয়েব লিংক / পাথ')}:
+                </label>
+                <input
+                  type="text"
+                  value={imageDraftUrl}
+                  onChange={(e) => setImageDraftUrl(e.target.value)}
+                  placeholder="https://... or /images/garments/..."
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-600 font-mono text-xs"
+                />
+              </div>
+            </div>
+          )}
+        </ModalShell>
       )}
 
       {/* Edit Fabric Details Modal */}
       {editingFabric && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <form onSubmit={handleSaveFabricDetails} className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="text-sm font-bold text-slate-950">{t('Edit Fabric Details', 'কাপড়ের তথ্য সম্পাদনা')}</h2>
-              <button type="button" onClick={() => setEditingFabric(null)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Fabric Name (English):</label>
-                <input
-                  type="text"
-                  required
-                  value={fabricFormData.nameEn}
-                  onChange={(e) => setFabricFormData({ ...fabricFormData, nameEn: e.target.value })}
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                />
-              </div>
-
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Fabric Name (Bengali):</label>
-                <input
-                  type="text"
-                  value={fabricFormData.nameBn}
-                  onChange={(e) => setFabricFormData({ ...fabricFormData, nameBn: e.target.value })}
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Price per Gaz (BDT):</label>
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    value={fabricFormData.pricePerGaz}
-                    onChange={(e) => setFabricFormData({ ...fabricFormData, pricePerGaz: Number(e.target.value) })}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Color Name:</label>
-                  <input
-                    type="text"
-                    value={fabricFormData.colorName}
-                    onChange={(e) => setFabricFormData({ ...fabricFormData, colorName: e.target.value })}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Image URL:</label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={fabricFormData.image}
-                    onChange={(e) => setFabricFormData({ ...fabricFormData, image: e.target.value })}
-                    className="flex-1 p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  />
-                  <img
-                    src={fabricFormData.image}
-                    alt="Preview"
-                    loading="lazy"
-                    className="w-8 h-8 rounded-lg object-cover border border-slate-200 shrink-0"
-                    onError={(e) => { (e.target as HTMLImageElement).src = '/images/fabrics/giza-egyptian-cotton.jpg'; }}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Available Stock (Gaz / গজ):</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min={0}
-                    required
-                    value={fabricFormData.stockGaz}
-                    onChange={(e) => setFabricFormData({ ...fabricFormData, stockGaz: Number(e.target.value) })}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-emerald-800 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Low Stock Alert (Gaz):</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={fabricFormData.lowStockThresholdGaz}
-                    onChange={(e) => setFabricFormData({ ...fabricFormData, lowStockThresholdGaz: Number(e.target.value) })}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="inStockCheck"
-                  checked={fabricFormData.inStock}
-                  onChange={(e) => setFabricFormData({ ...fabricFormData, inStock: e.target.checked })}
-                  className="w-4 h-4 text-indigo-600 rounded"
-                />
-                <label htmlFor="inStockCheck" className="text-slate-700 font-semibold cursor-pointer">
-                  In Stock (স্টকে মজুত আছে)
-                </label>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 text-xs font-semibold pt-2 border-t border-slate-200">
+        <ModalShell
+          onClose={() => setEditingFabric(null)}
+          onSubmit={handleSaveFabricDetails}
+          maxWidthClass="max-w-lg"
+          title={t('Edit Fabric Details', 'কাপড়ের তথ্য সম্পাদনা')}
+          bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setEditingFabric(null)}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl"
+                className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-xs disabled:opacity-50"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-xs disabled:opacity-50 cursor-pointer"
               >
                 Save Details & Stock
               </button>
             </div>
-          </form>
-        </div>
+          }
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Fabric Name (English):</label>
+              <input
+                type="text"
+                required
+                value={fabricFormData.nameEn}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, nameEn: e.target.value })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Fabric Name (Bengali):</label>
+              <input
+                type="text"
+                value={fabricFormData.nameBn}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, nameBn: e.target.value })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Price per Gaz (BDT):</label>
+              <input
+                type="number"
+                required
+                min={0}
+                value={fabricFormData.pricePerGaz}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, pricePerGaz: Number(e.target.value) })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Color Name:</label>
+              <input
+                type="text"
+                value={fabricFormData.colorName}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, colorName: e.target.value })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-slate-600 font-semibold block mb-1">Image URL:</label>
+            <div className="flex gap-2 items-center">
+              <input
+                type="text"
+                value={fabricFormData.image}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, image: e.target.value })}
+                className="flex-1 p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+              <img
+                src={fabricFormData.image}
+                alt="Preview"
+                loading="lazy"
+                className="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0"
+                onError={(e) => { (e.target as HTMLImageElement).src = '/images/fabrics/giza-egyptian-cotton.jpg'; }}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Available Stock (Gaz / গজ):</label>
+              <input
+                type="number"
+                step="0.5"
+                min={0}
+                required
+                value={fabricFormData.stockGaz}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, stockGaz: Number(e.target.value) })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-emerald-800 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Low Stock Alert (Gaz):</label>
+              <input
+                type="number"
+                min={1}
+                value={fabricFormData.lowStockThresholdGaz}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, lowStockThresholdGaz: Number(e.target.value) })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            <input
+              type="checkbox"
+              id="inStockCheck"
+              checked={fabricFormData.inStock}
+              onChange={(e) => setFabricFormData({ ...fabricFormData, inStock: e.target.checked })}
+              className="w-4 h-4 text-indigo-600 rounded"
+            />
+            <label htmlFor="inStockCheck" className="text-slate-700 font-semibold cursor-pointer">
+              In Stock (স্টকে মজুত আছে)
+            </label>
+          </div>
+        </ModalShell>
       )}
 
       {/* Add New Fabric Roll Modal */}
       {showAddFabricModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <form onSubmit={handleCreateNewFabric} className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="text-sm font-bold text-slate-950">{t('Add New Fabric Roll to Inventory', 'নতুন কাপড়ের রোল যোগ করুন')}</h2>
-              <button type="button" onClick={() => setShowAddFabricModal(false)} className="text-slate-400 hover:text-slate-700">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Fabric Name (English):</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Royal Giza Cotton"
-                  value={fabricFormData.nameEn}
-                  onChange={(e) => setFabricFormData({ ...fabricFormData, nameEn: e.target.value })}
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Price per Gaz (BDT):</label>
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    value={fabricFormData.pricePerGaz}
-                    onChange={(e) => setFabricFormData({ ...fabricFormData, pricePerGaz: Number(e.target.value) })}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Initial Roll Stock (Gaz):</label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={fabricFormData.stockGaz}
-                    onChange={(e) => setFabricFormData({ ...fabricFormData, stockGaz: Number(e.target.value) })}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-emerald-800"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Color Name:</label>
-                  <input
-                    type="text"
-                    value={fabricFormData.colorName}
-                    onChange={(e) => setFabricFormData({ ...fabricFormData, colorName: e.target.value })}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Category:</label>
-                  <select
-                    value={fabricFormData.materialCategory}
-                    onChange={(e) => setFabricFormData({ ...fabricFormData, materialCategory: e.target.value })}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900"
-                  >
-                    <option value="cotton">Cotton</option>
-                    <option value="linen">Linen</option>
-                    <option value="silk">Silk</option>
-                    <option value="wool_blend">Suiting Wool</option>
-                    <option value="khadi">Khadi</option>
-                    <option value="brocade_jamdani">Jamdani Brocade</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 text-xs font-semibold pt-2 border-t border-slate-200">
+        <ModalShell
+          onClose={() => setShowAddFabricModal(false)}
+          onSubmit={handleCreateNewFabric}
+          maxWidthClass="max-w-lg"
+          title={t('Add New Fabric Roll to Inventory', 'নতুন কাপড়ের রোল যোগ করুন')}
+          bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setShowAddFabricModal(false)}
-                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl"
+                className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl shadow-xs"
+                className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl shadow-xs cursor-pointer disabled:opacity-50"
               >
                 Create Fabric Roll
               </button>
             </div>
-          </form>
-        </div>
+          }
+        >
+          <div>
+            <label className="text-slate-600 font-semibold block mb-1">Fabric Name (English):</label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. Royal Giza Cotton"
+              value={fabricFormData.nameEn}
+              onChange={(e) => setFabricFormData({ ...fabricFormData, nameEn: e.target.value })}
+              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Price per Gaz (BDT):</label>
+              <input
+                type="number"
+                required
+                min={0}
+                value={fabricFormData.pricePerGaz}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, pricePerGaz: Number(e.target.value) })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950"
+              />
+            </div>
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Initial Roll Stock (Gaz):</label>
+              <input
+                type="number"
+                required
+                min={1}
+                value={fabricFormData.stockGaz}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, stockGaz: Number(e.target.value) })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-emerald-800"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Color Name:</label>
+              <input
+                type="text"
+                value={fabricFormData.colorName}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, colorName: e.target.value })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900"
+              />
+            </div>
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Category:</label>
+              <select
+                value={fabricFormData.materialCategory}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, materialCategory: e.target.value })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900"
+              >
+                <option value="cotton">Cotton</option>
+                <option value="linen">Linen</option>
+                <option value="silk">Silk</option>
+                <option value="wool_blend">Suiting Wool</option>
+                <option value="khadi">Khadi</option>
+                <option value="brocade_jamdani">Jamdani Brocade</option>
+              </select>
+            </div>
+          </div>
+        </ModalShell>
       )}
 
       {/* Add New Garment Modal */}
       {showAddGarmentModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <form onSubmit={handleCreateGarment} className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="text-sm font-bold text-slate-950">Add New Bespoke Garment Style</h2>
-              <button type="button" onClick={() => setShowAddGarmentModal(false)} className="text-slate-600 hover:text-slate-900">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Garment Name (English):</label>
-                <input
-                  type="text"
-                  value={nameEn}
-                  onChange={(e) => setNameEn(e.target.value)}
-                  placeholder="e.g. Executive Blazer"
-                  required
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Base Stitching Fee (BDT):</label>
-                  <input
-                    type="number"
-                    value={basePrice}
-                    onChange={(e) => setBasePrice(e.target.value)}
-                    required
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Fabric Gaz Needed:</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={recommendedGaz}
-                    onChange={(e) => setRecommendedGaz(e.target.value)}
-                    required
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Standard Delivery Days:</label>
-                  <input
-                    type="number"
-                    value={standardDays}
-                    onChange={(e) => setStandardDays(e.target.value)}
-                    required
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  />
-                </div>
-                <div>
-                  <label className="text-slate-600 font-semibold block mb-1">Gender Segment:</label>
-                  <select
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value)}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 font-medium focus:outline-none"
-                  >
-                    <option value="men">Men's Tailoring</option>
-                    <option value="women">Women's Tailoring</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 text-xs font-semibold pt-2">
-              <button type="button" onClick={() => setShowAddGarmentModal(false)} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl">
+        <ModalShell
+          onClose={() => setShowAddGarmentModal(false)}
+          onSubmit={handleCreateGarment}
+          maxWidthClass="max-w-lg"
+          title="Add New Bespoke Garment Style"
+          bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setShowAddGarmentModal(false)}
+                className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl cursor-pointer"
+              >
                 Cancel
               </button>
-              <button type="submit" className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-xs">
+              <button
+                type="submit"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-xs cursor-pointer"
+              >
                 Create Garment
               </button>
             </div>
-          </form>
-        </div>
+          }
+        >
+          <div>
+            <label className="text-slate-600 font-semibold block mb-1">Garment Name (English):</label>
+            <input
+              type="text"
+              value={nameEn}
+              onChange={(e) => setNameEn(e.target.value)}
+              placeholder="e.g. Executive Blazer"
+              required
+              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Base Stitching Fee (BDT):</label>
+              <input
+                type="number"
+                value={basePrice}
+                onChange={(e) => setBasePrice(e.target.value)}
+                required
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Fabric Gaz Needed:</label>
+              <input
+                type="number"
+                step="0.1"
+                value={recommendedGaz}
+                onChange={(e) => setRecommendedGaz(e.target.value)}
+                required
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Standard Delivery Days:</label>
+              <input
+                type="number"
+                value={standardDays}
+                onChange={(e) => setStandardDays(e.target.value)}
+                required
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Gender Segment:</label>
+              <select
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 font-medium focus:outline-none"
+              >
+                <option value="men">Men's Tailoring</option>
+                <option value="women">Women's Tailoring</option>
+                <option value="kids">Kids' Tailoring (ছোটদের)</option>
+              </select>
+            </div>
+          </div>
+        </ModalShell>
       )}
 
       {/* Edit Garment Price/Days Modal */}
       {editingGarment && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <form onSubmit={handleSaveEditGarment} className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-xl">
-            <h2 className="text-sm font-bold text-slate-950">Edit Pricing & Terms: {editingGarment.nameEn}</h2>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Stitching Base Fee (BDT):</label>
-                <input
-                  type="number"
-                  value={basePrice}
-                  onChange={(e) => setBasePrice(e.target.value)}
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                />
-              </div>
-
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Recommended Fabric Gaz:</label>
-                <input
-                  type="number"
-                  step="0.1"
-                  value={recommendedGaz}
-                  onChange={(e) => setRecommendedGaz(e.target.value)}
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                />
-              </div>
-
-              <div>
-                <label className="text-slate-600 font-semibold block mb-1">Standard Delivery Days:</label>
-                <input
-                  type="number"
-                  value={standardDays}
-                  onChange={(e) => setStandardDays(e.target.value)}
-                  className="w-full p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 text-xs font-semibold pt-2">
-              <button type="button" onClick={() => setEditingGarment(null)} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl">
+        <ModalShell
+          onClose={() => setEditingGarment(null)}
+          onSubmit={handleSaveEditGarment}
+          maxWidthClass="max-w-md"
+          title={`Edit Pricing & Terms: ${editingGarment.nameEn}`}
+          bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setEditingGarment(null)}
+                className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl cursor-pointer"
+              >
                 Cancel
               </button>
-              <button type="submit" className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-xs">
+              <button
+                type="submit"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-xs cursor-pointer"
+              >
                 Save Price
               </button>
             </div>
-          </form>
-        </div>
+          }
+        >
+          <div>
+            <label className="text-slate-600 font-semibold block mb-1">Stitching Base Fee (BDT):</label>
+            <input
+              type="number"
+              value={basePrice}
+              onChange={(e) => setBasePrice(e.target.value)}
+              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Recommended Fabric Gaz:</label>
+              <input
+                type="number"
+                step="0.1"
+                value={recommendedGaz}
+                onChange={(e) => setRecommendedGaz(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Standard Delivery Days:</label>
+              <input
+                type="number"
+                value={standardDays}
+                onChange={(e) => setStandardDays(e.target.value)}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              />
+            </div>
+          </div>
+        </ModalShell>
       )}
 
       {/* Measurement Schema Editor Modal */}
       {schemaGarment && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 max-w-md w-full space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h2 className="text-sm font-bold text-slate-950">Measurement Schema Editor: {schemaGarment.nameEn}</h2>
-              <button onClick={() => setSchemaGarment(null)} className="text-slate-600 hover:text-slate-900">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <span className="text-slate-600 font-medium block">Configure required measurement specs for this style:</span>
-              
-              <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                {customFields.map((field, idx) => (
-                  <div key={idx} className="flex items-center justify-between p-2 bg-slate-50 rounded-xl border border-slate-200">
-                    <span className="font-semibold text-slate-950">{field}</span>
-                    <button
-                      onClick={() => handleRemoveFieldFromSchema(idx)}
-                      className="text-red-700 hover:text-red-800 text-xs cursor-pointer p-1 font-semibold"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex gap-2 pt-2 border-t border-slate-200">
-                <input
-                  type="text"
-                  value={newFieldName}
-                  onChange={(e) => setNewFieldName(e.target.value)}
-                  placeholder="e.g. Collar / কলার"
-                  className="flex-1 p-2 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddFieldToSchema}
-                  className="px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-semibold cursor-pointer"
-                >
-                  Add Field
-                </button>
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 text-xs font-semibold pt-2">
-              <button onClick={() => setSchemaGarment(null)} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl">
+        <ModalShell
+          onClose={() => setSchemaGarment(null)}
+          maxWidthClass="max-w-md"
+          title={`Measurement Schema Editor: ${schemaGarment.nameEn}`}
+          subtitle="Configure required measurement specs for this style"
+          bodyClassName="p-5 sm:p-6 space-y-3 text-xs"
+          footer={
+            <div className="flex justify-end gap-2 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setSchemaGarment(null)}
+                className="px-3.5 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl cursor-pointer"
+              >
                 Cancel
               </button>
-              <button onClick={handleSaveSchema} className="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl">
+              <button
+                type="button"
+                onClick={handleSaveSchema}
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl cursor-pointer"
+              >
                 Save Schema
               </button>
             </div>
+          }
+        >
+          <div className="space-y-1.5">
+            {customFields.map((field, idx) => (
+              <div key={idx} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                <span className="font-semibold text-slate-950">{field}</span>
+                <button
+                  type="button"
+                  onClick={() => handleRemoveFieldFromSchema(idx)}
+                  className="text-red-700 hover:text-red-800 text-xs cursor-pointer p-1 font-semibold"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
           </div>
-        </div>
+
+          <div className="flex gap-2 pt-2 border-t border-slate-200">
+            <input
+              type="text"
+              value={newFieldName}
+              onChange={(e) => setNewFieldName(e.target.value)}
+              placeholder="e.g. Collar / কলার"
+              className="flex-1 p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+            />
+            <button
+              type="button"
+              onClick={handleAddFieldToSchema}
+              className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-semibold cursor-pointer"
+            >
+              Add Field
+            </button>
+          </div>
+        </ModalShell>
       )}
 
       {/* Garment Customization Options Manager Modal */}
@@ -2040,329 +2026,299 @@ export const AdminCatalog: React.FC = () => {
 
       {/* Modal: Add New Option to a Category */}
       {addingOptionToGroup && managingOptionsGarment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div 
-            className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded">
-                  {t(addingOptionToGroup.groupTitleEn, addingOptionToGroup.groupTitleBn)}
-                </span>
-                <h3 className="text-base font-bold text-slate-900 mt-1">
-                  {t('Add New Style Option', 'নতুন স্টাইল অপশন যোগ করুন')}
-                </h3>
-              </div>
+        <ModalShell
+          onClose={() => setAddingOptionToGroup(null)}
+          onSubmit={handleCreateOption}
+          maxWidthClass="max-w-lg"
+          backdropClassName="bg-slate-950/70 backdrop-blur-xs"
+          title={t('Add New Style Option', 'নতুন স্টাইল অপশন যোগ করুন')}
+          subtitle={t(addingOptionToGroup.groupTitleEn, addingOptionToGroup.groupTitleBn)}
+          bodyClassName="p-5 sm:p-6 space-y-3.5"
+          footer={
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setAddingOptionToGroup(null)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+              >
+                {t('Add Option', 'অপশন যোগ করুন')}
               </button>
             </div>
+          }
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {t('Option Name (English)', 'অপশনের নাম (ইংরেজি)')} *
+              </label>
+              <input
+                type="text"
+                required
+                value={newOptionForm.labelEn}
+                onChange={(e) => setNewOptionForm({ ...newOptionForm, labelEn: e.target.value })}
+                placeholder="e.g. Wing Tip Collar"
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
 
-            <form onSubmit={handleCreateOption} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Option Name (English)', 'অপশনের নাম (ইংরেজি)')} *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newOptionForm.labelEn}
-                  onChange={(e) => setNewOptionForm({ ...newOptionForm, labelEn: e.target.value })}
-                  placeholder="e.g. Wing Tip Collar / Double Flap Pocket"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Option Name (Bengali)', 'অপশনের নাম (বাংলা)')}
-                </label>
-                <input
-                  type="text"
-                  value={newOptionForm.labelBn}
-                  onChange={(e) => setNewOptionForm({ ...newOptionForm, labelBn: e.target.value })}
-                  placeholder="যেমন: উইং টিপ কলার / ডাবল ফ্ল্যাপ পকেট"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Additional Charge (৳ BDT)', 'অতিরিক্ত সেলাই চার্জ (৳)')}
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="10"
-                  value={newOptionForm.priceDelta}
-                  onChange={(e) => setNewOptionForm({ ...newOptionForm, priceDelta: Number(e.target.value) || 0 })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-                <p className="text-[10px] text-slate-500 mt-0.5">
-                  {t('Set 0 if included in base tailoring charge', 'বেস সেলাই মূল্যের অন্তর্ভুক্ত হলে ০ রাখুন')}
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Picture URL (Optional)', 'ছবির ওয়েব লিংক (ঐচ্ছিক)')}
-                </label>
-                <input
-                  type="url"
-                  value={newOptionForm.image}
-                  onChange={(e) => setNewOptionForm({ ...newOptionForm, image: e.target.value })}
-                  placeholder="https://images.unsplash.com/photo-..."
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-                <p className="text-[10px] text-slate-500 mt-0.5">
-                  {t('You can also upload or choose high-res presets from the photo manager after saving.', 'সেভ করার পরেও ফটো এডিটর থেকে যেকোনো ছবি আপলোড করতে পারবেন।')}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="isDefaultOptionCheckbox"
-                  checked={newOptionForm.isDefault}
-                  onChange={(e) => setNewOptionForm({ ...newOptionForm, isDefault: e.target.checked })}
-                  className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
-                />
-                <label htmlFor="isDefaultOptionCheckbox" className="text-xs font-semibold text-slate-700 cursor-pointer">
-                  {t('Make this the default selected option', 'এই ক্যাটাগরির ডিফল্ট অপশন হিসেবে সেট করুন')}
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setAddingOptionToGroup(null)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
-                >
-                  {t('Cancel', 'বাতিল')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                >
-                  {t('Add Option', 'অপশন যোগ করুন')}
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {t('Option Name (Bengali)', 'অপশনের নাম (বাংলা)')}
+              </label>
+              <input
+                type="text"
+                value={newOptionForm.labelBn}
+                onChange={(e) => setNewOptionForm({ ...newOptionForm, labelBn: e.target.value })}
+                placeholder="যেমন: উইং টিপ কলার"
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
           </div>
-        </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {t('Additional Charge (৳ BDT)', 'অতিরিক্ত সেলাই চার্জ (৳)')}
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="10"
+                value={newOptionForm.priceDelta}
+                onChange={(e) => setNewOptionForm({ ...newOptionForm, priceDelta: Number(e.target.value) || 0 })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+              <p className="text-[10px] text-slate-500 mt-0.5">
+                {t('Set 0 if included in base tailoring charge', 'বেস সেলাই মূল্যের অন্তর্ভুক্ত হলে ০ রাখুন')}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {t('Picture URL (Optional)', 'ছবির ওয়েব লিংক (ঐচ্ছিক)')}
+              </label>
+              <input
+                type="url"
+                value={newOptionForm.image}
+                onChange={(e) => setNewOptionForm({ ...newOptionForm, image: e.target.value })}
+                placeholder="https://images.unsplash.com/..."
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+              <p className="text-[10px] text-slate-500 mt-0.5">
+                {t('Or upload from the photo manager after saving.', 'সেভ করার পরেও ছবি আপলোড করতে পারবেন।')}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            <input
+              type="checkbox"
+              id="isDefaultOptionCheckbox"
+              checked={newOptionForm.isDefault}
+              onChange={(e) => setNewOptionForm({ ...newOptionForm, isDefault: e.target.checked })}
+              className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
+            />
+            <label htmlFor="isDefaultOptionCheckbox" className="text-xs font-semibold text-slate-700 cursor-pointer">
+              {t('Make this the default selected option', 'এই ক্যাটাগরির ডিফল্ট অপশন হিসেবে সেট করুন')}
+            </label>
+          </div>
+        </ModalShell>
       )}
 
       {/* Modal: Edit Existing Option Details */}
       {editingOptionDetails && managingOptionsGarment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div 
-            className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <h3 className="text-base font-bold text-slate-900">
-                {t('Edit Option Details', 'অপশনের বিবরণ সম্পাদনা')}
-              </h3>
+        <ModalShell
+          onClose={() => setEditingOptionDetails(null)}
+          onSubmit={handleSaveEditOption}
+          maxWidthClass="max-w-lg"
+          backdropClassName="bg-slate-950/70 backdrop-blur-xs"
+          title={t('Edit Option Details', 'অপশনের বিবরণ সম্পাদনা')}
+          bodyClassName="p-5 sm:p-6 space-y-3.5"
+          footer={
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingOptionDetails(null)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
               >
-                <X className="w-5 h-5" />
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+              >
+                {t('Save Changes', 'সংরক্ষণ করুন')}
               </button>
             </div>
+          }
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {t('Option Name (English)', 'অপশনের নাম (ইংরেজি)')} *
+              </label>
+              <input
+                type="text"
+                required
+                value={editOptionForm.labelEn}
+                onChange={(e) => setEditOptionForm({ ...editOptionForm, labelEn: e.target.value })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
 
-            <form onSubmit={handleSaveEditOption} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {t('Option Name (Bengali)', 'অপশনের নাম (বাংলা)')}
+              </label>
+              <input
+                type="text"
+                value={editOptionForm.labelBn}
+                onChange={(e) => setEditOptionForm({ ...editOptionForm, labelBn: e.target.value })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              {t('Additional Charge (৳ BDT)', 'অতিরিক্ত সেলাই চার্জ (৳)')}
+            </label>
+            <input
+              type="number"
+              min="0"
+              step="10"
+              value={editOptionForm.priceDelta}
+              onChange={(e) => setEditOptionForm({ ...editOptionForm, priceDelta: Number(e.target.value) || 0 })}
+              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 pt-1">
+            <input
+              type="checkbox"
+              id="editIsDefaultCheckbox"
+              checked={editOptionForm.isDefault}
+              onChange={(e) => setEditOptionForm({ ...editOptionForm, isDefault: e.target.checked })}
+              className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
+            />
+            <label htmlFor="editIsDefaultCheckbox" className="text-xs font-semibold text-slate-700 cursor-pointer">
+              {t('Set as default selection for this category', 'ডিফল্ট অপশন হিসেবে নির্বাচন করুন')}
+            </label>
+          </div>
+        </ModalShell>
+      )}
+
+      {/* Modal: Add New Component Category Group */}
+      {showAddGroupModal && managingOptionsGarment && (
+        <ModalShell
+          onClose={() => setShowAddGroupModal(false)}
+          onSubmit={handleCreateGroup}
+          maxWidthClass="max-w-lg"
+          backdropClassName="bg-slate-950/70 backdrop-blur-xs"
+          title={t('Add New Component Category', 'নতুন কম্পোনেন্ট ক্যাটাগরি তৈরি')}
+          bodyClassName="p-5 sm:p-6 space-y-4"
+          footer={
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddGroupModal(false)}
+                className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+              >
+                {t('Create Category', 'ক্যাটাগরি তৈরি করুন')}
+              </button>
+            </div>
+          }
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {t('Category Title (English)', 'ক্যাটাগরি শিরোনাম (ইংরেজি)')} *
+              </label>
+              <input
+                type="text"
+                required
+                value={newGroupForm.titleEn}
+                onChange={(e) => setNewGroupForm({ ...newGroupForm, titleEn: e.target.value })}
+                placeholder="e.g. Lapel Style, Lining"
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {t('Category Title (Bengali)', 'ক্যাটাগরি শিরোনাম (বাংলা)')}
+              </label>
+              <input
+                type="text"
+                value={newGroupForm.titleBn}
+                onChange={(e) => setNewGroupForm({ ...newGroupForm, titleBn: e.target.value })}
+                placeholder="যেমন: ল্যাপেল স্টাইল"
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
+          </div>
+
+          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+            <span className="text-xs font-bold text-slate-800 block">
+              {t('Initial Default Option', 'প্রথম ডিফল্ট অপশন')}
+            </span>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                   {t('Option Name (English)', 'অপশনের নাম (ইংরেজি)')} *
                 </label>
                 <input
                   type="text"
                   required
-                  value={editOptionForm.labelEn}
-                  onChange={(e) => setEditOptionForm({ ...editOptionForm, labelEn: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  value={newGroupForm.firstOptionLabelEn}
+                  onChange={(e) => setNewGroupForm({ ...newGroupForm, firstOptionLabelEn: e.target.value })}
+                  placeholder="e.g. Classic Notch"
+                  className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                   {t('Option Name (Bengali)', 'অপশনের নাম (বাংলা)')}
                 </label>
                 <input
                   type="text"
-                  value={editOptionForm.labelBn}
-                  onChange={(e) => setEditOptionForm({ ...editOptionForm, labelBn: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  value={newGroupForm.firstOptionLabelBn}
+                  onChange={(e) => setNewGroupForm({ ...newGroupForm, firstOptionLabelBn: e.target.value })}
+                  placeholder="যেমন: ক্লাসিক নচ"
+                  className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Additional Charge (৳ BDT)', 'অতিরিক্ত সেলাই চার্জ (৳)')}
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="10"
-                  value={editOptionForm.priceDelta}
-                  onChange={(e) => setEditOptionForm({ ...editOptionForm, priceDelta: Number(e.target.value) || 0 })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="editIsDefaultCheckbox"
-                  checked={editOptionForm.isDefault}
-                  onChange={(e) => setEditOptionForm({ ...editOptionForm, isDefault: e.target.checked })}
-                  className="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
-                />
-                <label htmlFor="editIsDefaultCheckbox" className="text-xs font-semibold text-slate-700 cursor-pointer">
-                  {t('Set as default selection for this category', 'ডিফল্ট অপশন হিসেবে নির্বাচন করুন')}
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setEditingOptionDetails(null)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
-                >
-                  {t('Cancel', 'বাতিল')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                >
-                  {t('Save Changes', 'সংরক্ষণ করুন')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: Add New Component Category Group */}
-      {showAddGroupModal && managingOptionsGarment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div 
-            className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <h3 className="text-base font-bold text-slate-900">
-                {t('Add New Component Category', 'নতুন কম্পোনেন্ট ক্যাটাগরি তৈরি')}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAddGroupModal(false)}
-                className="p-1 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
             </div>
 
-            <form onSubmit={handleCreateGroup} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Category Title (English)', 'ক্যাটাগরি শিরোনাম (ইংরেজি)')} *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={newGroupForm.titleEn}
-                  onChange={(e) => setNewGroupForm({ ...newGroupForm, titleEn: e.target.value })}
-                  placeholder="e.g. Lapel Style, Lining Material, Pocket Square"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  {t('Category Title (Bengali)', 'ক্যাটাগরি শিরোনাম (বাংলা)')}
-                </label>
-                <input
-                  type="text"
-                  value={newGroupForm.titleBn}
-                  onChange={(e) => setNewGroupForm({ ...newGroupForm, titleBn: e.target.value })}
-                  placeholder="যেমন: ল্যাপেল স্টাইল, লাইনিং ফেব্রিক, ব্যাক ডিজাইন"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </div>
-
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
-                <span className="text-xs font-bold text-slate-800 block">
-                  {t('Initial Default Option', 'প্রথম ডিফল্ট অপশন')}
-                </span>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    {t('Option Name (English)', 'অপশনের নাম (ইংরেজি)')} *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newGroupForm.firstOptionLabelEn}
-                    onChange={(e) => setNewGroupForm({ ...newGroupForm, firstOptionLabelEn: e.target.value })}
-                    placeholder="e.g. Classic Notch / Standard Silk"
-                    className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    {t('Option Name (Bengali)', 'অপশনের নাম (বাংলা)')}
-                  </label>
-                  <input
-                    type="text"
-                    value={newGroupForm.firstOptionLabelBn}
-                    onChange={(e) => setNewGroupForm({ ...newGroupForm, firstOptionLabelBn: e.target.value })}
-                    placeholder="যেমন: ক্লাসিক নচ / স্ট্যান্ডার্ড সিল্ক"
-                    className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    {t('Additional Charge (৳)', 'অতিরিক্ত চার্জ (৳)')}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="10"
-                    value={newGroupForm.firstOptionPriceDelta}
-                    onChange={(e) => setNewGroupForm({ ...newGroupForm, firstOptionPriceDelta: Number(e.target.value) || 0 })}
-                    className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setShowAddGroupModal(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
-                >
-                  {t('Cancel', 'বাতিল')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
-                >
-                  {t('Create Category', 'ক্যাটাগরি তৈরি করুন')}
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                {t('Additional Charge (৳)', 'অতিরিক্ত চার্জ (৳)')}
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="10"
+                value={newGroupForm.firstOptionPriceDelta}
+                onChange={(e) => setNewGroupForm({ ...newGroupForm, firstOptionPriceDelta: Number(e.target.value) || 0 })}
+                className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
+              />
+            </div>
           </div>
-        </div>
+        </ModalShell>
       )}
 
       {/* Editing Single Option Picture Modal */}

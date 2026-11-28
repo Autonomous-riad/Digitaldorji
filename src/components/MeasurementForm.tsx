@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { MeasurementMethod, MeasurementSchemaField } from '../types/tailor';
+import { ModalShell } from './common/ModalShell';
 import { 
   Ruler, 
   ArrowLeft, 
@@ -814,8 +815,11 @@ export const MeasurementForm: React.FC = () => {
 
       {/* Interactive Step-by-Step 'How to Measure' Modal (Triggered by Guide button or Preview) */}
       {activeInteractiveModalField && (
-        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-          <div className="max-w-xl w-full my-auto">
+        <div
+          className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+          onClick={(e) => { if (e.target === e.currentTarget) setActiveInteractiveModalField(null); }}
+        >
+          <div className="max-w-xl w-full max-h-[90vh] overflow-y-auto rounded-2xl">
             <HowToMeasureInteractiveGuide
               field={activeInteractiveModalField}
               garment={activeGarment}
@@ -831,8 +835,11 @@ export const MeasurementForm: React.FC = () => {
 
       {/* Fallback Legacy Diagram Preview if triggered via other legacy components */}
       {activeDiagramPreview && !activeInteractiveModalField && (
-        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-          <div className="max-w-xl w-full my-auto">
+        <div
+          className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
+          onClick={(e) => { if (e.target === e.currentTarget) setActiveDiagramPreview(null); }}
+        >
+          <div className="max-w-xl w-full max-h-[90vh] overflow-y-auto rounded-2xl">
             <HowToMeasureInteractiveGuide
               field={activeDiagramPreview.field}
               garment={activeGarment}
@@ -848,59 +855,61 @@ export const MeasurementForm: React.FC = () => {
 
       {/* Save Profile Modal */}
       {showSaveProfileModal && (
-        <div className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-stone-200 space-y-4">
-            <h3 className="text-lg font-bold text-stone-900 font-serif-title">
-              {t('Save Measurement Profile', 'মাপের প্রোফাইল সেভ করুন')}
-            </h3>
-            <p className="text-xs text-stone-600">
-              {t('Give this profile a name so you can reuse these measurements in 1-click next time.', 'পরের বার এক ক্লিকে ব্যবহারের জন্য এই মাপটির একটি নাম দিন।')}
-            </p>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-stone-800 block mb-1">
-                  {t('Profile Nickname (e.g. My Festive Fit, Regular Panjabi/Kameez)', 'প্রোফাইলের নাম (যেমন: আমার উৎসবের মাপ, নিয়মিত পাঞ্জাবি/থ্রি-পিস)')}
-                </label>
-                <input
-                  type="text"
-                  value={profileNameInput}
-                  onChange={(e) => setProfileNameInput(e.target.value)}
-                  placeholder={t('My Comfort Fit Panjabi', 'আমার পছন্দের পাঞ্জাবির মাপ')}
-                  className="w-full p-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-700"
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-stone-800 block mb-1">
-                  {t('Person Name (ব্যক্তির নাম)', 'ব্যক্তির নাম')}
-                </label>
-                <input
-                  type="text"
-                  value={personNameInput}
-                  onChange={(e) => setPersonNameInput(e.target.value)}
-                  placeholder={t('Tanvir / Nuha / Abbu / Ammu', 'তানভীর / নুহা / আব্বু / আম্মু')}
-                  className="w-full p-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-700"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-200">
+        <ModalShell
+          onClose={() => setShowSaveProfileModal(false)}
+          maxWidthClass="max-w-md"
+          backdropClassName="bg-stone-900/60 backdrop-blur-xs"
+          panelClassName="bg-white border-stone-200 text-stone-900"
+          headerClassName="border-stone-200 bg-white"
+          footerClassName="border-stone-200 bg-stone-50"
+          title={<span className="font-serif-title">{t('Save Measurement Profile', 'মাপের প্রোফাইল সেভ করুন')}</span>}
+          subtitle={t('Give this profile a name so you can reuse these measurements in 1-click next time.', 'পরের বার এক ক্লিকে ব্যবহারের জন্য এই মাপটির একটি নাম দিন।')}
+          bodyClassName="p-5 sm:p-6 space-y-3 text-xs"
+          footer={
+            <div className="flex items-center justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setShowSaveProfileModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-700 bg-white border border-stone-200 hover:bg-stone-100 cursor-pointer"
               >
                 {t('Cancel', 'বাতিল')}
               </button>
               <button
+                type="button"
                 onClick={handleSaveProfile}
                 className="px-4 py-2 rounded-xl bg-amber-900 hover:bg-amber-950 text-white text-xs font-bold shadow-xs cursor-pointer"
               >
                 {t('Save Profile', 'সেভ করুন')}
               </button>
             </div>
+          }
+        >
+          <div>
+            <label className="font-bold text-stone-800 block mb-1">
+              {t('Profile Nickname (e.g. My Festive Fit, Regular Panjabi/Kameez)', 'প্রোফাইলের নাম (যেমন: আমার উৎসবের মাপ, নিয়মিত পাঞ্জাবি/থ্রি-পিস)')}
+            </label>
+            <input
+              type="text"
+              value={profileNameInput}
+              onChange={(e) => setProfileNameInput(e.target.value)}
+              placeholder={t('My Comfort Fit Panjabi', 'আমার পছন্দের পাঞ্জাবির মাপ')}
+              className="w-full p-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-700"
+            />
           </div>
-        </div>
+
+          <div>
+            <label className="font-bold text-stone-800 block mb-1">
+              {t('Person Name (ব্যক্তির নাম)', 'ব্যক্তির নাম')}
+            </label>
+            <input
+              type="text"
+              value={personNameInput}
+              onChange={(e) => setPersonNameInput(e.target.value)}
+              placeholder={t('Tanvir / Nuha / Abbu / Ammu', 'তানভীর / নুহা / আব্বু / আম্মু')}
+              className="w-full p-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-700"
+            />
+          </div>
+        </ModalShell>
       )}
 
       {/* Navigation Buttons (Desktop) */}
