@@ -168,13 +168,6 @@ export const OrderTracker: React.FC = () => {
     }
   };
 
-  const handleQuickFillDemo = () => {
-    setSearchOrderId('DEMO-2026-0001');
-    setSearchPhone('01700-000000');
-    setSearchError(null);
-    toast.info(t('Demo order credentials filled (isolated test sandbox)', 'ডেমো অর্ডারের তথ্য পূরণ করা হয়েছে (আইসোলেটেড টেস্ট)'));
-  };
-
   const currentOrder: TailorOrder | null = 
     searchedOrder || 
     (!hasSearched && activeTrackingId ? (orders.find(o => o.id === activeTrackingId || o.orderNumber === activeTrackingId) || null) : null);
@@ -346,14 +339,6 @@ export const OrderTracker: React.FC = () => {
               {t('Enter your Order ID (from receipt/SMS) and registered phone number to view live workshop milestones.', 'আপনার অর্ডার আইডি এবং ফোন নম্বর দিয়ে লাইভ অগ্রগতি ও ডেলিভারি স্ট্যাটাস দেখুন।')}
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={handleQuickFillDemo}
-            className="text-[11px] text-purple-950 hover:text-purple-900 bg-cream-200 hover:bg-cream-300 px-3 py-1.5 rounded-lg border border-cream-300 font-semibold transition-colors cursor-pointer shrink-0"
-          >
-            {t('Quick Demo: DEMO-2026-0001', 'ডেমো অর্ডার: DEMO-2026-0001')}
-          </button>
         </div>
 
         {/* Tracking Search Form */}
@@ -368,7 +353,7 @@ export const OrderTracker: React.FC = () => {
                 type="text"
                 value={searchOrderId}
                 onChange={(e) => setSearchOrderId(e.target.value)}
-                placeholder="e.g. DEMO-2026-0001"
+                placeholder="e.g. DB-2026-1001"
                 className="w-full pl-9 pr-3 py-2 text-xs font-mono font-medium rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800"
               />
             </div>

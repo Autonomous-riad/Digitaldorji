@@ -176,7 +176,7 @@ export const AdminProduction: React.FC = () => {
 
                   <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-700 font-semibold truncate">
-                      🧵 {item.assignedTailor || 'Rehena Begum'}
+                      🧵 {item.assignedTailor || t('Unassigned', 'নির্ধারিত নয়')}
                     </span>
 
                     <button
@@ -219,7 +219,9 @@ export const AdminProduction: React.FC = () => {
                   <p className="text-xs text-slate-950 font-bold">{item.customerName}</p>
 
                   <div className="pt-2 border-t border-slate-200 flex items-center justify-between gap-2">
-                    <span className="text-[11px] text-slate-700 font-medium">Inspector: Kamrul Hasan</span>
+                    <span className="text-[11px] text-slate-700 font-medium">
+                      {t('Inspector:', 'ইন্সপেক্টর:')} {item.assignedInspector || item.assignedTailor || t('Unassigned', 'নির্ধারিত নয়')}
+                    </span>
                     <button
                       onClick={() => handleAdvanceStage(item.id, 'out_for_delivery')}
                       className="px-2.5 py-1 bg-green-700 hover:bg-green-800 text-white text-[11px] font-semibold rounded-lg cursor-pointer flex items-center gap-1 shrink-0 shadow-xs"

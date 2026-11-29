@@ -4,7 +4,7 @@
       "id": "usr-admin-01",
       "name": "Master Tailor Kabir Hossain",
       "email": "admin@digitaldorji.com",
-      "password": "admin123",
+      "password": "scrypt$cf94aa4bb4f13aa4f5ef6f10aec3a0ea$a0ccfc42dfe540f5d7c87daa8c0b5dbfb0f351541405ff66e5b647428e76d0dffd6915d3b9d0d975ef30f00f8f71d6d908425bb385ebab29e4b2231f6eef113d",
       "role": "admin",
       "phone": "01711-002233",
       "address": "Digital Dorji Central Atelier, Road 4, Dhanmondi",
@@ -64,365 +64,14 @@
           }
         }
       }
-    },
-    {
-      "id": "usr-staff-01",
-      "name": "Ustad Moinul Islam (Cutting Master)",
-      "email": "staff@digitaldorji.com",
-      "password": "staff123",
-      "role": "staff",
-      "phone": "01712-334455",
-      "address": "Digital Dorji Atelier Workshop Floor, Elephant Road",
-      "city": "Dhaka",
-      "gender": "men",
-      "avatar": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-      "createdAt": "2024-01-15T09:00:00.000Z",
-      "permissions": {
-        "staffRole": "editor",
-        "canFollowUpOrders": true,
-        "canManageCustomizations": true,
-        "canManageCatalog": true,
-        "canManageStaff": false,
-        "modules": {
-          "orders": {
-            "view": true,
-            "create": true,
-            "edit": true,
-            "delete": false
-          },
-          "catalog": {
-            "view": true,
-            "create": true,
-            "edit": true,
-            "delete": false
-          },
-          "readyMade": {
-            "view": true,
-            "create": true,
-            "edit": true,
-            "delete": false
-          },
-          "customers": {
-            "view": true,
-            "create": true,
-            "edit": true,
-            "delete": false
-          },
-          "staff": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false,
-            "manage": false
-          },
-          "reports": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "settings": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          }
-        }
-      }
-    },
-    {
-      "id": "usr-cust-01",
-      "name": "Tanvir Ahmed",
-      "email": "customer@example.com",
-      "password": "customer123",
-      "role": "customer",
-      "phone": "01819-554433",
-      "address": "House 42, Road 9/A, Dhanmondi",
-      "city": "Dhaka",
-      "gender": "men",
-      "avatar": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-      "createdAt": "2024-02-10T14:30:00.000Z"
-    },
-    {
-      "id": "usr-cust-02",
-      "name": "Nusrat Jahan",
-      "email": "nusrat@example.com",
-      "password": "customer123",
-      "role": "customer",
-      "phone": "01712-998877",
-      "address": "Flat 5B, Road 11, Banani",
-      "city": "Dhaka",
-      "gender": "women",
-      "avatar": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80",
-      "createdAt": "2024-03-01T11:00:00.000Z"
-    },
-    {
-      "id": "usr-cust-mu7cl5xt",
-      "name": "Test User",
-      "email": "testregister@example.com",
-      "password": "testpassword",
-      "role": "customer",
-      "phone": "01711223344",
-      "address": "",
-      "city": "Dhaka",
-      "gender": "men",
-      "avatar": "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80",
-      "createdAt": "2026-09-18T19:24:46.289Z"
-    },
-    {
-      "id": "usr-staff-02",
-      "name": "Sadia Rahman (Order Follow-up Lead)",
-      "email": "orders@digitaldorji.com",
-      "password": "order123",
-      "role": "staff",
-      "title": "Order Follow-up & Client Care",
-      "phone": "01715-667788",
-      "address": "Digital Dorji Atelier Customer Desk, Dhanmondi",
-      "city": "Dhaka",
-      "gender": "women",
-      "avatar": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
-      "active": true,
-      "permissions": {
-        "staffRole": "editor",
-        "canFollowUpOrders": true,
-        "canManageCustomizations": false,
-        "canManageCatalog": false,
-        "canManageStaff": false,
-        "modules": {
-          "orders": {
-            "view": true,
-            "create": true,
-            "edit": true,
-            "delete": false
-          },
-          "catalog": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "readyMade": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "customers": {
-            "view": true,
-            "create": true,
-            "edit": true,
-            "delete": false
-          },
-          "staff": {
-            "view": false,
-            "create": false,
-            "edit": false,
-            "delete": false,
-            "manage": false
-          },
-          "reports": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "settings": {
-            "view": false,
-            "create": false,
-            "edit": false,
-            "delete": false
-          }
-        }
-      },
-      "createdAt": "2024-02-01T10:00:00.000Z"
-    },
-    {
-      "id": "usr-staff-03",
-      "name": "Kamrul Hasan (Customization Specialist)",
-      "email": "custom@digitaldorji.com",
-      "password": "custom123",
-      "role": "staff",
-      "title": "Customization & Pattern Specialist",
-      "phone": "01718-990011",
-      "address": "Digital Dorji Atelier Design Lab, Dhanmondi",
-      "city": "Dhaka",
-      "gender": "men",
-      "avatar": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-      "active": true,
-      "permissions": {
-        "staffRole": "editor",
-        "canFollowUpOrders": true,
-        "canManageCustomizations": true,
-        "canManageCatalog": true,
-        "canManageStaff": false,
-        "modules": {
-          "orders": {
-            "view": true,
-            "create": true,
-            "edit": true,
-            "delete": false
-          },
-          "catalog": {
-            "view": true,
-            "create": true,
-            "edit": true,
-            "delete": false
-          },
-          "readyMade": {
-            "view": true,
-            "create": true,
-            "edit": true,
-            "delete": false
-          },
-          "customers": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "staff": {
-            "view": false,
-            "create": false,
-            "edit": false,
-            "delete": false,
-            "manage": false
-          },
-          "reports": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "settings": {
-            "view": false,
-            "create": false,
-            "edit": false,
-            "delete": false
-          }
-        }
-      },
-      "createdAt": "2024-02-15T10:00:00.000Z"
-    },
-    {
-      "id": "usr-staff-04",
-      "name": "Farhana Akter (Quality Auditor & Observer)",
-      "email": "viewer@digitaldorji.com",
-      "password": "viewer123",
-      "role": "staff",
-      "title": "Auditor & Floor Observer (View-Only)",
-      "phone": "01719-223344",
-      "address": "Digital Dorji Atelier, Dhaka",
-      "city": "Dhaka",
-      "gender": "women",
-      "avatar": "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80",
-      "active": true,
-      "permissions": {
-        "staffRole": "viewer",
-        "canFollowUpOrders": false,
-        "canManageCustomizations": false,
-        "canManageCatalog": false,
-        "canManageStaff": false,
-        "modules": {
-          "orders": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "catalog": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "readyMade": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "customers": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "staff": {
-            "view": false,
-            "create": false,
-            "edit": false,
-            "delete": false,
-            "manage": false
-          },
-          "reports": {
-            "view": true,
-            "create": false,
-            "edit": false,
-            "delete": false
-          },
-          "settings": {
-            "view": false,
-            "create": false,
-            "edit": false,
-            "delete": false
-          }
-        }
-      },
-      "createdAt": "2024-03-01T10:00:00.000Z"
     }
   ],
-  "staff": [
-    {
-      "id": "stf-01",
-      "name": "Ustad Moinul Islam",
-      "role": "Cutting Master",
-      "phone": "01712-334455",
-      "experienceYears": 24,
-      "assignedOrdersCount": 6,
-      "active": true
-    },
-    {
-      "id": "stf-02",
-      "name": "Al-Amin Shikder",
-      "role": "Master Tailor",
-      "phone": "01811-667788",
-      "experienceYears": 18,
-      "assignedOrdersCount": 8,
-      "active": true
-    },
-    {
-      "id": "stf-03",
-      "name": "Rehena Begum",
-      "role": "Artisan Stitcher",
-      "phone": "01912-778899",
-      "experienceYears": 12,
-      "assignedOrdersCount": 5,
-      "active": true
-    },
-    {
-      "id": "stf-04",
-      "name": "Kamrul Hasan",
-      "role": "Quality Inspector",
-      "phone": "01611-445566",
-      "experienceYears": 9,
-      "assignedOrdersCount": 14,
-      "active": true
-    },
-    {
-      "id": "stf-05",
-      "name": "Rashedul Karim",
-      "role": "Delivery Rider",
-      "phone": "01799-112233",
-      "experienceYears": 4,
-      "assignedOrdersCount": 9,
-      "active": true
-    }
-  ],
+  "staff": [],
   "settings": {
     "shopName": "Digital Dorji BD - Bespoke Doorstep Tailor Atelier",
     "hotline": "01700-TAILOR (01700-824567)",
     "email": "atelier@digitaldorji.com",
-    "address": "Digital Dorji Master Atelier, Elephant Road & Dhanmondi, Dhaka-1205",
+    "address": "Oxygen Mor, Bayazid Bostami Road, Chattogram-4211, Bangladesh",
     "standardDays": 4,
     "expressDays": 2,
     "urgentDays": 1,
@@ -431,643 +80,32 @@
     "freePickupMinAmount": 1500,
     "standardPickupFee": 80,
     "activeZones": [
-      "Dhanmondi & Lalmatia",
-      "Gulshan & Banani",
-      "Uttara (All Sectors)",
-      "Mirpur & Pallabi",
-      "Mohammadpur & Adabor",
-      "Bashundhara R/A & Baridhara",
-      "Badda & Rampura",
-      "Motijheel & Wari",
-      "Chattogram (GEC & Agrabad)",
-      "Sylhet (Zindabazar)"
-    ]
+      "Oxygen Mor & Bayazid Bostami (0–1.5 km)",
+      "Shershah Colony & Journalist Housing (0.6 km)",
+      "Kulgaon & Baluchara R/A (1.2 km)",
+      "Wazedia & Amin Jute Mills (1.0 km)",
+      "Jalalabad & Cantonment Gate (1.5 km)",
+      "Chattogram Polytechnic & Nasirabad Housing (1.8 km)",
+      "Ruby Gate & 2 No. Gate North (2.3 km)",
+      "Aturar Depot & Hamjarbag (2.3 km)",
+      "Chandranagar & Hillview R/A (2.2 km)"
+    ],
+    "shopCity": "Chattogram",
+    "shopArea": "Oxygen, Chattogram",
+    "shopLat": 22.3918,
+    "shopLng": 91.8215,
+    "pickupServiceRadiusKm": 3,
+    "localPickupFee": 60,
+    "chattogramCityDeliveryFee": 80,
+    "nationwideCourierFee": 120
   },
-  "orders": [
-    {
-      "id": "ord-mueja777-mro4",
-      "orderNumber": "DB-2026-6771",
-      "userId": "guest-mueja777",
-      "isGuest": true,
-      "customerName": "Rahim Chowdhury",
-      "customerPhone": "01719887766",
-      "customerEmail": "",
-      "createdAt": "2026-09-23T20:06:35.251Z",
-      "garment": {
-        "id": "panjabi-men",
-        "nameEn": "Semi-Fitted Premium Panjabi",
-        "nameBn": "সেমি-ফিটেড প্রিমিয়াম পাঞ্জাবি",
-        "basePrice": 850
-      },
-      "gender": "women",
-      "measurementMethod": "custom_manual",
-      "measurements": {},
-      "selectedCustomizations": {},
-      "fabricDetails": {
-        "fabricSource": "customer_own",
-        "hasFabricAtHome": true,
-        "fabricType": "Cotton",
-        "colorName": "Standard",
-        "lengthGaz": 3.5
-      },
-      "pickupAddress": {
-        "fullName": "Rahim Chowdhury",
-        "phone": "01719887766",
-        "division": "Dhaka",
-        "area": "Dhanmondi",
-        "streetAddress": "Road 8/A, House 42",
-        "apartmentFloor": "",
-        "pickupDate": "2026-09-24",
-        "pickupTimeSlot": "morning_10_1"
-      },
-      "deliveryUrgency": "standard",
-      "estimatedDeliveryDate": "2026-09-28T20:06:35.251Z",
-      "basePrice": 850,
-      "customizationTotal": 0,
-      "fabricCost": 0,
-      "liningFee": 0,
-      "deliverySpeedFee": 0,
-      "doorstepPickupFee": 0,
-      "discountAmount": 0,
-      "grandTotal": 910,
-      "paymentMethod": "cod",
-      "paymentStatus": "pay_on_delivery",
-      "currentStage": "pickup_scheduled",
-      "statusHistory": [
-        {
-          "stage": "pickup_scheduled",
-          "timestamp": "2026-09-23T20:06:35.251Z",
-          "noteEn": "Doorstep fabric pickup scheduled at Dhanmondi, Dhaka.",
-          "noteBn": "Dhanmondi, Dhaka-এ বাসার ঠিকানা থেকে কাপড় সংগ্রহের শিডিউল সম্পন্ন।"
-        }
-      ],
-      "assignedDeliveryMan": {
-        "name": "Md. Kamrul Hasan",
-        "phone": "01712-889900",
-        "vehicleNumber": "DHAKA METRO-HA-5921"
-      },
-      "masterTailorName": "Ustad Jalal Master",
-      "idempotencyKey": "test-idemp-1790193995111"
-    },
-    {
-      "orderNumber": "TEST-1002",
-      "customerName": "Karim Chowdhury",
-      "customerPhone": "01811111111",
-      "customerEmail": "karim@example.com",
-      "grandTotal": 2000,
-      "pickupAddress": {
-        "fullName": "Karim Chowdhury",
-        "phone": "01811111111",
-        "streetAddress": "Dhanmondi 27",
-        "division": "Dhaka",
-        "area": "Dhanmondi"
-      },
-      "garment": {
-        "nameEn": "Formal 2-Piece Suit"
-      },
-      "id": "ord-mu6snmyu",
-      "createdAt": "2026-09-18T10:06:49.350Z",
-      "currentStage": "pickup_scheduled",
-      "statusHistory": [],
-      "latestTranId": "TEST-1002-mu6snmyu",
-      "advanceOption": "advance_50",
-      "payableAmount": 1000,
-      "paymentMethod": "sslcommerz"
-    },
-    {
-      "orderNumber": "TEST-1001",
-      "customerName": "Rahim Uddin",
-      "customerPhone": "01711111111",
-      "customerEmail": "rahim@example.com",
-      "grandTotal": 1850,
-      "pickupAddress": {
-        "fullName": "Rahim Uddin",
-        "phone": "01711111111",
-        "streetAddress": "Road 11, House 4",
-        "division": "Dhaka",
-        "area": "Gulshan"
-      },
-      "garment": {
-        "nameEn": "Premium Executive Punjabi"
-      },
-      "id": "ord-mu6snjdl",
-      "createdAt": "2026-09-18T10:06:44.697Z",
-      "currentStage": "pickup_scheduled",
-      "statusHistory": [],
-      "latestTranId": "TEST-1001-mu6snjdl",
-      "advanceOption": "full",
-      "payableAmount": 1850,
-      "paymentMethod": "sslcommerz"
-    },
-    {
-      "customerName": "Rahim Uddin",
-      "pickupAddress": {
-        "fullName": "Rahim Uddin",
-        "phone": "01812345678",
-        "area": "Dhanmondi",
-        "streetAddress": "Road 27",
-        "apartmentFloor": "4B",
-        "pickupDate": "2026-09-20",
-        "pickupSlot": "morning"
-      },
-      "fabricDetails": {
-        "fabricType": "Cotton Panjabi Fabric"
-      },
-      "id": "ord-mu6oujf4",
-      "orderNumber": "DB-2026-4981",
-      "userId": "guest-mu6oujf4",
-      "customerPhone": "01812345678",
-      "customerEmail": "guest@example.com",
-      "isGuest": true,
-      "createdAt": "2026-09-18T08:20:12.880Z",
-      "currentStage": "pickup_scheduled",
-      "assignedTailor": "Al-Amin Shikder",
-      "assignedRider": "Rashedul Karim"
-    },
-    {
-      "id": "ord-101",
-      "orderNumber": "DB-2026-9812",
-      "userId": "usr-cust-01",
-      "customerName": "Tanvir Ahmed",
-      "customerPhone": "01711223344",
-      "customerEmail": "customer@example.com",
-      "createdAt": "2026-09-12T10:15:00.000Z",
-      "garment": {
-        "id": "mens-panjabi-classic",
-        "nameEn": "Classic Royal Semi-Fit Panjabi",
-        "nameBn": "ক্লাসিক রয়েল সেমি-ফিট পাঞ্জাবি",
-        "gender": "men",
-        "basePrice": 850,
-        "image": "https://images.unsplash.com/photo-1597983073493-88cd35cf93b0?w=600&auto=format&fit=crop&q=80"
-      },
-      "fabricDetails": {
-        "fabricSource": "customer_own",
-        "fabricType": "White Giza Cotton with self-stripe jacquard",
-        "colorName": "Royal Off-White",
-        "lengthGaz": 2.75,
-        "needLiningAstra": false
-      },
-      "pickupAddress": {
-        "fullName": "Tanvir Ahmed",
-        "phone": "01711223344",
-        "division": "Dhaka",
-        "area": "Dhanmondi",
-        "streetAddress": "House 42, Road 9/A",
-        "apartmentFloor": "Flat 4B, 4th Floor",
-        "pickupDate": "2026-09-13",
-        "pickupSlot": "morning"
-      },
-      "deliveryUrgency": "standard",
-      "estimatedDeliveryDate": "2026-09-17",
-      "grandTotal": 930,
-      "paymentMethod": "bkash",
-      "paymentStatus": "paid",
-      "paymentTrxId": "BK-9A721DF03",
-      "currentStage": "stitching_in_progress",
-      "assignedTailor": "Ustad Moinul Islam",
-      "assignedRider": "Rashedul Karim",
-      "tailorNotes": "Collar should be stiff buckram 1.25 inch. Add concealed buttons inside placket.",
-      "measurements": {
-        "chest": 40.5,
-        "length": 42,
-        "shoulder": 18,
-        "sleeve": 25,
-        "neck": 16,
-        "waist": 38
-      },
-      "status": "stitching_in_progress",
-      "statusHistory": [
-        {
-          "id": "his-mubpb94h",
-          "stage": "stitching_in_progress",
-          "timestamp": "2026-09-21T20:32:03.569Z",
-          "changedBy": "Master Tailor Kabir Hossain",
-          "noteEn": "Shoulder joined, stitching side seams",
-          "noteBn": "Shoulder joined, stitching side seams"
-        }
-      ]
-    },
-    {
-      "id": "ord-102",
-      "orderNumber": "DB-2026-9815",
-      "userId": "usr-cust-02",
-      "customerName": "Nusrat Jahan",
-      "customerPhone": "01712-998877",
-      "customerEmail": "nusrat@example.com",
-      "createdAt": "2026-09-13T16:40:00.000Z",
-      "garment": {
-        "id": "womens-three-piece",
-        "nameEn": "Designer Three-Piece Kameez & Trouser",
-        "nameBn": "ডিজাইনার থ্রি-পিস কামিজ ও সালোয়ার",
-        "gender": "women",
-        "basePrice": 1150,
-        "image": "https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?w=600&auto=format&fit=crop&q=80"
-      },
-      "fabricDetails": {
-        "fabricSource": "customer_own",
-        "fabricType": "Georgette Embroidered 3-Piece unstitched set",
-        "colorName": "Emerald Forest Green",
-        "lengthGaz": 4.5,
-        "needLiningAstra": true
-      },
-      "pickupAddress": {
-        "fullName": "Nusrat Jahan",
-        "phone": "01712-998877",
-        "division": "Dhaka",
-        "area": "Banani",
-        "streetAddress": "Road 11, Block D",
-        "apartmentFloor": "House 28, Apt 5B",
-        "pickupDate": "2026-09-14",
-        "pickupSlot": "afternoon"
-      },
-      "deliveryUrgency": "express",
-      "estimatedDeliveryDate": "2026-09-16",
-      "grandTotal": 1750,
-      "paymentMethod": "nagad",
-      "paymentStatus": "paid",
-      "paymentTrxId": "NG-44F209A8",
-      "currentStage": "stitching_in_progress",
-      "assignedTailor": "Rehena Begum",
-      "assignedRider": "Rashedul Karim",
-      "tailorNotes": "Soft crepe lining required. Boat neckline with delicate piping.",
-      "measurements": {
-        "chest": 38,
-        "length": 44,
-        "shoulder": 15.5,
-        "sleeve": 19.5,
-        "neck": 14.5,
-        "waist": 34,
-        "hip": 42,
-        "trouser_length": 39
-      }
-    },
-    {
-      "id": "ord-103",
-      "orderNumber": "DB-2026-9818",
-      "userId": "usr-cust-01",
-      "customerName": "Tanvir Ahmed",
-      "customerPhone": "01819-554433",
-      "customerEmail": "customer@example.com",
-      "createdAt": "2026-09-14T09:00:00.000Z",
-      "garment": {
-        "id": "mens-executive-shirt",
-        "nameEn": "Executive Formal Dress Shirt",
-        "nameBn": "এক্সিকিউটিভ ফর্মাল ড্রেস শার্ট",
-        "gender": "men",
-        "basePrice": 650,
-        "image": "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?w=600&auto=format&fit=crop&q=80"
-      },
-      "fabricDetails": {
-        "fabricSource": "shop_fabric",
-        "fabricType": "Giza Egyptian Compact Twill Cotton",
-        "colorName": "Crisp French Sky Blue",
-        "lengthGaz": 2.25,
-        "needLiningAstra": false
-      },
-      "pickupAddress": {
-        "fullName": "Tanvir Ahmed",
-        "phone": "01819-554433",
-        "division": "Dhaka",
-        "area": "Dhanmondi",
-        "streetAddress": "House 42, Road 9/A",
-        "apartmentFloor": "Flat 4B, 4th Floor",
-        "pickupDate": "2026-09-15",
-        "pickupSlot": "morning"
-      },
-      "deliveryUrgency": "standard",
-      "estimatedDeliveryDate": "2026-09-19",
-      "grandTotal": 1550,
-      "paymentMethod": "cod",
-      "paymentStatus": "pending",
-      "currentStage": "pickup_scheduled",
-      "assignedTailor": "Al-Amin Shikder",
-      "assignedRider": "Rashedul Karim",
-      "tailorNotes": "Semi-spread collar, French cuffs, dual back pleats.",
-      "measurements": {
-        "chest": 40.5,
-        "length": 30.5,
-        "shoulder": 18,
-        "sleeve": 25,
-        "neck": 16,
-        "waist": 37.5
-      }
-    },
-    {
-      "id": "demo-order-001",
-      "orderNumber": "DEMO-2026-0001",
-      "isDemo": true,
-      "isFictionalDemo": true,
-      "userId": "usr-demo-guest",
-      "customerName": "Demo Customer (Anonymized)",
-      "customerPhone": "01700-000000",
-      "customerEmail": "demo@example.com",
-      "createdAt": "2026-10-01T10:00:00.000Z",
-      "garment": {
-        "id": "mens-panjabi-classic",
-        "nameEn": "Classic Royal Semi-Fit Panjabi",
-        "nameBn": "ক্লাসিক রয়েল সেমি-ফিট পাঞ্জাবি",
-        "gender": "men",
-        "basePrice": 850,
-        "image": "/images/garments/panjabi-kurta.jpg"
-      },
-      "fabricDetails": {
-        "fabricSource": "shop_fabric",
-        "fabricType": "Demo Studio Linen Cotton",
-        "colorName": "Royal Cream",
-        "lengthGaz": 2.75,
-        "needLiningAstra": false
-      },
-      "pickupAddress": {
-        "fullName": "Demo Customer (Anonymized)",
-        "phone": "01700-000000",
-        "division": "Dhaka",
-        "area": "Dhanmondi",
-        "streetAddress": "Fictional Demo Studio, Road 1",
-        "apartmentFloor": "Suite 1A",
-        "pickupDate": "2026-10-02",
-        "pickupSlot": "morning"
-      },
-      "deliveryUrgency": "standard",
-      "estimatedDeliveryDate": "2026-10-06",
-      "grandTotal": 930,
-      "paymentMethod": "cod",
-      "paymentStatus": "paid",
-      "currentStage": "cutting_in_progress",
-      "assignedTailor": "Demo Workshop Master",
-      "assignedRider": "Demo Rider",
-      "tailorNotes": "Isolated demo order for interactive stage progression testing.",
-      "measurements": {
-        "chest": 40,
-        "length": 42,
-        "shoulder": 18,
-        "sleeve": 25,
-        "neck": 16,
-        "waist": 38
-      }
-    }
-  ],
-  "savedMeasurements": [
-    {
-      "id": "prof-01",
-      "userId": "usr-cust-01",
-      "profileName": "Tanvir's Festive Panjabi Fit",
-      "personName": "Tanvir Ahmed",
-      "gender": "men",
-      "garmentId": "mens-panjabi-classic",
-      "garmentName": "Classic Royal Semi-Fit Panjabi",
-      "measurements": {
-        "chest": 40.5,
-        "length": 42,
-        "shoulder": 18,
-        "sleeve": 25,
-        "neck": 16,
-        "waist": 38
-      },
-      "updatedAt": "2026-09-12"
-    },
-    {
-      "id": "prof-02",
-      "userId": "usr-cust-01",
-      "profileName": "Tanvir's Formal Shirt",
-      "personName": "Tanvir Ahmed",
-      "gender": "men",
-      "garmentId": "mens-executive-shirt",
-      "garmentName": "Executive Formal Dress Shirt",
-      "measurements": {
-        "chest": 40.5,
-        "length": 30.5,
-        "shoulder": 18,
-        "sleeve": 25,
-        "neck": 16,
-        "waist": 37.5
-      },
-      "updatedAt": "2026-09-14"
-    },
-    {
-      "id": "prof-03",
-      "userId": "usr-cust-02",
-      "profileName": "Nusrat's Eid Kameez",
-      "personName": "Nusrat Jahan",
-      "gender": "women",
-      "garmentId": "womens-three-piece",
-      "garmentName": "Designer Three-Piece Kameez",
-      "measurements": {
-        "chest": 38,
-        "length": 44,
-        "shoulder": 15.5,
-        "sleeve": 19.5,
-        "neck": 14.5,
-        "waist": 34,
-        "hip": 42,
-        "trouser_length": 39
-      },
-      "updatedAt": "2026-09-13"
-    }
-  ],
-  "pickups": [
-    {
-      "id": "pic-mueja777",
-      "orderId": "ord-mueja777-mro4",
-      "orderNumber": "DB-2026-6771",
-      "customerName": "Rahim Chowdhury",
-      "customerPhone": "01719887766",
-      "division": "Dhaka",
-      "area": "Dhanmondi",
-      "address": "Road 8/A, House 42, ",
-      "scheduledDate": "2026-09-24",
-      "timeSlot": "10:00 AM - 01:00 PM",
-      "status": "scheduled",
-      "assignedRider": "Md. Kamrul Hasan",
-      "fabricType": "Cotton",
-      "colorName": "Standard",
-      "lengthGaz": 3.5,
-      "sampleGarmentProvided": false,
-      "securityBagCode": "BAG-DH-709",
-      "notes": ""
-    },
-    {
-      "id": "pck-mu6oujf4",
-      "orderId": "ord-mu6oujf4",
-      "orderNumber": "DB-2026-4981",
-      "customerName": "Rahim Uddin",
-      "customerPhone": "01812345678",
-      "area": "Dhanmondi",
-      "address": "Road 27, 4B",
-      "scheduledDate": "2026-09-20",
-      "slot": "Morning (10:00 AM - 1:00 PM)",
-      "status": "pending",
-      "assignedRider": "Rashedul Karim",
-      "itemsCount": 1,
-      "fabricNotes": "Cotton Panjabi Fabric"
-    },
-    {
-      "id": "pck-01",
-      "orderId": "ord-103",
-      "orderNumber": "DB-2026-9818",
-      "customerName": "Tanvir Ahmed",
-      "customerPhone": "01819-554433",
-      "area": "Dhanmondi",
-      "address": "House 42, Road 9/A, Flat 4B",
-      "scheduledDate": "2026-09-15",
-      "slot": "Morning (10:00 AM - 1:00 PM)",
-      "status": "pending",
-      "assignedRider": "Rashedul Karim",
-      "itemsCount": 1,
-      "fabricNotes": "1 Dress Shirt piece in custom bag"
-    },
-    {
-      "id": "pck-02",
-      "orderId": "ord-101",
-      "orderNumber": "DB-2026-9812",
-      "customerName": "Tanvir Ahmed",
-      "customerPhone": "01819-554433",
-      "area": "Dhanmondi",
-      "address": "House 42, Road 9/A",
-      "scheduledDate": "2026-09-13",
-      "slot": "Morning (10:00 AM - 1:00 PM)",
-      "status": "collected",
-      "assignedRider": "Rashedul Karim",
-      "itemsCount": 1,
-      "fabricNotes": "White Giza Cotton Panjabi fabric"
-    },
-    {
-      "id": "pck-03",
-      "orderId": "ord-102",
-      "orderNumber": "DB-2026-9815",
-      "customerName": "Nusrat Jahan",
-      "customerPhone": "01712-998877",
-      "area": "Banani",
-      "address": "Road 11, Block D, House 28",
-      "scheduledDate": "2026-09-14",
-      "slot": "Afternoon (2:00 PM - 5:00 PM)",
-      "status": "collected",
-      "assignedRider": "Rashedul Karim",
-      "itemsCount": 1,
-      "fabricNotes": "Green Georgette 3-piece set"
-    }
-  ],
-  "customers": [
-    {
-      "id": "20000000-0000-0000-0000-000000000001",
-      "phone": "01819-554433",
-      "email": "customer@example.com",
-      "name": "Tanvir Ahmed",
-      "created_at": "2024-02-10T14:30:00.000Z",
-      "updated_at": "2024-02-10T14:30:00.000Z"
-    },
-    {
-      "id": "20000000-0000-0000-0000-000000000002",
-      "phone": "01712-998877",
-      "email": "nusrat@example.com",
-      "name": "Nusrat Jahan",
-      "created_at": "2024-03-01T11:00:00.000Z",
-      "updated_at": "2024-03-01T11:00:00.000Z"
-    }
-  ],
-  "addresses": [
-    {
-      "id": "30000000-0000-0000-0000-000000000001",
-      "customer_id": "20000000-0000-0000-0000-000000000001",
-      "label": "Home",
-      "district": "Dhaka",
-      "thana": "Dhanmondi",
-      "area": "Dhanmondi",
-      "street": "House 42, Road 9/A, Flat 4B",
-      "landmark": "Near Dhanmondi Lake Bridge",
-      "is_default": true,
-      "created_at": "2024-02-10T14:30:00.000Z"
-    },
-    {
-      "id": "30000000-0000-0000-0000-000000000002",
-      "customer_id": "20000000-0000-0000-0000-000000000002",
-      "label": "Apartment",
-      "district": "Dhaka",
-      "thana": "Banani",
-      "area": "Banani Block D",
-      "street": "Road 11, House 28, Apt 5B",
-      "landmark": "Opposite Banani Supermarket",
-      "is_default": true,
-      "created_at": "2024-03-01T11:00:00.000Z"
-    }
-  ],
-  "measurement_profiles": [
-    {
-      "id": "40000000-0000-0000-0000-000000000001",
-      "customer_id": "20000000-0000-0000-0000-000000000001",
-      "profile_name": "Festive Eid Fit",
-      "gender": "men",
-      "unit": "inch",
-      "notes": "Comfortable chest room, stiff 1.25 inch collar",
-      "created_at": "2026-09-12T10:00:00.000Z"
-    },
-    {
-      "id": "40000000-0000-0000-0000-000000000002",
-      "customer_id": "20000000-0000-0000-0000-000000000002",
-      "profile_name": "Designer Three-Piece Fit",
-      "gender": "women",
-      "unit": "inch",
-      "notes": "Crepe lining with delicate neckline piping",
-      "created_at": "2026-09-13T10:00:00.000Z"
-    }
-  ],
-  "measurements": [
-    {
-      "id": "50000000-0000-0000-0000-000000000001",
-      "profile_id": "40000000-0000-0000-0000-000000000001",
-      "garment_type": "panjabi",
-      "field_name": "chest",
-      "value": 40.5,
-      "unit": "inch"
-    },
-    {
-      "id": "50000000-0000-0000-0000-000000000002",
-      "profile_id": "40000000-0000-0000-0000-000000000001",
-      "garment_type": "panjabi",
-      "field_name": "length",
-      "value": 42,
-      "unit": "inch"
-    },
-    {
-      "id": "50000000-0000-0000-0000-000000000003",
-      "profile_id": "40000000-0000-0000-0000-000000000001",
-      "garment_type": "panjabi",
-      "field_name": "shoulder",
-      "value": 18,
-      "unit": "inch"
-    },
-    {
-      "id": "50000000-0000-0000-0000-000000000004",
-      "profile_id": "40000000-0000-0000-0000-000000000001",
-      "garment_type": "panjabi",
-      "field_name": "sleeve",
-      "value": 25,
-      "unit": "inch"
-    },
-    {
-      "id": "50000000-0000-0000-0000-000000000005",
-      "profile_id": "40000000-0000-0000-0000-000000000001",
-      "garment_type": "panjabi",
-      "field_name": "neck",
-      "value": 16,
-      "unit": "inch"
-    },
-    {
-      "id": "50000000-0000-0000-0000-000000000006",
-      "profile_id": "40000000-0000-0000-0000-000000000002",
-      "garment_type": "kameez",
-      "field_name": "chest",
-      "value": 38,
-      "unit": "inch"
-    },
-    {
-      "id": "50000000-0000-0000-0000-000000000007",
-      "profile_id": "40000000-0000-0000-0000-000000000002",
-      "garment_type": "kameez",
-      "field_name": "length",
-      "value": 44,
-      "unit": "inch"
-    }
-  ],
+  "orders": [],
+  "savedMeasurements": [],
+  "pickups": [],
+  "customers": [],
+  "addresses": [],
+  "measurement_profiles": [],
+  "measurements": [],
   "garments": [
     {
       "id": "00000000-0000-0000-0000-000000000001",
@@ -1321,207 +359,13 @@
       "is_active": true
     }
   ],
-  "relational_orders": [
-    {
-      "id": "60000000-0000-0000-0000-000000000001",
-      "order_number": "DB-2026-9812",
-      "customer_id": "20000000-0000-0000-0000-000000000001",
-      "guest_phone": null,
-      "status": "cutting",
-      "payment_status": "paid",
-      "payment_method": "bkash",
-      "subtotal": 850,
-      "delivery_charge": 80,
-      "total": 930,
-      "pickup_address_id": "30000000-0000-0000-0000-000000000001",
-      "delivery_address_id": "30000000-0000-0000-0000-000000000001",
-      "pickup_date": "2026-09-13",
-      "pickup_time_slot": "morning",
-      "expected_delivery_date": "2026-09-17",
-      "special_instructions": "Collar should be stiff buckram 1.25 inch. Add concealed buttons inside placket.",
-      "created_at": "2026-09-12T10:15:00.000Z",
-      "updated_at": "2026-09-14T09:00:00.000Z"
-    }
-  ],
-  "order_items": [
-    {
-      "id": "70000000-0000-0000-0000-000000000001",
-      "order_id": "60000000-0000-0000-0000-000000000001",
-      "garment_id": "00000000-0000-0000-0000-000000000001",
-      "quantity": 1,
-      "unit_price": 850,
-      "fabric_provided": true,
-      "fabric_photo_url": "https://images.unsplash.com/photo-1597983073493-88cd35cf93b0?w=600&auto=format&fit=crop&q=80",
-      "measurements_snapshot": {
-        "chest": 40.5,
-        "length": 42,
-        "shoulder": 18,
-        "sleeve": 25,
-        "neck": 16,
-        "waist": 38
-      },
-      "notes": "White Giza Cotton with self-stripe jacquard"
-    }
-  ],
-  "order_status_history": [
-    {
-      "id": "80000000-0000-0000-0000-000000000001",
-      "order_id": "60000000-0000-0000-0000-000000000001",
-      "status": "pickup_scheduled",
-      "changed_by": "System",
-      "changed_at": "2026-09-12T10:15:00.000Z",
-      "note": "Doorstep pickup booked by customer"
-    },
-    {
-      "id": "80000000-0000-0000-0000-000000000002",
-      "order_id": "60000000-0000-0000-0000-000000000001",
-      "status": "fabric_collected",
-      "changed_by": "Rashedul Karim",
-      "changed_at": "2026-09-13T11:30:00.000Z",
-      "note": "Cloth verified & received with measurement confirmation tag"
-    },
-    {
-      "id": "80000000-0000-0000-0000-000000000003",
-      "order_id": "60000000-0000-0000-0000-000000000001",
-      "status": "cutting",
-      "changed_by": "Ustad Moinul Islam",
-      "changed_at": "2026-09-14T09:00:00.000Z",
-      "note": "Precision pattern drafting & fabric cutting started"
-    }
-  ],
-  "payments": [
-    {
-      "id": "90000000-0000-0000-0000-000000000001",
-      "order_id": "60000000-0000-0000-0000-000000000001",
-      "provider": "bkash",
-      "provider_txn_id": "BK-9A721DF03",
-      "amount": 930,
-      "status": "completed",
-      "raw_response": {
-        "status": "Success",
-        "paymentID": "TRX9A721DF03",
-        "merchantInvoice": "DB-2026-9812"
-      },
-      "created_at": "2026-09-12T10:15:00.000Z"
-    }
-  ],
-  "relational_staff": [
-    {
-      "id": "10000000-0000-0000-0000-000000000001",
-      "auth_user_id": null,
-      "role": "admin",
-      "name": "Master Tailor Kabir Hossain",
-      "phone": "01711-002233",
-      "is_active": true
-    },
-    {
-      "id": "10000000-0000-0000-0000-000000000002",
-      "auth_user_id": null,
-      "role": "tailor",
-      "name": "Ustad Moinul Islam (Cutting Master)",
-      "phone": "01712-334455",
-      "is_active": true
-    },
-    {
-      "id": "10000000-0000-0000-0000-000000000003",
-      "auth_user_id": null,
-      "role": "tailor",
-      "name": "Rehena Begum (Artisan Stitcher)",
-      "phone": "01912-778899",
-      "is_active": true
-    },
-    {
-      "id": "10000000-0000-0000-0000-000000000004",
-      "auth_user_id": null,
-      "role": "delivery",
-      "name": "Rashedul Karim (Express Doorstep Rider)",
-      "phone": "01799-112233",
-      "is_active": true
-    }
-  ],
-  "deliveries": [
-    {
-      "id": "a0000000-0000-0000-0000-000000000001",
-      "order_id": "60000000-0000-0000-0000-000000000001",
-      "type": "pickup",
-      "staff_id": "10000000-0000-0000-0000-000000000004",
-      "status": "completed",
-      "scheduled_at": "2026-09-13T10:00:00.000Z",
-      "completed_at": "2026-09-13T11:30:00.000Z",
-      "otp": "4819",
-      "proof_photo_url": null
-    },
-    {
-      "id": "a0000000-0000-0000-0000-000000000002",
-      "order_id": "60000000-0000-0000-0000-000000000001",
-      "type": "delivery",
-      "staff_id": "10000000-0000-0000-0000-000000000004",
-      "status": "scheduled",
-      "scheduled_at": "2026-09-17T14:00:00.000Z",
-      "completed_at": null,
-      "otp": "8234",
-      "proof_photo_url": null
-    }
-  ],
-  "notifications": [
-    {
-      "id": "b0000000-0000-0000-0000-000000000001",
-      "order_id": "60000000-0000-0000-0000-000000000001",
-      "channel": "sms",
-      "recipient": "01819-554433",
-      "template": "ORDER_PLACED",
-      "status": "sent",
-      "sent_at": "2026-09-12T10:15:30.000Z"
-    },
-    {
-      "id": "b0000000-0000-0000-0000-000000000002",
-      "order_id": "60000000-0000-0000-0000-000000000001",
-      "channel": "sms",
-      "recipient": "01819-554433",
-      "template": "FABRIC_COLLECTED",
-      "status": "sent",
-      "sent_at": "2026-09-13T11:32:00.000Z"
-    },
-    {
-      "id": "notif-1790022723569-pu6n9",
-      "order_id": "ord-101",
-      "order_number": "DB-2026-9812",
-      "channel": "realtime_and_sms",
-      "recipient": "01819-554433",
-      "template": "STATUS_UPDATE_STITCHING_IN_PROGRESS",
-      "status": "delivered",
-      "sent_at": "2026-09-21T20:32:03.569Z",
-      "notification": {
-        "id": "notif-1790022723569-pu6n9",
-        "orderId": "ord-101",
-        "orderNumber": "DB-2026-9812",
-        "customerPhone": "01819-554433",
-        "customerEmail": "customer@example.com",
-        "customerName": "Tanvir Ahmed",
-        "garmentNameEn": "Classic Royal Semi-Fit Panjabi",
-        "garmentNameBn": "ক্লাসিক রয়েল সেমি-ফিট পাঞ্জাবি",
-        "stage": "stitching_in_progress",
-        "stageTitleEn": "Sewing in Progress",
-        "stageTitleBn": "সেলাই ও কারিগরির কাজ চলছে",
-        "messageEn": "Shoulder joined, stitching side seams",
-        "messageBn": "Shoulder joined, stitching side seams",
-        "timestamp": "2026-09-21T20:32:03.569Z",
-        "read": false,
-        "iconType": "sewing",
-        "riderName": "Rashedul Karim",
-        "tailorName": "Ustad Moinul Islam"
-      }
-    },
-    {
-      "id": "ntf-mueja778",
-      "order_id": "ord-mueja777-mro4",
-      "channel": "sms",
-      "recipient": "01719887766",
-      "template": "ORDER_PLACED",
-      "status": "sent",
-      "sent_at": "2026-09-23T20:06:35.252Z"
-    }
-  ],
+  "relational_orders": [],
+  "order_items": [],
+  "order_status_history": [],
+  "payments": [],
+  "relational_staff": [],
+  "deliveries": [],
+  "notifications": [],
   "garments_catalog": [
     {
       "id": "men-formal-shirt",
@@ -4530,6 +3374,482 @@
           "bottom_flare": 45
         }
       }
+    },
+    {
+      "id": "kids-panjabi-set",
+      "slug": "kids-panjabi",
+      "nameEn": "Kids Panjabi & Pajama Set",
+      "nameBn": "ছোটদের পাঞ্জাবি ও পায়জামা সেট",
+      "gender": "kids",
+      "categoryEn": "Kids Traditional",
+      "categoryBn": "ছোটদের ঐতিহ্যবাহী",
+      "basePrice": 380,
+      "standardDays": 3,
+      "recommendedFabricGaz": 1.75,
+      "popular": true,
+      "image": "/images/ready-made/kids-wear-front.jpg",
+      "descriptionEn": "Soft, skin-friendly custom tailored kids Panjabi and elasticated pajama set with smooth inner seams and comfort ease.",
+      "descriptionBn": "শিশুদের কোমল ত্বকের জন্য আরামদায়ক নরম সেলাই ও ইলাস্টিক কোমর সহ কাস্টম পাঞ্জাবি ও পায়জামা সেট।",
+      "measurement_schema": {
+        "default_unit": "inch",
+        "fields": [
+          {
+            "key": "length",
+            "label_bn": "পাঞ্জাবির ঝুল",
+            "label_en": "Panjabi Length",
+            "required": true,
+            "min": 16,
+            "max": 36,
+            "default": 24,
+            "diagram": "length",
+            "hint_en": "16\"-36\" shoulder down to knee",
+            "hint_bn": "১৬\"-৩৬\" (কাঁধ থেকে হাঁটু পর্যন্ত)"
+          },
+          {
+            "key": "chest",
+            "label_bn": "বুক / বডি",
+            "label_en": "Chest",
+            "required": true,
+            "min": 18,
+            "max": 38,
+            "default": 26,
+            "diagram": "chest",
+            "hint_en": "18\"-38\" chest with play comfort ease",
+            "hint_bn": "১৮\"-৩৮\" (আরামদায়ক বুকের ঘের)"
+          },
+          {
+            "key": "shoulder",
+            "label_bn": "কাঁধ",
+            "label_en": "Shoulder",
+            "required": true,
+            "min": 8,
+            "max": 16,
+            "default": 11.5,
+            "diagram": "shoulder",
+            "hint_en": "8\"-16\" across shoulders",
+            "hint_bn": "৮\"-১৬\" (কাঁধের মাপ)"
+          },
+          {
+            "key": "sleeve",
+            "label_bn": "হাতা",
+            "label_en": "Sleeve Length",
+            "required": true,
+            "min": 8,
+            "max": 22,
+            "default": 14,
+            "diagram": "sleeve",
+            "hint_en": "8\"-22\" shoulder to wrist",
+            "hint_bn": "৮\"-২২\" (হাতার লম্বা)"
+          },
+          {
+            "key": "pajama_length",
+            "label_bn": "পায়জামার ঝুল",
+            "label_en": "Pajama Length",
+            "required": true,
+            "min": 16,
+            "max": 36,
+            "default": 25,
+            "diagram": "pant_length",
+            "hint_en": "16\"-36\" waist to ankle",
+            "hint_bn": "১৬\"-৩৬\" (কোমর থেকে গোড়ালি)"
+          }
+        ]
+      },
+      "measurementFields": [
+        {
+          "id": "length",
+          "key": "length",
+          "nameEn": "Panjabi Length",
+          "nameBn": "পাঞ্জাবির ঝুল",
+          "description": "From shoulder down to knee",
+          "minInch": 16,
+          "maxInch": 36,
+          "defaultInch": 24,
+          "required": true,
+          "diagram": "length",
+          "unit": "inch",
+          "category": "upper",
+          "hintEn": "Age 4-5: 23\"-25\"",
+          "hintBn": "৪-৫ বছর: ২৩\"-২৫\""
+        },
+        {
+          "id": "chest",
+          "key": "chest",
+          "nameEn": "Chest (Comfort Ease)",
+          "nameBn": "বুকের ঘের",
+          "description": "Around fullest chest with easy breathing room",
+          "minInch": 18,
+          "maxInch": 38,
+          "defaultInch": 26,
+          "required": true,
+          "diagram": "chest",
+          "unit": "inch",
+          "category": "upper",
+          "hintEn": "Age 4-5: 25\"-27\"",
+          "hintBn": "৪-৫ বছর: ২৫\"-২৭\""
+        },
+        {
+          "id": "shoulder",
+          "key": "shoulder",
+          "nameEn": "Shoulder",
+          "nameBn": "কাঁধ",
+          "description": "Across back shoulder bones",
+          "minInch": 8,
+          "maxInch": 16,
+          "defaultInch": 11.5,
+          "required": true,
+          "diagram": "shoulder",
+          "unit": "inch",
+          "category": "upper",
+          "hintEn": "Standard kids: 10\"-13\"",
+          "hintBn": "সাধারণত ১০\"-১৩\""
+        },
+        {
+          "id": "sleeve",
+          "key": "sleeve",
+          "nameEn": "Sleeve Length",
+          "nameBn": "হাতার লম্বা",
+          "description": "Shoulder seam to wrist",
+          "minInch": 8,
+          "maxInch": 22,
+          "defaultInch": 14,
+          "required": true,
+          "diagram": "sleeve",
+          "unit": "inch",
+          "category": "upper",
+          "hintEn": "Standard kids: 12\"-17\"",
+          "hintBn": "সাধারণত ১২\"-১৭\""
+        },
+        {
+          "id": "pajama_length",
+          "key": "pajama_length",
+          "nameEn": "Pajama Length",
+          "nameBn": "পায়জামার ঝুল",
+          "description": "Waistband down to ankle",
+          "minInch": 16,
+          "maxInch": 36,
+          "defaultInch": 25,
+          "required": true,
+          "diagram": "pant_length",
+          "unit": "inch",
+          "category": "lower",
+          "hintEn": "Age 4-5: 24\"-26\"",
+          "hintBn": "৪-৫ বছর: ২৪\"-২৬\""
+        }
+      ],
+      "customizationGroups": [
+        {
+          "id": "kids_collar",
+          "titleEn": "Collar Style",
+          "titleBn": "কলার স্টাইল",
+          "defaultOptionId": "soft_mandarin",
+          "options": [
+            {
+              "id": "soft_mandarin",
+              "labelEn": "Soft Mandarin Collar (Skin-Friendly)",
+              "labelBn": "নরম ম্যান্ডারিন কলার (আরামদায়ক)",
+              "priceDelta": 0
+            },
+            {
+              "id": "piping_collar",
+              "labelEn": "Contrast Piping Collar",
+              "labelBn": "কনট্রাস্ট পাইপিং কলার",
+              "priceDelta": 30
+            }
+          ]
+        },
+        {
+          "id": "kids_sleeve",
+          "titleEn": "Sleeve Length",
+          "titleBn": "হাতার ধরন",
+          "defaultOptionId": "full_comfort",
+          "options": [
+            {
+              "id": "full_comfort",
+              "labelEn": "Full Comfort Sleeve",
+              "labelBn": "ফুল হাতা",
+              "priceDelta": 0
+            },
+            {
+              "id": "half_summer",
+              "labelEn": "Half Summer Sleeve",
+              "labelBn": "হাফ হাতা (গরমের জন্য)",
+              "priceDelta": 0
+            }
+          ]
+        }
+      ],
+      "sizePresets": {
+        "2-3 Yrs": {
+          "length": 20,
+          "chest": 24,
+          "shoulder": 10.5,
+          "sleeve": 12,
+          "pajama_length": 21
+        },
+        "4-5 Yrs": {
+          "length": 23.5,
+          "chest": 26,
+          "shoulder": 11.5,
+          "sleeve": 14,
+          "pajama_length": 24.5
+        },
+        "6-7 Yrs": {
+          "length": 26.5,
+          "chest": 28.5,
+          "shoulder": 12.5,
+          "sleeve": 16,
+          "pajama_length": 28
+        },
+        "8-10 Yrs": {
+          "length": 30,
+          "chest": 31,
+          "shoulder": 13.5,
+          "sleeve": 18,
+          "pajama_length": 31.5
+        }
+      }
+    },
+    {
+      "id": "kids-festive-frock",
+      "slug": "kids-frock",
+      "nameEn": "Kids Festive Frock / Kamiz",
+      "nameBn": "ছোটদের উৎসবের ফ্রক / কামিজ",
+      "gender": "kids",
+      "categoryEn": "Kids Festive Wear",
+      "categoryBn": "ছোটদের উৎসবের পোশাক",
+      "basePrice": 420,
+      "standardDays": 3,
+      "recommendedFabricGaz": 2,
+      "popular": true,
+      "image": "/images/ready-made/kids-wear-detail.jpg",
+      "descriptionEn": "Twirly custom-fitted festive frock or salwar kamiz for girls with breathable cotton lining and concealed back zipper.",
+      "descriptionBn": "মেয়ে শিশুদের জন্য সুতি লাইনিং ও আরামদায়ক ব্যাক জিপার সহ উৎসবের কাস্টম ফ্রক বা সালোয়ার কামিজ।",
+      "measurement_schema": {
+        "default_unit": "inch",
+        "fields": [
+          {
+            "key": "length",
+            "label_bn": "ফ্রকের ঝুল",
+            "label_en": "Dress Length",
+            "required": true,
+            "min": 18,
+            "max": 42,
+            "default": 28,
+            "diagram": "length",
+            "hint_en": "18\"-42\" shoulder to hem",
+            "hint_bn": "১৮\"-৪২\" (কাঁধ থেকে নিচ পর্যন্ত)"
+          },
+          {
+            "key": "chest",
+            "label_bn": "বুক / বডি",
+            "label_en": "Chest",
+            "required": true,
+            "min": 18,
+            "max": 36,
+            "default": 25,
+            "diagram": "chest",
+            "hint_en": "18\"-36\" around chest",
+            "hint_bn": "১৮\"-৩৬\" (বুকের মাপ)"
+          },
+          {
+            "key": "waist",
+            "label_bn": "কোমর",
+            "label_en": "Waist",
+            "required": true,
+            "min": 17,
+            "max": 34,
+            "default": 23,
+            "diagram": "waist",
+            "hint_en": "17\"-34\" natural waist",
+            "hint_bn": "১৭\"-৩৪\" (কোমরের মাপ)"
+          },
+          {
+            "key": "shoulder",
+            "label_bn": "কাঁধ",
+            "label_en": "Shoulder",
+            "required": true,
+            "min": 8,
+            "max": 15,
+            "default": 11,
+            "diagram": "shoulder",
+            "hint_en": "8\"-15\" across shoulders",
+            "hint_bn": "৮\"-১৫\" (কাঁধের মাপ)"
+          },
+          {
+            "key": "sleeve",
+            "label_bn": "হাতা",
+            "label_en": "Sleeve Length",
+            "required": false,
+            "min": 3,
+            "max": 20,
+            "default": 8,
+            "diagram": "sleeve",
+            "hint_en": "3\"-20\" cap, elbow or full",
+            "hint_bn": "৩\"-২০\" (হাতার মাপ)"
+          }
+        ]
+      },
+      "measurementFields": [
+        {
+          "id": "length",
+          "key": "length",
+          "nameEn": "Frock / Dress Length",
+          "nameBn": "ফ্রক / কামিজের ঝুল",
+          "description": "Shoulder down to desired hem",
+          "minInch": 18,
+          "maxInch": 42,
+          "defaultInch": 28,
+          "required": true,
+          "diagram": "length",
+          "unit": "inch",
+          "category": "full",
+          "hintEn": "Age 4-5: 25\"-28\"",
+          "hintBn": "৪-৫ বছর: ২৫\"-২৮\""
+        },
+        {
+          "id": "chest",
+          "key": "chest",
+          "nameEn": "Chest",
+          "nameBn": "বুকের ঘের",
+          "description": "Around chest with soft ease",
+          "minInch": 18,
+          "maxInch": 36,
+          "defaultInch": 25,
+          "required": true,
+          "diagram": "chest",
+          "unit": "inch",
+          "category": "upper",
+          "hintEn": "Age 4-5: 24\"-26\"",
+          "hintBn": "৪-৫ বছর: ২৪\"-২৬\""
+        },
+        {
+          "id": "waist",
+          "key": "waist",
+          "nameEn": "Waist",
+          "nameBn": "কোমরের মাপ",
+          "description": "Around waistline",
+          "minInch": 17,
+          "maxInch": 34,
+          "defaultInch": 23,
+          "required": true,
+          "diagram": "waist",
+          "unit": "inch",
+          "category": "upper",
+          "hintEn": "Comfortable fit",
+          "hintBn": "আরামদায়ক মাপ"
+        },
+        {
+          "id": "shoulder",
+          "key": "shoulder",
+          "nameEn": "Shoulder",
+          "nameBn": "কাঁধ",
+          "description": "Shoulder tip to tip",
+          "minInch": 8,
+          "maxInch": 15,
+          "defaultInch": 11,
+          "required": true,
+          "diagram": "shoulder",
+          "unit": "inch",
+          "category": "upper",
+          "hintEn": "Standard kids: 9.5\"-13\"",
+          "hintBn": "সাধারণত ৯.৫\"-১৩\""
+        },
+        {
+          "id": "sleeve",
+          "key": "sleeve",
+          "nameEn": "Sleeve Length",
+          "nameBn": "হাতার লম্বা",
+          "description": "Cap, short, or full sleeve",
+          "minInch": 3,
+          "maxInch": 20,
+          "defaultInch": 8,
+          "required": false,
+          "diagram": "sleeve",
+          "unit": "inch",
+          "category": "upper",
+          "hintEn": "Puff/Short: 5\"-8\"",
+          "hintBn": "ছোট হাতা: ৫\"-৮\""
+        }
+      ],
+      "customizationGroups": [
+        {
+          "id": "frock_flare",
+          "titleEn": "Skirt Silhouette",
+          "titleBn": "ঘের ও ডিজাইন",
+          "defaultOptionId": "pleated_flare",
+          "options": [
+            {
+              "id": "pleated_flare",
+              "labelEn": "Box Pleated Full Flare",
+              "labelBn": "বক্স প্লিট ফুল ঘের",
+              "priceDelta": 0
+            },
+            {
+              "id": "umbrella_twirl",
+              "labelEn": "Umbrella Circle Flare + Back Bow",
+              "labelBn": "আমব্রেলা ঘের ও ব্যাক বো ফিতা",
+              "priceDelta": 60
+            }
+          ]
+        },
+        {
+          "id": "frock_sleeve",
+          "titleEn": "Sleeve Style",
+          "titleBn": "হাতার স্টাইল",
+          "defaultOptionId": "flutter_ruffle",
+          "options": [
+            {
+              "id": "flutter_ruffle",
+              "labelEn": "Soft Flutter / Puff Sleeve",
+              "labelBn": "পাফ / ফ্রিল হাতা",
+              "priceDelta": 0
+            },
+            {
+              "id": "three_quarter_kids",
+              "labelEn": "3/4th Comfort Sleeve",
+              "labelBn": "থ্রি-কোয়ার্টার হাতা",
+              "priceDelta": 20
+            },
+            {
+              "id": "sleeveless_ribbon",
+              "labelEn": "Sleeveless with Soft Piping",
+              "labelBn": "স্লিভলেস সফট পাইপিং",
+              "priceDelta": 0
+            }
+          ]
+        }
+      ],
+      "sizePresets": {
+        "2-3 Yrs": {
+          "length": 22,
+          "chest": 22.5,
+          "waist": 21,
+          "shoulder": 9.5,
+          "sleeve": 5
+        },
+        "4-5 Yrs": {
+          "length": 26,
+          "chest": 25,
+          "waist": 23,
+          "shoulder": 10.5,
+          "sleeve": 7
+        },
+        "6-7 Yrs": {
+          "length": 30,
+          "chest": 27.5,
+          "waist": 25,
+          "shoulder": 11.5,
+          "sleeve": 9
+        },
+        "8-10 Yrs": {
+          "length": 34,
+          "chest": 30,
+          "waist": 27.5,
+          "shoulder": 12.5,
+          "sleeve": 11
+        }
+      }
     }
   ],
   "fabrics_catalog": [
@@ -4573,7 +3893,9 @@
         "Royal White",
         "Breathable",
         "Formal & Eid"
-      ]
+      ],
+      "stockGaz": 120,
+      "lowStockThresholdGaz": 15
     },
     {
       "id": "fab-irish-linen-sky",
@@ -4614,7 +3936,9 @@
         "Summer Cool",
         "Slub Texture",
         "Luxury"
-      ]
+      ],
+      "stockGaz": 85,
+      "lowStockThresholdGaz": 15
     },
     {
       "id": "fab-bengal-stripe-navy",
@@ -4652,7 +3976,9 @@
         "Striped",
         "Oxford Weave",
         "Business Formal"
-      ]
+      ],
+      "stockGaz": 95,
+      "lowStockThresholdGaz": 15
     },
     {
       "id": "fab-tropical-polywool-charcoal",
@@ -4691,7 +4017,9 @@
         "Merino Wool",
         "Wrinkle Free",
         "Executive"
-      ]
+      ],
+      "stockGaz": 70,
+      "lowStockThresholdGaz": 12
     },
     {
       "id": "fab-mulberry-silk-maroon",
@@ -4731,7 +4059,9 @@
         "Pure Silk",
         "Bridal & Festive",
         "Royal Shimmer"
-      ]
+      ],
+      "stockGaz": 55,
+      "lowStockThresholdGaz": 10
     },
     {
       "id": "fab-gingham-check-black",
@@ -4769,7 +4099,9 @@
         "Gingham Check",
         "Poplin",
         "Smart Casual"
-      ]
+      ],
+      "stockGaz": 110,
+      "lowStockThresholdGaz": 15
     },
     {
       "id": "fab-georgette-chiffon-sage",
@@ -4808,7 +4140,9 @@
         "Georgette",
         "Floating Drape",
         "Ladies Special"
-      ]
+      ],
+      "stockGaz": 90,
+      "lowStockThresholdGaz": 15
     },
     {
       "id": "fab-khadi-cotton-beige",
@@ -4847,7 +4181,9 @@
         "Khadi Heritage",
         "Eco-Friendly",
         "Panjabi Special"
-      ]
+      ],
+      "stockGaz": 80,
+      "lowStockThresholdGaz": 15
     },
     {
       "id": "fab-brocade-jamdani-gold",
@@ -4887,7 +4223,9 @@
         "Wedding Royalty",
         "Brocade",
         "Festive"
-      ]
+      ],
+      "stockGaz": 45,
+      "lowStockThresholdGaz": 10
     },
     {
       "id": "fab-houndstooth-wool-mono",
@@ -4924,7 +4262,9 @@
         "Houndstooth",
         "Italian Style",
         "Blazer & Pant"
-      ]
+      ],
+      "stockGaz": 65,
+      "lowStockThresholdGaz": 12
     },
     {
       "id": "fab-chambray-indigo-cotton",
@@ -4963,7 +4303,9 @@
         "Chambray",
         "Denim Feel",
         "Casual Cool"
-      ]
+      ],
+      "stockGaz": 105,
+      "lowStockThresholdGaz": 15
     },
     {
       "id": "fab-black-pure-cotton-twill",
@@ -5004,7 +4346,9 @@
         "Fade Resistant",
         "Twill",
         "Signature"
-      ]
+      ],
+      "stockGaz": 130,
+      "lowStockThresholdGaz": 15
     }
   ],
   "ready_made_categories": [
@@ -7003,172 +6347,9 @@
       ]
     }
   ],
-  "ready_made_orders": [
-    {
-      "id": "rm-ord-1790155773198",
-      "order_number": "RM-20260923-4270",
-      "customer_id": null,
-      "customer_name": "Rafiqul Islam",
-      "customer_email": "rafiq@example.com",
-      "customer_phone": "01712345678",
-      "delivery_address": "House 12, Road 4, Sector 7, Uttara, Dhaka",
-      "district": "Dhaka",
-      "area": "Uttara",
-      "delivery_method": "standard",
-      "payment_method": "cod",
-      "payment_status": "pending",
-      "order_status": "Confirmed",
-      "items": [
-        {
-          "id": "rm-item-1790155773198-1",
-          "order_id": "rm-ord-1790155773198",
-          "product_id": "prod-panjabi-01",
-          "variant_id": "var-pan-01",
-          "sku": "PAN-WHT-38",
-          "product_name_en": "Royal Egyptian Cotton Embroidered Panjabi",
-          "product_name_bn": "রয়েল মিশরীয় কটন এমব্রয়ডারি করা পাঞ্জাবি",
-          "product_image": "/images/ready-made/panjabi-front.jpg",
-          "selected_size": "S (38)",
-          "selected_color": "Royal White",
-          "selected_options": [],
-          "quantity": 1,
-          "unit_price": 2190,
-          "customization_total": 0,
-          "total_price": 2190
-        }
-      ],
-      "subtotal": 2190,
-      "customization_total": 0,
-      "delivery_fee": 60,
-      "discount": 0,
-      "coupon_code": "",
-      "total": 2250,
-      "notes": "Please call before delivery",
-      "status_history": [
-        {
-          "status": "Confirmed",
-          "timestamp": "2026-09-23T09:29:33.198Z",
-          "note": "Ready-made product order placed successfully and confirmed."
-        }
-      ],
-      "created_at": "2026-09-23T09:29:33.198Z",
-      "updated_at": "2026-09-23T09:29:33.198Z"
-    },
-    {
-      "id": "rm-ord-1790154815999",
-      "order_number": "RM-20260923-4953",
-      "customer_id": null,
-      "customer_name": "Tanvir Ahmed",
-      "customer_email": "customer@example.com",
-      "customer_phone": "01819-554433",
-      "delivery_address": "House 42, Road 9/A, Dhanmondi, Dhaka",
-      "district": "Dhaka",
-      "area": "Dhanmondi",
-      "delivery_method": "standard",
-      "payment_method": "cod",
-      "payment_status": "pending",
-      "order_status": "Confirmed",
-      "items": [
-        {
-          "id": "rm-item-1790154815999-1",
-          "order_id": "rm-ord-1790154815999",
-          "product_id": "prod-pajama-08",
-          "variant_id": "var-paj-01",
-          "sku": "PAJ-WHT-M",
-          "product_name_en": "Classic Cotton Aligarhi Cut Pajama",
-          "product_name_bn": "ক্লাসিক কটন আলিগড় কাট পায়জামা",
-          "product_image": "/images/ready-made/pajama-front.jpg",
-          "selected_size": "M (38-40)",
-          "selected_color": "Pure White",
-          "selected_options": [],
-          "quantity": 1,
-          "unit_price": 750,
-          "customization_total": 0,
-          "total_price": 750
-        }
-      ],
-      "subtotal": 750,
-      "customization_total": 0,
-      "delivery_fee": 60,
-      "discount": 0,
-      "coupon_code": "",
-      "total": 810,
-      "notes": "Please deliver carefully",
-      "status_history": [
-        {
-          "status": "Confirmed",
-          "timestamp": "2026-09-23T09:13:35.999Z",
-          "note": "Ready-made product order placed successfully and confirmed."
-        }
-      ],
-      "created_at": "2026-09-23T09:13:35.999Z",
-      "updated_at": "2026-09-23T09:13:35.999Z"
-    }
-  ],
-  "ready_made_order_items": [
-    {
-      "id": "rm-item-1790154815999-1",
-      "order_id": "rm-ord-1790154815999",
-      "product_id": "prod-pajama-08",
-      "variant_id": "var-paj-01",
-      "sku": "PAJ-WHT-M",
-      "product_name_en": "Classic Cotton Aligarhi Cut Pajama",
-      "product_name_bn": "ক্লাসিক কটন আলিগড় কাট পায়জামা",
-      "product_image": "/images/ready-made/pajama-front.jpg",
-      "selected_size": "M (38-40)",
-      "selected_color": "Pure White",
-      "selected_options": [],
-      "quantity": 1,
-      "unit_price": 750,
-      "customization_total": 0,
-      "total_price": 750
-    },
-    {
-      "id": "rm-item-1790155773198-1",
-      "order_id": "rm-ord-1790155773198",
-      "product_id": "prod-panjabi-01",
-      "variant_id": "var-pan-01",
-      "sku": "PAN-WHT-38",
-      "product_name_en": "Royal Egyptian Cotton Embroidered Panjabi",
-      "product_name_bn": "রয়েল মিশরীয় কটন এমব্রয়ডারি করা পাঞ্জাবি",
-      "product_image": "/images/ready-made/panjabi-front.jpg",
-      "selected_size": "S (38)",
-      "selected_color": "Royal White",
-      "selected_options": [],
-      "quantity": 1,
-      "unit_price": 2190,
-      "customization_total": 0,
-      "total_price": 2190
-    }
-  ],
-  "inventory_transactions": [
-    {
-      "id": "inv-txn-1790155773198-rghor",
-      "variant_id": "var-pan-01",
-      "product_id": "prod-panjabi-01",
-      "sku": "PAN-WHT-38",
-      "product_name": "Royal Egyptian Cotton Embroidered Panjabi",
-      "transaction_type": "order_placed",
-      "quantity_change": -1,
-      "previous_stock": 14,
-      "new_stock": 13,
-      "reason": "Order RM-20260923-4270",
-      "created_at": "2026-09-23T09:29:33.198Z"
-    },
-    {
-      "id": "inv-txn-1790154815999-4oqe2",
-      "variant_id": "var-paj-01",
-      "product_id": "prod-pajama-08",
-      "sku": "PAJ-WHT-M",
-      "product_name": "Classic Cotton Aligarhi Cut Pajama",
-      "transaction_type": "order_placed",
-      "quantity_change": -1,
-      "previous_stock": 30,
-      "new_stock": 29,
-      "reason": "Order RM-20260923-4953",
-      "created_at": "2026-09-23T09:13:35.999Z"
-    }
-  ],
+  "ready_made_orders": [],
+  "ready_made_order_items": [],
+  "inventory_transactions": [],
   "coupons": [
     {
       "id": "cpn-01",
@@ -7197,6 +6378,23 @@
       "min_order_amount": 500,
       "active": true,
       "expires_at": "2027-01-01T00:00:00.000Z"
+    }
+  ],
+  "expenses": [],
+  "sessions": [
+    {
+      "token": "db_sess_9b8767c93eac7bd00f0dc55fdaec1d30c1e7007ca59123bf1a9b2ad1cb2ac078",
+      "userId": "usr-admin-01",
+      "role": "admin",
+      "createdAt": 1795975482029,
+      "expiresAt": 1796580282029
+    },
+    {
+      "token": "db_sess_88119d1e7a848b05a1fd1efe8c3157632c5c3fecb23a4c8c0ee0080ad03904d1",
+      "userId": "usr-admin-01",
+      "role": "admin",
+      "createdAt": 1795975582872,
+      "expiresAt": 1796580382872
     }
   ]
 }

@@ -25,51 +25,17 @@ const NotificationContext = createContext<NotificationContextType | undefined>(u
 const STORAGE_KEY = 'digitaldorji_notifications_v1';
 const AUDIO_KEY = 'digitaldorji_notification_audio';
 
-const INITIAL_DEMO_NOTIFICATIONS: OrderNotification[] = [
-  {
-    id: 'demo-notif-1',
-    orderId: 'ord-demo-01',
-    orderNumber: 'DB-2026-9812',
-    customerPhone: '01819-554433',
-    customerName: 'Rafiqul Islam',
-    garmentNameEn: 'Classic Royal Oxford Shirt',
-    garmentNameBn: 'ক্লাসিক রয়্যাল অক্সফোর্ড শার্ট',
-    stage: 'stitching_in_progress',
-    stageTitleEn: 'Sewing in Progress',
-    stageTitleBn: 'সেলাই ও কারিগরির কাজ চলছে',
-    messageEn: 'Senior artisan Rehena Begum has started needlework & assembly on your Classic Royal Oxford Shirt.',
-    messageBn: 'আপনার ক্লাসিক রয়্যাল অক্সফোর্ড শার্টের সেলাই ও সূক্ষ্ম ফিনিশিং কাজ চলছে।',
-    timestamp: new Date(Date.now() - 25 * 60 * 1000).toISOString(),
-    read: false,
-    iconType: 'sewing',
-    tailorName: 'Rehena Begum'
-  },
-  {
-    id: 'demo-notif-2',
-    orderId: 'ord-demo-01',
-    orderNumber: 'DB-2026-9812',
-    customerPhone: '01819-554433',
-    customerName: 'Rafiqul Islam',
-    garmentNameEn: 'Classic Royal Oxford Shirt',
-    garmentNameBn: 'ক্লাসিক রয়্যাল অক্সফোর্ড শার্ট',
-    stage: 'fabric_received_at_shop',
-    stageTitleEn: 'Fabric Picked Up & Received',
-    stageTitleBn: 'কাপড় সংগ্রহ সম্পন্ন ও কারখানায় প্রাপ্ত',
-    messageEn: 'Doorstep rider collected your Giza Egyptian cotton fabric. Cataloged at Atelier.',
-    messageBn: 'রাইডার আপনার বাসা থেকে কাপড় সংগ্রহ করেছেন এবং কারখানায় সুরক্ষিতভাবে জমা দিয়েছেন।',
-    timestamp: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
-    read: true,
-    iconType: 'fabric_picked',
-    riderName: 'Md. Kamrul Hasan'
-  }
-];
+const INITIAL_DEMO_NOTIFICATIONS: OrderNotification[] = [];
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [notifications, setNotifications] = useState<OrderNotification[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter((n: any) => !String(n?.id || '').startsWith('demo-notif-'));
+        }
       }
     } catch {}
     return INITIAL_DEMO_NOTIFICATIONS;

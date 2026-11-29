@@ -320,213 +320,9 @@ const INITIAL_DB: DatabaseSchema = {
         }
       },
       createdAt: '2024-01-01T09:00:00.000Z'
-    },
-    {
-      id: 'usr-staff-01',
-      name: 'Ustad Moinul Islam (Cutting Master)',
-      email: 'staff@digitaldorji.com',
-      password: 'staff123', // Demo credentials for Staff / Tailor
-      role: 'staff',
-      title: 'Cutting Master & Artisan Lead',
-      phone: '01712-334455',
-      address: 'Digital Dorji Atelier Workshop Floor, Elephant Road',
-      city: 'Dhaka',
-      gender: 'men',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      active: true,
-      permissions: {
-        staffRole: 'editor',
-        canFollowUpOrders: true,
-        canManageCustomizations: true,
-        canManageCatalog: true,
-        canManageStaff: false,
-        modules: {
-          orders: { view: true, create: true, edit: true, delete: false },
-          catalog: { view: true, create: true, edit: true, delete: false },
-          readyMade: { view: true, create: true, edit: true, delete: false },
-          customers: { view: true, create: true, edit: true, delete: false },
-          staff: { view: true, create: false, edit: false, delete: false, manage: false },
-          reports: { view: true, create: false, edit: false, delete: false },
-          settings: { view: true, create: false, edit: false, delete: false }
-        }
-      },
-      createdAt: '2024-01-15T09:00:00.000Z'
-    },
-    {
-      id: 'usr-staff-02',
-      name: 'Sadia Rahman (Order Follow-up Lead)',
-      email: 'orders@digitaldorji.com',
-      password: 'order123',
-      role: 'staff',
-      title: 'Order Follow-up & Client Care',
-      phone: '01715-667788',
-      address: 'Digital Dorji Atelier Customer Desk, Dhanmondi',
-      city: 'Dhaka',
-      gender: 'women',
-      avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-      active: true,
-      permissions: {
-        staffRole: 'editor',
-        canFollowUpOrders: true,
-        canManageCustomizations: false,
-        canManageCatalog: false,
-        canManageStaff: false,
-        modules: {
-          orders: { view: true, create: true, edit: true, delete: false },
-          catalog: { view: true, create: false, edit: false, delete: false },
-          readyMade: { view: true, create: false, edit: false, delete: false },
-          customers: { view: true, create: true, edit: true, delete: false },
-          staff: { view: false, create: false, edit: false, delete: false, manage: false },
-          reports: { view: true, create: false, edit: false, delete: false },
-          settings: { view: false, create: false, edit: false, delete: false }
-        }
-      },
-      createdAt: '2024-02-01T10:00:00.000Z'
-    },
-    {
-      id: 'usr-staff-03',
-      name: 'Kamrul Hasan (Customization Specialist)',
-      email: 'custom@digitaldorji.com',
-      password: 'custom123',
-      role: 'staff',
-      title: 'Customization & Pattern Specialist',
-      phone: '01718-990011',
-      address: 'Digital Dorji Atelier Design Lab, Dhanmondi',
-      city: 'Dhaka',
-      gender: 'men',
-      avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-      active: true,
-      permissions: {
-        staffRole: 'editor',
-        canFollowUpOrders: true,
-        canManageCustomizations: true,
-        canManageCatalog: true,
-        canManageStaff: false,
-        modules: {
-          orders: { view: true, create: true, edit: true, delete: false },
-          catalog: { view: true, create: true, edit: true, delete: false },
-          readyMade: { view: true, create: true, edit: true, delete: false },
-          customers: { view: true, create: false, edit: false, delete: false },
-          staff: { view: false, create: false, edit: false, delete: false, manage: false },
-          reports: { view: true, create: false, edit: false, delete: false },
-          settings: { view: false, create: false, edit: false, delete: false }
-        }
-      },
-      createdAt: '2024-02-15T10:00:00.000Z'
-    },
-    {
-      id: 'usr-staff-04',
-      name: 'Farhana Akter (Quality Auditor & Observer)',
-      email: 'viewer@digitaldorji.com',
-      password: 'viewer123', // Demo credentials for View-Only staff
-      role: 'staff',
-      title: 'Auditor & Floor Observer (View-Only)',
-      phone: '01719-223344',
-      address: 'Digital Dorji Atelier, Dhaka',
-      city: 'Dhaka',
-      gender: 'women',
-      avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80',
-      active: true,
-      permissions: {
-        staffRole: 'viewer',
-        canFollowUpOrders: false,
-        canManageCustomizations: false,
-        canManageCatalog: false,
-        canManageStaff: false,
-        modules: {
-          orders: { view: true, create: false, edit: false, delete: false },
-          catalog: { view: true, create: false, edit: false, delete: false },
-          readyMade: { view: true, create: false, edit: false, delete: false },
-          customers: { view: true, create: false, edit: false, delete: false },
-          staff: { view: false, create: false, edit: false, delete: false, manage: false },
-          reports: { view: true, create: false, edit: false, delete: false },
-          settings: { view: false, create: false, edit: false, delete: false }
-        }
-      },
-      createdAt: '2024-03-01T10:00:00.000Z'
-    },
-    {
-      id: 'usr-cust-01',
-      name: 'Tanvir Ahmed',
-      email: 'customer@example.com',
-      password: 'customer123', // Demo credentials for Customer
-      role: 'customer',
-      title: 'Premium Client',
-      phone: '01819-554433',
-      address: 'House 42, Road 9/A, Dhanmondi',
-      city: 'Dhaka',
-      gender: 'men',
-      avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80',
-      active: true,
-      permissions: {
-        canFollowUpOrders: false,
-        canManageCustomizations: false,
-        canManageCatalog: false,
-        canManageStaff: false
-      },
-      createdAt: '2024-02-10T14:30:00.000Z'
-    },
-    {
-      id: 'usr-cust-02',
-      name: 'Nusrat Jahan',
-      email: 'nusrat@example.com',
-      password: 'customer123',
-      role: 'customer',
-      phone: '01712-998877',
-      address: 'Flat 5B, Road 11, Banani',
-      city: 'Dhaka',
-      gender: 'women',
-      avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-      createdAt: '2024-03-01T11:00:00.000Z'
     }
   ],
-  staff: [
-    {
-      id: 'stf-01',
-      name: 'Ustad Moinul Islam',
-      role: 'Cutting Master',
-      phone: '01712-334455',
-      experienceYears: 24,
-      assignedOrdersCount: 6,
-      active: true
-    },
-    {
-      id: 'stf-02',
-      name: 'Al-Amin Shikder',
-      role: 'Master Tailor',
-      phone: '01811-667788',
-      experienceYears: 18,
-      assignedOrdersCount: 8,
-      active: true
-    },
-    {
-      id: 'stf-03',
-      name: 'Rehena Begum',
-      role: 'Artisan Stitcher',
-      phone: '01912-778899',
-      experienceYears: 12,
-      assignedOrdersCount: 5,
-      active: true
-    },
-    {
-      id: 'stf-04',
-      name: 'Kamrul Hasan',
-      role: 'Quality Inspector',
-      phone: '01611-445566',
-      experienceYears: 9,
-      assignedOrdersCount: 14,
-      active: true
-    },
-    {
-      id: 'stf-05',
-      name: 'Rashedul Karim',
-      role: 'Delivery Rider',
-      phone: '01799-112233',
-      experienceYears: 4,
-      assignedOrdersCount: 9,
-      active: true
-    }
-  ],
+  staff: [],
   settings: {
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
     hotline: '01700-TAILOR (01700-824567)',
@@ -559,400 +355,17 @@ const INITIAL_DB: DatabaseSchema = {
       'Chandranagar & Hillview R/A (2.2 km)'
     ]
   },
-  orders: [
-    {
-      id: 'ord-101',
-      orderNumber: 'DB-2026-9812',
-      userId: 'usr-cust-01',
-      customerName: 'Tanvir Ahmed',
-      customerPhone: '01711223344',
-      customerEmail: 'customer@example.com',
-      createdAt: '2026-09-12T10:15:00.000Z',
-      garment: {
-        id: 'mens-panjabi-classic',
-        nameEn: 'Classic Royal Semi-Fit Panjabi',
-        nameBn: 'ক্লাসিক রয়েল সেমি-ফিট পাঞ্জাবি',
-        gender: 'men',
-        basePrice: 850,
-        image: '/images/garments/panjabi-kurta.jpg'
-      },
-      fabricDetails: {
-        fabricSource: 'customer_own',
-        fabricType: 'White Giza Cotton with self-stripe jacquard',
-        colorName: 'Royal Off-White',
-        lengthGaz: 2.75,
-        needLiningAstra: false
-      },
-      pickupAddress: {
-        fullName: 'Tanvir Ahmed',
-        phone: '01711223344',
-        division: 'Dhaka',
-        area: 'Dhanmondi',
-        streetAddress: 'House 42, Road 9/A',
-        apartmentFloor: 'Flat 4B, 4th Floor',
-        pickupDate: '2026-09-13',
-        pickupSlot: 'morning'
-      },
-      deliveryUrgency: 'standard',
-      estimatedDeliveryDate: '2026-09-17',
-      grandTotal: 930,
-      paymentMethod: 'bkash',
-      paymentStatus: 'paid',
-      paymentTrxId: 'BK-9A721DF03',
-      currentStage: 'cutting_in_progress',
-      assignedTailor: 'Ustad Moinul Islam',
-      assignedRider: 'Rashedul Karim',
-      tailorNotes: 'Collar should be stiff buckram 1.25 inch. Add concealed buttons inside placket.',
-      measurements: {
-        chest: 40.5,
-        length: 42.0,
-        shoulder: 18.0,
-        sleeve: 25.0,
-        neck: 16.0,
-        waist: 38.0
-      }
-    },
-    {
-      id: 'ord-102',
-      orderNumber: 'DB-2026-9815',
-      userId: 'usr-cust-02',
-      customerName: 'Nusrat Jahan',
-      customerPhone: '01712-998877',
-      customerEmail: 'nusrat@example.com',
-      createdAt: '2026-09-13T16:40:00.000Z',
-      garment: {
-        id: 'womens-three-piece',
-        nameEn: 'Designer Three-Piece Kameez & Trouser',
-        nameBn: 'ডিজাইনার থ্রি-পিস কামিজ ও সালোয়ার',
-        gender: 'women',
-        basePrice: 1150,
-        image: '/images/garments/three-piece.jpg'
-      },
-      fabricDetails: {
-        fabricSource: 'customer_own',
-        fabricType: 'Georgette Embroidered 3-Piece unstitched set',
-        colorName: 'Emerald Forest Green',
-        lengthGaz: 4.5,
-        needLiningAstra: true
-      },
-      pickupAddress: {
-        fullName: 'Nusrat Jahan',
-        phone: '01712-998877',
-        division: 'Dhaka',
-        area: 'Banani',
-        streetAddress: 'Road 11, Block D',
-        apartmentFloor: 'House 28, Apt 5B',
-        pickupDate: '2026-09-14',
-        pickupSlot: 'afternoon'
-      },
-      deliveryUrgency: 'express',
-      estimatedDeliveryDate: '2026-09-16',
-      grandTotal: 1750,
-      paymentMethod: 'nagad',
-      paymentStatus: 'paid',
-      paymentTrxId: 'NG-44F209A8',
-      currentStage: 'stitching_in_progress',
-      assignedTailor: 'Rehena Begum',
-      assignedRider: 'Rashedul Karim',
-      tailorNotes: 'Soft crepe lining required. Boat neckline with delicate piping.',
-      measurements: {
-        chest: 38.0,
-        length: 44.0,
-        shoulder: 15.5,
-        sleeve: 19.5,
-        neck: 14.5,
-        waist: 34.0,
-        hip: 42.0,
-        trouser_length: 39.0
-      }
-    },
-    {
-      id: 'ord-103',
-      orderNumber: 'DB-2026-9818',
-      userId: 'usr-cust-01',
-      customerName: 'Tanvir Ahmed',
-      customerPhone: '01819-554433',
-      customerEmail: 'customer@example.com',
-      createdAt: '2026-09-14T09:00:00.000Z',
-      garment: {
-        id: 'mens-executive-shirt',
-        nameEn: 'Executive Formal Dress Shirt',
-        nameBn: 'এক্সিকিউটিভ ফর্মাল ড্রেস শার্ট',
-        gender: 'men',
-        basePrice: 650,
-        image: '/images/garments/formal-shirt.jpg'
-      },
-      fabricDetails: {
-        fabricSource: 'shop_fabric',
-        fabricType: 'Giza Egyptian Compact Twill Cotton',
-        colorName: 'Crisp French Sky Blue',
-        lengthGaz: 2.25,
-        needLiningAstra: false
-      },
-      pickupAddress: {
-        fullName: 'Tanvir Ahmed',
-        phone: '01819-554433',
-        division: 'Dhaka',
-        area: 'Dhanmondi',
-        streetAddress: 'House 42, Road 9/A',
-        apartmentFloor: 'Flat 4B, 4th Floor',
-        pickupDate: '2026-09-15',
-        pickupSlot: 'morning'
-      },
-      deliveryUrgency: 'standard',
-      estimatedDeliveryDate: '2026-09-19',
-      grandTotal: 1550,
-      paymentMethod: 'cod',
-      paymentStatus: 'pending',
-      currentStage: 'pickup_scheduled',
-      assignedTailor: 'Al-Amin Shikder',
-      assignedRider: 'Rashedul Karim',
-      tailorNotes: 'Semi-spread collar, French cuffs, dual back pleats.',
-      measurements: {
-        chest: 40.5,
-        length: 30.5,
-        shoulder: 18.0,
-        sleeve: 25.0,
-        neck: 16.0,
-        waist: 37.5
-      }
-    },
-    {
-      id: 'demo-order-001',
-      orderNumber: 'DEMO-2026-0001',
-      isDemo: true,
-      isFictionalDemo: true,
-      userId: 'usr-demo-guest',
-      customerName: 'Demo Customer (Anonymized)',
-      customerPhone: '01700-000000',
-      customerEmail: 'demo@example.com',
-      createdAt: '2026-10-01T10:00:00.000Z',
-      garment: {
-        id: 'mens-panjabi-classic',
-        nameEn: 'Classic Royal Semi-Fit Panjabi',
-        nameBn: 'ক্লাসিক রয়েল সেমি-ফিট পাঞ্জাবি',
-        gender: 'men',
-        basePrice: 850,
-        image: '/images/garments/panjabi-kurta.jpg'
-      },
-      fabricDetails: {
-        fabricSource: 'shop_fabric',
-        fabricType: 'Demo Studio Linen Cotton',
-        colorName: 'Royal Cream',
-        lengthGaz: 2.75,
-        needLiningAstra: false
-      },
-      pickupAddress: {
-        fullName: 'Demo Customer (Anonymized)',
-        phone: '01700-000000',
-        division: 'Dhaka',
-        area: 'Dhanmondi',
-        streetAddress: 'Fictional Demo Studio, Road 1',
-        apartmentFloor: 'Suite 1A',
-        pickupDate: '2026-10-02',
-        pickupSlot: 'morning'
-      },
-      deliveryUrgency: 'standard',
-      estimatedDeliveryDate: '2026-10-06',
-      grandTotal: 930,
-      paymentMethod: 'cod',
-      paymentStatus: 'paid',
-      currentStage: 'cutting_in_progress',
-      assignedTailor: 'Demo Workshop Master',
-      assignedRider: 'Demo Rider',
-      tailorNotes: 'Isolated demo order for interactive stage progression testing.',
-      measurements: {
-        chest: 40.0,
-        length: 42.0,
-        shoulder: 18.0,
-        sleeve: 25.0,
-        neck: 16.0,
-        waist: 38.0
-      }
-    }
-  ],
-  savedMeasurements: [
-    {
-      id: 'prof-01',
-      userId: 'usr-cust-01',
-      profileName: "Tanvir's Festive Panjabi Fit",
-      personName: 'Tanvir Ahmed',
-      gender: 'men',
-      garmentId: 'mens-panjabi-classic',
-      garmentName: 'Classic Royal Semi-Fit Panjabi',
-      measurements: {
-        chest: 40.5,
-        length: 42.0,
-        shoulder: 18.0,
-        sleeve: 25.0,
-        neck: 16.0,
-        waist: 38.0
-      },
-      updatedAt: '2026-09-12'
-    },
-    {
-      id: 'prof-02',
-      userId: 'usr-cust-01',
-      profileName: "Tanvir's Formal Shirt",
-      personName: 'Tanvir Ahmed',
-      gender: 'men',
-      garmentId: 'mens-executive-shirt',
-      garmentName: 'Executive Formal Dress Shirt',
-      measurements: {
-        chest: 40.5,
-        length: 30.5,
-        shoulder: 18.0,
-        sleeve: 25.0,
-        neck: 16.0,
-        waist: 37.5
-      },
-      updatedAt: '2026-09-14'
-    },
-    {
-      id: 'prof-03',
-      userId: 'usr-cust-02',
-      profileName: "Nusrat's Eid Kameez",
-      personName: 'Nusrat Jahan',
-      gender: 'women',
-      garmentId: 'womens-three-piece',
-      garmentName: 'Designer Three-Piece Kameez',
-      measurements: {
-        chest: 38.0,
-        length: 44.0,
-        shoulder: 15.5,
-        sleeve: 19.5,
-        neck: 14.5,
-        waist: 34.0,
-        hip: 42.0,
-        trouser_length: 39.0
-      },
-      updatedAt: '2026-09-13'
-    }
-  ],
-  pickups: [
-    {
-      id: 'pck-01',
-      orderId: 'ord-103',
-      orderNumber: 'DB-2026-9818',
-      customerName: 'Tanvir Ahmed',
-      customerPhone: '01819-554433',
-      area: 'Dhanmondi',
-      address: 'House 42, Road 9/A, Flat 4B',
-      scheduledDate: '2026-09-15',
-      slot: 'Morning (10:00 AM - 1:00 PM)',
-      status: 'pending',
-      assignedRider: 'Rashedul Karim',
-      itemsCount: 1,
-      fabricNotes: '1 Dress Shirt piece in custom bag'
-    },
-    {
-      id: 'pck-02',
-      orderId: 'ord-101',
-      orderNumber: 'DB-2026-9812',
-      customerName: 'Tanvir Ahmed',
-      customerPhone: '01819-554433',
-      area: 'Dhanmondi',
-      address: 'House 42, Road 9/A',
-      scheduledDate: '2026-09-13',
-      slot: 'Morning (10:00 AM - 1:00 PM)',
-      status: 'collected',
-      assignedRider: 'Rashedul Karim',
-      itemsCount: 1,
-      fabricNotes: 'White Giza Cotton Panjabi fabric'
-    },
-    {
-      id: 'pck-03',
-      orderId: 'ord-102',
-      orderNumber: 'DB-2026-9815',
-      customerName: 'Nusrat Jahan',
-      customerPhone: '01712-998877',
-      area: 'Banani',
-      address: 'Road 11, Block D, House 28',
-      scheduledDate: '2026-09-14',
-      slot: 'Afternoon (2:00 PM - 5:00 PM)',
-      status: 'collected',
-      assignedRider: 'Rashedul Karim',
-      itemsCount: 1,
-      fabricNotes: 'Green Georgette 3-piece set'
-    }
-  ],
+  orders: [],
+  savedMeasurements: [],
+  pickups: [],
 
   // ==============================================================
-  // 12 CORE RELATIONAL TABLES INITIAL SEED DATA
+  // 12 CORE RELATIONAL TABLES (CLEAN PRODUCTION INITIAL STATE)
   // ==============================================================
-  customers: [
-    {
-      id: '20000000-0000-0000-0000-000000000001',
-      phone: '01819-554433',
-      email: 'customer@example.com',
-      name: 'Tanvir Ahmed',
-      created_at: '2024-02-10T14:30:00.000Z',
-      updated_at: '2024-02-10T14:30:00.000Z'
-    },
-    {
-      id: '20000000-0000-0000-0000-000000000002',
-      phone: '01712-998877',
-      email: 'nusrat@example.com',
-      name: 'Nusrat Jahan',
-      created_at: '2024-03-01T11:00:00.000Z',
-      updated_at: '2024-03-01T11:00:00.000Z'
-    }
-  ],
-  addresses: [
-    {
-      id: '30000000-0000-0000-0000-000000000001',
-      customer_id: '20000000-0000-0000-0000-000000000001',
-      label: 'Home',
-      district: 'Dhaka',
-      thana: 'Dhanmondi',
-      area: 'Dhanmondi',
-      street: 'House 42, Road 9/A, Flat 4B',
-      landmark: 'Near Dhanmondi Lake Bridge',
-      is_default: true,
-      created_at: '2024-02-10T14:30:00.000Z'
-    },
-    {
-      id: '30000000-0000-0000-0000-000000000002',
-      customer_id: '20000000-0000-0000-0000-000000000002',
-      label: 'Apartment',
-      district: 'Dhaka',
-      thana: 'Banani',
-      area: 'Banani Block D',
-      street: 'Road 11, House 28, Apt 5B',
-      landmark: 'Opposite Banani Supermarket',
-      is_default: true,
-      created_at: '2024-03-01T11:00:00.000Z'
-    }
-  ],
-  measurement_profiles: [
-    {
-      id: '40000000-0000-0000-0000-000000000001',
-      customer_id: '20000000-0000-0000-0000-000000000001',
-      profile_name: 'Festive Eid Fit',
-      gender: 'men',
-      unit: 'inch',
-      notes: 'Comfortable chest room, stiff 1.25 inch collar',
-      created_at: '2026-09-12T10:00:00.000Z'
-    },
-    {
-      id: '40000000-0000-0000-0000-000000000002',
-      customer_id: '20000000-0000-0000-0000-000000000002',
-      profile_name: 'Designer Three-Piece Fit',
-      gender: 'women',
-      unit: 'inch',
-      notes: 'Crepe lining with delicate neckline piping',
-      created_at: '2026-09-13T10:00:00.000Z'
-    }
-  ],
-  measurements: [
-    { id: '50000000-0000-0000-0000-000000000001', profile_id: '40000000-0000-0000-0000-000000000001', garment_type: 'panjabi', field_name: 'chest', value: 40.5, unit: 'inch' },
-    { id: '50000000-0000-0000-0000-000000000002', profile_id: '40000000-0000-0000-0000-000000000001', garment_type: 'panjabi', field_name: 'length', value: 42.0, unit: 'inch' },
-    { id: '50000000-0000-0000-0000-000000000003', profile_id: '40000000-0000-0000-0000-000000000001', garment_type: 'panjabi', field_name: 'shoulder', value: 18.0, unit: 'inch' },
-    { id: '50000000-0000-0000-0000-000000000004', profile_id: '40000000-0000-0000-0000-000000000001', garment_type: 'panjabi', field_name: 'sleeve', value: 25.0, unit: 'inch' },
-    { id: '50000000-0000-0000-0000-000000000005', profile_id: '40000000-0000-0000-0000-000000000001', garment_type: 'panjabi', field_name: 'neck', value: 16.0, unit: 'inch' },
-    { id: '50000000-0000-0000-0000-000000000006', profile_id: '40000000-0000-0000-0000-000000000002', garment_type: 'kameez', field_name: 'chest', value: 38.0, unit: 'inch' },
-    { id: '50000000-0000-0000-0000-000000000007', profile_id: '40000000-0000-0000-0000-000000000002', garment_type: 'kameez', field_name: 'length', value: 44.0, unit: 'inch' }
-  ],
+  customers: [],
+  addresses: [],
+  measurement_profiles: [],
+  measurements: [],
   garments: [
     {
       id: '00000000-0000-0000-0000-000000000001',
@@ -1018,157 +431,13 @@ const INITIAL_DB: DatabaseSchema = {
       is_active: true
     }
   ],
-  relational_orders: [
-    {
-      id: '60000000-0000-0000-0000-000000000001',
-      order_number: 'DB-2026-9812',
-      customer_id: '20000000-0000-0000-0000-000000000001',
-      guest_phone: null,
-      status: 'cutting',
-      payment_status: 'paid',
-      payment_method: 'bkash',
-      subtotal: 850,
-      delivery_charge: 80,
-      total: 930,
-      pickup_address_id: '30000000-0000-0000-0000-000000000001',
-      delivery_address_id: '30000000-0000-0000-0000-000000000001',
-      pickup_date: '2026-09-13',
-      pickup_time_slot: 'morning',
-      expected_delivery_date: '2026-09-17',
-      special_instructions: 'Collar should be stiff buckram 1.25 inch. Add concealed buttons inside placket.',
-      created_at: '2026-09-12T10:15:00.000Z',
-      updated_at: '2026-09-14T09:00:00.000Z'
-    }
-  ],
-  order_items: [
-    {
-      id: '70000000-0000-0000-0000-000000000001',
-      order_id: '60000000-0000-0000-0000-000000000001',
-      garment_id: '00000000-0000-0000-0000-000000000001',
-      quantity: 1,
-      unit_price: 850,
-      fabric_provided: true,
-      fabric_photo_url: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=800&auto=format&fit=crop&q=80',
-      measurements_snapshot: { chest: 40.5, length: 42.0, shoulder: 18.0, sleeve: 25.0, neck: 16.0, waist: 38.0 },
-      notes: 'White Giza Cotton with self-stripe jacquard'
-    }
-  ],
-  order_status_history: [
-    {
-      id: '80000000-0000-0000-0000-000000000001',
-      order_id: '60000000-0000-0000-0000-000000000001',
-      status: 'pickup_scheduled',
-      changed_by: 'System',
-      changed_at: '2026-09-12T10:15:00.000Z',
-      note: 'Doorstep pickup booked by customer'
-    },
-    {
-      id: '80000000-0000-0000-0000-000000000002',
-      order_id: '60000000-0000-0000-0000-000000000001',
-      status: 'fabric_collected',
-      changed_by: 'Rashedul Karim',
-      changed_at: '2026-09-13T11:30:00.000Z',
-      note: 'Cloth verified & received with measurement confirmation tag'
-    },
-    {
-      id: '80000000-0000-0000-0000-000000000003',
-      order_id: '60000000-0000-0000-0000-000000000001',
-      status: 'cutting',
-      changed_by: 'Ustad Moinul Islam',
-      changed_at: '2026-09-14T09:00:00.000Z',
-      note: 'Precision pattern drafting & fabric cutting started'
-    }
-  ],
-  payments: [
-    {
-      id: '90000000-0000-0000-0000-000000000001',
-      order_id: '60000000-0000-0000-0000-000000000001',
-      provider: 'bkash',
-      provider_txn_id: 'BK-9A721DF03',
-      amount: 930,
-      status: 'completed',
-      raw_response: { status: 'Success', paymentID: 'TRX9A721DF03', merchantInvoice: 'DB-2026-9812' },
-      created_at: '2026-09-12T10:15:00.000Z'
-    }
-  ],
-  relational_staff: [
-    {
-      id: '10000000-0000-0000-0000-000000000001',
-      auth_user_id: null,
-      role: 'admin',
-      name: 'Master Tailor Kabir Hossain',
-      phone: '01711-002233',
-      is_active: true
-    },
-    {
-      id: '10000000-0000-0000-0000-000000000002',
-      auth_user_id: null,
-      role: 'tailor',
-      name: 'Ustad Moinul Islam (Cutting Master)',
-      phone: '01712-334455',
-      is_active: true
-    },
-    {
-      id: '10000000-0000-0000-0000-000000000003',
-      auth_user_id: null,
-      role: 'tailor',
-      name: 'Rehena Begum (Artisan Stitcher)',
-      phone: '01912-778899',
-      is_active: true
-    },
-    {
-      id: '10000000-0000-0000-0000-000000000004',
-      auth_user_id: null,
-      role: 'delivery',
-      name: 'Rashedul Karim (Express Doorstep Rider)',
-      phone: '01799-112233',
-      is_active: true
-    }
-  ],
-  deliveries: [
-    {
-      id: 'a0000000-0000-0000-0000-000000000001',
-      order_id: '60000000-0000-0000-0000-000000000001',
-      type: 'pickup',
-      staff_id: '10000000-0000-0000-0000-000000000004',
-      status: 'completed',
-      scheduled_at: '2026-09-13T10:00:00.000Z',
-      completed_at: '2026-09-13T11:30:00.000Z',
-      otp: '4819',
-      proof_photo_url: null
-    },
-    {
-      id: 'a0000000-0000-0000-0000-000000000002',
-      order_id: '60000000-0000-0000-0000-000000000001',
-      type: 'delivery',
-      staff_id: '10000000-0000-0000-0000-000000000004',
-      status: 'scheduled',
-      scheduled_at: '2026-09-17T14:00:00.000Z',
-      completed_at: null,
-      otp: '8234',
-      proof_photo_url: null
-    }
-  ],
-  notifications: [
-    {
-      id: 'b0000000-0000-0000-0000-000000000001',
-      order_id: '60000000-0000-0000-0000-000000000001',
-      channel: 'sms',
-      recipient: '01819-554433',
-      template: 'ORDER_PLACED',
-      status: 'sent',
-      sent_at: '2026-09-12T10:15:30.000Z'
-    },
-    {
-      id: 'b0000000-0000-0000-0000-000000000002',
-      order_id: '60000000-0000-0000-0000-000000000001',
-      channel: 'sms',
-      recipient: '01819-554433',
-      template: 'FABRIC_COLLECTED',
-      status: 'sent',
-      sent_at: '2026-09-13T11:32:00.000Z'
-    }
-  ],
+  relational_orders: [],
+  order_items: [],
+  order_status_history: [],
+  payments: [],
+  relational_staff: [],
+  deliveries: [],
+  notifications: [],
   garments_catalog: GARMENTS_DATA,
   fabrics_catalog: DIGITAL_FABRICS_DATA,
   ready_made_categories: INITIAL_CATEGORIES,
@@ -1180,35 +449,7 @@ const INITIAL_DB: DatabaseSchema = {
   ready_made_order_items: [],
   inventory_transactions: [],
   coupons: INITIAL_COUPONS,
-  expenses: [
-    {
-      id: 'exp-01',
-      title: 'Giza Egyptian Cotton & Linen Roll Restock (45 Gaz)',
-      category: 'fabric_purchase',
-      amount: 12500,
-      date: new Date(Date.now() - 5 * 86400000).toISOString().split('T')[0],
-      notes: 'Wholesale fabric supplier from Khatunganj, Chattogram',
-      recordedBy: 'Master Tailor Kabir Hossain'
-    },
-    {
-      id: 'exp-02',
-      title: 'Weekly Artisan & Cutting Master Settlement',
-      category: 'artisan_wages',
-      amount: 8500,
-      date: new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0],
-      notes: 'Piece-rate stitching wages for 14 bespoke garments',
-      recordedBy: 'Master Tailor Kabir Hossain'
-    },
-    {
-      id: 'exp-03',
-      title: 'Steadfast Courier & Packaging Poly/Boxes',
-      category: 'courier_packaging',
-      amount: 1850,
-      date: new Date().toISOString().split('T')[0],
-      notes: 'Garment covers, collar stays & courier booking charges',
-      recordedBy: 'Sadia Rahman'
-    }
-  ]
+  expenses: []
 };
 
 class Database {
@@ -1223,22 +464,26 @@ class Database {
       if (fs.existsSync(DB_FILE_PATH)) {
         const fileContent = fs.readFileSync(DB_FILE_PATH, 'utf-8');
         const parsed = JSON.parse(fileContent);
-        // Guarantee backwards compatibility and ensure all tables exist
+        // Guarantee backwards compatibility while respecting empty operational tables (never auto-re-seed deleted demo records)
         const merged: DatabaseSchema = {
           ...INITIAL_DB,
           ...parsed,
-          customers: parsed.customers?.length ? parsed.customers : INITIAL_DB.customers,
-          addresses: parsed.addresses?.length ? parsed.addresses : INITIAL_DB.addresses,
-          measurement_profiles: parsed.measurement_profiles?.length ? parsed.measurement_profiles : INITIAL_DB.measurement_profiles,
-          measurements: parsed.measurements?.length ? parsed.measurements : INITIAL_DB.measurements,
+          orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+          staff: Array.isArray(parsed.staff) ? parsed.staff : [],
+          savedMeasurements: Array.isArray(parsed.savedMeasurements) ? parsed.savedMeasurements : [],
+          pickups: Array.isArray(parsed.pickups) ? parsed.pickups : [],
+          customers: Array.isArray(parsed.customers) ? parsed.customers : [],
+          addresses: Array.isArray(parsed.addresses) ? parsed.addresses : [],
+          measurement_profiles: Array.isArray(parsed.measurement_profiles) ? parsed.measurement_profiles : [],
+          measurements: Array.isArray(parsed.measurements) ? parsed.measurements : [],
           garments: parsed.garments?.length ? parsed.garments : INITIAL_DB.garments,
-          relational_orders: parsed.relational_orders?.length ? parsed.relational_orders : INITIAL_DB.relational_orders,
-          order_items: parsed.order_items?.length ? parsed.order_items : INITIAL_DB.order_items,
-          order_status_history: parsed.order_status_history?.length ? parsed.order_status_history : INITIAL_DB.order_status_history,
-          payments: parsed.payments?.length ? parsed.payments : INITIAL_DB.payments,
-          deliveries: parsed.deliveries?.length ? parsed.deliveries : INITIAL_DB.deliveries,
-          relational_staff: parsed.relational_staff?.length ? parsed.relational_staff : INITIAL_DB.relational_staff,
-          notifications: parsed.notifications?.length ? parsed.notifications : INITIAL_DB.notifications,
+          relational_orders: Array.isArray(parsed.relational_orders) ? parsed.relational_orders : [],
+          order_items: Array.isArray(parsed.order_items) ? parsed.order_items : [],
+          order_status_history: Array.isArray(parsed.order_status_history) ? parsed.order_status_history : [],
+          payments: Array.isArray(parsed.payments) ? parsed.payments : [],
+          deliveries: Array.isArray(parsed.deliveries) ? parsed.deliveries : [],
+          relational_staff: Array.isArray(parsed.relational_staff) ? parsed.relational_staff : [],
+          notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
           garments_catalog: parsed.garments_catalog?.length ? parsed.garments_catalog : INITIAL_DB.garments_catalog,
           fabrics_catalog: parsed.fabrics_catalog?.length ? parsed.fabrics_catalog : INITIAL_DB.fabrics_catalog,
           ready_made_categories: parsed.ready_made_categories?.length ? parsed.ready_made_categories : INITIAL_DB.ready_made_categories,
@@ -1246,17 +491,12 @@ class Database {
           product_variants: parsed.product_variants?.length ? parsed.product_variants : INITIAL_DB.product_variants,
           product_images: parsed.product_images?.length ? parsed.product_images : INITIAL_DB.product_images,
           customization_groups: parsed.customization_groups?.length ? parsed.customization_groups : INITIAL_DB.customization_groups,
-          ready_made_orders: parsed.ready_made_orders || [],
-          ready_made_order_items: parsed.ready_made_order_items || [],
-          inventory_transactions: parsed.inventory_transactions || [],
-          coupons: parsed.coupons?.length ? parsed.coupons : INITIAL_DB.coupons,
-          expenses: parsed.expenses?.length ? parsed.expenses : INITIAL_DB.expenses
+          ready_made_orders: Array.isArray(parsed.ready_made_orders) ? parsed.ready_made_orders : [],
+          ready_made_order_items: Array.isArray(parsed.ready_made_order_items) ? parsed.ready_made_order_items : [],
+          inventory_transactions: Array.isArray(parsed.inventory_transactions) ? parsed.inventory_transactions : [],
+          coupons: Array.isArray(parsed.coupons) ? parsed.coupons : INITIAL_DB.coupons,
+          expenses: Array.isArray(parsed.expenses) ? parsed.expenses : []
         };
-        // Always ensure the isolated demo order is registered in orders table
-        if (!merged.orders.some((o: any) => o.orderNumber === 'DEMO-2026-0001')) {
-          const demoOrder = INITIAL_DB.orders.find(o => o.orderNumber === 'DEMO-2026-0001');
-          if (demoOrder) merged.orders.push(demoOrder);
-        }
         // Ensure default Kids tailoring garments are present in garments_catalog without overwriting existing entries
         const defaultKidsGarments = GARMENTS_DATA.filter((g) => g.gender === 'kids');
         defaultKidsGarments.forEach((kg) => {
@@ -1264,21 +504,20 @@ class Database {
             merged.garments_catalog.push(kg);
           }
         });
-        // Ensure all built-in staff users (including view-only auditor) from INITIAL_DB are present
-        if (!merged.users) merged.users = [];
-        for (const initUser of INITIAL_DB.users) {
-          const existing = merged.users.find(u => u.id === initUser.id || u.email.toLowerCase() === initUser.email.toLowerCase());
-          if (!existing) {
-            merged.users.push(initUser);
-          } else {
-            // Guarantee role tier & modules are populated
-            if (!existing.permissions?.modules && (existing.role === 'admin' || existing.role === 'staff')) {
-              const tier = getStaffRoleTier(existing);
-              existing.permissions = {
-                ...buildUserPermissions(tier, existing.permissions as any),
-                ...existing.permissions
-              };
-            }
+        // Ensure at least one Master Admin account exists (never re-inject deleted demo staff or customers)
+        if (!Array.isArray(merged.users)) merged.users = [];
+        const hasAdmin = merged.users.some((u: any) => u.role === 'admin');
+        if (!hasAdmin && INITIAL_DB.users[0]) {
+          merged.users.unshift(INITIAL_DB.users[0]);
+        }
+        // Guarantee role tier & modules are populated for existing admin/staff users
+        for (const existing of merged.users) {
+          if (!existing.permissions?.modules && (existing.role === 'admin' || existing.role === 'staff')) {
+            const tier = getStaffRoleTier(existing);
+            existing.permissions = {
+              ...buildUserPermissions(tier, existing.permissions as any),
+              ...existing.permissions
+            };
           }
         }
 

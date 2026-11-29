@@ -8,6 +8,7 @@
  */
 
 import express from 'express';
+import { db } from '../server/db';
 import { ordersRouter } from '../server/routes/orders';
 import { customerRouter } from '../server/routes/customer';
 import { GARMENTS_DATA } from '../src/data/garments';
@@ -60,8 +61,25 @@ async function runTests() {
     console.log('--- Priority 1: Customer Privacy & Demo Isolation ---');
 
     // 1.1 Fresh guest cannot view another customer's real order details via GET /api/orders/:orderNumber
-    const realOrderNum = 'DB-2026-9812';
-    const guestOrderRes = await fetch(`${baseUrl}/api/orders/${realOrderNum}`);
+    const tempOrderNum = 'TEST-PRIVACY-9999';
+    const tempOrder = {
+      id: 'ord-temp-privacy-test',
+      orderNumber: tempOrderNum,
+      userId: 'usr-temp-privacy-customer',
+      customerName: 'Temp Privacy Test Customer',
+      customerPhone: '01711000000',
+      currentStage: 'cutting_in_progress',
+      grandTotal: 1000,
+      createdAt: new Date().toISOString()
+    };
+    const dbData = db.getData();
+    dbData.orders.push(tempOrder);
+    let guestOrderRes: Response;
+    try {
+      guestOrderRes = await fetch(`${baseUrl}/api/orders/${tempOrderNum}`);
+    } finally {
+      dbData.orders = dbData.orders.filter((o: any) => o.id !== tempOrder.id);
+    }
     assert(
       guestOrderRes.status === 401 || guestOrderRes.status === 403,
       'GET /api/orders/:orderNumber rejects unauthenticated guest session with 403/401 Access Denied',
@@ -85,21 +103,12 @@ async function runTests() {
     const customerMeasurementsRes = await fetch(`${baseUrl}/api/customer/measurements`);
     assert(customerMeasurementsRes.status === 401, 'GET /api/customer/measurements rejects unauthenticated request with 401');
 
-    // 1.3 Isolated Demo Order is accessible and explicitly labeled with anonymized fictional data
+    // 1.3 Demo order DEMO-2026-0001 has been permanently removed from production database
     const demoOrderRes = await fetch(`${baseUrl}/api/orders/DEMO-2026-0001`);
-    assert(demoOrderRes.status === 200, 'GET /api/orders/DEMO-2026-0001 permits access to isolated fictional demo order');
-
-    const demoOrderData = await demoOrderRes.json();
-    const demoOrder = demoOrderData.order || demoOrderData;
     assert(
-      demoOrder.isDemo === true && demoOrder.isFictionalDemo === true,
-      'Demo order has explicit isDemo and isFictionalDemo flags enabled',
-      JSON.stringify(demoOrderData)
-    );
-    assert(
-      (demoOrder.customerName && (demoOrder.customerName.includes('Anonymized') || demoOrder.customerName.includes('Demo'))),
-      'Demo order customer details are fictional and anonymized',
-      demoOrder.customerName
+      demoOrderRes.status === 404,
+      'GET /api/orders/DEMO-2026-0001 returns 404 now that demo data is cleaned from production DB',
+      `Expected 404, received ${demoOrderRes.status}`
     );
 
     // 1.4 Stage simulation test: Simulate Next Stage must reject real production orders

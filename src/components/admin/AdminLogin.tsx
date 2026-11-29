@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { Scissors, Mail, Lock, KeyRound, AlertCircle, ArrowLeft, ShieldCheck, Sparkles } from 'lucide-react';
+import { Scissors, Mail, Lock, KeyRound, AlertCircle, ArrowLeft, ShieldCheck } from 'lucide-react';
 
 export const AdminLogin: React.FC = () => {
   const { adminLogin, isLoading } = useAuth();
@@ -27,12 +27,6 @@ export const AdminLogin: React.FC = () => {
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const fillDemoCredentials = () => {
-    setEmail('admin@digitaldorji.com');
-    setPassword('admin123');
-    setErrorMessage('');
   };
 
   return (
@@ -125,36 +119,8 @@ export const AdminLogin: React.FC = () => {
             </button>
           </form>
 
-          {/* Quick Demo Credentials Panel */}
-          <div className="mt-6 pt-6 border-t border-slate-200">
-            <div className="flex items-center justify-between text-xs text-slate-600 mb-2">
-              <span className="font-semibold">{t('Pre-Configured Admin Credentials:', 'প্রস্তুতকৃত অ্যাডমিন তথ্য:')}</span>
-              <button
-                type="button"
-                onClick={fillDemoCredentials}
-                className="text-indigo-700 hover:text-indigo-800 font-semibold cursor-pointer underline flex items-center gap-1"
-              >
-                <Sparkles className="w-3 h-3 text-indigo-700" />
-                {t('One-Click Fill', 'অটো পূরণ')}
-              </button>
-            </div>
-            
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs font-mono space-y-1 text-slate-700">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Email:</span>
-                <span className="text-slate-950 font-bold">admin@digitaldorji.com</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Password:</span>
-                <span className="text-slate-950 font-bold">admin123</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Role:</span>
-                <span className="text-slate-950 font-bold">admin / Shop Master</span>
-              </div>
-            </div>
-
-            <p className="mt-3 text-[11px] text-slate-600 leading-relaxed text-center">
+          <div className="mt-6 pt-5 border-t border-slate-200">
+            <p className="text-[11px] text-slate-600 leading-relaxed text-center">
               {t(
                 'Note: Customer accounts cannot log in through this portal. Admin routes and API endpoints verify the role directly on the server.',
                 'দ্রষ্টব্য: গ্রাহক অ্যাকাউন্ট দিয়ে এই পোর্টালে লগইন করা যাবে না। সার্ভারে স্বয়ংক্রিয়ভাবে অ্যাডমিন রোল যাচাই করা হয়।'
