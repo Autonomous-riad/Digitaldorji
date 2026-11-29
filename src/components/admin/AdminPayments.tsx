@@ -3,7 +3,7 @@ import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { CreditCard, CheckCircle2, Clock, AlertCircle, Search, RefreshCw } from 'lucide-react';
 
-export const AdminPayments: React.FC = () => {
+export const AdminPayments: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { t } = useTailor();
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -87,25 +87,40 @@ export const AdminPayments: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-slate-950 flex items-center gap-2">
-            <CreditCard className="w-5 h-5 text-indigo-700" />
-            <span>{t('Payments & Financial Reconciliation', 'পেমেন্ট ও আর্থিক হিসাব')}</span>
-          </h1>
-          <p className="text-xs text-slate-600 mt-1">
+      {!embedded ? (
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-slate-950 flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-indigo-700" />
+              <span>{t('Payments & Financial Reconciliation', 'পেমেন্ট ও আর্থিক হিসাব')}</span>
+            </h1>
+            <p className="text-xs text-slate-600 mt-1">
+              {t('Audit bKash, Nagad, and Cash-on-Delivery collections, verify merchant TrxIDs, and approve payments.', 'বিকাশ, নগদ ও ক্যাশ অন ডেলিভারি লেনদেন যাচাই ও অনুমোদন করুন।')}
+            </p>
+          </div>
+
+          <button
+            onClick={fetchPayments}
+            className="p-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 cursor-pointer flex items-center gap-1.5 text-xs shadow-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-slate-700 ${loading ? 'animate-spin' : ''}`} />
+            <span>{t('Refresh', 'রিফ্রেশ')}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-purple-950/75 font-medium">
             {t('Audit bKash, Nagad, and Cash-on-Delivery collections, verify merchant TrxIDs, and approve payments.', 'বিকাশ, নগদ ও ক্যাশ অন ডেলিভারি লেনদেন যাচাই ও অনুমোদন করুন।')}
           </p>
+          <button
+            onClick={fetchPayments}
+            className="px-3 py-1.5 bg-cream-50 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-xs shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-purple-950 ${loading ? 'animate-spin' : ''}`} />
+            <span>{t('Refresh', 'রিফ্রেশ')}</span>
+          </button>
         </div>
-
-        <button
-          onClick={fetchPayments}
-          className="p-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 cursor-pointer flex items-center gap-1.5 text-xs shadow-xs"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 text-slate-700 ${loading ? 'animate-spin' : ''}`} />
-          <span>{t('Refresh', 'রিফ্রেশ')}</span>
-        </button>
-      </div>
+      )}
 
       {notice && (
         <div

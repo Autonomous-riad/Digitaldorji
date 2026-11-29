@@ -69,9 +69,10 @@ export const AdminStaff: React.FC = () => {
   const { user: currentUser } = useAuth();
   const { currentPath } = useRouter();
 
-  // Tabs: 'users' (System accounts & permissions) or 'artisans' (Workshop tailors/riders)
+  // Tabs: 'users' (Login accounts & permissions) or 'artisans' (Workshop tailors/riders)
   const [activeTab, setActiveTab] = useState<'users' | 'artisans'>(() => {
-    return currentPath === '/admin/users' ? 'users' : 'users';
+    const query = currentPath.split('?')[1] || '';
+    return new URLSearchParams(query).get('tab') === 'artisans' ? 'artisans' : 'users';
   });
 
   // Artisans / Workshop Staff
@@ -822,11 +823,20 @@ export const AdminStaff: React.FC = () => {
                     <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                       {/* Avatar & details */}
                       <div className="flex items-start gap-3">
-                        <img
-                          src={u.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'}
-                          alt={u.name}
-                          className="w-11 h-11 rounded-full object-cover border border-cream-300 shrink-0"
-                        />
+                        {u.avatar ? (
+                          <img
+                            src={u.avatar}
+                            alt={u.name}
+                            className="w-11 h-11 rounded-full object-cover border border-cream-300 shrink-0"
+                          />
+                        ) : (
+                          <div
+                            aria-label={u.name}
+                            className="w-11 h-11 rounded-full bg-purple-950 text-cream-100 border border-purple-900 flex items-center justify-center text-sm font-bold font-serif-title shrink-0"
+                          >
+                            {(u.name || 'A').trim().charAt(0).toUpperCase()}
+                          </div>
+                        )}
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="text-sm sm:text-base font-bold text-purple-950 font-serif-title">
@@ -835,7 +845,7 @@ export const AdminStaff: React.FC = () => {
                             {roleTier === 'admin' ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-950 border border-emerald-300 flex items-center gap-1">
                                 <ShieldCheck className="w-3 h-3 text-emerald-700" />
-                                <span>{t('Shop Master (Admin)', 'অ্যাডমিন')}</span>
+                                <span>{isPrimaryAdmin ? t('Owner (Admin)', 'মালিক (অ্যাডমিন)') : t('Admin', 'অ্যাডমিন')}</span>
                               </span>
                             ) : isDeliveryStaffUser(u) ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-950 border border-teal-300 flex items-center gap-1">
@@ -855,7 +865,7 @@ export const AdminStaff: React.FC = () => {
                             )}
                             {isPrimaryAdmin && (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                                {t('Shop Master', 'মাস্টার হেড')}
+                                {t('App Owner', 'অ্যাপ মালিক')}
                               </span>
                             )}
                             {isSelf && (
@@ -874,12 +884,12 @@ export const AdminStaff: React.FC = () => {
                               }`}
                               title={t('Click to activate or suspend account', 'সচল বা নিষ্ক্রিয় করতে ক্লিক করুন')}
                             >
-                              {isActive ? t('● Active on Duty', '● সচল') : t('○ Suspended', '○ নিষ্ক্রিয়')}
+                              {isActive ? t('● Active', '● সচল') : t('○ Suspended', '○ নিষ্ক্রিয়')}
                             </button>
                           </div>
 
                           <div className="flex items-center gap-3 text-xs text-purple-900/70 mt-1 flex-wrap">
-                            <span className="font-medium text-purple-900/90">{u.title || 'Staff Member'}</span>
+                            <span className="font-medium text-purple-900/90">{u.title || (isPrimaryAdmin ? t('Owner', 'মালিক') : t('Staff Member', 'স্টাফ'))}</span>
                             <span className="flex items-center gap-1 font-mono text-[11px]">
                               <Mail className="w-3 h-3 text-purple-900/50" />
                               {u.email}

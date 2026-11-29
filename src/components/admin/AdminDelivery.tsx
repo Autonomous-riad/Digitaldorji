@@ -4,21 +4,32 @@ import { useTailor } from '../../context/TailorContext';
 import { PackageCheck, Truck, CheckCircle2, Phone, MapPin, Search, RefreshCw } from 'lucide-react';
 import { ModalShell } from '../common/ModalShell';
 
-export const AdminDelivery: React.FC = () => {
+export const AdminDelivery: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { t } = useTailor();
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [dispatchingOrder, setDispatchingOrder] = useState<any | null>(null);
   const [deliveryMode, setDeliveryMode] = useState<'local_rider' | 'nationwide_courier'>('local_rider');
-  const [riderName, setRiderName] = useState('Rashedul Karim (Oxygen Local Rider)');
+  const [riderOptions, setRiderOptions] = useState<string[]>([]);
+  const [riderName, setRiderName] = useState('');
   const [courierName, setCourierName] = useState('Steadfast Courier');
   const [courierTrackingNumber, setCourierTrackingNumber] = useState('');
 
   const fetchDelivery = async () => {
     setLoading(true);
     try {
-      const res = await adminApi.getDelivery();
+      const [res, staffRes] = await Promise.all([
+        adminApi.getDelivery(),
+        adminApi.getStaff().catch(() => ({ staff: [] }))
+      ]);
       setData(res);
+      const staffNames = (staffRes.staff || [])
+        .map((s: any) => s.name)
+        .filter((n: any) => typeof n === 'string' && n.trim().length > 0);
+      setRiderOptions(staffNames);
+      if (staffNames.length > 0) {
+        setRiderName((prev) => prev || staffNames[0]);
+      }
     } catch (err) {
       console.error('Failed to load delivery data:', err);
     } finally {
@@ -75,25 +86,40 @@ export const AdminDelivery: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950 flex items-center gap-2">
-            <PackageCheck className="w-5 h-5 text-purple-900" />
-            <span>{t('Oxygen Local Rider & Nationwide Courier Dispatch', 'অক্সিজেন লোকাল রাইডার ও নেশনওয়াইড কুরিয়ার ডিসপ্যাচ')}</span>
-          </h1>
-          <p className="text-xs text-purple-950/70 mt-1">
+      {!embedded ? (
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950 flex items-center gap-2">
+              <PackageCheck className="w-5 h-5 text-purple-900" />
+              <span>{t('Oxygen Local Rider & Nationwide Courier Dispatch', 'অক্সিজেন লোকাল রাইডার ও নেশনওয়াইড কুরিয়ার ডিসপ্যাচ')}</span>
+            </h1>
+            <p className="text-xs text-purple-950/70 mt-1">
+              {t('Dispatch local 3km Oxygen orders via Atelier riders and nationwide orders via Steadfast, Pathao, or RedX courier.', 'অক্সিজেন ৩ কি.মি. এলাকার অর্ডার রাইডারদের মাধ্যমে এবং সারাদেশের অর্ডার কুরিয়ার ট্র্যাকিংসহ ডিসপ্যাচ করুন।')}
+            </p>
+          </div>
+
+          <button
+            onClick={fetchDelivery}
+            className="p-2 bg-cream-50 hover:bg-cream-100 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-xs"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-purple-950" />
+            <span>{t('Refresh', 'রিফ্রেশ')}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-purple-950/75 font-medium">
             {t('Dispatch local 3km Oxygen orders via Atelier riders and nationwide orders via Steadfast, Pathao, or RedX courier.', 'অক্সিজেন ৩ কি.মি. এলাকার অর্ডার রাইডারদের মাধ্যমে এবং সারাদেশের অর্ডার কুরিয়ার ট্র্যাকিংসহ ডিসপ্যাচ করুন।')}
           </p>
+          <button
+            onClick={fetchDelivery}
+            className="px-3 py-1.5 bg-cream-50 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-xs shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-purple-950" />
+            <span>{t('Refresh', 'রিফ্রেশ')}</span>
+          </button>
         </div>
-
-        <button
-          onClick={fetchDelivery}
-          className="p-2 bg-cream-50 hover:bg-cream-100 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-xs"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-purple-950" />
-          <span>{t('Refresh', 'রিফ্রেশ')}</span>
-        </button>
-      </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {/* Enroute with Rider / Courier */}
@@ -270,17 +296,30 @@ export const AdminDelivery: React.FC = () => {
           </div>
 
           {deliveryMode === 'local_rider' ? (
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Assign Oxygen Local Rider:</label>
-              <select
+            <div className="space-y-2">
+              <label className="block font-semibold text-slate-700">
+                {t('Assign Oxygen Local Rider:', 'লোকাল রাইডার নির্ধারণ করুন:')}
+              </label>
+              {riderOptions.length > 0 && (
+                <select
+                  value={riderOptions.includes(riderName) ? riderName : ''}
+                  onChange={(e) => setRiderName(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold"
+                >
+                  <option value="">{t('-- Select from Staff Roster --', '-- স্টাফ তালিকা থেকে বাছাই করুন --')}</option>
+                  {riderOptions.map((name) => (
+                    <option key={name} value={name}>{name}</option>
+                  ))}
+                </select>
+              )}
+              <input
+                type="text"
+                required
                 value={riderName}
                 onChange={(e) => setRiderName(e.target.value)}
+                placeholder={t('Enter assigned rider name', 'রাইডারের নাম লিখুন')}
                 className="w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 font-semibold"
-              >
-                <option value="Rashedul Karim (Oxygen Local Rider)">Rashedul Karim (Oxygen Local Rider)</option>
-                <option value="Tanvir Hossain (Bayazid Zone Rider)">Tanvir Hossain (Bayazid Zone Rider)</option>
-                <option value="Sajjad Mahmud (Panchlaish Rider)">Sajjad Mahmud (Panchlaish Rider)</option>
-              </select>
+              />
             </div>
           ) : (
             <div className="space-y-3">

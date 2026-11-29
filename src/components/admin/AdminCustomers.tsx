@@ -1,15 +1,28 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
+import { useRouter } from '../../context/RouterContext';
+import { AdminMeasurements } from './AdminMeasurements';
 import { Users, Search, Phone, MapPin, ShoppingBag, Ruler, Calendar, Award, RefreshCw, ChevronRight, ExternalLink } from 'lucide-react';
 import { ModalShell } from '../common/ModalShell';
 
 export const AdminCustomers: React.FC = () => {
   const { t } = useTailor();
+  const { currentPath } = useRouter();
+  const resolveTab = (path: string): 'customers' | 'measurements' => {
+    const [base, query] = path.split('?');
+    if (base === '/admin/measurements') return 'measurements';
+    return new URLSearchParams(query || '').get('tab') === 'measurements' ? 'measurements' : 'customers';
+  };
+  const [activeTab, setActiveTab] = useState<'customers' | 'measurements'>(() => resolveTab(currentPath));
   const [customers, setCustomers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<any | null>(null);
+
+  useEffect(() => {
+    setActiveTab(resolveTab(currentPath));
+  }, [currentPath]);
 
   const fetchCustomers = async () => {
     setLoading(true);
@@ -41,22 +54,57 @@ export const AdminCustomers: React.FC = () => {
         <div>
           <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950 flex items-center gap-2">
             <Users className="w-5 h-5 text-purple-900" />
-            <span>{t('Customer Directory & Relationship Management', 'গ্রাহক তালিকা ও সিআরএম')}</span>
+            <span>{t('Customers & Measurement Vault', 'গ্রাহক তালিকা ও মাপের ভল্ট')}</span>
           </h1>
           <p className="text-xs text-purple-950/70 mt-1">
-            {t('Audit registered tailoring clients, order histories, total spent, and saved measurement dossiers.', 'নিবন্ধিত গ্রাহকদের তথ্য, সেলাই ইতিহাস এবং অর্ডারের পরিসংখ্যান।')}
+            {t('Manage registered tailoring clients, order histories, and saved measurement profiles in one workspace.', 'নিবন্ধিত গ্রাহকদের তথ্য, অর্ডার ইতিহাস এবং সংরক্ষিত মাপের প্রোফাইল এক জায়গা থেকে পরিচালনা করুন।')}
           </p>
         </div>
 
-        <button
-          onClick={fetchCustomers}
-          className="p-2 bg-cream-50 hover:bg-cream-100 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-xs"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-purple-950" />
-          <span>{t('Refresh', 'রিফ্রেশ')}</span>
-        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center bg-cream-200 p-1 rounded-xl border border-cream-300 text-xs shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setActiveTab('customers')}
+              className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+                activeTab === 'customers'
+                  ? 'bg-purple-950 text-cream-50 shadow-xs'
+                  : 'text-purple-900/80 hover:text-purple-950'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>{t('Customer Directory', 'গ্রাহক তালিকা')} ({customers.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('measurements')}
+              className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+                activeTab === 'measurements'
+                  ? 'bg-purple-950 text-cream-50 shadow-xs'
+                  : 'text-purple-900/80 hover:text-purple-950'
+              }`}
+            >
+              <Ruler className="w-3.5 h-3.5" />
+              <span>{t('Measurement Vault', 'মাপের ভল্ট')}</span>
+            </button>
+          </div>
+
+          {activeTab === 'customers' && (
+            <button
+              onClick={fetchCustomers}
+              className="p-2 bg-cream-50 hover:bg-cream-100 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-xs"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-purple-950" />
+              <span>{t('Refresh', 'রিফ্রেশ')}</span>
+            </button>
+          )}
+        </div>
       </div>
 
+      {activeTab === 'measurements' ? (
+        <AdminMeasurements embedded />
+      ) : (
+      <>
       {/* Search Input */}
       <div className="bg-cream-50 p-4 rounded-2xl border border-cream-300 shadow-xs">
         <div className="relative">
@@ -224,6 +272,8 @@ export const AdminCustomers: React.FC = () => {
             </div>
           </div>
         </ModalShell>
+      )}
+      </>
       )}
     </div>
   );

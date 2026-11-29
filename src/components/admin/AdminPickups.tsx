@@ -3,7 +3,7 @@ import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { Truck, Search, MapPin, Phone, Calendar, CheckCircle2, User, RefreshCw } from 'lucide-react';
 
-export const AdminPickups: React.FC = () => {
+export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { t } = useTailor();
   const [pickups, setPickups] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,26 +35,52 @@ export const AdminPickups: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-slate-950 flex items-center gap-2">
-            <Truck className="w-5 h-5 text-indigo-700" />
-            <span>{t('Doorstep Fabric Pickup Logistics & Dispatch', 'ডোরস্টেপ কাপড় সংগ্রহ ব্যবস্থাপনা')}</span>
-          </h1>
-          <p className="text-xs text-slate-600 mt-1">
-            {t('Assign delivery riders to collect unstitched fabric from customer homes across Dhaka zones.', 'ঢাকা শহরের বিভিন্ন জোনে গ্রাহকের বাসা থেকে কাপড় সংগ্রহের জন্য রাইডার নিয়ন্ত্রণ করুন।')}
+      {!embedded ? (
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-slate-950 flex items-center gap-2">
+              <Truck className="w-5 h-5 text-indigo-700" />
+              <span>{t('3km Fabric Pickup Logistics & Dispatch', '৩ কি.মি. ডোরস্টেপ কাপড় সংগ্রহ')}</span>
+            </h1>
+            <p className="text-xs text-slate-600 mt-1">
+              {t('Assign local riders to collect unstitched fabric from customer homes within the 3km Oxygen, Chattogram zone.', 'অক্সিজেন, চট্টগ্রাম ৩ কি.মি. এলাকার গ্রাহকদের বাসা থেকে কাপড় সংগ্রহের জন্য রাইডার নিয়ন্ত্রণ করুন।')}
+            </p>
+          </div>
+
+          <button
+            onClick={fetchPickups}
+            className="p-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 cursor-pointer flex items-center gap-1.5 text-xs shadow-xs"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-slate-700" />
+            <span>{t('Refresh', 'রিফ্রেশ')}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-purple-950/75 font-medium">
+            {t('Doorstep fabric collection requests within the 3km Oxygen, Chattogram pickup radius.', 'অক্সিজেন, চট্টগ্রাম ৩ কি.মি. এলাকার কাপড় সংগ্রহের অনুরোধসমূহ।')}
+          </p>
+          <button
+            onClick={fetchPickups}
+            className="px-3 py-1.5 bg-cream-50 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-xs shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-purple-950" />
+            <span>{t('Refresh', 'রিফ্রেশ')}</span>
+          </button>
+        </div>
+      )}
+
+      {!loading && pickups.length === 0 ? (
+        <div className="bg-cream-50 rounded-2xl border border-cream-300 p-10 text-center space-y-2 shadow-xs">
+          <Truck className="w-8 h-8 text-purple-900/40 mx-auto" />
+          <p className="text-sm font-bold text-purple-950">
+            {t('No fabric pickups scheduled right now', 'বর্তমানে কোনো কাপড় পিকআপ শিডিউল নেই')}
+          </p>
+          <p className="text-xs text-purple-950/65">
+            {t('New doorstep fabric collection requests from local customers will appear here automatically.', 'লোকাল গ্রাহকদের নতুন কাপড় সংগ্রহের অনুরোধ এখানে স্বয়ংক্রিয়ভাবে দেখাবে।')}
           </p>
         </div>
-
-        <button
-          onClick={fetchPickups}
-          className="p-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 cursor-pointer flex items-center gap-1.5 text-xs shadow-xs"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-slate-700" />
-          <span>{t('Refresh', 'রিফ্রেশ')}</span>
-        </button>
-      </div>
-
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {pickups.map((p) => (
           <div key={p.id} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-xs">
@@ -75,11 +101,11 @@ export const AdminPickups: React.FC = () => {
             <div className="space-y-2 text-xs text-slate-600">
               <div className="flex items-center gap-2">
                 <Phone className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                <span className="font-mono">{p.customerPhone || p.phone || '01700000000'}</span>
+                <span className="font-mono">{p.customerPhone || p.phone || '-'}</span>
               </div>
               <div className="flex items-center gap-2">
                 <MapPin className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                <span>{p.address} ({p.area || 'Dhaka'})</span>
+                <span>{p.address} ({p.area || 'Oxygen, Chattogram'})</span>
               </div>
               <div className="flex items-center gap-2">
                 <Calendar className="w-3.5 h-3.5 text-slate-600 shrink-0" />
@@ -94,7 +120,7 @@ export const AdminPickups: React.FC = () => {
             <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
               <div className="flex items-center gap-1.5 text-slate-600 font-medium">
                 <User className="w-3.5 h-3.5 text-indigo-700" />
-                <span>Rider: <strong className="text-slate-950 font-bold">{p.assignedRider}</strong></span>
+                <span>Rider: <strong className="text-slate-950 font-bold">{p.assignedRider || t('Unassigned', 'নির্ধারিত নয়')}</strong></span>
               </div>
 
               {p.status !== 'collected' ? (
@@ -115,6 +141,7 @@ export const AdminPickups: React.FC = () => {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 };

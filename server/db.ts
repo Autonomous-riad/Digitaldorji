@@ -292,16 +292,16 @@ const INITIAL_DB: DatabaseSchema = {
   users: [
     {
       id: 'usr-admin-01',
-      name: 'Master Tailor Kabir Hossain',
+      name: 'Autonomous',
       email: 'admin@digitaldorji.com',
-      password: 'admin123', // Demo credentials for Shop Master
+      password: 'admin123',
       role: 'admin',
-      title: 'Shop Master & Head Tailor',
-      phone: '01711-002233',
-      address: 'Digital Dorji Central Atelier, Road 4, Dhanmondi',
-      city: 'Dhaka',
+      title: 'Owner',
+      phone: '',
+      address: '',
+      city: '',
       gender: 'men',
-      avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+      avatar: '',
       active: true,
       permissions: {
         staffRole: 'admin',

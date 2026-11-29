@@ -253,7 +253,7 @@ export const AdminDashboard: React.FC = () => {
               <span>{t('Top 5 Garments by Orders', 'সর্বোচ্চ অর্ডারকৃত ৫ পোশাক')}</span>
             </h2>
             <button 
-              onClick={() => navigate('/admin/catalog')} 
+              onClick={() => navigate('/admin/products')} 
               className="text-xs text-purple-900 hover:text-purple-950 font-bold cursor-pointer shrink-0"
             >
               {t('Catalog', 'ক্যাটালগ')}
@@ -341,32 +341,32 @@ export const AdminDashboard: React.FC = () => {
           </h3>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <button
-              onClick={() => navigate('/admin/orders')}
+              onClick={() => navigate('/admin/logistics?tab=pickups')}
               className="p-3 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 text-left font-semibold flex flex-col gap-1 cursor-pointer transition-colors min-w-0"
             >
-              <ShoppingBag className="w-4 h-4 text-purple-900 shrink-0" />
-              <span className="truncate">{t('Orders List', 'অর্ডার তালিকা')}</span>
+              <Truck className="w-4 h-4 text-purple-900 shrink-0" />
+              <span className="truncate">{t('3km Pickups', '৩ কি.মি. পিকআপ')}</span>
             </button>
             <button
-              onClick={() => navigate('/admin/customers')}
+              onClick={() => navigate('/admin/production')}
               className="p-3 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 text-left font-semibold flex flex-col gap-1 cursor-pointer transition-colors min-w-0"
             >
-              <Users className="w-4 h-4 text-purple-900 shrink-0" />
-              <span className="truncate">{t('Customer CRM', 'গ্রাহক সিআরএম')}</span>
+              <Scissors className="w-4 h-4 text-purple-900 shrink-0" />
+              <span className="truncate">{t('Workshop Floor', 'সেলাই ওয়ার্কশপ')}</span>
+            </button>
+            <button
+              onClick={() => navigate('/admin/logistics?tab=delivery')}
+              className="p-3 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 text-left font-semibold flex flex-col gap-1 cursor-pointer transition-colors min-w-0"
+            >
+              <Package className="w-4 h-4 text-purple-900 shrink-0" />
+              <span className="truncate">{t('Courier Dispatch', 'কুরিয়ার ডিসপ্যাচ')}</span>
             </button>
             <button
               onClick={() => navigate('/admin/staff')}
               className="p-3 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 text-left font-semibold flex flex-col gap-1 cursor-pointer transition-colors min-w-0"
             >
-              <Scissors className="w-4 h-4 text-purple-900 shrink-0" />
-              <span className="truncate">{t('Staff Roster', 'স্টাফ ম্যানেজমেন্ট')}</span>
-            </button>
-            <button
-              onClick={() => navigate('/admin/reports')}
-              className="p-3 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 text-left font-semibold flex flex-col gap-1 cursor-pointer transition-colors min-w-0"
-            >
-              <BarChart2 className="w-4 h-4 text-purple-900 shrink-0" />
-              <span className="truncate">{t('Reports & CSV', 'রিপোর্ট ও রিপোর্ট ডাউন')}</span>
+              <Users className="w-4 h-4 text-purple-900 shrink-0" />
+              <span className="truncate">{t('Team & Access', 'টিম ও পারমিশন')}</span>
             </button>
           </div>
         </div>

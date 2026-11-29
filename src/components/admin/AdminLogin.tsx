@@ -73,7 +73,7 @@ export const AdminLogin: React.FC = () => {
           <form className="space-y-5" onSubmit={handleSubmit}>
             <div>
               <label className="block text-xs font-semibold text-slate-900 mb-1.5">
-                {t('Shop Master / Admin Email', 'শপ মাস্টার ইমেইল')}
+                {t('Owner / Admin Email', 'মালিক / অ্যাডমিন ইমেইল')}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">

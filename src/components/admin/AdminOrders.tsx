@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
+import { useRouter } from '../../context/RouterContext';
 import { toast } from 'sonner';
 import { ModalShell } from '../common/ModalShell';
 import { 
@@ -30,7 +31,17 @@ import {
 export const AdminOrders: React.FC = () => {
   const { t } = useTailor();
   const { user } = useAuth();
+  const { currentPath } = useRouter();
   const canFollowUp = user?.role === 'admin' || user?.permissions?.canFollowUpOrders !== false;
+
+  const resolveOrderTypeFromPath = (path: string): 'all' | 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made' => {
+    const query = path.split('?')[1] || '';
+    const typeParam = new URLSearchParams(query).get('type');
+    if (typeParam === 'custom_own_fabric' || typeParam === 'fabric_and_tailoring' || typeParam === 'ready_made') {
+      return typeParam;
+    }
+    return 'all';
+  };
 
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,8 +49,17 @@ export const AdminOrders: React.FC = () => {
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedDateRange, setSelectedDateRange] = useState('all');
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('all');
-  const [selectedOrderType, setSelectedOrderType] = useState<'all' | 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made'>('all');
+  const [selectedOrderType, setSelectedOrderType] = useState<'all' | 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made'>(() =>
+    resolveOrderTypeFromPath(currentPath)
+  );
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
+
+  useEffect(() => {
+    const nextType = resolveOrderTypeFromPath(currentPath);
+    if (nextType !== 'all') {
+      setSelectedOrderType(nextType);
+    }
+  }, [currentPath]);
   
   // Note editing state
   const [editingNotes, setEditingNotes] = useState(false);

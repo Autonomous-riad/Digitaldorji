@@ -3,7 +3,7 @@ import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { Ruler, Search, User, Scissors, Calendar, RefreshCw } from 'lucide-react';
 
-export const AdminMeasurements: React.FC = () => {
+export const AdminMeasurements: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { t } = useTailor();
   const [data, setData] = useState<{ measurements: any[]; ordersMeasurements: any[] }>({ measurements: [], ordersMeasurements: [] });
   const [loading, setLoading] = useState(true);
@@ -31,25 +31,40 @@ export const AdminMeasurements: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-slate-950 flex items-center gap-2">
-            <Ruler className="w-5 h-5 text-indigo-700" />
-            <span>{t('Precision Measurement Inspection Vault', 'নিখুঁত মাপের ভল্ট')}</span>
-          </h1>
-          <p className="text-xs text-slate-600 mt-1">
-            {t('Master database of client anatomical measurements, pattern grading specifications, and fitting notes.', 'গ্রাহকের বডি মেজারমেন্ট, প্যাটার্ন কাটিং স্পেকস এবং পোশাকভিত্তিক মাপের তালিকা।')}
-          </p>
-        </div>
+      {!embedded ? (
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-slate-950 flex items-center gap-2">
+              <Ruler className="w-5 h-5 text-indigo-700" />
+              <span>{t('Precision Measurement Inspection Vault', 'নিখুঁত মাপের ভল্ট')}</span>
+            </h1>
+            <p className="text-xs text-slate-600 mt-1">
+              {t('Master database of client anatomical measurements, pattern grading specifications, and fitting notes.', 'গ্রাহকের বডি মেজারমেন্ট, প্যাটার্ন কাটিং স্পেকস এবং পোশাকভিত্তিক মাপের তালিকা।')}
+            </p>
+          </div>
 
-        <button
-          onClick={fetchMeasurements}
-          className="p-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 cursor-pointer flex items-center gap-1.5 text-xs shadow-xs"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-slate-700" />
-          <span>{t('Refresh', 'রিফ্রেশ')}</span>
-        </button>
-      </div>
+          <button
+            onClick={fetchMeasurements}
+            className="p-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 cursor-pointer flex items-center gap-1.5 text-xs shadow-xs"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-slate-700" />
+            <span>{t('Refresh', 'রিফ্রেশ')}</span>
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-purple-950/75 font-medium">
+            {t('Saved client measurement profiles and order-attached tailoring specifications.', 'গ্রাহকের সংরক্ষিত বডি মেজারমেন্ট এবং অর্ডারের সাথে যুক্ত মাপের তালিকা।')}
+          </p>
+          <button
+            onClick={fetchMeasurements}
+            className="px-3 py-1.5 bg-cream-50 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-xs shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-purple-950" />
+            <span>{t('Refresh', 'রিফ্রেশ')}</span>
+          </button>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-slate-200 pb-2 text-xs font-semibold">

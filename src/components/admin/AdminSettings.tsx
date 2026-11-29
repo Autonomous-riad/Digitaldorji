@@ -1,17 +1,32 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
+import { useRouter } from '../../context/RouterContext';
 import { HomepageVisualBuilder } from './HomepageVisualBuilder';
+import { DatabaseSchemaViewer } from './DatabaseSchemaViewer';
 import { HomepageCustomizationConfig } from '../../data/defaultHomepageConfig';
-import { Settings, Save, CheckCircle2, Phone, MapPin, Clock, DollarSign, Sparkles, Sliders } from 'lucide-react';
+import { Settings, Save, CheckCircle2, Phone, MapPin, Clock, DollarSign, Sparkles, Sliders, Database } from 'lucide-react';
 
 export const AdminSettings: React.FC = () => {
   const { t, updateShopSettingsState } = useTailor();
+  const { currentPath } = useRouter();
+  const resolveTab = (path: string): 'homepage_studio' | 'operations' | 'database' => {
+    const [base, query] = path.split('?');
+    if (base === '/admin/database') return 'database';
+    const tabParam = new URLSearchParams(query || '').get('tab');
+    if (tabParam === 'database') return 'database';
+    if (tabParam === 'operations') return 'operations';
+    return 'homepage_studio';
+  };
   const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
-  const [activeSettingsTab, setActiveSettingsTab] = useState<'homepage_studio' | 'operations'>('homepage_studio');
+  const [activeSettingsTab, setActiveSettingsTab] = useState<'homepage_studio' | 'operations' | 'database'>(() => resolveTab(currentPath));
+
+  useEffect(() => {
+    setActiveSettingsTab(resolveTab(currentPath));
+  }, [currentPath]);
 
   const fetchSettings = async () => {
     setLoading(true);
@@ -106,6 +121,19 @@ export const AdminSettings: React.FC = () => {
         >
           <Sliders className="w-4 h-4" />
           <span>{t('2. Atelier Operations, Delivery Fees & SMS Settings', '২. কারখানা অপারেশন, ডেলিভারি চার্জ ও এসএমএস সেটিংস')}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSettingsTab('database')}
+          className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            activeSettingsTab === 'database'
+              ? 'bg-indigo-700 text-white shadow-xs'
+              : 'bg-white text-slate-700 hover:bg-slate-200 border border-slate-200'
+          }`}
+        >
+          <Database className="w-4 h-4" />
+          <span>{t('3. Database & SQL Export', '৩. ডাটাবেস ও এসকিউএল এক্সপোর্ট')}</span>
         </button>
       </div>
 
@@ -425,6 +453,8 @@ export const AdminSettings: React.FC = () => {
         </div>
       </form>
       )}
+
+      {activeSettingsTab === 'database' && <DatabaseSchemaViewer />}
     </div>
   );
 };

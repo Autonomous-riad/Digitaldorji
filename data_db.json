@@ -2,15 +2,15 @@
   "users": [
     {
       "id": "usr-admin-01",
-      "name": "Master Tailor Kabir Hossain",
+      "name": "Autonomous",
       "email": "admin@digitaldorji.com",
       "password": "scrypt$cf94aa4bb4f13aa4f5ef6f10aec3a0ea$a0ccfc42dfe540f5d7c87daa8c0b5dbfb0f351541405ff66e5b647428e76d0dffd6915d3b9d0d975ef30f00f8f71d6d908425bb385ebab29e4b2231f6eef113d",
       "role": "admin",
-      "phone": "01711-002233",
-      "address": "Digital Dorji Central Atelier, Road 4, Dhanmondi",
-      "city": "Dhaka",
+      "phone": "",
+      "address": "",
+      "city": "",
       "gender": "men",
-      "avatar": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80",
+      "avatar": "",
       "createdAt": "2024-01-01T09:00:00.000Z",
       "permissions": {
         "staffRole": "admin",
@@ -63,7 +63,8 @@
             "delete": true
           }
         }
-      }
+      },
+      "title": "Owner"
     }
   ],
   "staff": [],
@@ -6395,6 +6396,20 @@
       "role": "admin",
       "createdAt": 1795975582872,
       "expiresAt": 1796580382872
+    },
+    {
+      "token": "db_sess_07bb43d253f675c8f849315b9ca3f0abc93e2988bb4bbfb1e6faba1038642154",
+      "userId": "usr-admin-01",
+      "role": "admin",
+      "createdAt": 1795988728134,
+      "expiresAt": 1796593528134
+    },
+    {
+      "token": "db_sess_fb4dbae773778d12b0ba20c8e817f3684ed4fb00132ff6715a30c670e4815c19",
+      "userId": "usr-admin-01",
+      "role": "admin",
+      "createdAt": 1795989173537,
+      "expiresAt": 1796593973537
     }
   ]
 }

@@ -168,9 +168,10 @@ export function canAccessRoute(
     return hasPermission(user, 'settings', 'view');
   }
 
-  // Allow sub-routes that relate to production / delivery / pickups if order access is allowed
+  // Allow sub-routes that relate to production / logistics / delivery / pickups if order access is allowed
   if (
     cleanPath.startsWith('/admin/production') ||
+    cleanPath.startsWith('/admin/logistics') ||
     cleanPath.startsWith('/admin/delivery') ||
     cleanPath.startsWith('/admin/pickups') ||
     cleanPath.startsWith('/admin/measurements') ||

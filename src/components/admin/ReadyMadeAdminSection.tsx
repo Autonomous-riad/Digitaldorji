@@ -76,9 +76,9 @@ const ATELIER_READY_MADE_PRESETS = [
 
 export const ReadyMadeAdminSection: React.FC = () => {
   const { t, lang } = useTailor();
-  const { navigate } = useRouter();
+  const { navigate, currentPath } = useRouter();
 
-  const [activeTab, setActiveTab] = useState<'products' | 'inventory' | 'orders' | 'coupons'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'inventory' | 'coupons'>('products');
   const [loading, setLoading] = useState(false);
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -341,11 +341,6 @@ export const ReadyMadeAdminSection: React.FC = () => {
           setInventoryItems(data.data);
           setTransactions(data.transactions);
         } else if (!res.ok) showNotice('error', data.error || data.message || 'Failed to load inventory');
-      } else if (activeTab === 'orders') {
-        const res = await adminFetch('/api/ready-made/admin/orders');
-        const data = await res.json();
-        if (res.ok && data.success) setOrders(data.data);
-        else if (!res.ok) showNotice('error', data.error || data.message || 'Failed to load orders');
       } else if (activeTab === 'coupons') {
         const res = await adminFetch('/api/ready-made/admin/coupons');
         const data = await res.json();
@@ -766,22 +761,25 @@ export const ReadyMadeAdminSection: React.FC = () => {
             )}
           </button>
           <button
-            onClick={() => setActiveTab('orders')}
-            className={`px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
-              activeTab === 'orders' ? 'bg-white text-indigo-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Truck className="w-3.5 h-3.5" />
-            <span>{t('Ready Orders', 'অর্ডারসমূহ')} ({orders.length})</span>
-          </button>
-          <button
             onClick={() => setActiveTab('coupons')}
-            className={`px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 ${
-              activeTab === 'coupons' ? 'bg-white text-indigo-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+            className={`px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+              activeTab === 'coupons' ? 'bg-purple-950 text-cream-50 shadow-2xs' : 'text-purple-950/70 hover:text-purple-950'
             }`}
           >
             <Tag className="w-3.5 h-3.5" />
             <span>{t('Coupons', 'কুপন')} ({coupons.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const ordersBase = currentPath.startsWith('/staff') ? '/staff/orders' : '/admin/orders';
+              navigate(`${ordersBase}?type=ready_made`);
+            }}
+            className="px-3.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer bg-cream-200 hover:bg-cream-300 text-purple-950 border border-cream-300 ml-1 shrink-0"
+            title={t('Open unified All Orders filtered to Ready-Made Clothing', 'রেডিমেড অর্ডার দেখতে মূল অর্ডার পেজ খুলুন')}
+          >
+            <Truck className="w-3.5 h-3.5" />
+            <span>{t('Ready-Made Orders →', 'রেডিমেড অর্ডার →')}</span>
           </button>
         </div>
       </div>
@@ -1249,103 +1247,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
       )}
 
       {/* ====================================================
-          TAB 3: ORDERS MANAGEMENT
-         ==================================================== */}
-      {activeTab === 'orders' && (
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-          <div className="p-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto">
-              {['all', 'Confirmed', 'Processing', 'Packed', 'Shipped', 'Delivered', 'Cancelled'].map((st) => (
-                <button
-                  key={st}
-                  onClick={() => setOrderStatusFilter(st)}
-                  className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                    orderStatusFilter === st
-                      ? 'bg-indigo-700 text-white shadow-2xs'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                  }`}
-                >
-                  {st === 'all' ? t('All Orders', 'সবগুলো') : st}
-                </button>
-              ))}
-            </div>
-            <button
-              onClick={fetchData}
-              className="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg flex items-center gap-1 text-xs"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-700 font-bold border-b border-slate-200">
-                <tr>
-                  <th className="py-3 px-4">{t('Order #', 'অর্ডার নং')}</th>
-                  <th className="py-3 px-4">{t('Customer', 'গ্রাহক')}</th>
-                  <th className="py-3 px-4">{t('Items', 'পণ্য')}</th>
-                  <th className="py-3 px-4">{t('Total', 'মোট বিল')}</th>
-                  <th className="py-3 px-4">{t('Payment', 'পেমেন্ট')}</th>
-                  <th className="py-3 px-4">{t('Status', 'অবস্থা')}</th>
-                  <th className="py-3 px-4 text-right">{t('Action', 'কার্যক্রম')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {orders
-                  .filter(o => orderStatusFilter === 'all' || o.order_status === orderStatusFilter)
-                  .map((order) => (
-                    <tr key={order.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="py-3 px-4 font-mono font-bold text-indigo-700">
-                        {order.order_number}
-                      </td>
-                      <td className="py-3 px-4">
-                        <p className="font-bold text-slate-900">{order.customer_name}</p>
-                        <p className="text-[11px] text-slate-500">{order.customer_phone}</p>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="font-semibold text-slate-700">
-                          {order.items?.length || 0} {t('items', 'টি')}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 font-extrabold text-slate-900">
-                        ৳{order.total.toLocaleString()}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className="uppercase text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                          {order.payment_method}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4">
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          order.order_status === 'Delivered'
-                            ? 'bg-emerald-100 text-emerald-900'
-                            : order.order_status === 'Shipped'
-                            ? 'bg-blue-100 text-blue-900'
-                            : order.order_status === 'Cancelled'
-                            ? 'bg-rose-100 text-rose-900'
-                            : 'bg-amber-100 text-amber-900'
-                        }`}>
-                          {order.order_status}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-right">
-                        <button
-                          onClick={() => setOrderDetailModal(order)}
-                          className="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold rounded-lg text-xs transition-colors cursor-pointer"
-                        >
-                          {t('View & Update', 'বিবরণ ও আপডেট')}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* ====================================================
-          TAB 4: COUPONS MANAGEMENT
+          TAB 3: COUPONS MANAGEMENT
          ==================================================== */}
       {activeTab === 'coupons' && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
+import { useRouter } from '../../context/RouterContext';
+import { AdminPayments } from './AdminPayments';
 import { toast } from 'sonner';
 import { ModalShell } from '../common/ModalShell';
 import { 
@@ -19,7 +21,8 @@ import {
   Scissors,
   Layers,
   Shirt,
-  Wallet
+  Wallet,
+  CreditCard
 } from 'lucide-react';
 import { 
   ResponsiveContainer, 
@@ -46,10 +49,21 @@ const EXPENSE_CATEGORIES: Record<string, { labelEn: string; labelBn: string }> =
 
 export const AdminReports: React.FC = () => {
   const { t } = useTailor();
+  const { currentPath } = useRouter();
+  const resolveTab = (path: string): 'reports' | 'payments' => {
+    const [base, query] = path.split('?');
+    if (base === '/admin/payments') return 'payments';
+    return new URLSearchParams(query || '').get('tab') === 'payments' ? 'payments' : 'reports';
+  };
+  const [activeFinanceTab, setActiveFinanceTab] = useState<'reports' | 'payments'>(() => resolveTab(currentPath));
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [timeframe, setTimeframe] = useState<'daily' | 'weekly' | 'monthly' | 'lifetime'>('monthly');
+
+  useEffect(() => {
+    setActiveFinanceTab(resolveTab(currentPath));
+  }, [currentPath]);
 
   // Add Expense Modal State
   const [showExpenseModal, setShowExpenseModal] = useState(false);
@@ -223,14 +237,46 @@ export const AdminReports: React.FC = () => {
         <div>
           <h1 className="text-2xl font-bold font-serif-title text-purple-950 flex items-center gap-2">
             <BarChart2 className="w-6 h-6 text-purple-950" />
-            <span>{t('Sales, Expenses & Net Profit Reports', 'বিক্রি, খরচ ও নিট লাভ রিপোর্ট')}</span>
+            <span>{t('Finance, Reports & Payment Verification', 'ফিন্যান্স, রিপোর্ট ও পেমেন্ট যাচাই')}</span>
           </h1>
           <p className="text-xs text-purple-950/70 mt-1">
-            {t('Unified financial accounting across Custom Tailoring, Fabric Store, and Ready-Made Clothing.', '৩টি ব্যবসায়িক বিভাগের মোট বিক্রি, কারখানার খরচ এবং নিট লাভের পূর্ণাঙ্গ হিসাব।')}
+            {t('Unified financial accounting, expenses, net profit P&L, and payment verification in one place.', 'মোট বিক্রি, খরচ, নিট লাভ এবং বিকাশ/নগদ/সিওডি পেমেন্ট যাচাই এক জায়গা থেকে পরিচালনা করুন।')}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center bg-cream-200 p-1 rounded-xl border border-cream-300 text-xs shrink-0 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setActiveFinanceTab('reports')}
+            className={`px-3.5 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+              activeFinanceTab === 'reports'
+                ? 'bg-purple-950 text-cream-50 shadow-xs'
+                : 'text-purple-900/80 hover:text-purple-950'
+            }`}
+          >
+            <BarChart2 className="w-3.5 h-3.5" />
+            <span>{t('Sales, Expenses & P&L', 'বিক্রি, খরচ ও লাভ')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveFinanceTab('payments')}
+            className={`px-3.5 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+              activeFinanceTab === 'payments'
+                ? 'bg-purple-950 text-cream-50 shadow-xs'
+                : 'text-purple-900/80 hover:text-purple-950'
+            }`}
+          >
+            <CreditCard className="w-3.5 h-3.5" />
+            <span>{t('Payment Verification', 'পেমেন্ট যাচাই')}</span>
+          </button>
+        </div>
+      </div>
+
+      {activeFinanceTab === 'payments' ? (
+        <AdminPayments embedded />
+      ) : (
+      <>
+      <div className="flex flex-wrap items-center justify-end gap-2">
           <div className="flex items-center bg-cream-50 rounded-xl p-1 border border-cream-300 text-xs">
             {[
               { id: 'daily', labelEn: 'Daily', labelBn: 'আজকের' },
@@ -266,7 +312,6 @@ export const AdminReports: React.FC = () => {
             <span>{t('Export CSV', 'সিএসভি ডাউনলোড')}</span>
           </button>
         </div>
-      </div>
 
       {/* PRIMARY FINANCIAL CARDS: SALES vs EXPENSES vs NET PROFIT */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -612,6 +657,8 @@ export const AdminReports: React.FC = () => {
             </div>
           </div>
         </ModalShell>
+      )}
+      </>
       )}
     </div>
   );

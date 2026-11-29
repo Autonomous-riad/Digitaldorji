@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { UserAccessManagerModal } from './UserAccessManagerModal';
 import { 
   hasPermission, 
   canAccessRoute, 
@@ -22,19 +21,31 @@ import {
   Ruler,
   Menu,
   X,
-  Database,
   Shirt,
-  UserPlus,
   Eye,
-  Lock
+  Truck,
+  BarChart2
 } from 'lucide-react';
+
+interface AdminNavItem {
+  path: string;
+  matchPaths?: string[];
+  icon: React.ComponentType<{ className?: string }>;
+  labelEn: string;
+  labelBn: string;
+}
+
+interface AdminNavGroup {
+  titleEn: string;
+  titleBn: string;
+  items: AdminNavItem[];
+}
 
 export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout } = useAuth();
   const { lang, setLang, t } = useTailor();
   const { currentPath, navigate } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showUserModal, setShowUserModal] = useState(false);
 
   // Extract base route for matching
   const activeRoute = currentPath.split('?')[0];
@@ -48,23 +59,115 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     navigate('/');
   };
 
-  const allNavItems = [
-    { path: '/admin/dashboard', icon: LayoutDashboard, labelEn: 'Central Dashboard', labelBn: 'সেন্ট্রাল ড্যাশবোর্ড' },
-    { path: '/admin/orders', icon: ShoppingBag, labelEn: 'All Orders (3 Divisions)', labelBn: 'সব ধরনের অর্ডার' },
-    { path: '/admin/products', icon: Ruler, labelEn: 'Designs, Sizes & Fabrics', labelBn: 'ডিজাইন, সাইজ ও কাপড়' },
-    { path: '/admin/ready-made', icon: Shirt, labelEn: 'Ready-Made Stock', labelBn: 'রেডিমেড পোশাকের স্টক' },
-    { path: '/admin/production', icon: Scissors, labelEn: 'Tailor Work Assignment', labelBn: 'দর্জিদের কাজ বণ্টন' },
-    { path: '/admin/pickups', icon: Eye, labelEn: '3km Pickup Management', labelBn: '৩ কি.মি. পিকআপ' },
-    { path: '/admin/delivery', icon: ExternalLink, labelEn: 'Courier & Delivery', labelBn: 'সারাদেশের কুরিয়ার' },
-    { path: '/admin/customers', icon: Users, labelEn: 'Customer Management', labelBn: 'কাস্টমার ম্যানেজমেন্ট' },
-    { path: '/admin/reports', icon: Database, labelEn: 'Sales, Expenses & Profit', labelBn: 'বিক্রি, খরচ ও লাভ রিপোর্ট' },
-    { path: '/admin/staff', icon: UserPlus, labelEn: 'Staff & Artisans', labelBn: 'স্টাফ ও কারিগর' },
-    { path: '/admin/users', icon: ShieldCheck, labelEn: 'Access & Permissions', labelBn: 'ইউজার ও পারমিশন' },
-    { path: '/admin/settings', icon: Settings, labelEn: 'Atelier Settings', labelBn: 'সেটিংস' },
+  const navGroups: AdminNavGroup[] = [
+    {
+      titleEn: 'Overview',
+      titleBn: 'সারসংক্ষেপ',
+      items: [
+        {
+          path: '/admin/dashboard',
+          matchPaths: ['/admin', '/admin/dashboard'],
+          icon: LayoutDashboard,
+          labelEn: 'Dashboard',
+          labelBn: 'ড্যাশবোর্ড'
+        }
+      ]
+    },
+    {
+      titleEn: 'Orders & Fulfillment',
+      titleBn: 'অর্ডার ও ডেলিভারি ফ্লো',
+      items: [
+        {
+          path: '/admin/orders',
+          matchPaths: ['/admin/orders'],
+          icon: ShoppingBag,
+          labelEn: 'All Orders',
+          labelBn: 'সকল অর্ডার'
+        },
+        {
+          path: '/admin/production',
+          matchPaths: ['/admin/production'],
+          icon: Scissors,
+          labelEn: 'Workshop Floor',
+          labelBn: 'সেলাই ওয়ার্কশপ'
+        },
+        {
+          path: '/admin/logistics',
+          matchPaths: ['/admin/logistics', '/admin/pickups', '/admin/delivery'],
+          icon: Truck,
+          labelEn: 'Pickups & Delivery',
+          labelBn: 'পিকআপ ও ডেলিভারি'
+        }
+      ]
+    },
+    {
+      titleEn: 'Catalog & Customers',
+      titleBn: 'ক্যাটালগ ও গ্রাহক',
+      items: [
+        {
+          path: '/admin/products',
+          matchPaths: ['/admin/products', '/admin/catalog'],
+          icon: Ruler,
+          labelEn: 'Tailoring Catalog',
+          labelBn: 'টেইলারিং ক্যাটালগ'
+        },
+        {
+          path: '/admin/ready-made',
+          matchPaths: ['/admin/ready-made'],
+          icon: Shirt,
+          labelEn: 'Ready-Made & Coupons',
+          labelBn: 'রেডিমেড ও কুপন'
+        },
+        {
+          path: '/admin/customers',
+          matchPaths: ['/admin/customers', '/admin/measurements'],
+          icon: Users,
+          labelEn: 'Customers & Sizing',
+          labelBn: 'গ্রাহক ও মাপের ভল্ট'
+        }
+      ]
+    },
+    {
+      titleEn: 'Finance & Admin',
+      titleBn: 'ফিন্যান্স ও প্রশাসন',
+      items: [
+        {
+          path: '/admin/reports',
+          matchPaths: ['/admin/reports', '/admin/payments'],
+          icon: BarChart2,
+          labelEn: 'Finance & Reports',
+          labelBn: 'ফিন্যান্স ও রিপোর্ট'
+        },
+        {
+          path: '/admin/staff',
+          matchPaths: ['/admin/staff', '/admin/users'],
+          icon: ShieldCheck,
+          labelEn: 'Team & Permissions',
+          labelBn: 'টিম ও পারমিশন'
+        },
+        {
+          path: '/admin/settings',
+          matchPaths: ['/admin/settings', '/admin/database'],
+          icon: Settings,
+          labelEn: 'Atelier Settings',
+          labelBn: 'সেটিংস'
+        }
+      ]
+    }
   ];
 
-  // Conditionally render navigation items based on role-based access
-  const navItems = allNavItems.filter(item => canAccessRoute(user, item.path));
+  // Filter navigation groups & items based on role-based access
+  const visibleNavGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => canAccessRoute(user, item.path))
+    }))
+    .filter((group) => group.items.length > 0);
+
+  const isItemActive = (item: AdminNavItem) => {
+    const targets = item.matchPaths || [item.path];
+    return targets.some((p) => activeRoute === p || (p !== '/admin' && activeRoute.startsWith(`${p}/`)));
+  };
 
   // Role tier badge label
   const roleBadgeConfig = {
@@ -136,12 +239,12 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             <span className="hidden sm:inline">{t('Customer Storefront', 'গ্রাহক ভিউ')}</span>
           </button>
 
-          {/* Admin User Profile Pill & User Access Trigger (Selected CSS Element) */}
+          {/* Admin User Profile Pill */}
           <div className="flex items-center shrink-0">
             <button
               onClick={() => {
                 if (canManageStaff) {
-                  setShowUserModal(true);
+                  navigate('/admin/staff');
                 }
               }}
               className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-cream-50 hover:bg-cream-200/80 rounded-xl border border-cream-300 shadow-xs transition-all text-left ${
@@ -149,24 +252,33 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               }`}
               title={
                 canManageStaff
-                  ? t('Click to manage team users & access permissions', 'ইউজার ও পারমিশন পরিচালনা করতে ক্লিক করুন')
+                  ? t('Open Team & Permissions', 'টিম ও পারমিশন খুলুন')
                   : t('Current role: View-only access', 'বর্তমান রোল: ভিউ-অনলি এক্সেস')
               }
             >
-              <img
-                src={user?.avatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80'}
-                alt={user?.name}
-                className="w-6 h-6 rounded-full object-cover border border-cream-300 shrink-0"
-              />
+              {user?.avatar ? (
+                <img
+                  src={user.avatar}
+                  alt={user.name}
+                  className="w-6 h-6 rounded-full object-cover border border-cream-300 shrink-0"
+                />
+              ) : (
+                <div
+                  aria-label={user?.name || 'Autonomous'}
+                  className="w-6 h-6 rounded-full bg-purple-950 text-cream-100 border border-purple-900 flex items-center justify-center text-[11px] font-bold shrink-0"
+                >
+                  {(user?.name || 'Autonomous').trim().charAt(0).toUpperCase()}
+                </div>
+              )}
               <div className="hidden md:block">
                 <span className="text-xs font-semibold text-purple-950 block leading-tight truncate max-w-[130px]">
-                  {user?.name || 'Master Kabir'}
+                  {user?.name || 'Autonomous'}
                 </span>
                 <span className="text-[10px] text-purple-900/70 font-mono flex items-center gap-1 leading-tight mt-0.5">
                   <span className={`w-1.5 h-1.5 rounded-full inline-block ${
                     roleTier === 'admin' ? 'bg-emerald-500' : (roleTier === 'editor' ? 'bg-indigo-500' : 'bg-amber-500')
                   }`}></span>
-                  {user?.title || (user?.role === 'admin' ? 'Shop Master' : 'Workshop Staff')}
+                  {user?.title || (user?.role === 'admin' ? 'Owner' : 'Workshop Staff')}
                 </span>
               </div>
               <div className={`flex items-center gap-1 ml-0.5 sm:ml-1 px-1.5 py-0.5 rounded-lg text-[10px] font-bold border ${roleBadgeConfig.color} shrink-0`}>
@@ -189,41 +301,44 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
       <div className="flex-1 flex min-w-0 overflow-hidden">
         {/* Desktop Sidebar Navigation */}
-        <aside className="hidden lg:flex flex-col w-64 bg-cream-50 border-r border-cream-300 p-4 space-y-1 shrink-0 overflow-y-auto">
-          <div className="px-3 py-2 text-xs font-bold text-[#3B4454] uppercase tracking-wider">
-            {t('Atelier Management', 'কারখানা ব্যবস্থাপনা')}
-          </div>
-          
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeRoute === item.path;
-            
-            return (
-              <button
-                key={item.path}
-                onClick={() => navigate(item.path)}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-[13.5px] font-semibold transition-all cursor-pointer ${
-                  isActive
-                    ? 'bg-purple-950 text-cream-50 shadow-xs'
-                    : 'text-[#18202C] hover:text-purple-950 hover:bg-cream-200'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <Icon className={`w-4 h-4 ${isActive ? 'text-cream-50' : 'text-purple-950'}`} />
-                  <span>{t(item.labelEn, item.labelBn)}</span>
-                </div>
-                {isActive && <ChevronRight className="w-3.5 h-3.5 text-cream-50/80" />}
-              </button>
-            );
-          })}
+        <aside className="hidden lg:flex flex-col w-64 bg-cream-50 border-r border-cream-300 p-4 space-y-4 shrink-0 overflow-y-auto">
+          {visibleNavGroups.map((group) => (
+            <div key={group.titleEn} className="space-y-1">
+              <div className="px-3 pt-1 pb-1 text-[10.5px] font-bold text-[#5A6577] uppercase tracking-wider">
+                {t(group.titleEn, group.titleBn)}
+              </div>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = isItemActive(item);
 
-          <div className="mt-auto pt-6 border-t border-cream-300 px-2 space-y-2">
+                return (
+                  <button
+                    key={item.path}
+                    onClick={() => navigate(item.path)}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-purple-950 text-cream-50 shadow-xs'
+                        : 'text-[#18202C] hover:text-purple-950 hover:bg-cream-200'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cream-50' : 'text-purple-950'}`} />
+                      <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
+                    </div>
+                    {isActive && <ChevronRight className="w-3.5 h-3.5 text-cream-50/80 shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+
+          <div className="mt-auto pt-4 border-t border-cream-300 px-2 space-y-2">
             <div className="p-2.5 bg-cream-200/60 rounded-xl border border-cream-300 text-xs text-[#18202C]">
               <div className="flex items-center gap-1.5 text-purple-950 font-bold mb-1">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
                 <span>{t('Strict RBAC Active', 'নিরাপদ আরব্যাক')}</span>
               </div>
-              <p className="text-[11.5px] text-[#364050] leading-snug">
+              <p className="text-[11px] text-[#364050] leading-snug">
                 {t('Server verifies Shop Master token on every API call.', 'প্রতিটি এপিআই কলে সার্ভার টোকেন ও রোল যাচাই করা হয়।')}
               </p>
             </div>
@@ -238,8 +353,8 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               onClick={() => setMobileMenuOpen(false)}
             />
             
-            <div className="relative flex-1 flex flex-col max-w-xs w-full bg-cream-50 border-r border-cream-300 p-4 space-y-1 z-50 overflow-y-auto shadow-xl">
-              <div className="flex items-center justify-between pb-3 border-b border-cream-300 mb-2">
+            <div className="relative flex-1 flex flex-col max-w-xs w-full bg-cream-50 border-r border-cream-300 p-4 space-y-4 z-50 overflow-y-auto shadow-xl">
+              <div className="flex items-center justify-between pb-3 border-b border-cream-300">
                 <div className="flex items-center gap-2">
                   <Scissors className="w-4 h-4 text-purple-950" />
                   <span className="font-bold text-sm text-purple-950 font-serif-title">Digital Dorji Admin</span>
@@ -252,28 +367,35 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                 </button>
               </div>
 
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeRoute === item.path;
-                
-                return (
-                  <button
-                    key={item.path}
-                    onClick={() => {
-                      navigate(item.path);
-                      setMobileMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                      isActive
-                        ? 'bg-purple-950 text-cream-50'
-                        : 'text-purple-950/80 hover:text-purple-950 hover:bg-cream-200'
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-cream-50' : 'text-purple-950'}`} />
-                    <span>{t(item.labelEn, item.labelBn)}</span>
-                  </button>
-                );
-              })}
+              {visibleNavGroups.map((group) => (
+                <div key={group.titleEn} className="space-y-1">
+                  <div className="px-3 pb-1 text-[10px] font-bold text-[#5A6577] uppercase tracking-wider">
+                    {t(group.titleEn, group.titleBn)}
+                  </div>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = isItemActive(item);
+
+                    return (
+                      <button
+                        key={item.path}
+                        onClick={() => {
+                          navigate(item.path);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                          isActive
+                            ? 'bg-purple-950 text-cream-50'
+                            : 'text-purple-950/80 hover:text-purple-950 hover:bg-cream-200'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cream-50' : 'text-purple-950'}`} />
+                        <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           </div>
         )}
@@ -320,12 +442,6 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           </div>
         </main>
       </div>
-
-      {/* User Access & Permissions Manager Modal */}
-      <UserAccessManagerModal
-        isOpen={showUserModal}
-        onClose={() => setShowUserModal(false)}
-      />
     </div>
   );
 };

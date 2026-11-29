@@ -66,16 +66,14 @@ const AdminLayout = lazy(() => import('./components/admin/AdminLayout').then(m =
 const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const AdminOrders = lazy(() => import('./components/admin/AdminOrders').then(m => ({ default: m.AdminOrders })));
 const AdminCustomers = lazy(() => import('./components/admin/AdminCustomers').then(m => ({ default: m.AdminCustomers })));
-const AdminMeasurements = lazy(() => import('./components/admin/AdminMeasurements').then(m => ({ default: m.AdminMeasurements })));
 const AdminPickups = lazy(() => import('./components/admin/AdminPickups').then(m => ({ default: m.AdminPickups })));
 const AdminProduction = lazy(() => import('./components/admin/AdminProduction').then(m => ({ default: m.AdminProduction })));
 const AdminDelivery = lazy(() => import('./components/admin/AdminDelivery').then(m => ({ default: m.AdminDelivery })));
-const AdminPayments = lazy(() => import('./components/admin/AdminPayments').then(m => ({ default: m.AdminPayments })));
+const AdminLogistics = lazy(() => import('./components/admin/AdminLogistics').then(m => ({ default: m.AdminLogistics })));
 const AdminCatalog = lazy(() => import('./components/admin/AdminCatalog').then(m => ({ default: m.AdminCatalog })));
 const AdminStaff = lazy(() => import('./components/admin/AdminStaff').then(m => ({ default: m.AdminStaff })));
 const AdminSettings = lazy(() => import('./components/admin/AdminSettings').then(m => ({ default: m.AdminSettings })));
 const AdminReports = lazy(() => import('./components/admin/AdminReports').then(m => ({ default: m.AdminReports })));
-const DatabaseSchemaViewer = lazy(() => import('./components/admin/DatabaseSchemaViewer').then(m => ({ default: m.DatabaseSchemaViewer })));
 
 // Lazy Loaded Dedicated Staff Portal Components (/staff)
 const StaffLogin = lazy(() => import('./components/staff/StaffLogin').then(m => ({ default: m.StaffLogin })));
@@ -316,17 +314,13 @@ const AppRouterContent: React.FC = () => {
       if (adminPath === '/admin' || adminPath === '/admin/dashboard') return <AdminDashboard />;
       if (adminPath === '/admin/orders' || adminPath.startsWith('/admin/orders/')) return <AdminOrders />;
       if (adminPath === '/admin/ready-made') return <ReadyMadeAdminSection />;
-      if (adminPath === '/admin/customers') return <AdminCustomers />;
-      if (adminPath === '/admin/measurements') return <AdminMeasurements />;
-      if (adminPath === '/admin/pickups') return <AdminPickups />;
+      if (adminPath === '/admin/customers' || adminPath === '/admin/measurements') return <AdminCustomers />;
       if (adminPath === '/admin/production') return <AdminProduction />;
-      if (adminPath === '/admin/delivery') return <AdminDelivery />;
-      if (adminPath === '/admin/payments') return <AdminPayments />;
+      if (adminPath === '/admin/logistics' || adminPath === '/admin/pickups' || adminPath === '/admin/delivery') return <AdminLogistics />;
       if (adminPath === '/admin/products' || adminPath === '/admin/catalog') return <AdminCatalog />;
       if (adminPath === '/admin/staff' || adminPath === '/admin/users') return <AdminStaff />;
-      if (adminPath === '/admin/reports') return <AdminReports />;
-      if (adminPath === '/admin/database') return <DatabaseSchemaViewer />;
-      if (adminPath === '/admin/settings') return <AdminSettings />;
+      if (adminPath === '/admin/reports' || adminPath === '/admin/payments') return <AdminReports />;
+      if (adminPath === '/admin/settings' || adminPath === '/admin/database') return <AdminSettings />;
       return <Navigate to="/admin/dashboard" replace />;
     };
 
