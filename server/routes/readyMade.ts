@@ -343,7 +343,7 @@ router.get('/coupons/validate', (req: Request, res: Response) => {
 });
 
 // 7. POST /api/ready-made/orders (Place ready-made or unified cart order)
-router.post('/orders', (req: Request, res: Response) => {
+router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
   try {
     const {
       customer_name,
@@ -510,11 +510,12 @@ router.post('/orders', (req: Request, res: Response) => {
       delivery_fee += 50;
     }
 
-    // Calculate coupon discount
+    // Calculate coupon discount (validate active status, min order amount, and expiry date)
     let discount = 0;
     if (coupon_code) {
       const coupon = db.getCoupons().find(c => c.code.toUpperCase() === coupon_code.trim().toUpperCase() && c.active);
-      if (coupon && (subtotal + customization_total) >= coupon.min_order_amount) {
+      const isNotExpired = !coupon?.expires_at || new Date(coupon.expires_at).getTime() >= Date.now();
+      if (coupon && isNotExpired && (subtotal + customization_total) >= coupon.min_order_amount) {
         if (coupon.discount_type === 'percentage') {
           discount = Math.round(((subtotal + customization_total) * coupon.discount_value) / 100);
           if (coupon.max_discount && discount > coupon.max_discount) {
@@ -540,7 +541,7 @@ router.post('/orders', (req: Request, res: Response) => {
     const newOrder: ReadyMadeOrder = {
       id: orderId,
       order_number,
-      customer_id: null,
+      customer_id: req.user?.id || null,
       customer_name,
       customer_email: customer_email || '',
       customer_phone,
@@ -829,9 +830,9 @@ router.get('/orders/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res
     }
 
     const isStaffOrAdmin = req.user && (req.user.role === 'admin' || req.user.role === 'staff');
-    const isRecentOrder = order.created_at && (Date.now() - new Date(order.created_at).getTime() < 15 * 60 * 1000);
+    const isOrderOwner = Boolean(req.user && order.customer_id && order.customer_id === req.user.id);
 
-    if (!isStaffOrAdmin && !isRecentOrder) {
+    if (!isStaffOrAdmin && !isOrderOwner) {
       const cleanPhone = (phone || req.user?.phone || '').replace(/\D/g, '').slice(-11);
       const orderPhone = (order.customer_phone || '').replace(/\D/g, '').slice(-11);
       if (!cleanPhone || cleanPhone !== orderPhone) {
@@ -1154,7 +1155,7 @@ router.delete('/admin/products/:id', requirePermission('readyMade', 'delete'), (
 });
 
 // POST /api/ready-made/admin/products/:id/variants (Add variant to product)
-router.post('/admin/products/:id/variants', (req: Request, res: Response) => {
+router.post('/admin/products/:id/variants', requirePermission('readyMade', 'edit'), (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const payload = req.body;
@@ -1215,7 +1216,7 @@ router.post('/admin/products/:id/variants', (req: Request, res: Response) => {
 });
 
 // PUT /api/ready-made/admin/variants/:variantId (Update variant)
-router.put('/admin/variants/:variantId', (req: Request, res: Response) => {
+router.put('/admin/variants/:variantId', requirePermission('readyMade', 'edit'), (req: Request, res: Response) => {
   try {
     const { variantId } = req.params;
     const payload = req.body;
@@ -1248,7 +1249,7 @@ router.put('/admin/variants/:variantId', (req: Request, res: Response) => {
 });
 
 // DELETE /api/ready-made/admin/variants/:variantId
-router.delete('/admin/variants/:variantId', (req: Request, res: Response) => {
+router.delete('/admin/variants/:variantId', requirePermission('readyMade', 'delete'), (req: Request, res: Response) => {
   try {
     const { variantId } = req.params;
     let deleted = false;
@@ -1301,7 +1302,7 @@ router.get('/admin/inventory', (req: Request, res: Response) => {
 });
 
 // POST /api/ready-made/admin/inventory/adjust
-router.post('/admin/inventory/adjust', (req: Request, res: Response) => {
+router.post('/admin/inventory/adjust', requirePermission('readyMade', 'edit'), (req: Request, res: Response) => {
   try {
     const { variant_id, new_quantity, reason } = req.body;
     if (!variant_id || new_quantity === undefined) {
@@ -1364,7 +1365,7 @@ router.get('/admin/orders', (req: Request, res: Response) => {
 });
 
 // PATCH /api/ready-made/admin/orders/:id/status
-router.patch('/admin/orders/:id/status', (req: Request, res: Response) => {
+router.patch('/admin/orders/:id/status', requirePermission('readyMade', 'edit'), (req: Request, res: Response) => {
   try {
     const { id } = req.params;
     const { status, note, payment_status } = req.body;
@@ -1419,7 +1420,7 @@ router.get('/admin/coupons', (req: Request, res: Response) => {
 });
 
 // POST /api/ready-made/admin/coupons
-router.post('/admin/coupons', (req: Request, res: Response) => {
+router.post('/admin/coupons', requirePermission('readyMade', 'create'), (req: Request, res: Response) => {
   try {
     const payload = req.body;
     const newCoupon = {

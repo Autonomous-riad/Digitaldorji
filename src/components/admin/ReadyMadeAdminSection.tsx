@@ -38,8 +38,17 @@ import {
 } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { uploadApi } from '../../services/api';
+import { uploadApi, getStoredToken } from '../../services/api';
 import { ModalShell } from '../common/ModalShell';
+
+const adminFetch = (url: string, options: RequestInit = {}) => {
+  const token = getStoredToken();
+  const headers = new Headers(options.headers || {});
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return fetch(url, { ...options, headers });
+};
 
 const ATELIER_READY_MADE_PRESETS = [
   { name: 'Classic Panjabi Front', category: 'Panjabi', url: '/images/ready-made/panjabi-front.jpg' },
@@ -284,7 +293,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
 
     setIsSavingPhotos(true);
     try {
-      const res = await fetch(`/api/ready-made/admin/products/${selectedProductForPhotos.id}/images`, {
+      const res = await adminFetch(`/api/ready-made/admin/products/${selectedProductForPhotos.id}/images`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -293,7 +302,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
         })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         // Optimistically update local product list
         setProducts(prev => prev.map(p => {
           if (p.id === selectedProductForPhotos.id) {
@@ -308,7 +317,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
         showNotice('success', t('Product pictures updated successfully!', 'পণ্যের ছবি সফলভাবে হালনাগাদ করা হয়েছে!'));
         setPhotoModalOpen(false);
       } else {
-        showNotice('error', data.message || 'Failed to update images');
+        showNotice('error', data.error || data.message || 'Failed to update images');
       }
     } catch (err: any) {
       showNotice('error', err.message || 'Error updating images');
@@ -321,24 +330,27 @@ export const ReadyMadeAdminSection: React.FC = () => {
     setLoading(true);
     try {
       if (activeTab === 'products') {
-        const res = await fetch('/api/ready-made/admin/products');
+        const res = await adminFetch('/api/ready-made/admin/products');
         const data = await res.json();
-        if (data.success) setProducts(data.data);
+        if (res.ok && data.success) setProducts(data.data);
+        else if (!res.ok) showNotice('error', data.error || data.message || 'Failed to load products');
       } else if (activeTab === 'inventory') {
-        const res = await fetch('/api/ready-made/admin/inventory');
+        const res = await adminFetch('/api/ready-made/admin/inventory');
         const data = await res.json();
-        if (data.success) {
+        if (res.ok && data.success) {
           setInventoryItems(data.data);
           setTransactions(data.transactions);
-        }
+        } else if (!res.ok) showNotice('error', data.error || data.message || 'Failed to load inventory');
       } else if (activeTab === 'orders') {
-        const res = await fetch('/api/ready-made/admin/orders');
+        const res = await adminFetch('/api/ready-made/admin/orders');
         const data = await res.json();
-        if (data.success) setOrders(data.data);
+        if (res.ok && data.success) setOrders(data.data);
+        else if (!res.ok) showNotice('error', data.error || data.message || 'Failed to load orders');
       } else if (activeTab === 'coupons') {
-        const res = await fetch('/api/ready-made/admin/coupons');
+        const res = await adminFetch('/api/ready-made/admin/coupons');
         const data = await res.json();
-        if (data.success) setCoupons(data.data);
+        if (res.ok && data.success) setCoupons(data.data);
+        else if (!res.ok) showNotice('error', data.error || data.message || 'Failed to load coupons');
       }
     } catch (err) {
       console.error('Failed to load admin ready-made data', err);
@@ -432,7 +444,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
       let res;
       if (editingProduct) {
         // Update product
-        res = await fetch(`/api/ready-made/admin/products/${editingProduct.id}`, {
+        res = await adminFetch(`/api/ready-made/admin/products/${editingProduct.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -445,7 +457,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
           { size: '42', color: 'Standard', color_code: '#1E293B', stock_quantity: 12, low_stock_threshold: 4 },
           { size: '44', color: 'Standard', color_code: '#1E293B', stock_quantity: 8, low_stock_threshold: 3 }
         ];
-        res = await fetch('/api/ready-made/admin/products', {
+        res = await adminFetch('/api/ready-made/admin/products', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -453,12 +465,12 @@ export const ReadyMadeAdminSection: React.FC = () => {
       }
 
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setProductModalOpen(false);
         showNotice('success', editingProduct ? t('Product updated successfully', 'পণ্য সফলভাবে আপডেট করা হয়েছে') : t('Product created with initial variants', 'নতুন পণ্য ও ভ্যারিয়েন্ট সফলভাবে তৈরি হয়েছে'));
         fetchData();
       } else {
-        showNotice('error', data.message || 'Operation failed');
+        showNotice('error', data.error || data.message || 'Operation failed');
       }
     } catch (err: any) {
       showNotice('error', err.message || 'Server error');
@@ -469,16 +481,16 @@ export const ReadyMadeAdminSection: React.FC = () => {
   const handleDeleteProduct = async () => {
     if (!deleteProductConfirm) return;
     try {
-      const res = await fetch(`/api/ready-made/admin/products/${deleteProductConfirm.id}`, {
+      const res = await adminFetch(`/api/ready-made/admin/products/${deleteProductConfirm.id}`, {
         method: 'DELETE'
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         showNotice('success', t('Product deleted successfully', 'পণ্যটি সফলভাবে ডিলিট করা হয়েছে'));
         setDeleteProductConfirm(null);
         fetchData();
       } else {
-        showNotice('error', data.message || 'Failed to delete product');
+        showNotice('error', data.error || data.message || 'Failed to delete product');
       }
     } catch (err: any) {
       showNotice('error', err.message || 'Failed to delete');
@@ -510,13 +522,13 @@ export const ReadyMadeAdminSection: React.FC = () => {
     try {
       if (editingVariant) {
         // Update existing variant
-        const res = await fetch(`/api/ready-made/admin/variants/${editingVariant.id}`, {
+        const res = await adminFetch(`/api/ready-made/admin/variants/${editingVariant.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(variantFormData)
         });
         const data = await res.json();
-        if (data.success) {
+        if (res.ok && data.success) {
           showNotice('success', t('Variant updated', 'ভ্যারিয়েন্ট আপডেট হয়েছে'));
           // Refresh products to show updated variants
           const prodRes = await fetch(`/api/ready-made/products/${selectedProductForVariants.slug}`);
@@ -524,16 +536,18 @@ export const ReadyMadeAdminSection: React.FC = () => {
           if (prodData.success) setSelectedProductForVariants(prodData.data);
           setEditingVariant(null);
           fetchData();
+        } else {
+          showNotice('error', data.error || data.message || 'Failed to update variant');
         }
       } else {
         // Add new variant to product
-        const res = await fetch(`/api/ready-made/admin/products/${selectedProductForVariants.id}/variants`, {
+        const res = await adminFetch(`/api/ready-made/admin/products/${selectedProductForVariants.id}/variants`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(variantFormData)
         });
         const data = await res.json();
-        if (data.success) {
+        if (res.ok && data.success) {
           showNotice('success', t('New variant added', 'নতুন ভ্যারিয়েন্ট যুক্ত হয়েছে'));
           // Refresh product variants
           const prodRes = await fetch(`/api/ready-made/products/${selectedProductForVariants.slug}`);
@@ -546,6 +560,8 @@ export const ReadyMadeAdminSection: React.FC = () => {
             sku: `${selectedProductForVariants.slug.toUpperCase().slice(0, 4)}-${Number(prev.size) + 2 || '42'}-${prev.color.slice(0, 3).toUpperCase()}`
           }));
           fetchData();
+        } else {
+          showNotice('error', data.error || data.message || 'Failed to add variant');
         }
       }
     } catch (err: any) {
@@ -555,13 +571,12 @@ export const ReadyMadeAdminSection: React.FC = () => {
 
   // Delete Variant
   const handleDeleteVariant = async (variantId: string) => {
-    if (!confirm(t('Are you sure you want to delete this variant?', 'আপনি কি নিশ্চিত এই ভ্যারিয়েন্টটি মুছে ফেলতে চান?'))) return;
     try {
-      const res = await fetch(`/api/ready-made/admin/variants/${variantId}`, {
+      const res = await adminFetch(`/api/ready-made/admin/variants/${variantId}`, {
         method: 'DELETE'
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         showNotice('success', t('Variant removed', 'ভ্যারিয়েন্ট মুছে ফেলা হয়েছে'));
         if (selectedProductForVariants) {
           const prodRes = await fetch(`/api/ready-made/products/${selectedProductForVariants.slug}`);
@@ -569,6 +584,8 @@ export const ReadyMadeAdminSection: React.FC = () => {
           if (prodData.success) setSelectedProductForVariants(prodData.data);
         }
         fetchData();
+      } else {
+        showNotice('error', data.error || data.message || 'Failed to delete variant');
       }
     } catch (err: any) {
       showNotice('error', err.message || 'Failed to delete variant');
@@ -581,7 +598,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
     if (!selectedVariant) return;
 
     try {
-      const res = await fetch('/api/ready-made/admin/inventory/adjust', {
+      const res = await adminFetch('/api/ready-made/admin/inventory/adjust', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -591,12 +608,12 @@ export const ReadyMadeAdminSection: React.FC = () => {
         })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setAdjustModalOpen(false);
         showNotice('success', t('Stock level synchronized with audit log', 'স্টক সফলভাবে সমন্বয় করা হয়েছে'));
         fetchData();
       } else {
-        showNotice('error', data.message || 'Failed to adjust stock');
+        showNotice('error', data.error || data.message || 'Failed to adjust stock');
       }
     } catch (err: any) {
       showNotice('error', err.message || 'Stock adjust error');
@@ -606,7 +623,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
   // Quick Restock shortcut (+5 units)
   const handleQuickRestock = async (variant: any, amount: number = 5) => {
     try {
-      const res = await fetch('/api/ready-made/admin/inventory/adjust', {
+      const res = await adminFetch('/api/ready-made/admin/inventory/adjust', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -616,19 +633,21 @@ export const ReadyMadeAdminSection: React.FC = () => {
         })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         showNotice('success', `Added +${amount} to ${variant.sku}`);
         fetchData();
+      } else {
+        showNotice('error', data.error || data.message || 'Failed to restock');
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      showNotice('error', err.message || 'Failed to restock');
     }
   };
 
   // Update Order Status
   const handleUpdateOrderStatus = async (orderId: string, newStatus: string) => {
     try {
-      const res = await fetch(`/api/ready-made/admin/orders/${orderId}/status`, {
+      const res = await adminFetch(`/api/ready-made/admin/orders/${orderId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -637,14 +656,16 @@ export const ReadyMadeAdminSection: React.FC = () => {
         })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setOrderDetailModal(data.data);
         setStatusUpdateNote('');
         showNotice('success', t(`Order status set to ${newStatus}`, `অর্ডার স্ট্যাটাস ${newStatus} করা হয়েছে`));
         fetchData();
+      } else {
+        showNotice('error', data.error || data.message || 'Failed to update order status');
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      showNotice('error', err.message || 'Failed to update order status');
     }
   };
 
@@ -654,7 +675,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
     if (!newCouponCode.trim()) return;
 
     try {
-      const res = await fetch('/api/ready-made/admin/coupons', {
+      const res = await adminFetch('/api/ready-made/admin/coupons', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -666,13 +687,15 @@ export const ReadyMadeAdminSection: React.FC = () => {
         })
       });
       const data = await res.json();
-      if (data.success) {
+      if (res.ok && data.success) {
         setNewCouponCode('');
         showNotice('success', t('Promo coupon created', 'কুপন তৈরি সম্পন্ন'));
         fetchData();
+      } else {
+        showNotice('error', data.error || data.message || 'Failed to create coupon');
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      showNotice('error', err.message || 'Failed to create coupon');
     }
   };
 

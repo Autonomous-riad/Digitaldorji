@@ -398,27 +398,41 @@ export const AdminCatalog: React.FC = () => {
     setShowAddGarmentModal(true);
   };
 
-  const handleCreateGarment = (e: React.FormEvent) => {
+  const handleCreateGarment = async (e: React.FormEvent) => {
     e.preventDefault();
-    const newG = {
-      id: `g_${Date.now()}`,
-      nameEn: nameEn || 'Bespoke Garment',
-      nameBn: nameBn || nameEn || 'কাস্টম পোশাক',
-      categoryEn,
-      categoryBn: categoryEn,
-      gender,
-      basePrice: Number(basePrice) || 1200,
-      recommendedFabricGaz: Number(recommendedGaz) || 2.5,
-      standardDays: Number(standardDays) || 5,
-      expressDays: Math.max(2, (Number(standardDays) || 5) - 2),
-      expressPriceExtra: 500,
-      image: '/images/garments/panjabi-kurta.jpg',
-      popular: true,
-      active: true,
-      measurementSchema: ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা']
-    };
-    setGarmentsList([newG, ...garmentsList]);
-    setShowAddGarmentModal(false);
+    if (!nameEn.trim()) {
+      triggerToast('Please enter the garment name in English', 'error');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const res = await adminApi.createGarment({
+        nameEn: nameEn.trim(),
+        nameBn: nameBn.trim() || nameEn.trim(),
+        categoryEn,
+        categoryBn: categoryEn,
+        gender,
+        basePrice: Number(basePrice) || 1200,
+        recommendedFabricGaz: Number(recommendedGaz) || 2.5,
+        standardDays: Number(standardDays) || 5,
+        expressDays: Math.max(2, (Number(standardDays) || 5) - 2),
+        expressPriceExtra: 500,
+        image: '/images/garments/panjabi-kurta.jpg',
+        popular: true,
+        active: true,
+        measurementSchema: ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা']
+      });
+      if (res.garment) {
+        setGarmentsList(prev => [res.garment, ...prev]);
+      }
+      setShowAddGarmentModal(false);
+      triggerToast(t('New garment style saved to catalog!', 'নতুন পোশাক ক্যাটালগে সেভ হয়েছে!'), 'success');
+    } catch (err: any) {
+      triggerToast(err.message || 'Failed to create garment style', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleSaveEditGarment = async (e: React.FormEvent) => {
@@ -479,10 +493,21 @@ export const AdminCatalog: React.FC = () => {
     setCustomFields(customFields.filter((_, i) => i !== index));
   };
 
-  const handleSaveSchema = () => {
+  const handleSaveSchema = async () => {
     if (!schemaGarment) return;
-    setGarmentsList(prev => prev.map(g => g.id === schemaGarment.id ? { ...g, measurementSchema: customFields } : g));
-    setSchemaGarment(null);
+    setIsSubmitting(true);
+    try {
+      await adminApi.updateGarment(schemaGarment.id, { measurementSchema: customFields });
+      setGarmentsList(prev =>
+        prev.map(g => g.id === schemaGarment.id ? { ...g, measurementSchema: customFields } : g)
+      );
+      setSchemaGarment(null);
+      triggerToast(t('Measurement schema saved!', 'মেজারমেন্ট স্কিমা সেভ হয়েছে!'), 'success');
+    } catch (err: any) {
+      triggerToast(err.message || 'Failed to save measurement schema', 'error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   // Option and Category Management Handlers

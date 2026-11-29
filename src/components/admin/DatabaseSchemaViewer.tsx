@@ -20,7 +20,7 @@ import {
   FileCode,
   ShieldCheck
 } from 'lucide-react';
-import { schemaApi } from '../../services/api';
+import { schemaApi, getStoredToken } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 
 export const DatabaseSchemaViewer: React.FC = () => {
@@ -31,8 +31,38 @@ export const DatabaseSchemaViewer: React.FC = () => {
   const [tableData, setTableData] = useState<any[]>([]);
   const [joinedOrders, setJoinedOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [exportingSql, setExportingSql] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedSql, setCopiedSql] = useState(false);
+
+  const handleDownloadSqlDump = async () => {
+    setExportingSql(true);
+    setExportError('');
+    try {
+      const token = getStoredToken();
+      const res = await fetch('/api/schema/export-sql', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.error || `Export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'digital_dorji_hostinger_db.sql';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setExportError(err.message || 'Failed to download SQL dump');
+    } finally {
+      setExportingSql(false);
+    }
+  };
 
   const TABLES_META = [
     { name: 'customers', icon: Users, label: 'Customers', desc: 'Registered customers & contacts' },
@@ -439,14 +469,20 @@ export const DatabaseSchemaViewer: React.FC = () => {
                 </p>
               </div>
 
-              <a
-                href="/api/schema/export-sql"
-                download="digital_dorji_hostinger_db.sql"
-                className="shrink-0 flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
-              >
-                <FileCode className="w-4 h-4" />
-                <span>Download Hostinger .SQL Dump</span>
-              </a>
+              <div className="shrink-0 flex flex-col items-end gap-1">
+                <button
+                  type="button"
+                  onClick={handleDownloadSqlDump}
+                  disabled={exportingSql}
+                  className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-60 text-white text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
+                >
+                  <FileCode className="w-4 h-4" />
+                  <span>{exportingSql ? 'Generating .SQL...' : 'Download Hostinger .SQL Dump'}</span>
+                </button>
+                {exportError && (
+                  <span className="text-[11px] text-rose-300 font-semibold">{exportError}</span>
+                )}
+              </div>
             </div>
 
             {/* Step-by-Step Hostinger Instructions */}

@@ -1,7 +1,11 @@
 import { Router, Request, Response } from 'express';
 import { db, Customer, Address, MeasurementProfile, Measurement, Garment, RelationalOrder, OrderItem, OrderStatusHistoryItem, Payment, Delivery, Staff, Notification } from '../db';
+import { requireAdmin } from '../auth';
 
 export const schemaRouter = Router();
+
+// Strictly protect all schema inspection, mutation, and SQL export endpoints (Master Admin only)
+schemaRouter.use(requireAdmin);
 
 // ==============================================================================
 // 1. Schema Overview & Table Meta
@@ -466,6 +470,18 @@ schemaRouter.post('/deliveries', (req: Request, res: Response) => {
 // ==============================================================================
 schemaRouter.get('/staff', (req: Request, res: Response) => {
   res.json({ count: db.getRelationalStaff().length, data: db.getRelationalStaff() });
+});
+
+// ==============================================================================
+// 13. Notifications
+// ==============================================================================
+schemaRouter.get('/notifications', (req: Request, res: Response) => {
+  const { order_id } = req.query;
+  let list = db.getData().notifications || [];
+  if (order_id) {
+    list = list.filter(n => n.order_id === order_id);
+  }
+  res.json({ count: list.length, data: list });
 });
 
 // ==============================================================================

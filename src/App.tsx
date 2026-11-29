@@ -203,8 +203,13 @@ const AppRouterContent: React.FC = () => {
   // Dedicated Master Portal entry route: /Autonomous only (do not expose via /admin or /admin/login)
   const lowerPath = currentPath.toLowerCase();
   if (lowerPath === '/autonomous' || lowerPath === '/autonomous/') {
-    if (!isLoading && user && (user.role === 'admin' || user.role === 'staff')) {
-      return <Navigate to="/admin/dashboard" replace />;
+    if (!isLoading && user) {
+      if (user.role === 'admin') {
+        return <Navigate to="/admin/dashboard" replace />;
+      }
+      if (user.role === 'staff') {
+        return <Navigate to="/staff/dashboard" replace />;
+      }
     }
     return (
       <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-orange-600" /></div>}>
@@ -298,29 +303,37 @@ const AppRouterContent: React.FC = () => {
       return <Navigate to="/" replace />;
     }
 
-    if (user.role !== 'admin' && user.role !== 'staff') {
+    if (user.role === 'staff') {
+      return <Navigate to="/staff/dashboard" replace />;
+    }
+
+    if (user.role !== 'admin') {
       return <Navigate to="/" replace />;
     }
+
+    const adminPath = currentPath.split('?')[0];
+    const renderAdminPage = () => {
+      if (adminPath === '/admin' || adminPath === '/admin/dashboard') return <AdminDashboard />;
+      if (adminPath === '/admin/orders' || adminPath.startsWith('/admin/orders/')) return <AdminOrders />;
+      if (adminPath === '/admin/ready-made') return <ReadyMadeAdminSection />;
+      if (adminPath === '/admin/customers') return <AdminCustomers />;
+      if (adminPath === '/admin/measurements') return <AdminMeasurements />;
+      if (adminPath === '/admin/pickups') return <AdminPickups />;
+      if (adminPath === '/admin/production') return <AdminProduction />;
+      if (adminPath === '/admin/delivery') return <AdminDelivery />;
+      if (adminPath === '/admin/payments') return <AdminPayments />;
+      if (adminPath === '/admin/products' || adminPath === '/admin/catalog') return <AdminCatalog />;
+      if (adminPath === '/admin/staff' || adminPath === '/admin/users') return <AdminStaff />;
+      if (adminPath === '/admin/reports') return <AdminReports />;
+      if (adminPath === '/admin/database') return <DatabaseSchemaViewer />;
+      if (adminPath === '/admin/settings') return <AdminSettings />;
+      return <Navigate to="/admin/dashboard" replace />;
+    };
 
     return (
       <Suspense fallback={<AdminLoadingFallback />}>
         <SEOHead {...seo} />
-        <AdminLayout>
-          {(currentPath === '/admin' || currentPath === '/admin/dashboard') && <AdminDashboard />}
-          {(currentPath === '/admin/orders' || currentPath.startsWith('/admin/orders/')) && <AdminOrders />}
-          {currentPath === '/admin/ready-made' && <ReadyMadeAdminSection />}
-          {currentPath === '/admin/customers' && <AdminCustomers />}
-          {currentPath === '/admin/measurements' && <AdminMeasurements />}
-          {currentPath === '/admin/pickups' && <AdminPickups />}
-          {currentPath === '/admin/production' && <AdminProduction />}
-          {currentPath === '/admin/delivery' && <AdminDelivery />}
-          {currentPath === '/admin/payments' && <AdminPayments />}
-          {(currentPath === '/admin/products' || currentPath === '/admin/catalog') && <AdminCatalog />}
-          {(currentPath === '/admin/staff' || currentPath === '/admin/users') && <AdminStaff />}
-          {currentPath === '/admin/reports' && <AdminReports />}
-          {currentPath === '/admin/database' && <DatabaseSchemaViewer />}
-          {currentPath === '/admin/settings' && <AdminSettings />}
-        </AdminLayout>
+        <AdminLayout>{renderAdminPage()}</AdminLayout>
       </Suspense>
     );
   }

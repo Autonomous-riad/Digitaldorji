@@ -483,13 +483,15 @@ adminRouter.put('/orders/:id/assign', requirePermission('orders', 'edit'), (req:
 // PUT /api/admin/orders/:id/notes - Add internal tailor notes
 adminRouter.put('/orders/:id/notes', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const { tailorNotes } = req.body;
+  const { tailorNotes, assignedTailor, assignedRider } = req.body;
 
   let updatedOrder: any = null;
   db.mutate(data => {
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
-      order.tailorNotes = tailorNotes;
+      if (tailorNotes !== undefined) order.tailorNotes = tailorNotes;
+      if (assignedTailor !== undefined) order.assignedTailor = assignedTailor;
+      if (assignedRider !== undefined) order.assignedRider = assignedRider;
       updatedOrder = order;
     }
   });
@@ -1075,7 +1077,7 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
 });
 
 // POST /api/admin/expenses - Add new workshop/business expense
-adminRouter.post('/expenses', requirePermission('reports', 'view'), (req: AuthenticatedRequest, res: Response) => {
+adminRouter.post('/expenses', requirePermission('reports', 'create'), (req: AuthenticatedRequest, res: Response) => {
   const { title, category, amount, date, notes } = req.body;
   if (!title || !amount || Number(amount) <= 0) {
     return res.status(400).json({ error: 'Expense title and positive amount are required' });
@@ -1100,7 +1102,7 @@ adminRouter.post('/expenses', requirePermission('reports', 'view'), (req: Authen
 });
 
 // DELETE /api/admin/expenses/:id - Delete an expense record
-adminRouter.delete('/expenses/:id', requirePermission('reports', 'view'), (req: AuthenticatedRequest, res: Response) => {
+adminRouter.delete('/expenses/:id', requirePermission('reports', 'delete'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   db.mutate(data => {
     if (!data.expenses) data.expenses = [];
@@ -1175,10 +1177,15 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
 
   db.mutate(data => {
     if (!data.pickups) data.pickups = [];
-    const pickup: any = data.pickups.find(p => p.id === id || p.order_id === id);
+    const pickup: any = data.pickups.find(
+      p => p.id === id || p.order_id === id || p.orderId === id || p.orderNumber === id || p.order_number === id
+    );
     if (pickup) {
       if (status) pickup.status = status;
-      if (assignedRider) pickup.assigned_rider = assignedRider;
+      if (assignedRider) {
+        pickup.assignedRider = assignedRider;
+        pickup.assigned_rider = assignedRider;
+      }
       if (followUpNote && String(followUpNote).trim()) {
         if (!Array.isArray(pickup.followUpLogs)) pickup.followUpLogs = [];
         pickup.followUpLogs.unshift({
@@ -1193,7 +1200,13 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
       updatedPickup = pickup;
 
       // Also update linked order stage
-      const order: any = data.orders.find(o => o.id === pickup.order_id || o.orderNumber === pickup.order_number);
+      const order: any = data.orders.find(
+        o =>
+          o.id === pickup.order_id ||
+          o.id === pickup.orderId ||
+          o.orderNumber === pickup.order_number ||
+          o.orderNumber === pickup.orderNumber
+      );
       if (order) {
         if (status === 'completed' || status === 'collected') {
           order.currentStage = 'fabric_received_at_shop';
@@ -1509,49 +1522,103 @@ adminRouter.get('/payments', requirePermission('orders', 'view'), (req: Authenti
   const rmOrders = data.ready_made_orders || [];
 
   const payments = [
-    ...bespokeOrders.map((o: any) => ({
-      id: 'pay-' + o.id,
-      orderId: o.id,
-      orderNumber: o.orderNumber,
-      customerName: o.customerName,
-      customerPhone: o.customerPhone,
-      amount: o.grandTotal || o.total || 1500,
-      paymentMethod: o.paymentMethod || 'bkash',
-      paymentStatus: o.paymentStatus || 'paid',
-      transactionId: o.paymentTrxId || o.transactionId || 'TRX' + Date.now().toString(36).toUpperCase(),
-      createdAt: o.createdAt
-    })),
-    ...rmOrders.map((ro: any) => ({
-      id: 'pay-rm-' + ro.id,
-      orderId: ro.id,
-      orderNumber: ro.order_number,
-      customerName: ro.customer_name,
-      customerPhone: ro.customer_phone,
-      amount: ro.total || 0,
-      paymentMethod: ro.payment_method || 'cod',
-      paymentStatus: ro.payment_status || 'pending',
-      transactionId: ro.payment_trx_id || `RM-TRX-${ro.order_number}`,
-      createdAt: ro.created_at
-    }))
+    ...bespokeOrders.map((o: any) => {
+      const method = o.paymentMethod || 'bkash';
+      const status = o.paymentStatus || 'pending';
+      const trxId = o.paymentTrxId || o.transactionId || `TRX-${o.orderNumber || o.id}`;
+      return {
+        id: 'pay-' + o.id,
+        orderId: o.id,
+        orderNumber: o.orderNumber,
+        orderType: 'bespoke',
+        customerName: o.customerName,
+        customerPhone: o.customerPhone,
+        amount: o.grandTotal || o.total || 0,
+        paymentMethod: method,
+        paymentStatus: status,
+        transactionId: trxId,
+        method,
+        status,
+        trxId,
+        createdAt: o.createdAt
+      };
+    }),
+    ...rmOrders.map((ro: any) => {
+      const method = ro.payment_method || 'cod';
+      const status = ro.payment_status || 'pending';
+      const trxId = ro.payment_trx_id || `RM-TRX-${ro.order_number}`;
+      return {
+        id: 'pay-rm-' + ro.id,
+        orderId: ro.id,
+        orderNumber: ro.order_number,
+        orderType: 'ready_made',
+        customerName: ro.customer_name,
+        customerPhone: ro.customer_phone,
+        amount: ro.total || 0,
+        paymentMethod: method,
+        paymentStatus: status,
+        transactionId: trxId,
+        method,
+        status,
+        trxId,
+        createdAt: ro.created_at
+      };
+    })
   ];
 
   res.json({ payments });
 });
 
-// PUT /api/admin/payments/:id/verify - Verify payment
+// PUT /api/admin/payments/:id/verify - Verify payment (Bespoke + Ready-Made orders)
 adminRouter.put('/payments/:id/verify', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { status, trxId } = req.body;
+  const nextStatus = status || 'paid';
 
   let updatedOrder: any = null;
   db.mutate(data => {
-    const order = (data.orders || []).find(o => 'pay-' + o.id === id || o.id === id || o.orderNumber === id);
+    const order = (data.orders || []).find(
+      o => 'pay-' + o.id === id || o.id === id || o.orderNumber === id
+    );
     if (order) {
-      order.paymentStatus = status || 'paid';
-      if (trxId) order.transactionId = trxId;
+      order.paymentStatus = nextStatus;
+      if (nextStatus === 'paid') {
+        order.balanceDue = 0;
+        order.advancePaid = order.grandTotal || order.total || order.advancePaid || 0;
+      }
+      if (trxId) {
+        order.paymentTrxId = trxId;
+        order.transactionId = trxId;
+      }
       updatedOrder = order;
+      return;
+    }
+
+    const rmOrder = (data.ready_made_orders || []).find(
+      ro => 'pay-rm-' + ro.id === id || ro.id === id || ro.order_number === id
+    );
+    if (rmOrder) {
+      rmOrder.payment_status = nextStatus;
+      if (trxId) {
+        (rmOrder as any).payment_trx_id = trxId;
+      }
+      if (nextStatus === 'paid' && rmOrder.order_status === 'Payment Pending') {
+        rmOrder.order_status = 'Confirmed';
+      }
+      rmOrder.status_history = rmOrder.status_history || [];
+      rmOrder.status_history.push({
+        status: rmOrder.order_status,
+        timestamp: new Date().toISOString(),
+        note: `Payment marked as ${nextStatus} by ${req.user?.name || 'Admin'}${trxId ? ` (TrxID: ${trxId})` : ''}`
+      });
+      rmOrder.updated_at = new Date().toISOString();
+      updatedOrder = rmOrder;
     }
   });
+
+  if (!updatedOrder) {
+    return res.status(404).json({ error: 'Order payment record not found' });
+  }
 
   res.json({ message: 'Payment status updated', order: updatedOrder });
 });
@@ -1564,10 +1631,92 @@ adminRouter.get('/catalog', requirePermission('catalog', 'view'), (req: Authenti
   });
 });
 
+// POST /api/admin/catalog/garments - Create new bespoke garment style
+adminRouter.post('/catalog/garments', requirePermission('catalog', 'create'), (req: AuthenticatedRequest, res: Response) => {
+  const {
+    nameEn,
+    nameBn,
+    categoryEn,
+    categoryBn,
+    gender,
+    basePrice,
+    recommendedFabricGaz,
+    standardDays,
+    expressDays,
+    expressPriceExtra,
+    image,
+    popular,
+    active,
+    measurementSchema,
+    customizationGroups
+  } = req.body;
+
+  if (!nameEn || !String(nameEn).trim()) {
+    return res.status(400).json({ error: 'Garment English name is required' });
+  }
+
+  const priceNum = Number(basePrice);
+  const gazNum = Number(recommendedFabricGaz ?? 2.5);
+  const daysNum = Number(standardDays ?? 5);
+
+  if (isNaN(priceNum) || priceNum < 0) {
+    return res.status(400).json({ error: 'Base price must be a positive number' });
+  }
+  if (isNaN(gazNum) || gazNum < 0) {
+    return res.status(400).json({ error: 'Recommended fabric gaz must be a positive number' });
+  }
+  if (isNaN(daysNum) || daysNum < 1) {
+    return res.status(400).json({ error: 'Standard days must be at least 1' });
+  }
+
+  const cleanNameEn = String(nameEn).trim();
+  const newGarment = {
+    id: `g_${Date.now().toString(36)}`,
+    nameEn: cleanNameEn,
+    nameBn: nameBn && String(nameBn).trim() ? String(nameBn).trim() : cleanNameEn,
+    categoryEn: categoryEn || 'Traditional',
+    categoryBn: categoryBn || categoryEn || 'ঐতিহ্যবাহী',
+    gender: gender === 'women' ? 'women' : gender === 'kids' ? 'kids' : 'men',
+    basePrice: priceNum,
+    recommendedFabricGaz: gazNum,
+    standardDays: daysNum,
+    expressDays: Number(expressDays) || Math.max(2, daysNum - 2),
+    expressPriceExtra: Number(expressPriceExtra) || 500,
+    image: image && String(image).trim() ? String(image).trim() : '/images/garments/panjabi-kurta.jpg',
+    popular: popular !== false,
+    active: active !== false,
+    measurementSchema: Array.isArray(measurementSchema) && measurementSchema.length > 0
+      ? measurementSchema
+      : ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা'],
+    customizationGroups: Array.isArray(customizationGroups) ? customizationGroups : []
+  };
+
+  db.mutate(data => {
+    if (!Array.isArray(data.garments_catalog)) data.garments_catalog = [];
+    data.garments_catalog.unshift(newGarment);
+  });
+
+  res.status(201).json({ message: 'Garment style created successfully', garment: newGarment });
+});
+
 // PUT /api/admin/catalog/garments/:id - Update dynamic garment catalog item
 adminRouter.put('/catalog/garments/:id', requirePermission('catalog', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const { basePrice, standardDays, recommendedFabricGaz, popular, active, image, customizationGroups } = req.body;
+  const {
+    nameEn,
+    nameBn,
+    categoryEn,
+    categoryBn,
+    gender,
+    basePrice,
+    standardDays,
+    recommendedFabricGaz,
+    popular,
+    active,
+    image,
+    customizationGroups,
+    measurementSchema
+  } = req.body;
 
   // Input sanitization and validation (Harden Admin Panel Requirement)
   if (basePrice !== undefined && (isNaN(Number(basePrice)) || Number(basePrice) < 0)) {
@@ -1585,6 +1734,11 @@ adminRouter.put('/catalog/garments/:id', requirePermission('catalog', 'edit'), (
     const list = data.garments_catalog || [];
     const item = list.find(g => g.id === id);
     if (item) {
+      if (nameEn !== undefined && String(nameEn).trim()) item.nameEn = String(nameEn).trim();
+      if (nameBn !== undefined && String(nameBn).trim()) item.nameBn = String(nameBn).trim();
+      if (categoryEn !== undefined && String(categoryEn).trim()) item.categoryEn = String(categoryEn).trim();
+      if (categoryBn !== undefined && String(categoryBn).trim()) item.categoryBn = String(categoryBn).trim();
+      if (gender !== undefined) item.gender = gender === 'women' ? 'women' : gender === 'kids' ? 'kids' : 'men';
       if (basePrice !== undefined) item.basePrice = Number(basePrice);
       if (standardDays !== undefined) item.standardDays = Number(standardDays);
       if (recommendedFabricGaz !== undefined) item.recommendedFabricGaz = Number(recommendedFabricGaz);
@@ -1592,6 +1746,7 @@ adminRouter.put('/catalog/garments/:id', requirePermission('catalog', 'edit'), (
       if (active !== undefined) item.active = Boolean(active);
       if (image !== undefined && typeof image === 'string' && image.trim()) item.image = image.trim();
       if (customizationGroups !== undefined && Array.isArray(customizationGroups)) item.customizationGroups = customizationGroups;
+      if (measurementSchema !== undefined && Array.isArray(measurementSchema)) item.measurementSchema = measurementSchema;
       updatedGarment = item;
     }
   });

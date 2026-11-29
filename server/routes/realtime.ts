@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { requireStaffOrAdmin } from '../auth';
 
 export const realtimeRouter = Router();
 
@@ -39,7 +40,7 @@ realtimeRouter.get('/events', (req: Request, res: Response) => {
  * POST /api/realtime/broadcast
  * Broadcast notification payload to all active clients
  */
-realtimeRouter.post('/broadcast', (req: Request, res: Response) => {
+realtimeRouter.post('/broadcast', requireStaffOrAdmin, (req: Request, res: Response) => {
   const { notification, order } = req.body;
   if (!notification) {
     return res.status(400).json({ error: 'Notification payload required' });

@@ -48,9 +48,9 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
       origin: { y: 0.6 }
     });
 
-    // Fetch order details from tracking API
-    if (orderNumber && orderNumber !== 'success') {
-      const resolvedPhone = queryPhone || localOrder?.customerPhone || localOrder?.pickupAddress?.phone || 'all';
+    // Fetch order details from tracking API only when a verified phone number is available
+    const resolvedPhone = queryPhone || localOrder?.customerPhone || localOrder?.pickupAddress?.phone || '';
+    if (orderNumber && orderNumber !== 'success' && resolvedPhone) {
       fetch(`/api/orders/track?orderNumber=${encodeURIComponent(orderNumber)}&phone=${encodeURIComponent(resolvedPhone)}`)
         .then(res => res.json())
         .then(data => {

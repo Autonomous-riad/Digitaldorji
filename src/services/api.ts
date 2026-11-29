@@ -84,6 +84,18 @@ export const authApi = {
       body: JSON.stringify(payload)
     }),
 
+  sendPhoneOtp: (phone: string) =>
+    apiRequest<{ success: boolean; phone?: string; message?: string }>('/api/auth/phone-otp/send', {
+      method: 'POST',
+      body: JSON.stringify({ phone })
+    }),
+
+  verifyPhoneOtp: (phone: string, otp: string, name?: string) =>
+    apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/phone-otp/verify', {
+      method: 'POST',
+      body: JSON.stringify({ phone, otp, name })
+    }),
+
   getMe: () =>
     apiRequest<{ user: UserProfile; role: UserRole; isAdmin: boolean; isStaff: boolean; isStaffOrAdmin: boolean }>('/api/auth/me'),
 
@@ -192,12 +204,12 @@ export const adminApi = {
       body: JSON.stringify({ stage, note })
     }),
   assignOrderStaff: (id: string, data: { assignedTailor?: string; assignedRider?: string }) =>
-    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${id}/notes`, {
+    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${id}/assign`, {
       method: 'PUT',
       body: JSON.stringify(data)
     }),
-  updateOrderProof: (id: string, data: { proofPhotoUrl: string }) =>
-    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${id}/notes`, {
+  updateOrderProof: (id: string, data: { proofPhotoUrl?: string; fabricPhotoUrl?: string }) =>
+    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${id}/proof`, {
       method: 'PUT',
       body: JSON.stringify(data)
     }),
@@ -244,7 +256,27 @@ export const adminApi = {
       body: JSON.stringify({ status, trxId })
     }),
   getCatalog: () => apiRequest<{ garments: any[]; fabrics: any[] }>('/api/admin/catalog'),
-  updateGarment: (id: string, data: { basePrice?: number; standardDays?: number; recommendedFabricGaz?: number; popular?: boolean; active?: boolean; image?: string; customizationGroups?: any[] }) =>
+  createGarment: (data: {
+    nameEn: string;
+    nameBn?: string;
+    categoryEn?: string;
+    categoryBn?: string;
+    gender?: string;
+    basePrice: number;
+    recommendedFabricGaz?: number;
+    standardDays?: number;
+    expressDays?: number;
+    expressPriceExtra?: number;
+    image?: string;
+    popular?: boolean;
+    active?: boolean;
+    measurementSchema?: string[];
+  }) =>
+    apiRequest<{ message: string; garment: any }>('/api/admin/catalog/garments', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateGarment: (id: string, data: { nameEn?: string; nameBn?: string; categoryEn?: string; categoryBn?: string; gender?: string; basePrice?: number; standardDays?: number; recommendedFabricGaz?: number; popular?: boolean; active?: boolean; image?: string; customizationGroups?: any[]; measurementSchema?: string[] }) =>
     apiRequest(`/api/admin/catalog/garments/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data)

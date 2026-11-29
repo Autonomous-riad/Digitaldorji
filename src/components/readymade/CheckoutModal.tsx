@@ -19,6 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ReadyMadeOrder } from '../../types/readyMade';
 import { OrderSuccessModal } from './OrderSuccessModal';
 import { OXYGEN_CHATTOGRAM_ZONES, validatePickupEligibility } from '../../utils/geoDistance';
+import { getStoredToken } from '../../services/api';
 
 const BD_DISTRICTS = [
   'Chattogram',
@@ -175,7 +176,9 @@ export const CheckoutModal: React.FC = () => {
           product_id: item.product_id,
           variant_id: item.variant_id,
           sku: item.sku,
+          category: item.category,
           item_type: item.item_type,
+          fabric_details: item.fabric_details,
           tailor_details: item.tailor_details,
           product_name_en: item.product_name_en,
           product_name_bn: item.product_name_bn,
@@ -192,9 +195,15 @@ export const CheckoutModal: React.FC = () => {
         notes: notes.trim()
       };
 
+      const token = getStoredToken();
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
       const res = await fetch('/api/ready-made/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers,
         body: JSON.stringify(payload)
       });
 

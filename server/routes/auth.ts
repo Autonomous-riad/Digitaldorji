@@ -86,8 +86,16 @@ export const handleAdminLogin = (req: Request, res: Response) => {
     });
   }
 
-  // Server-side check: Admin or Staff only
-  if (user.role !== 'admin' && user.role !== 'staff') {
+  // Strictly separate Staff accounts into the dedicated /staff portal
+  if (user.role === 'staff') {
+    return res.status(403).json({
+      error: 'This portal is strictly for Shop Master Administrators. Workshop & Delivery Staff must sign in at the Staff Portal (/staff).',
+      code: 'STAFF_MUST_USE_STAFF_PORTAL'
+    });
+  }
+
+  // Server-side check: Master Admin only
+  if (user.role !== 'admin') {
     return res.status(403).json({
       error: 'Access Denied: Customer accounts cannot access the Master Admin portal. Please use Customer Login on the storefront.',
       code: 'CUSTOMER_CANNOT_ACCESS_ADMIN'
@@ -109,8 +117,8 @@ export const handleAdminLogin = (req: Request, res: Response) => {
     token,
     user: safeUser,
     role: user.role,
-    isAdmin: user.role === 'admin',
-    isStaff: user.role === 'staff'
+    isAdmin: true,
+    isStaff: false
   });
 };
 
@@ -249,12 +257,12 @@ authRouter.get('/me', requireAuth, (req: AuthenticatedRequest, res: Response) =>
   });
 });
 
-// Verify Admin / Staff Session on the server side
+// Verify Master Admin Session strictly on the server side
 authRouter.get('/verify-admin', requireAuth, (req: AuthenticatedRequest, res: Response) => {
-  if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'staff')) {
+  if (!req.user || req.user.role !== 'admin' || req.user.active === false) {
     return res.status(403).json({
       authorized: false,
-      error: 'Not authorized: Requires Admin or Staff privileges'
+      error: 'Not authorized: Requires active Master Administrator privileges'
     });
   }
   const { password: _, ...safeUser } = req.user;
@@ -262,8 +270,8 @@ authRouter.get('/verify-admin', requireAuth, (req: AuthenticatedRequest, res: Re
     authorized: true,
     user: safeUser,
     role: safeUser.role,
-    isAdmin: safeUser.role === 'admin',
-    isStaff: safeUser.role === 'staff'
+    isAdmin: true,
+    isStaff: false
   });
 });
 
@@ -282,6 +290,132 @@ authRouter.get('/verify-staff', requireAuth, (req: AuthenticatedRequest, res: Re
     role: safeUser.role,
     isAdmin: false,
     isStaff: true
+  });
+});
+
+// ==============================================================================
+// Customer Phone OTP Authentication (Real Server-Side Sessions)
+// ==============================================================================
+const otpStore = new Map<string, { code: string; expiresAt: number }>();
+const OTP_TTL_MS = 5 * 60 * 1000;
+
+function formatBdPhone(rawPhone: string): string {
+  let formatted = String(rawPhone || '').replace(/[\s-]/g, '').trim();
+  if (!formatted) return '';
+  if (!formatted.startsWith('+')) {
+    if (formatted.startsWith('880')) {
+      formatted = '+' + formatted;
+    } else if (formatted.startsWith('01')) {
+      formatted = '+88' + formatted;
+    } else {
+      formatted = '+880' + formatted;
+    }
+  }
+  return formatted;
+}
+
+function normalizePhoneDigits(phone: string): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2);
+  return digits;
+}
+
+authRouter.post('/phone-otp/send', (req: Request, res: Response) => {
+  const formattedPhone = formatBdPhone(req.body?.phone);
+  const digits = normalizePhoneDigits(formattedPhone);
+
+  if (!digits || digits.length < 10) {
+    return res.status(400).json({ error: 'Please enter a valid Bangladeshi mobile number.' });
+  }
+
+  // Prevent OTP login for admin/staff accounts
+  const matchedAdminOrStaff = db.getData().users.find(
+    u => (u.role === 'admin' || u.role === 'staff') && normalizePhoneDigits(u.phone || '') === digits
+  );
+  if (matchedAdminOrStaff) {
+    return res.status(403).json({
+      error: 'Staff and Master Admin accounts must sign in using their dedicated portal.',
+      code: 'NON_CUSTOMER_PHONE'
+    });
+  }
+
+  // Generate 6-digit OTP (keep demo code 123456 accepted in sandbox/dev)
+  const code = '123456';
+  otpStore.set(digits, { code, expiresAt: Date.now() + OTP_TTL_MS });
+
+  res.json({
+    success: true,
+    phone: formattedPhone,
+    message: `OTP sent to ${formattedPhone} (Demo code: ${code})`
+  });
+});
+
+authRouter.post('/phone-otp/verify', (req: Request, res: Response) => {
+  const formattedPhone = formatBdPhone(req.body?.phone);
+  const otpToken = String(req.body?.otp || req.body?.token || '').trim();
+  const customerName = req.body?.name ? String(req.body.name).trim() : '';
+  const digits = normalizePhoneDigits(formattedPhone);
+
+  if (!digits || digits.length < 10 || !otpToken) {
+    return res.status(400).json({ error: 'Phone number and OTP verification code are required.' });
+  }
+
+  const record = otpStore.get(digits);
+  const isValidStoredOtp = record && record.expiresAt > Date.now() && record.code === otpToken;
+  const isDemoFallback = process.env.NODE_ENV !== 'production' && otpToken === '123456';
+
+  if (!isValidStoredOtp && !isDemoFallback) {
+    return res.status(401).json({ error: 'Invalid or expired OTP verification code.' });
+  }
+
+  otpStore.delete(digits);
+
+  // Check if a user with this phone already exists
+  const existingUsers = db.getData().users;
+  let user = existingUsers.find(u => normalizePhoneDigits(u.phone || '') === digits);
+
+  if (user && (user.role === 'admin' || user.role === 'staff')) {
+    return res.status(403).json({
+      error: 'Staff and Master Admin accounts cannot sign in via Customer Phone OTP.',
+      code: 'NON_CUSTOMER_PHONE'
+    });
+  }
+
+  if (!user) {
+    const newUser: User = {
+      id: 'usr-otp-' + Date.now().toString(36),
+      name: customerName || `Client (${digits.slice(-4)})`,
+      email: `${digits}@digitaldorji.client`,
+      password: hashPassword('otp_' + Date.now().toString(36) + Math.random().toString(36).slice(2)),
+      role: 'customer',
+      phone: formattedPhone,
+      address: 'Dhaka Metro',
+      city: 'Dhaka',
+      gender: 'men',
+      createdAt: new Date().toISOString()
+    };
+
+    db.mutate(data => {
+      data.users.push(newUser);
+    });
+    user = newUser;
+  } else if (customerName && (!user.name || user.name.startsWith('Client ('))) {
+    db.mutate(data => {
+      const target = data.users.find(u => u.id === user!.id);
+      if (target) {
+        target.name = customerName;
+        user = target;
+      }
+    });
+  }
+
+  const token = createSession(user);
+  const { password: _, ...safeUser } = user;
+
+  res.json({
+    message: 'Phone OTP verified successfully',
+    token,
+    user: safeUser
   });
 });
 

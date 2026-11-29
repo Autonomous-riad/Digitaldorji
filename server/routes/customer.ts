@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { db } from '../db';
-import { requireCustomer, optionalAuth, AuthenticatedRequest } from '../auth';
+import { requireCustomer, optionalAuth, AuthenticatedRequest, hashPassword } from '../auth';
 
 export const customerRouter = Router();
 
@@ -202,7 +202,7 @@ customerRouter.get('/dashboard', requireCustomer, (req: AuthenticatedRequest, re
       savedMeasurements: userMeasurements.length,
       savedMeasurementsCount: userMeasurements.length,
       savedAddressesCount: userAddresses.length,
-      scheduledPickupsCount: userPickups.filter(p => p.status === 'pending').length,
+      scheduledPickupsCount: userPickups.filter(p => p.status === 'pending' || p.status === 'scheduled').length,
       totalSpent,
       totalPaid,
       totalDue
@@ -431,7 +431,7 @@ customerRouter.put('/profile', requireCustomer, (req: AuthenticatedRequest, res:
       if (address !== undefined) user.address = address.trim();
       if (city) user.city = city.trim();
       if (gender) user.gender = gender;
-      if (password && password.length >= 6) user.password = password;
+      if (password && String(password).length >= 6) user.password = hashPassword(String(password));
       updatedUser = user;
     }
   });

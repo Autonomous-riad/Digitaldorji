@@ -8,14 +8,30 @@ export const AdminPayments: React.FC = () => {
   const [payments, setPayments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+
+  const normalizePayment = (p: any) => ({
+    ...p,
+    method: p.paymentMethod || p.method || 'cod',
+    status: p.paymentStatus || p.status || 'pending',
+    trxId: p.transactionId || p.trxId || 'N/A',
+    amount: Number(p.amount) || 0,
+  });
+
+  const isVerifiedStatus = (status: string) => {
+    const s = String(status || '').toLowerCase();
+    return s === 'paid' || s === 'cod_collected' || s === 'verified' || s === 'completed';
+  };
 
   const fetchPayments = async () => {
     setLoading(true);
     try {
       const res = await adminApi.getPayments();
-      setPayments(res.payments || []);
-    } catch (err) {
+      setPayments((res.payments || []).map(normalizePayment));
+    } catch (err: any) {
       console.error('Failed to load payments:', err);
+      setNotice({ type: 'error', message: err.message || 'Failed to load payments' });
     } finally {
       setLoading(false);
     }
@@ -25,12 +41,31 @@ export const AdminPayments: React.FC = () => {
     fetchPayments();
   }, []);
 
-  const handleVerify = async (orderId: string) => {
+  const handleVerify = async (payment: any) => {
+    const targetId = payment.id || payment.orderId;
+    setVerifyingId(payment.orderId);
+    setNotice(null);
     try {
-      await adminApi.verifyPayment(orderId, 'paid');
-      setPayments(prev => prev.map(p => p.orderId === orderId ? { ...p, status: 'paid' } : p));
-    } catch (err) {
+      await adminApi.verifyPayment(targetId, 'paid', payment.trxId);
+      setPayments(prev =>
+        prev.map(p =>
+          p.orderId === payment.orderId
+            ? { ...p, status: 'paid', paymentStatus: 'paid' }
+            : p
+        )
+      );
+      setNotice({
+        type: 'success',
+        message: t(
+          `Payment verified for ${payment.orderNumber}`,
+          `${payment.orderNumber} এর পেমেন্ট অনুমোদিত হয়েছে`
+        )
+      });
+    } catch (err: any) {
       console.error('Failed to verify payment:', err);
+      setNotice({ type: 'error', message: err.message || 'Failed to verify payment' });
+    } finally {
+      setVerifyingId(null);
     }
   };
 
@@ -38,12 +73,17 @@ export const AdminPayments: React.FC = () => {
     const q = search.toLowerCase();
     return p.orderNumber?.toLowerCase().includes(q) ||
            p.customerName?.toLowerCase().includes(q) ||
+           p.customerPhone?.toLowerCase().includes(q) ||
            p.trxId?.toLowerCase().includes(q) ||
            p.method?.toLowerCase().includes(q);
   });
 
-  const totalCollected = payments.filter(p => p.status === 'paid').reduce((sum, p) => sum + (p.amount || 0), 0);
-  const totalPending = payments.filter(p => p.status === 'pending').reduce((sum, p) => sum + (p.amount || 0), 0);
+  const totalCollected = payments
+    .filter(p => isVerifiedStatus(p.status))
+    .reduce((sum, p) => sum + (p.amount || 0), 0);
+  const totalPending = payments
+    .filter(p => !isVerifiedStatus(p.status) && String(p.status || '').toLowerCase() !== 'refunded')
+    .reduce((sum, p) => sum + (p.amount || 0), 0);
 
   return (
     <div className="space-y-6">
@@ -62,10 +102,27 @@ export const AdminPayments: React.FC = () => {
           onClick={fetchPayments}
           className="p-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 cursor-pointer flex items-center gap-1.5 text-xs shadow-xs"
         >
-          <RefreshCw className="w-3.5 h-3.5 text-slate-700" />
+          <RefreshCw className={`w-3.5 h-3.5 text-slate-700 ${loading ? 'animate-spin' : ''}`} />
           <span>{t('Refresh', 'রিফ্রেশ')}</span>
         </button>
       </div>
+
+      {notice && (
+        <div
+          className={`p-3 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
+            notice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-red-50 border-red-200 text-red-700'
+          }`}
+        >
+          {notice.type === 'success' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{notice.message}</span>
+        </div>
+      )}
 
       {/* Financial Overview Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -115,41 +172,64 @@ export const AdminPayments: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 text-slate-900">
-              {filtered.map((item) => (
-                <tr key={item.orderId} className="hover:bg-slate-50 transition-colors">
-                  <td className="p-3.5 font-mono font-bold text-indigo-700">{item.orderNumber}</td>
-                  <td className="p-3.5">
-                    <div className="font-bold text-slate-950">{item.customerName}</div>
-                    <div className="text-[11px] text-slate-600 font-mono">{item.customerPhone}</div>
-                  </td>
-                  <td className="p-3.5">
-                    <span className="font-bold uppercase text-slate-950">{item.method}</span>
-                    <div className="text-[11px] font-mono text-indigo-700 font-semibold mt-0.5">{item.trxId}</div>
-                  </td>
-                  <td className="p-3.5 font-mono font-bold text-slate-950">৳{item.amount}</td>
-                  <td className="p-3.5">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
-                      item.status === 'paid'
-                        ? 'bg-emerald-50 text-green-700 border-emerald-200'
-                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                    }`}>
-                      {item.status}
-                    </span>
-                  </td>
-                  <td className="p-3.5 text-right">
-                    {item.status !== 'paid' ? (
-                      <button
-                        onClick={() => handleVerify(item.orderId)}
-                        className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs"
-                      >
-                        {t('Approve Payment', 'অনুমোদন')}
-                      </button>
-                    ) : (
-                      <span className="text-[11px] text-green-700 font-bold">✓ Verified</span>
-                    )}
+              {filtered.map((item) => {
+                const verified = isVerifiedStatus(item.status);
+                const refunded = String(item.status || '').toLowerCase() === 'refunded';
+                return (
+                  <tr key={item.id || item.orderId} className="hover:bg-slate-50 transition-colors">
+                    <td className="p-3.5 font-mono font-bold text-indigo-700">
+                      <div>{item.orderNumber}</div>
+                      {item.orderType === 'ready_made' && (
+                        <span className="text-[10px] font-sans font-semibold text-teal-700">Ready-Made</span>
+                      )}
+                    </td>
+                    <td className="p-3.5">
+                      <div className="font-bold text-slate-950">{item.customerName}</div>
+                      <div className="text-[11px] text-slate-600 font-mono">{item.customerPhone}</div>
+                    </td>
+                    <td className="p-3.5">
+                      <span className="font-bold uppercase text-slate-950">{item.method}</span>
+                      <div className="text-[11px] font-mono text-indigo-700 font-semibold mt-0.5">{item.trxId}</div>
+                    </td>
+                    <td className="p-3.5 font-mono font-bold text-slate-950">৳{item.amount.toLocaleString()}</td>
+                    <td className="p-3.5">
+                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase border ${
+                        verified
+                          ? 'bg-emerald-50 text-green-700 border-emerald-200'
+                          : refunded
+                          ? 'bg-rose-50 text-rose-700 border-rose-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}>
+                        {String(item.status || 'pending').replace(/_/g, ' ')}
+                      </span>
+                    </td>
+                    <td className="p-3.5 text-right">
+                      {!verified && !refunded ? (
+                        <button
+                          onClick={() => handleVerify(item)}
+                          disabled={verifyingId === item.orderId}
+                          className="px-2.5 py-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold cursor-pointer shadow-xs"
+                        >
+                          {verifyingId === item.orderId
+                            ? t('Approving...', 'যাচাই হচ্ছে...')
+                            : t('Approve Payment', 'অনুমোদন')}
+                        </button>
+                      ) : refunded ? (
+                        <span className="text-[11px] text-rose-700 font-bold">Refunded</span>
+                      ) : (
+                        <span className="text-[11px] text-green-700 font-bold">✓ Verified</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {!loading && filtered.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="p-8 text-center text-slate-500">
+                    {t('No matching payment records found.', 'কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি।')}
                   </td>
                 </tr>
-              ))}
+              )}
             </tbody>
           </table>
         </div>

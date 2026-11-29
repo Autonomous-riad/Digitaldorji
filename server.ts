@@ -66,7 +66,12 @@ async function startServer() {
   app.use('/api/auth/login', loginRateLimiter);
   app.use('/api/auth/admin-login', loginRateLimiter);
   app.use('/api/auth/staff-login', loginRateLimiter);
+  app.use('/api/auth/phone-otp', loginRateLimiter);
   app.use('/api/auth', authRouter);
+
+  app.post('/api/orders', orderPlacementRateLimiter);
+  app.post('/api/customer/orders', orderPlacementRateLimiter);
+  app.post('/api/ready-made/orders', orderPlacementRateLimiter);
 
   app.use('/api/orders', ordersRouter);
   app.use('/api/payment', paymentRouter);

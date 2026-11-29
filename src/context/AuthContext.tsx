@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { UserProfile, UserRole } from '../types/auth';
-import { authApi, getStoredToken, setStoredToken } from '../services/api';
+import { authApi, customerApi, getStoredToken, setStoredToken } from '../services/api';
 import { isDeliveryStaffUser } from '../utils/permissions';
 
 interface AuthContextType {
@@ -62,48 +62,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   const sendPhoneOtp = async (phone: string): Promise<{ success: boolean; message?: string }> => {
-    let formattedPhone = phone.trim();
-    if (!formattedPhone.startsWith('+')) {
-      if (formattedPhone.startsWith('880')) {
-        formattedPhone = '+' + formattedPhone;
-      } else if (formattedPhone.startsWith('01')) {
-        formattedPhone = '+88' + formattedPhone;
-      } else {
-        formattedPhone = '+880' + formattedPhone;
-      }
-    }
-    return { success: true, message: `OTP sent to ${formattedPhone} (Demo code: 123456)` };
+    const res = await authApi.sendPhoneOtp(phone);
+    return { success: !!res.success, message: res.message };
   };
 
-  const verifyPhoneOtp = async (phone: string, _otpToken: string, customerName?: string): Promise<UserProfile> => {
+  const verifyPhoneOtp = async (phone: string, otpToken: string, customerName?: string): Promise<UserProfile> => {
     setIsLoading(true);
-    let formattedPhone = phone.trim();
-    if (!formattedPhone.startsWith('+')) {
-      if (formattedPhone.startsWith('880')) formattedPhone = '+' + formattedPhone;
-      else if (formattedPhone.startsWith('01')) formattedPhone = '+88' + formattedPhone;
-      else formattedPhone = '+880' + formattedPhone;
+    try {
+      const res = await authApi.verifyPhoneOtp(phone, otpToken, customerName);
+      setStoredToken(res.token);
+      setToken(res.token);
+      setUser(res.user);
+      return res.user;
+    } finally {
+      setIsLoading(false);
     }
-
-    const fallbackId = 'cust_' + Math.random().toString(36).substring(2, 9);
-    const fallbackName = customerName || `Client (${formattedPhone.slice(-4)})`;
-    const fallbackUser: UserProfile = {
-      id: fallbackId,
-      name: fallbackName,
-      email: `${formattedPhone.replace(/\D/g, '')}@digitaldorji.client`,
-      role: 'customer',
-      phone: formattedPhone,
-      address: 'Dhaka Metro',
-      city: 'Dhaka',
-      gender: 'men',
-      createdAt: new Date().toISOString()
-    };
-
-    const sessionToken = 'sess_otp_' + Date.now();
-    setStoredToken(sessionToken);
-    setToken(sessionToken);
-    setUser(fallbackUser);
-    setIsLoading(false);
-    return fallbackUser;
   };
 
   const login = async (email: string, password: string): Promise<UserProfile> => {
@@ -160,6 +133,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const updateProfile = async (data: { name?: string; phone?: string; email?: string; address?: string; city?: string }) => {
     if (!user) return;
+    if (user.role === 'customer') {
+      const res = await customerApi.updateProfile(data);
+      if (res.profile) {
+        setUser(res.profile);
+        return;
+      }
+    }
     const updated = {
       ...user,
       ...data,

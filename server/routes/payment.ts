@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { db, Payment, Notification, restoreBespokeOrderInventory, restoreReadyMadeOrderInventory } from '../db';
 import { sslcommerz } from '../sslcommerz';
 import { requireStaffOrAdmin, AuthenticatedRequest } from '../auth';
+import { requirePermission } from '../lib/permissions';
 
 export const paymentRouter = Router();
 
@@ -618,7 +619,7 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
  * POST /api/payment/refund
  * Admin-only refund execution via SSLCommerz Refund API.
  */
-paymentRouter.post('/refund', requireStaffOrAdmin, async (req: AuthenticatedRequest, res: Response) => {
+paymentRouter.post('/refund', requirePermission('orders', 'edit'), async (req: AuthenticatedRequest, res: Response) => {
   const { orderId, amount, reason } = req.body;
 
   if (!orderId) {
@@ -627,59 +628,86 @@ paymentRouter.post('/refund', requireStaffOrAdmin, async (req: AuthenticatedRequ
 
   const data = db.getData();
   const order = data.orders.find(o => o.id === orderId || o.orderNumber === orderId);
+  const rmOrder = !order
+    ? (data.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId)
+    : null;
 
-  if (!order) {
+  if (!order && !rmOrder) {
     return res.status(404).json({ error: 'Order not found.' });
   }
 
-  const refundAmount = Number(amount || order.advancePaid || order.grandTotal);
+  const targetId = order ? order.id : rmOrder!.id;
+  const targetOrderNumber = order ? order.orderNumber : rmOrder!.order_number;
+  const targetPhone = order
+    ? (order.customerPhone || order.pickupAddress?.phone || '01700000000')
+    : (rmOrder!.customer_phone || '01700000000');
+
+  const refundAmount = Number(
+    amount || (order ? (order.advancePaid || order.grandTotal) : rmOrder!.total)
+  );
   if (refundAmount <= 0) {
     return res.status(400).json({ error: 'Refund amount must be greater than zero.' });
   }
 
   // Find SSLCommerz payment record
-  const payment = data.payments.find(p => p.order_id === order.id && p.provider === 'sslcommerz' && p.status !== 'refunded');
-  const bankTranId = payment?.provider_txn_id || order.paymentTrxId;
+  const payment = data.payments.find(p => p.order_id === targetId && p.provider === 'sslcommerz' && p.status !== 'refunded');
+  const bankTranId = payment?.provider_txn_id || (order ? order.paymentTrxId : (rmOrder as any)?.payment_trx_id);
 
   try {
     const refundResult = await sslcommerz.refund({
-      bank_tran_id: bankTranId || `TEST-TRX-${order.orderNumber}`,
+      bank_tran_id: bankTranId || `TEST-TRX-${targetOrderNumber}`,
       refund_amount: refundAmount,
       refund_remarks: reason || 'Customer requested refund / order cancelled by master tailor',
     });
 
     if (refundResult.success) {
       db.mutate(d => {
-        const o = d.orders.find(item => item.id === order.id);
-        if (o) {
-          o.paymentStatus = 'refunded';
-          o.refundedAmount = refundAmount;
-          o.currentStage = 'cancelled';
-          o.status = 'cancelled';
-          restoreBespokeOrderInventory(d, o, reason || 'Order Refunded via SSLCommerz');
-          if (!o.statusHistory) o.statusHistory = [];
-          o.statusHistory.push({
-            stage: o.currentStage,
-            timestamp: new Date().toISOString(),
-            noteEn: `Refund of ৳${refundAmount} successfully processed via SSLCommerz (Ref ID: ${refundResult.refund_ref_id || 'N/A'}). Reason: ${reason || 'Customer request'}`,
-            noteBn: `এসএসএলকমার্জের মাধ্যমে ৳${refundAmount} রিফান্ড সফলভাবে সম্পন্ন হয়েছে। কারণ: ${reason || 'গ্রাহকের অনুরোধ'}`,
-          });
+        if (order) {
+          const o = d.orders.find(item => item.id === order.id);
+          if (o) {
+            o.paymentStatus = 'refunded';
+            o.refundedAmount = refundAmount;
+            o.currentStage = 'cancelled';
+            o.status = 'cancelled';
+            restoreBespokeOrderInventory(d, o, reason || 'Order Refunded via SSLCommerz');
+            if (!o.statusHistory) o.statusHistory = [];
+            o.statusHistory.push({
+              stage: o.currentStage,
+              timestamp: new Date().toISOString(),
+              noteEn: `Refund of ৳${refundAmount} successfully processed via SSLCommerz (Ref ID: ${refundResult.refund_ref_id || 'N/A'}). Reason: ${reason || 'Customer request'}`,
+              noteBn: `এসএসএলকমার্জের মাধ্যমে ৳${refundAmount} রিফান্ড সফলভাবে সম্পন্ন হয়েছে। কারণ: ${reason || 'গ্রাহকের অনুরোধ'}`,
+            });
+          }
+        } else if (rmOrder) {
+          const ro = (d.ready_made_orders || []).find(item => item.id === rmOrder.id);
+          if (ro) {
+            ro.payment_status = 'refunded';
+            ro.order_status = 'Cancelled';
+            restoreReadyMadeOrderInventory(d, ro, reason || 'Ready-Made Order Refunded via SSLCommerz');
+            ro.status_history = ro.status_history || [];
+            ro.status_history.push({
+              status: 'Cancelled',
+              timestamp: new Date().toISOString(),
+              note: `Refund of ৳${refundAmount} processed via SSLCommerz (Ref ID: ${refundResult.refund_ref_id || 'N/A'}). Reason: ${reason || 'Customer request'}`,
+            });
+            ro.updated_at = new Date().toISOString();
+          }
         }
 
         // Update payment table status
-        const pay = d.payments.find(p => p.order_id === order.id);
+        const pay = d.payments.find(p => p.order_id === targetId);
         if (pay) {
           pay.status = 'refunded';
           pay.raw_response = { ...pay.raw_response, refund: refundResult };
         }
 
         // Trigger SMS notification
-        const smsTemplate = `আপনার অর্ডারের রিফান্ড ৳${refundAmount} সফলভাবে প্রসেস করা হয়েছে। অর্ডার নং: ${order.orderNumber}। ধন্যবাদ, ডিজিটাল দর্জি।`;
+        const smsTemplate = `আপনার অর্ডারের রিফান্ড ৳${refundAmount} সফলভাবে প্রসেস করা হয়েছে। অর্ডার নং: ${targetOrderNumber}। ধন্যবাদ, ডিজিটাল দর্জি।`;
         d.notifications.unshift({
           id: `notif-${Date.now().toString(36)}`,
-          order_id: order.id,
+          order_id: targetId,
           channel: 'sms',
-          recipient: order.customerPhone || order.pickupAddress?.phone || '01700000000',
+          recipient: targetPhone,
           template: smsTemplate,
           status: 'sent',
           sent_at: new Date().toISOString(),
@@ -690,8 +718,8 @@ paymentRouter.post('/refund', requireStaffOrAdmin, async (req: AuthenticatedRequ
         success: true,
         message: `Refund of ৳${refundAmount} processed successfully.`,
         refundRefId: refundResult.refund_ref_id,
-        orderId: order.id,
-        orderNumber: order.orderNumber,
+        orderId: targetId,
+        orderNumber: targetOrderNumber,
       });
     }
 
@@ -713,7 +741,7 @@ paymentRouter.post('/refund', requireStaffOrAdmin, async (req: AuthenticatedRequ
  * PUT /api/payment/cod-collected/:orderId
  * Cash-on-Delivery collection marking by Admin or Delivery Rider upon delivery.
  */
-paymentRouter.put('/cod-collected/:orderId', requireStaffOrAdmin, (req: AuthenticatedRequest, res: Response) => {
+paymentRouter.put('/cod-collected/:orderId', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { orderId } = req.params;
   const { amountCollected, notes } = req.body;
 
@@ -760,6 +788,33 @@ paymentRouter.put('/cod-collected/:orderId', requireStaffOrAdmin, (req: Authenti
       });
 
       updatedOrder = order;
+      return;
+    }
+
+    const rmOrder = (d.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId);
+    if (rmOrder) {
+      const amount = Number(amountCollected || rmOrder.total || 0);
+      rmOrder.payment_status = 'paid';
+      rmOrder.status_history = rmOrder.status_history || [];
+      rmOrder.status_history.push({
+        status: rmOrder.order_status,
+        timestamp: new Date().toISOString(),
+        note: `Cash on Delivery collected (৳${amount}) by ${req.user?.name || 'Staff'}. ${notes || ''}`
+      });
+      rmOrder.updated_at = new Date().toISOString();
+
+      d.payments.unshift({
+        id: `pay-${Date.now().toString(36)}`,
+        order_id: rmOrder.id,
+        provider: 'cash_on_delivery',
+        provider_txn_id: `COD-${rmOrder.order_number}-${Date.now().toString(36)}`,
+        amount,
+        status: 'collected',
+        raw_response: { collectedBy: req.user?.name || 'Staff', notes },
+        created_at: new Date().toISOString(),
+      });
+
+      updatedOrder = rmOrder;
     }
   });
 

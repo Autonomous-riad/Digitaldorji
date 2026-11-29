@@ -419,9 +419,9 @@ function handleTrackOrder(req: Request, res: Response) {
 
     if (matchedRM) {
       const rmPhone = normalizePhone(matchedRM.customer_phone || '');
-      const isRecentRM = matchedRM.created_at && (Date.now() - new Date(matchedRM.created_at).getTime() < 15 * 60 * 1000);
-      const phoneMatches = (phoneQuery.trim().toLowerCase() === 'all' && isRecentRM) ||
-        Boolean(cleanPhone && rmPhone && (rmPhone === cleanPhone || rmPhone.endsWith(cleanPhone) || cleanPhone.endsWith(rmPhone)));
+      const phoneMatches = Boolean(
+        cleanPhone && rmPhone && (rmPhone === cleanPhone || rmPhone.endsWith(cleanPhone) || cleanPhone.endsWith(rmPhone))
+      );
       if (!phoneMatches) {
         return res.status(403).json({
           error: 'Security Verification Failed: The phone number entered does not match the contact number for this Order ID.',
@@ -507,10 +507,8 @@ function handleTrackOrder(req: Request, res: Response) {
   // Verify customer phone number for both bespoke and ready-made orders
   const orderPhone1 = normalizePhone(matchedOrder.customerPhone || '');
   const orderPhone2 = normalizePhone(matchedOrder.pickupAddress?.phone || '');
-  const isRecentOrder = matchedOrder.createdAt && (Date.now() - new Date(matchedOrder.createdAt).getTime() < 15 * 60 * 1000);
 
   const phoneMatches =
-    (phoneQuery.trim().toLowerCase() === 'all' && isRecentOrder) ||
     Boolean(cleanPhone && orderPhone1 && (orderPhone1 === cleanPhone || orderPhone1.endsWith(cleanPhone) || cleanPhone.endsWith(orderPhone1))) ||
     Boolean(cleanPhone && orderPhone2 && (orderPhone2 === cleanPhone || orderPhone2.endsWith(cleanPhone) || cleanPhone.endsWith(orderPhone2)));
 

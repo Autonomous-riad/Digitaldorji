@@ -172,7 +172,7 @@ export interface TailoredCartDetails {
 export interface ReadyMadeCartItem {
   id: string;
   cart_id: string;
-  item_type?: 'ready_made' | 'tailored';
+  item_type?: 'ready_made' | 'tailored' | 'fabric';
   product_id: string;
   variant_id: string;
   sku: string;
@@ -190,6 +190,16 @@ export interface ReadyMadeCartItem {
   total_price: number; // (unit_price + customization_total) * quantity
   quantity: number;
   stock_available: number;
+  fabric_details?: {
+    fabricId?: string;
+    fabricSource?: string;
+    materialComposition?: string;
+    widthInches?: number;
+    gsm?: number;
+    yards?: number;
+    pricePerYard?: number;
+    origin?: string;
+  };
   tailor_details?: TailoredCartDetails;
 }
 
@@ -212,7 +222,7 @@ export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
 export interface ReadyMadeOrderItem {
   id: string;
   order_id: string;
-  item_type?: 'ready_made' | 'fabric';
+  item_type?: 'ready_made' | 'fabric' | 'tailored';
   product_id: string;
   variant_id: string;
   sku: string;
@@ -227,6 +237,8 @@ export interface ReadyMadeOrderItem {
   customization_total: number;
   total_price: number;
   fabric_details?: {
+    fabricId?: string;
+    fabricSource?: string;
     materialComposition?: string;
     weightGsm?: number;
     gaz?: number;

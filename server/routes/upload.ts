@@ -11,7 +11,7 @@ const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
  * POST /api/upload
  * Validates base64 data URLs or uploaded payload for avatar / measurement photos / fabric samples
  */
-uploadRouter.post('/', async (req: Request, res: Response) => {
+uploadRouter.post('/', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { dataUrl, filename, mimeType, size } = req.body;
 
