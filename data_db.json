@@ -6410,6 +6410,13 @@
       "role": "admin",
       "createdAt": 1795989173537,
       "expiresAt": 1796593973537
+    },
+    {
+      "token": "db_sess_f19fdae5a25ec46813a6528d623240dd21c0ae302dadf9ea585e0d0a361f14e3",
+      "userId": "usr-admin-01",
+      "role": "admin",
+      "createdAt": 1795989804451,
+      "expiresAt": 1796594604451
     }
   ]
 }

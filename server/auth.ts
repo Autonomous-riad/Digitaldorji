@@ -79,6 +79,9 @@ function saveSessionsToDb() {
   }
 }
 
+// Hydrate active sessions from persistent DB on server boot
+syncSessionsFromDb();
+
 export function createSession(user: User): string {
   syncSessionsFromDb();
   const token = 'db_sess_' + crypto.randomBytes(32).toString('hex');
@@ -110,6 +113,7 @@ export function getSession(token: string): Session | null {
 }
 
 export function revokeSession(token: string) {
+  syncSessionsFromDb();
   sessions.delete(token);
   saveSessionsToDb();
 }

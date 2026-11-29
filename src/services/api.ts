@@ -1,6 +1,17 @@
 import { UserProfile, UserRole } from '../types/auth';
 
 const TOKEN_STORAGE_KEY = 'digitaldorji_auth_token_v2';
+export const AUTH_SESSION_EXPIRED_EVENT = 'digitaldorji:session-expired';
+
+const AUTH_CREDENTIAL_ENDPOINTS = new Set([
+  '/api/auth/login',
+  '/api/auth/admin-login',
+  '/api/auth/staff-login',
+  '/api/auth/register',
+  '/api/auth/send-otp',
+  '/api/auth/verify-otp',
+  '/api/admin/login'
+]);
 
 export function getStoredToken(): string | null {
   try {
@@ -19,6 +30,13 @@ export function setStoredToken(token: string | null) {
     }
   } catch (err) {
     console.error('Error saving auth token:', err);
+  }
+}
+
+export function notifySessionExpired() {
+  setStoredToken(null);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(AUTH_SESSION_EXPIRED_EVENT));
   }
 }
 
@@ -50,6 +68,12 @@ export async function apiRequest<T = any>(
     } catch {
       // fallback to status text
     }
+
+    const basePath = endpoint.split('?')[0];
+    if (response.status === 401 && token && !AUTH_CREDENTIAL_ENDPOINTS.has(basePath)) {
+      notifySessionExpired();
+    }
+
     const err = new Error(errorMessage) as any;
     err.status = response.status;
     throw err;

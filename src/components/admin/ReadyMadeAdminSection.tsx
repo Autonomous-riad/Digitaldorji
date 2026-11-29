@@ -38,16 +38,20 @@ import {
 } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { uploadApi, getStoredToken } from '../../services/api';
+import { uploadApi, getStoredToken, notifySessionExpired } from '../../services/api';
 import { ModalShell } from '../common/ModalShell';
 
-const adminFetch = (url: string, options: RequestInit = {}) => {
+const adminFetch = async (url: string, options: RequestInit = {}) => {
   const token = getStoredToken();
   const headers = new Headers(options.headers || {});
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  return fetch(url, { ...options, headers });
+  const response = await fetch(url, { ...options, headers });
+  if (response.status === 401 && token) {
+    notifySessionExpired();
+  }
+  return response;
 };
 
 const ATELIER_READY_MADE_PRESETS = [

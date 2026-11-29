@@ -145,8 +145,10 @@ export const AdminStaff: React.FC = () => {
     try {
       const res = await adminApi.getStaff();
       setStaff(res.staff || []);
-    } catch (err) {
-      console.error('Failed to load staff:', err);
+    } catch (err: any) {
+      if (err?.status !== 401) {
+        toast.error(err?.message || t('Failed to load workshop staff.', 'ওয়ার্কশপ স্টাফ লোড করতে সমস্যা হয়েছে।'));
+      }
     } finally {
       setStaffLoading(false);
     }
@@ -158,17 +160,20 @@ export const AdminStaff: React.FC = () => {
     try {
       const res = await adminApi.getUsers();
       setUsers(res.users || []);
-    } catch (err) {
-      console.error('Failed to load users:', err);
+    } catch (err: any) {
+      if (err?.status !== 401) {
+        toast.error(err?.message || t('Failed to load user accounts.', 'ইউজার অ্যাকাউন্ট লোড করতে সমস্যা হয়েছে।'));
+      }
     } finally {
       setUsersLoading(false);
     }
   };
 
   useEffect(() => {
+    if (!currentUser?.id) return;
     fetchStaff();
     fetchUsers();
-  }, []);
+  }, [currentUser?.id]);
 
   // Quick Preset Helper
   const applyUserPreset = (preset: 'viewer' | 'editor' | 'admin' | 'followup' | 'customizer' | 'delivery') => {

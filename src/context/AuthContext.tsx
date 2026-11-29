@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { UserProfile, UserRole } from '../types/auth';
-import { authApi, customerApi, getStoredToken, setStoredToken } from '../services/api';
+import { authApi, customerApi, getStoredToken, setStoredToken, AUTH_SESSION_EXPIRED_EVENT } from '../services/api';
 import { isDeliveryStaffUser } from '../utils/permissions';
 
 interface AuthContextType {
@@ -47,8 +47,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const res = await authApi.getMe();
       setUser(res.user);
       setToken(currentToken);
-    } catch (err) {
-      console.warn('Session expired or invalid:', err);
+    } catch {
       setStoredToken(null);
       setToken(null);
       setUser(null);
@@ -59,6 +58,29 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   useEffect(() => {
     refreshUser();
+
+    const handleSessionExpired = () => {
+      setToken(null);
+      setUser(null);
+      setIsLoading(false);
+    };
+
+    const handleStorageChange = (event: StorageEvent) => {
+      if (event.key === 'digitaldorji_auth_token_v2') {
+        if (!event.newValue) {
+          handleSessionExpired();
+        } else {
+          refreshUser();
+        }
+      }
+    };
+
+    window.addEventListener(AUTH_SESSION_EXPIRED_EVENT, handleSessionExpired);
+    window.addEventListener('storage', handleStorageChange);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_EXPIRED_EVENT, handleSessionExpired);
+      window.removeEventListener('storage', handleStorageChange);
+    };
   }, []);
 
   const sendPhoneOtp = async (phone: string): Promise<{ success: boolean; message?: string }> => {
