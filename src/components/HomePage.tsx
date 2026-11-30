@@ -6,8 +6,17 @@ import {
   mergeHomepageConfig,
   NavTargetType,
   HomepageSectionEntry,
+  HomepageCustomizationConfig,
+  StudioZoneId,
 } from '../data/defaultHomepageConfig';
 import { renderCustomIcon } from './Header';
+import {
+  resolveCardRadiusClass,
+  resolveFontFamilyCss,
+  resolveSurfaceStyle,
+} from '../utils/surfaceStyles';
+import { CustomSectionRenderer } from './homepage/CustomSectionRenderer';
+import { PreviewSelectableZone } from './homepage/PreviewSelectableZone';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -16,15 +25,32 @@ import {
   Building2,
 } from 'lucide-react';
 
-export const HomePage: React.FC = () => {
+interface HomePageProps {
+  configOverride?: HomepageCustomizationConfig;
+  previewMode?: boolean;
+  selectedZone?: StudioZoneId | null;
+  onSelectZone?: (zoneId: StudioZoneId) => void;
+}
+
+export const HomePage: React.FC<HomePageProps> = ({
+  configOverride,
+  previewMode = false,
+  selectedZone,
+  onSelectZone,
+}) => {
   const { t, setActiveStep, updateFabricDetails, shopSettings } = useTailor();
   const { navigate } = useRouter();
   const { user } = useAuth();
 
-  const hpConfig = mergeHomepageConfig(shopSettings?.homepageCustomization);
+  const hpConfig = configOverride || mergeHomepageConfig(shopSettings?.homepageCustomization);
   const { hero, divisions, processCoverage, pageTheme } = hpConfig;
 
+  const headingFontStyle = { fontFamily: resolveFontFamilyCss(pageTheme.headingFont) };
+  const bodyFontStyle = { fontFamily: resolveFontFamilyCss(pageTheme.bodyFont) };
+  const radiusClass = resolveCardRadiusClass(pageTheme.cardRadius);
+
   const handleNavigateTarget = (targetType: NavTargetType, customUrl?: string) => {
+    if (previewMode) return;
     switch (targetType) {
       case 'home':
         setActiveStep('home');
@@ -85,28 +111,25 @@ export const HomePage: React.FC = () => {
       ? 'text-2xl sm:text-5xl lg:text-6xl'
       : 'text-xl sm:text-4xl lg:text-5xl';
 
-  const heroBackgroundStyle: React.CSSProperties =
-    hero.bgType === 'solid'
-      ? { backgroundColor: hero.bgSolidColor, color: hero.textColor }
-      : hero.bgType === 'image' && hero.bgImageUrl
-      ? {
-          backgroundImage: `linear-gradient(rgba(15,23,42,${
-            (hero.bgOverlayOpacity ?? 75) / 100
-          }), rgba(15,23,42,${(hero.bgOverlayOpacity ?? 75) / 100})), url(${hero.bgImageUrl})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-          color: hero.textColor,
-        }
-      : {
-          backgroundImage: `linear-gradient(to right, ${hero.bgGradientFrom}, ${hero.bgGradientVia}, ${hero.bgGradientTo})`,
-          color: hero.textColor,
-        };
+  const heroPaddingClass =
+    hero.paddingSize === 'compact'
+      ? 'p-4 sm:p-6 lg:p-8'
+      : hero.paddingSize === 'spacious'
+      ? 'p-6 sm:p-12 lg:p-16'
+      : 'p-5 sm:p-10 lg:p-12';
+
+  const heroBackgroundStyle: React.CSSProperties = {
+    ...resolveSurfaceStyle(hero.surfaceBackground, hero.bgSolidColor),
+    color: hero.textColor || '#FCFBF8',
+    borderColor: hero.borderColor || '#9BA3B0',
+  };
 
   const renderHeroSection = (key: string) => {
     const visibleButtons = hero.buttons.filter((b) => b.visible);
     const visibleInfoRows = hero.shopCard.infoRows.filter((r) => r.visible);
     const primaryBtn = visibleButtons[0];
     const secondaryBtns = visibleButtons.slice(1);
+    const heroMutedColor = hero.mutedTextColor || hero.textColor || '#E8ECF2';
 
     const textColumn = (
       <div
@@ -122,7 +145,7 @@ export const HomePage: React.FC = () => {
               backgroundColor: hero.topBadgeBgColor,
               color: hero.topBadgeTextColor,
             }}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#FCFBF8]/15 text-[#FCFBF8] text-[11px] sm:text-sm font-bold border border-[#C5CBD4]/35 backdrop-blur-xs"
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] sm:text-sm font-bold border border-white/25 backdrop-blur-xs"
           >
             <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
             <span className="line-clamp-1">{t(hero.topBadgeEn, hero.topBadgeBn)}</span>
@@ -130,16 +153,16 @@ export const HomePage: React.FC = () => {
         )}
 
         <h1
-          style={{ color: hero.textColor }}
-          className={`${heroHeadingSizeClass} font-extrabold tracking-tight leading-snug sm:leading-tight text-[#FCFBF8] font-serif-title`}
+          style={{ ...headingFontStyle, color: hero.textColor }}
+          className={`${heroHeadingSizeClass} font-extrabold tracking-tight leading-snug sm:leading-tight [text-wrap:balance]`}
         >
           {t(hero.headingEn, hero.headingBn)}
         </h1>
 
         {hero.showSubtitle && (
           <p
-            style={{ color: hero.textColor, opacity: 0.92 }}
-            className="text-xs sm:text-base text-[#E8ECF2] leading-relaxed max-w-2xl font-medium"
+            style={{ color: heroMutedColor, opacity: 0.94 }}
+            className="text-xs sm:text-base leading-relaxed max-w-2xl font-medium"
           >
             {t(hero.subtitleEn, hero.subtitleBn)}
           </p>
@@ -150,12 +173,13 @@ export const HomePage: React.FC = () => {
             {primaryBtn && (
               <button
                 key={primaryBtn.id}
+                type="button"
                 onClick={() => handleNavigateTarget(primaryBtn.targetType, primaryBtn.customUrl)}
                 style={{
                   backgroundColor: primaryBtn.bgColor,
                   color: primaryBtn.textColor,
                 }}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl bg-[#FCFBF8] hover:opacity-95 text-[#0F172A] font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[44px]"
+                className="w-full sm:w-auto px-5 py-3 rounded-xl hover:opacity-95 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[44px] whitespace-nowrap"
               >
                 {renderCustomIcon(primaryBtn.icon, 'w-4 h-4 shrink-0')}
                 <span>{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
@@ -168,18 +192,20 @@ export const HomePage: React.FC = () => {
                 {secondaryBtns.map((btn) => {
                   const isLoginTarget = btn.targetType === 'login' || btn.targetType === 'account';
                   const displayLabel =
-                    isLoginTarget && user
+                    isLoginTarget && user && !previewMode
                       ? t('My Account', 'আমার প্যানেল')
                       : t(btn.labelEn, btn.labelBn);
                   return (
                     <button
                       key={btn.id}
+                      type="button"
                       onClick={() => handleNavigateTarget(btn.targetType, btn.customUrl)}
                       style={{
                         backgroundColor: btn.bgColor,
                         color: btn.textColor,
+                        borderColor: btn.borderColor || 'rgba(197,203,212,0.4)',
                       }}
-                      className="px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl bg-[#FCFBF8]/15 hover:opacity-90 text-[#FCFBF8] border border-[#C5CBD4]/40 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer min-h-[44px]"
+                      className="px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl hover:opacity-90 border font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer min-h-[44px] whitespace-nowrap"
                     >
                       {renderCustomIcon(btn.icon, 'w-4 h-4 shrink-0')}
                       <span className="truncate">{displayLabel}</span>
@@ -193,36 +219,47 @@ export const HomePage: React.FC = () => {
       </div>
     );
 
-    const shopCardColumn = hero.shopCard.visible ? (
+    const shopCardSurfaceStyle = resolveSurfaceStyle(
+      hero.shopCard.surfaceBackground,
+      hero.shopCard.bgColor
+    );
+    const shopCardText = hero.shopCard.textColor || '#0F172A';
+    const shopCardMuted = hero.shopCard.mutedTextColor || shopCardText;
+    const shopCardBorder = hero.shopCard.borderColor || '#C5CBD4';
+
+    const shopCardInner = (
       <div
         style={{
-          backgroundColor: hero.shopCard.bgColor,
-          color: hero.shopCard.textColor,
+          ...shopCardSurfaceStyle,
+          color: shopCardText,
+          borderColor: shopCardBorder,
         }}
-        className={`${
-          hero.layoutOrder === 'stacked' ? 'lg:col-span-12' : 'lg:col-span-5'
-        } bg-[#FCFBF8] text-[#0F172A] rounded-2xl p-4 sm:p-6 border border-[#C5CBD4] shadow-lg space-y-3.5 sm:space-y-4`}
+        className={`${radiusClass} p-4 sm:p-6 border shadow-lg space-y-3.5 sm:space-y-4`}
       >
-        <div className="flex items-center justify-between border-b border-[#DCE0E6] pb-3.5">
+        <div
+          style={{ borderColor: shopCardBorder }}
+          className="flex items-center justify-between border-b pb-3.5"
+        >
           <div className="flex items-center gap-3">
             {hero.shopCard.logoImageUrl ? (
               <img
                 src={hero.shopCard.logoImageUrl}
                 alt="Atelier Logo"
-                className="w-11 h-11 rounded-xl object-cover border border-[#C5CBD4] shadow-xs shrink-0"
+                style={{ borderColor: shopCardBorder }}
+                className="w-11 h-11 rounded-xl object-cover border shadow-xs shrink-0"
               />
             ) : (
               <div
                 style={{ backgroundColor: hero.shopCard.iconBgColor }}
-                className="w-11 h-11 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
+                className="w-11 h-11 rounded-xl text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
               >
                 <Building2 className="w-5 h-5" />
               </div>
             )}
             <div>
               <h2
-                style={{ color: hero.shopCard.textColor }}
-                className="text-lg font-extrabold text-[#0F172A]"
+                style={{ ...headingFontStyle, color: shopCardText }}
+                className="text-lg font-extrabold"
               >
                 {hero.shopCard.customTitle || shopSettings?.shopName || 'Digital Dorji Atelier'}
               </h2>
@@ -234,7 +271,7 @@ export const HomePage: React.FC = () => {
                 backgroundColor: hero.shopCard.statusBadgeBgColor,
                 color: hero.shopCard.statusBadgeTextColor,
               }}
-              className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-900 border border-emerald-300"
+              className="px-2.5 py-1 rounded-full text-xs font-extrabold whitespace-nowrap"
             >
               {t(hero.shopCard.statusBadgeEn, hero.shopCard.statusBadgeBn)}
             </span>
@@ -244,39 +281,45 @@ export const HomePage: React.FC = () => {
         <div className="space-y-3 text-sm">
           {visibleInfoRows.length > 0 && (
             <>
-              {/* First Row Full Width */}
               {visibleInfoRows[0] && (
                 <div
-                  style={{ backgroundColor: visibleInfoRows[0].bgColor }}
-                  className="flex items-start gap-3 p-3 rounded-xl bg-[#F4F1EA] border border-[#DCE0E6]"
+                  style={{
+                    backgroundColor: visibleInfoRows[0].bgColor,
+                    borderColor: shopCardBorder,
+                    color: '#0F172A',
+                  }}
+                  className="flex items-start gap-3 p-3 rounded-xl border"
                 >
-                  {renderCustomIcon(visibleInfoRows[0].icon, 'w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5')}
+                  {renderCustomIcon(visibleInfoRows[0].icon, 'w-4 h-4 shrink-0 mt-0.5')}
                   <div>
-                    <p className="font-extrabold text-[#0F172A]">
+                    <p className="font-extrabold">
                       {t(visibleInfoRows[0].titleEn, visibleInfoRows[0].titleBn)}
                     </p>
-                    <p className="text-xs text-[#334155] font-medium mt-0.5">
+                    <p className="text-xs font-medium mt-0.5 opacity-80">
                       {t(visibleInfoRows[0].subtitleEn, visibleInfoRows[0].subtitleBn)}
                     </p>
                   </div>
                 </div>
               )}
 
-              {/* Remaining Rows in 2-col Grid */}
               {visibleInfoRows.length > 1 && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {visibleInfoRows.slice(1).map((row) => (
                     <div
                       key={row.id}
-                      style={{ backgroundColor: row.bgColor }}
-                      className="flex items-start gap-2.5 p-3 rounded-xl bg-[#F4F1EA] border border-[#DCE0E6]"
+                      style={{
+                        backgroundColor: row.bgColor,
+                        borderColor: shopCardBorder,
+                        color: '#0F172A',
+                      }}
+                      className="flex items-start gap-2.5 p-3 rounded-xl border"
                     >
-                      {renderCustomIcon(row.icon, 'w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5')}
+                      {renderCustomIcon(row.icon, 'w-4 h-4 shrink-0 mt-0.5')}
                       <div>
-                        <p className="text-xs font-extrabold text-[#0F172A]">
+                        <p className="text-xs font-extrabold">
                           {t(row.titleEn, row.titleBn)}
                         </p>
-                        <p className="text-xs text-[#334155] font-semibold mt-0.5">
+                        <p className="text-xs font-semibold mt-0.5 opacity-80">
                           {t(row.subtitleEn, row.subtitleBn)}
                         </p>
                       </div>
@@ -292,31 +335,43 @@ export const HomePage: React.FC = () => {
               style={{
                 backgroundColor: hero.shopCard.guaranteeBgColor,
                 color: hero.shopCard.guaranteeTextColor,
+                borderColor: shopCardBorder,
               }}
-              className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-950"
+              className="flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs font-bold"
             >
               <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
+                <ShieldCheck className="w-4 h-4 shrink-0" />
                 {t(hero.shopCard.guaranteeTextEn, hero.shopCard.guaranteeTextBn)}
               </span>
-              <span className="text-[#2C3A52] font-extrabold">
+              <span className="font-extrabold">
                 {hero.shopCard.guaranteeRightBadge}
               </span>
             </div>
           )}
         </div>
       </div>
+    );
+
+    const shopCardColumn = hero.shopCard.visible ? (
+      <div className={hero.layoutOrder === 'stacked' ? 'lg:col-span-12' : 'lg:col-span-5'}>
+        <PreviewSelectableZone
+          zoneId="hero_card"
+          label="Hero Shop Card"
+          previewMode={previewMode}
+          selectedZone={selectedZone}
+          onSelectZone={onSelectZone}
+        >
+          {shopCardInner}
+        </PreviewSelectableZone>
+      </div>
     ) : null;
 
-    return (
+    const sectionEl = (
       <section
         key={key}
         style={heroBackgroundStyle}
-        className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#1E2530] via-[#2C3A52] to-[#354662] text-[#FCFBF8] p-5 sm:p-10 lg:p-12 border border-[#9BA3B0] shadow-md"
+        className={`relative overflow-hidden ${radiusClass} sm:rounded-3xl ${heroPaddingClass} border shadow-md`}
       >
-        <div className="absolute -top-24 -right-24 w-80 h-80 bg-[#E8ECF2]/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-72 h-72 bg-[#0F172A]/40 rounded-full blur-3xl pointer-events-none" />
-
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
           {hero.layoutOrder === 'card_left_text_right' ? (
             <>
@@ -332,6 +387,19 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
     );
+
+    return (
+      <PreviewSelectableZone
+        key={key}
+        zoneId="hero"
+        label="Hero Banner"
+        previewMode={previewMode}
+        selectedZone={selectedZone}
+        onSelectZone={onSelectZone}
+      >
+        {sectionEl}
+      </PreviewSelectableZone>
+    );
   };
 
   const renderDivisionsSection = (key: string) => {
@@ -343,97 +411,165 @@ export const HomePage: React.FC = () => {
         ? 'grid-cols-1 lg:grid-cols-2'
         : 'grid-cols-1 lg:grid-cols-3';
 
-    return (
-      <section key={key} className="space-y-5">
+    const hasSectionBg =
+      divisions.surfaceBackground &&
+      (divisions.surfaceBackground.mode !== 'solid' ||
+        divisions.surfaceBackground.solidColor !== '#FCFBF8');
+    const divSectionStyle = hasSectionBg
+      ? {
+          ...resolveSurfaceStyle(divisions.surfaceBackground),
+          color: divisions.textColor || pageTheme.primaryTextColor,
+          borderColor: divisions.borderColor || pageTheme.borderColor || '#DCE0E6',
+        }
+      : undefined;
+
+    const divTextColor = divisions.textColor || pageTheme.primaryTextColor || '#0F172A';
+    const divMutedColor = divisions.mutedTextColor || pageTheme.mutedTextColor || '#334155';
+    const divBorderColor = divisions.borderColor || pageTheme.borderColor || '#DCE0E6';
+
+    const sectionEl = (
+      <section
+        key={key}
+        style={divSectionStyle}
+        className={`space-y-5 ${hasSectionBg ? `${radiusClass} border p-5 sm:p-7` : ''}`}
+      >
         {divisions.showSectionHeader && (
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#DCE0E6] pb-4">
+          <div
+            style={{ borderColor: divBorderColor }}
+            className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b pb-4"
+          >
             <div>
-              <span className="text-xs font-extrabold uppercase tracking-wider text-[#2C3A52] block mb-1">
+              <span
+                style={{ color: divMutedColor }}
+                className="text-xs font-extrabold uppercase tracking-wider block mb-1"
+              >
                 {t(divisions.badgeEn, divisions.badgeBn)}
               </span>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0F172A] font-serif-title">
+              <h2
+                style={{ ...headingFontStyle, color: divTextColor }}
+                className="text-2xl sm:text-3xl font-extrabold"
+              >
                 {t(divisions.titleEn, divisions.titleBn)}
               </h2>
             </div>
-            <p className="text-xs sm:text-sm font-semibold text-[#334155]">
+            <p style={{ color: divMutedColor }} className="text-xs sm:text-sm font-semibold">
               {t(divisions.subtitleEn, divisions.subtitleBn)}
             </p>
           </div>
         )}
 
         <div className={`grid ${gridColsClass} gap-6`}>
-          {visibleCards.map((card) => (
-            <div
-              key={card.id}
-              style={{ backgroundColor: card.cardBgColor }}
-              className="bg-[#FCFBF8] rounded-2xl border-2 border-[#C5CBD4] hover:border-[#2C3A52] p-6 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
-            >
-              <div className="space-y-4">
-                {card.imageUrl && (
-                  <div className="w-full h-44 rounded-xl overflow-hidden border border-[#DCE0E6]">
-                    <img
-                      src={card.imageUrl}
-                      alt={t(card.titleEn, card.titleBn)}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                )}
+          {visibleCards.map((card) => {
+            const cardSurface = resolveSurfaceStyle(card.surfaceBackground, card.cardBgColor);
+            const cardText = card.textColor || '#0F172A';
+            const cardMuted = card.mutedTextColor || cardText;
+            const cardBorder = card.borderColor || '#C5CBD4';
 
-                <div className="flex items-center justify-between">
-                  <div
-                    style={{ backgroundColor: card.iconBgColor }}
-                    className="w-12 h-12 rounded-2xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shadow-xs"
-                  >
-                    {renderCustomIcon(card.icon, 'w-6 h-6')}
-                  </div>
-                  <span
-                    style={{
-                      backgroundColor: card.badgeBgColor,
-                      color: card.badgeTextColor,
-                    }}
-                    className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#E8ECF2] text-[#0F172A] border border-[#C5CBD4]"
-                  >
-                    {t(card.badgeEn, card.badgeBn)}
-                  </span>
-                </div>
-
-                <div>
-                  <h3 className="text-xl font-extrabold text-[#0F172A] font-serif-title">
-                    {t(card.titleEn, card.titleBn)}
-                  </h3>
-                  <p className="text-sm text-[#334155] font-medium mt-1.5 leading-relaxed">
-                    {t(card.descriptionEn, card.descriptionBn)}
-                  </p>
-                </div>
-
-                {card.bullets.length > 0 && (
-                  <ul className="space-y-2 pt-2 border-t border-[#EFECE6] text-xs sm:text-sm font-semibold text-[#1E2530]">
-                    {card.bullets.map((b) => (
-                      <li key={b.id} className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                        <span>{t(b.textEn, b.textBn)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <button
-                onClick={() => handleNavigateTarget(card.targetType, card.customUrl)}
+            return (
+              <div
+                key={card.id}
                 style={{
-                  backgroundColor: card.buttonBgColor,
-                  color: card.buttonTextColor,
+                  ...cardSurface,
+                  color: cardText,
+                  borderColor: cardBorder,
                 }}
-                className="mt-6 w-full py-3.5 px-4 rounded-xl bg-[#2C3A52] hover:opacity-95 text-[#FCFBF8] font-extrabold text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                className={`${radiusClass} border p-6 shadow-xs hover:shadow-md transition-all flex flex-col justify-between`}
               >
-                {renderCustomIcon(card.icon, 'w-4 h-4')}
-                <span>{t(card.buttonLabelEn, card.buttonLabelBn)}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
+                <div className="space-y-4">
+                  {card.imageUrl && (
+                    <div
+                      style={{ borderColor: cardBorder }}
+                      className="w-full h-44 rounded-xl overflow-hidden border"
+                    >
+                      <img
+                        src={card.imageUrl}
+                        alt={t(card.titleEn, card.titleBn)}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      style={{ backgroundColor: card.iconBgColor }}
+                      className="w-12 h-12 rounded-2xl text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
+                    >
+                      {renderCustomIcon(card.icon, 'w-6 h-6')}
+                    </div>
+                    <span
+                      style={{
+                        backgroundColor: card.badgeBgColor,
+                        color: card.badgeTextColor,
+                        borderColor: cardBorder,
+                      }}
+                      className="px-3 py-1 rounded-full text-xs font-extrabold border"
+                    >
+                      {t(card.badgeEn, card.badgeBn)}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3
+                      style={{ ...headingFontStyle, color: cardText }}
+                      className="text-xl font-extrabold"
+                    >
+                      {t(card.titleEn, card.titleBn)}
+                    </h3>
+                    <p
+                      style={{ color: cardMuted }}
+                      className="text-sm font-medium mt-1.5 leading-relaxed opacity-90"
+                    >
+                      {t(card.descriptionEn, card.descriptionBn)}
+                    </p>
+                  </div>
+
+                  {card.bullets.length > 0 && (
+                    <ul
+                      style={{ borderColor: cardBorder, color: cardText }}
+                      className="space-y-2 pt-2 border-t text-xs sm:text-sm font-semibold"
+                    >
+                      {card.bullets.map((b) => (
+                        <li key={b.id} className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>{t(b.textEn, b.textBn)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleNavigateTarget(card.targetType, card.customUrl)}
+                  style={{
+                    backgroundColor: card.buttonBgColor,
+                    color: card.buttonTextColor,
+                  }}
+                  className="mt-6 w-full py-3.5 px-4 rounded-xl hover:opacity-95 font-extrabold text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                >
+                  {renderCustomIcon(card.icon, 'w-4 h-4')}
+                  <span>{t(card.buttonLabelEn, card.buttonLabelBn)}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            );
+          })}
         </div>
       </section>
+    );
+
+    return (
+      <PreviewSelectableZone
+        key={key}
+        zoneId="divisions"
+        label="Service Divisions"
+        previewMode={previewMode}
+        selectedZone={selectedZone}
+        onSelectZone={onSelectZone}
+      >
+        {sectionEl}
+      </PreviewSelectableZone>
     );
   };
 
@@ -441,20 +577,38 @@ export const HomePage: React.FC = () => {
     const visibleSteps = processCoverage.steps.filter((s) => s.visible);
     const visibleZones = processCoverage.zones.filter((z) => z.visible);
 
-    const processCol = processCoverage.showProcessCard ? (
+    const processSurfaceStyle = resolveSurfaceStyle(
+      processCoverage.processSurface,
+      processCoverage.processCardBgColor
+    );
+    const processText = processCoverage.processTextColor || '#0F172A';
+    const processMuted = processCoverage.processMutedTextColor || processText;
+    const processBorder = processCoverage.processBorderColor || '#C5CBD4';
+    const stepBadgeBg = processCoverage.stepBadgeBgColor || '#2C3A52';
+    const stepBadgeText = processCoverage.stepBadgeTextColor || '#FCFBF8';
+    const stepText = processCoverage.stepTextColor || '#0F172A';
+    const stepBorder = processCoverage.stepBorderColor || '#DCE0E6';
+
+    const processCardInner = (
       <div
-        style={{ backgroundColor: processCoverage.processCardBgColor }}
-        className={`${
-          !processCoverage.showCoverageCard || processCoverage.layoutOrder === 'stacked'
-            ? 'lg:col-span-12'
-            : 'lg:col-span-7'
-        } bg-[#FCFBF8] rounded-2xl border border-[#C5CBD4] p-6 shadow-xs space-y-5`}
+        style={{
+          ...processSurfaceStyle,
+          color: processText,
+          borderColor: processBorder,
+        }}
+        className={`${radiusClass} border p-6 shadow-xs space-y-5 h-full`}
       >
         <div>
-          <span className="text-xs font-extrabold uppercase tracking-wider text-[#2C3A52]">
+          <span
+            style={{ color: processMuted }}
+            className="text-xs font-extrabold uppercase tracking-wider opacity-85"
+          >
             {t(processCoverage.processBadgeEn, processCoverage.processBadgeBn)}
           </span>
-          <h3 className="text-xl font-extrabold text-[#0F172A] font-serif-title mt-0.5">
+          <h3
+            style={{ ...headingFontStyle, color: processText }}
+            className="text-xl font-extrabold mt-0.5"
+          >
             {t(processCoverage.processTitleEn, processCoverage.processTitleBn)}
           </h3>
         </div>
@@ -463,42 +617,90 @@ export const HomePage: React.FC = () => {
           {visibleSteps.map((step) => (
             <div
               key={step.id}
-              style={{ backgroundColor: step.bgColor }}
-              className="p-4 rounded-xl bg-[#F4F1EA] border border-[#DCE0E6] space-y-1.5"
+              style={{
+                backgroundColor: step.bgColor,
+                color: stepText,
+                borderColor: stepBorder,
+              }}
+              className="p-4 rounded-xl border space-y-1.5"
             >
               <div className="flex items-center justify-between">
-                <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-md bg-[#2C3A52] text-[#FCFBF8]">
+                <span
+                  style={{
+                    backgroundColor: stepBadgeBg,
+                    color: stepBadgeText,
+                  }}
+                  className="text-xs font-extrabold px-2.5 py-0.5 rounded-md"
+                >
                   {step.stepBadge}
                 </span>
-                {renderCustomIcon(step.icon, 'w-4 h-4 text-[#2C3A52]')}
+                {renderCustomIcon(step.icon, 'w-4 h-4 opacity-80')}
               </div>
-              <h4 className="font-extrabold text-[#0F172A] text-sm">
+              <h4 style={{ color: stepText }} className="font-extrabold text-sm">
                 {t(step.titleEn, step.titleBn)}
               </h4>
-              <p className="text-xs text-[#334155] font-medium leading-relaxed">
+              <p
+                style={{ color: stepText }}
+                className="text-xs font-medium leading-relaxed opacity-85"
+              >
                 {t(step.descriptionEn, step.descriptionBn)}
               </p>
             </div>
           ))}
         </div>
       </div>
+    );
+
+    const processCol = processCoverage.showProcessCard ? (
+      <div
+        className={
+          !processCoverage.showCoverageCard || processCoverage.layoutOrder === 'stacked'
+            ? 'lg:col-span-12'
+            : 'lg:col-span-7'
+        }
+      >
+        <PreviewSelectableZone
+          zoneId="process_card"
+          label="Process Card"
+          previewMode={previewMode}
+          selectedZone={selectedZone}
+          onSelectZone={onSelectZone}
+          className="h-full"
+        >
+          {processCardInner}
+        </PreviewSelectableZone>
+      </div>
     ) : null;
 
-    const coverageCol = processCoverage.showCoverageCard ? (
+    const coverageSurfaceStyle = resolveSurfaceStyle(
+      processCoverage.coverageSurface,
+      processCoverage.coverageCardBgColor
+    );
+    const coverageText = processCoverage.coverageTextColor || '#0F172A';
+    const coverageMuted = processCoverage.coverageMutedTextColor || coverageText;
+    const coverageBorder = processCoverage.coverageBorderColor || '#C5CBD4';
+
+    const coverageCardInner = (
       <div
-        style={{ backgroundColor: processCoverage.coverageCardBgColor }}
-        className={`${
-          !processCoverage.showProcessCard || processCoverage.layoutOrder === 'stacked'
-            ? 'lg:col-span-12'
-            : 'lg:col-span-5'
-        } bg-[#FCFBF8] rounded-2xl border border-[#C5CBD4] p-6 shadow-xs flex flex-col justify-between space-y-5`}
+        style={{
+          ...coverageSurfaceStyle,
+          color: coverageText,
+          borderColor: coverageBorder,
+        }}
+        className={`${radiusClass} border p-6 shadow-xs flex flex-col justify-between space-y-5 h-full`}
       >
         <div className="space-y-4">
           <div>
-            <span className="text-xs font-extrabold uppercase tracking-wider text-[#2C3A52]">
+            <span
+              style={{ color: coverageMuted }}
+              className="text-xs font-extrabold uppercase tracking-wider opacity-85"
+            >
               {t(processCoverage.coverageBadgeEn, processCoverage.coverageBadgeBn)}
             </span>
-            <h3 className="text-xl font-extrabold text-[#0F172A] font-serif-title mt-0.5">
+            <h3
+              style={{ ...headingFontStyle, color: coverageText }}
+              className="text-xl font-extrabold mt-0.5"
+            >
               {t(processCoverage.coverageTitleEn, processCoverage.coverageTitleBn)}
             </h3>
           </div>
@@ -511,9 +713,9 @@ export const HomePage: React.FC = () => {
                 color: zone.textColor,
                 borderColor: zone.borderColor,
               }}
-              className="p-4 rounded-xl bg-[#E8ECF2]/70 border border-[#C5CBD4] space-y-1.5"
+              className="p-4 rounded-xl border space-y-1.5"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold flex items-center gap-1.5">
                   {renderCustomIcon(zone.icon, 'w-4 h-4 shrink-0')}
                   {t(zone.titleEn, zone.titleBn)}
@@ -523,7 +725,7 @@ export const HomePage: React.FC = () => {
                     backgroundColor: zone.badgeBgColor,
                     color: zone.badgeTextColor,
                   }}
-                  className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-[#2C3A52] text-[#FCFBF8]"
+                  className="text-[11px] font-extrabold px-2 py-0.5 rounded-full shrink-0"
                 >
                   {zone.badgeText}
                 </span>
@@ -536,26 +738,54 @@ export const HomePage: React.FC = () => {
         </div>
 
         {processCoverage.showBottomLinks && (
-          <div className="pt-2 border-t border-[#EFECE6] flex flex-wrap items-center justify-between gap-3">
+          <div
+            style={{ borderColor: coverageBorder }}
+            className="pt-2 border-t flex flex-wrap items-center justify-between gap-3"
+          >
             <button
-              onClick={() => navigate('/about')}
-              className="text-xs font-extrabold text-[#2C3A52] hover:underline cursor-pointer"
+              type="button"
+              onClick={() => !previewMode && navigate('/about')}
+              style={{ color: coverageText }}
+              className="text-xs font-extrabold hover:underline cursor-pointer"
             >
               {t(processCoverage.aboutLinkEn, processCoverage.aboutLinkBn)}
             </button>
             <button
-              onClick={() => navigate('/contact')}
-              className="text-xs font-extrabold text-[#2C3A52] hover:underline cursor-pointer"
+              type="button"
+              onClick={() => !previewMode && navigate('/contact')}
+              style={{ color: coverageText }}
+              className="text-xs font-extrabold hover:underline cursor-pointer"
             >
               {t(processCoverage.contactLinkEn, processCoverage.contactLinkBn)}
             </button>
           </div>
         )}
       </div>
+    );
+
+    const coverageCol = processCoverage.showCoverageCard ? (
+      <div
+        className={
+          !processCoverage.showProcessCard || processCoverage.layoutOrder === 'stacked'
+            ? 'lg:col-span-12'
+            : 'lg:col-span-5'
+        }
+      >
+        <PreviewSelectableZone
+          zoneId="coverage_card"
+          label="Delivery Coverage Card"
+          previewMode={previewMode}
+          selectedZone={selectedZone}
+          onSelectZone={onSelectZone}
+          className="h-full"
+        >
+          {coverageCardInner}
+        </PreviewSelectableZone>
+      </div>
     ) : null;
 
     return (
-      <section key={key} className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section key={key} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {processCoverage.layoutOrder === 'coverage_left' ? (
           <>
             {coverageCol}
@@ -572,121 +802,28 @@ export const HomePage: React.FC = () => {
   };
 
   const renderCustomBlockSection = (sec: HomepageSectionEntry) => {
-    const block = sec.customBlock;
-    if (!block) return null;
-
-    const alignClass =
-      block.textAlign === 'left'
-        ? 'text-left items-start'
-        : block.textAlign === 'right'
-        ? 'text-right items-end'
-        : 'text-center items-center';
-
-    const imgHeightClass =
-      block.imageHeight === 'sm'
-        ? 'h-44'
-        : block.imageHeight === 'lg'
-        ? 'h-96'
-        : 'h-64';
-
-    if (block.variant === 'announcement_bar') {
-      return (
-        <section
-          key={sec.id}
-          style={{
-            backgroundColor: block.bgColor,
-            color: block.textColor,
-            borderColor: block.borderColor,
-          }}
-          className="rounded-2xl border px-4 py-3 sm:px-6 sm:py-3.5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3"
-        >
-          <div className="flex flex-wrap items-center gap-2.5">
-            {(block.badgeEn || block.badgeBn) && (
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-white/20 border border-white/30">
-                {t(block.badgeEn || '', block.badgeBn || '')}
-              </span>
-            )}
-            <p className="text-xs sm:text-sm font-extrabold">
-              {t(block.headingEn, block.headingBn)}
-            </p>
-          </div>
-          {(block.buttonLabelEn || block.buttonLabelBn) && (
-            <button
-              onClick={() =>
-                handleNavigateTarget(block.buttonTargetType || 'tailoring', block.buttonCustomUrl)
-              }
-              style={{
-                backgroundColor: block.buttonBgColor || '#FCFBF8',
-                color: block.buttonTextColor || '#0F172A',
-              }}
-              className="px-4 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs"
-            >
-              <span>{t(block.buttonLabelEn || '', block.buttonLabelBn || '')}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </section>
-      );
-    }
-
+    if (!sec.customBlock) return null;
     return (
-      <section
+      <PreviewSelectableZone
         key={sec.id}
-        style={{
-          backgroundColor: block.bgColor,
-          color: block.textColor,
-          borderColor: block.borderColor,
-        }}
-        className="rounded-2xl border-2 p-5 sm:p-8 shadow-xs space-y-4 overflow-hidden"
+        zoneId={`section:${sec.id}`}
+        label={sec.title || 'Custom Section'}
+        previewMode={previewMode}
+        selectedZone={selectedZone}
+        onSelectZone={onSelectZone}
       >
-        {block.imageUrl && (
-          <div className={`w-full ${imgHeightClass} rounded-xl overflow-hidden border border-black/10`}>
-            <img
-              src={block.imageUrl}
-              alt={t(block.headingEn, block.headingBn)}
-              className="w-full h-full object-cover"
-            />
-          </div>
-        )}
-
-        <div className={`flex flex-col ${alignClass} space-y-2.5`}>
-          {(block.badgeEn || block.badgeBn) && (
-            <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-black/10">
-              {t(block.badgeEn || '', block.badgeBn || '')}
-            </span>
-          )}
-          <h2 className="text-xl sm:text-3xl font-extrabold font-serif-title">
-            {t(block.headingEn, block.headingBn)}
-          </h2>
-          {(block.bodyEn || block.bodyBn) && (
-            <p className="text-xs sm:text-sm font-medium max-w-3xl leading-relaxed opacity-90">
-              {t(block.bodyEn || '', block.bodyBn || '')}
-            </p>
-          )}
-          {(block.buttonLabelEn || block.buttonLabelBn) && (
-            <div className="pt-2">
-              <button
-                onClick={() =>
-                  handleNavigateTarget(block.buttonTargetType || 'tailoring', block.buttonCustomUrl)
-                }
-                style={{
-                  backgroundColor: block.buttonBgColor || '#2C3A52',
-                  color: block.buttonTextColor || '#FCFBF8',
-                }}
-                className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 cursor-pointer shadow-xs"
-              >
-                <span>{t(block.buttonLabelEn || '', block.buttonLabelBn || '')}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-        </div>
-      </section>
+        <CustomSectionRenderer
+          section={sec}
+          cardRadius={pageTheme.cardRadius}
+          onNavigateTarget={handleNavigateTarget}
+          previewMode={previewMode}
+        />
+      </PreviewSelectableZone>
     );
   };
 
   return (
-    <div className={spacingClass}>
+    <div style={bodyFontStyle} className={spacingClass}>
       {hpConfig.sections
         .filter((sec) => sec.visible)
         .map((sec) => {
@@ -699,5 +836,3 @@ export const HomePage: React.FC = () => {
     </div>
   );
 };
-
-

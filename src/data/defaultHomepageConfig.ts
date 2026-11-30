@@ -26,6 +26,47 @@ export type CustomIconName =
   | 'award'
   | 'ruler';
 
+export type SurfaceBgMode = 'solid' | 'gradient' | 'image';
+export type GradientDirection = 'to right' | 'to bottom' | '135deg' | '45deg' | 'radial';
+
+export interface SurfaceBackgroundConfig {
+  mode: SurfaceBgMode;
+  solidColor: string;
+  gradientFrom: string;
+  gradientVia?: string;
+  gradientTo: string;
+  gradientDirection: GradientDirection;
+  imageUrl: string;
+  imageSize: 'cover' | 'contain';
+  imagePosition: 'center' | 'top' | 'bottom';
+  overlayColor: string;
+  overlayOpacity: number;
+  backdropBlur?: boolean;
+}
+
+export type FontChoice =
+  | 'Plus Jakarta Sans'
+  | 'Playfair Display'
+  | 'Cormorant Garamond'
+  | 'Outfit'
+  | 'DM Sans'
+  | 'Cinzel'
+  | 'Hind Siliguri';
+
+export type CardRadiusPreset = 'sharp' | 'md' | 'lg' | 'xl';
+
+export type StudioZoneId =
+  | 'theme'
+  | 'header'
+  | 'hero'
+  | 'hero_card'
+  | 'divisions'
+  | 'process_card'
+  | 'coverage_card'
+  | 'footer'
+  | 'sections'
+  | `section:${string}`;
+
 export interface HeaderNavTabConfig {
   id: string;
   labelEn: string;
@@ -87,6 +128,10 @@ export interface DivisionCardConfig {
   targetType: NavTargetType;
   customUrl?: string;
   cardBgColor: string;
+  surfaceBackground?: SurfaceBackgroundConfig;
+  textColor?: string;
+  mutedTextColor?: string;
+  borderColor?: string;
   visible: boolean;
 }
 
@@ -118,14 +163,49 @@ export interface DeliveryZoneBarConfig {
   visible: boolean;
 }
 
+export type CustomBlockVariant =
+  | 'announcement_bar'
+  | 'image_banner'
+  | 'text_card'
+  | 'featured_products'
+  | 'split_promo'
+  | 'trust_highlights'
+  | 'testimonials'
+  | 'faq_accordion';
+
+export interface CustomBlockMetricItem {
+  id: string;
+  value: string;
+  labelEn: string;
+  labelBn: string;
+  detailEn?: string;
+  detailBn?: string;
+}
+
+export interface CustomBlockTestimonialItem {
+  id: string;
+  name: string;
+  roleEn: string;
+  roleBn: string;
+  quoteEn: string;
+  quoteBn: string;
+}
+
+export interface CustomBlockFaqItem {
+  id: string;
+  questionEn: string;
+  questionBn: string;
+  answerEn: string;
+  answerBn: string;
+}
+
 export interface HomepageSectionEntry {
   id: string;
   type: 'hero' | 'divisions' | 'process_coverage' | 'custom_block';
   title: string;
   visible: boolean;
-  // Used when type === 'custom_block' (Custom Announcement Bar, Image Banner, or Rich Text Card)
   customBlock?: {
-    variant: 'announcement_bar' | 'image_banner' | 'text_card';
+    variant: CustomBlockVariant;
     badgeEn?: string;
     badgeBn?: string;
     headingEn: string;
@@ -134,9 +214,14 @@ export interface HomepageSectionEntry {
     bodyBn?: string;
     imageUrl?: string;
     imageHeight?: 'sm' | 'md' | 'lg';
+    mediaPosition?: 'left' | 'right';
     bgColor: string;
     textColor: string;
+    mutedTextColor?: string;
     borderColor: string;
+    surfaceBackground?: SurfaceBackgroundConfig;
+    paddingSize?: 'compact' | 'standard' | 'spacious';
+    headingSize?: 'sm' | 'md' | 'lg';
     textAlign: 'left' | 'center' | 'right';
     buttonLabelEn?: string;
     buttonLabelBn?: string;
@@ -144,6 +229,11 @@ export interface HomepageSectionEntry {
     buttonTextColor?: string;
     buttonTargetType?: NavTargetType;
     buttonCustomUrl?: string;
+    productLimit?: number;
+    productCategory?: string;
+    items?: CustomBlockMetricItem[];
+    testimonials?: CustomBlockTestimonialItem[];
+    faqs?: CustomBlockFaqItem[];
   };
 }
 
@@ -151,19 +241,30 @@ export interface HomepageCustomizationConfig {
   pageTheme: {
     pageBgColor: string;
     pageBgImageUrl: string;
+    surfaceBackground?: SurfaceBackgroundConfig;
     primaryAccentColor: string;
     cardBgColor: string;
     primaryTextColor: string;
+    mutedTextColor?: string;
+    borderColor?: string;
+    headingFont?: FontChoice;
+    bodyFont?: FontChoice;
+    headingScale?: 'compact' | 'standard' | 'large';
+    cardRadius?: CardRadiusPreset;
     sectionSpacing: 'compact' | 'standard' | 'spacious';
     containerWidth: 'max-w-6xl' | 'max-w-7xl' | 'max-w-full';
   };
   header: {
     bgColor: string;
+    surfaceBackground?: SurfaceBackgroundConfig;
     textColor: string;
+    mutedTextColor?: string;
     borderColor: string;
     navPillBarBgColor: string;
     activeTabBgColor: string;
     activeTabTextColor: string;
+    linkStyle?: 'pill_bar' | 'clean_text' | 'underline';
+    heightPreset?: 'compact' | 'standard' | 'tall';
     sticky: boolean;
     navAlignment: 'left' | 'center' | 'right';
     logoImageUrl: string;
@@ -194,7 +295,12 @@ export interface HomepageCustomizationConfig {
     bgSolidColor: string;
     bgImageUrl: string;
     bgOverlayOpacity: number;
+    overlayColor?: string;
+    surfaceBackground?: SurfaceBackgroundConfig;
+    paddingSize?: 'compact' | 'standard' | 'spacious';
     textColor: string;
+    mutedTextColor?: string;
+    borderColor?: string;
     layoutOrder: 'text_left_card_right' | 'card_left_text_right' | 'stacked';
     showTopBadge: boolean;
     topBadgeEn: string;
@@ -211,7 +317,10 @@ export interface HomepageCustomizationConfig {
     shopCard: {
       visible: boolean;
       bgColor: string;
+      surfaceBackground?: SurfaceBackgroundConfig;
       textColor: string;
+      mutedTextColor?: string;
+      borderColor?: string;
       logoImageUrl: string;
       iconBgColor: string;
       customTitle: string;
@@ -237,13 +346,26 @@ export interface HomepageCustomizationConfig {
     titleBn: string;
     subtitleEn: string;
     subtitleBn: string;
+    surfaceBackground?: SurfaceBackgroundConfig;
+    textColor?: string;
+    mutedTextColor?: string;
+    borderColor?: string;
     columns: 1 | 2 | 3;
     cards: DivisionCardConfig[];
   };
   processCoverage: {
     layoutOrder: 'process_left' | 'coverage_left' | 'stacked';
+    surfaceBackground?: SurfaceBackgroundConfig;
     showProcessCard: boolean;
     processCardBgColor: string;
+    processSurface?: SurfaceBackgroundConfig;
+    processTextColor?: string;
+    processMutedTextColor?: string;
+    processBorderColor?: string;
+    stepBadgeBgColor?: string;
+    stepBadgeTextColor?: string;
+    stepTextColor?: string;
+    stepBorderColor?: string;
     processBadgeEn: string;
     processBadgeBn: string;
     processTitleEn: string;
@@ -251,6 +373,10 @@ export interface HomepageCustomizationConfig {
     steps: ProcessStepConfig[];
     showCoverageCard: boolean;
     coverageCardBgColor: string;
+    coverageSurface?: SurfaceBackgroundConfig;
+    coverageTextColor?: string;
+    coverageMutedTextColor?: string;
+    coverageBorderColor?: string;
     coverageBadgeEn: string;
     coverageBadgeBn: string;
     coverageTitleEn: string;
@@ -265,8 +391,11 @@ export interface HomepageCustomizationConfig {
   footer: {
     visible: boolean;
     bgColor: string;
+    surfaceBackground?: SurfaceBackgroundConfig;
     textColor: string;
+    mutedTextColor?: string;
     borderColor: string;
+    paddingSize?: 'compact' | 'standard' | 'spacious';
     logoImageUrl: string;
     logoBgColor: string;
     brandTitle: string;
@@ -294,23 +423,69 @@ export interface HomepageCustomizationConfig {
   };
 }
 
+export function createSurfaceBackground(
+  overrides?: Partial<SurfaceBackgroundConfig>
+): SurfaceBackgroundConfig {
+  return {
+    mode: 'solid',
+    solidColor: '#FCFBF8',
+    gradientFrom: '#1E2530',
+    gradientVia: '#2C3A52',
+    gradientTo: '#354662',
+    gradientDirection: 'to right',
+    imageUrl: '',
+    imageSize: 'cover',
+    imagePosition: 'center',
+    overlayColor: '#0F172A',
+    overlayOpacity: 65,
+    backdropBlur: false,
+    ...(overrides || {}),
+  };
+}
+
 export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
   pageTheme: {
     pageBgColor: '#F4F1EA',
     pageBgImageUrl: '',
+    surfaceBackground: createSurfaceBackground({
+      mode: 'solid',
+      solidColor: '#F4F1EA',
+      gradientFrom: '#F4F1EA',
+      gradientVia: '#EFECE6',
+      gradientTo: '#E8ECF2',
+      gradientDirection: 'to bottom',
+    }),
     primaryAccentColor: '#2C3A52',
     cardBgColor: '#FCFBF8',
     primaryTextColor: '#1E2530',
+    mutedTextColor: '#434C5E',
+    borderColor: '#C5CBD4',
+    headingFont: 'Plus Jakarta Sans',
+    bodyFont: 'Plus Jakarta Sans',
+    headingScale: 'standard',
+    cardRadius: 'lg',
     sectionSpacing: 'standard',
     containerWidth: 'max-w-7xl',
   },
   header: {
     bgColor: '#FCFBF8',
+    surfaceBackground: createSurfaceBackground({
+      mode: 'solid',
+      solidColor: '#FCFBF8',
+      gradientFrom: '#FCFBF8',
+      gradientVia: '#F4F1EA',
+      gradientTo: '#EFECE6',
+      gradientDirection: 'to right',
+      backdropBlur: true,
+    }),
     textColor: '#1E2530',
+    mutedTextColor: '#434C5E',
     borderColor: '#DCE0E6',
     navPillBarBgColor: '#EFECE6',
     activeTabBgColor: '#2C3A52',
     activeTabTextColor: '#FCFBF8',
+    linkStyle: 'pill_bar',
+    heightPreset: 'standard',
     sticky: true,
     navAlignment: 'center',
     logoImageUrl: '',
@@ -378,7 +553,21 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     bgSolidColor: '#1E2530',
     bgImageUrl: '',
     bgOverlayOpacity: 75,
+    overlayColor: '#0F172A',
+    surfaceBackground: createSurfaceBackground({
+      mode: 'gradient',
+      solidColor: '#1E2530',
+      gradientFrom: '#1E2530',
+      gradientVia: '#2C3A52',
+      gradientTo: '#354662',
+      gradientDirection: 'to right',
+      overlayColor: '#0F172A',
+      overlayOpacity: 75,
+    }),
+    paddingSize: 'standard',
     textColor: '#FCFBF8',
+    mutedTextColor: '#E8ECF2',
+    borderColor: '#9BA3B0',
     layoutOrder: 'text_left_card_right',
     showTopBadge: true,
     topBadgeEn: 'Digital Dorji • Bespoke Tailoring & Clothing E-Commerce',
@@ -428,7 +617,13 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     shopCard: {
       visible: true,
       bgColor: '#FCFBF8',
+      surfaceBackground: createSurfaceBackground({
+        mode: 'solid',
+        solidColor: '#FCFBF8',
+      }),
       textColor: '#0F172A',
+      mutedTextColor: '#334155',
+      borderColor: '#C5CBD4',
       logoImageUrl: '',
       iconBgColor: '#2C3A52',
       customTitle: '',
@@ -613,6 +808,17 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     layoutOrder: 'process_left',
     showProcessCard: true,
     processCardBgColor: '#FCFBF8',
+    processSurface: createSurfaceBackground({
+      mode: 'solid',
+      solidColor: '#FCFBF8',
+    }),
+    processTextColor: '#0F172A',
+    processMutedTextColor: '#334155',
+    processBorderColor: '#C5CBD4',
+    stepBadgeBgColor: '#2C3A52',
+    stepBadgeTextColor: '#FCFBF8',
+    stepTextColor: '#0F172A',
+    stepBorderColor: '#DCE0E6',
     processBadgeEn: 'Atelier Process',
     processBadgeBn: 'আমাদের কাজের প্রক্রিয়া',
     processTitleEn: 'How Digital Dorji Serves You',
@@ -665,6 +871,13 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     ],
     showCoverageCard: true,
     coverageCardBgColor: '#FCFBF8',
+    coverageSurface: createSurfaceBackground({
+      mode: 'solid',
+      solidColor: '#FCFBF8',
+    }),
+    coverageTextColor: '#0F172A',
+    coverageMutedTextColor: '#334155',
+    coverageBorderColor: '#C5CBD4',
     coverageBadgeEn: 'Service Area & Delivery Zones',
     coverageBadgeBn: 'সার্ভিস এরিয়া ও ডেলিভারি নীতিমালা',
     coverageTitleEn: 'Where We Pickup & Deliver',
@@ -714,8 +927,18 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
   footer: {
     visible: true,
     bgColor: '#EFECE6',
+    surfaceBackground: createSurfaceBackground({
+      mode: 'solid',
+      solidColor: '#EFECE6',
+      gradientFrom: '#1E2530',
+      gradientVia: '#263244',
+      gradientTo: '#0F172A',
+      gradientDirection: 'to right',
+    }),
     textColor: '#1E2530',
+    mutedTextColor: '#434C5E',
     borderColor: '#DCE0E6',
+    paddingSize: 'standard',
     logoImageUrl: '',
     logoBgColor: '#2C3A52',
     brandTitle: 'Digital Dorji BD',
@@ -752,30 +975,101 @@ export function mergeHomepageConfig(
     return JSON.parse(JSON.stringify(DEFAULT_HOMEPAGE_CONFIG));
   }
 
+  const pageBgColor = custom.pageTheme?.pageBgColor || DEFAULT_HOMEPAGE_CONFIG.pageTheme.pageBgColor;
+  const pageBgImageUrl = custom.pageTheme?.pageBgImageUrl || '';
+  const mergedPageSurface = custom.pageTheme?.surfaceBackground
+    ? createSurfaceBackground(custom.pageTheme.surfaceBackground)
+    : createSurfaceBackground({
+        ...DEFAULT_HOMEPAGE_CONFIG.pageTheme.surfaceBackground,
+        mode: pageBgImageUrl ? 'image' : 'solid',
+        solidColor: pageBgColor,
+        imageUrl: pageBgImageUrl,
+        overlayOpacity: pageBgImageUrl ? 15 : 0,
+      });
+
+  const headerBgColor = custom.header?.bgColor || DEFAULT_HOMEPAGE_CONFIG.header.bgColor;
+  const mergedHeaderSurface = custom.header?.surfaceBackground
+    ? createSurfaceBackground(custom.header.surfaceBackground)
+    : createSurfaceBackground({
+        ...DEFAULT_HOMEPAGE_CONFIG.header.surfaceBackground,
+        mode: 'solid',
+        solidColor: headerBgColor,
+      });
+
+  const heroLegacyMode = custom.hero?.bgType || DEFAULT_HOMEPAGE_CONFIG.hero.bgType;
+  const mergedHeroSurface = custom.hero?.surfaceBackground
+    ? createSurfaceBackground(custom.hero.surfaceBackground)
+    : createSurfaceBackground({
+        mode: heroLegacyMode,
+        solidColor: custom.hero?.bgSolidColor || DEFAULT_HOMEPAGE_CONFIG.hero.bgSolidColor,
+        gradientFrom: custom.hero?.bgGradientFrom || DEFAULT_HOMEPAGE_CONFIG.hero.bgGradientFrom,
+        gradientVia: custom.hero?.bgGradientVia ?? DEFAULT_HOMEPAGE_CONFIG.hero.bgGradientVia,
+        gradientTo: custom.hero?.bgGradientTo || DEFAULT_HOMEPAGE_CONFIG.hero.bgGradientTo,
+        gradientDirection: 'to right',
+        imageUrl: custom.hero?.bgImageUrl || DEFAULT_HOMEPAGE_CONFIG.hero.bgImageUrl,
+        overlayColor: custom.hero?.overlayColor || '#0F172A',
+        overlayOpacity: custom.hero?.bgOverlayOpacity ?? DEFAULT_HOMEPAGE_CONFIG.hero.bgOverlayOpacity,
+      });
+
+  const shopCardBgColor = custom.hero?.shopCard?.bgColor || DEFAULT_HOMEPAGE_CONFIG.hero.shopCard.bgColor;
+  const mergedShopCardSurface = custom.hero?.shopCard?.surfaceBackground
+    ? createSurfaceBackground(custom.hero.shopCard.surfaceBackground)
+    : createSurfaceBackground({ mode: 'solid', solidColor: shopCardBgColor });
+
+  const processCardBg =
+    custom.processCoverage?.processCardBgColor || DEFAULT_HOMEPAGE_CONFIG.processCoverage.processCardBgColor;
+  const mergedProcessSurface = custom.processCoverage?.processSurface
+    ? createSurfaceBackground(custom.processCoverage.processSurface)
+    : createSurfaceBackground({ mode: 'solid', solidColor: processCardBg });
+
+  const coverageCardBg =
+    custom.processCoverage?.coverageCardBgColor || DEFAULT_HOMEPAGE_CONFIG.processCoverage.coverageCardBgColor;
+  const mergedCoverageSurface = custom.processCoverage?.coverageSurface
+    ? createSurfaceBackground(custom.processCoverage.coverageSurface)
+    : createSurfaceBackground({ mode: 'solid', solidColor: coverageCardBg });
+
+  const footerBgColor = custom.footer?.bgColor || DEFAULT_HOMEPAGE_CONFIG.footer.bgColor;
+  const mergedFooterSurface = custom.footer?.surfaceBackground
+    ? createSurfaceBackground(custom.footer.surfaceBackground)
+    : createSurfaceBackground({
+        ...DEFAULT_HOMEPAGE_CONFIG.footer.surfaceBackground,
+        mode: 'solid',
+        solidColor: footerBgColor,
+      });
+
+  const rawDivCards = Array.isArray(custom.divisions?.cards)
+    ? custom.divisions.cards
+    : DEFAULT_HOMEPAGE_CONFIG.divisions.cards;
+
   return {
     pageTheme: {
       ...DEFAULT_HOMEPAGE_CONFIG.pageTheme,
       ...(custom.pageTheme || {}),
+      surfaceBackground: mergedPageSurface,
     },
     header: {
       ...DEFAULT_HOMEPAGE_CONFIG.header,
       ...(custom.header || {}),
+      surfaceBackground: mergedHeaderSurface,
       navTabs: Array.isArray(custom.header?.navTabs)
         ? custom.header.navTabs
         : DEFAULT_HOMEPAGE_CONFIG.header.navTabs,
     },
-    sections: Array.isArray(custom.sections) && custom.sections.length > 0
-      ? custom.sections
-      : DEFAULT_HOMEPAGE_CONFIG.sections,
+    sections:
+      Array.isArray(custom.sections) && custom.sections.length > 0
+        ? custom.sections
+        : DEFAULT_HOMEPAGE_CONFIG.sections,
     hero: {
       ...DEFAULT_HOMEPAGE_CONFIG.hero,
       ...(custom.hero || {}),
+      surfaceBackground: mergedHeroSurface,
       buttons: Array.isArray(custom.hero?.buttons)
         ? custom.hero.buttons
         : DEFAULT_HOMEPAGE_CONFIG.hero.buttons,
       shopCard: {
         ...DEFAULT_HOMEPAGE_CONFIG.hero.shopCard,
         ...(custom.hero?.shopCard || {}),
+        surfaceBackground: mergedShopCardSurface,
         infoRows: Array.isArray(custom.hero?.shopCard?.infoRows)
           ? custom.hero.shopCard.infoRows
           : DEFAULT_HOMEPAGE_CONFIG.hero.shopCard.infoRows,
@@ -784,13 +1078,18 @@ export function mergeHomepageConfig(
     divisions: {
       ...DEFAULT_HOMEPAGE_CONFIG.divisions,
       ...(custom.divisions || {}),
-      cards: Array.isArray(custom.divisions?.cards)
-        ? custom.divisions.cards
-        : DEFAULT_HOMEPAGE_CONFIG.divisions.cards,
+      cards: rawDivCards.map((c) => ({
+        ...c,
+        surfaceBackground: c.surfaceBackground
+          ? createSurfaceBackground(c.surfaceBackground)
+          : createSurfaceBackground({ mode: 'solid', solidColor: c.cardBgColor || '#FCFBF8' }),
+      })),
     },
     processCoverage: {
       ...DEFAULT_HOMEPAGE_CONFIG.processCoverage,
       ...(custom.processCoverage || {}),
+      processSurface: mergedProcessSurface,
+      coverageSurface: mergedCoverageSurface,
       steps: Array.isArray(custom.processCoverage?.steps)
         ? custom.processCoverage.steps
         : DEFAULT_HOMEPAGE_CONFIG.processCoverage.steps,
@@ -801,6 +1100,7 @@ export function mergeHomepageConfig(
     footer: {
       ...DEFAULT_HOMEPAGE_CONFIG.footer,
       ...(custom.footer || {}),
+      surfaceBackground: mergedFooterSurface,
     },
   };
 }

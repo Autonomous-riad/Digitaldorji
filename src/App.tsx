@@ -1,6 +1,7 @@
 import React, { useEffect, useState, Suspense, lazy } from 'react';
 import { TailorProvider, useTailor } from './context/TailorContext';
 import { mergeHomepageConfig } from './data/defaultHomepageConfig';
+import { resolveFontFamilyCss, resolveSurfaceStyle } from './utils/surfaceStyles';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RouterProvider, useRouter, Navigate } from './context/RouterContext';
 import { NotificationProvider } from './context/NotificationContext';
@@ -472,18 +473,20 @@ const AppRouterContent: React.FC = () => {
   // ==========================================
   // 6. PUBLIC STOREFRONT & BESPOKE ORDERING FLOW
   // ==========================================
+  const pageSurfaceStyle = resolveSurfaceStyle(
+    hpConfig.pageTheme.surfaceBackground,
+    hpConfig.pageTheme.pageBgColor
+  );
+  const pageBodyFont = resolveFontFamilyCss(hpConfig.pageTheme.bodyFont);
+
   return (
     <div
       style={{
-        backgroundColor: hpConfig.pageTheme.pageBgColor,
+        ...pageSurfaceStyle,
         color: hpConfig.pageTheme.primaryTextColor,
-        backgroundImage: hpConfig.pageTheme.pageBgImageUrl
-          ? `url(${hpConfig.pageTheme.pageBgImageUrl})`
-          : undefined,
-        backgroundSize: hpConfig.pageTheme.pageBgImageUrl ? 'cover' : undefined,
-        backgroundAttachment: hpConfig.pageTheme.pageBgImageUrl ? 'fixed' : undefined,
+        fontFamily: pageBodyFont,
       }}
-      className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]"
+      className="min-h-screen flex flex-col selection:bg-[#DCE0E6] selection:text-[#1E2530]"
     >
       <SEOHead {...seo} />
       <Header />
