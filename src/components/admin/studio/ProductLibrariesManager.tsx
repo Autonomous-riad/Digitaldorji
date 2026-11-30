@@ -1,0 +1,1210 @@
+import React, { useState, useRef } from 'react';
+import {
+  Plus,
+  Edit2,
+  Trash2,
+  Check,
+  X,
+  Search,
+  Layers,
+  Ruler,
+  Palette,
+  SlidersHorizontal,
+  Upload,
+  Loader2,
+  Tag
+} from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  ProductLibraries,
+  ProductLibraryCategory,
+  ProductLibraryColor,
+  ProductLibraryDesignOption,
+  ProductLibraryDesignTemplate,
+  ProductLibrarySize,
+  LibraryScope
+} from '../../../types/productStudio';
+import { productStudioApi, uploadApi } from '../../../services/api';
+import { useTailor } from '../../../context/TailorContext';
+
+interface ProductLibrariesManagerProps {
+  libraries: ProductLibraries;
+  onLibrariesUpdated: (next: ProductLibraries) => void;
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+}
+
+type LibrarySubTab = 'categories' | 'sizes' | 'colors' | 'designs';
+
+const SCOPE_LABELS: Record<LibraryScope, { en: string; bn: string }> = {
+  all: { en: 'All Products', bn: 'সব প্রোডাক্ট' },
+  ready_made: { en: 'Ready-Made', bn: 'রেডিমেড' },
+  bespoke: { en: 'Bespoke', bn: 'কাস্টম টেইলারিং' },
+  fabric: { en: 'Fabrics', bn: 'কাপড়' }
+};
+
+const DESIGN_TYPES = [
+  { value: 'collar_style', label: 'Collar Style' },
+  { value: 'sleeve_style', label: 'Sleeve Style' },
+  { value: 'cuff_style', label: 'Cuff Style' },
+  { value: 'fit', label: 'Fit & Silhouette' },
+  { value: 'neckline', label: 'Neckline' },
+  { value: 'length', label: 'Length' },
+  { value: 'embroidery', label: 'Embroidery / Work' },
+  { value: 'button_style', label: 'Button & Placket' },
+  { value: 'pocket_style', label: 'Pocket Style' },
+  { value: 'monogram', label: 'Monogram' },
+  { value: 'gift_packaging', label: 'Packaging / Add-on' }
+];
+
+export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = ({
+  libraries,
+  onLibrariesUpdated,
+  canCreate,
+  canEdit,
+  canDelete
+}) => {
+  const { t } = useTailor();
+  const [subTab, setSubTab] = useState<LibrarySubTab>('categories');
+  const [search, setSearch] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Category Form State
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [catForm, setCatForm] = useState({
+    name_en: '',
+    name_bn: '',
+    slug: '',
+    scope: 'all' as LibraryScope,
+    description_en: '',
+    description_bn: '',
+    active: true
+  });
+
+  // Size Form State
+  const [editingSizeId, setEditingSizeId] = useState<string | null>(null);
+  const [sizeForm, setSizeForm] = useState({
+    code: '',
+    label_en: '',
+    label_bn: '',
+    group: 'adult' as 'adult' | 'kids' | 'numeric' | 'custom',
+    chest: '',
+    waist: '',
+    length: '',
+    shoulder: '',
+    sleeve: '',
+    active: true
+  });
+
+  // Color Form State
+  const [editingColorId, setEditingColorId] = useState<string | null>(null);
+  const [colorForm, setColorForm] = useState({
+    name_en: '',
+    name_bn: '',
+    hex: '#1B2A4A',
+    family: 'Blue',
+    active: true
+  });
+
+  // Design Template Form State
+  const [editingDesignId, setEditingDesignId] = useState<string | null>(null);
+  const [designForm, setDesignForm] = useState<{
+    name_en: string;
+    name_bn: string;
+    scope: 'all' | 'ready_made' | 'bespoke';
+    type: string;
+    required: boolean;
+    options: ProductLibraryDesignOption[];
+  }>({
+    name_en: '',
+    name_bn: '',
+    scope: 'all',
+    type: 'collar_style',
+    required: false,
+    options: []
+  });
+  const [uploadingOptionIdx, setUploadingOptionIdx] = useState<number | null>(null);
+  const optionFileInputRef = useRef<HTMLInputElement>(null);
+  const pendingUploadIdxRef = useRef<number | null>(null);
+
+  const q = search.trim().toLowerCase();
+
+  // ---- CATEGORY HANDLERS ----
+  const resetCatForm = () => {
+    setEditingCatId(null);
+    setCatForm({ name_en: '', name_bn: '', slug: '', scope: 'all', description_en: '', description_bn: '', active: true });
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catForm.name_en.trim()) {
+      toast.error(t('Category name is required.', 'ক্যাটাগরির নাম দিন।'));
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = editingCatId
+        ? await productStudioApi.updateCategory(editingCatId, catForm)
+        : await productStudioApi.createCategory(catForm);
+      onLibrariesUpdated(res.libraries);
+      toast.success(editingCatId ? t('Category updated.', 'ক্যাটাগরি আপডেট হয়েছে।') : t('Category added to library.', 'ক্যাটাগরি যোগ হয়েছে।'));
+      resetCatForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save category');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteCategory = async (id: string) => {
+    setSaving(true);
+    try {
+      const res = await productStudioApi.deleteCategory(id);
+      onLibrariesUpdated(res.libraries);
+      toast.success(t('Category deleted.', 'ক্যাটাগরি মুছে ফেলা হয়েছে।'));
+      setConfirmDeleteId(null);
+      if (editingCatId === id) resetCatForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete category');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ---- SIZE HANDLERS ----
+  const resetSizeForm = () => {
+    setEditingSizeId(null);
+    setSizeForm({ code: '', label_en: '', label_bn: '', group: 'adult', chest: '', waist: '', length: '', shoulder: '', sleeve: '', active: true });
+  };
+
+  const handleSaveSize = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sizeForm.code.trim()) {
+      toast.error(t('Size code is required (e.g., M, XL, 42).', 'সাইজ কোড দিন (যেমন: M, XL, 42)।'));
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        code: sizeForm.code.trim(),
+        label_en: sizeForm.label_en.trim() || sizeForm.code.trim(),
+        label_bn: sizeForm.label_bn.trim() || sizeForm.code.trim(),
+        group: sizeForm.group,
+        default_measurements: {
+          ...(sizeForm.chest ? { chest: sizeForm.chest } : {}),
+          ...(sizeForm.waist ? { waist: sizeForm.waist } : {}),
+          ...(sizeForm.length ? { length: sizeForm.length } : {}),
+          ...(sizeForm.shoulder ? { shoulder: sizeForm.shoulder } : {}),
+          ...(sizeForm.sleeve ? { sleeve: sizeForm.sleeve } : {})
+        },
+        active: sizeForm.active
+      };
+      const res = editingSizeId
+        ? await productStudioApi.updateSize(editingSizeId, payload)
+        : await productStudioApi.createSize(payload);
+      onLibrariesUpdated(res.libraries);
+      toast.success(editingSizeId ? t('Size updated.', 'সাইজ আপডেট হয়েছে।') : t('Size added to library.', 'সাইজ যোগ হয়েছে।'));
+      resetSizeForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save size');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteSize = async (id: string) => {
+    setSaving(true);
+    try {
+      const res = await productStudioApi.deleteSize(id);
+      onLibrariesUpdated(res.libraries);
+      toast.success(t('Size removed.', 'সাইজ মুছে ফেলা হয়েছে।'));
+      setConfirmDeleteId(null);
+      if (editingSizeId === id) resetSizeForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete size');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ---- COLOR HANDLERS ----
+  const resetColorForm = () => {
+    setEditingColorId(null);
+    setColorForm({ name_en: '', name_bn: '', hex: '#1B2A4A', family: 'Blue', active: true });
+  };
+
+  const handleSaveColor = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!colorForm.name_en.trim()) {
+      toast.error(t('Color name is required.', 'রঙের নাম দিন।'));
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = editingColorId
+        ? await productStudioApi.updateColor(editingColorId, colorForm)
+        : await productStudioApi.createColor(colorForm);
+      onLibrariesUpdated(res.libraries);
+      toast.success(editingColorId ? t('Color updated.', 'রঙ আপডেট হয়েছে।') : t('Color swatch added.', 'রঙ যোগ হয়েছে।'));
+      resetColorForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save color');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteColor = async (id: string) => {
+    setSaving(true);
+    try {
+      const res = await productStudioApi.deleteColor(id);
+      onLibrariesUpdated(res.libraries);
+      toast.success(t('Color removed.', 'রঙ মুছে ফেলা হয়েছে।'));
+      setConfirmDeleteId(null);
+      if (editingColorId === id) resetColorForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete color');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ---- DESIGN TEMPLATE HANDLERS ----
+  const resetDesignForm = () => {
+    setEditingDesignId(null);
+    setDesignForm({
+      name_en: '',
+      name_bn: '',
+      scope: 'all',
+      type: 'collar_style',
+      required: false,
+      options: []
+    });
+  };
+
+  const addEmptyDesignOption = () => {
+    setDesignForm((prev) => ({
+      ...prev,
+      options: [
+        ...prev.options,
+        {
+          id: `opt-${Date.now().toString(36)}-${prev.options.length}`,
+          label_en: '',
+          label_bn: '',
+          price_adjustment: 0,
+          image_url: '',
+          is_default: prev.options.length === 0,
+          active: true
+        }
+      ]
+    }));
+  };
+
+  const handleOptionPhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const idx = pendingUploadIdxRef.current;
+    if (!file || idx === null) return;
+    setUploadingOptionIdx(idx);
+    try {
+      const uploaded = await uploadApi.uploadImage(file);
+      const url = uploaded?.url || '';
+      if (url) {
+        setDesignForm((prev) => ({
+          ...prev,
+          options: prev.options.map((opt, i) => (i === idx ? { ...opt, image_url: url } : opt))
+        }));
+        toast.success(t('Option photo uploaded.', 'অপশনের ছবি আপলোড হয়েছে।'));
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Image upload failed');
+    } finally {
+      setUploadingOptionIdx(null);
+      pendingUploadIdxRef.current = null;
+      if (optionFileInputRef.current) optionFileInputRef.current.value = '';
+    }
+  };
+
+  const handleSaveDesign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!designForm.name_en.trim()) {
+      toast.error(t('Design group name is required.', 'ডিজাইন গ্রুপের নাম দিন।'));
+      return;
+    }
+    const validOptions = designForm.options.filter((o) => o.label_en.trim());
+    if (validOptions.length === 0) {
+      toast.error(t('Add at least one design option.', 'অন্তত একটি ডিজাইন অপশন যোগ করুন।'));
+      return;
+    }
+    setSaving(true);
+    try {
+      const payload = { ...designForm, options: validOptions };
+      const res = editingDesignId
+        ? await productStudioApi.updateDesignTemplate(editingDesignId, payload)
+        : await productStudioApi.createDesignTemplate(payload);
+      onLibrariesUpdated(res.libraries);
+      toast.success(editingDesignId ? t('Design template updated.', 'ডিজাইন টেমপ্লেট আপডেট হয়েছে।') : t('Design template created.', 'ডিজাইন টেমপ্লেট তৈরি হয়েছে।'));
+      resetDesignForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save design template');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteDesign = async (id: string) => {
+    setSaving(true);
+    try {
+      const res = await productStudioApi.deleteDesignTemplate(id);
+      onLibrariesUpdated(res.libraries);
+      toast.success(t('Design template removed.', 'ডিজাইন টেমপ্লেট মুছে ফেলা হয়েছে।'));
+      setConfirmDeleteId(null);
+      if (editingDesignId === id) resetDesignForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete design template');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filteredCategories = (libraries.categories || []).filter(
+    (c) => !q || c.name_en.toLowerCase().includes(q) || c.name_bn.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q)
+  );
+  const filteredSizes = (libraries.sizes || []).filter(
+    (s) => !q || s.code.toLowerCase().includes(q) || s.label_en.toLowerCase().includes(q) || s.group.toLowerCase().includes(q)
+  );
+  const filteredColors = (libraries.colors || []).filter(
+    (c) => !q || c.name_en.toLowerCase().includes(q) || c.name_bn.toLowerCase().includes(q) || c.hex.toLowerCase().includes(q) || c.family.toLowerCase().includes(q)
+  );
+  const filteredDesigns = (libraries.design_templates || []).filter(
+    (d) =>
+      !q ||
+      d.name_en.toLowerCase().includes(q) ||
+      d.name_bn.toLowerCase().includes(q) ||
+      d.type.toLowerCase().includes(q) ||
+      (d.options || []).some((o) => o.label_en.toLowerCase().includes(q))
+  );
+
+  const canWrite = Boolean((editingCatId || editingSizeId || editingColorId || editingDesignId) ? canEdit : canCreate);
+
+  return (
+    <div className="space-y-6">
+      <input
+        ref={optionFileInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={handleOptionPhotoUpload}
+      />
+
+      {/* Library Sub-Navigation + Search */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-cream-300">
+        <div className="inline-flex items-center gap-1 p-1 bg-cream-200/70 rounded-xl border border-cream-300 overflow-x-auto max-w-full">
+          {(
+            [
+              { id: 'categories', icon: Layers, labelEn: 'Categories', labelBn: 'ক্যাটাগরি', count: libraries.categories?.length || 0 },
+              { id: 'sizes', icon: Ruler, labelEn: 'Sizes & Charts', labelBn: 'সাইজ ও চার্ট', count: libraries.sizes?.length || 0 },
+              { id: 'colors', icon: Palette, labelEn: 'Colors & Swatches', labelBn: 'রঙ ও সোয়াচ', count: libraries.colors?.length || 0 },
+              { id: 'designs', icon: SlidersHorizontal, labelEn: 'Design Templates', labelBn: 'ডিজাইন টেমপ্লেট', count: libraries.design_templates?.length || 0 }
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = subTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setSubTab(item.id);
+                  setSearch('');
+                  setConfirmDeleteId(null);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-white text-purple-950 shadow-xs'
+                    : 'text-purple-950/70 hover:text-purple-950'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t(item.labelEn, item.labelBn)}</span>
+                <span className="text-[11px] font-mono tabular-nums text-purple-900/50">{item.count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full md:w-64">
+          <Search className="w-3.5 h-3.5 text-purple-900/50 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('Filter library items...', 'লাইব্রেরি খুঁজুন...')}
+            className="w-full pl-8 pr-3 py-1.5 bg-white border border-cream-300 rounded-xl text-xs text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+          />
+        </div>
+      </div>
+
+      {/* ==========================================
+          1. CATEGORIES LIBRARY
+         ========================================== */}
+      {subTab === 'categories' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left: Form */}
+          <form onSubmit={handleSaveCategory} className="lg:col-span-4 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-purple-950">
+                {editingCatId ? t('Edit Category', 'ক্যাটাগরি এডিট') : t('New Category', 'নতুন ক্যাটাগরি')}
+              </h3>
+              {editingCatId && (
+                <button type="button" onClick={resetCatForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                  {t('Cancel', 'বাতিল')}
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">{t('English Name *', 'ইংরেজি নাম *')}</label>
+                <input
+                  type="text"
+                  required
+                  value={catForm.name_en}
+                  onChange={(e) => setCatForm((p) => ({ ...p, name_en: e.target.value }))}
+                  placeholder="e.g., Festive Panjabi"
+                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Name', 'বাংলা নাম')}</label>
+                <input
+                  type="text"
+                  value={catForm.name_bn}
+                  onChange={(e) => setCatForm((p) => ({ ...p, name_bn: e.target.value }))}
+                  placeholder="যেমন: উৎসবের পাঞ্জাবি"
+                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Applies To', 'প্রযোজ্য ক্ষেত্র')}</label>
+                  <select
+                    value={catForm.scope}
+                    onChange={(e) => setCatForm((p) => ({ ...p, scope: e.target.value as LibraryScope }))}
+                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  >
+                    <option value="all">{t('All Products', 'সব প্রোডাক্ট')}</option>
+                    <option value="ready_made">{t('Ready-Made', 'রেডিমেড')}</option>
+                    <option value="bespoke">{t('Bespoke Garments', 'কাস্টম পোশাক')}</option>
+                    <option value="fabric">{t('Fabrics', 'কাপড়')}</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('URL Slug', 'স্লাগ')}</label>
+                  <input
+                    type="text"
+                    value={catForm.slug}
+                    onChange={(e) => setCatForm((p) => ({ ...p, slug: e.target.value }))}
+                    placeholder="auto-generated"
+                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px] text-purple-950 focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">{t('Short Description', 'সংক্ষিপ্ত বিবরণ')}</label>
+                <textarea
+                  rows={2}
+                  value={catForm.description_en}
+                  onChange={(e) => setCatForm((p) => ({ ...p, description_en: e.target.value }))}
+                  placeholder="Optional storefront description..."
+                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                />
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={catForm.active}
+                  onChange={(e) => setCatForm((p) => ({ ...p, active: e.target.checked }))}
+                  className="rounded border-cream-400 text-purple-950 focus:ring-purple-900"
+                />
+                <span className="font-medium text-purple-950">{t('Active in storefront & studio', 'স্টোরফ্রন্ট ও স্টুডিওতে সচল')}</span>
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving || !canWrite}
+              className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>{editingCatId ? t('Update Category', 'ক্যাটাগরি আপডেট') : t('Save Category', 'ক্যাটাগরি যোগ করুন')}</span>
+            </button>
+          </form>
+
+          {/* Right: Table */}
+          <div className="lg:col-span-8 bg-white rounded-xl border border-cream-300 overflow-hidden">
+            {filteredCategories.length === 0 ? (
+              <div className="p-10 text-center text-xs text-purple-900/60">
+                <Tag className="w-6 h-6 mx-auto mb-2 opacity-40" />
+                <p>{t('No categories match your search.', 'কোনো ক্যাটাগরি পাওয়া যায়নি।')}</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-cream-200">
+                {filteredCategories.map((cat) => (
+                  <div key={cat.id} className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-cream-50/70 transition-colors">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-purple-950 truncate">{cat.name_en}</span>
+                        {cat.name_bn && cat.name_bn !== cat.name_en && (
+                          <span className="text-xs text-purple-900/60 truncate">· {cat.name_bn}</span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 text-[11px] text-purple-900/60 mt-0.5">
+                        <span className="font-mono">/{cat.slug}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{t(SCOPE_LABELS[cat.scope]?.en || cat.scope, SCOPE_LABELS[cat.scope]?.bn || cat.scope)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className={cat.active !== false ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
+                          {cat.active !== false ? t('Active', 'সচল') : t('Hidden', 'লুকানো')}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCatId(cat.id);
+                            setCatForm({
+                              name_en: cat.name_en,
+                              name_bn: cat.name_bn || '',
+                              slug: cat.slug,
+                              scope: cat.scope,
+                              description_en: cat.description_en || '',
+                              description_bn: cat.description_bn || '',
+                              active: cat.active !== false
+                            });
+                          }}
+                          className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                          title={t('Edit', 'এডিট')}
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {canDelete && (
+                        confirmDeleteId === cat.id ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCategory(cat.id)}
+                              className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                            >
+                              {t('Delete', 'মুছুন')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 bg-cream-200 text-purple-950 rounded text-[11px] cursor-pointer"
+                            >
+                              {t('No', 'না')}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(cat.id)}
+                            className="p-1.5 text-rose-600/70 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                            title={t('Delete', 'মুছুন')}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ==========================================
+          2. SIZES & DEFAULT CHARTS LIBRARY
+         ========================================== */}
+      {subTab === 'sizes' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form onSubmit={handleSaveSize} className="lg:col-span-4 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-purple-950">
+                {editingSizeId ? t('Edit Size', 'সাইজ এডিট') : t('New Size Preset', 'নতুন সাইজ')}
+              </h3>
+              {editingSizeId && (
+                <button type="button" onClick={resetSizeForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                  {t('Cancel', 'বাতিল')}
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Size Code *', 'সাইজ কোড *')}</label>
+                  <input
+                    type="text"
+                    required
+                    value={sizeForm.code}
+                    onChange={(e) => setSizeForm((p) => ({ ...p, code: e.target.value }))}
+                    placeholder="e.g., 3XL or 48"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Group', 'গ্রুপ')}</label>
+                  <select
+                    value={sizeForm.group}
+                    onChange={(e) => setSizeForm((p) => ({ ...p, group: e.target.value as any }))}
+                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  >
+                    <option value="adult">{t('Adult (XS–XXL)', 'অ্যাডাল্ট')}</option>
+                    <option value="numeric">{t('Numeric (38–48)', 'সংখ্যাগত')}</option>
+                    <option value="kids">{t('Kids Ages', 'শিশুদের')}</option>
+                    <option value="custom">{t('Custom / Free', 'কাস্টম')}</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">{t('English Label', 'ইংরেজি লেবেল')}</label>
+                <input
+                  type="text"
+                  value={sizeForm.label_en}
+                  onChange={(e) => setSizeForm((p) => ({ ...p, label_en: e.target.value }))}
+                  placeholder="e.g., Triple XL (3XL)"
+                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">{t('Default Measurements (Optional)', 'ডিফল্ট মাপ (ঐচ্ছিক)')}</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input type="text" value={sizeForm.chest} onChange={(e) => setSizeForm((p) => ({ ...p, chest: e.target.value }))} placeholder='Chest (40")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px]" />
+                  <input type="text" value={sizeForm.waist} onChange={(e) => setSizeForm((p) => ({ ...p, waist: e.target.value }))} placeholder='Waist (34")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px]" />
+                  <input type="text" value={sizeForm.length} onChange={(e) => setSizeForm((p) => ({ ...p, length: e.target.value }))} placeholder='Length (42")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px]" />
+                  <input type="text" value={sizeForm.shoulder} onChange={(e) => setSizeForm((p) => ({ ...p, shoulder: e.target.value }))} placeholder='Shoulder (18")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px]" />
+                  <input type="text" value={sizeForm.sleeve} onChange={(e) => setSizeForm((p) => ({ ...p, sleeve: e.target.value }))} placeholder='Sleeve (24.5")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px] col-span-2" />
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving || !canWrite}
+              className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>{editingSizeId ? t('Update Size', 'সাইজ আপডেট') : t('Save Size', 'সাইজ যোগ করুন')}</span>
+            </button>
+          </form>
+
+          <div className="lg:col-span-8 bg-white rounded-xl border border-cream-300 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-cream-300 bg-cream-50 text-[11px] font-semibold text-purple-900/70">
+                    <th className="py-2.5 px-4">{t('Size', 'সাইজ')}</th>
+                    <th className="py-2.5 px-3">{t('Group', 'গ্রুপ')}</th>
+                    <th className="py-2.5 px-3">{t('Default Chart', 'ডিফল্ট চার্ট')}</th>
+                    <th className="py-2.5 px-4 text-right">{t('Actions', 'অ্যাকশন')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-cream-200">
+                  {filteredSizes.map((sz) => {
+                    const m = sz.default_measurements || {};
+                    const summary = [
+                      m.chest ? `Chest ${m.chest}` : '',
+                      m.waist ? `Waist ${m.waist}` : '',
+                      m.length ? `Len ${m.length}` : '',
+                      m.shoulder ? `Shld ${m.shoulder}` : ''
+                    ].filter(Boolean).join(' · ');
+
+                    return (
+                      <tr key={sz.id} className="hover:bg-cream-50/70 transition-colors">
+                        <td className="py-2.5 px-4">
+                          <span className="font-mono font-bold text-purple-950 tabular-nums">{sz.code}</span>
+                          <span className="text-purple-900/60 ml-2">{sz.label_en}</span>
+                        </td>
+                        <td className="py-2.5 px-3 capitalize text-purple-900/70">{sz.group}</td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] tabular-nums text-purple-900/70">
+                          {summary || '—'}
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
+                          <div className="inline-flex items-center gap-1">
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingSizeId(sz.id);
+                                  setSizeForm({
+                                    code: sz.code,
+                                    label_en: sz.label_en,
+                                    label_bn: sz.label_bn || '',
+                                    group: sz.group,
+                                    chest: m.chest || '',
+                                    waist: m.waist || '',
+                                    length: m.length || '',
+                                    shoulder: m.shoulder || '',
+                                    sleeve: m.sleeve || '',
+                                    active: sz.active !== false
+                                  });
+                                }}
+                                className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              confirmDeleteId === sz.id ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteSize(sz.id)}
+                                  className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                                >
+                                  {t('Confirm', 'হ্যাঁ')}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteId(sz.id)}
+                                  className="p-1.5 text-rose-600/70 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==========================================
+          3. COLORS & SWATCHES LIBRARY
+         ========================================== */}
+      {subTab === 'colors' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form onSubmit={handleSaveColor} className="lg:col-span-4 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-purple-950">
+                {editingColorId ? t('Edit Color Swatch', 'রঙ এডিট') : t('New Color Swatch', 'নতুন রঙ')}
+              </h3>
+              {editingColorId && (
+                <button type="button" onClick={resetColorForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                  {t('Cancel', 'বাতিল')}
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">{t('English Color Name *', 'রঙের নাম (ইংরেজি) *')}</label>
+                <input
+                  type="text"
+                  required
+                  value={colorForm.name_en}
+                  onChange={(e) => setColorForm((p) => ({ ...p, name_en: e.target.value }))}
+                  placeholder="e.g., Royal Emerald"
+                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Name', 'বাংলা নাম')}</label>
+                <input
+                  type="text"
+                  value={colorForm.name_bn}
+                  onChange={(e) => setColorForm((p) => ({ ...p, name_bn: e.target.value }))}
+                  placeholder="যেমন: পান্না সবুজ"
+                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Swatch Color', 'রঙ নির্বাচন')}</label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={colorForm.hex}
+                      onChange={(e) => setColorForm((p) => ({ ...p, hex: e.target.value.toUpperCase() }))}
+                      className="w-9 h-9 rounded-lg border border-cream-300 cursor-pointer p-0.5 bg-white shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={colorForm.hex}
+                      onChange={(e) => setColorForm((p) => ({ ...p, hex: e.target.value.toUpperCase() }))}
+                      className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px] uppercase"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Color Family', 'রঙের ধরন')}</label>
+                  <select
+                    value={colorForm.family}
+                    onChange={(e) => setColorForm((p) => ({ ...p, family: e.target.value }))}
+                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  >
+                    {['White', 'Black', 'Blue', 'Red', 'Green', 'Gold', 'Grey', 'Beige', 'Purple', 'Pink', 'Brown', 'Yellow', 'Custom'].map((f) => (
+                      <option key={f} value={f}>{f}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving || !canWrite}
+              className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>{editingColorId ? t('Update Color', 'রঙ আপডেট') : t('Save Color', 'রঙ যোগ করুন')}</span>
+            </button>
+          </form>
+
+          <div className="lg:col-span-8 bg-white rounded-xl border border-cream-300 p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {filteredColors.map((clr) => (
+                <div
+                  key={clr.id}
+                  className="px-3.5 py-2.5 rounded-lg border border-cream-200 flex items-center justify-between gap-3 hover:bg-cream-50/70 transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className="w-7 h-7 rounded-md border border-black/15 shrink-0"
+                      style={{ backgroundColor: clr.hex }}
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-purple-950 truncate">{clr.name_en}</p>
+                      <p className="text-[11px] text-purple-900/60 font-mono truncate">
+                        {clr.hex} · {clr.family}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingColorId(clr.id);
+                          setColorForm({
+                            name_en: clr.name_en,
+                            name_bn: clr.name_bn || '',
+                            hex: clr.hex,
+                            family: clr.family || 'Custom',
+                            active: clr.active !== false
+                          });
+                        }}
+                        className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {canDelete && (
+                      confirmDeleteId === clr.id ? (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteColor(clr.id)}
+                          className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                        >
+                          {t('Delete', 'হ্যাঁ')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(clr.id)}
+                          className="p-1.5 text-rose-600/70 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==========================================
+          4. DESIGN & CUSTOMIZATION TEMPLATES LIBRARY
+         ========================================== */}
+      {subTab === 'designs' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <form onSubmit={handleSaveDesign} className="lg:col-span-5 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-purple-950">
+                {editingDesignId ? t('Edit Design Template', 'ডিজাইন টেমপ্লেট এডিট') : t('New Design Template', 'নতুন ডিজাইন টেমপ্লেট')}
+              </h3>
+              {editingDesignId && (
+                <button type="button" onClick={resetDesignForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                  {t('Cancel', 'বাতিল')}
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Group Name (EN) *', 'গ্রুপ নাম (ইংরেজি) *')}</label>
+                  <input
+                    type="text"
+                    required
+                    value={designForm.name_en}
+                    onChange={(e) => setDesignForm((p) => ({ ...p, name_en: e.target.value }))}
+                    placeholder="e.g., Collar Style"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Group Name (BN)', 'বাংলা নাম')}</label>
+                  <input
+                    type="text"
+                    value={designForm.name_bn}
+                    onChange={(e) => setDesignForm((p) => ({ ...p, name_bn: e.target.value }))}
+                    placeholder="যেমন: কলার ডিজাইন"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Design Category', 'ডিজাইনের ধরন')}</label>
+                  <select
+                    value={designForm.type}
+                    onChange={(e) => setDesignForm((p) => ({ ...p, type: e.target.value }))}
+                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  >
+                    {DESIGN_TYPES.map((dt) => (
+                      <option key={dt.value} value={dt.value}>{dt.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Applies To', 'প্রযোজ্য')}</label>
+                  <select
+                    value={designForm.scope}
+                    onChange={(e) => setDesignForm((p) => ({ ...p, scope: e.target.value as any }))}
+                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  >
+                    <option value="all">{t('Ready-Made & Bespoke', 'রেডিমেড ও কাস্টম উভয়ই')}</option>
+                    <option value="ready_made">{t('Ready-Made Only', 'শুধু রেডিমেড')}</option>
+                    <option value="bespoke">{t('Bespoke Only', 'শুধু কাস্টম টেইলারিং')}</option>
+                  </select>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={designForm.required}
+                  onChange={(e) => setDesignForm((p) => ({ ...p, required: e.target.checked }))}
+                  className="rounded border-cream-400 text-purple-950"
+                />
+                <span className="font-medium text-purple-950">{t('Required selection for customers', 'গ্রাহকের জন্য বাধ্যতামূলক নির্বাচন')}</span>
+              </label>
+
+              {/* Nested Options Builder */}
+              <div className="pt-2 border-t border-cream-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-purple-950">
+                    {t('Design Options', 'ডিজাইন অপশনসমূহ')} ({designForm.options.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={addEmptyDesignOption}
+                    className="px-2.5 py-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>{t('Add Option', 'অপশন যোগ')}</span>
+                  </button>
+                </div>
+
+                {designForm.options.length === 0 ? (
+                  <p className="text-[11px] text-purple-900/55 py-2">
+                    {t('Click "Add Option" to add selectable styles and extra charges.', 'নতুন স্টাইল ও চার্জ যোগ করতে "অপশন যোগ" ক্লিক করুন।')}
+                  </p>
+                ) : (
+                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    {designForm.options.map((opt, idx) => (
+                      <div key={opt.id || idx} className="p-2.5 bg-cream-50 rounded-lg border border-cream-200 space-y-2">
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={opt.label_en}
+                            onChange={(e) =>
+                              setDesignForm((p) => ({
+                                ...p,
+                                options: p.options.map((o, i) => (i === idx ? { ...o, label_en: e.target.value } : o))
+                              }))
+                            }
+                            placeholder="Option name (EN)"
+                            className="flex-1 px-2.5 py-1.5 bg-white border border-cream-300 rounded text-xs"
+                          />
+                          <input
+                            type="number"
+                            min={0}
+                            value={opt.price_adjustment}
+                            onChange={(e) =>
+                              setDesignForm((p) => ({
+                                ...p,
+                                options: p.options.map((o, i) => (i === idx ? { ...o, price_adjustment: Number(e.target.value) || 0 } : o))
+                              }))
+                            }
+                            placeholder="+৳"
+                            className="w-20 px-2 py-1.5 bg-white border border-cream-300 rounded font-mono text-xs tabular-nums"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDesignForm((p) => ({
+                                ...p,
+                                options: p.options.filter((_, i) => i !== idx)
+                              }))
+                            }
+                            className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={opt.label_bn}
+                            onChange={(e) =>
+                              setDesignForm((p) => ({
+                                ...p,
+                                options: p.options.map((o, i) => (i === idx ? { ...o, label_bn: e.target.value } : o))
+                              }))
+                            }
+                            placeholder="বাংলা নাম"
+                            className="flex-1 px-2.5 py-1 bg-white border border-cream-300 rounded text-[11px]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              pendingUploadIdxRef.current = idx;
+                              optionFileInputRef.current?.click();
+                            }}
+                            className="px-2 py-1 bg-white border border-cream-300 hover:bg-cream-100 rounded text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            {uploadingOptionIdx === idx ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Upload className="w-3 h-3" />
+                            )}
+                            <span>{opt.image_url ? t('Change Photo', 'ছবি বদলান') : t('Photo', 'ছবি')}</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={saving || !canWrite}
+              className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>{editingDesignId ? t('Update Template', 'টেমপ্লেট আপডেট') : t('Save Design Template', 'টেমপ্লেট সেভ করুন')}</span>
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 bg-white rounded-xl border border-cream-300 divide-y divide-cream-200 overflow-hidden">
+            {filteredDesigns.length === 0 ? (
+              <div className="p-10 text-center text-xs text-purple-900/60">
+                <p>{t('No design templates yet. Create your first reusable design group on the left.', 'কোনো ডিজাইন টেমপ্লেট পাওয়া যায়নি।')}</p>
+              </div>
+            ) : (
+              filteredDesigns.map((tpl) => (
+                <div key={tpl.id} className="p-4 hover:bg-cream-50/70 transition-colors">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h4 className="text-sm font-bold text-purple-950">{tpl.name_en}</h4>
+                      <div className="flex items-center gap-2 text-[11px] text-purple-900/60 mt-0.5 flex-wrap">
+                        {tpl.name_bn && <span>{tpl.name_bn}</span>}
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono">{tpl.type}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{(tpl.options || []).length} {t('options', 'টি অপশন')}</span>
+                        {tpl.required && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-amber-800 font-medium">{t('Required', 'বাধ্যতামূলক')}</span>
+                          </>
+                        )}
+                      </div>
+                      <p className="text-xs text-purple-900/75 mt-2 leading-relaxed">
+                        {(tpl.options || [])
+                          .map((o) => `${o.label_en}${o.price_adjustment > 0 ? ` (+৳${o.price_adjustment})` : ''}`)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingDesignId(tpl.id);
+                            setDesignForm({
+                              name_en: tpl.name_en,
+                              name_bn: tpl.name_bn || '',
+                              scope: tpl.scope || 'all',
+                              type: tpl.type || 'collar_style',
+                              required: Boolean(tpl.required),
+                              options: (tpl.options || []).map((o) => ({ ...o }))
+                            });
+                          }}
+                          className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {canDelete && (
+                        confirmDeleteId === tpl.id ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteDesign(tpl.id)}
+                            className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                          >
+                            {t('Delete', 'হ্যাঁ')}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(tpl.id)}
+                            className="p-1.5 text-rose-600/70 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

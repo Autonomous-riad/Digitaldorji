@@ -1,4 +1,11 @@
 import { UserProfile, UserRole } from '../types/auth';
+import {
+  ProductLibraries,
+  ProductLibraryCategory,
+  ProductLibraryColor,
+  ProductLibraryDesignTemplate,
+  ProductLibrarySize
+} from '../types/productStudio';
 
 const TOKEN_STORAGE_KEY = 'digitaldorji_auth_token_v2';
 export const AUTH_SESSION_EXPIRED_EVENT = 'digitaldorji:session-expired';
@@ -280,45 +287,42 @@ export const adminApi = {
       body: JSON.stringify({ status, trxId })
     }),
   getCatalog: () => apiRequest<{ garments: any[]; fabrics: any[] }>('/api/admin/catalog'),
-  createGarment: (data: {
-    nameEn: string;
-    nameBn?: string;
-    categoryEn?: string;
-    categoryBn?: string;
-    gender?: string;
-    basePrice: number;
-    recommendedFabricGaz?: number;
-    standardDays?: number;
-    expressDays?: number;
-    expressPriceExtra?: number;
-    image?: string;
-    popular?: boolean;
-    active?: boolean;
-    measurementSchema?: string[];
-  }) =>
+  createGarment: (data: Record<string, any>) =>
     apiRequest<{ message: string; garment: any }>('/api/admin/catalog/garments', {
       method: 'POST',
       body: JSON.stringify(data)
     }),
-  updateGarment: (id: string, data: { nameEn?: string; nameBn?: string; categoryEn?: string; categoryBn?: string; gender?: string; basePrice?: number; standardDays?: number; recommendedFabricGaz?: number; popular?: boolean; active?: boolean; image?: string; customizationGroups?: any[]; measurementSchema?: string[] }) =>
-    apiRequest(`/api/admin/catalog/garments/${id}`, {
+  updateGarment: (id: string, data: Record<string, any>) =>
+    apiRequest<{ message: string; garment: any }>(`/api/admin/catalog/garments/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data)
+    }),
+  deleteGarment: (id: string) =>
+    apiRequest<{ message: string }>(`/api/admin/catalog/garments/${id}`, {
+      method: 'DELETE'
+    }),
+  duplicateGarment: (id: string) =>
+    apiRequest<{ message: string; garment: any }>(`/api/admin/catalog/garments/${id}/duplicate`, {
+      method: 'POST'
     }),
   updateOptionImage: (garmentId: string, optionId: string, image: string | null) =>
     apiRequest<{ message: string; option: any; garment: any }>(`/api/admin/catalog/garments/${garmentId}/options/${optionId}/image`, {
       method: 'PUT',
       body: JSON.stringify({ image })
     }),
-  createFabric: (data: any) =>
+  createFabric: (data: Record<string, any>) =>
     apiRequest<{ message: string; fabric: any }>('/api/admin/catalog/fabrics', {
       method: 'POST',
       body: JSON.stringify(data)
     }),
-  updateFabric: (id: string, data: { pricePerGaz?: number; stockGaz?: number; lowStockThresholdGaz?: number; inStock?: boolean; featured?: boolean; image?: string; swatchImage?: string; nameEn?: string; nameBn?: string; colorName?: string; materialCategory?: string; pattern?: string }) =>
-    apiRequest(`/api/admin/catalog/fabrics/${id}`, {
+  updateFabric: (id: string, data: Record<string, any>) =>
+    apiRequest<{ message: string; fabric: any }>(`/api/admin/catalog/fabrics/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data)
+    }),
+  duplicateFabric: (id: string) =>
+    apiRequest<{ message: string; fabric: any }>(`/api/admin/catalog/fabrics/${id}/duplicate`, {
+      method: 'POST'
     }),
   deleteFabric: (id: string) =>
     apiRequest<{ message: string }>(`/api/admin/catalog/fabrics/${id}`, {
@@ -347,7 +351,8 @@ export const adminApi = {
       canManageCustomizations?: boolean;
       canManageCatalog?: boolean;
       canManageStaff?: boolean;
-      staffRole?: 'admin' | 'editor' | 'viewer';
+      staffRole?: 'admin' | 'manager' | 'editor' | 'viewer';
+      staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
       modules?: any;
     };
     active?: boolean;
@@ -365,7 +370,8 @@ export const adminApi = {
       canManageCustomizations?: boolean;
       canManageCatalog?: boolean;
       canManageStaff?: boolean;
-      staffRole?: 'admin' | 'editor' | 'viewer';
+      staffRole?: 'admin' | 'manager' | 'editor' | 'viewer';
+      staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
       modules?: any;
     };
   }) => apiRequest<{ message: string; user: any }>(`/api/admin/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
@@ -373,6 +379,88 @@ export const adminApi = {
   getSettings: () => apiRequest<{ settings: any }>('/api/admin/settings'),
   updateSettings: (data: any) =>
     apiRequest('/api/admin/settings', { method: 'PUT', body: JSON.stringify(data) })
+};
+
+// Unified Product Studio & Shared Libraries API (Accessible by Owner & Manager)
+export const productStudioApi = {
+  getLibraries: () => apiRequest<{ success: boolean; libraries: ProductLibraries }>('/api/catalog/libraries'),
+  createCategory: (data: Partial<ProductLibraryCategory>) =>
+    apiRequest<{ success: boolean; category: ProductLibraryCategory; libraries: ProductLibraries }>('/api/catalog/libraries/categories', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateCategory: (id: string, data: Partial<ProductLibraryCategory>) =>
+    apiRequest<{ success: boolean; category: ProductLibraryCategory; libraries: ProductLibraries }>(`/api/catalog/libraries/categories/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteCategory: (id: string) =>
+    apiRequest<{ success: boolean; libraries: ProductLibraries }>(`/api/catalog/libraries/categories/${id}`, {
+      method: 'DELETE'
+    }),
+  createSize: (data: Partial<ProductLibrarySize>) =>
+    apiRequest<{ success: boolean; size: ProductLibrarySize; libraries: ProductLibraries }>('/api/catalog/libraries/sizes', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateSize: (id: string, data: Partial<ProductLibrarySize>) =>
+    apiRequest<{ success: boolean; size: ProductLibrarySize; libraries: ProductLibraries }>(`/api/catalog/libraries/sizes/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteSize: (id: string) =>
+    apiRequest<{ success: boolean; libraries: ProductLibraries }>(`/api/catalog/libraries/sizes/${id}`, {
+      method: 'DELETE'
+    }),
+  createColor: (data: Partial<ProductLibraryColor>) =>
+    apiRequest<{ success: boolean; color: ProductLibraryColor; libraries: ProductLibraries }>('/api/catalog/libraries/colors', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateColor: (id: string, data: Partial<ProductLibraryColor>) =>
+    apiRequest<{ success: boolean; color: ProductLibraryColor; libraries: ProductLibraries }>(`/api/catalog/libraries/colors/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteColor: (id: string) =>
+    apiRequest<{ success: boolean; libraries: ProductLibraries }>(`/api/catalog/libraries/colors/${id}`, {
+      method: 'DELETE'
+    }),
+  createDesignTemplate: (data: Partial<ProductLibraryDesignTemplate>) =>
+    apiRequest<{ success: boolean; design: ProductLibraryDesignTemplate; libraries: ProductLibraries }>('/api/catalog/libraries/designs', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateDesignTemplate: (id: string, data: Partial<ProductLibraryDesignTemplate>) =>
+    apiRequest<{ success: boolean; design: ProductLibraryDesignTemplate; libraries: ProductLibraries }>(`/api/catalog/libraries/designs/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteDesignTemplate: (id: string) =>
+    apiRequest<{ success: boolean; libraries: ProductLibraries }>(`/api/catalog/libraries/designs/${id}`, {
+      method: 'DELETE'
+    }),
+
+  // Ready-Made Products full studio CRUD
+  getReadyMadeProducts: () => apiRequest<{ success: boolean; data: any[] }>('/api/ready-made/admin/products'),
+  createReadyMadeProduct: (data: Record<string, any>) =>
+    apiRequest<{ success: boolean; data: any }>('/api/ready-made/admin/products', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateReadyMadeProduct: (id: string, data: Record<string, any>) =>
+    apiRequest<{ success: boolean; data: any }>(`/api/ready-made/admin/products/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  duplicateReadyMadeProduct: (id: string) =>
+    apiRequest<{ success: boolean; data: any }>(`/api/ready-made/admin/products/${id}/duplicate`, {
+      method: 'POST'
+    }),
+  deleteReadyMadeProduct: (id: string) =>
+    apiRequest<{ success: boolean; message: string }>(`/api/ready-made/admin/products/${id}`, {
+      method: 'DELETE'
+    })
 };
 
 // Upload API

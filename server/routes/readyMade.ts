@@ -989,12 +989,18 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
       if (idx === -1) return;
 
       const current = data.ready_made_products[idx];
+      const nextSlug =
+        payload.slug && String(payload.slug).trim()
+          ? String(payload.slug).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+          : current.slug;
+
       const merged: ReadyMadeProduct = {
         ...current,
+        slug: nextSlug || current.slug,
         name_en: payload.name_en ?? current.name_en,
         name_bn: payload.name_bn ?? current.name_bn,
         category: payload.category ?? current.category,
-        category_slug: payload.category_slug ?? (payload.category ? payload.category.toLowerCase().replace(/\s+/g, '-') : current.category_slug),
+        category_slug: payload.category_slug ?? (payload.category ? payload.category.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') : current.category_slug),
         description_en: payload.description_en ?? current.description_en,
         description_bn: payload.description_bn ?? current.description_bn,
         fabric_description: payload.fabric_description ?? current.fabric_description,
@@ -1015,8 +1021,30 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
       data.ready_made_products[idx] = merged;
       updatedProduct = merged;
 
-      // Update primary image if passed
-      if (payload.primary_image) {
+      // Update gallery images if array passed (takes precedence)
+      if (Array.isArray(payload.images)) {
+        data.product_images = data.product_images.filter(img => img.product_id !== id);
+        payload.images.forEach((img: any, iIdx: number) => {
+          const imgUrl = typeof img === 'string' ? img : img.image_url;
+          if (imgUrl && String(imgUrl).trim()) {
+            const isPrim = img.is_primary !== undefined ? Boolean(img.is_primary) : (iIdx === 0);
+            data.product_images.push({
+              id: img.id || `img-${id}-${Date.now()}-${iIdx}`,
+              product_id: id,
+              image_url: String(imgUrl).trim(),
+              alt_en: img.alt_en || merged.name_en,
+              alt_bn: img.alt_bn || merged.name_bn,
+              sort_order: img.sort_order ?? (iIdx + 1),
+              is_primary: isPrim
+            });
+          }
+        });
+        const primaryEntry = data.product_images.find(img => img.product_id === id && img.is_primary) || data.product_images.find(img => img.product_id === id);
+        if (primaryEntry) {
+          primaryEntry.is_primary = true;
+          merged.primary_image = primaryEntry.image_url;
+        }
+      } else if (payload.primary_image) {
         merged.primary_image = payload.primary_image;
         const existingImg = data.product_images.find(img => img.product_id === id && img.is_primary);
         if (existingImg) {
@@ -1034,23 +1062,69 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
         }
       }
 
-      // Update gallery images if array passed
-      if (Array.isArray(payload.images) && payload.images.length > 0) {
-        data.product_images = data.product_images.filter(img => img.product_id !== id);
-        payload.images.forEach((img: any, iIdx: number) => {
-          const imgUrl = typeof img === 'string' ? img : img.image_url;
-          if (imgUrl) {
-            data.product_images.push({
-              id: img.id || `img-${id}-${Date.now()}-${iIdx}`,
+      // Atomic variant matrix sync if variants array is provided
+      if (Array.isArray(payload.variants)) {
+        const existingMap = new Map(
+          data.product_variants
+            .filter(v => v.product_id === id)
+            .map(v => [v.id, v])
+        );
+        const nextVariants: ProductVariant[] = payload.variants.map((v: any, vIdx: number) => {
+          const prev = v.id ? existingMap.get(v.id) : undefined;
+          const varId = prev ? prev.id : (v.id || `var-${id}-${Date.now()}-${vIdx}`);
+          const nextStock = Math.max(0, Number(v.stock_quantity) || 0);
+          const nextSku = (v.sku && String(v.sku).trim()) || `${merged.slug.toUpperCase().slice(0, 4)}-${v.size || 'STD'}-${String(v.color || 'DEF').slice(0, 3).toUpperCase()}`.replace(/\s+/g, '');
+
+          if (prev && prev.stock_quantity !== nextStock) {
+            data.inventory_transactions.unshift({
+              id: `inv-txn-${Date.now()}-${vIdx}`,
+              variant_id: varId,
               product_id: id,
-              image_url: imgUrl,
-              alt_en: img.alt_en || merged.name_en,
-              alt_bn: img.alt_bn || merged.name_bn,
-              sort_order: img.sort_order ?? (iIdx + 1),
-              is_primary: img.is_primary !== undefined ? img.is_primary : (iIdx === 0)
+              sku: nextSku,
+              product_name: `${merged.name_en} (${v.size || prev.size}/${v.color || prev.color})`,
+              transaction_type: nextStock > prev.stock_quantity ? 'restock' : 'manual_adjustment',
+              quantity_change: nextStock - prev.stock_quantity,
+              previous_stock: prev.stock_quantity,
+              new_stock: nextStock,
+              reason: 'Product Studio Variant Update',
+              created_at: now
+            });
+          } else if (!prev && nextStock > 0) {
+            data.inventory_transactions.unshift({
+              id: `inv-txn-${Date.now()}-${vIdx}`,
+              variant_id: varId,
+              product_id: id,
+              sku: nextSku,
+              product_name: `${merged.name_en} (${v.size || 'STD'}/${v.color || 'Default'})`,
+              transaction_type: 'restock',
+              quantity_change: nextStock,
+              previous_stock: 0,
+              new_stock: nextStock,
+              reason: 'New Variant Added in Product Studio',
+              created_at: now
             });
           }
+
+          return {
+            id: varId,
+            product_id: id,
+            sku: nextSku,
+            size: String(v.size || 'M').trim(),
+            color: String(v.color || 'Default').trim(),
+            color_code: String(v.color_code || '#1E293B').trim(),
+            price_adjustment: Number(v.price_adjustment) || 0,
+            stock_quantity: nextStock,
+            reserved_quantity: prev?.reserved_quantity || 0,
+            low_stock_threshold: Math.max(0, Number(v.low_stock_threshold) || 5),
+            image_id: v.image_id,
+            active: v.active !== false
+          };
         });
+
+        data.product_variants = [
+          ...data.product_variants.filter(v => v.product_id !== id),
+          ...nextVariants
+        ];
       }
     });
 
@@ -1059,6 +1133,64 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
     }
 
     res.json({ success: true, data: hydrateProduct(updatedProduct) });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// POST /api/ready-made/admin/products/:id/duplicate - Clone product with variants and images
+router.post('/admin/products/:id/duplicate', requirePermission('readyMade', 'create'), (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const now = new Date().toISOString();
+    let clonedProduct: ReadyMadeProduct | null = null;
+
+    db.mutate(data => {
+      const source = data.ready_made_products.find(p => p.id === id);
+      if (!source) return;
+
+      const newId = `prod-${Date.now().toString(36)}`;
+      const newSlug = `${source.slug}-copy-${Date.now().toString(36).slice(-3)}`;
+
+      clonedProduct = {
+        ...JSON.parse(JSON.stringify(source)),
+        id: newId,
+        slug: newSlug,
+        name_en: `${source.name_en} (Copy)`,
+        name_bn: `${source.name_bn || source.name_en} (কপি)`,
+        status: 'draft',
+        featured: false,
+        created_at: now,
+        updated_at: now
+      };
+      data.ready_made_products.unshift(clonedProduct!);
+
+      const sourceImages = data.product_images.filter(img => img.product_id === id);
+      sourceImages.forEach((img, idx) => {
+        data.product_images.push({
+          ...img,
+          id: `img-${newId}-${idx + 1}`,
+          product_id: newId
+        });
+      });
+
+      const sourceVariants = data.product_variants.filter(v => v.product_id === id);
+      sourceVariants.forEach((v, idx) => {
+        data.product_variants.push({
+          ...v,
+          id: `var-${newId}-${idx + 1}`,
+          product_id: newId,
+          sku: `${v.sku}-CPY`,
+          reserved_quantity: 0
+        });
+      });
+    });
+
+    if (!clonedProduct) {
+      return res.status(404).json({ success: false, message: 'Product not found' });
+    }
+
+    res.status(201).json({ success: true, data: hydrateProduct(clonedProduct) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }

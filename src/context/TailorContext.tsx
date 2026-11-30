@@ -67,6 +67,7 @@ interface TailorContextType {
     homepageCustomization?: HomepageCustomizationConfig;
   };
   updateShopSettingsState: (newSettings: Record<string, any>) => void;
+  refreshCatalog: () => Promise<void>;
   selectedShopFabric: FabricProduct | null;
   selectShopFabric: (fabric: FabricProduct | null) => void;
   startOrderWithFabric: (fabric: FabricProduct, targetGarment?: GarmentItem) => void;
@@ -209,22 +210,20 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   
   // Fabrics data & active selection (Dynamically synchronized with the database)
   const [fabrics, setFabrics] = useState<FabricProduct[]>(DIGITAL_FABRICS_DATA);
-  // Helper to merge cached custom option groups & images into garment catalog
+  // Helper to hydrate garment catalog (server-persisted customizationGroups always take precedence)
   const applyCustomOptionImages = (garmentList: GarmentItem[]): GarmentItem[] => {
     try {
-      const rawGroups = localStorage.getItem('dorji_custom_garments_groups');
-      const customGroupsMap = rawGroups ? JSON.parse(rawGroups) : {};
       const raw = localStorage.getItem('dorji_custom_option_images');
       const cache = raw ? JSON.parse(raw) : {};
 
       return garmentList.map(g => {
-        const baseGroups = customGroupsMap[g.id] || g.customizationGroups || [];
+        const baseGroups = g.customizationGroups || [];
         return {
           ...g,
           customizationGroups: baseGroups.map((grp: GarmentCustomizationGroup) => ({
             ...grp,
             options: (grp.options || []).map((opt: GarmentCustomizationOption) => {
-              const customImg = cache[`${g.id}_${opt.id}`] || cache[opt.id] || opt.image;
+              const customImg = opt.image || cache[`${g.id}_${opt.id}`] || cache[opt.id];
               return customImg ? { ...opt, image: customImg } : opt;
             })
           }))
@@ -297,56 +296,56 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }));
   };
 
-  // Unified dynamic database fetch
-  useEffect(() => {
-    async function loadCatalogData() {
-      try {
-        const [gRes, fRes, sRes] = await Promise.all([
-          fetch('/api/catalog/garments'),
-          fetch('/api/catalog/fabrics'),
-          fetch('/api/catalog/settings')
-        ]);
-        if (gRes.ok) {
-          const gData = await gRes.json();
-          if (gData.garments && gData.garments.length > 0) {
-            const enriched = applyCustomOptionImages(gData.garments);
-            setGarments(enriched);
-            // Only refresh activeGarment if user already initiated a draft in their session
-            setActiveGarment(prev => {
-              if (prev) {
-                const refreshed = enriched.find((x: any) => x.id === prev.id);
-                return refreshed || prev;
-              }
-              return null;
-            });
-          }
+  // Unified dynamic database fetch (callable immediately after Product Studio saves)
+  const refreshCatalog = async () => {
+    try {
+      const [gRes, fRes, sRes] = await Promise.all([
+        fetch('/api/catalog/garments'),
+        fetch('/api/catalog/fabrics'),
+        fetch('/api/catalog/settings')
+      ]);
+      if (gRes.ok) {
+        const gData = await gRes.json();
+        if (Array.isArray(gData.garments)) {
+          const enriched = applyCustomOptionImages(gData.garments);
+          setGarments(enriched);
+          setActiveGarment(prev => {
+            if (prev) {
+              const refreshed = enriched.find((x: any) => x.id === prev.id);
+              return refreshed || prev;
+            }
+            return null;
+          });
         }
-        if (fRes.ok) {
-          const fData = await fRes.json();
-          if (fData.fabrics && fData.fabrics.length > 0) {
-            setFabrics(fData.fabrics);
-          }
-        }
-        if (sRes.ok) {
-          const sData = await sRes.json();
-          if (sData.settings) {
-            setShopSettings(prev => ({
-              ...prev,
-              ...sData.settings,
-              shopLat: typeof sData.settings.shopLat === 'number' ? sData.settings.shopLat : prev.shopLat,
-              shopLng: typeof sData.settings.shopLng === 'number' ? sData.settings.shopLng : prev.shopLng,
-              pickupServiceRadiusKm: typeof sData.settings.pickupServiceRadiusKm === 'number' ? sData.settings.pickupServiceRadiusKm : prev.pickupServiceRadiusKm,
-              localPickupFee: typeof sData.settings.localPickupFee === 'number' ? sData.settings.localPickupFee : prev.localPickupFee,
-              chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
-              nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee
-            }));
-          }
-        }
-      } catch (err) {
-        console.warn('Database offline or fallback triggered. Standard local catalogs in use:', err);
       }
+      if (fRes.ok) {
+        const fData = await fRes.json();
+        if (Array.isArray(fData.fabrics)) {
+          setFabrics(fData.fabrics);
+        }
+      }
+      if (sRes.ok) {
+        const sData = await sRes.json();
+        if (sData.settings) {
+          setShopSettings(prev => ({
+            ...prev,
+            ...sData.settings,
+            shopLat: typeof sData.settings.shopLat === 'number' ? sData.settings.shopLat : prev.shopLat,
+            shopLng: typeof sData.settings.shopLng === 'number' ? sData.settings.shopLng : prev.shopLng,
+            pickupServiceRadiusKm: typeof sData.settings.pickupServiceRadiusKm === 'number' ? sData.settings.pickupServiceRadiusKm : prev.pickupServiceRadiusKm,
+            localPickupFee: typeof sData.settings.localPickupFee === 'number' ? sData.settings.localPickupFee : prev.localPickupFee,
+            chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
+            nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee
+          }));
+        }
+      }
+    } catch (err) {
+      console.warn('Database offline or fallback triggered. Standard local catalogs in use:', err);
     }
-    loadCatalogData();
+  };
+
+  useEffect(() => {
+    refreshCatalog();
   }, [activeStep]);
   const [measurementMethod, setMeasurementMethod] = useState<MeasurementMethod>(
     () => initialDraft?.measurementMethod ?? 'custom_manual'
@@ -1180,6 +1179,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         garments,
         shopSettings,
         updateShopSettingsState,
+        refreshCatalog,
         selectedShopFabric,
         selectShopFabric,
         startOrderWithFabric,

@@ -732,7 +732,7 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
     : (permissions?.staffRole ? permissions.staffRole : (newUserRole === 'staff' ? 'editor' : 'viewer'));
 
   const finalPermissions = buildUserPermissions(resolvedStaffTier, permissions?.modules);
-  if (permissions?.staffSpecialty && ['workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
+  if (permissions?.staffSpecialty && ['manager', 'workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
     finalPermissions.staffSpecialty = permissions.staffSpecialty;
   }
   if (permissions?.canFollowUpOrders !== undefined) finalPermissions.canFollowUpOrders = Boolean(permissions.canFollowUpOrders);
@@ -798,7 +798,7 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
       if (permissions && req.user?.id !== id) {
         const staffTier = permissions.staffRole || (user.role === 'admin' ? 'admin' : (permissions.canFollowUpOrders === false ? 'viewer' : 'editor'));
         const nextPerms = buildUserPermissions(staffTier, permissions.modules);
-        if (permissions.staffSpecialty && ['workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
+        if (permissions.staffSpecialty && ['manager', 'workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
           nextPerms.staffSpecialty = permissions.staffSpecialty;
         }
         if (permissions.canFollowUpOrders !== undefined) nextPerms.canFollowUpOrders = Boolean(permissions.canFollowUpOrders);
@@ -1636,6 +1636,8 @@ adminRouter.post('/catalog/garments', requirePermission('catalog', 'create'), (r
   const {
     nameEn,
     nameBn,
+    descriptionEn,
+    descriptionBn,
     categoryEn,
     categoryBn,
     gender,
@@ -1645,10 +1647,15 @@ adminRouter.post('/catalog/garments', requirePermission('catalog', 'create'), (r
     expressDays,
     expressPriceExtra,
     image,
+    galleryImages,
+    availableSizes,
+    availableColors,
     popular,
     active,
     measurementSchema,
-    customizationGroups
+    measurementFields,
+    customizationGroups,
+    tags
   } = req.body;
 
   if (!nameEn || !String(nameEn).trim()) {
@@ -1674,6 +1681,8 @@ adminRouter.post('/catalog/garments', requirePermission('catalog', 'create'), (r
     id: `g_${Date.now().toString(36)}`,
     nameEn: cleanNameEn,
     nameBn: nameBn && String(nameBn).trim() ? String(nameBn).trim() : cleanNameEn,
+    descriptionEn: descriptionEn ? String(descriptionEn).trim() : '',
+    descriptionBn: descriptionBn ? String(descriptionBn).trim() : '',
     categoryEn: categoryEn || 'Traditional',
     categoryBn: categoryBn || categoryEn || 'ঐতিহ্যবাহী',
     gender: gender === 'women' ? 'women' : gender === 'kids' ? 'kids' : 'men',
@@ -1683,12 +1692,17 @@ adminRouter.post('/catalog/garments', requirePermission('catalog', 'create'), (r
     expressDays: Number(expressDays) || Math.max(2, daysNum - 2),
     expressPriceExtra: Number(expressPriceExtra) || 500,
     image: image && String(image).trim() ? String(image).trim() : '/images/garments/panjabi-kurta.jpg',
+    galleryImages: Array.isArray(galleryImages) ? galleryImages.filter((u: any) => typeof u === 'string' && u.trim()) : [],
+    availableSizes: Array.isArray(availableSizes) ? availableSizes : [],
+    availableColors: Array.isArray(availableColors) ? availableColors : [],
     popular: popular !== false,
     active: active !== false,
     measurementSchema: Array.isArray(measurementSchema) && measurementSchema.length > 0
       ? measurementSchema
       : ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা'],
-    customizationGroups: Array.isArray(customizationGroups) ? customizationGroups : []
+    measurementFields: Array.isArray(measurementFields) ? measurementFields : undefined,
+    customizationGroups: Array.isArray(customizationGroups) ? customizationGroups : [],
+    tags: Array.isArray(tags) ? tags : []
   };
 
   db.mutate(data => {
@@ -1705,20 +1719,28 @@ adminRouter.put('/catalog/garments/:id', requirePermission('catalog', 'edit'), (
   const {
     nameEn,
     nameBn,
+    descriptionEn,
+    descriptionBn,
     categoryEn,
     categoryBn,
     gender,
     basePrice,
     standardDays,
+    expressDays,
+    expressPriceExtra,
     recommendedFabricGaz,
     popular,
     active,
     image,
+    galleryImages,
+    availableSizes,
+    availableColors,
     customizationGroups,
-    measurementSchema
+    measurementSchema,
+    measurementFields,
+    tags
   } = req.body;
 
-  // Input sanitization and validation (Harden Admin Panel Requirement)
   if (basePrice !== undefined && (isNaN(Number(basePrice)) || Number(basePrice) < 0)) {
     return res.status(400).json({ error: 'Base price must be a positive number' });
   }
@@ -1736,17 +1758,28 @@ adminRouter.put('/catalog/garments/:id', requirePermission('catalog', 'edit'), (
     if (item) {
       if (nameEn !== undefined && String(nameEn).trim()) item.nameEn = String(nameEn).trim();
       if (nameBn !== undefined && String(nameBn).trim()) item.nameBn = String(nameBn).trim();
+      if (descriptionEn !== undefined) item.descriptionEn = String(descriptionEn).trim();
+      if (descriptionBn !== undefined) item.descriptionBn = String(descriptionBn).trim();
       if (categoryEn !== undefined && String(categoryEn).trim()) item.categoryEn = String(categoryEn).trim();
       if (categoryBn !== undefined && String(categoryBn).trim()) item.categoryBn = String(categoryBn).trim();
       if (gender !== undefined) item.gender = gender === 'women' ? 'women' : gender === 'kids' ? 'kids' : 'men';
       if (basePrice !== undefined) item.basePrice = Number(basePrice);
       if (standardDays !== undefined) item.standardDays = Number(standardDays);
+      if (expressDays !== undefined) item.expressDays = Math.max(1, Number(expressDays));
+      if (expressPriceExtra !== undefined) item.expressPriceExtra = Math.max(0, Number(expressPriceExtra));
       if (recommendedFabricGaz !== undefined) item.recommendedFabricGaz = Number(recommendedFabricGaz);
       if (popular !== undefined) item.popular = Boolean(popular);
       if (active !== undefined) item.active = Boolean(active);
       if (image !== undefined && typeof image === 'string' && image.trim()) item.image = image.trim();
+      if (galleryImages !== undefined && Array.isArray(galleryImages)) {
+        item.galleryImages = galleryImages.filter((u: any) => typeof u === 'string' && u.trim());
+      }
+      if (availableSizes !== undefined && Array.isArray(availableSizes)) item.availableSizes = availableSizes;
+      if (availableColors !== undefined && Array.isArray(availableColors)) item.availableColors = availableColors;
       if (customizationGroups !== undefined && Array.isArray(customizationGroups)) item.customizationGroups = customizationGroups;
       if (measurementSchema !== undefined && Array.isArray(measurementSchema)) item.measurementSchema = measurementSchema;
+      if (measurementFields !== undefined && Array.isArray(measurementFields)) item.measurementFields = measurementFields;
+      if (tags !== undefined && Array.isArray(tags)) item.tags = tags;
       updatedGarment = item;
     }
   });
@@ -1756,6 +1789,44 @@ adminRouter.put('/catalog/garments/:id', requirePermission('catalog', 'edit'), (
   }
 
   res.json({ message: 'Garment updated successfully', garment: updatedGarment });
+});
+
+// DELETE /api/admin/catalog/garments/:id - Remove bespoke garment style
+adminRouter.delete('/catalog/garments/:id', requirePermission('catalog', 'delete'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  let removed = false;
+  db.mutate(data => {
+    const before = (data.garments_catalog || []).length;
+    data.garments_catalog = (data.garments_catalog || []).filter((g: any) => g.id !== id);
+    removed = data.garments_catalog.length < before;
+  });
+  if (!removed) {
+    return res.status(404).json({ error: 'Garment style not found' });
+  }
+  res.json({ message: 'Garment style removed from catalog' });
+});
+
+// POST /api/admin/catalog/garments/:id/duplicate - Clone bespoke garment style
+adminRouter.post('/catalog/garments/:id/duplicate', requirePermission('catalog', 'create'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  let cloned: any = null;
+  db.mutate(data => {
+    const list = data.garments_catalog || [];
+    const source = list.find((g: any) => g.id === id);
+    if (!source) return;
+    cloned = {
+      ...JSON.parse(JSON.stringify(source)),
+      id: `g_${Date.now().toString(36)}`,
+      nameEn: `${source.nameEn} (Copy)`,
+      nameBn: `${source.nameBn || source.nameEn} (কপি)`,
+      active: false
+    };
+    list.unshift(cloned);
+  });
+  if (!cloned) {
+    return res.status(404).json({ error: 'Garment style not found' });
+  }
+  res.status(201).json({ message: 'Garment duplicated successfully', garment: cloned });
 });
 
 // PUT /api/admin/catalog/garments/:garmentId/options/:optionId/image - Update customization option picture
@@ -1788,7 +1859,6 @@ adminRouter.put('/catalog/garments/:garmentId/options/:optionId/image', requireP
     return res.status(404).json({ error: 'Garment or customization option not found' });
   }
 
-  // Broadcast realtime update to clients
   broadcastServerNotification({
     type: 'catalog_updated',
     titleEn: 'Style Option Picture Updated',
@@ -1865,6 +1935,7 @@ adminRouter.post('/catalog/fabrics', requirePermission('catalog', 'create'), (re
 // PUT /api/admin/catalog/fabrics/:id - Update dynamic fabric catalog item & yardage stock
 adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
+  const payload = req.body || {};
   const {
     pricePerGaz,
     stockGaz,
@@ -1875,10 +1946,26 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
     swatchImage,
     nameEn,
     nameBn,
+    sku,
+    materialComposition,
     colorName,
+    colorNameBn,
+    colorHex,
     materialCategory,
-    pattern
-  } = req.body;
+    pattern,
+    patternBn,
+    weightGsm,
+    yarnCount,
+    season,
+    seasonBn,
+    opacity,
+    descriptionEn,
+    descriptionBn,
+    washCareEn,
+    washCareBn,
+    suitableGarmentIds,
+    tags
+  } = payload;
 
   if (pricePerGaz !== undefined && (isNaN(Number(pricePerGaz)) || Number(pricePerGaz) < 0)) {
     return res.status(400).json({ error: 'Price per gaz must be a positive number' });
@@ -1917,28 +2004,42 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
             quantity_change: Number((nextGaz - prevGaz).toFixed(2)),
             previous_stock: prevGaz,
             new_stock: nextGaz,
-            reason: 'Admin Fabric Yardage Stock Update',
+            reason: 'Product Studio Fabric Stock Update',
             created_at: new Date().toISOString()
           });
         }
       }
-      if (lowStockThresholdGaz !== undefined) {
-        item.lowStockThresholdGaz = Math.max(0, Number(lowStockThresholdGaz));
-      }
+      if (lowStockThresholdGaz !== undefined) item.lowStockThresholdGaz = Math.max(0, Number(lowStockThresholdGaz));
       if (inStock !== undefined) item.inStock = Boolean(inStock);
       if (featured !== undefined) item.featured = Boolean(featured);
       if (image !== undefined && typeof image === 'string' && image.trim()) {
         item.image = image.trim();
-        item.swatchImage = swatchImage || image.trim();
+        if (!swatchImage) item.swatchImage = item.swatchImage || image.trim();
       }
-      if (swatchImage !== undefined && typeof swatchImage === 'string') {
+      if (swatchImage !== undefined && typeof swatchImage === 'string' && swatchImage.trim()) {
         item.swatchImage = swatchImage.trim();
       }
-      if (nameEn !== undefined && typeof nameEn === 'string') item.nameEn = nameEn.trim();
+      if (sku !== undefined && typeof sku === 'string' && sku.trim()) item.sku = sku.trim();
+      if (nameEn !== undefined && typeof nameEn === 'string' && nameEn.trim()) item.nameEn = nameEn.trim();
       if (nameBn !== undefined && typeof nameBn === 'string') item.nameBn = nameBn.trim();
+      if (materialComposition !== undefined && typeof materialComposition === 'string') item.materialComposition = materialComposition.trim();
       if (colorName !== undefined && typeof colorName === 'string') item.colorName = colorName.trim();
+      if (colorNameBn !== undefined && typeof colorNameBn === 'string') item.colorNameBn = colorNameBn.trim();
+      if (colorHex !== undefined && typeof colorHex === 'string' && colorHex.trim()) item.colorHex = colorHex.trim();
       if (materialCategory !== undefined && typeof materialCategory === 'string') item.materialCategory = materialCategory.trim();
       if (pattern !== undefined && typeof pattern === 'string') item.pattern = pattern.trim();
+      if (patternBn !== undefined && typeof patternBn === 'string') item.patternBn = patternBn.trim();
+      if (weightGsm !== undefined && !isNaN(Number(weightGsm))) item.weightGsm = Math.max(0, Number(weightGsm));
+      if (yarnCount !== undefined && typeof yarnCount === 'string') item.yarnCount = yarnCount.trim();
+      if (season !== undefined && typeof season === 'string') item.season = season.trim();
+      if (seasonBn !== undefined && typeof seasonBn === 'string') item.seasonBn = seasonBn.trim();
+      if (opacity !== undefined && typeof opacity === 'string') item.opacity = opacity.trim();
+      if (descriptionEn !== undefined && typeof descriptionEn === 'string') item.descriptionEn = descriptionEn.trim();
+      if (descriptionBn !== undefined && typeof descriptionBn === 'string') item.descriptionBn = descriptionBn.trim();
+      if (washCareEn !== undefined && typeof washCareEn === 'string') item.washCareEn = washCareEn.trim();
+      if (washCareBn !== undefined && typeof washCareBn === 'string') item.washCareBn = washCareBn.trim();
+      if (Array.isArray(suitableGarmentIds)) item.suitableGarmentIds = suitableGarmentIds;
+      if (Array.isArray(tags)) item.tags = tags;
       updatedFabric = item;
     }
   });
@@ -1948,6 +2049,30 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
   }
 
   res.json({ message: 'Fabric updated successfully', fabric: updatedFabric });
+});
+
+// POST /api/admin/catalog/fabrics/:id/duplicate - Clone fabric
+adminRouter.post('/catalog/fabrics/:id/duplicate', requirePermission('catalog', 'create'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  let cloned: any = null;
+  db.mutate(data => {
+    const list = data.fabrics_catalog || [];
+    const source = list.find((f: any) => f.id === id);
+    if (!source) return;
+    cloned = {
+      ...JSON.parse(JSON.stringify(source)),
+      id: `fab-${Date.now().toString(36)}`,
+      sku: `${source.sku || 'FAB'}-CPY`,
+      nameEn: `${source.nameEn} (Copy)`,
+      nameBn: `${source.nameBn || source.nameEn} (কপি)`,
+      featured: false
+    };
+    list.unshift(cloned);
+  });
+  if (!cloned) {
+    return res.status(404).json({ error: 'Fabric not found' });
+  }
+  res.status(201).json({ message: 'Fabric duplicated successfully', fabric: cloned });
 });
 
 // DELETE /api/admin/catalog/fabrics/:id - Remove fabric from catalog

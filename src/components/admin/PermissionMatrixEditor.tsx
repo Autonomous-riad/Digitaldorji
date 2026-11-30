@@ -169,7 +169,7 @@ export const PermissionMatrixEditor: React.FC<PermissionMatrixEditorProps> = ({
           </span>
         </label>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {/* Admin Tier */}
           <button
             type="button"
@@ -184,12 +184,35 @@ export const PermissionMatrixEditor: React.FC<PermissionMatrixEditorProps> = ({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className={`w-4 h-4 ${roleTier === 'admin' ? 'text-emerald-700' : 'text-slate-500'}`} />
-                <span className="font-bold text-xs">Admin (Shop Master)</span>
+                <span className="font-bold text-xs">Owner / Admin</span>
               </div>
               {roleTier === 'admin' && <Check className="w-3.5 h-3.5 text-emerald-700 font-bold" />}
             </div>
             <p className="text-[10px] text-slate-600 mt-1 leading-snug">
-              {t('Full access: view, create, edit, delete, and manage staff.', 'সম্পূর্ণ এক্সেস: তৈরি, এডিট, ডিলিট এবং স্টাফ কন্ট্রোল।')}
+              {t('Full access: products, orders, reports, settings, and staff.', 'সম্পূর্ণ এক্সেস: তৈরি, এডিট, ডিলিট এবং স্টাফ কন্ট্রোল।')}
+            </p>
+          </button>
+
+          {/* Manager Tier */}
+          <button
+            type="button"
+            disabled={disabled || isSelf}
+            onClick={() => handleSelectTier('manager')}
+            className={`p-3 rounded-xl border text-left transition-all ${
+              roleTier === 'manager'
+                ? 'bg-purple-50 border-purple-400 ring-2 ring-purple-300/40 text-purple-950 shadow-xs'
+                : 'bg-white border-cream-300 hover:bg-cream-50 text-slate-700'
+            } ${disabled || isSelf ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-1.5">
+                <ShieldCheck className={`w-4 h-4 ${roleTier === 'manager' ? 'text-purple-700' : 'text-slate-500'}`} />
+                <span className="font-bold text-xs">Manager</span>
+              </div>
+              {roleTier === 'manager' && <Check className="w-3.5 h-3.5 text-purple-700 font-bold" />}
+            </div>
+            <p className="text-[10px] text-slate-600 mt-1 leading-snug">
+              {t('Full Product Studio CRUD (Ready-Made, Bespoke, Fabrics, Libraries) & orders.', 'সকল প্রোডাক্ট, লাইব্রেরি, দাম ও অর্ডার পরিচালনা।')}
             </p>
           </button>
 

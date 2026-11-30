@@ -102,7 +102,7 @@ export const AdminStaff: React.FC = () => {
     role: 'admin' | 'staff' | 'customer';
     active: boolean;
     staffRole: StaffRoleTier;
-    staffSpecialty?: 'workshop' | 'orders' | 'delivery' | 'auditor';
+    staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
     modules: GranularPermissions;
     canFollowUpOrders: boolean;
     canManageCustomizations: boolean;
@@ -127,7 +127,7 @@ export const AdminStaff: React.FC = () => {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [savingUser, setSavingUser] = useState(false);
   const [showAdvancedPerms, setShowAdvancedPerms] = useState(false);
-  const [selectedRoleCard, setSelectedRoleCard] = useState<'delivery' | 'followup' | 'editor' | 'viewer' | 'admin'>('editor');
+  const [selectedRoleCard, setSelectedRoleCard] = useState<'manager' | 'delivery' | 'followup' | 'editor' | 'viewer' | 'admin'>('manager');
 
   const generateQuickPassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
@@ -176,8 +176,23 @@ export const AdminStaff: React.FC = () => {
   }, [currentUser?.id]);
 
   // Quick Preset Helper
-  const applyUserPreset = (preset: 'viewer' | 'editor' | 'admin' | 'followup' | 'customizer' | 'delivery') => {
-    if (preset === 'delivery') {
+  const applyUserPreset = (preset: 'manager' | 'viewer' | 'editor' | 'admin' | 'followup' | 'customizer' | 'delivery') => {
+    if (preset === 'manager') {
+      setSelectedRoleCard('manager');
+      const managerMods = { ...DEFAULT_ROLE_PERMISSIONS.manager };
+      setUserFormData(prev => ({
+        ...prev,
+        title: 'Product & Store Manager',
+        role: 'staff',
+        staffRole: 'manager',
+        staffSpecialty: 'manager',
+        modules: managerMods,
+        canFollowUpOrders: true,
+        canManageCustomizations: true,
+        canManageCatalog: true,
+        canManageStaff: false
+      }));
+    } else if (preset === 'delivery') {
       setSelectedRoleCard('delivery');
       const deliveryMods: GranularPermissions = {
         orders: { view: true, create: false, edit: true, delete: false },
@@ -331,6 +346,8 @@ export const AdminStaff: React.FC = () => {
 
     if (resolvedTier === 'admin') {
       setSelectedRoleCard('admin');
+    } else if (resolvedTier === 'manager' || u.permissions?.staffSpecialty === 'manager') {
+      setSelectedRoleCard('manager');
     } else if (isDeliveryStaffUser(u)) {
       setSelectedRoleCard('delivery');
     } else if (resolvedTier === 'viewer') {
@@ -852,6 +869,11 @@ export const AdminStaff: React.FC = () => {
                                 <ShieldCheck className="w-3 h-3 text-emerald-700" />
                                 <span>{isPrimaryAdmin ? t('Owner (Admin)', 'মালিক (অ্যাডমিন)') : t('Admin', 'অ্যাডমিন')}</span>
                               </span>
+                            ) : roleTier === 'manager' ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-950 border border-purple-300 flex items-center gap-1">
+                                <ShieldCheck className="w-3 h-3 text-purple-700" />
+                                <span>{t('Manager (Full Products)', 'ম্যানেজার')}</span>
+                              </span>
                             ) : isDeliveryStaffUser(u) ? (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-teal-100 text-teal-950 border border-teal-300 flex items-center gap-1">
                                 <Truck className="w-3 h-3 text-teal-700" />
@@ -1175,6 +1197,14 @@ export const AdminStaff: React.FC = () => {
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                     {(
                       [
+                        {
+                          key: 'manager',
+                          icon: ShieldCheck,
+                          label: t('Manager (Product Studio)', 'ম্যানেজার (প্রোডাক্ট স্টুডিও)'),
+                          desc: t('Full customization of all products, libraries, prices & orders', 'সকল প্রোডাক্ট, ক্যাটাগরি, দাম, ডিজাইন ও অর্ডার কন্ট্রোল'),
+                          activeClass: 'bg-purple-50 border-purple-600 ring-2 ring-purple-500/20 text-purple-950',
+                          iconClass: 'text-purple-700'
+                        },
                         {
                           key: 'delivery',
                           icon: Truck,

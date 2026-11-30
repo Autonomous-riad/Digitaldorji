@@ -1,0 +1,819 @@
+import React, { useState, useRef, useMemo } from 'react';
+import {
+  X,
+  Check,
+  Plus,
+  Upload,
+  Loader2
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { ProductLibraries } from '../../../types/productStudio';
+import { adminApi, productStudioApi, uploadApi } from '../../../services/api';
+import { useTailor } from '../../../context/TailorContext';
+
+interface FabricInspectorDrawerProps {
+  fabric: any | null;
+  garments: any[];
+  libraries: ProductLibraries;
+  onClose: () => void;
+  onSaved: () => void;
+  onLibraryAdded: (next: ProductLibraries) => void;
+}
+
+type DrawerTab = 'identity' | 'pricing' | 'specs' | 'media';
+
+const FABRIC_IMAGE_PRESETS = [
+  { name: 'Giza Egyptian Cotton', url: '/images/fabrics/giza-egyptian-cotton.jpg' },
+  { name: 'Belgian Pure Linen', url: '/images/fabrics/belgian-linen.jpg' },
+  { name: 'Rajshahi Mulberry Silk', url: '/images/fabrics/rajshahi-silk.jpg' },
+  { name: 'Italian Super 120s Wool', url: '/images/fabrics/italian-wool.jpg' },
+  { name: 'Handloom Khadi', url: '/images/fabrics/handloom-khadi.jpg' },
+  { name: 'Dhakai Jamdani Brocade', url: '/images/fabrics/jamdani-brocade.jpg' }
+];
+
+const PATTERNS = [
+  { en: 'Solid', bn: 'এক রঙা সলিড' },
+  { en: 'Bengal Stripe', bn: 'বেঙ্গল স্ট্রাইপ' },
+  { en: 'Gingham Check', bn: 'গিংহাম চেক' },
+  { en: 'Houndstooth', bn: 'হাউন্ডসটুথ' },
+  { en: 'Floral Jaal', bn: 'ফ্লোরাল জাল' },
+  { en: 'Paisley', bn: 'কলকা প্রিন্ট' },
+  { en: 'Herringbone', bn: 'হেরিংবোন' },
+  { en: 'Dobby Textured', bn: 'ডবি টেক্সচার্ড' }
+];
+
+const SEASONS = [
+  { en: 'All-Season', bn: 'সব ঋতুর উপযোগী' },
+  { en: 'Summer Cool', bn: 'গ্রীষ্মকালীন আরামদায়ক' },
+  { en: 'Festive / Wedding', bn: 'উৎসব ও বিয়ের পোশাক' },
+  { en: 'Winter Warm', bn: 'শীতকালীন উষ্ণ' }
+];
+
+export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
+  fabric,
+  garments,
+  libraries,
+  onClose,
+  onSaved,
+  onLibraryAdded
+}) => {
+  const { t } = useTailor();
+  const isEditing = Boolean(fabric?.id);
+  const [activeTab, setActiveTab] = useState<DrawerTab>('identity');
+  const [saving, setSaving] = useState(false);
+  const [uploadingField, setUploadingField] = useState<'main' | 'swatch' | null>(null);
+  const [quickCatName, setQuickCatName] = useState('');
+  const [addingQuickCat, setAddingQuickCat] = useState(false);
+  const mainFileRef = useRef<HTMLInputElement>(null);
+  const swatchFileRef = useRef<HTMLInputElement>(null);
+
+  const fabricCategories = useMemo(
+    () => (libraries.categories || []).filter((c) => c.scope === 'fabric' || c.scope === 'all'),
+    [libraries.categories]
+  );
+
+  // Identity
+  const [nameEn, setNameEn] = useState(fabric?.nameEn || '');
+  const [nameBn, setNameBn] = useState(fabric?.nameBn || '');
+  const [sku, setSku] = useState(fabric?.sku || `FAB-${Math.floor(100 + Math.random() * 900)}`);
+  const [materialCategory, setMaterialCategory] = useState(fabric?.materialCategory || 'cotton');
+  const [materialComposition, setMaterialComposition] = useState(
+    fabric?.materialComposition || '100% Premium Woven Cotton'
+  );
+  const [pattern, setPattern] = useState(fabric?.pattern || 'Solid');
+  const [patternBn, setPatternBn] = useState(fabric?.patternBn || 'এক রঙা সলিড');
+  const [season, setSeason] = useState(fabric?.season || 'All-Season');
+  const [seasonBn, setSeasonBn] = useState(fabric?.seasonBn || 'সব ঋতুর উপযোগী');
+  const [featured, setFeatured] = useState(Boolean(fabric?.featured));
+  const [tagsText, setTagsText] = useState(Array.isArray(fabric?.tags) ? fabric.tags.join(', ') : 'Bespoke Fabric');
+
+  // Pricing & Stock
+  const [pricePerGaz, setPricePerGaz] = useState(String(fabric?.pricePerGaz ?? 550));
+  const [stockGaz, setStockGaz] = useState(String(fabric?.stockGaz ?? 60));
+  const [lowStockThresholdGaz, setLowStockThresholdGaz] = useState(String(fabric?.lowStockThresholdGaz ?? 15));
+  const [inStock, setInStock] = useState(fabric?.inStock !== false);
+
+  // Color, Specs & Pairing
+  const [colorName, setColorName] = useState(fabric?.colorName || 'Classic White');
+  const [colorNameBn, setColorNameBn] = useState(fabric?.colorNameBn || 'ক্লাসিক সাদা');
+  const [colorHex, setColorHex] = useState(fabric?.colorHex || '#F8FAFC');
+  const [weightGsm, setWeightGsm] = useState(String(fabric?.weightGsm ?? 140));
+  const [yarnCount, setYarnCount] = useState(fabric?.yarnCount || '80/2 Compact Yarn');
+  const [opacity, setOpacity] = useState(fabric?.opacity || 'Opaque (No lining needed)');
+  const [suitableGarmentIds, setSuitableGarmentIds] = useState<string[]>(
+    Array.isArray(fabric?.suitableGarmentIds) ? fabric.suitableGarmentIds : []
+  );
+  const [descriptionEn, setDescriptionEn] = useState(fabric?.descriptionEn || '');
+  const [descriptionBn, setDescriptionBn] = useState(fabric?.descriptionBn || '');
+  const [washCareEn, setWashCareEn] = useState(fabric?.washCareEn || 'Gentle machine wash cool, warm steam iron.');
+  const [washCareBn, setWashCareBn] = useState(fabric?.washCareBn || 'হালকা ঠান্ডা পানিতে ধৌত করুন এবং স্টিম আয়রন করুন।');
+
+  // Media
+  const [image, setImage] = useState(fabric?.image || '/images/fabrics/giza-egyptian-cotton.jpg');
+  const [swatchImage, setSwatchImage] = useState(fabric?.swatchImage || fabric?.image || '/images/fabrics/giza-egyptian-cotton.jpg');
+
+  const computedPricePerMeter = Math.round((Number(pricePerGaz) || 0) * 1.0936);
+
+  const handleQuickAddCategory = async () => {
+    const label = quickCatName.trim();
+    if (!label) return;
+    setAddingQuickCat(true);
+    try {
+      const res = await productStudioApi.createCategory({
+        name_en: label,
+        name_bn: label,
+        scope: 'fabric',
+        active: true
+      });
+      onLibraryAdded(res.libraries);
+      setMaterialCategory(res.category.slug || label.toLowerCase().replace(/\s+/g, '_'));
+      setQuickCatName('');
+      toast.success(t(`Fabric category "${label}" added`, `"${label}" ফেব্রিক ক্যাটাগরি যোগ হয়েছে`));
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to add category');
+    } finally {
+      setAddingQuickCat(false);
+    }
+  };
+
+  const handleUpload = async (field: 'main' | 'swatch', file: File) => {
+    setUploadingField(field);
+    try {
+      const res = await uploadApi.uploadImage(file);
+      if (field === 'main') {
+        setImage(res.url);
+        if (!swatchImage) setSwatchImage(res.url);
+      } else {
+        setSwatchImage(res.url);
+      }
+      toast.success(t('Image uploaded', 'ছবি আপলোড হয়েছে'));
+    } catch (err: any) {
+      toast.error(err.message || 'Upload failed');
+    } finally {
+      setUploadingField(null);
+    }
+  };
+
+  const toggleSuitableGarment = (id: string) => {
+    setSuitableGarmentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleSave = async () => {
+    if (!nameEn.trim()) {
+      toast.error(t('Fabric English name is required', 'কাপড়ের ইংরেজি নাম আবশ্যক'));
+      setActiveTab('identity');
+      return;
+    }
+
+    const priceNum = Number(pricePerGaz);
+    if (isNaN(priceNum) || priceNum < 0) {
+      toast.error(t('Enter a valid price per gaz', 'প্রতি গজের সঠিক মূল্য দিন'));
+      setActiveTab('pricing');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const payload = {
+        nameEn: nameEn.trim(),
+        nameBn: nameBn.trim() || nameEn.trim(),
+        sku: sku.trim() || `FAB-${Date.now().toString(36).slice(-4).toUpperCase()}`,
+        materialCategory: materialCategory.trim() || 'cotton',
+        materialComposition: materialComposition.trim(),
+        pattern,
+        patternBn: patternBn.trim() || pattern,
+        season,
+        seasonBn: seasonBn.trim() || season,
+        featured,
+        pricePerGaz: priceNum,
+        stockGaz: Math.max(0, Number(stockGaz) || 0),
+        lowStockThresholdGaz: Math.max(1, Number(lowStockThresholdGaz) || 15),
+        inStock,
+        colorName: colorName.trim() || 'Classic',
+        colorNameBn: colorNameBn.trim() || colorName.trim(),
+        colorHex: colorHex.trim() || '#E2E8F0',
+        weightGsm: Math.max(20, Number(weightGsm) || 140),
+        yarnCount: yarnCount.trim(),
+        opacity,
+        suitableGarmentIds,
+        descriptionEn: descriptionEn.trim(),
+        descriptionBn: descriptionBn.trim(),
+        washCareEn: washCareEn.trim(),
+        washCareBn: washCareBn.trim(),
+        image: image.trim() || '/images/fabrics/giza-egyptian-cotton.jpg',
+        swatchImage: swatchImage.trim() || image.trim() || '/images/fabrics/giza-egyptian-cotton.jpg',
+        tags: tagsText
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean)
+      };
+
+      if (isEditing && fabric?.id) {
+        await adminApi.updateFabric(fabric.id, payload);
+        toast.success(t('Fabric updated', 'কাপড় আপডেট হয়েছে'));
+      } else {
+        await adminApi.createFabric(payload);
+        toast.success(t('Fabric added to catalog', 'নতুন কাপড় ক্যাটালগে যোগ হয়েছে'));
+      }
+      onSaved();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save fabric');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const tabs: { id: DrawerTab; label: string }[] = [
+    { id: 'identity', label: t('Identity', 'পরিচিতি') },
+    { id: 'pricing', label: t('Price & Yardage', 'দাম ও মজুত') },
+    { id: 'specs', label: t('Color, Specs & Pairing', 'রঙ ও বিবরণ') },
+    { id: 'media', label: t('Media', 'ছবি') }
+  ];
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end">
+      <div className="fixed inset-0 bg-purple-950/45 backdrop-blur-[1px]" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-3xl bg-white h-full flex flex-col border-l border-cream-300 shadow-2xl">
+        {/* Live Preview Header */}
+        <div className="px-5 py-4 border-b border-cream-300 flex items-center justify-between gap-4 bg-cream-50/70">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative shrink-0">
+              <img
+                src={image || '/images/fabrics/giza-egyptian-cotton.jpg'}
+                alt={nameEn || 'Fabric'}
+                className="w-12 h-12 rounded-lg object-cover border border-cream-300 bg-cream-100"
+              />
+              <span
+                className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-white shadow-xs"
+                style={{ backgroundColor: colorHex }}
+              />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-base font-bold text-purple-950 truncate">
+                  {nameEn.trim() || (isEditing ? t('Edit Tailoring Fabric', 'কাপড় সম্পাদনা') : t('New Tailoring Fabric', 'নতুন কাপড়'))}
+                </h2>
+                <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${inStock ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                  {inStock ? t('In Stock', 'মজুত আছে') : t('Out of Stock', 'স্টক শেষ')}
+                </span>
+              </div>
+              <p className="text-xs text-purple-950/65 truncate font-mono tabular-nums mt-0.5">
+                {sku} · {materialCategory} · ৳{Number(pricePerGaz || 0).toLocaleString()}/gaz · {stockGaz} gaz
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Tabs */}
+        <div className="px-5 border-b border-cream-300 flex gap-1 overflow-x-auto bg-white shrink-0">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3 py-3 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+                activeTab === tab.id
+                  ? 'border-orange-600 text-orange-700'
+                  : 'border-transparent text-purple-950/65 hover:text-purple-950'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {activeTab === 'identity' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Fabric Name (English) *', 'কাপড়ের নাম (ইংরেজি) *')}
+                  </label>
+                  <input
+                    value={nameEn}
+                    onChange={(e) => setNameEn(e.target.value)}
+                    placeholder="e.g., Giza Egyptian Royal White Cotton"
+                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Fabric Name (Bangla)', 'কাপড়ের নাম (বাংলা)')}
+                  </label>
+                  <input
+                    value={nameBn}
+                    onChange={(e) => setNameBn(e.target.value)}
+                    placeholder="যেমন: গিজা ইজিপশিয়ান কটন"
+                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    SKU
+                  </label>
+                  <input
+                    value={sku}
+                    onChange={(e) => setSku(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Material Category', 'কাপড়ের ধরণ')}
+                  </label>
+                  <select
+                    value={materialCategory}
+                    onChange={(e) => setMaterialCategory(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                  >
+                    <option value="cotton">Cotton</option>
+                    <option value="linen">Linen</option>
+                    <option value="silk">Silk</option>
+                    <option value="wool_blend">Wool Blend</option>
+                    <option value="khadi">Khadi</option>
+                    <option value="brocade_jamdani">Brocade / Jamdani</option>
+                    <option value="georgette_chiffon">Georgette / Chiffon</option>
+                    <option value="twill_poplin">Twill / Poplin</option>
+                    {fabricCategories.map((c) => {
+                      const slugVal = c.slug || c.name_en.toLowerCase().replace(/\s+/g, '_');
+                      if (['cotton', 'linen', 'silk', 'wool_blend', 'khadi', 'brocade_jamdani', 'georgette_chiffon', 'twill_poplin'].includes(slugVal)) {
+                        return null;
+                      }
+                      return (
+                        <option key={c.id} value={slugVal}>
+                          {c.name_en} ({c.name_bn})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Pattern / Weave', 'প্যাটার্ন / বুনন')}
+                  </label>
+                  <select
+                    value={pattern}
+                    onChange={(e) => {
+                      setPattern(e.target.value);
+                      const found = PATTERNS.find((p) => p.en === e.target.value);
+                      if (found) setPatternBn(found.bn);
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                  >
+                    {PATTERNS.map((p) => (
+                      <option key={p.en} value={p.en}>
+                        {p.en}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <input
+                  value={quickCatName}
+                  onChange={(e) => setQuickCatName(e.target.value)}
+                  placeholder={t('Quick-add new fabric category...', 'নতুন ফেব্রিক ক্যাটাগরি যোগ করুন...')}
+                  className="flex-1 px-3 py-1.5 text-xs border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                />
+                <button
+                  type="button"
+                  disabled={addingQuickCat || !quickCatName.trim()}
+                  onClick={handleQuickAddCategory}
+                  className="px-3 py-1.5 text-xs font-semibold border border-cream-300 rounded-lg hover:bg-cream-100 disabled:opacity-50 cursor-pointer flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  {t('Add Category', 'যোগ করুন')}
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Material Composition', 'উপাদান')}
+                  </label>
+                  <input
+                    value={materialComposition}
+                    onChange={(e) => setMaterialComposition(e.target.value)}
+                    placeholder="100% Giza Egyptian Long-Staple Cotton"
+                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Season Suitability', 'ঋতু উপযোগিতা')}
+                  </label>
+                  <select
+                    value={season}
+                    onChange={(e) => {
+                      setSeason(e.target.value);
+                      const found = SEASONS.find((s) => s.en === e.target.value);
+                      if (found) setSeasonBn(found.bn);
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                  >
+                    {SEASONS.map((s) => (
+                      <option key={s.en} value={s.en}>
+                        {s.en} ({s.bn})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  {t('Tags (comma separated)', 'ট্যাগ (কমা দিয়ে)')}
+                </label>
+                <input
+                  value={tagsText}
+                  onChange={(e) => setTagsText(e.target.value)}
+                  className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                />
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-purple-950 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={featured}
+                  onChange={(e) => setFeatured(e.target.checked)}
+                  className="rounded border-cream-300 text-orange-600 focus:ring-orange-500"
+                />
+                {t('Feature on Fabric Catalog Showcase', 'ফেব্রিক ক্যাটালগে ফিচার করুন')}
+              </label>
+            </div>
+          )}
+
+          {activeTab === 'pricing' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Price Per Gaz / Yard (৳) *', 'প্রতি গজের মূল্য (৳) *')}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={pricePerGaz}
+                    onChange={(e) => setPricePerGaz(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                  />
+                  <p className="text-[11px] text-purple-950/60 mt-1 font-mono tabular-nums">
+                    {t('Auto-computed per meter:', 'প্রতি মিটার আনুমানিক:')} ৳{computedPricePerMeter.toLocaleString()}
+                  </p>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Available Stock (Gaz)', 'বর্তমান মজুত (গজ)')}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.5"
+                    value={stockGaz}
+                    onChange={(e) => setStockGaz(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-cream-200">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Low-Stock Alert Threshold (Gaz)', 'লো-স্টক সতর্কতা সীমা (গজ)')}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={lowStockThresholdGaz}
+                    onChange={(e) => setLowStockThresholdGaz(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                  />
+                </div>
+                <div className="flex items-end pb-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-purple-950 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={inStock}
+                      onChange={(e) => setInStock(e.target.checked)}
+                      className="rounded border-cream-300 text-orange-600 focus:ring-orange-500"
+                    />
+                    {t('Available for Customer Orders (In Stock)', 'কাস্টমার অর্ডারের জন্য উপলব্ধ')}
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'specs' && (
+            <div className="space-y-5">
+              {/* Shared Color Library Picker */}
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-2">
+                  {t('Pick from Shared Color Library', 'শেয়ার্ড কালার লাইব্রেরি থেকে বেছে নিন')}
+                </label>
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  {(libraries.colors || []).filter((c) => c.active).map((col) => {
+                    const activeCol = colorHex.toLowerCase() === col.hex.toLowerCase();
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => {
+                          setColorHex(col.hex);
+                          setColorName(col.name_en);
+                          setColorNameBn(col.name_bn);
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
+                          activeCol
+                            ? 'bg-orange-50 border-orange-500 font-semibold text-orange-950'
+                            : 'bg-white border-cream-300 text-purple-950 hover:bg-cream-100'
+                        }`}
+                      >
+                        <span className="w-3 h-3 rounded-full border border-black/20" style={{ backgroundColor: col.hex }} />
+                        {col.name_en}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                      {t('Color Swatch Hex', 'রঙের কোড')}
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={colorHex}
+                        onChange={(e) => setColorHex(e.target.value)}
+                        className="w-9 h-9 rounded border border-cream-300 p-0.5 cursor-pointer"
+                      />
+                      <input
+                        value={colorHex}
+                        onChange={(e) => setColorHex(e.target.value)}
+                        className="flex-1 px-2.5 py-2 text-xs font-mono border border-cream-300 rounded-lg"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                      {t('Color Name (EN)', 'রঙের নাম (ইংরেজি)')}
+                    </label>
+                    <input
+                      value={colorName}
+                      onChange={(e) => setColorName(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                      {t('Color Name (BN)', 'রঙের নাম (বাংলা)')}
+                    </label>
+                    <input
+                      value={colorNameBn}
+                      onChange={(e) => setColorNameBn(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Technical Specs */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-cream-200">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Weight (GSM)', 'ওজন (GSM)')}
+                  </label>
+                  <input
+                    type="number"
+                    min={20}
+                    value={weightGsm}
+                    onChange={(e) => setWeightGsm(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Yarn Count', 'সুতার মান')}
+                  </label>
+                  <input
+                    value={yarnCount}
+                    onChange={(e) => setYarnCount(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Opacity / Lining', 'স্বচ্ছতা / আস্তর')}
+                  </label>
+                  <select
+                    value={opacity}
+                    onChange={(e) => setOpacity(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white"
+                  >
+                    <option value="Opaque (No lining needed)">Opaque (No lining needed)</option>
+                    <option value="Semi-Sheer (Lining recommended)">Semi-Sheer (Lining recommended)</option>
+                    <option value="Sheer">Sheer</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Suitable Garment Pairing */}
+              <div className="pt-3 border-t border-cream-200">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-2">
+                  {t('Best Paired With Garments', 'যেসব পোশাকের জন্য উপযোগী')}
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {garments.map((g) => {
+                    const checked = suitableGarmentIds.includes(g.id);
+                    return (
+                      <label
+                        key={g.id}
+                        className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer ${
+                          checked ? 'bg-orange-50/70 border-orange-400 text-purple-950 font-semibold' : 'bg-white border-cream-300 text-purple-950/75'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleSuitableGarment(g.id)}
+                          className="rounded border-cream-300 text-orange-600"
+                        />
+                        <span className="truncate">{g.nameEn}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Descriptions & Wash Care */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-cream-200">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Description (EN)', 'বিবরণ (ইংরেজি)')}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={descriptionEn}
+                    onChange={(e) => setDescriptionEn(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-cream-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Description (BN)', 'বিবরণ (বাংলা)')}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={descriptionBn}
+                    onChange={(e) => setDescriptionBn(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-cream-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Wash Care (EN)', 'ধোয়ার নিয়ম (ইংরেজি)')}
+                  </label>
+                  <input
+                    value={washCareEn}
+                    onChange={(e) => setWashCareEn(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-cream-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    {t('Wash Care (BN)', 'ধোয়ার নিয়ম (বাংলা)')}
+                  </label>
+                  <input
+                    value={washCareBn}
+                    onChange={(e) => setWashCareBn(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-cream-300 rounded-lg"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'media' && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="border border-cream-300 rounded-lg p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-purple-950">{t('Main Fabric Photo', 'মূল কাপড়ের ছবি')}</span>
+                    <input
+                      ref={mainFileRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => e.target.files?.[0] && handleUpload('main', e.target.files[0])}
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingField === 'main'}
+                      onClick={() => mainFileRef.current?.click()}
+                      className="px-2.5 py-1 text-[11px] font-semibold bg-purple-950 text-white rounded flex items-center gap-1 cursor-pointer"
+                    >
+                      {uploadingField === 'main' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+                      {t('Upload', 'আপলোড')}
+                    </button>
+                  </div>
+                  <img src={image} alt="Main" className="w-full h-36 object-cover rounded border border-cream-200 bg-cream-50" />
+                  <input
+                    value={image}
+                    onChange={(e) => setImage(e.target.value)}
+                    placeholder="Image URL"
+                    className="w-full px-2.5 py-1.5 text-xs border border-cream-300 rounded"
+                  />
+                </div>
+
+                <div className="border border-cream-300 rounded-lg p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-purple-950">{t('Texture Swatch Close-up', 'টেক্সচার সোয়াচ ছবি')}</span>
+                    <input
+                      ref={swatchFileRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => e.target.files?.[0] && handleUpload('swatch', e.target.files[0])}
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingField === 'swatch'}
+                      onClick={() => swatchFileRef.current?.click()}
+                      className="px-2.5 py-1 text-[11px] font-semibold bg-purple-950 text-white rounded flex items-center gap-1 cursor-pointer"
+                    >
+                      {uploadingField === 'swatch' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+                      {t('Upload', 'আপলোড')}
+                    </button>
+                  </div>
+                  <img src={swatchImage} alt="Swatch" className="w-full h-36 object-cover rounded border border-cream-200 bg-cream-50" />
+                  <input
+                    value={swatchImage}
+                    onChange={(e) => setSwatchImage(e.target.value)}
+                    placeholder="Swatch URL"
+                    className="w-full px-2.5 py-1.5 text-xs border border-cream-300 rounded"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-cream-200">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-purple-950/60 mb-2">
+                  {t('Atelier Fabric Presets', 'স্টুডিও ফেব্রিক প্রিসেট')}
+                </p>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                  {FABRIC_IMAGE_PRESETS.map((p) => (
+                    <button
+                      key={p.url}
+                      type="button"
+                      onClick={() => {
+                        setImage(p.url);
+                        setSwatchImage(p.url);
+                      }}
+                      className="text-left border border-cream-300 rounded-md overflow-hidden hover:border-orange-500 cursor-pointer"
+                    >
+                      <img src={p.url} alt={p.name} className="w-full h-14 object-cover" />
+                      <div className="px-1.5 py-1 text-[10px] font-medium text-purple-950 truncate">{p.name}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Sticky Footer */}
+        <div className="px-5 py-3.5 border-t border-cream-300 bg-cream-50/70 flex items-center justify-between gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 text-xs font-semibold text-purple-950/75 hover:text-purple-950 border border-cream-300 rounded-lg bg-white cursor-pointer"
+          >
+            {t('Cancel', 'বাতিল')}
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="px-5 py-2 text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white rounded-lg flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+          >
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            {isEditing ? t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন') : t('Add Fabric', 'কাপড় যোগ করুন')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

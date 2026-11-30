@@ -10,11 +10,11 @@ export interface UserPermissions {
   canManageCatalog: boolean;
   canManageStaff: boolean;
 
-  // Granular role tier (admin, editor, viewer/view-only)
+  // Granular role tier (admin, manager, editor, viewer/view-only)
   staffRole?: StaffRoleTier;
 
-  // Optional operational specialty (e.g., dedicated local delivery & pickup follow-up staff)
-  staffSpecialty?: 'workshop' | 'orders' | 'delivery' | 'auditor';
+  // Optional operational specialty (e.g., manager or dedicated local delivery & pickup follow-up staff)
+  staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
 
   // Granular module and action permissions
   modules?: {

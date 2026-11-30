@@ -81,16 +81,11 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       labelBn: 'দর্জিদের কাজের তালিকা',
     },
     {
-      path: '/staff/ready-made',
+      path: '/staff/products',
       icon: Shirt,
-      labelEn: 'Ready-Made Stock',
-      labelBn: 'রেডিমেড স্টক',
-    },
-    {
-      path: '/staff/catalog',
-      icon: Ruler,
-      labelEn: 'Designs & Fabrics',
-      labelBn: 'ডিজাইন ও কাপড়',
+      labelEn: 'Product Studio',
+      labelBn: 'প্রোডাক্ট স্টুডিও',
+      highlight: roleTier === 'manager',
     },
     {
       path: '/staff/customers',
@@ -108,7 +103,12 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const navItems = allStaffNavItems.filter((item) => canAccessStaffRoute(user, item.path));
 
-  const badgeInfo = isDeliveryStaff
+  const badgeInfo = roleTier === 'manager'
+    ? {
+        label: t('Manager', 'ম্যানেজার'),
+        className: 'bg-purple-100 text-purple-900 border-purple-300',
+      }
+    : isDeliveryStaff
     ? {
         label: t('Delivery & Pickup Staff', 'ডেলিভারি ও পিকআপ স্টাফ'),
         className: 'bg-teal-100 text-teal-900 border-teal-300',
@@ -129,6 +129,8 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         const Icon = item.icon;
         const isActive =
           activeRoute === item.path ||
+          (item.path === '/staff/products' &&
+            (activeRoute === '/staff/catalog' || activeRoute === '/staff/ready-made')) ||
           (item.path !== '/staff/dashboard' && activeRoute.startsWith(item.path + '/'));
         return (
           <button

@@ -62,6 +62,35 @@ export function requirePermission(module: PermissionModule, action: PermissionAc
 }
 
 /**
+ * Express middleware that permits access if user has the requested action on ANY of the provided modules
+ * (e.g., Owner or Manager editing shared Product Studio libraries for catalog or readyMade).
+ */
+export function requireAnyPermission(modules: PermissionModule[], action: PermissionAction) {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    requireAuth(req, res, () => {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+      if (user.role === 'admin') {
+        return next();
+      }
+      if (modules.some((mod) => hasPermission(user as any, mod, action))) {
+        return next();
+      }
+      return res.status(403).json({
+        error: `Permission denied: Owner or Manager ${action.toUpperCase()} privileges required.`,
+        code: 'PERMISSION_DENIED',
+        modules,
+        action,
+        userRole: user.role,
+        userTier: getStaffRoleTier(user as any)
+      });
+    });
+  };
+}
+
+/**
  * Enforce strict anti-self-escalation and role boundary rules
  */
 export function validateStaffMutation(

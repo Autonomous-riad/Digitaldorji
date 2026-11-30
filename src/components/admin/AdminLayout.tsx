@@ -106,17 +106,10 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       items: [
         {
           path: '/admin/products',
-          matchPaths: ['/admin/products', '/admin/catalog'],
-          icon: Ruler,
-          labelEn: 'Tailoring Catalog',
-          labelBn: 'টেইলারিং ক্যাটালগ'
-        },
-        {
-          path: '/admin/ready-made',
-          matchPaths: ['/admin/ready-made'],
+          matchPaths: ['/admin/products', '/admin/catalog', '/admin/ready-made'],
           icon: Shirt,
-          labelEn: 'Ready-Made & Coupons',
-          labelBn: 'রেডিমেড ও কুপন'
+          labelEn: 'Product Studio',
+          labelBn: 'প্রোডাক্ট স্টুডিও'
         },
         {
           path: '/admin/customers',
@@ -171,7 +164,8 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Role tier badge label
   const roleBadgeConfig = {
-    admin: { label: t('Shop Master (Admin)', 'অ্যাডমিন'), color: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+    admin: { label: t('Owner', 'মালিক'), color: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+    manager: { label: t('Manager', 'ম্যানেজার'), color: 'bg-purple-100 text-purple-900 border-purple-300' },
     editor: { label: t('Editor', 'এডিটর'), color: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
     viewer: { label: t('View-Only', 'ভিউ-অনলি'), color: 'bg-amber-100 text-amber-900 border-amber-300' }
   }[roleTier] || { label: 'Staff', color: 'bg-slate-100 text-slate-800 border-slate-300' };

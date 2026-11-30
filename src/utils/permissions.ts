@@ -3,7 +3,8 @@ import { UserPermissions, UserProfile } from '../types/auth';
 
 /**
  * Standard Granular Permission Defaults for each role tier:
- * - admin: Unrestricted access across all modules and actions
+ * - admin: Unrestricted access across all modules and actions (Owner)
+ * - manager: Full product customization (catalog + readyMade CRUD) plus order/customer operations; no staff/settings mutations
  * - editor: Can view, create, and edit operations (orders, catalog, ready-made, customers), but cannot delete or manage staff
  * - viewer: View-only access, cannot create, edit, delete, or manage staff
  */
@@ -16,6 +17,15 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRoleTier, GranularPermissions
     staff: { view: true, create: true, edit: true, delete: true, manage: true },
     reports: { view: true, create: true, edit: true, delete: true },
     settings: { view: true, create: true, edit: true, delete: true }
+  },
+  manager: {
+    orders: { view: true, create: true, edit: true, delete: false },
+    catalog: { view: true, create: true, edit: true, delete: true },
+    readyMade: { view: true, create: true, edit: true, delete: true },
+    customers: { view: true, create: true, edit: true, delete: false },
+    staff: { view: false, create: false, edit: false, delete: false, manage: false },
+    reports: { view: true, create: false, edit: false, delete: false },
+    settings: { view: false, create: false, edit: false, delete: false }
   },
   editor: {
     orders: { view: true, create: true, edit: true, delete: false },
@@ -158,8 +168,8 @@ export function canAccessRoute(
   if (cleanPath.startsWith('/admin/staff') || cleanPath.startsWith('/admin/users')) {
     return hasPermission(user, 'staff', 'view');
   }
-  if (cleanPath.startsWith('/admin/products') || cleanPath.startsWith('/admin/catalog')) {
-    return hasPermission(user, 'catalog', 'view');
+  if (cleanPath.startsWith('/admin/products') || cleanPath.startsWith('/admin/catalog') || cleanPath.startsWith('/admin/ready-made')) {
+    return hasPermission(user, 'catalog', 'view') || hasPermission(user, 'readyMade', 'view');
   }
   if (cleanPath.startsWith('/admin/reports')) {
     return hasPermission(user, 'reports', 'view');
@@ -181,6 +191,17 @@ export function canAccessRoute(
   }
 
   return true;
+}
+
+/**
+ * Identify whether a staff account is a Product & Operations Manager
+ */
+export function isManagerUser(user: Partial<UserProfile> | null | undefined): boolean {
+  if (!user || user.role !== 'staff') return false;
+  return (
+    user.permissions?.staffRole === 'manager' ||
+    user.permissions?.staffSpecialty === 'manager'
+  );
 }
 
 /**
@@ -220,6 +241,10 @@ export function canAccessStaffRoute(
 
   if (cleanPath.startsWith('/staff/orders') || cleanPath.startsWith('/staff/production')) {
     return !isDelivery && hasPermission(user, 'orders', 'view');
+  }
+
+  if (cleanPath.startsWith('/staff/products')) {
+    return hasPermission(user, 'catalog', 'view') || hasPermission(user, 'readyMade', 'view');
   }
 
   if (cleanPath.startsWith('/staff/ready-made')) {

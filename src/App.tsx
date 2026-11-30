@@ -49,7 +49,6 @@ import { CartDrawer } from './components/readymade/CartDrawer';
 import { CheckoutModal } from './components/readymade/CheckoutModal';
 import { ReadyMadeCatalogPage } from './pages/ReadyMadeCatalogPage';
 import { ReadyMadeDetailPage } from './pages/ReadyMadeDetailPage';
-import { ReadyMadeAdminSection } from './components/admin/ReadyMadeAdminSection';
 
 // Dedicated Auth Pages
 import { LoginPage } from './components/auth/LoginPage';
@@ -70,7 +69,7 @@ const AdminPickups = lazy(() => import('./components/admin/AdminPickups').then(m
 const AdminProduction = lazy(() => import('./components/admin/AdminProduction').then(m => ({ default: m.AdminProduction })));
 const AdminDelivery = lazy(() => import('./components/admin/AdminDelivery').then(m => ({ default: m.AdminDelivery })));
 const AdminLogistics = lazy(() => import('./components/admin/AdminLogistics').then(m => ({ default: m.AdminLogistics })));
-const AdminCatalog = lazy(() => import('./components/admin/AdminCatalog').then(m => ({ default: m.AdminCatalog })));
+const ProductStudio = lazy(() => import('./components/admin/ProductStudio').then(m => ({ default: m.ProductStudio })));
 const AdminStaff = lazy(() => import('./components/admin/AdminStaff').then(m => ({ default: m.AdminStaff })));
 const AdminSettings = lazy(() => import('./components/admin/AdminSettings').then(m => ({ default: m.AdminSettings })));
 const AdminReports = lazy(() => import('./components/admin/AdminReports').then(m => ({ default: m.AdminReports })));
@@ -268,8 +267,7 @@ const AppRouterContent: React.FC = () => {
       if (staffPath === '/staff/delivery') return <AdminDelivery />;
       if (staffPath === '/staff/orders' || staffPath.startsWith('/staff/orders/')) return <AdminOrders />;
       if (staffPath === '/staff/production') return <AdminProduction />;
-      if (staffPath === '/staff/ready-made') return <ReadyMadeAdminSection />;
-      if (staffPath === '/staff/catalog') return <AdminCatalog />;
+      if (staffPath === '/staff/products' || staffPath === '/staff/ready-made' || staffPath === '/staff/catalog') return <ProductStudio />;
       if (staffPath === '/staff/customers') return <AdminCustomers />;
       if (staffPath === '/staff/profile') return <StaffProfile />;
       return <Navigate to="/staff/dashboard" replace />;
@@ -313,11 +311,10 @@ const AppRouterContent: React.FC = () => {
     const renderAdminPage = () => {
       if (adminPath === '/admin' || adminPath === '/admin/dashboard') return <AdminDashboard />;
       if (adminPath === '/admin/orders' || adminPath.startsWith('/admin/orders/')) return <AdminOrders />;
-      if (adminPath === '/admin/ready-made') return <ReadyMadeAdminSection />;
       if (adminPath === '/admin/customers' || adminPath === '/admin/measurements') return <AdminCustomers />;
       if (adminPath === '/admin/production') return <AdminProduction />;
       if (adminPath === '/admin/logistics' || adminPath === '/admin/pickups' || adminPath === '/admin/delivery') return <AdminLogistics />;
-      if (adminPath === '/admin/products' || adminPath === '/admin/catalog') return <AdminCatalog />;
+      if (adminPath === '/admin/products' || adminPath === '/admin/catalog' || adminPath === '/admin/ready-made') return <ProductStudio />;
       if (adminPath === '/admin/staff' || adminPath === '/admin/users') return <AdminStaff />;
       if (adminPath === '/admin/reports' || adminPath === '/admin/payments') return <AdminReports />;
       if (adminPath === '/admin/settings' || adminPath === '/admin/database') return <AdminSettings />;

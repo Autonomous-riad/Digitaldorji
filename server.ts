@@ -11,6 +11,7 @@ import { uploadRouter } from './server/routes/upload';
 import { seoRouter } from './server/routes/seo';
 import { realtimeRouter } from './server/routes/realtime';
 import readyMadeRouter from './server/routes/readyMade';
+import { productLibrariesRouter } from './server/routes/productLibraries';
 import { db } from './server/db';
 import {
   securityHeadersMiddleware,
@@ -58,6 +59,8 @@ async function startServer() {
   app.get('/api/catalog/settings', (req, res) => {
     res.json({ settings: db.getData().settings });
   });
+
+  app.use('/api/catalog/libraries', productLibrariesRouter);
 
   // SEO Static and Dynamic Routes (sitemap.xml and robots.txt)
   app.use('/', seoRouter);

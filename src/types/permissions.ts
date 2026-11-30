@@ -1,4 +1,4 @@
-export type StaffRoleTier = 'admin' | 'editor' | 'viewer';
+export type StaffRoleTier = 'admin' | 'manager' | 'editor' | 'viewer';
 
 export type PermissionModule =
   | 'orders'

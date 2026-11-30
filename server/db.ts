@@ -22,14 +22,16 @@ import {
   INITIAL_COUPONS
 } from './readyMadeData';
 import { getStaffRoleTier, buildUserPermissions } from '../src/utils/permissions';
+import { ProductLibraries } from '../src/types/productStudio';
+import { buildDefaultProductLibraries } from './productLibrariesSeed';
 
 export interface UserPermissions {
   canFollowUpOrders: boolean;
   canManageCustomizations: boolean;
   canManageCatalog: boolean;
   canManageStaff: boolean;
-  staffRole?: 'admin' | 'editor' | 'viewer';
-  staffSpecialty?: 'workshop' | 'orders' | 'delivery' | 'auditor';
+  staffRole?: 'admin' | 'manager' | 'editor' | 'viewer';
+  staffSpecialty?: 'manager' | 'workshop' | 'orders' | 'delivery' | 'auditor';
   modules?: {
     orders?: { view: boolean; create: boolean; edit: boolean; delete: boolean };
     catalog?: { view: boolean; create: boolean; edit: boolean; delete: boolean };
@@ -284,6 +286,7 @@ export interface DatabaseSchema {
   ready_made_order_items: ReadyMadeOrderItem[];
   inventory_transactions: InventoryTransaction[];
   coupons: Coupon[];
+  product_libraries?: ProductLibraries;
 }
 
 const DB_FILE_PATH = path.join(process.cwd(), 'data_db.json');
@@ -449,7 +452,8 @@ const INITIAL_DB: DatabaseSchema = {
   ready_made_order_items: [],
   inventory_transactions: [],
   coupons: INITIAL_COUPONS,
-  expenses: []
+  expenses: [],
+  product_libraries: buildDefaultProductLibraries()
 };
 
 class Database {
@@ -495,7 +499,15 @@ class Database {
           ready_made_order_items: Array.isArray(parsed.ready_made_order_items) ? parsed.ready_made_order_items : [],
           inventory_transactions: Array.isArray(parsed.inventory_transactions) ? parsed.inventory_transactions : [],
           coupons: Array.isArray(parsed.coupons) ? parsed.coupons : INITIAL_DB.coupons,
-          expenses: Array.isArray(parsed.expenses) ? parsed.expenses : []
+          expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+          product_libraries:
+            parsed.product_libraries &&
+            Array.isArray(parsed.product_libraries.categories) &&
+            Array.isArray(parsed.product_libraries.sizes) &&
+            Array.isArray(parsed.product_libraries.colors) &&
+            Array.isArray(parsed.product_libraries.design_templates)
+              ? parsed.product_libraries
+              : buildDefaultProductLibraries()
         };
         // Ensure default Kids tailoring garments are present in garments_catalog without overwriting existing entries
         const defaultKidsGarments = GARMENTS_DATA.filter((g) => g.gender === 'kids');
@@ -632,6 +644,12 @@ class Database {
   public getReadyMadeOrderItems(): ReadyMadeOrderItem[] { return this.data.ready_made_order_items; }
   public getInventoryTransactions(): InventoryTransaction[] { return this.data.inventory_transactions; }
   public getCoupons(): Coupon[] { return this.data.coupons; }
+  public getProductLibraries(): ProductLibraries {
+    if (!this.data.product_libraries) {
+      this.data.product_libraries = buildDefaultProductLibraries();
+    }
+    return this.data.product_libraries;
+  }
 }
 
 /**

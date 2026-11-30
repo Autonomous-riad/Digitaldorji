@@ -1,0 +1,1098 @@
+import React, { useState, useRef, useMemo } from 'react';
+import {
+  X,
+  Check,
+  Plus,
+  Trash2,
+  Upload,
+  Loader2,
+  ArrowUp,
+  ArrowDown,
+  Star,
+  Sparkles,
+  Image as ImageIcon,
+  Wand2
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { ReadyMadeProduct, SizeChartEntry } from '../../../types/readyMade';
+import { ProductLibraries } from '../../../types/productStudio';
+import { productStudioApi, uploadApi } from '../../../services/api';
+import { useTailor } from '../../../context/TailorContext';
+
+interface ReadyMadeInspectorDrawerProps {
+  product: ReadyMadeProduct | null; // null = create new
+  libraries: ProductLibraries;
+  onClose: () => void;
+  onSaved: () => void;
+  onLibraryAdded: (next: ProductLibraries) => void;
+}
+
+type DrawerTab = 'identity' | 'pricing' | 'matrix' | 'designs' | 'media';
+
+interface VariantDraft {
+  id?: string;
+  sku: string;
+  size: string;
+  color: string;
+  color_code: string;
+  price_adjustment: number;
+  stock_quantity: number;
+  low_stock_threshold: number;
+  active: boolean;
+}
+
+interface ImageDraft {
+  id?: string;
+  image_url: string;
+  alt_en: string;
+  alt_bn: string;
+  is_primary: boolean;
+}
+
+const READY_MADE_IMAGE_PRESETS = [
+  { name: 'Classic Panjabi', url: '/images/ready-made/panjabi-front.jpg' },
+  { name: 'Formal Shirt', url: '/images/ready-made/formal-shirt-front.jpg' },
+  { name: 'Casual Linen Shirt', url: '/images/ready-made/casual-shirt-front.jpg' },
+  { name: 'Formal Trouser', url: '/images/ready-made/formal-pant-front.jpg' },
+  { name: 'Velvet Waistcoat', url: '/images/ready-made/waistcoat-front.jpg' },
+  { name: 'Aligarhi Pajama', url: '/images/ready-made/pajama-front.jpg' },
+  { name: 'Three-Piece Kameez', url: '/images/ready-made/three-piece-front.jpg' },
+  { name: 'Contemporary Kurti', url: '/images/ready-made/kurti-front.jpg' },
+  { name: 'Heritage Saree', url: '/images/ready-made/saree-front.jpg' },
+  { name: 'Designer Blouse', url: '/images/ready-made/saree-blouse-front.jpg' },
+  { name: 'Kids Festive Suit', url: '/images/ready-made/kids-wear-front.jpg' }
+];
+
+export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> = ({
+  product,
+  libraries,
+  onClose,
+  onSaved,
+  onLibraryAdded
+}) => {
+  const { t } = useTailor();
+  const isEditing = Boolean(product?.id);
+  const [activeTab, setActiveTab] = useState<DrawerTab>('identity');
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [newImageUrl, setNewImageUrl] = useState('');
+  const [quickCatName, setQuickCatName] = useState('');
+  const [addingQuickCat, setAddingQuickCat] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const availableCategories = useMemo(
+    () => (libraries.categories || []).filter((c) => c.scope === 'ready_made' || c.scope === 'all'),
+    [libraries.categories]
+  );
+
+  const availableDesigns = useMemo(
+    () => (libraries.design_templates || []).filter((d) => d.scope === 'ready_made' || d.scope === 'all'),
+    [libraries.design_templates]
+  );
+
+  // Form state
+  const [nameEn, setNameEn] = useState(product?.name_en || '');
+  const [nameBn, setNameBn] = useState(product?.name_bn || '');
+  const [slug, setSlug] = useState(product?.slug || '');
+  const [category, setCategory] = useState(product?.category || availableCategories[0]?.name_en || 'Panjabi');
+  const [status, setStatus] = useState<'published' | 'draft' | 'archived'>(product?.status || 'published');
+  const [featured, setFeatured] = useState(Boolean(product?.featured));
+  const [descriptionEn, setDescriptionEn] = useState(product?.description_en || '');
+  const [descriptionBn, setDescriptionBn] = useState(product?.description_bn || '');
+  const [fabricDescription, setFabricDescription] = useState(product?.fabric_description || '');
+  const [careInstructions, setCareInstructions] = useState(product?.care_instructions || '');
+
+  const [basePrice, setBasePrice] = useState(String(product?.base_price ?? 1850));
+  const [salePrice, setSalePrice] = useState(product?.sale_price ? String(product.sale_price) : '');
+  const [deliveryDays, setDeliveryDays] = useState(product?.delivery_time_days || '24-48 hours');
+  const [readyToShip, setReadyToShip] = useState(product?.ready_to_ship !== false);
+  const [returnPolicyEn, setReturnPolicyEn] = useState(product?.return_policy_en || '7-day easy replacement');
+  const [returnPolicyBn, setReturnPolicyBn] = useState(product?.return_policy_bn || '৭ দিনের সহজ রিপ্লেসমেন্ট');
+
+  const [variants, setVariants] = useState<VariantDraft[]>(() =>
+    (product?.variants || []).map((v) => ({
+      id: v.id,
+      sku: v.sku,
+      size: v.size,
+      color: v.color,
+      color_code: v.color_code || '#1E293B',
+      price_adjustment: Number(v.price_adjustment) || 0,
+      stock_quantity: Number(v.stock_quantity) || 0,
+      low_stock_threshold: Number(v.low_stock_threshold) || 5,
+      active: v.active !== false
+    }))
+  );
+
+  // Matrix Builder selections
+  const [selectedSizes, setSelectedSizes] = useState<string[]>(() => {
+    const existing = Array.from(new Set((product?.variants || []).map((v) => v.size)));
+    return existing.length > 0 ? existing : ['M', 'L', 'XL'];
+  });
+  const [selectedColorIds, setSelectedColorIds] = useState<string[]>(() => {
+    const existingNames = new Set((product?.variants || []).map((v) => v.color.toLowerCase()));
+    const matched = (libraries.colors || []).filter((c) => existingNames.has(c.name_en.toLowerCase())).map((c) => c.id);
+    return matched.length > 0 ? matched : libraries.colors?.[0] ? [libraries.colors[0].id] : [];
+  });
+  const [defaultMatrixStock, setDefaultMatrixStock] = useState('15');
+
+  const [sizeChart, setSizeChart] = useState<SizeChartEntry[]>(() =>
+    Array.isArray(product?.size_chart) ? product!.size_chart.map((r) => ({ ...r })) : []
+  );
+
+  const [customizationGroupIds, setCustomizationGroupIds] = useState<string[]>(
+    product?.customization_group_ids || []
+  );
+
+  const [images, setImages] = useState<ImageDraft[]>(() => {
+    if (product?.images && product.images.length > 0) {
+      return [...product.images]
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0))
+        .map((img) => ({
+          id: img.id,
+          image_url: img.image_url,
+          alt_en: img.alt_en || product.name_en,
+          alt_bn: img.alt_bn || product.name_bn,
+          is_primary: Boolean(img.is_primary)
+        }));
+    }
+    if (product?.primary_image) {
+      return [{ image_url: product.primary_image, alt_en: product.name_en, alt_bn: product.name_bn, is_primary: true }];
+    }
+    return [];
+  });
+
+  const primaryPreviewImg = images.find((i) => i.is_primary)?.image_url || images[0]?.image_url || '';
+  const basePriceNum = Math.max(0, Number(basePrice) || 0);
+  const salePriceNum = salePrice.trim() ? Math.max(0, Number(salePrice) || 0) : null;
+  const discountPct =
+    salePriceNum && basePriceNum > 0 && salePriceNum < basePriceNum
+      ? Math.round(((basePriceNum - salePriceNum) / basePriceNum) * 100)
+      : 0;
+
+  const handleGenerateMatrix = () => {
+    const chosenColors = (libraries.colors || []).filter((c) => selectedColorIds.includes(c.id));
+    if (selectedSizes.length === 0 || chosenColors.length === 0) {
+      toast.error(t('Select at least one size and one color.', 'অন্তত একটি সাইজ ও একটি রঙ নির্বাচন করুন।'));
+      return;
+    }
+
+    const prefix = (slug || nameEn || 'PRD').replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4) || 'PRD';
+    const initialStock = Math.max(0, Number(defaultMatrixStock) || 0);
+    const existingMap = new Map(variants.map((v) => [`${v.size.toLowerCase()}::${v.color.toLowerCase()}`, v]));
+
+    const nextRows: VariantDraft[] = [];
+    for (const sz of selectedSizes) {
+      for (const clr of chosenColors) {
+        const key = `${sz.toLowerCase()}::${clr.name_en.toLowerCase()}`;
+        const prev = existingMap.get(key);
+        if (prev) {
+          nextRows.push({ ...prev, color_code: clr.hex });
+        } else {
+          nextRows.push({
+            sku: `${prefix}-${sz.replace(/\s+/g, '')}-${clr.name_en.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3)}`,
+            size: sz,
+            color: clr.name_en,
+            color_code: clr.hex,
+            price_adjustment: 0,
+            stock_quantity: initialStock,
+            low_stock_threshold: 5,
+            active: true
+          });
+        }
+      }
+    }
+
+    setVariants(nextRows);
+
+    // Also auto-populate empty Size Chart rows from Shared Size Library defaults
+    if (sizeChart.length === 0) {
+      const autoChart: SizeChartEntry[] = selectedSizes.map((code) => {
+        const libSz = (libraries.sizes || []).find((s) => s.code === code);
+        return {
+          size: code,
+          chest: libSz?.default_measurements?.chest || '',
+          waist: libSz?.default_measurements?.waist || '',
+          length: libSz?.default_measurements?.length || '',
+          shoulder: libSz?.default_measurements?.shoulder || '',
+          sleeve: libSz?.default_measurements?.sleeve || ''
+        };
+      });
+      setSizeChart(autoChart);
+    }
+
+    toast.success(
+      t(
+        `Generated ${nextRows.length} Size × Color variants.`,
+        `${nextRows.length} টি সাইজ × রঙ ভ্যারিয়েন্ট তৈরি হয়েছে।`
+      )
+    );
+  };
+
+  const handleQuickAddCategory = async () => {
+    if (!quickCatName.trim()) return;
+    setAddingQuickCat(true);
+    try {
+      const res = await productStudioApi.createCategory({
+        name_en: quickCatName.trim(),
+        name_bn: quickCatName.trim(),
+        scope: 'ready_made'
+      });
+      onLibraryAdded(res.libraries);
+      setCategory(res.category.name_en);
+      setQuickCatName('');
+      toast.success(t('Category created & selected.', 'নতুন ক্যাটাগরি যোগ ও নির্বাচিত হয়েছে।'));
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to add category');
+    } finally {
+      setAddingQuickCat(false);
+    }
+  };
+
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      const res = await uploadApi.uploadImage(file);
+      const url = res?.url;
+      if (url) {
+        setImages((prev) => [
+          ...prev,
+          { image_url: url, alt_en: nameEn || 'Product Photo', alt_bn: nameBn || nameEn || 'প্রোডাক্টের ছবি', is_primary: prev.length === 0 }
+        ]);
+        toast.success(t('Photo uploaded to gallery.', 'ছবি গ্যালারিতে যোগ হয়েছে।'));
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Upload failed');
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const addImageByUrl = (url: string) => {
+    const clean = url.trim();
+    if (!clean) return;
+    if (images.some((i) => i.image_url === clean)) {
+      toast.info(t('This photo is already in the gallery.', 'এই ছবিটি ইতিমধ্যেই গ্যালারিতে আছে।'));
+      return;
+    }
+    setImages((prev) => [
+      ...prev,
+      { image_url: clean, alt_en: nameEn || 'Product Photo', alt_bn: nameBn || nameEn || 'ছবি', is_primary: prev.length === 0 }
+    ]);
+    setNewImageUrl('');
+  };
+
+  const moveImage = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= images.length) return;
+    setImages((prev) => {
+      const copy = [...prev];
+      [copy[idx], copy[target]] = [copy[target], copy[idx]];
+      return copy;
+    });
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameEn.trim()) {
+      setActiveTab('identity');
+      toast.error(t('Product English name is required.', 'প্রোডাক্টের ইংরেজি নাম দিন।'));
+      return;
+    }
+    if (basePriceNum <= 0) {
+      setActiveTab('pricing');
+      toast.error(t('Enter a valid base price.', 'সঠিক মূল্য দিন।'));
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const matchedCat = availableCategories.find((c) => c.name_en === category);
+      const cleanImages = images.map((img, i) => ({
+        ...img,
+        sort_order: i + 1,
+        is_primary: img.is_primary || (!images.some((x) => x.is_primary) && i === 0)
+      }));
+
+      const payload: Record<string, any> = {
+        name_en: nameEn.trim(),
+        name_bn: nameBn.trim() || nameEn.trim(),
+        slug: slug.trim() || undefined,
+        category,
+        category_slug: matchedCat?.slug || category.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        status,
+        featured,
+        description_en: descriptionEn.trim(),
+        description_bn: descriptionBn.trim(),
+        fabric_description: fabricDescription.trim(),
+        care_instructions: careInstructions.trim(),
+        base_price: basePriceNum,
+        sale_price: salePriceNum,
+        delivery_time_days: deliveryDays.trim() || '24-48 hours',
+        ready_to_ship: readyToShip,
+        return_policy_en: returnPolicyEn.trim(),
+        return_policy_bn: returnPolicyBn.trim(),
+        size_chart: sizeChart.filter((r) => r.size.trim()),
+        customization_group_ids: customizationGroupIds,
+        primary_image: cleanImages.find((i) => i.is_primary)?.image_url || cleanImages[0]?.image_url || '/images/ready-made/panjabi-front.jpg',
+        images: cleanImages,
+        variants: variants.length > 0
+          ? variants
+          : [
+              {
+                sku: `${(nameEn.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4) || 'PRD')}-M-STD`,
+                size: 'M',
+                color: 'Classic',
+                color_code: '#1B2A4A',
+                price_adjustment: 0,
+                stock_quantity: 10,
+                low_stock_threshold: 5,
+                active: true
+              }
+            ]
+      };
+
+      if (isEditing && product?.id) {
+        await productStudioApi.updateReadyMadeProduct(product.id, payload);
+        toast.success(t('Ready-Made product saved & live.', 'রেডিমেড প্রোডাক্ট সেভ হয়েছে।'));
+      } else {
+        await productStudioApi.createReadyMadeProduct(payload);
+        toast.success(t('New Ready-Made product created.', 'নতুন রেডিমেড প্রোডাক্ট তৈরি হয়েছে।'));
+      }
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save product');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]">
+      <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
+
+      <div className="w-full max-w-4xl bg-white h-full flex flex-col border-l border-cream-300 shadow-2xl">
+        {/* Drawer Header + Live Preview Strip */}
+        <div className="px-6 py-4 border-b border-cream-300 bg-cream-50/70 flex items-center justify-between gap-4 shrink-0">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-12 h-12 rounded-lg bg-cream-200 border border-cream-300 overflow-hidden shrink-0 flex items-center justify-center">
+              {primaryPreviewImg ? (
+                <img src={primaryPreviewImg} alt={nameEn || 'Preview'} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+              ) : (
+                <ImageIcon className="w-5 h-5 text-purple-900/40" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-purple-950 truncate">
+                {nameEn.trim() || (isEditing ? t('Edit Ready-Made Product', 'প্রোডাক্ট এডিট') : t('New Ready-Made Product', 'নতুন রেডিমেড প্রোডাক্ট'))}
+              </h2>
+              <div className="flex items-center gap-2 text-xs text-purple-900/65 mt-0.5 flex-wrap">
+                <span>{category}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono font-semibold text-purple-950 tabular-nums">
+                  ৳{(salePriceNum || basePriceNum).toLocaleString()}
+                </span>
+                {discountPct > 0 && (
+                  <span className="text-emerald-700 font-semibold tabular-nums">({discountPct}% off)</span>
+                )}
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">{variants.length} {t('variants', 'ভ্যারিয়েন্ট')}</span>
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 text-purple-900/60 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer shrink-0"
+            aria-label="Close drawer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Section Tabs */}
+        <div className="px-6 py-2.5 border-b border-cream-200 bg-white flex items-center gap-1 overflow-x-auto shrink-0">
+          {(
+            [
+              { id: 'identity', labelEn: 'Identity & Category', labelBn: 'পরিচিতি ও ক্যাটাগরি' },
+              { id: 'pricing', labelEn: 'Pricing & Policies', labelBn: 'দাম ও ডেলিভারি' },
+              { id: 'matrix', labelEn: `Sizes & Colors (${variants.length})`, labelBn: `সাইজ ও রঙ (${variants.length})` },
+              { id: 'designs', labelEn: `Designs (${customizationGroupIds.length})`, labelBn: `ডিজাইন (${customizationGroupIds.length})` },
+              { id: 'media', labelEn: `Photos (${images.length})`, labelBn: `ছবি (${images.length})` }
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                activeTab === tab.id
+                  ? 'bg-purple-950 text-white'
+                  : 'text-purple-950/70 hover:bg-cream-100 hover:text-purple-950'
+              }`}
+            >
+              {t(tab.labelEn, tab.labelBn)}
+            </button>
+          ))}
+        </div>
+
+        {/* Scrollable Form Body */}
+        <form id="ready-made-studio-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-xs">
+          {/* TAB 1: IDENTITY */}
+          {activeTab === 'identity' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Product Name (English) *', 'প্রোডাক্টের নাম (ইংরেজি) *')}</label>
+                  <input
+                    type="text"
+                    required
+                    value={nameEn}
+                    onChange={(e) => setNameEn(e.target.value)}
+                    placeholder="e.g., Royal Silk Eid Panjabi"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Product Name (Bengali)', 'প্রোডাক্টের নাম (বাংলা)')}</label>
+                  <input
+                    type="text"
+                    value={nameBn}
+                    onChange={(e) => setNameBn(e.target.value)}
+                    placeholder="যেমন: রয়্যাল সিল্ক ঈদ পাঞ্জাবি"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Category (Shared Library)', 'ক্যাটাগরি')}</label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  >
+                    {availableCategories.map((c) => (
+                      <option key={c.id} value={c.name_en}>{c.name_en}</option>
+                    ))}
+                    {!availableCategories.some((c) => c.name_en === category) && (
+                      <option value={category}>{category}</option>
+                    )}
+                  </select>
+                  <div className="flex items-center gap-1.5 mt-1.5">
+                    <input
+                      type="text"
+                      value={quickCatName}
+                      onChange={(e) => setQuickCatName(e.target.value)}
+                      placeholder={t('+ Quick new category', '+ নতুন ক্যাটাগরি')}
+                      className="flex-1 px-2.5 py-1 bg-white border border-cream-300 rounded text-[11px]"
+                    />
+                    <button
+                      type="button"
+                      disabled={addingQuickCat || !quickCatName.trim()}
+                      onClick={handleQuickAddCategory}
+                      className="px-2 py-1 bg-cream-200 hover:bg-cream-300 disabled:opacity-50 rounded text-[11px] font-semibold cursor-pointer"
+                    >
+                      {t('Add', 'যোগ')}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('URL Slug', 'ইউআরএল স্লাগ')}</label>
+                  <input
+                    type="text"
+                    value={slug}
+                    onChange={(e) => setSlug(e.target.value)}
+                    placeholder="auto-generated-from-name"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px] text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Storefront Status', 'স্ট্যাটাস')}</label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as any)}
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  >
+                    <option value="published">{t('Published (Live)', 'পাবলিশড (লাইভ)')}</option>
+                    <option value="draft">{t('Draft (Hidden)', 'ড্রাফট (লুকানো)')}</option>
+                    <option value="archived">{t('Archived', 'আর্কাইভ')}</option>
+                  </select>
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={featured}
+                  onChange={(e) => setFeatured(e.target.checked)}
+                  className="rounded border-cream-400 text-purple-950"
+                />
+                <span className="font-medium text-purple-950">{t('Feature this product on Storefront highlights', 'স্টোরফ্রন্ট ফিচার্ড তালিকায় দেখান')}</span>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-cream-200">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Description (English)', 'বিবরণ (ইংরেজি)')}</label>
+                  <textarea
+                    rows={3}
+                    value={descriptionEn}
+                    onChange={(e) => setDescriptionEn(e.target.value)}
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Description (Bengali)', 'বিবরণ (বাংলা)')}</label>
+                  <textarea
+                    rows={3}
+                    value={descriptionBn}
+                    onChange={(e) => setDescriptionBn(e.target.value)}
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Fabric & Material Notes', 'কাপড়ের বিবরণ')}</label>
+                  <input
+                    type="text"
+                    value={fabricDescription}
+                    onChange={(e) => setFabricDescription(e.target.value)}
+                    placeholder="e.g., 100% Pure Egyptian Cotton, Breathable"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Wash & Care Instructions', 'ধোয়া ও যত্নের নির্দেশনা')}</label>
+                  <input
+                    type="text"
+                    value={careInstructions}
+                    onChange={(e) => setCareInstructions(e.target.value)}
+                    placeholder="e.g., Dry clean or gentle cold wash"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: PRICING & POLICIES */}
+          {activeTab === 'pricing' && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Base Price (৳) *', 'মূল দাম (৳) *')}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={basePrice}
+                    onChange={(e) => setBasePrice(e.target.value)}
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono tabular-nums text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Sale / Offer Price (৳)', 'অফার দাম (৳)')}</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={salePrice}
+                    onChange={(e) => setSalePrice(e.target.value)}
+                    placeholder={t('Optional discount price', 'ঐচ্ছিক ছাড় মূল্য')}
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono tabular-nums text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Delivery Lead Time', 'ডেলিভারি সময়')}</label>
+                  <input
+                    type="text"
+                    value={deliveryDays}
+                    onChange={(e) => setDeliveryDays(e.target.value)}
+                    placeholder="e.g., 24-48 hours"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={readyToShip}
+                  onChange={(e) => setReadyToShip(e.target.checked)}
+                  className="rounded border-cream-400 text-purple-950"
+                />
+                <span className="font-medium text-purple-950">{t('Ready to Ship immediately from stock', 'স্টক থেকে দ্রুত ডেলিভারির জন্য প্রস্তুত')}</span>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-cream-200">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Return Policy (English)', 'রিটার্ন পলিসি (ইংরেজি)')}</label>
+                  <input
+                    type="text"
+                    value={returnPolicyEn}
+                    onChange={(e) => setReturnPolicyEn(e.target.value)}
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Return Policy (Bengali)', 'রিটার্ন পলিসি (বাংলা)')}</label>
+                  <input
+                    type="text"
+                    value={returnPolicyBn}
+                    onChange={(e) => setReturnPolicyBn(e.target.value)}
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: SIZES & COLORS MATRIX + SIZE CHART */}
+          {activeTab === 'matrix' && (
+            <div className="space-y-6">
+              {/* Matrix Generator */}
+              <div className="p-4 rounded-xl bg-cream-50 border border-cream-300 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-purple-950">{t('One-Click Variant Matrix Generator', 'এক ক্লিকে সাইজ ও রঙ ভ্যারিয়েন্ট জেনারেটর')}</h3>
+                    <p className="text-[11px] text-purple-900/65">
+                      {t('Pick sizes & colors from your Shared Libraries to generate all SKU rows.', 'শেয়ার্ড লাইব্রেরি থেকে সাইজ ও রঙ নির্বাচন করে সব SKU তৈরি করুন।')}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      value={defaultMatrixStock}
+                      onChange={(e) => setDefaultMatrixStock(e.target.value)}
+                      className="w-20 px-2.5 py-1.5 bg-white border border-cream-300 rounded-lg font-mono text-xs tabular-nums"
+                      title={t('Default stock per new variant', 'ডিফল্ট স্টক')}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleGenerateMatrix}
+                      className="px-3.5 py-1.5 bg-purple-950 hover:bg-purple-900 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      <span>{t('Generate Matrix', 'ম্যাট্রিক্স তৈরি')}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Size Pickers */}
+                <div>
+                  <span className="block text-[11px] font-semibold text-purple-900/70 mb-1.5">{t('1. Select Sizes', '১. সাইজ বেছে নিন')}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(libraries.sizes || []).filter((s) => s.active !== false).map((sz) => {
+                      const active = selectedSizes.includes(sz.code);
+                      return (
+                        <button
+                          key={sz.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedSizes((prev) =>
+                              prev.includes(sz.code) ? prev.filter((x) => x !== sz.code) : [...prev, sz.code]
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-purple-950 text-white border-purple-950'
+                              : 'bg-white text-purple-950 border-cream-300 hover:bg-cream-100'
+                          }`}
+                        >
+                          {sz.code}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Color Pickers */}
+                <div>
+                  <span className="block text-[11px] font-semibold text-purple-900/70 mb-1.5">{t('2. Select Colors', '২. রঙ বেছে নিন')}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(libraries.colors || []).filter((c) => c.active !== false).map((clr) => {
+                      const active = selectedColorIds.includes(clr.id);
+                      return (
+                        <button
+                          key={clr.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedColorIds((prev) =>
+                              prev.includes(clr.id) ? prev.filter((x) => x !== clr.id) : [...prev, clr.id]
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-purple-950 text-white border-purple-950'
+                              : 'bg-white text-purple-950 border-cream-300 hover:bg-cream-100'
+                          }`}
+                        >
+                          <span className="w-3 h-3 rounded-sm border border-black/20 shrink-0" style={{ backgroundColor: clr.hex }} />
+                          <span>{clr.name_en}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Editable Variants Table */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-purple-950">
+                    {t('Active Variants & Per-Variant Pricing / Stock', 'ভ্যারিয়েন্ট তালিকা, দাম সমন্বয় ও স্টক')} ({variants.length})
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setVariants((prev) => [
+                        ...prev,
+                        {
+                          sku: `SKU-${Date.now().toString(36).slice(-4).toUpperCase()}`,
+                          size: 'M',
+                          color: 'Custom',
+                          color_code: '#1B2A4A',
+                          price_adjustment: 0,
+                          stock_quantity: 10,
+                          low_stock_threshold: 5,
+                          active: true
+                        }
+                      ])
+                    }
+                    className="px-2.5 py-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>{t('Add Row', 'সারি যোগ')}</span>
+                  </button>
+                </div>
+
+                {variants.length === 0 ? (
+                  <p className="p-6 text-center border border-dashed border-cream-300 rounded-xl text-purple-900/60">
+                    {t('Select sizes and colors above and click Generate Matrix.', 'উপরে সাইজ ও রঙ সিলেক্ট করে ম্যাট্রিক্স তৈরি করুন।')}
+                  </p>
+                ) : (
+                  <div className="border border-cream-300 rounded-xl overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-cream-50 border-b border-cream-300 text-[11px] text-purple-900/70">
+                          <th className="py-2 px-3">{t('Size', 'সাইজ')}</th>
+                          <th className="py-2 px-3">{t('Color', 'রঙ')}</th>
+                          <th className="py-2 px-3">SKU</th>
+                          <th className="py-2 px-3">{t('Price +/- (৳)', 'দাম (+/-)')}</th>
+                          <th className="py-2 px-3">{t('Stock', 'স্টক')}</th>
+                          <th className="py-2 px-2"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-cream-200">
+                        {variants.map((v, idx) => (
+                          <tr key={v.id || idx}>
+                            <td className="py-1.5 px-2">
+                              <input
+                                type="text"
+                                value={v.size}
+                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, size: e.target.value } : x)))}
+                                className="w-16 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono text-xs"
+                              />
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="color"
+                                  value={v.color_code}
+                                  onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, color_code: e.target.value } : x)))}
+                                  className="w-6 h-6 rounded border border-cream-300 cursor-pointer p-0 bg-white shrink-0"
+                                />
+                                <input
+                                  type="text"
+                                  value={v.color}
+                                  onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, color: e.target.value } : x)))}
+                                  className="w-28 px-2 py-1 bg-cream-50 border border-cream-300 rounded text-xs"
+                                />
+                              </div>
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <input
+                                type="text"
+                                value={v.sku}
+                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)))}
+                                className="w-32 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono text-[11px]"
+                              />
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <input
+                                type="number"
+                                value={v.price_adjustment}
+                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, price_adjustment: Number(e.target.value) || 0 } : x)))}
+                                className="w-20 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
+                              />
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <input
+                                type="number"
+                                min={0}
+                                value={v.stock_quantity}
+                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, stock_quantity: Math.max(0, Number(e.target.value) || 0) } : x)))}
+                                className="w-20 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
+                              />
+                            </td>
+                            <td className="py-1.5 px-2 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
+                                className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Editable Size Chart */}
+              <div className="pt-4 border-t border-cream-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-purple-950">{t('Product Size Chart (Storefront Table)', 'সাইজ চার্ট')}</h4>
+                  <button
+                    type="button"
+                    onClick={() => setSizeChart((prev) => [...prev, { size: '', chest: '', waist: '', length: '', shoulder: '', sleeve: '' }])}
+                    className="px-2.5 py-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>{t('Add Size Row', 'সাইজ রো যোগ')}</span>
+                  </button>
+                </div>
+                {sizeChart.length > 0 && (
+                  <div className="border border-cream-300 rounded-xl overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-cream-50 border-b border-cream-300 text-[11px] text-purple-900/70">
+                          <th className="py-2 px-2">Size</th>
+                          <th className="py-2 px-2">Chest</th>
+                          <th className="py-2 px-2">Waist</th>
+                          <th className="py-2 px-2">Length</th>
+                          <th className="py-2 px-2">Shoulder</th>
+                          <th className="py-2 px-2">Sleeve</th>
+                          <th className="py-2 px-2"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-cream-200">
+                        {sizeChart.map((row, idx) => (
+                          <tr key={idx}>
+                            {(['size', 'chest', 'waist', 'length', 'shoulder', 'sleeve'] as const).map((field) => (
+                              <td key={field} className="p-1.5">
+                                <input
+                                  type="text"
+                                  value={(row as any)[field] || ''}
+                                  onChange={(e) =>
+                                    setSizeChart((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: e.target.value } : r)))
+                                  }
+                                  className="w-full px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono text-[11px]"
+                                />
+                              </td>
+                            ))}
+                            <td className="p-1.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setSizeChart((prev) => prev.filter((_, i) => i !== idx))}
+                                className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 4: DESIGNS & CUSTOMIZATION GROUPS */}
+          {activeTab === 'designs' && (
+            <div className="space-y-4">
+              <div>
+                <h3 className="text-sm font-bold text-purple-950">{t('Attach Design & Customization Groups', 'ডিজাইন ও কাস্টমাইজেশন অপশন যুক্ত করুন')}</h3>
+                <p className="text-[11px] text-purple-900/65 mt-0.5">
+                  {t('Customers can choose from these options on the product page. Edit options anytime in Shared Libraries → Design Templates.', 'গ্রাহকরা প্রোডাক্ট পেজে এই অপশনগুলো নির্বাচন করতে পারবেন।')}
+                </p>
+              </div>
+
+              <div className="divide-y divide-cream-200 border border-cream-300 rounded-xl overflow-hidden">
+                {availableDesigns.map((grp) => {
+                  const checked = customizationGroupIds.includes(grp.id);
+                  return (
+                    <label
+                      key={grp.id}
+                      className={`p-3.5 flex items-start gap-3 cursor-pointer transition-colors ${
+                        checked ? 'bg-purple-50/50' : 'bg-white hover:bg-cream-50/70'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setCustomizationGroupIds((prev) =>
+                            prev.includes(grp.id) ? prev.filter((x) => x !== grp.id) : [...prev, grp.id]
+                          )
+                        }
+                        className="mt-0.5 rounded border-cream-400 text-purple-950"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-purple-950">{grp.name_en}</span>
+                          {grp.name_bn && <span className="text-purple-900/60">· {grp.name_bn}</span>}
+                        </div>
+                        <p className="text-[11px] text-purple-900/65 mt-1">
+                          {(grp.options || [])
+                            .map((o) => `${o.label_en}${o.price_adjustment > 0 ? ` (+৳${o.price_adjustment})` : ''}`)
+                            .join(' · ')}
+                        </p>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 5: MEDIA GALLERY */}
+          {activeTab === 'media' && (
+            <div className="space-y-5">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-4 py-2 bg-purple-950 hover:bg-purple-900 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                  <span>{t('Upload Photo', 'ছবি আপলোড')}</span>
+                </button>
+                <div className="flex-1 flex gap-2">
+                  <input
+                    type="text"
+                    value={newImageUrl}
+                    onChange={(e) => setNewImageUrl(e.target.value)}
+                    placeholder={t('Paste image URL (/images/... or https://...)', 'ছবির লিংক পেস্ট করুন')}
+                    className="flex-1 px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addImageByUrl(newImageUrl)}
+                    className="px-3.5 py-2 bg-cream-200 hover:bg-cream-300 text-purple-950 rounded-lg text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    {t('Add URL', 'যোগ করুন')}
+                  </button>
+                </div>
+              </div>
+
+              {/* Current Gallery */}
+              {images.length > 0 && (
+                <div className="space-y-2">
+                  <h4 className="font-bold text-purple-950">{t('Product Gallery', 'প্রোডাক্ট গ্যালারি')} ({images.length})</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {images.map((img, idx) => (
+                      <div key={`${img.image_url}-${idx}`} className="p-2.5 rounded-xl border border-cream-300 flex items-center gap-3 bg-white">
+                        <img
+                          src={img.image_url}
+                          alt={img.alt_en}
+                          referrerPolicy="no-referrer"
+                          className="w-16 h-16 rounded-lg object-cover border border-cream-200 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="text-[11px] font-mono text-purple-900/60 truncate">{img.image_url}</div>
+                          <div className="flex items-center gap-1 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setImages((prev) => prev.map((x, i) => ({ ...x, is_primary: i === idx })))}
+                              className={`px-2 py-0.5 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
+                                img.is_primary
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : 'bg-cream-100 text-purple-950 hover:bg-cream-200'
+                              }`}
+                            >
+                              <Star className="w-3 h-3" />
+                              <span>{img.is_primary ? t('Cover', 'কভার') : t('Set Cover', 'কভার করুন')}</span>
+                            </button>
+                            <button type="button" onClick={() => moveImage(idx, -1)} disabled={idx === 0} className="p-1 bg-cream-100 rounded disabled:opacity-30 cursor-pointer"><ArrowUp className="w-3 h-3" /></button>
+                            <button type="button" onClick={() => moveImage(idx, 1)} disabled={idx === images.length - 1} className="p-1 bg-cream-100 rounded disabled:opacity-30 cursor-pointer"><ArrowDown className="w-3 h-3" /></button>
+                            <button
+                              type="button"
+                              onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                              className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Atelier Preset Picker */}
+              <div className="pt-3 border-t border-cream-200 space-y-2">
+                <h4 className="font-bold text-purple-950 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-purple-900/70" />
+                  <span>{t('Quick Atelier Presets', 'স্টুডিও প্রিসেট ছবি')}</span>
+                </h4>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                  {READY_MADE_IMAGE_PRESETS.map((preset) => (
+                    <button
+                      key={preset.url}
+                      type="button"
+                      onClick={() => addImageByUrl(preset.url)}
+                      className="group text-left rounded-lg border border-cream-300 overflow-hidden hover:border-purple-900 transition-colors cursor-pointer bg-white"
+                    >
+                      <img src={preset.url} alt={preset.name} referrerPolicy="no-referrer" className="w-full h-16 object-cover" />
+                      <div className="px-1.5 py-1 text-[10px] font-medium text-purple-950 truncate">{preset.name}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </form>
+
+        {/* Sticky Footer */}
+        <div className="px-6 py-3.5 border-t border-cream-300 bg-cream-50 flex items-center justify-between gap-3 shrink-0">
+          <span className="text-xs text-purple-900/60">
+            {t('Changes sync immediately with the customer storefront.', 'সেভ করার সাথে সাথে স্টোরফ্রন্টে আপডেট হবে।')}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-white hover:bg-cream-100 border border-cream-300 text-purple-950 rounded-lg text-xs font-semibold cursor-pointer"
+            >
+              {t('Cancel', 'বাতিল')}
+            </button>
+            <button
+              type="submit"
+              form="ready-made-studio-form"
+              disabled={saving}
+              className="px-5 py-2 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+              <span>{isEditing ? t('Save Changes', 'পরিবর্তন সেভ করুন') : t('Create Product', 'প্রোডাক্ট তৈরি করুন')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
