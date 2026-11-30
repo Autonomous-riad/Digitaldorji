@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   X,
   Check,
@@ -10,7 +10,8 @@ import {
   ArrowDown,
   Star,
   Sparkles,
-  Image as ImageIcon
+  Image as ImageIcon,
+  ZoomIn
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ProductLibraries, ProductLibraryDesignTemplate } from '../../../types/productStudio';
@@ -74,11 +75,23 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadingOptId, setUploadingOptId] = useState<string | null>(null);
+  const [previewOption, setPreviewOption] = useState<{ groupIdx: number; optIdx: number } | null>(null);
   const [newImageUrl, setNewImageUrl] = useState('');
   const [quickCatName, setQuickCatName] = useState('');
   const [addingQuickCat, setAddingQuickCat] = useState(false);
   const [newMeasureField, setNewMeasureField] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const optFileInputRef = useRef<HTMLInputElement>(null);
+  const pendingOptTargetRef = useRef<{ groupIdx: number; optIdx: number; optId: string } | null>(null);
+
+  useEffect(() => {
+    if (!previewOption) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPreviewOption(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [previewOption]);
 
   const availableCategories = useMemo(
     () => (libraries.categories || []).filter((c) => c.scope === 'bespoke' || c.scope === 'all'),
@@ -317,7 +330,21 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
       toast.error(err.message || 'Upload failed');
     } finally {
       setUploadingOptId(null);
+      if (optFileInputRef.current) optFileInputRef.current.value = '';
     }
+  };
+
+  const triggerOptionPhotoPicker = (groupIdx: number, optIdx: number, optId: string) => {
+    pendingOptTargetRef.current = { groupIdx, optIdx, optId };
+    optFileInputRef.current?.click();
+  };
+
+  const handleDeleteOptionImage = (groupIdx: number, optIdx: number) => {
+    updateOption(groupIdx, optIdx, { image: '' });
+    setPreviewOption((prev) =>
+      prev && prev.groupIdx === groupIdx && prev.optIdx === optIdx ? null : prev
+    );
+    toast.success(t('Option photo deleted', 'অপশন ছবি মুছে ফেলা হয়েছে'));
   };
 
   const handleUploadGallery = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -867,6 +894,19 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
 
           {activeTab === 'designs' && (
             <div className="space-y-5">
+              <input
+                ref={optFileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  const target = pendingOptTargetRef.current;
+                  if (f && target) {
+                    handleOptionImageUpload(target.groupIdx, target.optIdx, target.optId, f);
+                  }
+                }}
+              />
               {/* 1-click Import from Shared Design Templates */}
               <div className="border border-cream-300 rounded-lg p-3.5 bg-cream-50/60 space-y-2">
                 <div className="flex items-center justify-between">
@@ -955,24 +995,59 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               title="Default option"
                               className="text-orange-600 cursor-pointer"
                             />
-                            <label className="relative w-9 h-9 rounded border border-cream-300 bg-cream-50 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:border-orange-400">
-                              {uploadingOptId === opt.id ? (
-                                <Loader2 className="w-4 h-4 animate-spin text-orange-600" />
-                              ) : opt.image ? (
-                                <img src={opt.image} alt={opt.labelEn} className="w-full h-full object-cover" />
-                              ) : (
-                                <ImageIcon className="w-4 h-4 text-purple-950/35" />
-                              )}
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) => {
-                                  const f = e.target.files?.[0];
-                                  if (f) handleOptionImageUpload(gIdx, oIdx, opt.id, f);
-                                }}
-                              />
-                            </label>
+                            {opt.image ? (
+                              <div className="relative w-10 h-10 shrink-0 group">
+                                <button
+                                  type="button"
+                                  disabled={uploadingOptId === opt.id}
+                                  onClick={() => setPreviewOption({ groupIdx: gIdx, optIdx: oIdx })}
+                                  title={t('Click to preview picture', 'ছবি বড় করে দেখতে ক্লিক করুন')}
+                                  className="relative w-full h-full rounded border border-cream-300 bg-cream-50 flex items-center justify-center overflow-hidden cursor-pointer hover:border-orange-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                                >
+                                  {uploadingOptId === opt.id ? (
+                                    <Loader2 className="w-4 h-4 animate-spin text-orange-600" />
+                                  ) : (
+                                    <>
+                                      <img
+                                        src={opt.image}
+                                        alt={opt.labelEn || 'Design option'}
+                                        className="w-full h-full object-cover"
+                                      />
+                                      <span className="absolute inset-0 bg-purple-950/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                        <ZoomIn className="w-3.5 h-3.5 text-white" />
+                                      </span>
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={uploadingOptId === opt.id}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteOptionImage(gIdx, oIdx);
+                                  }}
+                                  title={t('Delete picture', 'ছবি মুছুন')}
+                                  aria-label={t('Delete option picture', 'অপশনের ছবি মুছুন')}
+                                  className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center shadow-xs border border-white cursor-pointer"
+                                >
+                                  <X className="w-2.5 h-2.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={uploadingOptId === opt.id}
+                                onClick={() => triggerOptionPhotoPicker(gIdx, oIdx, opt.id)}
+                                title={t('Upload option picture', 'ছবি আপলোড করুন')}
+                                className="relative w-10 h-10 rounded border border-dashed border-cream-300 bg-cream-50 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:border-orange-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                              >
+                                {uploadingOptId === opt.id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin text-orange-600" />
+                                ) : (
+                                  <ImageIcon className="w-4 h-4 text-purple-950/35" />
+                                )}
+                              </button>
+                            )}
                             <input
                               value={opt.labelEn}
                               onChange={(e) => updateOption(gIdx, oIdx, { labelEn: e.target.value })}
@@ -1144,6 +1219,101 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Option Picture Preview Modal */}
+      {(() => {
+        if (!previewOption) return null;
+        const activeGroup = customizationGroups[previewOption.groupIdx];
+        const activeOpt = activeGroup?.options?.[previewOption.optIdx];
+        if (!activeOpt?.image) return null;
+        const isUploadingThis = uploadingOptId === activeOpt.id;
+
+        return (
+          <div
+            className="fixed inset-0 z-[60] bg-purple-950/65 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onClick={() => setPreviewOption(null)}
+          >
+            <div
+              className="w-full max-w-lg bg-white border border-cream-300 rounded-xl overflow-hidden shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-50/70">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-purple-950 truncate">
+                    {activeOpt.labelEn || t('Design Option Preview', 'ডিজাইন অপশন প্রিভিউ')}
+                  </h3>
+                  <div className="flex items-center gap-2 text-xs text-purple-950/65 mt-0.5">
+                    <span className="truncate">{activeGroup.titleEn}</span>
+                    {activeOpt.labelBn && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{activeOpt.labelBn}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums">+৳{Number(activeOpt.priceDelta || 0).toLocaleString()}</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOption(null)}
+                  aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
+                  className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 bg-cream-50/60 flex items-center justify-center min-h-[260px]">
+                {isUploadingThis ? (
+                  <div className="flex flex-col items-center gap-2 text-xs text-purple-950/70">
+                    <Loader2 className="w-6 h-6 animate-spin text-orange-600" />
+                    <span>{t('Uploading new photo...', 'নতুন ছবি আপলোড হচ্ছে...')}</span>
+                  </div>
+                ) : (
+                  <img
+                    src={activeOpt.image}
+                    alt={activeOpt.labelEn || 'Design option'}
+                    className="max-h-[58vh] w-auto max-w-full object-contain rounded-lg border border-cream-300 bg-white"
+                  />
+                )}
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-cream-300 bg-white flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  disabled={isUploadingThis}
+                  onClick={() => handleDeleteOptionImage(previewOption.groupIdx, previewOption.optIdx)}
+                  className="px-4 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{t('Delete Photo', 'ছবি মুছুন')}</span>
+                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isUploadingThis}
+                    onClick={() =>
+                      triggerOptionPhotoPicker(previewOption.groupIdx, previewOption.optIdx, activeOpt.id)
+                    }
+                    className="px-4 py-2 text-xs font-semibold text-purple-950 bg-cream-100 hover:bg-cream-200 border border-cream-300 rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{t('Change Photo', 'ছবি পরিবর্তন')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewOption(null)}
+                    className="px-4 py-2 text-xs font-semibold bg-purple-950 hover:bg-purple-900 text-white rounded-lg cursor-pointer"
+                  >
+                    {t('Done', 'ঠিক আছে')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };
