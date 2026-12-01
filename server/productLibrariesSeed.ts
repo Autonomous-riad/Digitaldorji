@@ -1,8 +1,158 @@
-import { ProductLibraries } from '../src/types/productStudio';
+import {
+  ProductLibraries,
+  ProductLibraryAttribute,
+  ProductLibraryCategory
+} from '../src/types/productStudio';
 import { INITIAL_CATEGORIES, INITIAL_CUSTOMIZATION_GROUPS } from './readyMadeData';
 
+export function buildDefaultFabricMaterialCategories(): ProductLibraryCategory[] {
+  return [
+    {
+      id: 'cat-fabric-cotton',
+      slug: 'cotton',
+      name_en: 'Cotton',
+      name_bn: 'কটন (সুতি)',
+      scope: 'fabric',
+      description_en: 'Breathable Giza, Egyptian, Poplin, and Oxford cottons',
+      description_bn: 'আরামদায়ক মিশরীয় কটন, পপলিন ও অক্সফোর্ড কাপড়',
+      sort_order: 30,
+      active: true
+    },
+    {
+      id: 'cat-fabric-linen',
+      slug: 'linen',
+      name_en: 'Linen',
+      name_bn: 'লিনেন',
+      scope: 'fabric',
+      description_en: 'Pure Irish flax and blended breathable summer linens',
+      description_bn: 'গরমের উপযোগী প্রিমিয়াম লিনেন কাপড়',
+      sort_order: 31,
+      active: true
+    },
+    {
+      id: 'cat-fabric-silk',
+      slug: 'silk',
+      name_en: 'Pure Silk',
+      name_bn: 'র সিল্ক',
+      scope: 'fabric',
+      description_en: 'Mulberry raw silk and lustrous festive textiles',
+      description_bn: 'মালবেরি সিল্ক ও উৎসবের অভিজাত কাপড়',
+      sort_order: 32,
+      active: true
+    },
+    {
+      id: 'cat-fabric-wool-blend',
+      slug: 'wool_blend',
+      name_en: 'Merino Wool & Suiting',
+      name_bn: 'মেরিনো উল ও স্যুটিং',
+      scope: 'fabric',
+      description_en: 'Structured suiting twill, tropical poly-wool, and blazer cloths',
+      description_bn: 'প্যান্ট, কোট ও ব্লেজারের প্রিমিয়াম স্যুটিং কাপড়',
+      sort_order: 33,
+      active: true
+    },
+    {
+      id: 'cat-fabric-khadi',
+      slug: 'khadi',
+      name_en: 'Heritage Khadi',
+      name_bn: 'তাঁতের খাদি',
+      scope: 'fabric',
+      description_en: 'Authentic handloom khadi and artisan woven textiles',
+      description_bn: 'ঐতিহ্যবাহী খাদি ও তাঁতের কাপড়',
+      sort_order: 34,
+      active: true
+    },
+    {
+      id: 'cat-fabric-brocade-jamdani',
+      slug: 'brocade_jamdani',
+      name_en: 'Jamdani & Brocade',
+      name_bn: 'জামদানি ও ব্রোকেড',
+      scope: 'fabric',
+      description_en: 'Dhakai jamdani, zari brocade, and ceremonial weaves',
+      description_bn: 'ঢাকাই জামদানি, জরি ব্রোকেড ও উৎসবের বুনন',
+      sort_order: 35,
+      active: true
+    },
+    {
+      id: 'cat-fabric-georgette-chiffon',
+      slug: 'georgette_chiffon',
+      name_en: 'Georgette & Chiffon',
+      name_bn: 'জর্জেট ও শিফন',
+      scope: 'fabric',
+      description_en: 'Flowing lightweight georgette and chiffon drapes',
+      description_bn: 'হালকা ও ভাঁজপড়া জর্জেট ও শিফন কাপড়',
+      sort_order: 36,
+      active: true
+    },
+    {
+      id: 'cat-fabric-twill-poplin',
+      slug: 'twill_poplin',
+      name_en: 'Twill & Poplin',
+      name_bn: 'টুইল ও পপলিন',
+      scope: 'fabric',
+      description_en: 'Crisp cotton twill, herringbone, and smooth poplin weaves',
+      description_bn: 'মসৃণ কটন টুইল ও পপলিন কাপড়',
+      sort_order: 37,
+      active: true
+    }
+  ];
+}
+
+export function buildDefaultLibraryAttributes(): ProductLibraryAttribute[] {
+  return [
+    // Fabric Patterns / Weaves
+    { id: 'attr-pat-solid', group: 'fabric_pattern', key: 'Solid', name_en: 'Solid', name_bn: 'এক রঙা সলিড', sort_order: 1, active: true },
+    { id: 'attr-pat-bengal-stripe', group: 'fabric_pattern', key: 'Bengal Stripe', name_en: 'Bengal Stripe', name_bn: 'বেঙ্গল স্ট্রাইপ', sort_order: 2, active: true },
+    { id: 'attr-pat-gingham-check', group: 'fabric_pattern', key: 'Gingham Check', name_en: 'Gingham Check', name_bn: 'গিংহাম চেক', sort_order: 3, active: true },
+    { id: 'attr-pat-houndstooth', group: 'fabric_pattern', key: 'Houndstooth', name_en: 'Houndstooth', name_bn: 'হাউন্ডসটুথ', sort_order: 4, active: true },
+    { id: 'attr-pat-floral-jaal', group: 'fabric_pattern', key: 'Floral Jaal', name_en: 'Floral Jaal', name_bn: 'ফ্লোরাল জাল', sort_order: 5, active: true },
+    { id: 'attr-pat-paisley', group: 'fabric_pattern', key: 'Paisley', name_en: 'Paisley', name_bn: 'কলকা প্রিন্ট', sort_order: 6, active: true },
+    { id: 'attr-pat-herringbone', group: 'fabric_pattern', key: 'Herringbone', name_en: 'Herringbone', name_bn: 'হেরিংবোন', sort_order: 7, active: true },
+    { id: 'attr-pat-dobby', group: 'fabric_pattern', key: 'Dobby Textured', name_en: 'Dobby Textured', name_bn: 'ডবি টেক্সচার্ড', sort_order: 8, active: true },
+
+    // Fabric Seasons
+    { id: 'attr-sea-all', group: 'fabric_season', key: 'All-Season', name_en: 'All-Season', name_bn: 'সব ঋতুর উপযোগী', sort_order: 1, active: true },
+    { id: 'attr-sea-summer', group: 'fabric_season', key: 'Summer Cool', name_en: 'Summer Cool', name_bn: 'গ্রীষ্মকালীন আরামদায়ক', sort_order: 2, active: true },
+    { id: 'attr-sea-festive', group: 'fabric_season', key: 'Festive / Wedding', name_en: 'Festive / Wedding', name_bn: 'উৎসব ও বিয়ের পোশাক', sort_order: 3, active: true },
+    { id: 'attr-sea-winter', group: 'fabric_season', key: 'Winter Warm', name_en: 'Winter Warm', name_bn: 'শীতকালীন উষ্ণ', sort_order: 4, active: true },
+
+    // Fabric Opacity / Lining
+    { id: 'attr-opa-opaque', group: 'fabric_opacity', key: 'Opaque (No lining needed)', name_en: 'Opaque (No lining needed)', name_bn: 'স্বচ্ছ নয় (আস্তর লাগবে না)', recommends_lining: false, sort_order: 1, active: true },
+    { id: 'attr-opa-semi', group: 'fabric_opacity', key: 'Semi-Sheer (Lining recommended)', name_en: 'Semi-Sheer (Lining recommended)', name_bn: 'হালকা স্বচ্ছ (আস্তর সুপারিশকৃত)', recommends_lining: true, sort_order: 2, active: true },
+    { id: 'attr-opa-sheer', group: 'fabric_opacity', key: 'Sheer', name_en: 'Sheer', name_bn: 'স্বচ্ছ (আস্তর প্রয়োজন)', recommends_lining: true, sort_order: 3, active: true },
+
+    // Design Category Types
+    { id: 'attr-dt-collar', group: 'design_type', key: 'collar_style', name_en: 'Collar Style', name_bn: 'কলার স্টাইল', sort_order: 1, active: true },
+    { id: 'attr-dt-sleeve', group: 'design_type', key: 'sleeve_style', name_en: 'Sleeve Style', name_bn: 'হাতার স্টাইল', sort_order: 2, active: true },
+    { id: 'attr-dt-cuff', group: 'design_type', key: 'cuff_style', name_en: 'Cuff Style', name_bn: 'কাফ স্টাইল', sort_order: 3, active: true },
+    { id: 'attr-dt-fit', group: 'design_type', key: 'fit', name_en: 'Fit & Silhouette', name_bn: 'ফিট ও কাট', sort_order: 4, active: true },
+    { id: 'attr-dt-neckline', group: 'design_type', key: 'neckline', name_en: 'Neckline', name_bn: 'গলার ডিজাইন', sort_order: 5, active: true },
+    { id: 'attr-dt-length', group: 'design_type', key: 'length', name_en: 'Length', name_bn: 'দৈর্ঘ্য', sort_order: 6, active: true },
+    { id: 'attr-dt-embroidery', group: 'design_type', key: 'embroidery', name_en: 'Embroidery / Work', name_bn: 'এমব্রয়ডারি / কাজ', sort_order: 7, active: true },
+    { id: 'attr-dt-button', group: 'design_type', key: 'button_style', name_en: 'Button & Placket', name_bn: 'বোতাম ও প্ল্যাকেট', sort_order: 8, active: true },
+    { id: 'attr-dt-pocket', group: 'design_type', key: 'pocket_style', name_en: 'Pocket Style', name_bn: 'পকেট স্টাইল', sort_order: 9, active: true },
+    { id: 'attr-dt-monogram', group: 'design_type', key: 'monogram', name_en: 'Monogram', name_bn: 'মনোগ্রাম', sort_order: 10, active: true },
+    { id: 'attr-dt-packaging', group: 'design_type', key: 'gift_packaging', name_en: 'Packaging / Add-on', name_bn: 'প্যাকেজিং / অ্যাড-অন', sort_order: 11, active: true },
+
+    // Color Families
+    { id: 'attr-cf-white', group: 'color_family', key: 'White', name_en: 'White', name_bn: 'সাদা', sort_order: 1, active: true },
+    { id: 'attr-cf-black', group: 'color_family', key: 'Black', name_en: 'Black', name_bn: 'কালো', sort_order: 2, active: true },
+    { id: 'attr-cf-blue', group: 'color_family', key: 'Blue', name_en: 'Blue', name_bn: 'নীল', sort_order: 3, active: true },
+    { id: 'attr-cf-red', group: 'color_family', key: 'Red', name_en: 'Red', name_bn: 'লাল', sort_order: 4, active: true },
+    { id: 'attr-cf-green', group: 'color_family', key: 'Green', name_en: 'Green', name_bn: 'সবুজ', sort_order: 5, active: true },
+    { id: 'attr-cf-gold', group: 'color_family', key: 'Gold', name_en: 'Gold', name_bn: 'সোনালী', sort_order: 6, active: true },
+    { id: 'attr-cf-grey', group: 'color_family', key: 'Grey', name_en: 'Grey', name_bn: 'ধূসর', sort_order: 7, active: true },
+    { id: 'attr-cf-beige', group: 'color_family', key: 'Beige', name_en: 'Beige', name_bn: 'বেইজ', sort_order: 8, active: true },
+    { id: 'attr-cf-purple', group: 'color_family', key: 'Purple', name_en: 'Purple', name_bn: 'বেগুনি', sort_order: 9, active: true },
+    { id: 'attr-cf-pink', group: 'color_family', key: 'Pink', name_en: 'Pink', name_bn: 'গোলাপি', sort_order: 10, active: true },
+    { id: 'attr-cf-brown', group: 'color_family', key: 'Brown', name_en: 'Brown', name_bn: 'বাদামী', sort_order: 11, active: true },
+    { id: 'attr-cf-yellow', group: 'color_family', key: 'Yellow', name_en: 'Yellow', name_bn: 'হলুদ', sort_order: 12, active: true },
+    { id: 'attr-cf-custom', group: 'color_family', key: 'Custom', name_en: 'Custom', name_bn: 'কাস্টম', sort_order: 13, active: true }
+  ];
+}
+
 export function buildDefaultProductLibraries(): ProductLibraries {
-  const readyMadeCats = (INITIAL_CATEGORIES || []).map((c, idx) => ({
+  const readyMadeCats: ProductLibraryCategory[] = (INITIAL_CATEGORIES || []).map((c, idx) => ({
     id: c.id || `cat-rm-${idx + 1}`,
     slug: c.slug,
     name_en: c.name_en,
@@ -16,7 +166,7 @@ export function buildDefaultProductLibraries(): ProductLibraries {
     active: true
   }));
 
-  const bespokeAndFabricCats = [
+  const bespokeCats: ProductLibraryCategory[] = [
     {
       id: 'cat-bespoke-traditional',
       slug: 'traditional',
@@ -59,61 +209,6 @@ export function buildDefaultProductLibraries(): ProductLibraries {
       description_en: 'Festive and casual custom garments for kids',
       description_bn: 'শিশুদের উৎসব ও দৈনন্দিন কাস্টম পোশাক',
       sort_order: 23,
-      active: true
-    },
-    {
-      id: 'cat-fabric-cotton',
-      slug: 'cotton',
-      name_en: 'Cotton',
-      name_bn: 'কটন / সুতি',
-      scope: 'fabric' as const,
-      description_en: 'Breathable Giza, Egyptian, Poplin, and Oxford cottons',
-      description_bn: 'আরামদায়ক মিশরীয় কটন, পপলিন ও অক্সফোর্ড কাপড়',
-      sort_order: 30,
-      active: true
-    },
-    {
-      id: 'cat-fabric-linen',
-      slug: 'linen',
-      name_en: 'Linen',
-      name_bn: 'লিনেন',
-      scope: 'fabric' as const,
-      description_en: 'Pure Irish flax and blended breathable summer linens',
-      description_bn: 'গরমের উপযোগী প্রিমিয়াম লিনেন কাপড়',
-      sort_order: 31,
-      active: true
-    },
-    {
-      id: 'cat-fabric-silk',
-      slug: 'silk',
-      name_en: 'Silk & Jamdani',
-      name_bn: 'সিল্ক ও জামদানি',
-      scope: 'fabric' as const,
-      description_en: 'Mulberry raw silk, georgette, and zari jamdani fabrics',
-      description_bn: 'মালবেরি সিল্ক, জর্জেট ও জরি জামদানি কাপড়',
-      sort_order: 32,
-      active: true
-    },
-    {
-      id: 'cat-fabric-suiting',
-      slug: 'suiting',
-      name_en: 'Suiting & Wool',
-      name_bn: 'স্যুটিং ও উল',
-      scope: 'fabric' as const,
-      description_en: 'Structured suiting twill, tropical poly-wool, and blazer cloths',
-      description_bn: 'প্যান্ট, কোট ও ব্লেজারের প্রিমিয়াম স্যুটিং কাপড়',
-      sort_order: 33,
-      active: true
-    },
-    {
-      id: 'cat-fabric-khadi',
-      slug: 'khadi',
-      name_en: 'Khadi & Handloom',
-      name_bn: 'খাদি ও তাঁত',
-      scope: 'fabric' as const,
-      description_en: 'Authentic handloom khadi and artisan woven textiles',
-      description_bn: 'ঐতিহ্যবাহী খাদি ও তাঁতের কাপড়',
-      sort_order: 34,
       active: true
     }
   ];
@@ -172,9 +267,11 @@ export function buildDefaultProductLibraries(): ProductLibraries {
   }));
 
   return {
-    categories: [...readyMadeCats, ...bespokeAndFabricCats],
+    categories: [...readyMadeCats, ...bespokeCats, ...buildDefaultFabricMaterialCategories()],
     sizes: defaultSizes,
     colors: defaultColors,
-    design_templates: defaultDesignTemplates
+    design_templates: defaultDesignTemplates,
+    attributes: buildDefaultLibraryAttributes()
   };
 }
+

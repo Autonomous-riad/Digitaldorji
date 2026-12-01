@@ -1886,12 +1886,15 @@ adminRouter.post('/catalog/fabrics', requirePermission('catalog', 'create'), (re
   const lowStockThresholdGaz = payload.lowStockThresholdGaz !== undefined ? Math.max(1, Number(payload.lowStockThresholdGaz)) : 15;
   const id = payload.id || `fab-${Date.now().toString(36)}`;
   const sku = payload.sku || `FAB-${Math.floor(100 + Math.random() * 900)}`;
+  const normalizedGender =
+    payload.gender === 'women' || payload.gender === 'kids' ? payload.gender : 'men';
 
   const newFabric = {
     id,
     sku,
     nameEn: String(payload.nameEn).trim(),
     nameBn: String(payload.nameBn || payload.nameEn).trim(),
+    gender: normalizedGender,
     materialComposition: payload.materialComposition || '100% Premium Woven Fabric',
     materialCategory: payload.materialCategory || 'cotton',
     pattern: payload.pattern || 'Solid',
@@ -1946,6 +1949,7 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
     swatchImage,
     nameEn,
     nameBn,
+    gender,
     sku,
     materialComposition,
     colorName,
@@ -1966,6 +1970,10 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
     suitableGarmentIds,
     tags
   } = payload;
+
+  if (gender !== undefined && gender !== 'men' && gender !== 'women' && gender !== 'kids') {
+    return res.status(400).json({ error: 'Invalid fabric audience. Must be men, women, or kids' });
+  }
 
   if (pricePerGaz !== undefined && (isNaN(Number(pricePerGaz)) || Number(pricePerGaz) < 0)) {
     return res.status(400).json({ error: 'Price per gaz must be a positive number' });
@@ -2022,6 +2030,7 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
       if (sku !== undefined && typeof sku === 'string' && sku.trim()) item.sku = sku.trim();
       if (nameEn !== undefined && typeof nameEn === 'string' && nameEn.trim()) item.nameEn = nameEn.trim();
       if (nameBn !== undefined && typeof nameBn === 'string') item.nameBn = nameBn.trim();
+      if (gender === 'men' || gender === 'women' || gender === 'kids') item.gender = gender;
       if (materialComposition !== undefined && typeof materialComposition === 'string') item.materialComposition = materialComposition.trim();
       if (colorName !== undefined && typeof colorName === 'string') item.colorName = colorName.trim();
       if (colorNameBn !== undefined && typeof colorNameBn === 'string') item.colorNameBn = colorNameBn.trim();

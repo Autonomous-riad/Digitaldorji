@@ -58,9 +58,34 @@ export interface ProductLibraryDesignTemplate {
   options: ProductLibraryDesignOption[];
 }
 
+export type LibraryAttributeGroup =
+  | 'fabric_pattern'
+  | 'fabric_season'
+  | 'fabric_opacity'
+  | 'design_type'
+  | 'color_family';
+
+export interface ProductLibraryAttribute {
+  id: string;
+  group: LibraryAttributeGroup;
+  key: string;
+  name_en: string;
+  name_bn: string;
+  recommends_lining?: boolean;
+  sort_order: number;
+  active: boolean;
+}
+
 export interface ProductLibraries {
   categories: ProductLibraryCategory[];
   sizes: ProductLibrarySize[];
   colors: ProductLibraryColor[];
   design_templates: ProductLibraryDesignTemplate[];
+  attributes: ProductLibraryAttribute[];
 }
+
+export interface LibraryUsageSummary {
+  categories: Record<string, number>;
+  attributes: Record<string, number>;
+}
+

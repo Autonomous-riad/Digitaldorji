@@ -11,20 +11,32 @@ import {
   Star,
   Sparkles,
   Image as ImageIcon,
-  ZoomIn
+  ZoomIn,
+  Settings2
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { ProductLibraries, ProductLibraryDesignTemplate } from '../../../types/productStudio';
-import { adminApi, productStudioApi, uploadApi } from '../../../services/api';
+import {
+  LibraryUsageSummary,
+  ProductLibraries,
+  ProductLibraryDesignTemplate
+} from '../../../types/productStudio';
+import { adminApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
+import { useAuth } from '../../../context/AuthContext';
+import { hasPermission } from '../../../utils/permissions';
 import { ViewportPortal } from '../../common/ViewportPortal';
+import { LibraryOptionsManagerModal } from './LibraryOptionsManagerModal';
 
 interface BespokeGarmentDrawerProps {
   garment: any | null;
   libraries: ProductLibraries;
+  usage?: LibraryUsageSummary | null;
+  canCreateOptions?: boolean;
+  canEditOptions?: boolean;
+  canDeleteOptions?: boolean;
   onClose: () => void;
   onSaved: () => void;
-  onLibraryAdded: (next: ProductLibraries) => void;
+  onLibraryAdded: (next: ProductLibraries, usage?: LibraryUsageSummary) => void;
 }
 
 type DrawerTab = 'identity' | 'pricing' | 'measurements' | 'designs' | 'media';
@@ -66,11 +78,21 @@ const MEASUREMENT_PRESETS: Record<string, string[]> = {
 export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   garment,
   libraries,
+  usage,
+  canCreateOptions,
+  canEditOptions,
+  canDeleteOptions,
   onClose,
   onSaved,
   onLibraryAdded
 }) => {
   const { t } = useTailor();
+  const { user } = useAuth();
+  const effectiveCanCreate = canCreateOptions ?? hasPermission(user, 'catalog', 'create');
+  const effectiveCanEdit = canEditOptions ?? hasPermission(user, 'catalog', 'edit');
+  const effectiveCanDelete = canDeleteOptions ?? hasPermission(user, 'catalog', 'delete');
+  const canOpenManage = effectiveCanCreate || effectiveCanEdit || effectiveCanDelete;
+
   const isEditing = Boolean(garment?.id);
   const [activeTab, setActiveTab] = useState<DrawerTab>('identity');
   const [saving, setSaving] = useState(false);
@@ -78,8 +100,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   const [uploadingOptId, setUploadingOptId] = useState<string | null>(null);
   const [previewOption, setPreviewOption] = useState<{ groupIdx: number; optIdx: number } | null>(null);
   const [newImageUrl, setNewImageUrl] = useState('');
-  const [quickCatName, setQuickCatName] = useState('');
-  const [addingQuickCat, setAddingQuickCat] = useState(false);
+  const [manageCategoryOpen, setManageCategoryOpen] = useState(false);
   const [newMeasureField, setNewMeasureField] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const optFileInputRef = useRef<HTMLInputElement>(null);
@@ -88,7 +109,9 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (previewOption) {
+      if (manageCategoryOpen) {
+        setManageCategoryOpen(false);
+      } else if (previewOption) {
         setPreviewOption(null);
       } else {
         onClose();
@@ -96,10 +119,13 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewOption, onClose]);
+  }, [manageCategoryOpen, previewOption, onClose]);
 
   const availableCategories = useMemo(
-    () => (libraries.categories || []).filter((c) => c.scope === 'bespoke' || c.scope === 'all'),
+    () =>
+      (libraries.categories || [])
+        .filter((c) => (c.scope === 'bespoke' || c.scope === 'all') && c.active !== false)
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
     [libraries.categories]
   );
 
@@ -180,29 +206,6 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
     setCategoryEn(nextEn);
     const matched = availableCategories.find((c) => c.name_en === nextEn);
     if (matched?.name_bn) setCategoryBn(matched.name_bn);
-  };
-
-  const handleQuickAddCategory = async () => {
-    const label = quickCatName.trim();
-    if (!label) return;
-    setAddingQuickCat(true);
-    try {
-      const res = await productStudioApi.createCategory({
-        name_en: label,
-        name_bn: label,
-        scope: 'bespoke',
-        active: true
-      });
-      onLibraryAdded(res.libraries);
-      setCategoryEn(res.category.name_en);
-      setCategoryBn(res.category.name_bn);
-      setQuickCatName('');
-      toast.success(t(`Category "${label}" added`, `"${label}" ক্যাটাগরি যোগ হয়েছে`));
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to add category');
-    } finally {
-      setAddingQuickCat(false);
-    }
   };
 
   const toggleSize = (code: string) => {
@@ -555,9 +558,21 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
-                    {t('Category (Shared Library)', 'ক্যাটাগরি (লাইব্রেরি)')}
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                      {t('Category (Shared Library)', 'ক্যাটাগরি (লাইব্রেরি)')}
+                    </label>
+                    {canOpenManage && (
+                      <button
+                        type="button"
+                        onClick={() => setManageCategoryOpen(true)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                        {t('Manage', 'ম্যানেজ')}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={categoryEn}
                     onChange={(e) => handleCategoryChange(e.target.value)}
@@ -597,25 +612,6 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     <option value="kids">{t('Kids', 'শিশু')}</option>
                   </select>
                 </div>
-              </div>
-
-              {/* Inline quick-add category */}
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  value={quickCatName}
-                  onChange={(e) => setQuickCatName(e.target.value)}
-                  placeholder={t('Quick-add new bespoke category...', 'নতুন ক্যাটাগরি যোগ করুন...')}
-                  className="flex-1 px-3 py-1.5 text-xs border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
-                />
-                <button
-                  type="button"
-                  disabled={addingQuickCat || !quickCatName.trim()}
-                  onClick={handleQuickAddCategory}
-                  className="px-3 py-1.5 text-xs font-semibold border border-cream-300 rounded-lg hover:bg-cream-100 disabled:opacity-50 cursor-pointer flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  {t('Add Category', 'যোগ করুন')}
-                </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1325,6 +1321,39 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
         );
       })()}
       </div>
+
+      {manageCategoryOpen && (
+        <LibraryOptionsManagerModal
+          title={t('Manage Bespoke Categories', 'বেসপোক ক্যাটাগরি ম্যানেজ করুন')}
+          subtitle={t(
+            'Add, rename, or delete bespoke categories across garments and storefront filters.',
+            'বেসপোক ক্যাটাগরি যোগ, এডিট বা মুছুন।'
+          )}
+          mode="category"
+          categoryScope="bespoke"
+          libraries={libraries}
+          usage={usage}
+          canCreate={effectiveCanCreate}
+          canEdit={effectiveCanEdit}
+          canDelete={effectiveCanDelete}
+          selectedValue={categoryEn}
+          onSelectValue={(nextEn) => {
+            setCategoryEn(nextEn);
+            const matched = (libraries.categories || []).find(
+              (c) => (c.scope === 'bespoke' || c.scope === 'all') && c.name_en === nextEn
+            );
+            if (matched?.name_bn) setCategoryBn(matched.name_bn);
+          }}
+          onLibrariesUpdated={(next, nextUsage) => {
+            onLibraryAdded(next, nextUsage);
+            const matched = (next.categories || []).find(
+              (c) => (c.scope === 'bespoke' || c.scope === 'all') && c.name_en === categoryEn
+            );
+            if (matched?.name_bn) setCategoryBn(matched.name_bn);
+          }}
+          onClose={() => setManageCategoryOpen(false)}
+        />
+      )}
     </ViewportPortal>
   );
 };

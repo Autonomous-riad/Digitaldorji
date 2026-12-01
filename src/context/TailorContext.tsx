@@ -23,6 +23,7 @@ import { createMeasurementsSnapshot } from '../utils/measurementConverter';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { createNotificationFromOrder } from '../utils/orderStageMeta';
 import { HomepageCustomizationConfig } from '../data/defaultHomepageConfig';
+import { ProductLibraries } from '../types/productStudio';
 
 export type AppLanguage = 'en' | 'bn';
 export type AppRole = 'customer' | 'tailor_master';
@@ -51,6 +52,7 @@ interface TailorContextType {
   // Fabric Catalog Data & Selection
   fabrics: FabricProduct[];
   garments: GarmentItem[];
+  libraries: ProductLibraries;
   shopSettings: {
     shopName?: string;
     address?: string;
@@ -163,6 +165,14 @@ const DEFAULT_STITCHING_SPECS: StitchingSpecifications = {
   monogramColor: '#1E3A8A'
 };
 
+const DEFAULT_EMPTY_LIBRARIES: ProductLibraries = {
+  categories: [],
+  sizes: [],
+  colors: [],
+  design_templates: [],
+  attributes: []
+};
+
 const COOKIE_LANG_KEY = 'digital_dorji_lang';
 
 function getLangFromCookie(): AppLanguage | null {
@@ -247,6 +257,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const initialDraft = loadDraftFromSession();
 
   const [garments, setGarments] = useState<GarmentItem[]>(() => applyCustomOptionImages(GARMENTS_DATA));
+  const [libraries, setLibraries] = useState<ProductLibraries>(DEFAULT_EMPTY_LIBRARIES);
   const [selectedShopFabric, setSelectedShopFabric] = useState<FabricProduct | null>(
     () => initialDraft?.selectedShopFabric ?? null
   );
@@ -299,10 +310,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Unified dynamic database fetch (callable immediately after Product Studio saves)
   const refreshCatalog = async () => {
     try {
-      const [gRes, fRes, sRes] = await Promise.all([
+      const [gRes, fRes, sRes, lRes] = await Promise.all([
         fetch('/api/catalog/garments'),
         fetch('/api/catalog/fabrics'),
-        fetch('/api/catalog/settings')
+        fetch('/api/catalog/settings'),
+        fetch('/api/catalog/libraries')
       ]);
       if (gRes.ok) {
         const gData = await gRes.json();
@@ -337,6 +349,18 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
             nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee
           }));
+        }
+      }
+      if (lRes.ok) {
+        const lData = await lRes.json();
+        if (lData.libraries) {
+          setLibraries({
+            categories: Array.isArray(lData.libraries.categories) ? lData.libraries.categories : [],
+            sizes: Array.isArray(lData.libraries.sizes) ? lData.libraries.sizes : [],
+            colors: Array.isArray(lData.libraries.colors) ? lData.libraries.colors : [],
+            design_templates: Array.isArray(lData.libraries.design_templates) ? lData.libraries.design_templates : [],
+            attributes: Array.isArray(lData.libraries.attributes) ? lData.libraries.attributes : []
+          });
         }
       }
     } catch (err) {
@@ -536,10 +560,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   const startOrderWithFabric = (fabric: FabricProduct, targetGarment?: GarmentItem) => {
+    const garmentPool = garments.length > 0 ? garments : GARMENTS_DATA;
     const garment = targetGarment || (
       fabric.suitableGarmentIds.length > 0
-        ? GARMENTS_DATA.find(g => g.id === fabric.suitableGarmentIds[0]) || GARMENTS_DATA[0]
-        : GARMENTS_DATA[0]
+        ? garmentPool.find(g => g.id === fabric.suitableGarmentIds[0]) || garmentPool[0]
+        : garmentPool[0]
     );
 
     setActiveGarment(garment);
@@ -565,13 +590,23 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setMeasurements(defaultMeas);
     }
 
+    const opacityLower = (fabric.opacity || '').toLowerCase();
+    const matchedOpacityAttr = (libraries.attributes || []).find(
+      (a) =>
+        a.group === 'fabric_opacity' &&
+        (a.key.toLowerCase() === opacityLower || a.name_en.toLowerCase() === opacityLower)
+    );
+    const needLiningAstra = matchedOpacityAttr
+      ? Boolean(matchedOpacityAttr.recommends_lining)
+      : opacityLower.includes('lining recommended') || opacityLower === 'sheer';
+
     setFabricDetails({
       fabricSource: 'shop_fabric',
       hasFabricAtHome: false,
       fabricType: fabric.nameEn,
       colorName: fabric.colorName,
       lengthGaz: garment.recommendedFabricGaz,
-      needLiningAstra: fabric.opacity.includes('Lining recommended'),
+      needLiningAstra,
       selectedShopFabricId: fabric.id,
       selectedShopFabric: fabric,
       fabricCost: garment.recommendedFabricGaz * fabric.pricePerGaz,
@@ -1177,6 +1212,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         
         fabrics,
         garments,
+        libraries,
         shopSettings,
         updateShopSettingsState,
         refreshCatalog,

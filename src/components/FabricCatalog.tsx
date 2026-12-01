@@ -32,45 +32,60 @@ import {
 } from 'lucide-react';
 
 type FabricSortBy = 'featured' | 'price_low' | 'price_high' | 'weight_light';
-
-const MATERIAL_LABELS: Record<string, { en: string; bn: string }> = {
-  cotton: { en: 'Cotton', bn: 'কটন (সুতি)' },
-  linen: { en: 'Linen', bn: 'লিনেন' },
-  silk: { en: 'Pure Silk', bn: 'র সিল্ক' },
-  wool_blend: { en: 'Merino Wool & Suiting', bn: 'মেরিনো উল ও স্যুট' },
-  georgette_chiffon: { en: 'Georgette & Chiffon', bn: 'জর্জেট ও শিফন' },
-  khadi: { en: 'Heritage Khadi', bn: 'তাঁতের খাদি' },
-  brocade_jamdani: { en: 'Jamdani & Brocade', bn: 'জামদানি ও ব্রোকেড' },
-  twill_poplin: { en: 'Twill & Poplin', bn: 'টুইল ও পপলিন' },
-};
-
-const SEASON_LABELS: Record<string, { en: string; bn: string }> = {
-  'All-Season': { en: 'All-Season', bn: 'সব মৌসুম' },
-  'Summer Cool': { en: 'Summer Cool', bn: 'গ্রীষ্মকালীন আরামদায়ক' },
-  'Festive / Wedding': { en: 'Festive / Wedding', bn: 'উৎসব ও বিয়ে' },
-  'Winter Warm': { en: 'Winter Warm', bn: 'শীতকালীন উষ্ণ' },
-};
-
-function formatMaterialLabel(key: string, lang: 'en' | 'bn'): string {
-  const known = MATERIAL_LABELS[key];
-  if (known) return lang === 'bn' ? known.bn : known.en;
-  return key
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function formatSeasonLabel(season: string, lang: 'en' | 'bn'): string {
-  const known = SEASON_LABELS[season];
-  if (known) return lang === 'bn' ? known.bn : known.en;
-  return season;
-}
+type FabricGenderFilter = 'all' | GenderCategory;
 
 function isFabricInStock(fab: FabricProduct): boolean {
   return fab.inStock !== false && (fab.stockGaz === undefined || fab.stockGaz > 0);
 }
 
 export const FabricCatalog: React.FC = () => {
-  const { t, lang, fabrics, garments, startOrderWithFabric } = useTailor();
+  const { t, lang, fabrics, garments, libraries, startOrderWithFabric } = useTailor();
+
+  const formatMaterialLabel = (key: string, currentLang: 'en' | 'bn'): string => {
+    const lower = (key || '').toLowerCase();
+    const cat = (libraries?.categories || []).find(
+      (c) =>
+        (c.scope === 'fabric' || c.scope === 'all') &&
+        (c.slug.toLowerCase() === lower || c.name_en.toLowerCase() === lower)
+    );
+    if (cat) return currentLang === 'bn' ? (cat.name_bn || cat.name_en) : cat.name_en;
+    return (key || '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+
+  const formatPatternLabel = (patternKey: string, fallbackBn: string | undefined, currentLang: 'en' | 'bn'): string => {
+    const lower = (patternKey || '').toLowerCase();
+    const attr = (libraries?.attributes || []).find(
+      (a) =>
+        a.group === 'fabric_pattern' &&
+        (a.key.toLowerCase() === lower || a.name_en.toLowerCase() === lower)
+    );
+    if (attr) return currentLang === 'bn' ? (attr.name_bn || attr.name_en) : attr.name_en;
+    return currentLang === 'bn' ? (fallbackBn || patternKey) : patternKey;
+  };
+
+  const formatSeasonLabel = (seasonKey: string, fallbackBn: string | undefined, currentLang: 'en' | 'bn'): string => {
+    const lower = (seasonKey || '').toLowerCase();
+    const attr = (libraries?.attributes || []).find(
+      (a) =>
+        a.group === 'fabric_season' &&
+        (a.key.toLowerCase() === lower || a.name_en.toLowerCase() === lower)
+    );
+    if (attr) return currentLang === 'bn' ? (attr.name_bn || attr.name_en) : attr.name_en;
+    return currentLang === 'bn' ? (fallbackBn || seasonKey) : seasonKey;
+  };
+
+  const formatOpacityLabel = (opacityKey: string, currentLang: 'en' | 'bn'): string => {
+    const lower = (opacityKey || '').toLowerCase();
+    const attr = (libraries?.attributes || []).find(
+      (a) =>
+        a.group === 'fabric_opacity' &&
+        (a.key.toLowerCase() === lower || a.name_en.toLowerCase() === lower)
+    );
+    if (attr) return currentLang === 'bn' ? (attr.name_bn || attr.name_en) : attr.name_en;
+    return opacityKey;
+  };
 
   const getInitialParams = () => {
     if (typeof window === 'undefined') return new URLSearchParams();
@@ -78,6 +93,10 @@ export const FabricCatalog: React.FC = () => {
   };
 
   const initialParams = getInitialParams();
+  const rawGender = (initialParams.get('gender') || 'all').toLowerCase();
+  const [selectedGender, setSelectedGender] = useState<FabricGenderFilter>(
+    rawGender === 'men' || rawGender === 'women' || rawGender === 'kids' ? rawGender : 'all'
+  );
 
   const [searchQuery, setSearchQuery] = useState<string>(
     initialParams.get('q') || initialParams.get('search') || ''
@@ -131,6 +150,8 @@ export const FabricCatalog: React.FC = () => {
     const handlePopState = () => {
       if (window.location.pathname !== '/fabric-catalog') return;
       const params = new URLSearchParams(window.location.search);
+      const g = (params.get('gender') || 'all').toLowerCase();
+      setSelectedGender(g === 'men' || g === 'women' || g === 'kids' ? g : 'all');
       setSearchQuery(params.get('q') || params.get('search') || '');
       setSelectedMaterials(parseCsvParam(params, ['materials', 'material'], true));
       setSelectedPatterns(parseCsvParam(params, ['patterns', 'pattern']));
@@ -154,6 +175,7 @@ export const FabricCatalog: React.FC = () => {
 
     syncTimerRef.current = setTimeout(() => {
       const params = new URLSearchParams();
+      if (selectedGender !== 'all') params.set('gender', selectedGender);
       if (selectedMaterials.length > 0) params.set('materials', selectedMaterials.join(','));
       if (selectedPatterns.length > 0) params.set('patterns', selectedPatterns.join(','));
       if (selectedSeasons.length > 0) params.set('seasons', selectedSeasons.join(','));
@@ -176,6 +198,7 @@ export const FabricCatalog: React.FC = () => {
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     };
   }, [
+    selectedGender,
     selectedMaterials,
     selectedPatterns,
     selectedSeasons,
@@ -196,10 +219,26 @@ export const FabricCatalog: React.FC = () => {
     [allFabrics]
   );
 
+  // Live audience counts derived directly from fabrics catalog
+  const genderCounts = useMemo(() => {
+    let men = 0;
+    let women = 0;
+    let kids = 0;
+    allFabrics.forEach((fab) => {
+      const g = fab.gender || 'men';
+      if (g === 'men') men++;
+      else if (g === 'women') women++;
+      else if (g === 'kids') kids++;
+    });
+    return { all: allFabrics.length, men, women, kids };
+  }, [allFabrics]);
+
   // Build facet predicates for standard cross-filtering
   const facetPredicates = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return {
+      gender: (fab: FabricProduct) =>
+        selectedGender === 'all' || (fab.gender || 'men') === selectedGender,
       search: (fab: FabricProduct) => {
         if (!q) return true;
         return (
@@ -235,6 +274,7 @@ export const FabricCatalog: React.FC = () => {
       inStock: (fab: FabricProduct) => !onlyInStock || isFabricInStock(fab),
     };
   }, [
+    selectedGender,
     searchQuery,
     selectedMaterials,
     selectedPatterns,
@@ -260,7 +300,7 @@ export const FabricCatalog: React.FC = () => {
         count: counts.get(key) || 0,
       }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [allFabrics, facetPredicates, lang]);
+  }, [allFabrics, facetPredicates, lang, libraries]);
 
   const patternFacets = useMemo(() => {
     const scope = crossFilterItems(allFabrics, facetPredicates, 'pattern');
@@ -274,24 +314,29 @@ export const FabricCatalog: React.FC = () => {
     return Array.from(seen.entries())
       .map(([patternEn, patternBn]) => ({
         key: patternEn,
-        label: lang === 'bn' ? patternBn : patternEn,
+        label: formatPatternLabel(patternEn, patternBn, lang),
         count: counts.get(patternEn) || 0,
       }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [allFabrics, facetPredicates, lang]);
+  }, [allFabrics, facetPredicates, lang, libraries]);
 
   const seasonFacets = useMemo(() => {
     const scope = crossFilterItems(allFabrics, facetPredicates, 'season');
     const counts = countFacetValues(scope, (f) => (f.season ? [f.season] : []));
-    const allKeys = Array.from(new Set(allFabrics.map((f) => f.season).filter(Boolean)));
-    return allKeys
-      .map((key) => ({
-        key,
-        label: formatSeasonLabel(key, lang),
-        count: counts.get(key) || 0,
+    const seen = new Map<string, string>();
+    allFabrics.forEach((f) => {
+      if (f.season && !seen.has(f.season)) {
+        seen.set(f.season, f.seasonBn || f.season);
+      }
+    });
+    return Array.from(seen.entries())
+      .map(([seasonKey, seasonBn]) => ({
+        key: seasonKey,
+        label: formatSeasonLabel(seasonKey, seasonBn, lang),
+        count: counts.get(seasonKey) || 0,
       }))
       .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
-  }, [allFabrics, facetPredicates, lang]);
+  }, [allFabrics, facetPredicates, lang, libraries]);
 
   const colorFacets = useMemo(() => {
     const scope = crossFilterItems(allFabrics, facetPredicates, 'color');
@@ -361,6 +406,7 @@ export const FabricCatalog: React.FC = () => {
     selectedPriceBrackets.length;
 
   const resetAllFilters = () => {
+    setSelectedGender('all');
     setSelectedMaterials([]);
     setSelectedPatterns([]);
     setSelectedSeasons([]);
@@ -375,6 +421,19 @@ export const FabricCatalog: React.FC = () => {
   // Build unified removable pills for ActiveFilterBar
   const activeFilterPills = useMemo<ActiveFilterPill[]>(() => {
     const pills: ActiveFilterPill[] = [];
+
+    if (selectedGender !== 'all') {
+      pills.push({
+        key: 'gender',
+        label:
+          selectedGender === 'men'
+            ? t("Men's", 'পুরুষ')
+            : selectedGender === 'women'
+            ? t("Women's", 'নারী')
+            : t("Kids'", 'ছোটদের'),
+        onRemove: () => setSelectedGender('all'),
+      });
+    }
 
     selectedMaterials.forEach((mat) => {
       pills.push({
@@ -396,9 +455,10 @@ export const FabricCatalog: React.FC = () => {
     });
 
     selectedSeasons.forEach((season) => {
+      const f = seasonFacets.find((s) => s.key === season);
       pills.push({
         key: `season-${season}`,
-        label: formatSeasonLabel(season, lang),
+        label: f?.label || formatSeasonLabel(season, undefined, lang),
         onRemove: () => setSelectedSeasons((prev) => prev.filter((s) => s !== season)),
       });
     });
@@ -452,6 +512,7 @@ export const FabricCatalog: React.FC = () => {
 
     return pills;
   }, [
+    selectedGender,
     selectedMaterials,
     selectedGarmentIds,
     selectedSeasons,
@@ -461,9 +522,11 @@ export const FabricCatalog: React.FC = () => {
     onlyInStock,
     searchQuery,
     garmentFacets,
+    seasonFacets,
     patternFacets,
     colorFacets,
     priceBrackets,
+    libraries,
     lang,
     t,
   ]);
@@ -519,34 +582,135 @@ export const FabricCatalog: React.FC = () => {
       {/* Modern Data-Driven Faceted Filter & Search Controls */}
       <div className="space-y-2.5 sm:space-y-3">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 sm:gap-3 bg-cream-50 p-2.5 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
-          {/* Search input */}
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-purple-950/50 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              aria-label="কাপড় অনুসন্ধান"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={t(
-                'Search Giza Cotton, Linen, Silk, Color, Pattern, SKU...',
-                'গিজা কটন, লিনেন, সিল্ক, রঙ, প্যাটার্ন বা SKU খুঁজুন...'
-              )}
-              className="w-full h-10 pl-9 pr-8 py-2 text-xs sm:text-sm rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-purple-950/50 hover:text-purple-950 p-1 cursor-pointer"
+          {/* Primary Audience Tabs: All, Men's, Women's, Kids' */}
+          <div
+            className="grid grid-cols-4 sm:flex bg-cream-200 p-1 rounded-xl border border-cream-300 w-full lg:w-auto gap-1 shrink-0"
+            role="tablist"
+            aria-label={t('Filter fabrics by audience', 'লিঙ্গ অনুসারে কাপড় ফিল্টার')}
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedGender('all')}
+              role="tab"
+              aria-selected={selectedGender === 'all'}
+              aria-label={t('All fabrics', 'সব কাপড়')}
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                selectedGender === 'all'
+                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                  : 'text-purple-950 hover:text-purple-900'
+              }`}
+            >
+              <span className="truncate">{t('All', 'সব')}</span>
+              <span
+                className={`text-[10px] sm:text-[11px] px-1.5 py-0.2 rounded-full font-bold shrink-0 tabular-nums ${
+                  selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                }`}
               >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+                {genderCounts.all}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedGender('men')}
+              role="tab"
+              aria-selected={selectedGender === 'men'}
+              aria-label={t("Men's fabrics", 'পুরুষদের কাপড়')}
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                selectedGender === 'men'
+                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                  : 'text-purple-950 hover:text-purple-900'
+              }`}
+            >
+              <User className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
+              <span className="truncate">{t("Men's", 'পুরুষ')}</span>
+              <span
+                className={`text-[10px] sm:text-[11px] px-1.5 py-0.2 rounded-full font-bold shrink-0 tabular-nums ${
+                  selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                }`}
+              >
+                {genderCounts.men}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedGender('women')}
+              role="tab"
+              aria-selected={selectedGender === 'women'}
+              aria-label={t("Women's fabrics", 'নারীদের কাপড়')}
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                selectedGender === 'women'
+                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                  : 'text-purple-950 hover:text-purple-900'
+              }`}
+            >
+              <Heart
+                className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${
+                  selectedGender === 'women' ? 'fill-cream-50 text-cream-50' : 'text-purple-950'
+                }`}
+              />
+              <span className="truncate">{t("Women's", 'নারী')}</span>
+              <span
+                className={`text-[10px] sm:text-[11px] px-1.5 py-0.2 rounded-full font-bold shrink-0 tabular-nums ${
+                  selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                }`}
+              >
+                {genderCounts.women}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSelectedGender('kids')}
+              role="tab"
+              aria-selected={selectedGender === 'kids'}
+              aria-label={t("Kids' fabrics", 'ছোটদের কাপড়')}
+              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                selectedGender === 'kids'
+                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                  : 'text-purple-950 hover:text-purple-900'
+              }`}
+            >
+              <Baby className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${selectedGender === 'kids' ? 'text-cream-50' : 'text-purple-950'}`} />
+              <span className="truncate">{t("Kids'", 'ছোটদের')}</span>
+              <span
+                className={`text-[10px] sm:text-[11px] px-1.5 py-0.2 rounded-full font-bold shrink-0 tabular-nums ${
+                  selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                }`}
+              >
+                {genderCounts.kids}
+              </span>
+            </button>
           </div>
 
-          {/* Sort, In-Stock & Faceted Drawer Trigger */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+          {/* Search input, Sort, In-Stock & Faceted Drawer Trigger */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 lg:justify-end">
+            <div className="relative flex-1 min-w-[160px] lg:max-w-xs xl:max-w-sm">
+              <Search className="w-4 h-4 text-purple-950/50 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                aria-label="কাপড় অনুসন্ধান"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={t(
+                  'Search Giza Cotton, Linen, Silk, Color, Pattern, SKU...',
+                  'গিজা কটন, লিনেন, সিল্ক, রঙ, প্যাটার্ন বা SKU খুঁজুন...'
+                )}
+                className="w-full h-10 pl-9 pr-8 py-2 text-xs sm:text-sm rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-purple-950/50 hover:text-purple-950 p-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
             {/* Sort By Dropdown */}
             <div className="relative flex items-center shrink-0">
               <ArrowUpDown className="w-3.5 h-3.5 text-purple-950/60 absolute left-2.5 pointer-events-none" />
@@ -936,11 +1100,31 @@ export const FabricCatalog: React.FC = () => {
       {filteredFabrics.length === 0 && (
         <EmptyState
           icon={Layers}
-          titleEn="No fabrics matched your criteria"
-          titleBn="কোনো কাপড় পাওয়া যায়নি"
-          descriptionEn="Try removing a filter chip or searching for cotton, linen, silk, twill, or stripe."
-          descriptionBn="কিছু ফিল্টার বাদ দিয়ে অথবা সুতি, লিনেন, সিল্ক বা টুইল লিখে অনুসন্ধান করুন।"
-          actionText={t('Reset All Filters', 'সব ফিল্টার রিসেট')}
+          titleEn={
+            selectedGender === 'kids' && genderCounts.kids === 0
+              ? 'No kids fabrics assigned yet'
+              : 'No fabrics matched your criteria'
+          }
+          titleBn={
+            selectedGender === 'kids' && genderCounts.kids === 0
+              ? 'ছোটদের জন্য এখনো কোনো কাপড় যোগ করা হয়নি'
+              : 'কোনো কাপড় পাওয়া যায়নি'
+          }
+          descriptionEn={
+            selectedGender === 'kids' && genderCounts.kids === 0
+              ? 'Our atelier team has not assigned fabrics to Kids yet. Browse All fabrics or check back soon.'
+              : 'Try removing a filter chip or searching for cotton, linen, silk, twill, or stripe.'
+          }
+          descriptionBn={
+            selectedGender === 'kids' && genderCounts.kids === 0
+              ? 'ছোটদের জন্য কাপড় এখনো বরাদ্দ করা হয়নি। অনুগ্রহ করে সব কাপড় দেখুন।'
+              : 'কিছু ফিল্টার বাদ দিয়ে অথবা সুতি, লিনেন, সিল্ক বা টুইল লিখে অনুসন্ধান করুন।'
+          }
+          actionText={
+            selectedGender === 'kids' && genderCounts.kids === 0
+              ? t('Show All Fabrics', 'সব কাপড় দেখুন')
+              : t('Reset All Filters', 'সব ফিল্টার রিসেট')
+          }
           onAction={resetAllFilters}
         />
       )}
@@ -1033,7 +1217,7 @@ export const FabricCatalog: React.FC = () => {
             <div className="grid grid-cols-2 p-2.5 border-b border-cream-300">
               <span className="text-purple-950/70">{t('Pattern & Weave', 'প্যাটার্ন:')}</span>
               <span className="font-bold text-purple-950">
-                {inspectFabric.pattern} ({inspectFabric.patternBn})
+                {formatPatternLabel(inspectFabric.pattern, inspectFabric.patternBn, 'en')} ({formatPatternLabel(inspectFabric.pattern, inspectFabric.patternBn, 'bn')})
               </span>
             </div>
             <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
@@ -1045,7 +1229,7 @@ export const FabricCatalog: React.FC = () => {
             <div className="grid grid-cols-2 p-2.5 border-b border-cream-300">
               <span className="text-purple-950/70">{t('Season & Transparency', 'মৌসুম ও স্বচ্ছতা:')}</span>
               <span className="font-bold text-purple-950">
-                {inspectFabric.season} • {inspectFabric.opacity}
+                {formatSeasonLabel(inspectFabric.season, inspectFabric.seasonBn, lang)} • {formatOpacityLabel(inspectFabric.opacity, lang)}
               </span>
             </div>
             <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">

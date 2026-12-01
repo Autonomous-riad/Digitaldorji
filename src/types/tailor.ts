@@ -100,9 +100,10 @@ export interface FabricProduct {
   sku: string;
   nameEn: string;
   nameBn: string;
+  gender: GenderCategory;
   materialComposition: string; // e.g., '100% Giza Egyptian Long-Staple Cotton'
-  materialCategory: 'cotton' | 'linen' | 'silk' | 'wool_blend' | 'georgette_chiffon' | 'khadi' | 'brocade_jamdani' | 'twill_poplin';
-  pattern: 'Solid' | 'Bengal Stripe' | 'Gingham Check' | 'Houndstooth' | 'Floral Jaal' | 'Paisley' | 'Herringbone' | 'Dobby Textured';
+  materialCategory: string;
+  pattern: string;
   patternBn: string;
   colorName: string;
   colorNameBn: string;
@@ -111,9 +112,9 @@ export interface FabricProduct {
   pricePerMeter: number; // in BDT ৳
   weightGsm: number; // grams per square meter (e.g. 130 GSM)
   yarnCount: string; // e.g. '80/2 Compact Yarn'
-  season: 'All-Season' | 'Summer Cool' | 'Festive / Wedding' | 'Winter Warm';
+  season: string;
   seasonBn: string;
-  opacity: 'Opaque (No lining needed)' | 'Semi-Sheer (Lining recommended)' | 'Sheer';
+  opacity: string;
   tactileRating: number; // 1-5 (softness/feel)
   drapeRating: number; // 1-5 (fluidity)
   image: string;

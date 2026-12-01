@@ -2,25 +2,36 @@ import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   X,
   Check,
-  Plus,
   Upload,
   Loader2,
   ZoomIn,
-  RotateCcw
+  RotateCcw,
+  Settings2
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { ProductLibraries } from '../../../types/productStudio';
-import { adminApi, productStudioApi, uploadApi } from '../../../services/api';
+import {
+  LibraryAttributeGroup,
+  LibraryUsageSummary,
+  ProductLibraries
+} from '../../../types/productStudio';
+import { adminApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
+import { useAuth } from '../../../context/AuthContext';
+import { hasPermission } from '../../../utils/permissions';
 import { ViewportPortal } from '../../common/ViewportPortal';
+import { LibraryOptionsManagerModal } from './LibraryOptionsManagerModal';
 
 interface FabricInspectorDrawerProps {
   fabric: any | null;
   garments: any[];
   libraries: ProductLibraries;
+  usage?: LibraryUsageSummary | null;
+  canCreateOptions?: boolean;
+  canEditOptions?: boolean;
+  canDeleteOptions?: boolean;
   onClose: () => void;
   onSaved: () => void;
-  onLibraryAdded: (next: ProductLibraries) => void;
+  onLibraryAdded: (next: ProductLibraries, usage?: LibraryUsageSummary) => void;
 }
 
 type DrawerTab = 'identity' | 'pricing' | 'specs' | 'media';
@@ -34,39 +45,34 @@ const FABRIC_IMAGE_PRESETS = [
   { name: 'Dhakai Jamdani Brocade', url: '/images/fabrics/jamdani-brocade.jpg' }
 ];
 
-const PATTERNS = [
-  { en: 'Solid', bn: 'এক রঙা সলিড' },
-  { en: 'Bengal Stripe', bn: 'বেঙ্গল স্ট্রাইপ' },
-  { en: 'Gingham Check', bn: 'গিংহাম চেক' },
-  { en: 'Houndstooth', bn: 'হাউন্ডসটুথ' },
-  { en: 'Floral Jaal', bn: 'ফ্লোরাল জাল' },
-  { en: 'Paisley', bn: 'কলকা প্রিন্ট' },
-  { en: 'Herringbone', bn: 'হেরিংবোন' },
-  { en: 'Dobby Textured', bn: 'ডবি টেক্সচার্ড' }
-];
-
-const SEASONS = [
-  { en: 'All-Season', bn: 'সব ঋতুর উপযোগী' },
-  { en: 'Summer Cool', bn: 'গ্রীষ্মকালীন আরামদায়ক' },
-  { en: 'Festive / Wedding', bn: 'উৎসব ও বিয়ের পোশাক' },
-  { en: 'Winter Warm', bn: 'শীতকালীন উষ্ণ' }
-];
+type ManageTarget =
+  | { kind: 'category'; title: string; subtitle: string }
+  | { kind: 'attribute'; group: LibraryAttributeGroup; title: string; subtitle: string };
 
 export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   fabric,
   garments,
   libraries,
+  usage,
+  canCreateOptions,
+  canEditOptions,
+  canDeleteOptions,
   onClose,
   onSaved,
   onLibraryAdded
 }) => {
   const { t } = useTailor();
+  const { user } = useAuth();
+  const effectiveCanCreate = canCreateOptions ?? hasPermission(user, 'catalog', 'create');
+  const effectiveCanEdit = canEditOptions ?? hasPermission(user, 'catalog', 'edit');
+  const effectiveCanDelete = canDeleteOptions ?? hasPermission(user, 'catalog', 'delete');
+  const canOpenManage = effectiveCanCreate || effectiveCanEdit || effectiveCanDelete;
+
   const isEditing = Boolean(fabric?.id);
   const [activeTab, setActiveTab] = useState<DrawerTab>('identity');
   const [saving, setSaving] = useState(false);
   const [uploadingField, setUploadingField] = useState<'main' | 'swatch' | null>(null);
-  const [quickCatName, setQuickCatName] = useState('');
-  const [addingQuickCat, setAddingQuickCat] = useState(false);
+  const [manageModal, setManageModal] = useState<ManageTarget | null>(null);
   const [previewImage, setPreviewImage] = useState<{ url: string; label: string } | null>(null);
   const mainFileRef = useRef<HTMLInputElement>(null);
   const swatchFileRef = useRef<HTMLInputElement>(null);
@@ -74,7 +80,9 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (previewImage) {
+        if (manageModal) {
+          setManageModal(null);
+        } else if (previewImage) {
           setPreviewImage(null);
         } else {
           onClose();
@@ -83,16 +91,46 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewImage, onClose]);
+  }, [manageModal, previewImage, onClose]);
 
   const fabricCategories = useMemo(
-    () => (libraries.categories || []).filter((c) => c.scope === 'fabric' || c.scope === 'all'),
+    () =>
+      (libraries.categories || [])
+        .filter((c) => (c.scope === 'fabric' || c.scope === 'all') && c.active !== false)
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
     [libraries.categories]
+  );
+
+  const patternOptions = useMemo(
+    () =>
+      (libraries.attributes || [])
+        .filter((a) => a.group === 'fabric_pattern' && a.active !== false)
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
+    [libraries.attributes]
+  );
+
+  const seasonOptions = useMemo(
+    () =>
+      (libraries.attributes || [])
+        .filter((a) => a.group === 'fabric_season' && a.active !== false)
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
+    [libraries.attributes]
+  );
+
+  const opacityOptions = useMemo(
+    () =>
+      (libraries.attributes || [])
+        .filter((a) => a.group === 'fabric_opacity' && a.active !== false)
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
+    [libraries.attributes]
   );
 
   // Identity
   const [nameEn, setNameEn] = useState(fabric?.nameEn || '');
   const [nameBn, setNameBn] = useState(fabric?.nameBn || '');
+  const [gender, setGender] = useState<'men' | 'women' | 'kids'>(
+    fabric?.gender === 'women' ? 'women' : fabric?.gender === 'kids' ? 'kids' : 'men'
+  );
   const [sku, setSku] = useState(fabric?.sku || `FAB-${Math.floor(100 + Math.random() * 900)}`);
   const [materialCategory, setMaterialCategory] = useState(fabric?.materialCategory || 'cotton');
   const [materialComposition, setMaterialComposition] = useState(
@@ -132,26 +170,17 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
 
   const computedPricePerMeter = Math.round((Number(pricePerGaz) || 0) * 1.0936);
 
-  const handleQuickAddCategory = async () => {
-    const label = quickCatName.trim();
-    if (!label) return;
-    setAddingQuickCat(true);
-    try {
-      const res = await productStudioApi.createCategory({
-        name_en: label,
-        name_bn: label,
-        scope: 'fabric',
-        active: true
-      });
-      onLibraryAdded(res.libraries);
-      setMaterialCategory(res.category.slug || label.toLowerCase().replace(/\s+/g, '_'));
-      setQuickCatName('');
-      toast.success(t(`Fabric category "${label}" added`, `"${label}" ফেব্রিক ক্যাটাগরি যোগ হয়েছে`));
-    } catch (err: any) {
-      toast.error(err.message || 'Failed to add category');
-    } finally {
-      setAddingQuickCat(false);
-    }
+  const handleManageLibrariesUpdated = (next: ProductLibraries, nextUsage?: LibraryUsageSummary) => {
+    onLibraryAdded(next, nextUsage);
+    const patMatch = (next.attributes || []).find(
+      (a) => a.group === 'fabric_pattern' && a.key.toLowerCase() === pattern.toLowerCase()
+    );
+    if (patMatch) setPatternBn(patMatch.name_bn || patMatch.name_en);
+
+    const seaMatch = (next.attributes || []).find(
+      (a) => a.group === 'fabric_season' && a.key.toLowerCase() === season.toLowerCase()
+    );
+    if (seaMatch) setSeasonBn(seaMatch.name_bn || seaMatch.name_en);
   };
 
   const handleUpload = async (field: 'main' | 'swatch', file: File) => {
@@ -195,6 +224,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
       const payload = {
         nameEn: nameEn.trim(),
         nameBn: nameBn.trim() || nameEn.trim(),
+        gender,
         sku: sku.trim() || `FAB-${Date.now().toString(36).slice(-4).toUpperCase()}`,
         materialCategory: materialCategory.trim() || 'cotton',
         materialComposition: materialComposition.trim(),
@@ -285,7 +315,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                 </span>
               </div>
               <p className="text-xs text-purple-950/65 truncate font-mono tabular-nums mt-0.5">
-                {sku} · {materialCategory} · ৳{Number(pricePerGaz || 0).toLocaleString()}/gaz · {stockGaz} gaz
+                {sku} · {gender.toUpperCase()} · {materialCategory} · ৳{Number(pricePerGaz || 0).toLocaleString()}/gaz · {stockGaz} gaz
               </p>
             </div>
           </div>
@@ -345,6 +375,32 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                 </div>
               </div>
 
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1.5">
+                  {t('Primary Audience Category *', 'কাপড়ের প্রধান শ্রেণি *')}
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'men' as const, label: t("Men's", 'পুরুষ') },
+                    { id: 'women' as const, label: t("Women's", 'নারী') },
+                    { id: 'kids' as const, label: t("Kids'", 'ছোটদের') }
+                  ].map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setGender(opt.id)}
+                      className={`py-2 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                        gender === opt.id
+                          ? 'bg-purple-950 text-white border-purple-950'
+                          : 'bg-white text-purple-950/75 border-cream-300 hover:bg-cream-100'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
@@ -357,73 +413,93 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
-                    {t('Material Category', 'কাপড়ের ধরণ')}
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                      {t('Material Category', 'কাপড়ের ধরণ')}
+                    </label>
+                    {canOpenManage && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setManageModal({
+                            kind: 'category',
+                            title: t('Manage Material Categories', 'কাপড়ের ধরণ ম্যানেজ করুন'),
+                            subtitle: t(
+                              'Add, rename, or delete fabric material categories across drawers & storefront filters.',
+                              'নতুন ধরণ যোগ, নাম পরিবর্তন বা নিরাপদ ডিলিট করুন।'
+                            )
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                        {t('Manage', 'ম্যানেজ')}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={materialCategory}
                     onChange={(e) => setMaterialCategory(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
                   >
-                    <option value="cotton">Cotton</option>
-                    <option value="linen">Linen</option>
-                    <option value="silk">Silk</option>
-                    <option value="wool_blend">Wool Blend</option>
-                    <option value="khadi">Khadi</option>
-                    <option value="brocade_jamdani">Brocade / Jamdani</option>
-                    <option value="georgette_chiffon">Georgette / Chiffon</option>
-                    <option value="twill_poplin">Twill / Poplin</option>
-                    {fabricCategories.map((c) => {
-                      const slugVal = c.slug || c.name_en.toLowerCase().replace(/\s+/g, '_');
-                      if (['cotton', 'linen', 'silk', 'wool_blend', 'khadi', 'brocade_jamdani', 'georgette_chiffon', 'twill_poplin'].includes(slugVal)) {
-                        return null;
-                      }
-                      return (
-                        <option key={c.id} value={slugVal}>
-                          {c.name_en} ({c.name_bn})
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
-                    {t('Pattern / Weave', 'প্যাটার্ন / বুনন')}
-                  </label>
-                  <select
-                    value={pattern}
-                    onChange={(e) => {
-                      setPattern(e.target.value);
-                      const found = PATTERNS.find((p) => p.en === e.target.value);
-                      if (found) setPatternBn(found.bn);
-                    }}
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
-                  >
-                    {PATTERNS.map((p) => (
-                      <option key={p.en} value={p.en}>
-                        {p.en}
+                    {materialCategory &&
+                      !fabricCategories.some((c) => c.slug.toLowerCase() === materialCategory.toLowerCase()) && (
+                        <option value={materialCategory}>{materialCategory}</option>
+                      )}
+                    {fabricCategories.map((c) => (
+                      <option key={c.id} value={c.slug}>
+                        {c.name_en} ({c.name_bn})
                       </option>
                     ))}
                   </select>
                 </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  value={quickCatName}
-                  onChange={(e) => setQuickCatName(e.target.value)}
-                  placeholder={t('Quick-add new fabric category...', 'নতুন ফেব্রিক ক্যাটাগরি যোগ করুন...')}
-                  className="flex-1 px-3 py-1.5 text-xs border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
-                />
-                <button
-                  type="button"
-                  disabled={addingQuickCat || !quickCatName.trim()}
-                  onClick={handleQuickAddCategory}
-                  className="px-3 py-1.5 text-xs font-semibold border border-cream-300 rounded-lg hover:bg-cream-100 disabled:opacity-50 cursor-pointer flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  {t('Add Category', 'যোগ করুন')}
-                </button>
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                      {t('Pattern / Weave', 'প্যাটার্ন / বুনন')}
+                    </label>
+                    {canOpenManage && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setManageModal({
+                            kind: 'attribute',
+                            group: 'fabric_pattern',
+                            title: t('Manage Pattern / Weave Options', 'প্যাটার্ন ও বুনন অপশন ম্যানেজ'),
+                            subtitle: t(
+                              'Add, rename, or remove fabric patterns. Renames automatically update existing rolls and filters.',
+                              'প্যাটার্ন যোগ, এডিট বা মুছুন।'
+                            )
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                        {t('Manage', 'ম্যানেজ')}
+                      </button>
+                    )}
+                  </div>
+                  <select
+                    value={pattern}
+                    onChange={(e) => {
+                      const nextKey = e.target.value;
+                      setPattern(nextKey);
+                      const found = patternOptions.find((p) => p.key === nextKey);
+                      if (found) setPatternBn(found.name_bn || found.name_en);
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                  >
+                    {pattern &&
+                      !patternOptions.some((p) => p.key.toLowerCase() === pattern.toLowerCase()) && (
+                        <option value={pattern}>{pattern}</option>
+                      )}
+                    {patternOptions.map((p) => (
+                      <option key={p.id} value={p.key}>
+                        {p.name_en}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -439,21 +515,48 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
-                    {t('Season Suitability', 'ঋতু উপযোগিতা')}
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                      {t('Season Suitability', 'ঋতু উপযোগিতা')}
+                    </label>
+                    {canOpenManage && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setManageModal({
+                            kind: 'attribute',
+                            group: 'fabric_season',
+                            title: t('Manage Season Options', 'ঋতু উপযোগিতা অপশন ম্যানেজ'),
+                            subtitle: t(
+                              'Customize season and occasion tags for fabric cards and storefront filters.',
+                              'ঋতু ও উপলক্ষের অপশন যোগ বা এডিট করুন।'
+                            )
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                        {t('Manage', 'ম্যানেজ')}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={season}
                     onChange={(e) => {
-                      setSeason(e.target.value);
-                      const found = SEASONS.find((s) => s.en === e.target.value);
-                      if (found) setSeasonBn(found.bn);
+                      const nextKey = e.target.value;
+                      setSeason(nextKey);
+                      const found = seasonOptions.find((s) => s.key === nextKey);
+                      if (found) setSeasonBn(found.name_bn || found.name_en);
                     }}
                     className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
                   >
-                    {SEASONS.map((s) => (
-                      <option key={s.en} value={s.en}>
-                        {s.en} ({s.bn})
+                    {season &&
+                      !seasonOptions.some((s) => s.key.toLowerCase() === season.toLowerCase()) && (
+                        <option value={season}>{season}</option>
+                      )}
+                    {seasonOptions.map((s) => (
+                      <option key={s.id} value={s.key}>
+                        {s.name_en} ({s.name_bn})
                       </option>
                     ))}
                   </select>
@@ -643,17 +746,45 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
-                    {t('Opacity / Lining', 'স্বচ্ছতা / আস্তর')}
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                      {t('Opacity / Lining', 'স্বচ্ছতা / আস্তর')}
+                    </label>
+                    {canOpenManage && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setManageModal({
+                            kind: 'attribute',
+                            group: 'fabric_opacity',
+                            title: t('Manage Opacity & Lining Options', 'স্বচ্ছতা ও আস্তর অপশন ম্যানেজ'),
+                            subtitle: t(
+                              'Configure opacity tiers and whether customers are recommended inner lining (Astra).',
+                              'স্বচ্ছতার স্তর এবং আস্তর সুপারিশ অপশন ঠিক করুন।'
+                            )
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                        {t('Manage', 'ম্যানেজ')}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={opacity}
                     onChange={(e) => setOpacity(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white"
                   >
-                    <option value="Opaque (No lining needed)">Opaque (No lining needed)</option>
-                    <option value="Semi-Sheer (Lining recommended)">Semi-Sheer (Lining recommended)</option>
-                    <option value="Sheer">Sheer</option>
+                    {opacity &&
+                      !opacityOptions.some((o) => o.key.toLowerCase() === opacity.toLowerCase()) && (
+                        <option value={opacity}>{opacity}</option>
+                      )}
+                    {opacityOptions.map((o) => (
+                      <option key={o.id} value={o.key}>
+                        {o.name_en}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -679,7 +810,10 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                           onChange={() => toggleSuitableGarment(g.id)}
                           className="rounded border-cream-300 text-orange-600"
                         />
-                        <span className="truncate">{g.nameEn}</span>
+                        <span className="truncate flex-1">{g.nameEn}</span>
+                        <span className="text-[10px] font-mono uppercase text-purple-950/50 shrink-0">
+                          {g.gender || 'men'}
+                        </span>
                       </label>
                     );
                   })}
@@ -950,6 +1084,51 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
             </div>
           </div>
         </div>
+      )}
+      {/* Inline Library Options Manager Modal */}
+      {manageModal && (
+        <LibraryOptionsManagerModal
+          title={manageModal.title}
+          subtitle={manageModal.subtitle}
+          mode={manageModal.kind}
+          categoryScope="fabric"
+          attributeGroup={manageModal.kind === 'attribute' ? manageModal.group : undefined}
+          libraries={libraries}
+          usage={usage}
+          canCreate={effectiveCanCreate}
+          canEdit={effectiveCanEdit}
+          canDelete={effectiveCanDelete}
+          selectedValue={
+            manageModal.kind === 'category'
+              ? materialCategory
+              : manageModal.group === 'fabric_pattern'
+              ? pattern
+              : manageModal.group === 'fabric_season'
+              ? season
+              : opacity
+          }
+          onSelectValue={(nextVal) => {
+            if (manageModal.kind === 'category') {
+              setMaterialCategory(nextVal);
+            } else if (manageModal.group === 'fabric_pattern') {
+              setPattern(nextVal);
+              const found = (libraries.attributes || []).find(
+                (a) => a.group === 'fabric_pattern' && a.key.toLowerCase() === nextVal.toLowerCase()
+              );
+              if (found) setPatternBn(found.name_bn || found.name_en);
+            } else if (manageModal.group === 'fabric_season') {
+              setSeason(nextVal);
+              const found = (libraries.attributes || []).find(
+                (a) => a.group === 'fabric_season' && a.key.toLowerCase() === nextVal.toLowerCase()
+              );
+              if (found) setSeasonBn(found.name_bn || found.name_en);
+            } else if (manageModal.group === 'fabric_opacity') {
+              setOpacity(nextVal);
+            }
+          }}
+          onLibrariesUpdated={handleManageLibrariesUpdated}
+          onClose={() => setManageModal(null)}
+        />
       )}
     </ViewportPortal>
   );

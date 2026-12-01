@@ -23,7 +23,11 @@ import {
 } from './readyMadeData';
 import { getStaffRoleTier, buildUserPermissions } from '../src/utils/permissions';
 import { ProductLibraries } from '../src/types/productStudio';
-import { buildDefaultProductLibraries } from './productLibrariesSeed';
+import {
+  buildDefaultFabricMaterialCategories,
+  buildDefaultLibraryAttributes,
+  buildDefaultProductLibraries
+} from './productLibrariesSeed';
 
 export interface UserPermissions {
   canFollowUpOrders: boolean;
@@ -551,19 +555,55 @@ class Database {
           if (typeof merged.settings.nationwideCourierFee !== 'number') merged.settings.nationwideCourierFee = 120;
         }
 
-        // Backfill numeric stockGaz and lowStockThresholdGaz on fabrics_catalog
+        // Backfill numeric stockGaz, lowStockThresholdGaz, and primary gender on fabrics_catalog
         if (Array.isArray(merged.fabrics_catalog)) {
           merged.fabrics_catalog = merged.fabrics_catalog.map((f: any) => {
             const seedMatch = INITIAL_DB.fabrics_catalog.find((sf: any) => sf.id === f.id);
             const stockGaz = typeof f.stockGaz === 'number' ? f.stockGaz : (seedMatch?.stockGaz ?? 85);
             const lowStockThresholdGaz = typeof f.lowStockThresholdGaz === 'number' ? f.lowStockThresholdGaz : (seedMatch?.lowStockThresholdGaz ?? 15);
+            const validGender = f.gender === 'men' || f.gender === 'women' || f.gender === 'kids'
+              ? f.gender
+              : (seedMatch?.gender || (Array.isArray(f.suitableGarmentIds) && String(f.suitableGarmentIds[0] || '').startsWith('women') ? 'women' : 'men'));
             return {
               ...f,
+              gender: validGender,
               stockGaz,
               lowStockThresholdGaz,
               inStock: typeof f.inStock === 'boolean' ? f.inStock && stockGaz > 0 : stockGaz > 0
             };
           });
+        }
+
+        // Backfill canonical fabric material categories and attribute libraries once without restoring deleted items
+        const libsAny = merged.product_libraries as any;
+        if (!Array.isArray(libsAny.attributes)) {
+          libsAny.attributes = buildDefaultLibraryAttributes();
+          libsAny._migrated_attributes_v1 = true;
+        } else if (!libsAny._migrated_attributes_v1) {
+          for (const defAttr of buildDefaultLibraryAttributes()) {
+            if (!libsAny.attributes.some((a: any) => a.group === defAttr.group && a.key === defAttr.key)) {
+              libsAny.attributes.push(defAttr);
+            }
+          }
+          libsAny._migrated_attributes_v1 = true;
+        }
+
+        if (!libsAny._migrated_fabric_materials_v1) {
+          // Replace legacy placeholder slug 'suiting' with canonical 'wool_blend' when unused
+          const hasLegacySuiting = libsAny.categories.some((c: any) => c.id === 'cat-fabric-suiting' && c.slug === 'suiting');
+          const suitingUsedByFabric = (merged.fabrics_catalog || []).some((f: any) => f.materialCategory === 'suiting');
+          if (hasLegacySuiting && !suitingUsedByFabric) {
+            libsAny.categories = libsAny.categories.filter((c: any) => c.id !== 'cat-fabric-suiting');
+          }
+          for (const matCat of buildDefaultFabricMaterialCategories()) {
+            const exists = libsAny.categories.some(
+              (c: any) => (c.scope === 'fabric' || c.scope === 'all') && c.slug === matCat.slug
+            );
+            if (!exists) {
+              libsAny.categories.push(matCat);
+            }
+          }
+          libsAny._migrated_fabric_materials_v1 = true;
         }
 
         return merged;

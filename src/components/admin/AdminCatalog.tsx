@@ -2,12 +2,16 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTailor } from '../../context/TailorContext';
 import { GARMENTS_DATA } from '../../data/garments';
 import { DIGITAL_FABRICS_DATA } from '../../data/fabrics';
-import { adminApi, uploadApi } from '../../services/api';
-import { BookOpen, Scissors, Sparkles, Check, X, Plus, Edit3, Edit2, Ruler, Eye, EyeOff, Loader2, Camera, Upload, Image as ImageIcon, CheckCircle2, RefreshCw, SlidersHorizontal, Trash2, RotateCcw, AlertCircle, ZoomIn } from 'lucide-react';
+import { adminApi, productStudioApi, uploadApi } from '../../services/api';
+import { BookOpen, Scissors, Sparkles, Check, X, Plus, Edit3, Edit2, Ruler, Eye, EyeOff, Loader2, Camera, Upload, Image as ImageIcon, CheckCircle2, RefreshCw, SlidersHorizontal, Trash2, RotateCcw, AlertCircle, ZoomIn, Settings2 } from 'lucide-react';
 import { AdminOptionPictureModal } from './AdminOptionPictureModal';
 import { CustomizationOptionArt } from '../CustomizationArt';
 import { ModalShell } from '../common/ModalShell';
 import { ViewportPortal } from '../common/ViewportPortal';
+import { useAuth } from '../../context/AuthContext';
+import { hasPermission } from '../../utils/permissions';
+import { LibraryUsageSummary, ProductLibraries } from '../../types/productStudio';
+import { LibraryOptionsManagerModal } from './studio/LibraryOptionsManagerModal';
 
 const ATELIER_FABRIC_PRESETS = [
   { name: 'Giza Egyptian Cotton', category: 'Cotton', url: '/images/fabrics/giza-egyptian-cotton.jpg' },
@@ -38,20 +42,32 @@ const ATELIER_GARMENT_PRESETS = [
 ];
 
 export const AdminCatalog: React.FC = () => {
+  const { user } = useAuth();
   const { 
     t, 
-    lang, 
+    lang,
+    libraries,
     updateOptionImage,
     addCustomizationOption,
     removeCustomizationOption,
     updateCustomizationOption,
     addCustomizationGroup,
     removeCustomizationGroup,
-    resetGarmentCustomizationsToDefault
+    resetGarmentCustomizationsToDefault,
+    refreshCatalog
   } = useTailor();
+  const canCreateCat = hasPermission(user, 'catalog', 'create');
+  const canEditCat = hasPermission(user, 'catalog', 'edit');
+  const canDeleteCat = hasPermission(user, 'catalog', 'delete');
+  const canManageOptions = canCreateCat || canEditCat || canDeleteCat;
+
   const [activeTab, setActiveTab] = useState<'garments' | 'fabrics'>('garments');
+  const [fabricAudienceFilter, setFabricAudienceFilter] = useState<'all' | 'men' | 'women' | 'kids'>('all');
   const [garmentsList, setGarmentsList] = useState<any[]>(GARMENTS_DATA);
   const [fabricsList, setFabricsList] = useState<any[]>(DIGITAL_FABRICS_DATA);
+  const [studioLibraries, setStudioLibraries] = useState<ProductLibraries | null>(null);
+  const [libraryUsage, setLibraryUsage] = useState<LibraryUsageSummary | null>(null);
+  const [manageFabricCatOpen, setManageFabricCatOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -125,6 +141,7 @@ export const AdminCatalog: React.FC = () => {
   const [fabricFormData, setFabricFormData] = useState({
     nameEn: '',
     nameBn: '',
+    gender: 'men' as 'men' | 'women' | 'kids',
     pricePerGaz: 450,
     colorName: '',
     materialCategory: 'cotton',
@@ -152,12 +169,29 @@ export const AdminCatalog: React.FC = () => {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const activeLibraries = studioLibraries || libraries;
+  const fabricCategories = (activeLibraries.categories || [])
+    .filter((c) => (c.scope === 'fabric' || c.scope === 'all') && c.active !== false)
+    .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+
+  const formatMaterialLabel = (slug: string) => {
+    const matched = (activeLibraries.categories || []).find(
+      (c) => (c.scope === 'fabric' || c.scope === 'all') && c.slug.toLowerCase() === (slug || '').toLowerCase()
+    );
+    return matched ? matched.name_en : (slug || '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+  };
+
   const loadCatalogData = async () => {
     setLoading(true);
     try {
-      const res = await adminApi.getCatalog();
+      const [res, libRes] = await Promise.all([
+        adminApi.getCatalog(),
+        productStudioApi.getLibraries().catch(() => null)
+      ]);
       if (res.garments) setGarmentsList(res.garments);
       if (res.fabrics) setFabricsList(res.fabrics);
+      if (libRes?.libraries) setStudioLibraries(libRes.libraries);
+      if (libRes?.usage) setLibraryUsage(libRes.usage);
     } catch (err: any) {
       console.error('Failed to load catalog data:', err);
     } finally {
@@ -223,6 +257,7 @@ export const AdminCatalog: React.FC = () => {
 
     try {
       await adminApi.updateFabric(id, { inStock: nextInStock });
+      await refreshCatalog();
       triggerToast(nextInStock ? 'Fabric marked as In-Stock!' : 'Fabric marked as Out-of-Stock!', 'success');
     } catch (err: any) {
       setFabricsList(prev => prev.map(f => f.id === id ? { ...f, inStock: !nextInStock } : f));
@@ -343,6 +378,7 @@ export const AdminCatalog: React.FC = () => {
     setFabricFormData({
       nameEn: f.nameEn || '',
       nameBn: f.nameBn || '',
+      gender: f.gender === 'women' ? 'women' : f.gender === 'kids' ? 'kids' : 'men',
       pricePerGaz: f.pricePerGaz || 450,
       colorName: f.colorName || '',
       materialCategory: f.materialCategory || 'cotton',
@@ -360,6 +396,7 @@ export const AdminCatalog: React.FC = () => {
       const res = await adminApi.createFabric({
         nameEn: fabricFormData.nameEn,
         nameBn: fabricFormData.nameBn || fabricFormData.nameEn,
+        gender: fabricFormData.gender,
         pricePerGaz: Number(fabricFormData.pricePerGaz) || 450,
         colorName: fabricFormData.colorName || 'Ivory Cream',
         materialCategory: fabricFormData.materialCategory || 'cotton',
@@ -370,6 +407,7 @@ export const AdminCatalog: React.FC = () => {
       if (res.fabric) {
         setFabricsList(prev => [res.fabric, ...prev]);
       }
+      await refreshCatalog();
       setShowAddFabricModal(false);
       triggerToast('New fabric roll added to inventory!', 'success');
     } catch (err: any) {
@@ -396,6 +434,7 @@ export const AdminCatalog: React.FC = () => {
       await adminApi.updateFabric(editingFabric.id, {
         nameEn: fabricFormData.nameEn,
         nameBn: fabricFormData.nameBn,
+        gender: fabricFormData.gender,
         pricePerGaz: price,
         colorName: fabricFormData.colorName,
         materialCategory: fabricFormData.materialCategory,
@@ -413,6 +452,7 @@ export const AdminCatalog: React.FC = () => {
         inStock: stockGazNum > 0 ? fabricFormData.inStock : false,
         pricePerMeter: Math.round(price * 1.0936)
       } : f));
+      await refreshCatalog();
 
       triggerToast('Fabric details & yardage stock updated!', 'success');
       setEditingFabric(null);
@@ -803,6 +843,7 @@ export const AdminCatalog: React.FC = () => {
               setFabricFormData({
                 nameEn: '',
                 nameBn: '',
+                gender: fabricAudienceFilter === 'women' ? 'women' : fabricAudienceFilter === 'kids' ? 'kids' : 'men',
                 pricePerGaz: 480,
                 colorName: 'Ivory Cream',
                 materialCategory: 'cotton',
@@ -942,79 +983,139 @@ export const AdminCatalog: React.FC = () => {
           })}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {fabricsList.map((f) => (
-            <div key={f.id} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-xs">
-              <div className="flex gap-3">
-                <div className="relative group shrink-0">
-                  <img
-                    src={f.image}
-                    alt={f.nameEn}
-                    loading="lazy"
-                    className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-slate-50"
-                    onError={(e) => { (e.target as HTMLImageElement).src = '/images/fabrics/giza-egyptian-cotton.jpg'; }}
-                  />
-                  <button
-                    onClick={() => handleOpenFabricPhotoModal(f)}
-                    className="absolute inset-0 bg-slate-950/70 text-white rounded-xl flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer p-1"
-                    title={t('Click to change picture', 'ছবি পরিবর্তন করতে ক্লিক করুন')}
+        <div className="space-y-4">
+          {/* Audience Filter Tabs for Fabric Inventory Rolls */}
+          <div
+            className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200 text-xs"
+            role="tablist"
+            aria-label={t('Filter fabric rolls by audience', 'কাপড়ের শ্রেণি অনুযায়ী ফিল্টার')}
+          >
+            {(
+              [
+                { id: 'all' as const, label: t('All', 'সব'), count: fabricsList.length },
+                { id: 'men' as const, label: t("Men's", 'পুরুষ'), count: fabricsList.filter(f => (f.gender || 'men') === 'men').length },
+                { id: 'women' as const, label: t("Women's", 'নারী'), count: fabricsList.filter(f => f.gender === 'women').length },
+                { id: 'kids' as const, label: t("Kids'", 'ছোটদের'), count: fabricsList.filter(f => f.gender === 'kids').length },
+              ]
+            ).map((tab) => {
+              const active = fabricAudienceFilter === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFabricAudienceFilter(tab.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    active ? 'bg-indigo-600 text-white shadow-2xs' : 'text-slate-700 hover:bg-white'
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold tabular-nums ${
+                      active ? 'bg-indigo-700 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}
                   >
-                    <Camera className="w-4 h-4" />
-                    <span className="text-[9px] font-bold mt-0.5">{t('Change', 'বদল')}</span>
-                  </button>
-                </div>
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-                <div className="space-y-1 flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] uppercase font-bold text-indigo-700">{f.materialCategory} • {f.pattern}</span>
-                    <button
-                      onClick={() => toggleFabricStock(f.id)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                        f.inStock ? 'bg-emerald-50 text-green-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'
-                      }`}
-                    >
-                      {f.inStock ? 'In Stock' : 'Out of Stock'}
-                    </button>
-                  </div>
-                  <h3 className="text-sm font-bold text-slate-950 leading-tight truncate">{f.nameEn}</h3>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold font-mono text-green-700">৳{f.pricePerGaz} / গজ</span>
-                    <span className="text-[10px] font-mono text-slate-600 font-semibold truncate">({f.colorName})</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 pt-0.5">
-                    <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
-                      (f.stockGaz ?? 85) <= (f.lowStockThresholdGaz ?? 15)
-                        ? 'bg-amber-50 text-amber-800 border-amber-200'
-                        : 'bg-slate-100 text-slate-800 border-slate-200'
-                    }`}>
-                      Roll Stock: {f.stockGaz ?? 85} Gaz
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs">
-                <span className="text-[11px] text-slate-500 font-mono truncate max-w-[100px]">{f.sku || f.id}</span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => handleOpenFabricPhotoModal(f)}
-                    className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
-                    title={t('Change Fabric Picture', 'কাপড়ের ছবি পরিবর্তন')}
-                  >
-                    <Camera className="w-3.5 h-3.5 text-amber-700" />
-                    <span>{t('Change Picture', 'ছবি বদলান')}</span>
-                  </button>
-                  <button
-                    onClick={() => handleOpenEditFabric(f)}
-                    className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <Edit3 className="w-3.5 h-3.5 text-indigo-700" />
-                    <span>{t('Edit', 'এডিট')}</span>
-                  </button>
-                </div>
-              </div>
+          {fabricsList.filter(f => fabricAudienceFilter === 'all' || (f.gender || 'men') === fabricAudienceFilter).length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+              <p className="text-sm font-semibold text-slate-800">
+                {t('No fabric rolls assigned to this audience yet.', 'এই শ্রেণির জন্য এখনো কোনো কাপড় যোগ করা হয়নি।')}
+              </p>
+              <button
+                type="button"
+                onClick={() => setFabricAudienceFilter('all')}
+                className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer"
+              >
+                {t('Show all fabric rolls', 'সব কাপড় দেখুন')}
+              </button>
             </div>
-          ))}
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {fabricsList
+                .filter(f => fabricAudienceFilter === 'all' || (f.gender || 'men') === fabricAudienceFilter)
+                .map((f) => (
+                <div key={f.id} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-xs">
+                  <div className="flex gap-3">
+                    <div className="relative group shrink-0">
+                      <img
+                        src={f.image}
+                        alt={f.nameEn}
+                        loading="lazy"
+                        className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-slate-50"
+                        onError={(e) => { (e.target as HTMLImageElement).src = '/images/fabrics/giza-egyptian-cotton.jpg'; }}
+                      />
+                      <button
+                        onClick={() => handleOpenFabricPhotoModal(f)}
+                        className="absolute inset-0 bg-slate-950/70 text-white rounded-xl flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer p-1"
+                        title={t('Click to change picture', 'ছবি পরিবর্তন করতে ক্লিক করুন')}
+                      >
+                        <Camera className="w-4 h-4" />
+                        <span className="text-[9px] font-bold mt-0.5">{t('Change', 'বদল')}</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] uppercase font-bold text-indigo-700 truncate">
+                          {(f.gender || 'men')} · {formatMaterialLabel(f.materialCategory)} · {f.pattern}
+                        </span>
+                        <button
+                          onClick={() => toggleFabricStock(f.id)}
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold border cursor-pointer shrink-0 ${
+                            f.inStock ? 'bg-emerald-50 text-green-700 border-emerald-200' : 'bg-red-50 text-red-700 border-red-200'
+                          }`}
+                        >
+                          {f.inStock ? 'In Stock' : 'Out of Stock'}
+                        </button>
+                      </div>
+                      <h3 className="text-sm font-bold text-slate-950 leading-tight truncate">{f.nameEn}</h3>
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-bold font-mono tabular-nums text-green-700">৳{f.pricePerGaz} / গজ</span>
+                        <span className="text-[10px] font-mono text-slate-600 font-semibold truncate">({f.colorName})</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <span className={`text-[10px] font-mono tabular-nums font-bold px-2 py-0.5 rounded border ${
+                          (f.stockGaz ?? 85) <= (f.lowStockThresholdGaz ?? 15)
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-slate-100 text-slate-800 border-slate-200'
+                        }`}>
+                          Roll Stock: {f.stockGaz ?? 85} Gaz
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs">
+                    <span className="text-[11px] text-slate-500 font-mono truncate max-w-[100px]">{f.sku || f.id}</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => handleOpenFabricPhotoModal(f)}
+                        className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors"
+                        title={t('Change Fabric Picture', 'কাপড়ের ছবি পরিবর্তন')}
+                      >
+                        <Camera className="w-3.5 h-3.5 text-amber-700" />
+                        <span>{t('Change Picture', 'ছবি বদলান')}</span>
+                      </button>
+                      <button
+                        onClick={() => handleOpenEditFabric(f)}
+                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 text-indigo-700" />
+                        <span>{t('Edit', 'এডিট')}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1445,7 +1546,49 @@ export const AdminCatalog: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Primary Audience:</label>
+              <select
+                value={fabricFormData.gender}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, gender: e.target.value as 'men' | 'women' | 'kids' })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              >
+                <option value="men">Men&apos;s (পুরুষ)</option>
+                <option value="women">Women&apos;s (নারী)</option>
+                <option value="kids">Kids&apos; (ছোটদের)</option>
+              </select>
+            </div>
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-slate-600 font-semibold block">Material Category:</label>
+                {canManageOptions && (
+                  <button
+                    type="button"
+                    onClick={() => setManageFabricCatOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                  >
+                    <Settings2 className="w-3 h-3" />
+                    {t('Manage', 'ম্যানেজ')}
+                  </button>
+                )}
+              </div>
+              <select
+                value={fabricFormData.materialCategory}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, materialCategory: e.target.value })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+              >
+                {fabricFormData.materialCategory &&
+                  !fabricCategories.some((c) => c.slug.toLowerCase() === fabricFormData.materialCategory.toLowerCase()) && (
+                    <option value={fabricFormData.materialCategory}>{fabricFormData.materialCategory}</option>
+                  )}
+                {fabricCategories.map((c) => (
+                  <option key={c.id} value={c.slug}>
+                    {c.name_en} ({c.name_bn})
+                  </option>
+                ))}
+              </select>
+            </div>
             <div>
               <label className="text-slate-600 font-semibold block mb-1">Price per Gaz (BDT):</label>
               <input
@@ -1591,7 +1734,19 @@ export const AdminCatalog: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-slate-600 font-semibold block mb-1">Primary Audience:</label>
+              <select
+                value={fabricFormData.gender}
+                onChange={(e) => setFabricFormData({ ...fabricFormData, gender: e.target.value as 'men' | 'women' | 'kids' })}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900"
+              >
+                <option value="men">Men&apos;s (পুরুষ)</option>
+                <option value="women">Women&apos;s (নারী)</option>
+                <option value="kids">Kids&apos; (ছোটদের)</option>
+              </select>
+            </div>
             <div>
               <label className="text-slate-600 font-semibold block mb-1">Color Name:</label>
               <input
@@ -1602,18 +1757,33 @@ export const AdminCatalog: React.FC = () => {
               />
             </div>
             <div>
-              <label className="text-slate-600 font-semibold block mb-1">Category:</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-slate-600 font-semibold block">Category:</label>
+                {canManageOptions && (
+                  <button
+                    type="button"
+                    onClick={() => setManageFabricCatOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 hover:underline cursor-pointer"
+                  >
+                    <Settings2 className="w-3 h-3" />
+                    {t('Manage', 'ম্যানেজ')}
+                  </button>
+                )}
+              </div>
               <select
                 value={fabricFormData.materialCategory}
                 onChange={(e) => setFabricFormData({ ...fabricFormData, materialCategory: e.target.value })}
                 className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900"
               >
-                <option value="cotton">Cotton</option>
-                <option value="linen">Linen</option>
-                <option value="silk">Silk</option>
-                <option value="wool_blend">Suiting Wool</option>
-                <option value="khadi">Khadi</option>
-                <option value="brocade_jamdani">Jamdani Brocade</option>
+                {fabricFormData.materialCategory &&
+                  !fabricCategories.some((c) => c.slug.toLowerCase() === fabricFormData.materialCategory.toLowerCase()) && (
+                    <option value={fabricFormData.materialCategory}>{fabricFormData.materialCategory}</option>
+                  )}
+                {fabricCategories.map((c) => (
+                  <option key={c.id} value={c.slug}>
+                    {c.name_en} ({c.name_bn})
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -2570,6 +2740,33 @@ export const AdminCatalog: React.FC = () => {
             </div>
           </div>
         </ViewportPortal>
+      )}
+
+      {manageFabricCatOpen && (
+        <LibraryOptionsManagerModal
+          title={t('Manage Fabric Material Categories', 'কাপড়ের ধরণ ম্যানেজ করুন')}
+          subtitle={t(
+            'Add, rename, or delete fabric categories across all drawers and storefront filters.',
+            'ফেব্রিক ক্যাটাগরি যোগ, এডিট বা মুছুন।'
+          )}
+          mode="category"
+          categoryScope="fabric"
+          libraries={activeLibraries}
+          usage={libraryUsage}
+          canCreate={canCreateCat}
+          canEdit={canEditCat}
+          canDelete={canDeleteCat}
+          selectedValue={fabricFormData.materialCategory}
+          onSelectValue={(nextSlug) => setFabricFormData((prev) => ({ ...prev, materialCategory: nextSlug }))}
+          onLibrariesUpdated={async (nextLibs, nextUsage) => {
+            setStudioLibraries(nextLibs);
+            if (nextUsage) setLibraryUsage(nextUsage);
+            await refreshCatalog();
+            const catRes = await adminApi.getCatalog().catch(() => null);
+            if (catRes?.fabrics) setFabricsList(catRes.fabrics);
+          }}
+          onClose={() => setManageFabricCatOpen(false)}
+        />
       )}
     </div>
   );

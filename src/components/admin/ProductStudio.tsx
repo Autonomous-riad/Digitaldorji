@@ -22,7 +22,7 @@ import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
 import { adminApi, apiRequest, productStudioApi } from '../../services/api';
-import { ProductLibraries } from '../../types/productStudio';
+import { LibraryUsageSummary, ProductLibraries } from '../../types/productStudio';
 import { ReadyMadeProduct } from '../../types/readyMade';
 import { ProductLibrariesManager } from './studio/ProductLibrariesManager';
 import { ReadyMadeInspectorDrawer } from './studio/ReadyMadeInspectorDrawer';
@@ -35,7 +35,8 @@ const EMPTY_LIBRARIES: ProductLibraries = {
   categories: [],
   sizes: [],
   colors: [],
-  design_templates: []
+  design_templates: [],
+  attributes: []
 };
 
 export const ProductStudio: React.FC = () => {
@@ -76,6 +77,7 @@ export const ProductStudio: React.FC = () => {
 
   // Core datasets
   const [libraries, setLibraries] = useState<ProductLibraries>(EMPTY_LIBRARIES);
+  const [libraryUsage, setLibraryUsage] = useState<LibraryUsageSummary | null>(null);
   const [readyMadeProducts, setReadyMadeProducts] = useState<ReadyMadeProduct[]>([]);
   const [garments, setGarments] = useState<any[]>([]);
   const [fabrics, setFabrics] = useState<any[]>([]);
@@ -86,6 +88,7 @@ export const ProductStudio: React.FC = () => {
   // Search & filters
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [fabricAudienceFilter, setFabricAudienceFilter] = useState<'all' | 'men' | 'women' | 'kids'>('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [inventoryLowOnly, setInventoryLowOnly] = useState(false);
 
@@ -136,7 +139,12 @@ export const ProductStudio: React.FC = () => {
       }
 
       const [libRes, rmRes, invRes, cpnRes, catRes] = await Promise.all(promises);
-      setLibraries(libRes?.libraries || EMPTY_LIBRARIES);
+      setLibraries({
+        ...EMPTY_LIBRARIES,
+        ...(libRes?.libraries || {}),
+        attributes: Array.isArray(libRes?.libraries?.attributes) ? libRes.libraries.attributes : []
+      });
+      setLibraryUsage(libRes?.usage || null);
       setReadyMadeProducts(Array.isArray(rmRes?.data) ? rmRes.data : []);
       setInventoryItems(Array.isArray(invRes?.data) ? invRes.data : []);
       setInventoryTxns(Array.isArray(invRes?.transactions) ? invRes.transactions : []);
@@ -158,6 +166,7 @@ export const ProductStudio: React.FC = () => {
   useEffect(() => {
     setSearchQuery('');
     setCategoryFilter('all');
+    setFabricAudienceFilter('all');
     setStatusFilter('all');
     setConfirmDeleteId(null);
   }, [activeTab]);
@@ -201,6 +210,7 @@ export const ProductStudio: React.FC = () => {
   const filteredFabrics = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return fabrics.filter((f) => {
+      if (fabricAudienceFilter !== 'all' && (f.gender || 'men') !== fabricAudienceFilter) return false;
       if (categoryFilter !== 'all' && f.materialCategory !== categoryFilter) return false;
       if (statusFilter === 'in_stock' && f.inStock === false) return false;
       if (statusFilter === 'low_stock' && Number(f.stockGaz ?? 0) > Number(f.lowStockThresholdGaz ?? 15)) return false;
@@ -212,7 +222,7 @@ export const ProductStudio: React.FC = () => {
         (f.colorName || '').toLowerCase().includes(q)
       );
     });
-  }, [fabrics, searchQuery, categoryFilter, statusFilter]);
+  }, [fabrics, searchQuery, fabricAudienceFilter, categoryFilter, statusFilter]);
 
   const filteredInventory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -403,6 +413,14 @@ export const ProductStudio: React.FC = () => {
     [fabrics]
   );
 
+  const formatMaterialFilterLabel = (slug: string) => {
+    const matched = (libraries.categories || []).find(
+      (c) => (c.scope === 'fabric' || c.scope === 'all') && c.slug.toLowerCase() === slug.toLowerCase()
+    );
+    if (matched) return matched.name_en;
+    return slug.replace(/[_-]+/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+  };
+
   const tabs: { id: StudioTab; label: string; count?: number; icon: React.ComponentType<{ className?: string }>; visible: boolean }[] = [
     { id: 'ready-made', label: t('Ready-Made', 'রেডিমেড'), count: readyMadeProducts.length, icon: Shirt, visible: canViewRM },
     { id: 'bespoke', label: t('Bespoke Garments', 'কাস্টম পোশাক'), count: garments.length, icon: Scissors, visible: canViewCat },
@@ -412,6 +430,7 @@ export const ProductStudio: React.FC = () => {
       label: t('Shared Libraries', 'শেয়ার্ড লাইব্রেরি'),
       count:
         (libraries.categories?.length || 0) +
+        (libraries.attributes?.length || 0) +
         (libraries.sizes?.length || 0) +
         (libraries.colors?.length || 0) +
         (libraries.design_templates?.length || 0),
@@ -913,6 +932,17 @@ export const ProductStudio: React.FC = () => {
               />
             </div>
             <select
+              aria-label={t('Filter by audience', 'শ্রেণি অনুযায়ী ফিল্টার')}
+              value={fabricAudienceFilter}
+              onChange={(e) => setFabricAudienceFilter(e.target.value as 'all' | 'men' | 'women' | 'kids')}
+              className="px-3 py-2 text-xs bg-white border border-cream-300 rounded-lg"
+            >
+              <option value="all">{t('All Audiences', 'সব শ্রেণি')}</option>
+              <option value="men">{t("Men's", 'পুরুষ')}</option>
+              <option value="women">{t("Women's", 'নারী')}</option>
+              <option value="kids">{t("Kids'", 'ছোটদের')}</option>
+            </select>
+            <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
               className="px-3 py-2 text-xs bg-white border border-cream-300 rounded-lg"
@@ -920,7 +950,7 @@ export const ProductStudio: React.FC = () => {
               <option value="all">{t('All Materials', 'সব ধরণ')}</option>
               {fabricCategories.map((c) => (
                 <option key={c} value={c}>
-                  {c}
+                  {formatMaterialFilterLabel(c)}
                 </option>
               ))}
             </select>
@@ -981,7 +1011,7 @@ export const ProductStudio: React.FC = () => {
                               <div className="min-w-0">
                                 <div className="font-semibold text-purple-950 truncate">{f.nameEn}</div>
                                 <div className="text-[11px] text-purple-950/60 truncate font-mono">
-                                  {f.sku} · {f.materialCategory} · {f.colorName} · {f.weightGsm} GSM
+                                  {f.sku} · {(f.gender || 'men').toUpperCase()} · {formatMaterialFilterLabel(f.materialCategory || 'cotton')} · {f.colorName} · {f.weightGsm} GSM
                                 </div>
                               </div>
                             </div>
@@ -1078,8 +1108,10 @@ export const ProductStudio: React.FC = () => {
       {activeTab === 'libraries' && (
         <ProductLibrariesManager
           libraries={libraries}
-          onLibrariesUpdated={(next) => {
+          usage={libraryUsage}
+          onLibrariesUpdated={(next, nextUsage) => {
             setLibraries(next);
+            if (nextUsage) setLibraryUsage(nextUsage);
             refreshCatalog();
           }}
           canCreate={canCreateRM || canCreateCat}
@@ -1305,6 +1337,10 @@ export const ProductStudio: React.FC = () => {
         <ReadyMadeInspectorDrawer
           product={editingRm}
           libraries={libraries}
+          usage={libraryUsage}
+          canCreateOptions={canCreateRM || canCreateCat}
+          canEditOptions={canEditRM || canEditCat}
+          canDeleteOptions={canDeleteRM || canDeleteCat}
           onClose={() => {
             setRmDrawerOpen(false);
             setEditingRm(null);
@@ -1314,7 +1350,11 @@ export const ProductStudio: React.FC = () => {
             setEditingRm(null);
             await handleDataMutated();
           }}
-          onLibraryAdded={(next) => setLibraries(next)}
+          onLibraryAdded={(next, nextUsage) => {
+            setLibraries(next);
+            if (nextUsage) setLibraryUsage(nextUsage);
+            refreshCatalog();
+          }}
         />
       )}
 
@@ -1322,6 +1362,10 @@ export const ProductStudio: React.FC = () => {
         <BespokeGarmentDrawer
           garment={editingGarment}
           libraries={libraries}
+          usage={libraryUsage}
+          canCreateOptions={canCreateRM || canCreateCat}
+          canEditOptions={canEditRM || canEditCat}
+          canDeleteOptions={canDeleteRM || canDeleteCat}
           onClose={() => {
             setGarmentDrawerOpen(false);
             setEditingGarment(null);
@@ -1331,7 +1375,11 @@ export const ProductStudio: React.FC = () => {
             setEditingGarment(null);
             await handleDataMutated();
           }}
-          onLibraryAdded={(next) => setLibraries(next)}
+          onLibraryAdded={(next, nextUsage) => {
+            setLibraries(next);
+            if (nextUsage) setLibraryUsage(nextUsage);
+            refreshCatalog();
+          }}
         />
       )}
 
@@ -1340,6 +1388,10 @@ export const ProductStudio: React.FC = () => {
           fabric={editingFabric}
           garments={garments}
           libraries={libraries}
+          usage={libraryUsage}
+          canCreateOptions={canCreateRM || canCreateCat}
+          canEditOptions={canEditRM || canEditCat}
+          canDeleteOptions={canDeleteRM || canDeleteCat}
           onClose={() => {
             setFabricDrawerOpen(false);
             setEditingFabric(null);
@@ -1349,7 +1401,11 @@ export const ProductStudio: React.FC = () => {
             setEditingFabric(null);
             await handleDataMutated();
           }}
-          onLibraryAdded={(next) => setLibraries(next)}
+          onLibraryAdded={(next, nextUsage) => {
+            setLibraries(next);
+            if (nextUsage) setLibraryUsage(nextUsage);
+            refreshCatalog();
+          }}
         />
       )}
     </div>

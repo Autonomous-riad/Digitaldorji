@@ -12,21 +12,29 @@ import {
   Sparkles,
   Image as ImageIcon,
   Wand2,
-  ZoomIn
+  ZoomIn,
+  Settings2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ReadyMadeProduct, SizeChartEntry } from '../../../types/readyMade';
-import { ProductLibraries } from '../../../types/productStudio';
+import { LibraryUsageSummary, ProductLibraries } from '../../../types/productStudio';
 import { productStudioApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
+import { useAuth } from '../../../context/AuthContext';
+import { hasPermission } from '../../../utils/permissions';
 import { ViewportPortal } from '../../common/ViewportPortal';
+import { LibraryOptionsManagerModal } from './LibraryOptionsManagerModal';
 
 interface ReadyMadeInspectorDrawerProps {
   product: ReadyMadeProduct | null; // null = create new
   libraries: ProductLibraries;
+  usage?: LibraryUsageSummary | null;
+  canCreateOptions?: boolean;
+  canEditOptions?: boolean;
+  canDeleteOptions?: boolean;
   onClose: () => void;
   onSaved: () => void;
-  onLibraryAdded: (next: ProductLibraries) => void;
+  onLibraryAdded: (next: ProductLibraries, usage?: LibraryUsageSummary) => void;
 }
 
 type DrawerTab = 'identity' | 'pricing' | 'matrix' | 'designs' | 'media';
@@ -68,25 +76,36 @@ const READY_MADE_IMAGE_PRESETS = [
 export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> = ({
   product,
   libraries,
+  usage,
+  canCreateOptions,
+  canEditOptions,
+  canDeleteOptions,
   onClose,
   onSaved,
   onLibraryAdded
 }) => {
   const { t } = useTailor();
+  const { user } = useAuth();
+  const effectiveCanCreate = canCreateOptions ?? hasPermission(user, 'readyMade', 'create');
+  const effectiveCanEdit = canEditOptions ?? hasPermission(user, 'readyMade', 'edit');
+  const effectiveCanDelete = canDeleteOptions ?? hasPermission(user, 'readyMade', 'delete');
+  const canOpenManage = effectiveCanCreate || effectiveCanEdit || effectiveCanDelete;
+
   const isEditing = Boolean(product?.id);
   const [activeTab, setActiveTab] = useState<DrawerTab>('identity');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [newImageUrl, setNewImageUrl] = useState('');
-  const [quickCatName, setQuickCatName] = useState('');
-  const [addingQuickCat, setAddingQuickCat] = useState(false);
+  const [manageCategoryOpen, setManageCategoryOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ url: string; alt: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (previewImage) {
+        if (manageCategoryOpen) {
+          setManageCategoryOpen(false);
+        } else if (previewImage) {
           setPreviewImage(null);
         } else {
           onClose();
@@ -95,10 +114,13 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewImage, onClose]);
+  }, [manageCategoryOpen, previewImage, onClose]);
 
   const availableCategories = useMemo(
-    () => (libraries.categories || []).filter((c) => c.scope === 'ready_made' || c.scope === 'all'),
+    () =>
+      (libraries.categories || [])
+        .filter((c) => (c.scope === 'ready_made' || c.scope === 'all') && c.active !== false)
+        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
     [libraries.categories]
   );
 
@@ -243,26 +265,6 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         `${nextRows.length} টি সাইজ × রঙ ভ্যারিয়েন্ট তৈরি হয়েছে।`
       )
     );
-  };
-
-  const handleQuickAddCategory = async () => {
-    if (!quickCatName.trim()) return;
-    setAddingQuickCat(true);
-    try {
-      const res = await productStudioApi.createCategory({
-        name_en: quickCatName.trim(),
-        name_bn: quickCatName.trim(),
-        scope: 'ready_made'
-      });
-      onLibraryAdded(res.libraries);
-      setCategory(res.category.name_en);
-      setQuickCatName('');
-      toast.success(t('Category created & selected.', 'নতুন ক্যাটাগরি যোগ ও নির্বাচিত হয়েছে।'));
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to add category');
-    } finally {
-      setAddingQuickCat(false);
-    }
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -507,7 +509,19 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Category (Shared Library)', 'ক্যাটাগরি')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block font-semibold text-purple-950">{t('Category (Shared Library)', 'ক্যাটাগরি')}</label>
+                    {canOpenManage && (
+                      <button
+                        type="button"
+                        onClick={() => setManageCategoryOpen(true)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                        {t('Manage', 'ম্যানেজ')}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
@@ -516,27 +530,10 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                     {availableCategories.map((c) => (
                       <option key={c.id} value={c.name_en}>{c.name_en}</option>
                     ))}
-                    {!availableCategories.some((c) => c.name_en === category) && (
+                    {!availableCategories.some((c) => c.name_en === category) && category && (
                       <option value={category}>{category}</option>
                     )}
                   </select>
-                  <div className="flex items-center gap-1.5 mt-1.5">
-                    <input
-                      type="text"
-                      value={quickCatName}
-                      onChange={(e) => setQuickCatName(e.target.value)}
-                      placeholder={t('+ Quick new category', '+ নতুন ক্যাটাগরি')}
-                      className="flex-1 px-2.5 py-1 bg-white border border-cream-300 rounded text-[11px]"
-                    />
-                    <button
-                      type="button"
-                      disabled={addingQuickCat || !quickCatName.trim()}
-                      onClick={handleQuickAddCategory}
-                      className="px-2 py-1 bg-cream-200 hover:bg-cream-300 disabled:opacity-50 rounded text-[11px] font-semibold cursor-pointer"
-                    >
-                      {t('Add', 'যোগ')}
-                    </button>
-                  </div>
                 </div>
                 <div>
                   <label className="block font-semibold text-purple-950 mb-1">{t('URL Slug', 'ইউআরএল স্লাগ')}</label>
@@ -1197,6 +1194,27 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
             </div>
           </div>
         </div>
+      )}
+      {/* Inline Category Manager Modal */}
+      {manageCategoryOpen && (
+        <LibraryOptionsManagerModal
+          title={t('Manage Ready-Made Categories', 'রেডিমেড ক্যাটাগরি ম্যানেজ করুন')}
+          subtitle={t(
+            'Add, rename, or safely delete ready-made product categories.',
+            'রেডিমেড প্রোডাক্টের ক্যাটাগরি যোগ, এডিট বা মুছুন।'
+          )}
+          mode="category"
+          categoryScope="ready_made"
+          libraries={libraries}
+          usage={usage}
+          canCreate={effectiveCanCreate}
+          canEdit={effectiveCanEdit}
+          canDelete={effectiveCanDelete}
+          selectedValue={category}
+          onSelectValue={(nextName) => setCategory(nextName)}
+          onLibrariesUpdated={(next, nextUsage) => onLibraryAdded(next, nextUsage)}
+          onClose={() => setManageCategoryOpen(false)}
+        />
       )}
     </ViewportPortal>
   );

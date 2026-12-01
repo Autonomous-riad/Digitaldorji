@@ -1,6 +1,8 @@
 import { UserProfile, UserRole } from '../types/auth';
 import {
+  LibraryUsageSummary,
   ProductLibraries,
+  ProductLibraryAttribute,
   ProductLibraryCategory,
   ProductLibraryColor,
   ProductLibraryDesignTemplate,
@@ -383,61 +385,86 @@ export const adminApi = {
 
 // Unified Product Studio & Shared Libraries API (Accessible by Owner & Manager)
 export const productStudioApi = {
-  getLibraries: () => apiRequest<{ success: boolean; libraries: ProductLibraries }>('/api/catalog/libraries'),
+  getLibraries: () =>
+    apiRequest<{ success: boolean; libraries: ProductLibraries; usage?: LibraryUsageSummary }>('/api/catalog/libraries'),
+  getLibraryUsage: () =>
+    apiRequest<{ success: boolean; usage: LibraryUsageSummary }>('/api/catalog/libraries/usage'),
   createCategory: (data: Partial<ProductLibraryCategory>) =>
-    apiRequest<{ success: boolean; category: ProductLibraryCategory; libraries: ProductLibraries }>('/api/catalog/libraries/categories', {
+    apiRequest<{ success: boolean; category: ProductLibraryCategory; libraries: ProductLibraries; usage?: LibraryUsageSummary }>('/api/catalog/libraries/categories', {
       method: 'POST',
       body: JSON.stringify(data)
     }),
-  updateCategory: (id: string, data: Partial<ProductLibraryCategory>) =>
-    apiRequest<{ success: boolean; category: ProductLibraryCategory; libraries: ProductLibraries }>(`/api/catalog/libraries/categories/${id}`, {
+  updateCategory: (id: string, data: Partial<ProductLibraryCategory> & { propagate?: boolean }) =>
+    apiRequest<{ success: boolean; category: ProductLibraryCategory; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(`/api/catalog/libraries/categories/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data)
     }),
-  deleteCategory: (id: string) =>
-    apiRequest<{ success: boolean; libraries: ProductLibraries }>(`/api/catalog/libraries/categories/${id}`, {
-      method: 'DELETE'
+  deleteCategory: (id: string, reassignTo?: string) =>
+    apiRequest<{ success: boolean; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(
+      `/api/catalog/libraries/categories/${id}${reassignTo ? `?reassignTo=${encodeURIComponent(reassignTo)}` : ''}`,
+      {
+        method: 'DELETE',
+        ...(reassignTo ? { body: JSON.stringify({ reassignTo }) } : {})
+      }
+    ),
+  createAttribute: (data: Partial<ProductLibraryAttribute>) =>
+    apiRequest<{ success: boolean; attribute: ProductLibraryAttribute; libraries: ProductLibraries; usage?: LibraryUsageSummary }>('/api/catalog/libraries/attributes', {
+      method: 'POST',
+      body: JSON.stringify(data)
     }),
+  updateAttribute: (id: string, data: Partial<ProductLibraryAttribute> & { propagate?: boolean }) =>
+    apiRequest<{ success: boolean; attribute: ProductLibraryAttribute; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(`/api/catalog/libraries/attributes/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteAttribute: (id: string, reassignTo?: string) =>
+    apiRequest<{ success: boolean; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(
+      `/api/catalog/libraries/attributes/${id}${reassignTo ? `?reassignTo=${encodeURIComponent(reassignTo)}` : ''}`,
+      {
+        method: 'DELETE',
+        ...(reassignTo ? { body: JSON.stringify({ reassignTo }) } : {})
+      }
+    ),
   createSize: (data: Partial<ProductLibrarySize>) =>
-    apiRequest<{ success: boolean; size: ProductLibrarySize; libraries: ProductLibraries }>('/api/catalog/libraries/sizes', {
+    apiRequest<{ success: boolean; size: ProductLibrarySize; libraries: ProductLibraries; usage?: LibraryUsageSummary }>('/api/catalog/libraries/sizes', {
       method: 'POST',
       body: JSON.stringify(data)
     }),
   updateSize: (id: string, data: Partial<ProductLibrarySize>) =>
-    apiRequest<{ success: boolean; size: ProductLibrarySize; libraries: ProductLibraries }>(`/api/catalog/libraries/sizes/${id}`, {
+    apiRequest<{ success: boolean; size: ProductLibrarySize; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(`/api/catalog/libraries/sizes/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data)
     }),
   deleteSize: (id: string) =>
-    apiRequest<{ success: boolean; libraries: ProductLibraries }>(`/api/catalog/libraries/sizes/${id}`, {
+    apiRequest<{ success: boolean; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(`/api/catalog/libraries/sizes/${id}`, {
       method: 'DELETE'
     }),
   createColor: (data: Partial<ProductLibraryColor>) =>
-    apiRequest<{ success: boolean; color: ProductLibraryColor; libraries: ProductLibraries }>('/api/catalog/libraries/colors', {
+    apiRequest<{ success: boolean; color: ProductLibraryColor; libraries: ProductLibraries; usage?: LibraryUsageSummary }>('/api/catalog/libraries/colors', {
       method: 'POST',
       body: JSON.stringify(data)
     }),
   updateColor: (id: string, data: Partial<ProductLibraryColor>) =>
-    apiRequest<{ success: boolean; color: ProductLibraryColor; libraries: ProductLibraries }>(`/api/catalog/libraries/colors/${id}`, {
+    apiRequest<{ success: boolean; color: ProductLibraryColor; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(`/api/catalog/libraries/colors/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data)
     }),
   deleteColor: (id: string) =>
-    apiRequest<{ success: boolean; libraries: ProductLibraries }>(`/api/catalog/libraries/colors/${id}`, {
+    apiRequest<{ success: boolean; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(`/api/catalog/libraries/colors/${id}`, {
       method: 'DELETE'
     }),
   createDesignTemplate: (data: Partial<ProductLibraryDesignTemplate>) =>
-    apiRequest<{ success: boolean; design: ProductLibraryDesignTemplate; libraries: ProductLibraries }>('/api/catalog/libraries/designs', {
+    apiRequest<{ success: boolean; design: ProductLibraryDesignTemplate; libraries: ProductLibraries; usage?: LibraryUsageSummary }>('/api/catalog/libraries/designs', {
       method: 'POST',
       body: JSON.stringify(data)
     }),
   updateDesignTemplate: (id: string, data: Partial<ProductLibraryDesignTemplate>) =>
-    apiRequest<{ success: boolean; design: ProductLibraryDesignTemplate; libraries: ProductLibraries }>(`/api/catalog/libraries/designs/${id}`, {
+    apiRequest<{ success: boolean; design: ProductLibraryDesignTemplate; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(`/api/catalog/libraries/designs/${id}`, {
       method: 'PUT',
       body: JSON.stringify(data)
     }),
   deleteDesignTemplate: (id: string) =>
-    apiRequest<{ success: boolean; libraries: ProductLibraries }>(`/api/catalog/libraries/designs/${id}`, {
+    apiRequest<{ success: boolean; libraries: ProductLibraries; usage?: LibraryUsageSummary }>(`/api/catalog/libraries/designs/${id}`, {
       method: 'DELETE'
     }),
 

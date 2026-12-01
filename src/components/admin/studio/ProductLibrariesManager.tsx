@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   Plus,
   Edit2,
@@ -12,11 +12,16 @@ import {
   SlidersHorizontal,
   Upload,
   Loader2,
-  Tag
+  Tag,
+  Sparkles,
+  Settings2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
+  LibraryAttributeGroup,
+  LibraryUsageSummary,
   ProductLibraries,
+  ProductLibraryAttribute,
   ProductLibraryCategory,
   ProductLibraryColor,
   ProductLibraryDesignOption,
@@ -26,16 +31,19 @@ import {
 } from '../../../types/productStudio';
 import { productStudioApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
+import { LibraryOptionsManagerModal } from './LibraryOptionsManagerModal';
 
 interface ProductLibrariesManagerProps {
   libraries: ProductLibraries;
-  onLibrariesUpdated: (next: ProductLibraries) => void;
+  usage?: LibraryUsageSummary | null;
+  onLibrariesUpdated: (next: ProductLibraries, usage?: LibraryUsageSummary) => void;
   canCreate: boolean;
   canEdit: boolean;
   canDelete: boolean;
 }
 
-type LibrarySubTab = 'categories' | 'sizes' | 'colors' | 'designs';
+type LibrarySubTab = 'categories' | 'sizes' | 'colors' | 'designs' | 'fabric_attributes';
+type FabricAttrSubGroup = 'fabric_pattern' | 'fabric_season' | 'fabric_opacity';
 
 const SCOPE_LABELS: Record<LibraryScope, { en: string; bn: string }> = {
   all: { en: 'All Products', bn: 'সব প্রোডাক্ট' },
@@ -44,22 +52,30 @@ const SCOPE_LABELS: Record<LibraryScope, { en: string; bn: string }> = {
   fabric: { en: 'Fabrics', bn: 'কাপড়' }
 };
 
-const DESIGN_TYPES = [
-  { value: 'collar_style', label: 'Collar Style' },
-  { value: 'sleeve_style', label: 'Sleeve Style' },
-  { value: 'cuff_style', label: 'Cuff Style' },
-  { value: 'fit', label: 'Fit & Silhouette' },
-  { value: 'neckline', label: 'Neckline' },
-  { value: 'length', label: 'Length' },
-  { value: 'embroidery', label: 'Embroidery / Work' },
-  { value: 'button_style', label: 'Button & Placket' },
-  { value: 'pocket_style', label: 'Pocket Style' },
-  { value: 'monogram', label: 'Monogram' },
-  { value: 'gift_packaging', label: 'Packaging / Add-on' }
-];
+const FABRIC_ATTR_META: Record<FabricAttrSubGroup, { en: string; bn: string; descEn: string; descBn: string }> = {
+  fabric_pattern: {
+    en: 'Patterns / Weaves',
+    bn: 'প্যাটার্ন / বুনন',
+    descEn: 'Used in fabric specifications and storefront pattern filters.',
+    descBn: 'কাপড়ের বিবরণ ও স্টোরফ্রন্ট প্যাটার্ন ফিল্টারে ব্যবহৃত হয়।'
+  },
+  fabric_season: {
+    en: 'Seasons',
+    bn: 'ঋতু উপযোগিতা',
+    descEn: 'Used for seasonal suitability and storefront season filters.',
+    descBn: 'ঋতু অনুযায়ী কাপড় ফিল্টারে ব্যবহৃত হয়।'
+  },
+  fabric_opacity: {
+    en: 'Opacity & Lining',
+    bn: 'স্বচ্ছতা ও আস্তর',
+    descEn: 'Controls fabric opacity choices and automatic inner-lining suggestions.',
+    descBn: 'কাপড়ের স্বচ্ছতা এবং আস্তরের পরামর্শ নির্ধারণ করে।'
+  }
+};
 
 export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = ({
   libraries,
+  usage: propUsage,
   onLibrariesUpdated,
   canCreate,
   canEdit,
@@ -67,9 +83,25 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
 }) => {
   const { t } = useTailor();
   const [subTab, setSubTab] = useState<LibrarySubTab>('categories');
+  const [fabricAttrGroup, setFabricAttrGroup] = useState<FabricAttrSubGroup>('fabric_pattern');
   const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [reassignTarget, setReassignTarget] = useState<string>('__keep__');
+  const [usage, setUsage] = useState<LibraryUsageSummary | null>(propUsage || null);
+  const [manageModalGroup, setManageModalGroup] = useState<LibraryAttributeGroup | null>(null);
+
+  useEffect(() => {
+    if (propUsage) setUsage(propUsage);
+  }, [propUsage]);
+
+  useEffect(() => {
+    if (!propUsage) {
+      productStudioApi.getLibraryUsage().then((res) => {
+        if (res?.usage) setUsage(res.usage);
+      }).catch(() => {});
+    }
+  }, [propUsage]);
 
   // Category Form State
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
@@ -131,6 +163,15 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
 
   const q = search.trim().toLowerCase();
 
+  // Fabric Attribute Form State
+  const [editingAttrId, setEditingAttrId] = useState<string | null>(null);
+  const [attrForm, setAttrForm] = useState({
+    name_en: '',
+    name_bn: '',
+    recommends_lining: false,
+    active: true
+  });
+
   // ---- CATEGORY HANDLERS ----
   const resetCatForm = () => {
     setEditingCatId(null);
@@ -146,9 +187,10 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
     setSaving(true);
     try {
       const res = editingCatId
-        ? await productStudioApi.updateCategory(editingCatId, catForm)
+        ? await productStudioApi.updateCategory(editingCatId, { ...catForm, propagate: true })
         : await productStudioApi.createCategory(catForm);
-      onLibrariesUpdated(res.libraries);
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
       toast.success(editingCatId ? t('Category updated.', 'ক্যাটাগরি আপডেট হয়েছে।') : t('Category added to library.', 'ক্যাটাগরি যোগ হয়েছে।'));
       resetCatForm();
     } catch (err: any) {
@@ -158,16 +200,73 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
     }
   };
 
-  const handleDeleteCategory = async (id: string) => {
+  const handleDeleteCategory = async (id: string, useCount: number) => {
     setSaving(true);
     try {
-      const res = await productStudioApi.deleteCategory(id);
-      onLibrariesUpdated(res.libraries);
+      const res = await productStudioApi.deleteCategory(id, useCount > 0 ? reassignTarget : undefined);
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
       toast.success(t('Category deleted.', 'ক্যাটাগরি মুছে ফেলা হয়েছে।'));
       setConfirmDeleteId(null);
       if (editingCatId === id) resetCatForm();
     } catch (err: any) {
       toast.error(err?.message || 'Failed to delete category');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ---- ATTRIBUTE HANDLERS (Patterns, Seasons, Opacity) ----
+  const resetAttrForm = () => {
+    setEditingAttrId(null);
+    setAttrForm({ name_en: '', name_bn: '', recommends_lining: false, active: true });
+  };
+
+  const handleSaveAttribute = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!attrForm.name_en.trim()) {
+      toast.error(t('Option English name is required.', 'অপশনের ইংরেজি নাম দিন।'));
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = editingAttrId
+        ? await productStudioApi.updateAttribute(editingAttrId, {
+            name_en: attrForm.name_en.trim(),
+            name_bn: attrForm.name_bn.trim() || attrForm.name_en.trim(),
+            ...(fabricAttrGroup === 'fabric_opacity' ? { recommends_lining: attrForm.recommends_lining } : {}),
+            active: attrForm.active,
+            propagate: true
+          })
+        : await productStudioApi.createAttribute({
+            group: fabricAttrGroup,
+            name_en: attrForm.name_en.trim(),
+            name_bn: attrForm.name_bn.trim() || attrForm.name_en.trim(),
+            ...(fabricAttrGroup === 'fabric_opacity' ? { recommends_lining: attrForm.recommends_lining } : {}),
+            active: attrForm.active
+          });
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
+      toast.success(editingAttrId ? t('Option updated.', 'অপশন আপডেট হয়েছে।') : t('Option added.', 'অপশন যোগ হয়েছে।'));
+      resetAttrForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to save option');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteAttribute = async (id: string, useCount: number) => {
+    setSaving(true);
+    try {
+      const res = await productStudioApi.deleteAttribute(id, useCount > 0 ? reassignTarget : undefined);
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
+      toast.success(t('Option deleted.', 'অপশন মুছে ফেলা হয়েছে।'));
+      setConfirmDeleteId(null);
+      if (editingAttrId === id) resetAttrForm();
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to delete option');
     } finally {
       setSaving(false);
     }
@@ -368,6 +467,34 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
     }
   };
 
+  const colorFamilies = useMemo(
+    () => (libraries.attributes || []).filter((a) => a.group === 'color_family'),
+    [libraries.attributes]
+  );
+
+  const designTypes = useMemo(
+    () => (libraries.attributes || []).filter((a) => a.group === 'design_type'),
+    [libraries.attributes]
+  );
+
+  const fabricAttrCount = useMemo(
+    () =>
+      (libraries.attributes || []).filter(
+        (a) => a.group === 'fabric_pattern' || a.group === 'fabric_season' || a.group === 'fabric_opacity'
+      ).length,
+    [libraries.attributes]
+  );
+
+  const filteredFabricAttributes = useMemo(
+    () =>
+      (libraries.attributes || []).filter(
+        (a) =>
+          a.group === fabricAttrGroup &&
+          (!q || a.name_en.toLowerCase().includes(q) || a.name_bn.toLowerCase().includes(q) || a.key.toLowerCase().includes(q))
+      ),
+    [libraries.attributes, fabricAttrGroup, q]
+  );
+
   const filteredCategories = (libraries.categories || []).filter(
     (c) => !q || c.name_en.toLowerCase().includes(q) || c.name_bn.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q)
   );
@@ -386,7 +513,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
       (d.options || []).some((o) => o.label_en.toLowerCase().includes(q))
   );
 
-  const canWrite = Boolean((editingCatId || editingSizeId || editingColorId || editingDesignId) ? canEdit : canCreate);
+  const canWrite = Boolean((editingCatId || editingSizeId || editingColorId || editingDesignId || editingAttrId) ? canEdit : canCreate);
 
   return (
     <div className="space-y-6">
@@ -404,6 +531,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
           {(
             [
               { id: 'categories', icon: Layers, labelEn: 'Categories', labelBn: 'ক্যাটাগরি', count: libraries.categories?.length || 0 },
+              { id: 'fabric_attributes', icon: Sparkles, labelEn: 'Fabric Attributes', labelBn: 'কাপড়ের বৈশিষ্ট্য', count: fabricAttrCount },
               { id: 'sizes', icon: Ruler, labelEn: 'Sizes & Charts', labelBn: 'সাইজ ও চার্ট', count: libraries.sizes?.length || 0 },
               { id: 'colors', icon: Palette, labelEn: 'Colors & Swatches', labelBn: 'রঙ ও সোয়াচ', count: libraries.colors?.length || 0 },
               { id: 'designs', icon: SlidersHorizontal, labelEn: 'Design Templates', labelBn: 'ডিজাইন টেমপ্লেট', count: libraries.design_templates?.length || 0 }
@@ -419,6 +547,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   setSubTab(item.id);
                   setSearch('');
                   setConfirmDeleteId(null);
+                  resetAttrForm();
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   active
@@ -551,79 +680,120 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
               </div>
             ) : (
               <div className="divide-y divide-cream-200">
-                {filteredCategories.map((cat) => (
-                  <div key={cat.id} className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-cream-50/70 transition-colors">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-purple-950 truncate">{cat.name_en}</span>
-                        {cat.name_bn && cat.name_bn !== cat.name_en && (
-                          <span className="text-xs text-purple-900/60 truncate">· {cat.name_bn}</span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 text-[11px] text-purple-900/60 mt-0.5">
-                        <span className="font-mono">/{cat.slug}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{t(SCOPE_LABELS[cat.scope]?.en || cat.scope, SCOPE_LABELS[cat.scope]?.bn || cat.scope)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className={cat.active !== false ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
-                          {cat.active !== false ? t('Active', 'সচল') : t('Hidden', 'লুকানো')}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingCatId(cat.id);
-                            setCatForm({
-                              name_en: cat.name_en,
-                              name_bn: cat.name_bn || '',
-                              slug: cat.slug,
-                              scope: cat.scope,
-                              description_en: cat.description_en || '',
-                              description_bn: cat.description_bn || '',
-                              active: cat.active !== false
-                            });
-                          }}
-                          className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
-                          title={t('Edit', 'এডিট')}
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {canDelete && (
-                        confirmDeleteId === cat.id ? (
-                          <div className="flex items-center gap-1">
+                {filteredCategories.map((cat) => {
+                  const catUseCount = usage?.categories?.[cat.id] || 0;
+                  const sameScopeAlternatives = (libraries.categories || []).filter(
+                    (other) => other.id !== cat.id && (other.scope === cat.scope || cat.scope === 'all' || other.scope === 'all')
+                  );
+                  return (
+                    <div key={cat.id} className="px-4 py-3 space-y-2 hover:bg-cream-50/70 transition-colors">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-semibold text-purple-950 truncate">{cat.name_en}</span>
+                            {cat.name_bn && cat.name_bn !== cat.name_en && (
+                              <span className="text-xs text-purple-900/60 truncate">· {cat.name_bn}</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 text-[11px] text-purple-900/60 mt-0.5 tabular-nums flex-wrap">
+                            <span className="font-mono">/{cat.slug}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{t(SCOPE_LABELS[cat.scope]?.en || cat.scope, SCOPE_LABELS[cat.scope]?.bn || cat.scope)}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{catUseCount > 0 ? t(`Used by ${catUseCount}`, `${catUseCount}টি ব্যবহৃত`) : t('Unused', 'অব্যবহৃত')}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className={cat.active !== false ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
+                              {cat.active !== false ? t('Active', 'সচল') : t('Hidden', 'লুকানো')}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {canEdit && (
                             <button
                               type="button"
-                              onClick={() => handleDeleteCategory(cat.id)}
-                              className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                setEditingCatId(cat.id);
+                                setCatForm({
+                                  name_en: cat.name_en,
+                                  name_bn: cat.name_bn || '',
+                                  slug: cat.slug,
+                                  scope: cat.scope,
+                                  description_en: cat.description_en || '',
+                                  description_bn: cat.description_bn || '',
+                                  active: cat.active !== false
+                                });
+                              }}
+                              className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                              title={t('Edit', 'এডিট')}
                             >
-                              {t('Delete', 'মুছুন')}
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (confirmDeleteId === cat.id) {
+                                  setConfirmDeleteId(null);
+                                } else {
+                                  setConfirmDeleteId(cat.id);
+                                  setReassignTarget(sameScopeAlternatives[0]?.id || '__keep__');
+                                }
+                              }}
+                              className="p-1.5 text-rose-600/70 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                              title={t('Delete', 'মুছুন')}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {confirmDeleteId === cat.id && (
+                        <div className="p-2.5 rounded-lg bg-rose-50/70 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <div className="flex-1 min-w-0 space-y-1.5">
+                            <p className="font-medium text-rose-900">
+                              {catUseCount > 0
+                                ? t(`Assigned to ${catUseCount} item(s). Choose replacement:`, `${catUseCount}টি আইটেমে ব্যবহৃত। বিকল্প দিন:`)
+                                : t('Delete this unused category?', 'অব্যবহৃত ক্যাটাগরি মুছবেন?')}
+                            </p>
+                            {catUseCount > 0 && (
+                              <select
+                                value={reassignTarget}
+                                onChange={(e) => setReassignTarget(e.target.value)}
+                                className="w-full px-2 py-1 bg-white border border-rose-300 rounded text-xs text-purple-950"
+                              >
+                                {sameScopeAlternatives.map((alt) => (
+                                  <option key={alt.id} value={alt.id}>
+                                    {t('Reassign to:', 'স্থানান্তর:')} {alt.name_en} ({alt.name_bn})
+                                  </option>
+                                ))}
+                                <option value="__keep__">{t('Delete option only (keep text on items)', 'শুধু তালিকা থেকে মুছুন')}</option>
+                              </select>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCategory(cat.id, catUseCount)}
+                              className="px-2.5 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                            >
+                              {t('Confirm Delete', 'নিশ্চিত মুছুন')}
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="px-2 py-1 bg-cream-200 text-purple-950 rounded text-[11px] cursor-pointer"
+                              className="px-2.5 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
                             >
-                              {t('No', 'না')}
+                              {t('Cancel', 'বাতিল')}
                             </button>
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(cat.id)}
-                            className="p-1.5 text-rose-600/70 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
-                            title={t('Delete', 'মুছুন')}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )
+                        </div>
                       )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -851,14 +1021,31 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   </div>
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Color Family', 'রঙের ধরন')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block font-semibold text-purple-950">{t('Color Family', 'রঙের ধরন')}</label>
+                    {(canCreate || canEdit || canDelete) && (
+                      <button
+                        type="button"
+                        onClick={() => setManageModalGroup('color_family')}
+                        className="text-[11px] font-semibold text-orange-700 hover:text-orange-800 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                        {t('Manage', 'ম্যানেজ')}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={colorForm.family}
                     onChange={(e) => setColorForm((p) => ({ ...p, family: e.target.value }))}
                     className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
                   >
-                    {['White', 'Black', 'Blue', 'Red', 'Green', 'Gold', 'Grey', 'Beige', 'Purple', 'Pink', 'Brown', 'Yellow', 'Custom'].map((f) => (
-                      <option key={f} value={f}>{f}</option>
+                    {!colorFamilies.some((cf) => cf.key === colorForm.family) && colorForm.family && (
+                      <option value={colorForm.family}>{colorForm.family}</option>
+                    )}
+                    {colorFamilies.map((cf) => (
+                      <option key={cf.id} value={cf.key}>
+                        {t(cf.name_en, cf.name_bn)}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -984,14 +1171,29 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Design Category', 'ডিজাইনের ধরন')}</label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block font-semibold text-purple-950">{t('Design Category', 'ডিজাইনের ধরন')}</label>
+                    {(canCreate || canEdit || canDelete) && (
+                      <button
+                        type="button"
+                        onClick={() => setManageModalGroup('design_type')}
+                        className="text-[11px] font-semibold text-orange-700 hover:text-orange-800 inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Settings2 className="w-3 h-3" />
+                        {t('Manage', 'ম্যানেজ')}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={designForm.type}
                     onChange={(e) => setDesignForm((p) => ({ ...p, type: e.target.value }))}
                     className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
                   >
-                    {DESIGN_TYPES.map((dt) => (
-                      <option key={dt.value} value={dt.value}>{dt.label}</option>
+                    {!designTypes.some((dt) => dt.key === designForm.type) && designForm.type && (
+                      <option value={designForm.type}>{designForm.type}</option>
+                    )}
+                    {designTypes.map((dt) => (
+                      <option key={dt.id} value={dt.key}>{t(dt.name_en, dt.name_bn)}</option>
                     ))}
                   </select>
                 </div>
@@ -1204,6 +1406,273 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
             )}
           </div>
         </div>
+      )}
+
+      {/* ==========================================
+          5. FABRIC ATTRIBUTES LIBRARY (Patterns, Seasons, Opacity)
+         ========================================== */}
+      {subTab === 'fabric_attributes' && (
+        <div className="space-y-4">
+          <div className="inline-flex items-center gap-1 p-1 bg-cream-100 rounded-xl border border-cream-300">
+            {(['fabric_pattern', 'fabric_season', 'fabric_opacity'] as FabricAttrSubGroup[]).map((grp) => (
+              <button
+                key={grp}
+                type="button"
+                onClick={() => {
+                  setFabricAttrGroup(grp);
+                  resetAttrForm();
+                  setConfirmDeleteId(null);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  fabricAttrGroup === grp
+                    ? 'bg-white text-purple-950 shadow-xs'
+                    : 'text-purple-950/70 hover:text-purple-950'
+                }`}
+              >
+                {t(FABRIC_ATTR_META[grp].en, FABRIC_ATTR_META[grp].bn)}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <form onSubmit={handleSaveAttribute} className="lg:col-span-4 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-purple-950">
+                  {editingAttrId
+                    ? t(`Edit ${FABRIC_ATTR_META[fabricAttrGroup].en}`, `${FABRIC_ATTR_META[fabricAttrGroup].bn} এডিট`)
+                    : t(`New ${FABRIC_ATTR_META[fabricAttrGroup].en}`, `নতুন ${FABRIC_ATTR_META[fabricAttrGroup].bn}`)}
+                </h3>
+                {editingAttrId && (
+                  <button type="button" onClick={resetAttrForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                    {t('Cancel', 'বাতিল')}
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-purple-900/65 leading-relaxed">
+                {t(FABRIC_ATTR_META[fabricAttrGroup].descEn, FABRIC_ATTR_META[fabricAttrGroup].descBn)}
+              </p>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('English Name *', 'ইংরেজি নাম *')}</label>
+                  <input
+                    type="text"
+                    required
+                    value={attrForm.name_en}
+                    onChange={(e) => setAttrForm((p) => ({ ...p, name_en: e.target.value }))}
+                    placeholder={
+                      fabricAttrGroup === 'fabric_pattern'
+                        ? 'e.g., Jacquard Weave'
+                        : fabricAttrGroup === 'fabric_season'
+                        ? 'e.g., Monsoon Light'
+                        : 'e.g., Sheer Organza (Lining needed)'
+                    }
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Name', 'বাংলা নাম')}</label>
+                  <input
+                    type="text"
+                    value={attrForm.name_bn}
+                    onChange={(e) => setAttrForm((p) => ({ ...p, name_bn: e.target.value }))}
+                    placeholder="বাংলা নাম লিখুন"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+                {fabricAttrGroup === 'fabric_opacity' && (
+                  <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
+                    <input
+                      type="checkbox"
+                      checked={attrForm.recommends_lining}
+                      onChange={(e) => setAttrForm((p) => ({ ...p, recommends_lining: e.target.checked }))}
+                      className="rounded border-cream-400 text-orange-600 focus:ring-orange-500"
+                    />
+                    <span className="font-medium text-purple-950">
+                      {t('Recommend inner lining (Astra) at checkout', 'চেকআউটে আস্তর (Astra) সুপারিশ করুন')}
+                    </span>
+                  </label>
+                )}
+                <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
+                  <input
+                    type="checkbox"
+                    checked={attrForm.active}
+                    onChange={(e) => setAttrForm((p) => ({ ...p, active: e.target.checked }))}
+                    className="rounded border-cream-400 text-purple-950 focus:ring-purple-900"
+                  />
+                  <span className="font-medium text-purple-950">{t('Active in fabric editor', 'ফেব্রিক এডিটরে সচল')}</span>
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                disabled={saving || !canWrite}
+                className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>{editingAttrId ? t('Update Option', 'অপশন আপডেট') : t('Save Option', 'অপশন যোগ করুন')}</span>
+              </button>
+            </form>
+
+            <div className="lg:col-span-8 bg-white rounded-xl border border-cream-300 overflow-hidden">
+              {filteredFabricAttributes.length === 0 ? (
+                <div className="p-10 text-center text-xs text-purple-900/60">
+                  <p>{t('No options found for this attribute group.', 'এই গ্রুপে কোনো অপশন পাওয়া যায়নি।')}</p>
+                </div>
+              ) : (
+                <div className="divide-y divide-cream-200">
+                  {filteredFabricAttributes.map((attr) => {
+                    const attrUseCount = usage?.attributes?.[attr.id] || 0;
+                    const altAttrs = (libraries.attributes || []).filter(
+                      (o) => o.group === fabricAttrGroup && o.id !== attr.id
+                    );
+                    return (
+                      <div key={attr.id} className="px-4 py-3 space-y-2 hover:bg-cream-50/70 transition-colors">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-semibold text-purple-950 truncate">{attr.name_en}</span>
+                              {attr.name_bn && attr.name_bn !== attr.name_en && (
+                                <span className="text-xs text-purple-900/60 truncate">· {attr.name_bn}</span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-2 text-[11px] text-purple-900/60 mt-0.5 tabular-nums flex-wrap">
+                              <span>
+                                {attrUseCount > 0 ? t(`Used by ${attrUseCount}`, `${attrUseCount}টিতে ব্যবহৃত`) : t('Unused', 'অব্যবহৃত')}
+                              </span>
+                              {fabricAttrGroup === 'fabric_opacity' && attr.recommends_lining && (
+                                <>
+                                  <span aria-hidden="true">·</span>
+                                  <span className="text-amber-800 font-medium">{t('Recommends lining', 'আস্তর সুপারিশকৃত')}</span>
+                                </>
+                              )}
+                              <span aria-hidden="true">·</span>
+                              <span className={attr.active !== false ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
+                                {attr.active !== false ? t('Active', 'সচল') : t('Hidden', 'লুকানো')}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmDeleteId(null);
+                                  setEditingAttrId(attr.id);
+                                  setAttrForm({
+                                    name_en: attr.name_en,
+                                    name_bn: attr.name_bn || '',
+                                    recommends_lining: Boolean(attr.recommends_lining),
+                                    active: attr.active !== false
+                                  });
+                                }}
+                                className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                                title={t('Edit', 'এডিট')}
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (confirmDeleteId === attr.id) {
+                                    setConfirmDeleteId(null);
+                                  } else {
+                                    setConfirmDeleteId(attr.id);
+                                    setReassignTarget(altAttrs[0]?.id || '__keep__');
+                                  }
+                                }}
+                                className="p-1.5 text-rose-600/70 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                title={t('Delete', 'মুছুন')}
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {confirmDeleteId === attr.id && (
+                          <div className="p-2.5 rounded-lg bg-rose-50/70 border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                            <div className="flex-1 min-w-0 space-y-1.5">
+                              <p className="font-medium text-rose-900">
+                                {attrUseCount > 0
+                                  ? t(`Assigned to ${attrUseCount} fabric(s). Choose replacement:`, `${attrUseCount}টি কাপড়ে ব্যবহৃত। বিকল্প দিন:`)
+                                  : t('Delete this unused option?', 'অব্যবহৃত অপশনটি মুছবেন?')}
+                              </p>
+                              {attrUseCount > 0 && (
+                                <select
+                                  value={reassignTarget}
+                                  onChange={(e) => setReassignTarget(e.target.value)}
+                                  className="w-full px-2 py-1 bg-white border border-rose-300 rounded text-xs text-purple-950"
+                                >
+                                  {altAttrs.map((alt) => (
+                                    <option key={alt.id} value={alt.id}>
+                                      {t('Reassign to:', 'স্থানান্তর:')} {alt.name_en} ({alt.name_bn})
+                                    </option>
+                                  ))}
+                                  <option value="__keep__">{t('Delete option only (keep text on items)', 'শুধু তালিকা থেকে মুছুন')}</option>
+                                </select>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteAttribute(attr.id, attrUseCount)}
+                                className="px-2.5 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                              >
+                                {t('Confirm Delete', 'নিশ্চিত মুছুন')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2.5 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
+                              >
+                                {t('Cancel', 'বাতিল')}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {manageModalGroup && (
+        <LibraryOptionsManagerModal
+          title={
+            manageModalGroup === 'design_type'
+              ? t('Manage Design Category Types', 'ডিজাইন ক্যাটাগরির ধরন ম্যানেজ করুন')
+              : t('Manage Color Families', 'রঙের ধরন ম্যানেজ করুন')
+          }
+          subtitle={t('Add, rename, or remove options cleanly with safe item reassignment.', 'সহজেই নতুন অপশন যোগ, নাম পরিবর্তন বা নিরাপদ স্থানান্তরসহ মুছে ফেলুন।')}
+          mode="attribute"
+          attributeGroup={manageModalGroup}
+          libraries={libraries}
+          usage={usage}
+          canCreate={canCreate}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          selectedValue={manageModalGroup === 'design_type' ? designForm.type : colorForm.family}
+          onSelectValue={(val) => {
+            if (manageModalGroup === 'design_type') {
+              setDesignForm((p) => ({ ...p, type: val }));
+            } else {
+              setColorForm((p) => ({ ...p, family: val }));
+            }
+          }}
+          onLibrariesUpdated={(next, nextUsage) => {
+            if (nextUsage) setUsage(nextUsage);
+            onLibrariesUpdated(next, nextUsage);
+          }}
+          onClose={() => setManageModalGroup(null)}
+        />
       )}
     </div>
   );
