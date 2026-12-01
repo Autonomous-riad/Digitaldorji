@@ -3,6 +3,7 @@ import { customerApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { SkeletonCard } from '../common/Skeleton';
 import { EmptyState } from '../common/EmptyState';
+import { ViewportPortal } from '../common/ViewportPortal';
 import { toast } from 'sonner';
 import { Ruler, Plus, Trash2, Edit3, CheckCircle2, User, HelpCircle, X, Sparkles } from 'lucide-react';
 
@@ -41,6 +42,15 @@ export const CustomerMeasurements: React.FC = () => {
   useEffect(() => {
     fetchProfiles();
   }, []);
+
+  useEffect(() => {
+    if (!showAddModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAddModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showAddModal]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -166,8 +176,16 @@ export const CustomerMeasurements: React.FC = () => {
 
       {/* Modal to Add New Measurement Profile */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-purple-950/60 backdrop-blur-xs">
-          <div className="bg-cream-50 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-cream-300 space-y-4 max-h-[90vh] overflow-y-auto">
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-purple-950/60 backdrop-blur-xs overscroll-contain animate-fadeIn"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowAddModal(false);
+            }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-cream-50 rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-cream-300 space-y-4 max-h-[90dvh] overflow-y-auto animate-modalPop">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-purple-950 font-serif-title">
                 {t('Add New Anatomical Measurement Profile', 'নতুন বডি মেজারমেন্ট প্রোফাইল যোগ করুন')}
@@ -320,7 +338,8 @@ export const CustomerMeasurements: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+          </div>
+        </ViewportPortal>
       )}
     </div>
   );

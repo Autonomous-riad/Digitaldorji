@@ -105,7 +105,7 @@ export const OrderSuccessModal: React.FC = () => {
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 pb-12 animate-in fade-in zoom-in-95 duration-300">
+    <div className="max-w-3xl mx-auto space-y-6 pb-12 animate-modalPop">
       {/* Celebration Header */}
       <div className="bg-gradient-to-br from-[#232E42] via-[#2C3A52] to-[#354662] text-[#FCFBF8] p-8 rounded-2xl border border-[#9BA3B0] shadow-sm text-center space-y-4">
         <div className="w-16 h-16 bg-[#FCFBF8]/15 text-[#E8ECF2] border border-[#C5CBD4]/40 rounded-full flex items-center justify-center mx-auto shadow-inner">

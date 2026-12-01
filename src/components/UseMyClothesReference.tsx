@@ -170,7 +170,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({ on
   const photosList = referenceClothDetails.samplePhotos || (referenceClothDetails.samplePhotoUrl ? [referenceClothDetails.samplePhotoUrl] : []);
 
   return (
-    <div className="bg-cream-50 rounded-2xl border border-cream-300 p-5 sm:p-7 shadow-xs space-y-7 animate-in fade-in">
+    <div className="bg-cream-50 rounded-2xl border border-cream-300 p-5 sm:p-7 shadow-xs space-y-7 animate-fadeIn">
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl bg-purple-950 text-cream-50 shadow-md">
         <div className="flex items-center gap-3">
@@ -308,7 +308,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({ on
             )}
 
             {scanSuccess && (
-              <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 font-semibold flex items-center gap-2 animate-in fade-in">
+              <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 font-semibold flex items-center gap-2 animate-fadeIn">
                 <Check className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>{t('AI detected garment features & calibrated flat dimensions!', 'এআই ফটো থেকে পোশাকের প্রাথমিক তথ্য শনাক্ত করেছে!')}</span>
               </div>

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { ViewportPortal } from './ViewportPortal';
 
 export interface ModalShellProps {
   onClose: () => void;
@@ -7,6 +8,7 @@ export interface ModalShellProps {
   subtitle?: React.ReactNode;
   icon?: React.ReactNode;
   maxWidthClass?: string;
+  zIndexClass?: string;
   backdropClassName?: string;
   panelClassName?: string;
   headerClassName?: string;
@@ -27,6 +29,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   subtitle,
   icon,
   maxWidthClass = 'max-w-lg',
+  zIndexClass = 'z-50',
   backdropClassName = 'bg-slate-950/60 backdrop-blur-xs',
   panelClassName = 'bg-white border-slate-200',
   headerClassName = 'border-slate-100 bg-white',
@@ -66,19 +69,20 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   );
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-150 ${backdropClassName}`}
-      onClick={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) {
-          onClose();
-        }
-      }}
-      role="dialog"
-      aria-modal="true"
-    >
+    <ViewportPortal>
       <div
-        className={`relative w-full ${maxWidthClass} max-h-[90vh] flex flex-col overflow-hidden rounded-2xl shadow-2xl border ${panelClassName}`}
+        className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn ${backdropClassName}`}
+        onClick={(e) => {
+          if (closeOnBackdrop && e.target === e.currentTarget) {
+            onClose();
+          }
+        }}
+        role="dialog"
+        aria-modal="true"
       >
+        <div
+          className={`relative w-full ${maxWidthClass} max-h-[90dvh] flex flex-col overflow-hidden rounded-2xl shadow-2xl border animate-modalPop ${panelClassName}`}
+        >
         {showHeader && (
           <div className={`shrink-0 flex items-start justify-between gap-3 px-5 py-4 border-b ${headerClassName}`}>
             <div className="flex items-start gap-3 min-w-0">
@@ -117,6 +121,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
           content
         )}
       </div>
-    </div>
+      </div>
+    </ViewportPortal>
   );
 };

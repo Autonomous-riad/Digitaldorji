@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { X, CheckCircle2, Ruler, HelpCircle, User, Sparkles, BookOpen } from 'lucide-react';
+import { ViewportPortal } from './common/ViewportPortal';
 
 interface Props {
   isOpen: boolean;
@@ -12,6 +13,15 @@ interface Props {
 export const MeasurementGuideModal: React.FC<Props> = ({ isOpen, onClose, garmentNameEn = 'Garment', garmentNameBn = 'পোশাক' }) => {
   const { t } = useTailor();
   const [activeTab, setActiveTab] = useState<'men' | 'women'>('women');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -104,15 +114,16 @@ export const MeasurementGuideModal: React.FC<Props> = ({ isOpen, onClose, garmen
   const guides = activeTab === 'men' ? menGuides : womenGuides;
 
   return (
-    <div
-      className="fixed inset-0 z-50 modal-backdrop-dorji flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className="bg-[#FCFBF8] rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden">
+    <ViewportPortal>
+      <div
+        className="fixed inset-0 z-50 modal-backdrop-dorji flex items-center justify-center p-3 sm:p-6 overscroll-contain animate-fadeIn"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        role="dialog"
+        aria-modal="true"
+      >
+        <div className="bg-[#FCFBF8] rounded-2xl max-w-2xl w-full max-h-[90dvh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden animate-modalPop">
         {/* Header */}
         <div className="px-6 py-4 bg-[#EFECE6] border-b border-[#DCE0E6] text-[#1E2530] flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -209,6 +220,7 @@ export const MeasurementGuideModal: React.FC<Props> = ({ isOpen, onClose, garmen
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </ViewportPortal>
   );
 };

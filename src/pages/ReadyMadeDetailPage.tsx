@@ -16,7 +16,9 @@ import {
   AlertCircle,
   Truck,
   Heart,
-  ChevronDown
+  ChevronDown,
+  ZoomIn,
+  X
 } from 'lucide-react';
 import { 
   ReadyMadeProduct, 
@@ -28,6 +30,7 @@ import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { SizeChartModal } from '../components/readymade/SizeChartModal';
 import { ProductCard } from '../components/readymade/ProductCard';
+import { ViewportPortal } from '../components/common/ViewportPortal';
 
 export const ReadyMadeDetailPage: React.FC = () => {
   const { currentPath, navigate } = useRouter();
@@ -50,8 +53,18 @@ export const ReadyMadeDetailPage: React.FC = () => {
   const [selectedCustoms, setSelectedCustoms] = useState<Record<string, SelectedCustomization>>({});
   const [quantity, setQuantity] = useState(1);
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [addNotice, setAddNotice] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'fabric' | 'care' | 'delivery'>('fabric');
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [lightboxOpen]);
 
   // Load product detail & related
   useEffect(() => {
@@ -215,7 +228,10 @@ export const ReadyMadeDetailPage: React.FC = () => {
           {/* Left Gallery: Sticky Column (lg:col-span-6) */}
           <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-20">
             {/* Primary Main Image Frame */}
-            <div className="relative aspect-3/4 rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-sm group">
+            <div
+              onClick={() => setLightboxOpen(true)}
+              className="relative aspect-3/4 rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-sm group cursor-zoom-in"
+            >
               <img
                 src={activeImage}
                 alt={product.name_en}
@@ -239,7 +255,90 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   </span>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setLightboxOpen(true);
+                }}
+                aria-label={t('Zoom product image', 'বড় করে দেখুন')}
+                className="absolute bottom-3.5 right-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/95 hover:bg-white text-slate-900 border border-slate-200 shadow-sm text-xs font-semibold cursor-pointer transition-colors"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+                <span>{t('Preview', 'বড় করে দেখুন')}</span>
+              </button>
             </div>
+
+            {/* Viewport-Centered Gallery Lightbox */}
+            {lightboxOpen && (
+              <ViewportPortal>
+                <div
+                  className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overscroll-contain animate-fadeIn"
+                  onClick={() => setLightboxOpen(false)}
+                  role="dialog"
+                  aria-modal="true"
+                >
+                  <div
+                    className="bg-white rounded-2xl max-w-3xl w-full max-h-[92dvh] flex flex-col overflow-hidden border border-slate-200 shadow-2xl animate-modalPop"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50 shrink-0">
+                      <div className="min-w-0">
+                        <h3 className="text-sm sm:text-base font-bold text-slate-950 truncate">
+                          {lang === 'bn' ? product.name_bn : product.name_en}
+                        </h3>
+                        <p className="text-xs text-slate-500 font-mono tabular-nums">
+                          ৳{liveUnitPrice.toLocaleString()}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setLightboxOpen(false)}
+                        aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
+                        className="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
+                    </div>
+
+                    <div className="flex-1 min-h-0 p-4 sm:p-6 bg-slate-50/70 flex items-center justify-center overflow-hidden">
+                      <img
+                        src={activeImage}
+                        alt={product.name_en}
+                        className="max-h-[65dvh] w-auto max-w-full object-contain rounded-xl border border-slate-200 bg-white shadow-xs"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg';
+                        }}
+                      />
+                    </div>
+
+                    {product.images && product.images.length > 1 && (
+                      <div className="px-5 py-3 border-t border-slate-200 bg-white flex items-center gap-2 overflow-x-auto shrink-0">
+                        {product.images.map((img) => (
+                          <button
+                            key={img.id}
+                            type="button"
+                            onClick={() => setActiveImage(img.image_url)}
+                            className={`w-14 h-16 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${
+                              activeImage === img.image_url
+                                ? 'border-indigo-700 ring-2 ring-indigo-200'
+                                : 'border-slate-200 opacity-70 hover:opacity-100'
+                            }`}
+                          >
+                            <img
+                              src={img.image_url}
+                              alt={img.alt_en || product.name_en}
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </ViewportPortal>
+            )}
 
             {/* Thumbnail Carousel */}
             {product.images && product.images.length > 1 && (

@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { toast } from 'sonner';
 import { ModalShell } from '../common/ModalShell';
+import { ViewportPortal } from '../common/ViewportPortal';
 import {
   ShieldAlert,
   UserPlus,
@@ -128,6 +129,15 @@ export const AdminStaff: React.FC = () => {
   const [savingUser, setSavingUser] = useState(false);
   const [showAdvancedPerms, setShowAdvancedPerms] = useState(false);
   const [selectedRoleCard, setSelectedRoleCard] = useState<'manager' | 'delivery' | 'followup' | 'editor' | 'viewer' | 'admin'>('manager');
+
+  useEffect(() => {
+    if (!showUserModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowUserModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showUserModal]);
 
   const generateQuickPassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
@@ -1143,13 +1153,16 @@ export const AdminStaff: React.FC = () => {
           USER ADD / EDIT MODAL (Viewport-Fitted 3-Part Layout)
       ======================================================== */}
       {showUserModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-xs"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowUserModal(false);
-          }}
-        >
-          <div className="bg-white border border-cream-300 rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl text-purple-950">
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-xs overscroll-contain animate-fadeIn"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowUserModal(false);
+            }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-white border border-cream-300 rounded-2xl max-w-2xl w-full max-h-[90dvh] flex flex-col overflow-hidden shadow-2xl text-purple-950 animate-modalPop">
             {/* Fixed Modal Header */}
             <div className="shrink-0 flex items-center justify-between px-5 sm:px-6 py-4 border-b border-cream-200 bg-white">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -1468,7 +1481,8 @@ export const AdminStaff: React.FC = () => {
               </div>
             </form>
           </div>
-        </div>
+          </div>
+        </ViewportPortal>
       )}
 
       {/* ========================================================

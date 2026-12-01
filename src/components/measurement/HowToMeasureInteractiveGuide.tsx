@@ -780,12 +780,12 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
 
   return (
     <div 
-      className={`bg-cream-50 rounded-2xl border-2 border-purple-900/30 shadow-xl overflow-hidden flex flex-col text-purple-950 transition-all duration-300 animate-in fade-in slide-in-from-top-2 ${
-        variant === 'modal' ? 'max-w-xl w-full max-h-[92vh] overflow-y-auto' : 'w-full'
+      className={`bg-cream-50 rounded-2xl border-2 border-purple-900/30 shadow-xl overflow-hidden flex flex-col text-purple-950 transition-all duration-300 animate-stepFadeIn ${
+        variant === 'modal' ? 'max-w-xl w-full max-h-[90dvh]' : 'w-full'
       }`}
     >
       {/* 1. Atelier Guide Header Bar */}
-      <div className="bg-gradient-to-r from-purple-950 via-[#263449] to-purple-950 text-cream-50 p-3 sm:p-4 flex items-center justify-between border-b border-purple-800">
+      <div className="shrink-0 bg-gradient-to-r from-purple-950 via-[#263449] to-purple-950 text-cream-50 p-3 sm:p-4 flex items-center justify-between border-b border-purple-800">
         <div className="flex items-center gap-2.5">
           <div className="w-9 h-9 rounded-xl bg-cream-50 text-[#0F172A] border border-cream-300 flex items-center justify-center shrink-0 shadow-xs">
             <Ruler className="w-5 h-5 text-[#0F172A] stroke-[2.25]" />
@@ -846,6 +846,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
         </div>
       </div>
 
+      <div className={variant === 'modal' ? 'flex-1 min-h-0 overflow-y-auto' : ''}>
       {/* 2. Interactive Animated Diagram Canvas */}
       <div className="relative bg-cream-100 p-3 sm:p-4 border-b border-cream-300 flex flex-col items-center justify-center overflow-hidden min-h-[190px] sm:min-h-[230px]">
         {/* Subtle decorative tailoring measuring grid background */}
@@ -1372,6 +1373,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

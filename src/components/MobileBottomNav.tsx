@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { mergeHomepageConfig, NavTargetType } from '../data/defaultHomepageConfig';
 import { renderCustomIcon } from './Header';
 import { ArrowRight, X } from 'lucide-react';
+import { ViewportPortal } from './common/ViewportPortal';
 
 export const MobileBottomNav: React.FC = () => {
   const { 
@@ -91,7 +92,8 @@ export const MobileBottomNav: React.FC = () => {
   };
 
   return (
-    <div
+    <ViewportPortal lockScroll={false}>
+      <div
       style={{
         backgroundColor: hCfg.bgColor,
         borderColor: hCfg.borderColor,
@@ -168,7 +170,8 @@ export const MobileBottomNav: React.FC = () => {
           );
         })}
       </div>
-    </div>
+      </div>
+    </ViewportPortal>
   );
 };
 

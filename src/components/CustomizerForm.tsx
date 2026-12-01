@@ -26,7 +26,8 @@ import {
   SlidersHorizontal,
   Star,
   CheckCheck,
-  Search
+  Search,
+  ZoomIn
 } from 'lucide-react';
 
 export const CustomizerForm: React.FC = () => {
@@ -43,9 +44,13 @@ export const CustomizerForm: React.FC = () => {
   } = useTailor();
 
   const [activeGuideModal, setActiveGuideModal] = useState<{
-    guide: CustomizationOptionGuide;
+    groupId: string;
+    optionId: string;
+    customImage?: string;
+    priceDelta: number;
     labelEn: string;
     labelBn: string;
+    guide?: CustomizationOptionGuide;
   } | null>(null);
 
   const [activeCompareGroup, setActiveCompareGroup] = useState<GarmentCustomizationGroup | null>(null);
@@ -596,24 +601,31 @@ export const CustomizerForm: React.FC = () => {
                               </div>
                             )}
 
-                            {/* Quick Info Button */}
-                            {guide && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setActiveGuideModal({
-                                    guide,
-                                    labelEn: option.labelEn,
-                                    labelBn: option.labelBn
-                                  });
-                                }}
-                                className="absolute bottom-1.5 right-1.5 p-1 sm:p-1.5 rounded-full bg-[#FCFBF8]/95 hover:bg-[#2C3A52] hover:text-[#FCFBF8] text-[#1E2530] shadow-xs transition-colors border border-[#C5CBD4] cursor-pointer z-10"
-                                title={t('Click to understand this styling option', 'এই স্টাইলের বিস্তারিত জানুন')}
-                              >
+                            {/* Quick Preview / Info Button (works for all options, including custom uploaded styles) */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveGuideModal({
+                                  groupId: group.id,
+                                  optionId: option.id,
+                                  customImage: option.image,
+                                  priceDelta: option.priceDelta || 0,
+                                  labelEn: option.labelEn,
+                                  labelBn: option.labelBn,
+                                  guide
+                                });
+                              }}
+                              className="absolute bottom-1.5 right-1.5 p-1 sm:p-1.5 rounded-full bg-[#FCFBF8]/95 hover:bg-[#2C3A52] hover:text-[#FCFBF8] text-[#1E2530] shadow-xs transition-colors border border-[#C5CBD4] cursor-pointer z-10"
+                              title={guide ? t('Click to understand this styling option', 'এই স্টাইলের বিস্তারিত ও বড় ছবি দেখুন') : t('Click to preview large option image', 'বড় করে দেখুন')}
+                              aria-label={t('Preview styling option', 'স্টাইল অপশন প্রিভিউ')}
+                            >
+                              {guide ? (
                                 <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                              </button>
-                            )}
+                              ) : (
+                                <ZoomIn className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                              )}
+                            </button>
                           </div>
 
                           {/* Title & User-Friendly Explanation */}
@@ -708,7 +720,7 @@ export const CustomizerForm: React.FC = () => {
               </div>
 
               {stitchingSpecs.hasMonogram && (
-                <div className="p-4 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-4 animate-in fade-in">
+                <div className="p-4 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-4 animate-fadeIn">
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
                     {/* Monogram Text Input */}
                     <div>
@@ -897,7 +909,9 @@ export const CustomizerForm: React.FC = () => {
       {/* Category Side-by-Side Comparison Modal */}
       {activeCompareGroup && (
         <ModalShell
-          onClose={() => setActiveCompareGroup(null)}
+          onClose={() => {
+            if (!activeGuideModal) setActiveCompareGroup(null);
+          }}
           maxWidthClass="max-w-2xl"
           backdropClassName="modal-backdrop-dorji"
           panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
@@ -951,6 +965,25 @@ export const CustomizerForm: React.FC = () => {
 
                   <div className="w-full h-24 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] flex items-center justify-center overflow-hidden relative group/art">
                     <CustomizationOptionArt optionId={opt.id} customImage={opt.image} isSelected={isSelected} />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveGuideModal({
+                          groupId: activeCompareGroup.id,
+                          optionId: opt.id,
+                          customImage: opt.image,
+                          priceDelta: opt.priceDelta || 0,
+                          labelEn: opt.labelEn,
+                          labelBn: opt.labelBn,
+                          guide
+                        });
+                      }}
+                      className="absolute bottom-1.5 right-1.5 p-1 rounded-full bg-[#FCFBF8]/95 hover:bg-[#2C3A52] hover:text-[#FCFBF8] text-[#1E2530] shadow-xs border border-[#C5CBD4] transition-colors cursor-pointer"
+                      title={t('Zoom preview', 'বড় করে দেখুন')}
+                      aria-label={t('Preview option', 'অপশন প্রিভিউ')}
+                    >
+                      <ZoomIn className="w-3 h-3" />
+                    </button>
                   </div>
 
                   {guide && (
@@ -986,11 +1019,12 @@ export const CustomizerForm: React.FC = () => {
         </ModalShell>
       )}
 
-      {/* Option Guide Explanation Modal */}
+      {/* Option Guide & Preview Lightbox Modal */}
       {activeGuideModal && (
         <ModalShell
           onClose={() => setActiveGuideModal(null)}
           maxWidthClass="max-w-lg"
+          zIndexClass={activeCompareGroup ? 'z-[60]' : 'z-50'}
           backdropClassName="modal-backdrop-dorji"
           panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
           headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
@@ -1003,9 +1037,16 @@ export const CustomizerForm: React.FC = () => {
           }
           title={
             <div>
-              <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4] mb-0.5">
-                {activeGuideModal.guide.badge}
-              </span>
+              <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4]">
+                  {activeGuideModal.guide?.badge || t('Style Option Preview', 'স্টাইল অপশন প্রিভিউ')}
+                </span>
+                <span className="text-[11px] font-mono tabular-nums font-bold text-[#2C3A52]">
+                  {activeGuideModal.priceDelta === 0
+                    ? t('Included (৳0)', 'অন্তর্ভুক্ত (৳০)')
+                    : `+৳${activeGuideModal.priceDelta.toLocaleString()}`}
+                </span>
+              </div>
               <div className="font-serif-title text-[#1E2530]">
                 {t(activeGuideModal.labelEn, activeGuideModal.labelBn)}
               </div>
@@ -1013,59 +1054,85 @@ export const CustomizerForm: React.FC = () => {
           }
           bodyClassName="p-5 sm:p-6 space-y-4"
           footer={
-            <button
-              type="button"
-              onClick={() => setActiveGuideModal(null)}
-              className="w-full py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
-            >
-              {t('Got It, Close Guide', 'বুঝেছি, বন্ধ করুন')}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setActiveGuideModal(null)}
+                className="px-4 py-2.5 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+              >
+                {t('Close', 'বন্ধ করুন')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  updateCustomization(activeGuideModal.groupId, activeGuideModal.optionId);
+                  setActiveGuideModal(null);
+                }}
+                className="flex-1 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
+              >
+                {t('Select This Style', 'এই স্টাইল বেছে নিন')}
+              </button>
+            </div>
           }
         >
-          {/* High-def illustration */}
-          <div className="w-full h-36 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] overflow-hidden flex items-center justify-center p-2">
+          {/* High-def visual / uploaded photo */}
+          <div className="w-full h-52 sm:h-60 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] overflow-hidden flex items-center justify-center p-2">
             <CustomizationOptionArt 
-              optionId={activeGuideModal.guide.id} 
-              customImage={activeGarment?.customizationGroups?.flatMap(g => g.options)?.find(o => o.id === activeGuideModal.guide.id)?.image}
+              optionId={activeGuideModal.optionId} 
+              customImage={
+                activeGuideModal.customImage ||
+                activeGarment?.customizationGroups?.flatMap(g => g.options)?.find(o => o.id === activeGuideModal.optionId)?.image
+              }
               isSelected={true} 
-              className="w-full h-32" 
+              className="w-full h-full object-contain" 
             />
           </div>
 
-          {/* Explanation & Bengali */}
-          <div className="space-y-2">
-            <h4 className="text-xs font-bold text-[#2C3A52] uppercase tracking-wider">
-              {t('Style Overview & What Makes It Unique', 'এই ডিজাইনের বৈশিষ্ট্য ও সুবিধা')}
-            </h4>
-            <p className="text-xs text-[#1E2530] leading-relaxed bg-[#F6F4EF] p-3 rounded-lg border border-[#DCE0E6]">
-              {t(activeGuideModal.guide.simpleExplanation, activeGuideModal.guide.simpleExplanationBn)}
-            </p>
-          </div>
+          {activeGuideModal.guide ? (
+            <>
+              {/* Explanation & Bengali */}
+              <div className="space-y-2">
+                <h4 className="text-xs font-bold text-[#2C3A52] uppercase tracking-wider">
+                  {t('Style Overview & What Makes It Unique', 'এই ডিজাইনের বৈশিষ্ট্য ও সুবিধা')}
+                </h4>
+                <p className="text-xs text-[#1E2530] leading-relaxed bg-[#F6F4EF] p-3 rounded-lg border border-[#DCE0E6]">
+                  {t(activeGuideModal.guide.simpleExplanation, activeGuideModal.guide.simpleExplanationBn)}
+                </p>
+              </div>
 
-          {/* Key Visual Highlights */}
-          <div className="space-y-1.5">
-            <h4 className="text-xs font-bold text-[#2C3A52] uppercase tracking-wider">
-              {t('Visual Highlights', 'প্রধান হাইলাইটস')}
-            </h4>
-            <ul className="grid grid-cols-1 gap-1.5">
-              {activeGuideModal.guide.visualHighlights.map((highlight, idx) => (
-                <li key={idx} className="flex items-center gap-2 text-xs text-[#434C5E]">
-                  <Check className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
-                  <span>{highlight}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+              {/* Key Visual Highlights */}
+              <div className="space-y-1.5">
+                <h4 className="text-xs font-bold text-[#2C3A52] uppercase tracking-wider">
+                  {t('Visual Highlights', 'প্রধান হাইলাইটস')}
+                </h4>
+                <ul className="grid grid-cols-1 gap-1.5">
+                  {activeGuideModal.guide.visualHighlights.map((highlight, idx) => (
+                    <li key={idx} className="flex items-center gap-2 text-xs text-[#434C5E]">
+                      <Check className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                      <span>{highlight}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-          {/* Best For */}
-          <div className="pt-2 border-t border-[#DCE0E6] flex items-center justify-between gap-2">
-            <span className="text-xs text-[#5C6677] font-medium">
-              {t('Recommended Occasion:', 'উপযুক্ত উপলক্ষ:')}
-            </span>
-            <span className="text-xs font-bold text-[#1E2530] bg-[#EFECE6] border border-[#C5CBD4] px-2.5 py-1 rounded-lg">
-              {activeGuideModal.guide.bestFor}
-            </span>
-          </div>
+              {/* Best For */}
+              <div className="pt-2 border-t border-[#DCE0E6] flex items-center justify-between gap-2">
+                <span className="text-xs text-[#5C6677] font-medium">
+                  {t('Recommended Occasion:', 'উপযুক্ত উপলক্ষ:')}
+                </span>
+                <span className="text-xs font-bold text-[#1E2530] bg-[#EFECE6] border border-[#C5CBD4] px-2.5 py-1 rounded-lg">
+                  {activeGuideModal.guide.bestFor}
+                </span>
+              </div>
+            </>
+          ) : (
+            <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs text-[#434C5E] leading-relaxed">
+              {t(
+                'Custom atelier styling option crafted by our master tailors to match your selected garment proportions.',
+                'আমাদের মাস্টার টেইলারদের নিখুঁত ফিনিশিংয়ে তৈরি কাস্টম স্টাইল অপশন।'
+              )}
+            </div>
+          )}
         </ModalShell>
       )}
     </div>

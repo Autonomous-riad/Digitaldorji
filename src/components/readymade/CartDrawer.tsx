@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   X, 
   Trash2, 
@@ -17,6 +17,7 @@ import {
 import { useReadyMadeCart } from '../../context/ReadyMadeCartContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
+import { ViewportPortal } from '../common/ViewportPortal';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -44,6 +45,15 @@ export const CartDrawer: React.FC = () => {
   const [isApplying, setIsApplying] = useState(false);
   const [stockNotice, setStockNotice] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!isCartOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsCartOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isCartOpen, setIsCartOpen]);
+
   if (!isCartOpen) return null;
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
@@ -68,7 +78,8 @@ export const CartDrawer: React.FC = () => {
   const finalTotal = Math.max(0, rawTotal - couponDiscount);
 
   return (
-    <div className="fixed inset-0 z-40 overflow-hidden">
+    <ViewportPortal>
+      <div className="fixed inset-0 z-40 overflow-hidden overscroll-contain">
       {/* Backdrop */}
       <div 
         className="absolute inset-0 modal-backdrop-dorji transition-opacity animate-fadeIn"
@@ -431,6 +442,7 @@ export const CartDrawer: React.FC = () => {
           )}
         </div>
       </div>
-    </div>
+      </div>
+    </ViewportPortal>
   );
 };

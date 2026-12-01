@@ -1,15 +1,18 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   X,
   Check,
   Plus,
   Upload,
-  Loader2
+  Loader2,
+  ZoomIn,
+  RotateCcw
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ProductLibraries } from '../../../types/productStudio';
 import { adminApi, productStudioApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
+import { ViewportPortal } from '../../common/ViewportPortal';
 
 interface FabricInspectorDrawerProps {
   fabric: any | null;
@@ -64,8 +67,23 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   const [uploadingField, setUploadingField] = useState<'main' | 'swatch' | null>(null);
   const [quickCatName, setQuickCatName] = useState('');
   const [addingQuickCat, setAddingQuickCat] = useState(false);
+  const [previewImage, setPreviewImage] = useState<{ url: string; label: string } | null>(null);
   const mainFileRef = useRef<HTMLInputElement>(null);
   const swatchFileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (previewImage) {
+          setPreviewImage(null);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewImage, onClose]);
 
   const fabricCategories = useMemo(
     () => (libraries.categories || []).filter((c) => c.scope === 'fabric' || c.scope === 'all'),
@@ -231,23 +249,32 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
+    <ViewportPortal>
+      <div className="fixed inset-0 z-50 flex justify-end overscroll-contain">
       <div className="fixed inset-0 bg-purple-950/45 backdrop-blur-[1px]" onClick={onClose} />
       <div className="relative z-10 w-full max-w-3xl bg-white h-full flex flex-col border-l border-cream-300 shadow-2xl">
         {/* Live Preview Header */}
         <div className="px-5 py-4 border-b border-cream-300 flex items-center justify-between gap-4 bg-cream-50/70">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setPreviewImage({ url: image || '/images/fabrics/giza-egyptian-cotton.jpg', label: nameEn || t('Main Fabric Photo', 'মূল কাপড়ের ছবি') })}
+              className="relative shrink-0 group cursor-pointer"
+              title={t('Preview fabric photo', 'বড় ছবি দেখুন')}
+            >
               <img
                 src={image || '/images/fabrics/giza-egyptian-cotton.jpg'}
                 alt={nameEn || 'Fabric'}
                 className="w-12 h-12 rounded-lg object-cover border border-cream-300 bg-cream-100"
               />
+              <span className="absolute inset-0 rounded-lg bg-slate-950/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <ZoomIn className="w-4 h-4 text-white" />
+              </span>
               <span
                 className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-white shadow-xs"
                 style={{ backgroundColor: colorHex }}
               />
-            </div>
+            </button>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <h2 className="text-base font-bold text-purple-950 truncate">
@@ -711,26 +738,56 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="border border-cream-300 rounded-lg p-3 space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-purple-950">{t('Main Fabric Photo', 'মূল কাপড়ের ছবি')}</span>
-                    <input
-                      ref={mainFileRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => e.target.files?.[0] && handleUpload('main', e.target.files[0])}
-                    />
-                    <button
-                      type="button"
-                      disabled={uploadingField === 'main'}
-                      onClick={() => mainFileRef.current?.click()}
-                      className="px-2.5 py-1 text-[11px] font-semibold bg-purple-950 text-white rounded flex items-center gap-1 cursor-pointer"
-                    >
-                      {uploadingField === 'main' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
-                      {t('Upload', 'আপলোড')}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {image && (
+                        <button
+                          type="button"
+                          onClick={() => setImage('/images/fabrics/giza-egyptian-cotton.jpg')}
+                          className="p-1 text-purple-950/60 hover:text-purple-950 hover:bg-cream-100 rounded cursor-pointer"
+                          title={t('Reset to default photo', 'ডিফল্ট ছবিতে ফিরুন')}
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                      )}
+                      <input
+                        ref={mainFileRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => e.target.files?.[0] && handleUpload('main', e.target.files[0])}
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingField === 'main'}
+                        onClick={() => mainFileRef.current?.click()}
+                        className="px-2.5 py-1 text-[11px] font-semibold bg-purple-950 text-white rounded flex items-center gap-1 cursor-pointer"
+                      >
+                        {uploadingField === 'main' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+                        {t('Upload', 'আপলোড')}
+                      </button>
+                    </div>
                   </div>
-                  <img src={image} alt="Main" className="w-full h-36 object-cover rounded border border-cream-200 bg-cream-50" />
+                  <div
+                    onClick={() => image && setPreviewImage({ url: image, label: t('Main Fabric Photo', 'মূল কাপড়ের ছবি') })}
+                    className={`relative rounded border border-cream-200 bg-cream-50 overflow-hidden group ${image ? 'cursor-zoom-in' : ''}`}
+                  >
+                    <img src={image} alt="Main" className="w-full h-36 object-cover" />
+                    {image && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPreviewImage({ url: image, label: t('Main Fabric Photo', 'মূল কাপড়ের ছবি') });
+                        }}
+                        aria-label={t('Preview main fabric photo', 'বড় ছবি দেখুন')}
+                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/95 hover:bg-white text-purple-950 border border-cream-300 shadow-xs cursor-pointer"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   <input
                     value={image}
                     onChange={(e) => setImage(e.target.value)}
@@ -740,26 +797,56 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                 </div>
 
                 <div className="border border-cream-300 rounded-lg p-3 space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-purple-950">{t('Texture Swatch Close-up', 'টেক্সচার সোয়াচ ছবি')}</span>
-                    <input
-                      ref={swatchFileRef}
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => e.target.files?.[0] && handleUpload('swatch', e.target.files[0])}
-                    />
-                    <button
-                      type="button"
-                      disabled={uploadingField === 'swatch'}
-                      onClick={() => swatchFileRef.current?.click()}
-                      className="px-2.5 py-1 text-[11px] font-semibold bg-purple-950 text-white rounded flex items-center gap-1 cursor-pointer"
-                    >
-                      {uploadingField === 'swatch' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
-                      {t('Upload', 'আপলোড')}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {swatchImage && (
+                        <button
+                          type="button"
+                          onClick={() => setSwatchImage('/images/fabrics/giza-egyptian-cotton.jpg')}
+                          className="p-1 text-purple-950/60 hover:text-purple-950 hover:bg-cream-100 rounded cursor-pointer"
+                          title={t('Reset to default swatch', 'ডিফল্ট সোয়াচে ফিরুন')}
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                      )}
+                      <input
+                        ref={swatchFileRef}
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => e.target.files?.[0] && handleUpload('swatch', e.target.files[0])}
+                      />
+                      <button
+                        type="button"
+                        disabled={uploadingField === 'swatch'}
+                        onClick={() => swatchFileRef.current?.click()}
+                        className="px-2.5 py-1 text-[11px] font-semibold bg-purple-950 text-white rounded flex items-center gap-1 cursor-pointer"
+                      >
+                        {uploadingField === 'swatch' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
+                        {t('Upload', 'আপলোড')}
+                      </button>
+                    </div>
                   </div>
-                  <img src={swatchImage} alt="Swatch" className="w-full h-36 object-cover rounded border border-cream-200 bg-cream-50" />
+                  <div
+                    onClick={() => swatchImage && setPreviewImage({ url: swatchImage, label: t('Texture Swatch Close-up', 'টেক্সচার সোয়াচ ছবি') })}
+                    className={`relative rounded border border-cream-200 bg-cream-50 overflow-hidden group ${swatchImage ? 'cursor-zoom-in' : ''}`}
+                  >
+                    <img src={swatchImage} alt="Swatch" className="w-full h-36 object-cover" />
+                    {swatchImage && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPreviewImage({ url: swatchImage, label: t('Texture Swatch Close-up', 'টেক্সচার সোয়াচ ছবি') });
+                        }}
+                        aria-label={t('Preview texture swatch', 'বড় ছবি দেখুন')}
+                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/95 hover:bg-white text-purple-950 border border-cream-300 shadow-xs cursor-pointer"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                   <input
                     value={swatchImage}
                     onChange={(e) => setSwatchImage(e.target.value)}
@@ -814,6 +901,56 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
           </button>
         </div>
       </div>
-    </div>
+      </div>
+
+      {/* Fabric Photo Lightbox Preview */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-[60] bg-purple-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+          onClick={() => setPreviewImage(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-xl bg-white border border-cream-300 rounded-2xl overflow-hidden shadow-2xl animate-modalPop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-50/70">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-purple-950 truncate">
+                  {nameEn.trim() || t('Fabric Photo', 'কাপড়ের ছবি')} — {previewImage.label}
+                </h3>
+                <p className="text-[11px] font-mono text-purple-950/60 truncate">{previewImage.url}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
+                className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 bg-cream-50/60 flex items-center justify-center min-h-[260px]">
+              <img
+                src={previewImage.url}
+                alt={previewImage.label}
+                referrerPolicy="no-referrer"
+                className="max-h-[65dvh] max-w-full object-contain rounded-lg border border-cream-300 bg-white"
+              />
+            </div>
+            <div className="px-5 py-3 border-t border-cream-300 bg-white flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="px-4 py-1.5 rounded-lg bg-purple-950 hover:bg-purple-900 text-white text-xs font-semibold cursor-pointer"
+              >
+                {t('Close', 'বন্ধ করুন')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </ViewportPortal>
   );
 };

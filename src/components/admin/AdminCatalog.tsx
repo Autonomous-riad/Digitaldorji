@@ -3,10 +3,11 @@ import { useTailor } from '../../context/TailorContext';
 import { GARMENTS_DATA } from '../../data/garments';
 import { DIGITAL_FABRICS_DATA } from '../../data/fabrics';
 import { adminApi, uploadApi } from '../../services/api';
-import { BookOpen, Scissors, Sparkles, Check, X, Plus, Edit3, Edit2, Ruler, Eye, EyeOff, Loader2, Camera, Upload, Image as ImageIcon, CheckCircle2, RefreshCw, SlidersHorizontal, Trash2, RotateCcw, AlertCircle } from 'lucide-react';
+import { BookOpen, Scissors, Sparkles, Check, X, Plus, Edit3, Edit2, Ruler, Eye, EyeOff, Loader2, Camera, Upload, Image as ImageIcon, CheckCircle2, RefreshCw, SlidersHorizontal, Trash2, RotateCcw, AlertCircle, ZoomIn } from 'lucide-react';
 import { AdminOptionPictureModal } from './AdminOptionPictureModal';
 import { CustomizationOptionArt } from '../CustomizationArt';
 import { ModalShell } from '../common/ModalShell';
+import { ViewportPortal } from '../common/ViewportPortal';
 
 const ATELIER_FABRIC_PRESETS = [
   { name: 'Giza Egyptian Cotton', category: 'Cotton', url: '/images/fabrics/giza-egyptian-cotton.jpg' },
@@ -95,6 +96,12 @@ export const AdminCatalog: React.FC = () => {
 
   // Add new customization component group modal state
   const [showAddGroupModal, setShowAddGroupModal] = useState(false);
+  const [previewOptionLightbox, setPreviewOptionLightbox] = useState<{
+    groupId: string;
+    groupTitleEn: string;
+    groupTitleBn: string;
+    option: any;
+  } | null>(null);
   const [newGroupForm, setNewGroupForm] = useState({
     titleEn: '',
     titleBn: '',
@@ -161,6 +168,33 @@ export const AdminCatalog: React.FC = () => {
   useEffect(() => {
     loadCatalogData();
   }, []);
+
+  useEffect(() => {
+    if (!managingOptionsGarment && !previewOptionLightbox) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (previewOptionLightbox) {
+        setPreviewOptionLightbox(null);
+      } else if (
+        managingOptionsGarment &&
+        !addingOptionToGroup &&
+        !editingOptionDetails &&
+        !showAddGroupModal &&
+        !editingOptionItem
+      ) {
+        setManagingOptionsGarment(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    managingOptionsGarment,
+    previewOptionLightbox,
+    addingOptionToGroup,
+    editingOptionDetails,
+    showAddGroupModal,
+    editingOptionItem
+  ]);
 
   const toggleGarmentActive = async (id: string) => {
     const item = garmentsList.find(g => g.id === id);
@@ -733,14 +767,16 @@ export const AdminCatalog: React.FC = () => {
   return (
     <div className="space-y-6">
       {toast && (
-        <div className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-xl border text-xs font-semibold shadow-lg transition-all animate-fade-in ${
-          toast.type === 'success' 
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
-            : 'bg-red-50 border-red-200 text-red-800'
-        }`}>
-          <Check className="w-4 h-4 shrink-0" />
-          <span>{toast.message}</span>
-        </div>
+        <ViewportPortal lockScroll={false}>
+          <div className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-4 py-3 rounded-xl border text-xs font-semibold shadow-lg transition-all animate-stepFadeIn ${
+            toast.type === 'success' 
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}>
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{toast.message}</span>
+          </div>
+        </ViewportPortal>
       )}
 
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -1797,11 +1833,19 @@ export const AdminCatalog: React.FC = () => {
 
       {/* Garment Customization Options Manager Modal */}
       {managingOptionsGarment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div 
-            className="bg-white rounded-2xl max-w-4xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs overscroll-contain animate-fadeIn"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setManagingOptionsGarment(null);
+            }}
+            role="dialog"
+            aria-modal="true"
           >
+            <div 
+              className="bg-white rounded-2xl max-w-4xl w-full max-h-[92dvh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-modalPop"
+              onClick={(e) => e.stopPropagation()}
+            >
             {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50 shrink-0">
               <div className="flex items-center gap-3">
@@ -1929,25 +1973,41 @@ export const AdminCatalog: React.FC = () => {
                               className="w-full h-full"
                             />
 
-                            {/* Camera overlay button */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingOptionItem({
-                                  groupId: group.id,
-                                  groupTitleEn: group.titleEn,
-                                  groupTitleBn: group.titleBn,
-                                  option: opt
-                                });
-                              }}
-                              className="absolute inset-0 bg-blue-900/60 text-white flex flex-col items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                              title={t('Change photo for this option', 'এই অপশনের ছবি পরিবর্তন')}
-                            >
-                              <Camera className="w-4 h-4 mb-0.5" />
-                              <span className="text-[10px] font-bold">
-                                {t('Change Photo', 'ছবি বদলান')}
-                              </span>
-                            </button>
+                            {/* Hover controls: Preview & Change Photo */}
+                            <div className="absolute inset-0 bg-blue-900/60 text-white flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPreviewOptionLightbox({
+                                    groupId: group.id,
+                                    groupTitleEn: group.titleEn,
+                                    groupTitleBn: group.titleBn,
+                                    option: opt
+                                  });
+                                }}
+                                className="p-2 rounded-lg bg-white/95 hover:bg-white text-slate-900 shadow-xs transition-colors cursor-pointer"
+                                title={t('Preview large image', 'বড় ছবি দেখুন')}
+                                aria-label={t('Preview option image', 'অপশন ছবি দেখুন')}
+                              >
+                                <ZoomIn className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingOptionItem({
+                                    groupId: group.id,
+                                    groupTitleEn: group.titleEn,
+                                    groupTitleBn: group.titleBn,
+                                    option: opt
+                                  });
+                                }}
+                                className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white shadow-xs flex items-center gap-1 text-[10px] font-bold transition-colors cursor-pointer"
+                                title={t('Change photo for this option', 'এই অপশনের ছবি পরিবর্তন')}
+                              >
+                                <Camera className="w-3.5 h-3.5" />
+                                <span>{t('Change', 'বদলান')}</span>
+                              </button>
+                            </div>
 
                             {/* Badges */}
                             <div className="absolute top-1 left-1 right-1 flex items-center justify-between pointer-events-none">
@@ -2046,7 +2106,8 @@ export const AdminCatalog: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </ViewportPortal>
       )}
 
       {/* Modal: Add New Option to a Category */}
@@ -2055,6 +2116,7 @@ export const AdminCatalog: React.FC = () => {
           onClose={() => setAddingOptionToGroup(null)}
           onSubmit={handleCreateOption}
           maxWidthClass="max-w-lg"
+          zIndexClass="z-[60]"
           backdropClassName="bg-slate-950/70 backdrop-blur-xs"
           title={t('Add New Style Option', 'নতুন স্টাইল অপশন যোগ করুন')}
           subtitle={t(addingOptionToGroup.groupTitleEn, addingOptionToGroup.groupTitleBn)}
@@ -2162,6 +2224,7 @@ export const AdminCatalog: React.FC = () => {
           onClose={() => setEditingOptionDetails(null)}
           onSubmit={handleSaveEditOption}
           maxWidthClass="max-w-lg"
+          zIndexClass="z-[60]"
           backdropClassName="bg-slate-950/70 backdrop-blur-xs"
           title={t('Edit Option Details', 'অপশনের বিবরণ সম্পাদনা')}
           bodyClassName="p-5 sm:p-6 space-y-3.5"
@@ -2245,6 +2308,7 @@ export const AdminCatalog: React.FC = () => {
           onClose={() => setShowAddGroupModal(false)}
           onSubmit={handleCreateGroup}
           maxWidthClass="max-w-lg"
+          zIndexClass="z-[60]"
           backdropClassName="bg-slate-950/70 backdrop-blur-xs"
           title={t('Add New Component Category', 'নতুন কম্পোনেন্ট ক্যাটাগরি তৈরি')}
           bodyClassName="p-5 sm:p-6 space-y-4"
@@ -2387,6 +2451,125 @@ export const AdminCatalog: React.FC = () => {
           }}
           lang={lang}
         />
+      )}
+
+      {/* Option Photo Preview Lightbox (z-[60]) */}
+      {previewOptionLightbox && managingOptionsGarment && (
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+            onClick={() => setPreviewOptionLightbox(null)}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div
+              className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-2xl animate-modalPop"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-slate-900 truncate">
+                    {t(previewOptionLightbox.option.labelEn, previewOptionLightbox.option.labelBn)}
+                  </h3>
+                  <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
+                    <span className="truncate">{t(previewOptionLightbox.groupTitleEn, previewOptionLightbox.groupTitleBn)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums">
+                      {previewOptionLightbox.option.priceDelta === 0
+                        ? t('Included (৳0)', 'অন্তর্ভুক্ত (৳০)')
+                        : `+৳${Number(previewOptionLightbox.option.priceDelta || 0).toLocaleString()}`}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewOptionLightbox(null)}
+                  aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
+                  className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 bg-slate-50/70 flex items-center justify-center min-h-[260px]">
+                <div className="w-full h-64 rounded-xl border border-slate-200 bg-white overflow-hidden flex items-center justify-center p-2">
+                  <CustomizationOptionArt
+                    optionId={previewOptionLightbox.option.id}
+                    customImage={previewOptionLightbox.option.image}
+                    isSelected={true}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              </div>
+
+              <div className="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = previewOptionLightbox;
+                    setPreviewOptionLightbox(null);
+                    setEditingOptionItem({
+                      groupId: target.groupId,
+                      groupTitleEn: target.groupTitleEn,
+                      groupTitleBn: target.groupTitleBn,
+                      option: target.option
+                    });
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5 text-blue-600" />
+                  <span>{t('Change Photo', 'ছবি বদলান')}</span>
+                </button>
+
+                {previewOptionLightbox.option.image && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const target = previewOptionLightbox;
+                      setPreviewOptionLightbox(null);
+                      await updateOptionImage(
+                        managingOptionsGarment.id,
+                        target.groupId,
+                        target.option.id,
+                        null
+                      );
+                      const updateList = (list: any[]) => list.map(g => {
+                        if (g.id !== managingOptionsGarment.id) return g;
+                        return {
+                          ...g,
+                          customizationGroups: (g.customizationGroups || []).map((grp: any) => {
+                            if (grp.id !== target.groupId) return grp;
+                            return {
+                              ...grp,
+                              options: (grp.options || []).map((o: any) =>
+                                o.id === target.option.id ? { ...o, image: undefined } : o
+                              )
+                            };
+                          })
+                        };
+                      });
+                      setGarmentsList(prev => updateList(prev));
+                      setManagingOptionsGarment((prev: any) => prev ? updateList([prev])[0] : null);
+                      triggerToast(t('Custom option photo removed.', 'অপশনের কাস্টম ছবি মুছে ফেলা হয়েছে।'), 'success');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{t('Remove Photo', 'ছবি মুছুন')}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setPreviewOptionLightbox(null)}
+                  className="px-4 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer ml-auto"
+                >
+                  {t('Close', 'বন্ধ করুন')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </ViewportPortal>
       )}
     </div>
   );

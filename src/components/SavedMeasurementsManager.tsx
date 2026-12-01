@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { GARMENTS_DATA } from '../data/garments';
+import { ViewportPortal } from './common/ViewportPortal';
 import { 
   Ruler, 
   Plus, 
@@ -33,6 +34,15 @@ export const SavedMeasurementsManager: React.FC = () => {
   const [profileName, setProfileName] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createdSuccess, setCreatedSuccess] = useState(false);
+
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCreateModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showCreateModal]);
 
   const handleCreateProfile = () => {
     if (!personName.trim()) return;
@@ -98,7 +108,7 @@ export const SavedMeasurementsManager: React.FC = () => {
 
       {/* Success Notification */}
       {createdSuccess && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs font-semibold flex items-center gap-2 animate-fadeIn">
           <Check className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>{t('Measurement profile saved successfully!', 'পরিমাপ প্রোফাইল সফলভাবে সংরক্ষিত হয়েছে!')}</span>
         </div>
@@ -227,8 +237,16 @@ export const SavedMeasurementsManager: React.FC = () => {
 
       {/* Modal: Create Size Profile */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-purple-50/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-purple-200 space-y-4 max-h-[90vh] overflow-y-auto">
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-purple-50/70 backdrop-blur-xs overscroll-contain animate-fadeIn"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowCreateModal(false);
+            }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-purple-200 space-y-4 max-h-[90dvh] overflow-y-auto animate-modalPop">
             <div className="flex items-center justify-between pb-2 border-b border-purple-100">
               <h3 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title">
                 {t('Add New Measurement Profile', 'নতুন সাইজ প্রোফাইল যোগ করুন')}
@@ -311,7 +329,8 @@ export const SavedMeasurementsManager: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </ViewportPortal>
       )}
     </div>
   );

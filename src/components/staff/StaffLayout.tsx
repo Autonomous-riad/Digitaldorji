@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
+import { ViewportPortal } from '../common/ViewportPortal';
 import {
   canAccessStaffRoute,
   getStaffRoleTier,
@@ -31,6 +32,15 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const { lang, setLang, t } = useTailor();
   const { currentPath, navigate } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
 
   const activeRoute = currentPath.split('?')[0];
   const roleTier = getStaffRoleTier(user);
@@ -243,27 +253,30 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
         {/* Mobile Slide-Over Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex">
-            <div
-              className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
-              onClick={() => setMobileMenuOpen(false)}
-            />
-            <aside className="relative w-72 max-w-[85vw] bg-white h-full flex flex-col shadow-2xl z-10">
-              <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between">
-                <span className="font-bold text-sm text-slate-950 font-serif-title">
-                  {t('Staff Navigation', 'স্টাফ মেনু')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-              {renderSidebarLinks(() => setMobileMenuOpen(false))}
-            </aside>
-          </div>
+          <ViewportPortal>
+            <div className="fixed inset-0 z-50 lg:hidden flex overscroll-contain" role="dialog" aria-modal="true">
+              <div
+                className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs animate-fadeIn"
+                onClick={() => setMobileMenuOpen(false)}
+              />
+              <aside className="relative w-72 max-w-[85vw] bg-white h-full flex flex-col shadow-2xl z-10">
+                <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between">
+                  <span className="font-bold text-sm text-slate-950 font-serif-title">
+                    {t('Staff Navigation', 'স্টাফ মেনু')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    aria-label="Close navigation menu"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                {renderSidebarLinks(() => setMobileMenuOpen(false))}
+              </aside>
+            </div>
+          </ViewportPortal>
         )}
 
         {/* Main Workspace Content */}

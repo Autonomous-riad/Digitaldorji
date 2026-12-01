@@ -17,6 +17,7 @@ import { toast } from 'sonner';
 import { ProductLibraries, ProductLibraryDesignTemplate } from '../../../types/productStudio';
 import { adminApi, productStudioApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
+import { ViewportPortal } from '../../common/ViewportPortal';
 
 interface BespokeGarmentDrawerProps {
   garment: any | null;
@@ -85,13 +86,17 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   const pendingOptTargetRef = useRef<{ groupIdx: number; optIdx: number; optId: string } | null>(null);
 
   useEffect(() => {
-    if (!previewOption) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPreviewOption(null);
+      if (e.key !== 'Escape') return;
+      if (previewOption) {
+        setPreviewOption(null);
+      } else {
+        onClose();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewOption]);
+  }, [previewOption, onClose]);
 
   const availableCategories = useMemo(
     () => (libraries.categories || []).filter((c) => c.scope === 'bespoke' || c.scope === 'all'),
@@ -466,9 +471,10 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div className="fixed inset-0 bg-purple-950/45 backdrop-blur-[1px]" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-3xl bg-white h-full flex flex-col border-l border-cream-300 shadow-2xl">
+    <ViewportPortal>
+      <div className="fixed inset-0 z-50 flex justify-end overscroll-contain animate-fadeIn">
+        <div className="fixed inset-0 bg-purple-950/45 backdrop-blur-[1px]" onClick={onClose} />
+        <div className="relative z-10 w-full max-w-3xl bg-white h-full flex flex-col border-l border-cream-300 shadow-2xl">
         {/* Live Preview Header */}
         <div className="px-5 py-4 border-b border-cream-300 flex items-center justify-between gap-4 bg-cream-50/70">
           <div className="flex items-center gap-3 min-w-0">
@@ -1229,12 +1235,15 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
         const isUploadingThis = uploadingOptId === activeOpt.id;
 
         return (
-          <div
-            className="fixed inset-0 z-[60] bg-purple-950/65 backdrop-blur-[2px] flex items-center justify-center p-4"
-            onClick={() => setPreviewOption(null)}
-          >
+          <ViewportPortal>
             <div
-              className="w-full max-w-lg bg-white border border-cream-300 rounded-xl overflow-hidden shadow-2xl"
+              className="fixed inset-0 z-[60] bg-purple-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+              onClick={() => setPreviewOption(null)}
+              role="dialog"
+              aria-modal="true"
+            >
+            <div
+              className="w-full max-w-lg bg-white border border-cream-300 rounded-xl overflow-hidden shadow-2xl animate-modalPop"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-50/70">
@@ -1311,9 +1320,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                 </div>
               </div>
             </div>
-          </div>
+            </div>
+          </ViewportPortal>
         );
       })()}
-    </div>
+      </div>
+    </ViewportPortal>
   );
 };

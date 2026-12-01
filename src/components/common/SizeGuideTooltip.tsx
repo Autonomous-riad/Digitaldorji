@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useTailor } from '../../context/TailorContext';
+import { ViewportPortal } from './ViewportPortal';
 import { 
   Ruler, 
   X, 
@@ -136,6 +137,15 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
   const [userChestInput, setUserChestInput] = useState<string>('38');
   const [selectedSizeRow, setSelectedSizeRow] = useState<SizeRow | null>(null);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
+
   const chart = CATEGORY_SIZE_CHARTS[activeCategory] || CATEGORY_SIZE_CHARTS.panjabi;
 
   const convertVal = (valIn: number): string => {
@@ -240,8 +250,16 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
 
       {/* Interactive Size Guide Modal Dialog */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-purple-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-cream-50 rounded-3xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-cream-300 overflow-hidden my-auto">
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-purple-950/70 backdrop-blur-xs overscroll-contain animate-fadeIn"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsOpen(false);
+            }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-cream-50 rounded-3xl max-w-3xl w-full max-h-[92dvh] flex flex-col shadow-2xl border border-cream-300 overflow-hidden my-auto animate-modalPop">
             {/* Modal Header */}
             <div className="px-5 py-4 bg-cream-100 border-b border-cream-300 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2.5">
@@ -483,7 +501,8 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </ViewportPortal>
       )}
     </>
   );

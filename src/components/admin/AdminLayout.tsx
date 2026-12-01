@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
+import { ViewportPortal } from '../common/ViewportPortal';
 import { 
   hasPermission, 
   canAccessRoute, 
@@ -46,6 +47,15 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const { lang, setLang, t } = useTailor();
   const { currentPath, navigate } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
 
   // Extract base route for matching
   const activeRoute = currentPath.split('?')[0];
@@ -341,57 +351,61 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
         {/* Mobile Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden flex">
-            <div 
-              className="fixed inset-0 bg-purple-950/40 backdrop-blur-xs"
-              onClick={() => setMobileMenuOpen(false)}
-            />
-            
-            <div className="relative flex-1 flex flex-col max-w-xs w-full bg-cream-50 border-r border-cream-300 p-4 space-y-4 z-50 overflow-y-auto shadow-xl">
-              <div className="flex items-center justify-between pb-3 border-b border-cream-300">
-                <div className="flex items-center gap-2">
-                  <Scissors className="w-4 h-4 text-purple-950" />
-                  <span className="font-bold text-sm text-purple-950 font-serif-title">Digital Dorji Admin</span>
-                </div>
-                <button 
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-1 text-purple-950/80 hover:text-purple-950"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {visibleNavGroups.map((group) => (
-                <div key={group.titleEn} className="space-y-1">
-                  <div className="px-3 pb-1 text-[10px] font-bold text-[#5A6577] uppercase tracking-wider">
-                    {t(group.titleEn, group.titleBn)}
+          <ViewportPortal>
+            <div className="fixed inset-0 z-50 lg:hidden flex overscroll-contain" role="dialog" aria-modal="true">
+              <div 
+                className="fixed inset-0 bg-purple-950/40 backdrop-blur-xs animate-fadeIn"
+                onClick={() => setMobileMenuOpen(false)}
+              />
+              
+              <div className="relative flex-1 flex flex-col max-w-xs w-full bg-cream-50 border-r border-cream-300 p-4 space-y-4 z-50 overflow-y-auto shadow-xl">
+                <div className="flex items-center justify-between pb-3 border-b border-cream-300">
+                  <div className="flex items-center gap-2">
+                    <Scissors className="w-4 h-4 text-purple-950" />
+                    <span className="font-bold text-sm text-purple-950 font-serif-title">Digital Dorji Admin</span>
                   </div>
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = isItemActive(item);
-
-                    return (
-                      <button
-                        key={item.path}
-                        onClick={() => {
-                          navigate(item.path);
-                          setMobileMenuOpen(false);
-                        }}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                          isActive
-                            ? 'bg-purple-950 text-cream-50'
-                            : 'text-purple-950/80 hover:text-purple-950 hover:bg-cream-200'
-                        }`}
-                      >
-                        <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cream-50' : 'text-purple-950'}`} />
-                        <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
-                      </button>
-                    );
-                  })}
+                  <button 
+                    type="button"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="p-1 text-purple-950/80 hover:text-purple-950 cursor-pointer"
+                    aria-label="Close navigation menu"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
-              ))}
+
+                {visibleNavGroups.map((group) => (
+                  <div key={group.titleEn} className="space-y-1">
+                    <div className="px-3 pb-1 text-[10px] font-bold text-[#5A6577] uppercase tracking-wider">
+                      {t(group.titleEn, group.titleBn)}
+                    </div>
+                    {group.items.map((item) => {
+                      const Icon = item.icon;
+                      const isActive = isItemActive(item);
+
+                      return (
+                        <button
+                          key={item.path}
+                          onClick={() => {
+                            navigate(item.path);
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                            isActive
+                              ? 'bg-purple-950 text-cream-50'
+                              : 'text-purple-950/80 hover:text-purple-950 hover:bg-cream-200'
+                          }`}
+                        >
+                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cream-50' : 'text-purple-950'}`} />
+                          <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          </ViewportPortal>
         )}
 
         {/* Main Admin Content View Area */}

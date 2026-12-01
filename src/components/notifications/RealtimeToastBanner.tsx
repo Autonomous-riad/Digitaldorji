@@ -14,6 +14,7 @@ import {
   Radio
 } from 'lucide-react';
 import { NotificationIconType } from '../../types/notifications';
+import { ViewportPortal } from '../common/ViewportPortal';
 
 export const RealtimeToastBanner: React.FC = () => {
   const { activeToast, dismissToast, markAsRead } = useNotifications();
@@ -47,12 +48,13 @@ export const RealtimeToastBanner: React.FC = () => {
   };
 
   return (
-    <div 
-      id="realtime-status-toast"
-      role="alert"
-      aria-live="assertive"
-      className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 max-w-md w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border-2 border-indigo-600/30 z-50 overflow-hidden animate-in slide-in-from-bottom-5 duration-200"
-    >
+    <ViewportPortal lockScroll={false}>
+      <div 
+        id="realtime-status-toast"
+        role="alert"
+        aria-live="assertive"
+        className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 max-w-md w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border-2 border-indigo-600/30 z-50 overflow-hidden animate-stepFadeIn"
+      >
       {/* Top Banner accent */}
       <div className="bg-linear-to-r from-indigo-700 via-indigo-600 to-indigo-800 text-white px-4 py-1.5 flex items-center justify-between text-[11px] font-semibold">
         <div className="flex items-center gap-1.5">
@@ -116,5 +118,6 @@ export const RealtimeToastBanner: React.FC = () => {
         </div>
       </div>
     </div>
+    </ViewportPortal>
   );
 };

@@ -1,8 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { GarmentCustomizationOption } from '../../types/tailor';
 import { CUSTOMIZATION_IMAGE_PRESETS, CustomizationImagePreset } from '../../data/customizationImagePresets';
 import { uploadApi } from '../../services/api';
 import { CustomizationOptionArt } from '../CustomizationArt';
+import { ViewportPortal } from '../common/ViewportPortal';
 import { 
   X, 
   Upload, 
@@ -52,6 +53,15 @@ export const AdminOptionPictureModal: React.FC<AdminOptionPictureModalProps> = (
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -141,11 +151,19 @@ export const AdminOptionPictureModal: React.FC<AdminOptionPictureModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-stone-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-      <div 
-        className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+    <ViewportPortal>
+      <div
+        className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-stone-950/70 backdrop-blur-xs overscroll-contain animate-fadeIn"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        role="dialog"
+        aria-modal="true"
       >
+        <div 
+          className="bg-white rounded-2xl max-w-2xl w-full max-h-[92dvh] flex flex-col shadow-2xl border border-stone-200 overflow-hidden animate-modalPop"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-stone-200 flex items-center justify-between bg-stone-50 shrink-0">
           <div className="flex items-center gap-3">
@@ -435,6 +453,7 @@ export const AdminOptionPictureModal: React.FC<AdminOptionPictureModalProps> = (
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </ViewportPortal>
   );
 };

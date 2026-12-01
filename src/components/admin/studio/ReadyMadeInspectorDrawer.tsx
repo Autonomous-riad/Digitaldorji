@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   X,
   Check,
@@ -11,13 +11,15 @@ import {
   Star,
   Sparkles,
   Image as ImageIcon,
-  Wand2
+  Wand2,
+  ZoomIn
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ReadyMadeProduct, SizeChartEntry } from '../../../types/readyMade';
 import { ProductLibraries } from '../../../types/productStudio';
 import { productStudioApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
+import { ViewportPortal } from '../../common/ViewportPortal';
 
 interface ReadyMadeInspectorDrawerProps {
   product: ReadyMadeProduct | null; // null = create new
@@ -78,7 +80,22 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   const [newImageUrl, setNewImageUrl] = useState('');
   const [quickCatName, setQuickCatName] = useState('');
   const [addingQuickCat, setAddingQuickCat] = useState(false);
+  const [previewImage, setPreviewImage] = useState<{ url: string; alt: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (previewImage) {
+          setPreviewImage(null);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewImage, onClose]);
 
   const availableCategories = useMemo(
     () => (libraries.categories || []).filter((c) => c.scope === 'ready_made' || c.scope === 'all'),
@@ -371,20 +388,39 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px]">
+    <ViewportPortal>
+      <div
+        className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px] overscroll-contain animate-fadeIn"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        role="dialog"
+        aria-modal="true"
+      >
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
 
       <div className="w-full max-w-4xl bg-white h-full flex flex-col border-l border-cream-300 shadow-2xl">
         {/* Drawer Header + Live Preview Strip */}
         <div className="px-6 py-4 border-b border-cream-300 bg-cream-50/70 flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-12 h-12 rounded-lg bg-cream-200 border border-cream-300 overflow-hidden shrink-0 flex items-center justify-center">
+            <button
+              type="button"
+              disabled={!primaryPreviewImg}
+              onClick={() => primaryPreviewImg && setPreviewImage({ url: primaryPreviewImg, alt: nameEn || 'Product preview' })}
+              className="w-12 h-12 rounded-lg bg-cream-200 border border-cream-300 overflow-hidden shrink-0 flex items-center justify-center relative group cursor-pointer disabled:cursor-default"
+              title={primaryPreviewImg ? t('Preview full image', 'বড় ছবি দেখুন') : undefined}
+            >
               {primaryPreviewImg ? (
-                <img src={primaryPreviewImg} alt={nameEn || 'Preview'} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                <>
+                  <img src={primaryPreviewImg} alt={nameEn || 'Preview'} referrerPolicy="no-referrer" className="w-full h-full object-cover" />
+                  <span className="absolute inset-0 bg-slate-950/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    <ZoomIn className="w-4 h-4 text-white" />
+                  </span>
+                </>
               ) : (
                 <ImageIcon className="w-5 h-5 text-purple-900/40" />
               )}
-            </div>
+            </button>
             <div className="min-w-0">
               <h2 className="text-base font-bold text-purple-950 truncate">
                 {nameEn.trim() || (isEditing ? t('Edit Ready-Made Product', 'প্রোডাক্ট এডিট') : t('New Ready-Made Product', 'নতুন রেডিমেড প্রোডাক্ট'))}
@@ -1006,15 +1042,34 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {images.map((img, idx) => (
                       <div key={`${img.image_url}-${idx}`} className="p-2.5 rounded-xl border border-cream-300 flex items-center gap-3 bg-white">
-                        <img
-                          src={img.image_url}
-                          alt={img.alt_en}
-                          referrerPolicy="no-referrer"
-                          className="w-16 h-16 rounded-lg object-cover border border-cream-200 shrink-0"
-                        />
+                        <button
+                          type="button"
+                          onClick={() => setPreviewImage({ url: img.image_url, alt: img.alt_en || nameEn || 'Gallery image' })}
+                          className="relative w-16 h-16 rounded-lg overflow-hidden border border-cream-200 shrink-0 group cursor-pointer bg-cream-50"
+                          title={t('Preview image', 'বড় ছবি দেখুন')}
+                        >
+                          <img
+                            src={img.image_url}
+                            alt={img.alt_en}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                            <ZoomIn className="w-4 h-4 text-white" />
+                          </span>
+                        </button>
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="text-[11px] font-mono text-purple-900/60 truncate">{img.image_url}</div>
                           <div className="flex items-center gap-1 flex-wrap">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewImage({ url: img.image_url, alt: img.alt_en || nameEn || 'Gallery image' })}
+                              className="p-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded cursor-pointer"
+                              title={t('Preview image', 'বড় ছবি দেখুন')}
+                              aria-label={t('Preview image', 'বড় ছবি দেখুন')}
+                            >
+                              <ZoomIn className="w-3 h-3" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => setImages((prev) => prev.map((x, i) => ({ ...x, is_primary: i === idx })))}
@@ -1033,6 +1088,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                               type="button"
                               onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
                               className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                              title={t('Remove image', 'ছবি মুছুন')}
+                              aria-label={t('Remove image', 'ছবি মুছুন')}
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -1093,6 +1150,54 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
           </div>
         </div>
       </div>
-    </div>
+      </div>
+
+      {/* Product Gallery Lightbox Preview */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+          onClick={() => setPreviewImage(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="w-full max-w-xl bg-white border border-cream-300 rounded-2xl overflow-hidden shadow-2xl animate-modalPop"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-50/70">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-purple-950 truncate">{previewImage.alt}</h3>
+                <p className="text-[11px] font-mono text-purple-950/60 truncate">{previewImage.url}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
+                className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 bg-cream-50/60 flex items-center justify-center min-h-[260px]">
+              <img
+                src={previewImage.url}
+                alt={previewImage.alt}
+                referrerPolicy="no-referrer"
+                className="max-h-[65dvh] max-w-full object-contain rounded-lg border border-cream-300 bg-white"
+              />
+            </div>
+            <div className="px-5 py-3 border-t border-cream-300 bg-white flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setPreviewImage(null)}
+                className="px-4 py-1.5 rounded-lg bg-purple-950 hover:bg-purple-900 text-white text-xs font-semibold cursor-pointer"
+              >
+                {t('Close', 'বন্ধ করুন')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </ViewportPortal>
   );
 };

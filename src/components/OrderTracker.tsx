@@ -389,14 +389,14 @@ export const OrderTracker: React.FC = () => {
 
         {/* Search Feedback Error */}
         {searchError && (
-          <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-700 animate-in fade-in">
+          <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-xl flex items-center gap-2 text-xs text-red-700 animate-fadeIn">
             <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
             <span>{searchError}</span>
           </div>
         )}
 
         {searchedOrder && (
-          <div className="mt-3 p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs text-emerald-800 animate-in fade-in">
+          <div className="mt-3 p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs text-emerald-800 animate-fadeIn">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>{t('Order located: ', 'অর্ডার পাওয়া গেছে: ')}<strong>{searchedOrder.orderNumber}</strong> ({t(searchedOrder.garment.nameEn, searchedOrder.garment.nameBn)})</span>
@@ -720,12 +720,12 @@ export const OrderTracker: React.FC = () => {
               </div>
 
               {callRiderMsg && (
-                <p className="text-[11px] text-center text-orange-700 font-bold animate-in fade-in">
+                <p className="text-[11px] text-center text-orange-700 font-bold animate-fadeIn">
                   📞 {t('Calling rider at ', 'কল করা হচ্ছে: ')} {currentOrder.assignedDeliveryMan.phone}
                 </p>
               )}
               {chatRiderMsg && (
-                <p className="text-[11px] text-center text-purple-800/80 font-bold animate-in fade-in">
+                <p className="text-[11px] text-center text-purple-800/80 font-bold animate-fadeIn">
                   💬 {t('SMS update sent to representative.', 'প্রতিনিধির কাছে বার্তা পাঠানো হয়েছে।')}
                 </p>
               )}

@@ -1,7 +1,8 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { MeasurementMethod, MeasurementSchemaField } from '../types/tailor';
 import { ModalShell } from './common/ModalShell';
+import { ViewportPortal } from './common/ViewportPortal';
 import { 
   Ruler, 
   ArrowLeft, 
@@ -75,6 +76,18 @@ export const MeasurementForm: React.FC = () => {
   const [showLiveGuidePanel, setShowLiveGuidePanel] = useState<boolean>(true);
   const [showFloatingCompanion, setShowFloatingCompanion] = useState<boolean>(true);
   const [activeInteractiveModalField, setActiveInteractiveModalField] = useState<MeasurementSchemaField | null>(null);
+
+  useEffect(() => {
+    if (!activeInteractiveModalField && !activeDiagramPreview) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setActiveInteractiveModalField(null);
+        setActiveDiagramPreview(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeInteractiveModalField, activeDiagramPreview]);
 
   // Normalized schema fields: use measurement_schema.fields if available, else map measurementFields
   const schemaFields: MeasurementSchemaField[] = useMemo(() => {
@@ -397,7 +410,7 @@ export const MeasurementForm: React.FC = () => {
       )}
 
       {saveSuccessMsg && (
-        <div className="p-3 bg-orange-50 border border-orange-200 rounded-xl text-xs text-orange-900 font-semibold flex items-center gap-2 animate-in fade-in">
+        <div className="p-3 bg-orange-50 border border-orange-200 rounded-xl text-xs text-orange-900 font-semibold flex items-center gap-2 animate-fadeIn">
           <Check className="w-4 h-4 text-orange-600" />
           {t('Measurements profile successfully saved for future orders!', 'ভবিষ্যতের অর্ডারের জন্য মাপের প্রোফাইল সেভ হয়েছে!')}
         </div>
@@ -522,7 +535,7 @@ export const MeasurementForm: React.FC = () => {
 
           {/* Interactive 'How to Measure' Live Guide Triggered by Hover / Focus */}
           {showLiveGuidePanel && activeHoveredGuideField && (
-            <div className="animate-in fade-in duration-200">
+            <div className="animate-fadeIn">
               <HowToMeasureInteractiveGuide
                 field={activeHoveredGuideField}
                 garment={activeGarment}
@@ -587,7 +600,7 @@ export const MeasurementForm: React.FC = () => {
                           e.stopPropagation();
                           setActiveInteractiveModalField(field);
                         }}
-                        className={`relative p-1 rounded-lg border transition-all cursor-pointer shrink-0 ${
+                        className={`relative p-1 rounded-lg border transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
                           isHoveredOrActive 
                             ? 'bg-amber-100/90 border-amber-400 shadow-xs ring-2 ring-amber-400/30' 
                             : 'bg-cream-100 border-cream-300 hover:bg-cream-200'
@@ -755,102 +768,112 @@ export const MeasurementForm: React.FC = () => {
 
       {/* Sticky Floating 'How to Measure' Live Companion (Always within reach when scrolling) */}
       {showFloatingCompanion && activeHoveredGuideField && (measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') && (
-        <aside 
-          aria-label="Interactive measurement guide floating assistant"
-          className="fixed bottom-20 right-3 sm:right-6 z-40 max-w-xs sm:max-w-sm bg-purple-950/95 backdrop-blur-md text-cream-50 p-2.5 sm:p-3 rounded-2xl border border-amber-400/40 shadow-xl flex items-center justify-between gap-2.5 sm:gap-3 animate-in fade-in slide-in-from-bottom-2"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setActiveInteractiveModalField(activeHoveredGuideField)}
-              className="relative w-10 h-10 rounded-xl bg-purple-900 border border-purple-700/80 p-1 shrink-0 flex items-center justify-center cursor-pointer hover:border-amber-400 transition-colors"
-              title={t('Open full 3-step interactive guide', 'সম্পূর্ণ ৩ ধাপের নির্দেশিকা খুলুন')}
-            >
-              <img
-                src={`/diagrams/${activeHoveredGuideField.diagram || (activeHoveredGuideField.key.includes('shoulder') ? 'shoulder' : activeHoveredGuideField.key.includes('chest') ? 'chest' : activeHoveredGuideField.key.includes('waist') ? 'waist' : activeHoveredGuideField.key.includes('sleeve') ? 'sleeve' : activeHoveredGuideField.key.includes('neck') ? 'neck' : 'length')}.svg`}
-                alt=""
-                className="w-full h-full object-contain filter drop-shadow-xs"
-                onError={(e) => { (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg'; }}
-              />
-              <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping" />
-            </button>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1">
-                  <Sparkles className="w-2.5 h-2.5" />
-                  {isGuidePinned ? 'পিন করা গাইড' : 'লাইভ গাইড'}
-                </span>
-                <span className="text-[10px] font-mono text-purple-200">
-                  {displayUnit === 'cm' ? `${inchToCm(getInchValue(activeHoveredGuideField)).toFixed(1)} cm` : `${getInchValue(activeHoveredGuideField)}" in`}
-                </span>
+        <ViewportPortal lockScroll={false}>
+          <aside 
+            aria-label="Interactive measurement guide floating assistant"
+            className="fixed bottom-20 right-3 sm:right-6 z-40 max-w-xs sm:max-w-sm bg-purple-950/95 backdrop-blur-md text-cream-50 p-2.5 sm:p-3 rounded-2xl border border-amber-400/40 shadow-xl flex items-center justify-between gap-2.5 sm:gap-3 animate-stepFadeIn"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => setActiveInteractiveModalField(activeHoveredGuideField)}
+                className="relative w-10 h-10 rounded-xl bg-purple-900 border border-purple-700/80 p-1 shrink-0 flex items-center justify-center cursor-pointer hover:border-amber-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition-colors"
+                title={t('Open full 3-step interactive guide', 'সম্পূর্ণ ৩ ধাপের নির্দেশিকা খুলুন')}
+              >
+                <img
+                  src={`/diagrams/${activeHoveredGuideField.diagram || (activeHoveredGuideField.key.includes('shoulder') ? 'shoulder' : activeHoveredGuideField.key.includes('chest') ? 'chest' : activeHoveredGuideField.key.includes('waist') ? 'waist' : activeHoveredGuideField.key.includes('sleeve') ? 'sleeve' : activeHoveredGuideField.key.includes('neck') ? 'neck' : 'length')}.svg`}
+                  alt=""
+                  className="w-full h-full object-contain filter drop-shadow-xs"
+                  onError={(e) => { (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg'; }}
+                />
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1">
+                    <Sparkles className="w-2.5 h-2.5" />
+                    {isGuidePinned ? 'পিন করা গাইড' : 'লাইভ গাইড'}
+                  </span>
+                  <span className="text-[10px] font-mono text-purple-200">
+                    {displayUnit === 'cm' ? `${inchToCm(getInchValue(activeHoveredGuideField)).toFixed(1)} cm` : `${getInchValue(activeHoveredGuideField)}" in`}
+                  </span>
+                </div>
+                <h5 className="text-xs font-bold text-white truncate leading-tight mt-0.5">
+                  {t(activeHoveredGuideField.label_en, activeHoveredGuideField.label_bn)}
+                </h5>
               </div>
-              <h5 className="text-xs font-bold text-white truncate leading-tight mt-0.5">
-                {t(activeHoveredGuideField.label_en, activeHoveredGuideField.label_bn)}
-              </h5>
             </div>
-          </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveInteractiveModalField(activeHoveredGuideField)}
-              className="px-2.5 py-1.5 bg-cream-50 hover:bg-white text-[#0F172A] border border-cream-300 text-xs font-bold rounded-xl flex items-center gap-1 transition-colors cursor-pointer shadow-xs"
-              title={t('Open full 3-step interactive guide', 'সম্পূর্ণ ৩ ধাপের নির্দেশিকা খুলুন')}
-            >
-              <Eye className="w-3.5 h-3.5 text-[#0F172A]" />
-              <span className="hidden xs:inline">{t('Guide', 'গাইড')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowFloatingCompanion(false)}
-              className="p-1 text-cream-200 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
-              aria-label="Dismiss floating assistant"
-              title={t('Hide floating guide', 'হাইড করুন')}
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </aside>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveInteractiveModalField(activeHoveredGuideField)}
+                className="px-2.5 py-1.5 bg-cream-50 hover:bg-white text-[#0F172A] border border-cream-300 text-xs font-bold rounded-xl flex items-center gap-1 transition-colors cursor-pointer shadow-xs"
+                title={t('Open full 3-step interactive guide', 'সম্পূর্ণ ৩ ধাপের নির্দেশিকা খুলুন')}
+              >
+                <Eye className="w-3.5 h-3.5 text-[#0F172A]" />
+                <span className="hidden xs:inline">{t('Guide', 'গাইড')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowFloatingCompanion(false)}
+                className="p-1 text-cream-200 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Dismiss floating assistant"
+                title={t('Hide floating guide', 'হাইড করুন')}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </aside>
+        </ViewportPortal>
       )}
 
       {/* Interactive Step-by-Step 'How to Measure' Modal (Triggered by Guide button or Preview) */}
       {activeInteractiveModalField && (
-        <div
-          className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
-          onClick={(e) => { if (e.target === e.currentTarget) setActiveInteractiveModalField(null); }}
-        >
-          <div className="max-w-xl w-full max-h-[90vh] overflow-y-auto rounded-2xl">
-            <HowToMeasureInteractiveGuide
-              field={activeInteractiveModalField}
-              garment={activeGarment}
-              displayUnit={displayUnit}
-              currentValue={getInchValue(activeInteractiveModalField)}
-              onApplyValue={(val) => handleValueChange(activeInteractiveModalField, val)}
-              onClose={() => setActiveInteractiveModalField(null)}
-              variant="modal"
-            />
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn"
+            onClick={(e) => { if (e.target === e.currentTarget) setActiveInteractiveModalField(null); }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="max-w-xl w-full flex flex-col rounded-2xl shadow-2xl animate-modalPop">
+              <HowToMeasureInteractiveGuide
+                field={activeInteractiveModalField}
+                garment={activeGarment}
+                displayUnit={displayUnit}
+                currentValue={getInchValue(activeInteractiveModalField)}
+                onApplyValue={(val) => handleValueChange(activeInteractiveModalField, val)}
+                onClose={() => setActiveInteractiveModalField(null)}
+                variant="modal"
+              />
+            </div>
           </div>
-        </div>
+        </ViewportPortal>
       )}
 
       {/* Fallback Legacy Diagram Preview if triggered via other legacy components */}
       {activeDiagramPreview && !activeInteractiveModalField && (
-        <div
-          className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200"
-          onClick={(e) => { if (e.target === e.currentTarget) setActiveDiagramPreview(null); }}
-        >
-          <div className="max-w-xl w-full max-h-[90vh] overflow-y-auto rounded-2xl">
-            <HowToMeasureInteractiveGuide
-              field={activeDiagramPreview.field}
-              garment={activeGarment}
-              displayUnit={displayUnit}
-              currentValue={getInchValue(activeDiagramPreview.field)}
-              onApplyValue={(val) => handleValueChange(activeDiagramPreview.field, val)}
-              onClose={() => setActiveDiagramPreview(null)}
-              variant="modal"
-            />
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn"
+            onClick={(e) => { if (e.target === e.currentTarget) setActiveDiagramPreview(null); }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="max-w-xl w-full flex flex-col rounded-2xl shadow-2xl animate-modalPop">
+              <HowToMeasureInteractiveGuide
+                field={activeDiagramPreview.field}
+                garment={activeGarment}
+                displayUnit={displayUnit}
+                currentValue={getInchValue(activeDiagramPreview.field)}
+                onApplyValue={(val) => handleValueChange(activeDiagramPreview.field, val)}
+                onClose={() => setActiveDiagramPreview(null)}
+                variant="modal"
+              />
+            </div>
           </div>
-        </div>
+        </ViewportPortal>
       )}
 
       {/* Save Profile Modal */}

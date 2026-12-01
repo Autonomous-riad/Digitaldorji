@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { PaymentMethod } from '../types/tailor';
@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { paymentApi } from '../services/api';
 import { CustomerAuthModal } from './customer/CustomerAuthModal';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
+import { ViewportPortal } from './common/ViewportPortal';
 import { Analytics } from '../utils/analytics';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
@@ -80,6 +81,15 @@ export const CheckoutReview: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const [advanceOption, setAdvanceOption] = useState<'full' | 'advance_50'>('full');
   const [showSandboxGuide, setShowSandboxGuide] = useState(true);
+
+  useEffect(() => {
+    if (!showPostAddModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPostAddModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showPostAddModal]);
 
   if (!activeGarment) {
     return (
@@ -878,15 +888,16 @@ export const CheckoutReview: React.FC = () => {
 
       {/* Post Add to Cart Choice Modal */}
       {showPostAddModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-dorji animate-fadeIn"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowPostAddModal(false);
-          }}
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="bg-[#FCFBF8] rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl border border-[#C5CBD4] text-center space-y-4 animate-modalPop">
+        <ViewportPortal>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShowPostAddModal(false);
+            }}
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-[#FCFBF8] rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-[#C5CBD4] text-center space-y-4 animate-modalPop">
             <div className="w-14 h-14 rounded-full bg-[#EDF7F0] text-[#166534] border border-[#B8E1C6] flex items-center justify-center mx-auto shadow-inner">
               <Check className="w-7 h-7" />
             </div>
@@ -942,7 +953,8 @@ export const CheckoutReview: React.FC = () => {
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </ViewportPortal>
       )}
 
       {/* Optional Customer Auth Modal */}

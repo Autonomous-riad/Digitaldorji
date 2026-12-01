@@ -20,6 +20,7 @@ import { ReadyMadeOrder } from '../../types/readyMade';
 import { OrderSuccessModal } from './OrderSuccessModal';
 import { OXYGEN_CHATTOGRAM_ZONES, validatePickupEligibility } from '../../utils/geoDistance';
 import { getStoredToken } from '../../services/api';
+import { ViewportPortal } from '../common/ViewportPortal';
 
 const BD_DISTRICTS = [
   'Chattogram',
@@ -96,6 +97,15 @@ export const CheckoutModal: React.FC = () => {
       if (!customerEmail) setCustomerEmail(user.email || '');
     }
   }, [user]);
+
+  useEffect(() => {
+    if (!isCheckoutOpen || completedOrder) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsCheckoutOpen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isCheckoutOpen, completedOrder, setIsCheckoutOpen]);
 
   if (!isCheckoutOpen && !completedOrder) return null;
 
@@ -248,17 +258,18 @@ export const CheckoutModal: React.FC = () => {
   };
 
   return (
-    <div
-      className="fixed inset-0 bottom-[56px] sm:bottom-0 z-40 flex items-center justify-center p-2.5 sm:p-4 modal-backdrop-dorji animate-fadeIn"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setIsCheckoutOpen(false);
-      }}
-    >
-      <div 
-        className="bg-[#FCFBF8] rounded-2xl max-w-2xl w-full max-h-[calc(100dvh-78px)] sm:max-h-[90vh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden animate-modalPop"
-        role="dialog"
-        aria-modal="true"
+    <ViewportPortal>
+      <div
+        className="fixed inset-0 bottom-[56px] sm:bottom-0 z-40 flex items-center justify-center p-2.5 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setIsCheckoutOpen(false);
+        }}
       >
+        <div 
+          className="bg-[#FCFBF8] rounded-2xl max-w-2xl w-full max-h-[calc(100dvh-78px)] sm:max-h-[90dvh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden animate-modalPop"
+          role="dialog"
+          aria-modal="true"
+        >
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-[#DCE0E6] flex items-center justify-between bg-[#EFECE6] sticky top-0 z-10 shrink-0">
           <div className="flex items-center gap-2.5">
@@ -639,6 +650,7 @@ export const CheckoutModal: React.FC = () => {
           </button>
         </form>
       </div>
-    </div>
+      </div>
+    </ViewportPortal>
   );
 };

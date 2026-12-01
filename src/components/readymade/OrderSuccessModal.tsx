@@ -13,6 +13,7 @@ import {
 import { ReadyMadeOrder } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
+import { ViewportPortal } from '../common/ViewportPortal';
 
 interface OrderSuccessModalProps {
   order: ReadyMadeOrder | null;
@@ -23,6 +24,15 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   const { t, lang } = useTailor();
   const { navigate } = useRouter();
   const [copied, setCopied] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!order) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [order, onClose]);
 
   if (!order) return null;
 
@@ -37,11 +47,18 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-dorji animate-fadeIn">
-      <div 
-        className="bg-[#FCFBF8] rounded-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto shadow-2xl border border-[#C5CBD4]"
-        role="dialog"
+    <ViewportPortal>
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
       >
+        <div 
+          className="bg-[#FCFBF8] rounded-2xl max-w-xl w-full max-h-[92dvh] overflow-y-auto shadow-2xl border border-[#C5CBD4]"
+          role="dialog"
+          aria-modal="true"
+        >
         {/* Header confirmation badge */}
         <div className="p-6 bg-gradient-to-b from-[#EDF7F0] to-[#FCFBF8] text-center border-b border-[#DCE0E6]">
           <div className="w-16 h-16 rounded-full bg-[#EDF7F0] text-[#166534] border border-[#B8E1C6] flex items-center justify-center mx-auto mb-3 shadow-inner">
@@ -206,6 +223,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
           </div>
         </div>
       </div>
-    </div>
+      </div>
+    </ViewportPortal>
   );
 };

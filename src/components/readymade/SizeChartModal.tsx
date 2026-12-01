@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Ruler, CheckCircle2 } from 'lucide-react';
 import { SizeChartEntry } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
+import { ViewportPortal } from '../common/ViewportPortal';
 
 interface SizeChartModalProps {
   isOpen: boolean;
@@ -21,6 +22,15 @@ export const SizeChartModal: React.FC<SizeChartModalProps> = ({
   const { t } = useTailor();
   const [unit, setUnit] = useState<'in' | 'cm'>('in');
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   // Convert measurement string (e.g. 40" or 40)
@@ -37,12 +47,18 @@ export const SizeChartModal: React.FC<SizeChartModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-dorji animate-fadeIn">
-      <div 
-        className="bg-[#FCFBF8] rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-[#C5CBD4] animate-modalPop"
-        role="dialog"
-        aria-modal="true"
+    <ViewportPortal>
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
       >
+        <div 
+          className="bg-[#FCFBF8] rounded-2xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto shadow-2xl border border-[#C5CBD4] animate-modalPop"
+          role="dialog"
+          aria-modal="true"
+        >
         {/* Header */}
         <div className="sticky top-0 bg-[#EFECE6]/95 backdrop-blur px-6 py-4 border-b border-[#DCE0E6] flex items-center justify-between z-10">
           <div className="flex items-center gap-2.5">
@@ -153,6 +169,7 @@ export const SizeChartModal: React.FC<SizeChartModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+      </div>
+    </ViewportPortal>
   );
 };
