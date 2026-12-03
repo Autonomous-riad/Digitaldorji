@@ -172,7 +172,7 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       if (newQty > maxStock) {
         return {
           success: false,
-          message: `Cannot add more. Maximum available stock is ${maxStock}.`
+          message: 'Cannot add more. Maximum available quantity for this item is already in your cart.'
         };
       }
       const updatedCart = [...cart];
@@ -186,7 +186,7 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       if (quantity > maxStock) {
         return {
           success: false,
-          message: `Cannot add ${quantity} items. Available stock is ${maxStock}.`
+          message: 'Requested quantity exceeds current availability. Please choose a smaller quantity.'
         };
       }
 
@@ -353,7 +353,7 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     if (newQuantity > item.stock_available) {
       return {
         success: false,
-        message: `Maximum available stock is ${item.stock_available}.`
+        message: 'Requested quantity exceeds current availability.'
       };
     }
 

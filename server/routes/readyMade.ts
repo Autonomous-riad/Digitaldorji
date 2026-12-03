@@ -411,7 +411,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
             if (fab && typeof fab.stockGaz === 'number' && fab.stockGaz < reqGaz) {
               return res.status(400).json({
                 success: false,
-                message: `Insufficient fabric stock for ${fab.nameEn}. Available: ${fab.stockGaz} Gaz, Required: ${reqGaz} Gaz.`
+                message: `Insufficient fabric yardage available for ${fab.nameEn}. Please choose another fabric or adjust your order.`
               });
             }
           }
@@ -426,7 +426,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         if (fab && typeof fab.stockGaz === 'number' && fab.stockGaz < reqGaz) {
           return res.status(400).json({
             success: false,
-            message: `Insufficient fabric stock for ${fab.nameEn}. Available: ${fab.stockGaz} Gaz, Required: ${reqGaz} Gaz.`
+            message: `Insufficient fabric yardage available for ${fab.nameEn}. Please choose a smaller length or another fabric.`
           });
         }
         continue;
@@ -442,7 +442,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       if (variant.stock_quantity < item.quantity) {
         return res.status(400).json({
           success: false,
-          message: `Insufficient stock for ${item.product_name_en} (${variant.size}, ${variant.color}). Available: ${variant.stock_quantity}`
+          message: `Insufficient stock available for ${item.product_name_en} (${variant.size}, ${variant.color}). Please reduce quantity.`
         });
       }
     }

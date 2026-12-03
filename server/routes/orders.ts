@@ -105,7 +105,7 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
       const availableGaz = typeof catalogFabric.stockGaz === 'number' ? catalogFabric.stockGaz : 85;
       if (!catalogFabric.inStock || availableGaz < requiredGaz) {
         return res.status(400).json({
-          error: `Insufficient fabric stock for "${catalogFabric.nameEn}". Available: ${availableGaz} Gaz, Required: ${requiredGaz} Gaz.`,
+          error: `Insufficient fabric yardage available for "${catalogFabric.nameEn}". Please choose another fabric or adjust your order.`,
           code: 'INSUFFICIENT_FABRIC_STOCK'
         });
       }

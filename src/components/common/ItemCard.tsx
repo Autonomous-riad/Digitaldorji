@@ -4,6 +4,7 @@ import { GarmentItem, FabricProduct } from '../../types/tailor';
 import { formatBDT } from '../../utils/currency';
 import { OptimizedImage } from './OptimizedImage';
 import { Scissors, Eye, ArrowRight, ShoppingBag } from 'lucide-react';
+import { getFabricAvailabilityStatus } from '../../utils/stockAvailability';
 
 export type ItemCardProps =
   | {
@@ -29,6 +30,7 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
   const isGarment = type === 'garment';
   const garment = isGarment ? (item as GarmentItem) : null;
   const fabric = !isGarment ? (item as FabricProduct) : null;
+  const fabricStock = fabric ? getFabricAvailabilityStatus(fabric.inStock, fabric.stockGaz) : null;
 
   return (
     <div className="bg-cream-50 rounded-xl sm:rounded-2xl border border-cream-300 overflow-hidden hover:shadow-lg hover:border-purple-950 transition-all duration-300 flex flex-col h-full group active:scale-[0.99]">
@@ -131,21 +133,15 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
             </>
           )}
 
-          {!isGarment && fabric && (
+          {!isGarment && fabric && fabricStock && (
             <>
               {/* Compact single-line pill on mobile */}
-              <div className="sm:hidden flex items-center justify-between px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-[11px]">
+              <div className="sm:hidden flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-[11px]">
                 <span className="font-semibold text-purple-950 truncate max-w-[75px]">
                   {fabric.materialComposition}
                 </span>
-                <span className={`font-bold font-mono shrink-0 ${
-                  fabric.inStock === false || (fabric.stockGaz !== undefined && fabric.stockGaz <= 0)
-                    ? 'text-red-700'
-                    : 'text-emerald-800'
-                }`}>
-                  {fabric.inStock === false || (fabric.stockGaz !== undefined && fabric.stockGaz <= 0)
-                    ? t('Out', 'শেষ')
-                    : `${fabric.stockGaz ?? 85} ${t('Gaz', 'গজ')}`}
+                <span className={`font-bold shrink-0 whitespace-nowrap ${fabricStock.textClass}`}>
+                  {t(fabricStock.compactEn, fabricStock.compactBn)}
                 </span>
               </div>
               {/* 2-box grid on tablet/desktop */}
@@ -157,15 +153,9 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
                   </span>
                 </div>
                 <div className="flex items-center justify-between p-2 rounded-lg bg-cream-200/90 border border-cream-300">
-                  <span className="text-[#3B4454] font-medium truncate">{t('Stock:', 'মজুত:')}</span>
-                  <span className={`font-bold font-mono shrink-0 ml-1 ${
-                    fabric.inStock === false || (fabric.stockGaz !== undefined && fabric.stockGaz <= 0)
-                      ? 'text-red-700'
-                      : 'text-emerald-800'
-                  }`}>
-                    {fabric.inStock === false || (fabric.stockGaz !== undefined && fabric.stockGaz <= 0)
-                      ? t('Out of Stock', 'স্টক শেষ')
-                      : `${fabric.stockGaz ?? 85} ${t('Gaz', 'গজ')}`}
+                  <span className="text-[#3B4454] font-medium truncate">{t('Status:', 'অবস্থা:')}</span>
+                  <span className={`font-bold shrink-0 whitespace-nowrap ml-1 ${fabricStock.textClass}`}>
+                    {t(fabricStock.labelEn, fabricStock.labelBn)}
                   </span>
                 </div>
               </div>

@@ -31,6 +31,7 @@ import { useRouter } from '../context/RouterContext';
 import { SizeChartModal } from '../components/readymade/SizeChartModal';
 import { ProductCard } from '../components/readymade/ProductCard';
 import { ViewportPortal } from '../components/common/ViewportPortal';
+import { getReadyMadeAvailabilityStatus } from '../utils/stockAvailability';
 
 export const ReadyMadeDetailPage: React.FC = () => {
   const { currentPath, navigate } = useRouter();
@@ -166,8 +167,9 @@ export const ReadyMadeDetailPage: React.FC = () => {
   ) || product.variants?.find(v => v.size === selectedSize) || product.variants?.[0];
 
   const currentStock = activeVariant ? activeVariant.stock_quantity : 0;
-  const isOutOfStock = currentStock <= 0;
-  const isLowStock = currentStock > 0 && currentStock <= 5;
+  const stockStatus = getReadyMadeAvailabilityStatus(currentStock, activeVariant?.low_stock_threshold ?? 5);
+  const isOutOfStock = stockStatus.tier === 'out_of_stock';
+  const isLowStock = stockStatus.tier === 'limited_stock';
 
   // Price calculations
   const basePrice = product.sale_price ?? product.base_price;
@@ -419,7 +421,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 ) : isLowStock ? (
                   <div className="flex items-center gap-1.5 text-amber-700 font-bold">
                     <AlertCircle className="w-4 h-4 text-amber-600" />
-                    <span>{t(`Only ${currentStock} piece(s) remaining in stock!`, `স্টকে মাত্র ${currentStock}টি বাকি আছে!`)}</span>
+                    <span>{t('Limited Stock — Order Soon', 'সীমিত স্টক — দ্রুত অর্ডার করুন')}</span>
                   </div>
                 ) : (
                   <div className="flex items-center gap-1.5 text-emerald-700 font-medium">

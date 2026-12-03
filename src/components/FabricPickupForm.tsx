@@ -15,6 +15,7 @@ import {
   DEFAULT_SHOP_LNG
 } from '../utils/geoDistance';
 import { FabricProduct } from '../types/tailor';
+import { getFabricAvailabilityStatus } from '../utils/stockAvailability';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { PickupAddressSchema, formatZodErrors, formatBDPhoneInput, normalizeBDPhone } from '../utils/validation';
 import { toast } from 'sonner';
@@ -393,8 +394,8 @@ export const FabricPickupForm: React.FC = () => {
       if (availGaz < neededGaz || selectedShopFabric.inStock === false) {
         toast.error(
           t(
-            `Insufficient yardage for ${selectedShopFabric.nameEn}. Available: ${availGaz} Gaz, Required: ${neededGaz} Gaz.`,
-            `${selectedShopFabric.nameBn}-এর পর্যাপ্ত গজ স্টকে নেই। স্টকে আছে: ${availGaz} গজ, প্রয়োজন: ${neededGaz} গজ।`
+            `This fabric does not have enough yardage available for ${activeGarment.nameEn}. Please choose another fabric.`,
+            `${selectedShopFabric.nameBn} কাপড়ে এই পোশাকের জন্য পর্যাপ্ত পরিমাণ স্টকে নেই। অনুগ্রহ করে অন্য কাপড় বেছে নিন।`
           )
         );
         return false;
@@ -721,8 +722,8 @@ export const FabricPickupForm: React.FC = () => {
                     {filteredPickerFabrics.map((fab) => {
                       const isCurrent = selectedShopFabric?.id === fab.id;
                       const isSuitable = fab.suitableGarmentIds.includes(activeGarment.id);
-                      const availGaz = fab.stockGaz !== undefined ? fab.stockGaz : 85;
-                      const outOfStock = fab.inStock === false || availGaz <= 0;
+                      const fabricStatus = getFabricAvailabilityStatus(fab.inStock, fab.stockGaz);
+                      const outOfStock = fabricStatus.tier === 'out_of_stock';
 
                       return (
                         <button
@@ -755,8 +756,8 @@ export const FabricPickupForm: React.FC = () => {
                             <span className="text-[10px] text-[#434C5E] block truncate">{fab.colorName} • {fab.materialCategory}</span>
                             <div className="flex items-center justify-between mt-1">
                               <span className="text-xs font-black text-[#1E2530] font-mono">৳{fab.pricePerGaz}/Gaz</span>
-                              <span className={`text-[10px] font-mono font-bold ${outOfStock ? 'text-red-700' : 'text-[#166534]'}`}>
-                                {outOfStock ? t('Out', 'স্টক শেষ') : `${availGaz} Gaz`}
+                              <span className={`text-[10px] font-bold whitespace-nowrap ${fabricStatus.textClass}`}>
+                                {t(fabricStatus.compactEn, fabricStatus.compactBn)}
                               </span>
                             </div>
                           </div>

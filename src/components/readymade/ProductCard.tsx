@@ -13,6 +13,7 @@ import { ReadyMadeProduct } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { formatBDT } from '../../utils/currency';
+import { getReadyMadeAvailabilityStatus } from '../../utils/stockAvailability';
 
 interface ProductCardProps {
   product: ReadyMadeProduct;
@@ -27,8 +28,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
     ? Math.round(((product.base_price - product.sale_price!) / product.base_price) * 100)
     : 0;
 
-  const isLowStock = (product.total_stock ?? 10) <= 5 && (product.total_stock ?? 10) > 0;
-  const isOutOfStock = (product.total_stock ?? 0) === 0;
+  const stockStatus = getReadyMadeAvailabilityStatus(product.total_stock ?? 10);
+  const isLowStock = stockStatus.tier === 'limited_stock';
+  const isOutOfStock = stockStatus.tier === 'out_of_stock';
 
   const primaryImage = product.primary_image || product.images?.[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
 
@@ -75,7 +77,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
           ) : isLowStock ? (
             <span className="px-2 py-0.5 bg-amber-500/95 backdrop-blur-xs text-purple-950 text-[9px] font-bold rounded-md flex items-center gap-1 shadow-xs">
               <AlertTriangle className="w-2.5 h-2.5" />
-              <span>{t(`Only ${product.total_stock} left`, `মাত্র ${product.total_stock}টি বাকি`)}</span>
+              <span>{t(stockStatus.labelEn, stockStatus.labelBn)}</span>
             </span>
           ) : (
             <span className="px-1.5 py-0.5 bg-emerald-700/90 backdrop-blur-xs text-white text-[9px] font-semibold rounded-md flex items-center gap-1">

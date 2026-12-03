@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { FabricProduct, GarmentItem, GenderCategory } from '../types/tailor';
 import { formatBDT } from '../utils/currency';
+import { getFabricAvailabilityStatus } from '../utils/stockAvailability';
 import {
   buildDynamicPriceBrackets,
   countFacetValues,
@@ -1233,12 +1234,15 @@ export const FabricCatalog: React.FC = () => {
               </span>
             </div>
             <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
-              <span className="text-purple-950/70">{t('Available Roll Stock', 'স্টকে মজুত থান কাপড়:')}</span>
-              <span className="font-bold text-emerald-800 font-mono">
-                {inspectFabric.stockGaz !== undefined
-                  ? `${inspectFabric.stockGaz} Gaz (গজ)`
-                  : 'In Stock'}
-              </span>
+              <span className="text-purple-950/70">{t('Availability', 'প্রাপ্যতা:')}</span>
+              {(() => {
+                const status = getFabricAvailabilityStatus(inspectFabric.inStock, inspectFabric.stockGaz);
+                return (
+                  <span className={`font-bold ${status.textClass}`}>
+                    {t(status.labelEn, status.labelBn)}
+                  </span>
+                );
+              })()}
             </div>
             <div className="grid grid-cols-2 p-2.5">
               <span className="text-purple-950/70">{t('Wash & Care', 'পরিচর্যা ও ওয়াশ:')}</span>
