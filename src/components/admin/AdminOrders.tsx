@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
@@ -73,6 +73,7 @@ export const AdminOrders: React.FC = () => {
   // Proof photo modal state
   const [showProofModal, setShowProofModal] = useState(false);
   const [proofUrlInput, setProofUrlInput] = useState('');
+  const proofUrlInputRef = useRef<HTMLInputElement>(null);
 
   // Staff lists for assignment
   const [staffList, setStaffList] = useState<any[]>([]);
@@ -169,7 +170,12 @@ export const AdminOrders: React.FC = () => {
   };
 
   const handleSaveProofPhoto = async () => {
-    if (!selectedOrder || !proofUrlInput.trim()) return;
+    if (!selectedOrder) return;
+    if (!proofUrlInput.trim()) {
+      proofUrlInputRef.current?.focus();
+      toast.error(t('Please paste a proof image URL before saving.', 'সংরক্ষণ করার আগে ছবির লিংক দিন।'));
+      return;
+    }
     if (!canFollowUp) {
       toast.error(t('Permission denied: You do not have access to upload proof photos.', 'অনুমতি নেই: প্রুফ ফটো যুক্ত করার অনুমতি নেই।'));
       return;
@@ -699,9 +705,16 @@ export const AdminOrders: React.FC = () => {
           }
         >
           <input
+            ref={proofUrlInputRef}
             type="text"
             value={proofUrlInput}
             onChange={(e) => setProofUrlInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleSaveProofPhoto();
+              }
+            }}
             placeholder="https://images.unsplash.com/photo-..."
             className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />

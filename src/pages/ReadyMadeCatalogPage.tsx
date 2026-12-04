@@ -30,6 +30,14 @@ import { useRouter } from '../context/RouterContext';
 
 type ReadyMadeGender = 'all' | 'men' | 'women' | 'kids';
 
+const READY_MADE_CACHE_TTL_MS = 30_000;
+let readyMadeCatalogCache: {
+  categories: ReadyMadeCategory[];
+  products: ReadyMadeProduct[];
+  timestamp: number;
+} | null = null;
+let readyMadeInFlightFetch: Promise<[any, any]> | null = null;
+
 const MEN_CATEGORY_SLUGS = new Set([
   'panjabi-kurta',
   'panjabi',
@@ -248,25 +256,45 @@ export const ReadyMadeCatalogPage: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Fetch categories and products from API
-  const loadCatalogData = useCallback(async () => {
-    setLoading(true);
+  // Short-lived in-memory cache so revisiting /ready-made renders instantaneously
+  const loadCatalogData = useCallback(async (force = false) => {
+    const now = Date.now();
+    if (
+      !force &&
+      readyMadeCatalogCache &&
+      now - readyMadeCatalogCache.timestamp < READY_MADE_CACHE_TTL_MS
+    ) {
+      setCategories(readyMadeCatalogCache.categories);
+      setProducts(readyMadeCatalogCache.products);
+      setLoading(false);
+      return;
+    }
+
+    if (readyMadeCatalogCache && readyMadeCatalogCache.products.length > 0) {
+      setCategories(readyMadeCatalogCache.categories);
+      setProducts(readyMadeCatalogCache.products);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError(null);
     try {
-      const [catRes, prodRes] = await Promise.all([
-        fetch('/api/ready-made/categories'),
-        fetch('/api/ready-made/products'),
-      ]);
-
-      if (!catRes.ok) {
-        throw new Error(`Categories service returned status ${catRes.status}`);
+      if (!readyMadeInFlightFetch) {
+        readyMadeInFlightFetch = Promise.all([
+          fetch('/api/ready-made/categories').then(async (r) => {
+            if (!r.ok) throw new Error(`Categories service returned status ${r.status}`);
+            return r.json();
+          }),
+          fetch('/api/ready-made/products').then(async (r) => {
+            if (!r.ok) throw new Error(`Products service returned status ${r.status}`);
+            return r.json();
+          }),
+        ]).finally(() => {
+          readyMadeInFlightFetch = null;
+        });
       }
-      if (!prodRes.ok) {
-        throw new Error(`Products service returned status ${prodRes.status}`);
-      }
 
-      const catData = await catRes.json();
-      const prodData = await prodRes.json();
+      const [catData, prodData] = await readyMadeInFlightFetch;
 
       if (!catData.success || !Array.isArray(catData.data)) {
         throw new Error(catData.message || 'Invalid categories data payload');
@@ -275,11 +303,18 @@ export const ReadyMadeCatalogPage: React.FC = () => {
         throw new Error(prodData.message || 'Invalid products data payload');
       }
 
+      readyMadeCatalogCache = {
+        categories: catData.data,
+        products: prodData.data,
+        timestamp: Date.now(),
+      };
       setCategories(catData.data);
       setProducts(prodData.data);
     } catch (err: any) {
       console.error('Failed to load ready-made catalog', err);
-      setError(err.message || 'Network connection error. Failed to reach catalog API.');
+      if (!readyMadeCatalogCache) {
+        setError(err.message || 'Network connection error. Failed to reach catalog API.');
+      }
     } finally {
       setLoading(false);
     }
@@ -648,10 +683,10 @@ export const ReadyMadeCatalogPage: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-6 sm:space-y-8 pb-28 sm:pb-24">
       {/* Filter and Search Controls */}
       <div className="space-y-2.5 sm:space-y-3">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 sm:gap-3 bg-cream-50 p-2.5 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2 sm:gap-3 bg-cream-50 p-2 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
           {/* Primary Gender Switcher Tabs */}
           <div
-            className="grid grid-cols-4 sm:flex bg-cream-200 p-1 rounded-xl border border-cream-300 w-full lg:w-auto gap-1"
+            className="flex items-center bg-cream-200 p-1 rounded-xl border border-cream-300 w-full lg:w-auto gap-1 shrink-0 overflow-x-auto no-scrollbar"
             role="tablist"
             aria-label="পোশাক ক্যাটাগরি ফিল্টার"
           >
@@ -659,15 +694,15 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               onClick={() => handleSelectGender('all')}
               role="tab"
               aria-selected={selectedGender === 'all'}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[44px] sm:min-h-[40px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'all'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <span className="truncate">{t('All', 'সব')}</span>
+              <span className="whitespace-nowrap">{t('All', 'সব')}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                className={`text-[10px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -679,16 +714,16 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               onClick={() => handleSelectGender('men')}
               role="tab"
               aria-selected={selectedGender === 'men'}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[44px] sm:min-h-[40px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'men'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <Shirt className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
-              <span className="truncate">{t("Men's", 'পুরুষ')}</span>
+              <Shirt className={`w-3.5 h-3.5 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
+              <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                className={`text-[10px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -700,16 +735,16 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               onClick={() => handleSelectGender('women')}
               role="tab"
               aria-selected={selectedGender === 'women'}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[44px] sm:min-h-[40px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'women'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <Sparkles className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${selectedGender === 'women' ? 'text-cream-50' : 'text-purple-950'}`} />
-              <span className="truncate">{t("Women's", 'নারী')}</span>
+              <Sparkles className={`w-3.5 h-3.5 shrink-0 hidden sm:inline ${selectedGender === 'women' ? 'text-cream-50' : 'text-purple-950'}`} />
+              <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                className={`text-[10px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -721,15 +756,15 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               onClick={() => handleSelectGender('kids')}
               role="tab"
               aria-selected={selectedGender === 'kids'}
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[44px] sm:min-h-[40px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'kids'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <span className="truncate">{t("Kids'", 'ছোটদের')}</span>
+              <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                className={`text-[10px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -739,20 +774,20 @@ export const ReadyMadeCatalogPage: React.FC = () => {
           </div>
 
           {/* Search Input, Sort, Stock & More Filters Controls */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <div className="relative flex-1 min-w-[150px] sm:w-52">
-              <Search className="w-4 h-4 text-purple-950/50 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-2 flex-1 lg:justify-end">
+            <div className="relative col-span-3 sm:col-span-1 sm:flex-1 sm:min-w-[160px] lg:max-w-xs">
+              <Search className="w-4 h-4 text-purple-950/50 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('Search Panjabi, Saree, Color...', 'পাঞ্জাবি, শাড়ি বা রঙ খুঁজুন...')}
-                className="w-full h-10 pl-9 pr-8 py-2 text-xs sm:text-sm rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-all"
+                className="w-full h-11 sm:h-10 pl-9 pr-9 py-2 text-sm rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-all"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-purple-950/40 hover:text-purple-950 p-1 cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-purple-950/40 hover:text-purple-950 p-2 cursor-pointer"
                   aria-label="Clear search query"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -761,13 +796,13 @@ export const ReadyMadeCatalogPage: React.FC = () => {
             </div>
 
             {/* Sort By selector */}
-            <div className="relative flex items-center shrink-0">
-              <ArrowUpDown className="w-3.5 h-3.5 text-purple-950/60 absolute left-2.5 pointer-events-none" />
+            <div className="relative flex items-center min-w-0 w-full sm:w-auto sm:shrink-0">
+              <ArrowUpDown className="w-3.5 h-3.5 text-purple-950/60 absolute left-2.5 pointer-events-none shrink-0" />
               <select
                 aria-label={t('Sort products', 'পণ্য সাজান')}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="h-10 pl-8 pr-3 py-2 text-xs font-semibold rounded-xl border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors"
+                className="w-full min-w-0 h-11 sm:h-10 pl-7 sm:pl-8 pr-2 sm:pr-3 py-2 text-xs font-semibold rounded-xl border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors truncate"
               >
                 <option value="featured">{t('Featured', 'জনপ্রিয়')}</option>
                 <option value="price_asc">{t('Price: Low to High', 'দাম: কম থেকে বেশি')}</option>
@@ -782,14 +817,14 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               type="button"
               onClick={() => setOnlyInStock(!onlyInStock)}
               aria-pressed={onlyInStock}
-              className={`h-10 px-3 py-2 text-xs font-semibold rounded-xl border transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`h-11 sm:h-10 w-full sm:w-auto px-2 sm:px-3 py-2 text-xs font-semibold rounded-xl border transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 onlyInStock
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 shadow-2xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full ${onlyInStock ? 'bg-emerald-600' : 'bg-cream-400'}`} />
-              <span>{t('In Stock', 'স্টক')}</span>
+              <span className={`w-2 h-2 rounded-full shrink-0 ${onlyInStock ? 'bg-emerald-600' : 'bg-cream-400'}`} />
+              <span className="truncate">{t('In Stock', 'স্টক')}</span>
             </button>
 
             {/* Collapsible Color / Price / Sale Facets Trigger */}
@@ -797,16 +832,16 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               type="button"
               onClick={() => setIsFilterPanelOpen((prev) => !prev)}
               aria-expanded={isFilterPanelOpen}
-              className={`flex items-center gap-1.5 h-10 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`h-11 sm:h-10 w-full sm:w-auto flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 isFilterPanelOpen || drawerActiveCount > 0
                   ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
               }`}
             >
-              <Filter className="w-3.5 h-3.5" />
-              <span>{t('Filters', 'ফিল্টার')}</span>
+              <Filter className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t('Filters', 'ফিল্টার')}</span>
               {drawerActiveCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-400 text-purple-950 font-bold">
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-400 text-purple-950 font-bold shrink-0 tabular-nums leading-none">
                   {drawerActiveCount}
                 </span>
               )}
@@ -1128,7 +1163,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
-                onClick={loadCatalogData}
+                onClick={() => loadCatalogData(true)}
                 className="w-full sm:w-auto px-5 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -1202,8 +1237,8 @@ export const ReadyMadeCatalogPage: React.FC = () => {
         {/* Successful Product Grid Display */}
         {!loading && !error && filteredProducts.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 pt-1">
-            {filteredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+            {filteredProducts.map((product, index) => (
+              <ProductCard key={product.id} product={product} priority={index < 4} />
             ))}
           </div>
         )}

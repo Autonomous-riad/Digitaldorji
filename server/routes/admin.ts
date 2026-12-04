@@ -9,6 +9,7 @@ import {
 } from '../lib/permissions';
 import { handleAdminLogin } from './auth';
 import { broadcastServerNotification } from './realtime';
+import { syncMeasurementPromptsToFields } from '../../src/utils/measurementPromptSync';
 
 export const adminRouter = Router();
 
@@ -1677,6 +1678,16 @@ adminRouter.post('/catalog/garments', requirePermission('catalog', 'create'), (r
   }
 
   const cleanNameEn = String(nameEn).trim();
+  const defaultPrompts = ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা'];
+  const promptsToSync = Array.isArray(measurementSchema)
+    ? measurementSchema.map((s: any) => String(s || '').trim()).filter(Boolean)
+    : defaultPrompts;
+  const syncedMeasurements = syncMeasurementPromptsToFields(
+    promptsToSync,
+    Array.isArray(measurementFields) ? measurementFields : undefined,
+    req.body?.measurement_schema
+  );
+
   const newGarment = {
     id: `g_${Date.now().toString(36)}`,
     nameEn: cleanNameEn,
@@ -1697,10 +1708,9 @@ adminRouter.post('/catalog/garments', requirePermission('catalog', 'create'), (r
     availableColors: Array.isArray(availableColors) ? availableColors : [],
     popular: popular !== false,
     active: active !== false,
-    measurementSchema: Array.isArray(measurementSchema) && measurementSchema.length > 0
-      ? measurementSchema
-      : ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা'],
-    measurementFields: Array.isArray(measurementFields) ? measurementFields : undefined,
+    measurementSchema: syncedMeasurements.measurementSchema,
+    measurementFields: syncedMeasurements.measurementFields,
+    measurement_schema: syncedMeasurements.measurement_schema,
     customizationGroups: Array.isArray(customizationGroups) ? customizationGroups : [],
     tags: Array.isArray(tags) ? tags : []
   };
@@ -1777,8 +1787,21 @@ adminRouter.put('/catalog/garments/:id', requirePermission('catalog', 'edit'), (
       if (availableSizes !== undefined && Array.isArray(availableSizes)) item.availableSizes = availableSizes;
       if (availableColors !== undefined && Array.isArray(availableColors)) item.availableColors = availableColors;
       if (customizationGroups !== undefined && Array.isArray(customizationGroups)) item.customizationGroups = customizationGroups;
-      if (measurementSchema !== undefined && Array.isArray(measurementSchema)) item.measurementSchema = measurementSchema;
-      if (measurementFields !== undefined && Array.isArray(measurementFields)) item.measurementFields = measurementFields;
+      if (Array.isArray(measurementSchema)) {
+        const synced = syncMeasurementPromptsToFields(
+          measurementSchema,
+          Array.isArray(measurementFields) ? measurementFields : item.measurementFields,
+          req.body?.measurement_schema ?? item.measurement_schema
+        );
+        item.measurementSchema = synced.measurementSchema;
+        item.measurementFields = synced.measurementFields;
+        item.measurement_schema = synced.measurement_schema;
+      } else {
+        if (measurementFields !== undefined && Array.isArray(measurementFields)) item.measurementFields = measurementFields;
+        if (req.body?.measurement_schema !== undefined && req.body.measurement_schema) {
+          item.measurement_schema = req.body.measurement_schema;
+        }
+      }
       if (tags !== undefined && Array.isArray(tags)) item.tags = tags;
       updatedGarment = item;
     }

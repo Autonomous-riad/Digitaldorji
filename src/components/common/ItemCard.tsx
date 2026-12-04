@@ -33,7 +33,7 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
   const fabricStock = fabric ? getFabricAvailabilityStatus(fabric.inStock, fabric.stockGaz) : null;
 
   return (
-    <div className="bg-cream-50 rounded-xl sm:rounded-2xl border border-cream-300 overflow-hidden hover:shadow-lg hover:border-purple-950 transition-all duration-300 flex flex-col h-full group active:scale-[0.99]">
+    <div className="chrome-optimize-render bg-cream-50 rounded-xl sm:rounded-2xl border border-cream-300 overflow-hidden hover:shadow-lg hover:border-purple-950 transition-all duration-300 flex flex-col h-full group active:scale-[0.99]">
       {/* Fixed aspect ratio 4/3 image container */}
       <div 
         onClick={() => {
@@ -63,7 +63,7 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
               props.onInspect!(fabric);
             }}
             aria-label={`${fabric.nameEn} কাপড়ের বিবরণ দেখুন`}
-            className="sm:hidden absolute top-2 right-2 p-1.5 rounded-lg bg-[#FCFBF8]/90 backdrop-blur-xs text-purple-950 border border-cream-300 shadow-xs cursor-pointer"
+            className="sm:hidden absolute top-2 right-2 p-1.5 rounded-lg bg-[#FCFBF8]/95 text-purple-950 border border-cream-300 shadow-xs cursor-pointer"
             title={t('Inspect Fabric Specs', 'কাপড়ের বিস্তারিত দেখুন')}
           >
             <Eye className="w-3.5 h-3.5" />

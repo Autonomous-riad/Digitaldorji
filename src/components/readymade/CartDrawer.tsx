@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
+import { toast } from 'sonner';
 import { 
   X, 
   Trash2, 
@@ -44,6 +45,7 @@ export const CartDrawer: React.FC = () => {
   const [couponInput, setCouponInput] = useState('');
   const [isApplying, setIsApplying] = useState(false);
   const [stockNotice, setStockNotice] = useState<string | null>(null);
+  const couponInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!isCartOpen) return;
@@ -58,7 +60,11 @@ export const CartDrawer: React.FC = () => {
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!couponInput.trim()) return;
+    if (!couponInput.trim()) {
+      couponInputRef.current?.focus();
+      toast.error(t('Please enter a promo or coupon code first.', 'অনুগ্রহ করে প্রথমে একটি কুপন কোড লিখুন।'));
+      return;
+    }
     setIsApplying(true);
     await applyCoupon(couponInput);
     setIsApplying(false);
@@ -366,6 +372,7 @@ export const CartDrawer: React.FC = () => {
                     <div className="relative flex-1">
                       <Tag className="w-3.5 h-3.5 text-purple-950/40 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
+                        ref={couponInputRef}
                         type="text"
                         value={couponInput}
                         onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
@@ -375,7 +382,7 @@ export const CartDrawer: React.FC = () => {
                     </div>
                     <button
                       type="submit"
-                      disabled={isApplying || !couponInput.trim()}
+                      disabled={isApplying}
                       className="px-3.5 py-1.5 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-cream-50 rounded-xl text-xs font-bold transition-colors cursor-pointer"
                     >
                       {isApplying ? '...' : t('Apply', 'প্রয়োগ')}

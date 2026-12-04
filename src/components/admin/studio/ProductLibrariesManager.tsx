@@ -90,6 +90,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
   const [reassignTarget, setReassignTarget] = useState<string>('__keep__');
   const [usage, setUsage] = useState<LibraryUsageSummary | null>(propUsage || null);
   const [manageModalGroup, setManageModalGroup] = useState<LibraryAttributeGroup | null>(null);
+  const lastAddedDesignOptIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (propUsage) setUsage(propUsage);
@@ -384,12 +385,14 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
   };
 
   const addEmptyDesignOption = () => {
+    const newId = `opt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    lastAddedDesignOptIdRef.current = newId;
     setDesignForm((prev) => ({
       ...prev,
       options: [
         ...prev.options,
         {
-          id: `opt-${Date.now().toString(36)}-${prev.options.length}`,
+          id: newId,
           label_en: '',
           label_bn: '',
           price_adjustment: 0,
@@ -431,11 +434,19 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
       toast.error(t('Design group name is required.', 'ডিজাইন গ্রুপের নাম দিন।'));
       return;
     }
-    const validOptions = designForm.options.filter((o) => o.label_en.trim());
-    if (validOptions.length === 0) {
+    if (designForm.options.length === 0) {
       toast.error(t('Add at least one design option.', 'অন্তত একটি ডিজাইন অপশন যোগ করুন।'));
       return;
     }
+    if (designForm.options.some((o) => !o.label_en.trim())) {
+      toast.error(t('Please enter a name for every design option (or remove blank rows).', 'প্রতিটি ডিজাইন অপশনের নাম দিন অথবা খালি সারি মুছে ফেলুন।'));
+      return;
+    }
+    const validOptions = designForm.options.map((o) => ({
+      ...o,
+      label_en: o.label_en.trim(),
+      label_bn: o.label_bn.trim() || o.label_en.trim()
+    }));
     setSaving(true);
     try {
       const payload = { ...designForm, options: validOptions };
@@ -1247,6 +1258,12 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                       <div key={opt.id || idx} className="p-2.5 bg-cream-50 rounded-lg border border-cream-200 space-y-2">
                         <div className="flex items-center gap-2">
                           <input
+                            ref={(el) => {
+                              if (el && lastAddedDesignOptIdRef.current === opt.id) {
+                                el.focus();
+                                lastAddedDesignOptIdRef.current = null;
+                              }
+                            }}
                             type="text"
                             value={opt.label_en}
                             onChange={(e) =>

@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { MeasurementMethod, MeasurementSchemaField } from '../types/tailor';
+import { syncMeasurementPromptsToFields } from '../utils/measurementPromptSync';
 import { ModalShell } from './common/ModalShell';
 import { ViewportPortal } from './common/ViewportPortal';
 import { 
@@ -62,6 +63,7 @@ export const MeasurementForm: React.FC = () => {
   const [profileNameInput, setProfileNameInput] = useState('');
   const [personNameInput, setPersonNameInput] = useState('');
   const [showSaveProfileModal, setShowSaveProfileModal] = useState(false);
+  const profileNameInputRef = useRef<HTMLInputElement>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState(false);
   const [fitSilhouette, setFitSilhouette] = useState<'slim' | 'regular' | 'comfort'>('regular');
   const [displayUnit, setDisplayUnit] = useState<'inch' | 'cm'>('inch');
@@ -89,14 +91,21 @@ export const MeasurementForm: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeInteractiveModalField, activeDiagramPreview]);
 
-  // Normalized schema fields: use measurement_schema.fields if available, else map measurementFields
+  // Normalized schema fields: use synced measurement_schema.fields or measurementFields (or raw measurementSchema prompts)
   const schemaFields: MeasurementSchemaField[] = useMemo(() => {
     if (!activeGarment) return [];
-    if (activeGarment.measurement_schema?.fields?.length) {
+    const anyGarment = activeGarment as any;
+    if (Array.isArray(activeGarment.measurement_schema?.fields)) {
       return activeGarment.measurement_schema.fields;
     }
+    if (Array.isArray(anyGarment.measurementSchema)) {
+      return syncMeasurementPromptsToFields(
+        anyGarment.measurementSchema,
+        activeGarment.measurementFields
+      ).measurement_schema.fields;
+    }
     // Fallback adapter for legacy measurementFields
-    return activeGarment.measurementFields.map((f) => ({
+    return (activeGarment.measurementFields || []).map((f) => ({
       key: f.key || f.id,
       label_en: f.nameEn,
       label_bn: f.nameBn,
@@ -142,8 +151,12 @@ export const MeasurementForm: React.FC = () => {
   }
 
   const handleSaveProfile = () => {
-    if (!profileNameInput.trim() && !personNameInput.trim()) return;
-    saveCurrentAsProfile(profileNameInput || `${personNameInput}'s ${activeGarment.nameEn}`, personNameInput || 'Customer');
+    if (!profileNameInput.trim() && !personNameInput.trim()) {
+      profileNameInputRef.current?.focus();
+      toast.error(t('Please enter a profile nickname or person name.', 'প্রোফাইলের নাম অথবা ব্যক্তির নাম লিখুন।'));
+      return;
+    }
+    saveCurrentAsProfile(profileNameInput.trim() || `${personNameInput.trim()}'s ${activeGarment.nameEn}`, personNameInput.trim() || 'Customer');
     setShowSaveProfileModal(false);
     setSaveSuccessMsg(true);
     setTimeout(() => setSaveSuccessMsg(false), 3500);
@@ -559,6 +572,11 @@ export const MeasurementForm: React.FC = () => {
           )}
 
           {/* Interactive Measurement Input Grid with Hover Triggers */}
+          {schemaFields.length === 0 ? (
+            <div className="p-6 text-center rounded-xl border border-dashed border-stone-300 bg-stone-50 text-xs text-stone-600">
+              {t('No manual measurement points are configured for this garment. You may continue to style options.', 'এই পোশাকের জন্য আলাদা মাপের ঘর নির্ধারিত নেই। আপনি পরবর্তী ধাপে যেতে পারেন।')}
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-6">
             {schemaFields.map((field) => {
               const inchVal = getInchValue(field);
@@ -747,6 +765,7 @@ export const MeasurementForm: React.FC = () => {
               );
             })}
           </div>
+          )}
 
           {/* Save Profile Button */}
           <div className="pt-4 border-t border-stone-200 flex items-center justify-between">
@@ -912,6 +931,7 @@ export const MeasurementForm: React.FC = () => {
               {t('Profile Nickname (e.g. My Festive Fit, Regular Panjabi/Kameez)', 'প্রোফাইলের নাম (যেমন: আমার উৎসবের মাপ, নিয়মিত পাঞ্জাবি/থ্রি-পিস)')}
             </label>
             <input
+              ref={profileNameInputRef}
               type="text"
               value={profileNameInput}
               onChange={(e) => setProfileNameInput(e.target.value)}

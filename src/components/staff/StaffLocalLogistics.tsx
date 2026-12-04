@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { adminApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
@@ -53,6 +53,7 @@ export const StaffLocalLogistics: React.FC = () => {
   } | null>(null);
   const [noteText, setNoteText] = useState('');
   const [savingNote, setSavingNote] = useState(false);
+  const noteTextRef = useRef<HTMLTextAreaElement>(null);
 
   const fetchLogistics = async () => {
     setLoading(true);
@@ -202,7 +203,12 @@ export const StaffLocalLogistics: React.FC = () => {
 
   const handleSaveFollowUpNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!noteTarget || !noteText.trim()) return;
+    if (!noteTarget) return;
+    if (!noteText.trim()) {
+      noteTextRef.current?.focus();
+      toast.error(t('Please write or tap a follow-up note before saving.', 'সংরক্ষণ করার আগে একটি ফলো-আপ নোট লিখুন বা নির্বাচন করুন।'));
+      return;
+    }
     setSavingNote(true);
     try {
       if (noteTarget.type === 'pickup') {
@@ -717,7 +723,7 @@ export const StaffLocalLogistics: React.FC = () => {
               </button>
               <button
                 type="submit"
-                disabled={savingNote || !noteText.trim()}
+                disabled={savingNote}
                 className="px-4 py-2 rounded-xl bg-[#115E59] hover:bg-[#0F4C48] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
@@ -745,8 +751,8 @@ export const StaffLocalLogistics: React.FC = () => {
           </div>
 
           <textarea
+            ref={noteTextRef}
             rows={3}
-            required
             value={noteText}
             onChange={(e) => setNoteText(e.target.value)}
             placeholder={t(

@@ -1,5 +1,7 @@
 import express from 'express';
 import path from 'path';
+import fs from 'fs';
+import compression from 'compression';
 import { createServer as createViteServer } from 'vite';
 import { authRouter } from './server/routes/auth';
 import { customerRouter } from './server/routes/customer';
@@ -26,6 +28,17 @@ async function startServer() {
 
   // Enable trust proxy for Hostinger/LiteSpeed/Nginx reverse proxies
   app.set('trust proxy', 1);
+
+  // HTTP Compression (gzip/deflate) for API JSON, JS, CSS, and SVG — skip SSE streams
+  app.use(compression({
+    threshold: 1024,
+    filter: (req, res) => {
+      if (req.path === '/api/realtime/events' || req.headers.accept === 'text/event-stream') {
+        return false;
+      }
+      return compression.filter(req, res);
+    },
+  }));
 
   // Security Headers
   app.use(securityHeadersMiddleware);
@@ -110,11 +123,39 @@ async function startServer() {
     next(err);
   });
 
+  const publicRoot = path.join(process.cwd(), 'public');
+  const publicImagesRoot = path.join(publicRoot, 'images');
+
+  // Serve compressed WebP siblings transparently when supported by the client browser
+  app.get('/images/*', (req, res, next) => {
+    const accept = String(req.headers.accept || '');
+    if (!accept.includes('image/webp') || !/\.(jpe?g|png)$/i.test(req.path)) {
+      return next();
+    }
+    const webpRelPath = req.path.replace(/\.(jpe?g|png)$/i, '.webp').replace(/^\/+/, '');
+    const candidatePath = path.resolve(publicRoot, webpRelPath);
+    if (!candidatePath.startsWith(publicImagesRoot + path.sep)) {
+      return next();
+    }
+    fs.access(candidatePath, fs.constants.R_OK, (err) => {
+      if (err) return next();
+      res.setHeader('Content-Type', 'image/webp');
+      res.setHeader('Vary', 'Accept');
+      res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
+      res.sendFile(candidatePath);
+    });
+  });
+
   // Serve static files from public directory (never cache sw.js so updates apply immediately)
-  app.use(express.static(path.join(process.cwd(), 'public'), {
+  app.use(express.static(publicRoot, {
     setHeaders: (res, filePath) => {
       if (filePath.endsWith('sw.js')) {
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      } else if (filePath.includes(`${path.sep}images${path.sep}`) || filePath.includes(`${path.sep}diagrams${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=2592000, stale-while-revalidate=86400');
+        res.setHeader('Vary', 'Accept');
+      } else if (filePath.includes(`${path.sep}uploads${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=604800');
       }
     }
   }));

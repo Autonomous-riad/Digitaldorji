@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Plus,
   Search,
@@ -113,6 +113,7 @@ export const ProductStudio: React.FC = () => {
   const [couponValue, setCouponValue] = useState('10');
   const [couponMinOrder, setCouponMinOrder] = useState('1000');
   const [savingCoupon, setSavingCoupon] = useState(false);
+  const couponCodeInputRef = useRef<HTMLInputElement>(null);
 
   const fetchAllData = useCallback(async () => {
     setLoading(true);
@@ -380,7 +381,11 @@ export const ProductStudio: React.FC = () => {
 
   const handleCreateCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!couponCode.trim()) return;
+    if (!couponCode.trim()) {
+      couponCodeInputRef.current?.focus();
+      toast.error(t('Please enter a coupon code before saving.', 'সংরক্ষণ করার আগে একটি কুপন কোড দিন।'));
+      return;
+    }
     setSavingCoupon(true);
     try {
       await apiRequest('/api/ready-made/admin/coupons', {
@@ -1264,6 +1269,7 @@ export const ProductStudio: React.FC = () => {
               {canCreateRM && (
                 <form onSubmit={handleCreateCoupon} className="space-y-2.5 pb-3 border-b border-cream-200">
                   <input
+                    ref={couponCodeInputRef}
                     value={couponCode}
                     onChange={(e) => setCouponCode(e.target.value)}
                     placeholder="CODE (e.g. EID20)"
@@ -1298,7 +1304,7 @@ export const ProductStudio: React.FC = () => {
                     />
                     <button
                       type="submit"
-                      disabled={savingCoupon || !couponCode.trim()}
+                      disabled={savingCoupon}
                       className="px-3 py-1.5 text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white rounded-lg disabled:opacity-50 cursor-pointer"
                     >
                       {t('Save', 'সংরক্ষণ')}

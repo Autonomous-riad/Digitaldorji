@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { PaymentMethod } from '../types/tailor';
@@ -77,6 +77,7 @@ export const CheckoutReview: React.FC = () => {
   const [showPostAddModal, setShowPostAddModal] = useState(false);
 
   const [promoInput, setPromoInput] = useState('');
+  const promoInputRef = useRef<HTMLInputElement>(null);
   const [promoFeedback, setPromoFeedback] = useState<{ success: boolean; message: string } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [advanceOption, setAdvanceOption] = useState<'full' | 'advance_50'>('full');
@@ -141,7 +142,11 @@ export const CheckoutReview: React.FC = () => {
 
   const handleApplyPromo = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!promoInput.trim()) return;
+    if (!promoInput.trim()) {
+      promoInputRef.current?.focus();
+      toast.error(t('Please enter a coupon code first.', 'অনুগ্রহ করে প্রথমে একটি কুপন কোড লিখুন।'));
+      return;
+    }
     const res = applyPromo(promoInput);
     setPromoFeedback(res);
     if (res.success) {
@@ -493,14 +498,17 @@ export const CheckoutReview: React.FC = () => {
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  {activeGarment.measurementFields.map(f => (
-                    <div key={f.id} className="p-2 bg-slate-50 rounded-lg border border-slate-200">
-                      <span className="text-slate-600 block text-[10px] truncate">{t(f.nameEn, f.nameBn)}</span>
-                      <span className="font-bold text-slate-950 text-sm">
-                        {measurements[f.id] || f.defaultInch}"
-                      </span>
-                    </div>
-                  ))}
+                  {(activeGarment.measurementFields || []).map(f => {
+                    const fieldKey = f.key || f.id;
+                    return (
+                      <div key={fieldKey} className="p-2 bg-slate-50 rounded-lg border border-slate-200">
+                        <span className="text-slate-600 block text-[10px] truncate">{t(f.nameEn, f.nameBn)}</span>
+                        <span className="font-bold text-slate-950 text-sm">
+                          {measurements[fieldKey] ?? measurements[f.id] ?? f.defaultInch}"
+                        </span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ) : (
@@ -818,6 +826,7 @@ export const CheckoutReview: React.FC = () => {
               </label>
               <div className="flex gap-2">
                 <input
+                  ref={promoInputRef}
                   type="text"
                   value={promoInput}
                   onChange={(e) => setPromoInput(e.target.value)}

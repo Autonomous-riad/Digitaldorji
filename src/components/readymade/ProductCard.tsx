@@ -17,9 +17,10 @@ import { getReadyMadeAvailabilityStatus } from '../../utils/stockAvailability';
 
 interface ProductCardProps {
   product: ReadyMadeProduct;
+  priority?: boolean;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false }) => {
   const { t, lang } = useTailor();
   const { navigate } = useRouter();
 
@@ -36,7 +37,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
 
   return (
     <div 
-      className="group bg-cream-50 rounded-xl sm:rounded-2xl border border-cream-300 overflow-hidden hover:shadow-lg hover:border-purple-950 transition-all duration-300 flex flex-col h-full active:scale-[0.99] text-left shadow-2xs"
+      className="chrome-optimize-render group bg-cream-50 rounded-xl sm:rounded-2xl border border-cream-300 overflow-hidden hover:shadow-lg hover:border-purple-950 transition-all duration-300 flex flex-col h-full active:scale-[0.99] text-left shadow-2xs"
     >
       {/* Product Image Stage - Aspect 4/3 identical to tailoring ItemCard */}
       <div 
@@ -46,6 +47,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         <img
           src={primaryImage}
           alt={product.name_en}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding={priority ? 'sync' : 'async'}
+          fetchPriority={priority ? 'high' : 'auto'}
           className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
           onError={(e) => {
             (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg';
@@ -71,16 +75,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         {/* Stock Status Badge (Top-right) */}
         <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 z-10">
           {isOutOfStock ? (
-            <span className="px-2 py-0.5 bg-purple-950/90 backdrop-blur-xs text-cream-50 text-[9px] font-bold rounded-md">
+            <span className="px-2 py-0.5 bg-purple-950/95 text-cream-50 text-[9px] font-bold rounded-md shadow-xs">
               {t('Sold Out', 'স্টক শেষ')}
             </span>
           ) : isLowStock ? (
-            <span className="px-2 py-0.5 bg-amber-500/95 backdrop-blur-xs text-purple-950 text-[9px] font-bold rounded-md flex items-center gap-1 shadow-xs">
+            <span className="px-2 py-0.5 bg-amber-500 text-purple-950 text-[9px] font-bold rounded-md flex items-center gap-1 shadow-xs">
               <AlertTriangle className="w-2.5 h-2.5" />
               <span>{t(stockStatus.labelEn, stockStatus.labelBn)}</span>
             </span>
           ) : (
-            <span className="px-1.5 py-0.5 bg-emerald-700/90 backdrop-blur-xs text-white text-[9px] font-semibold rounded-md flex items-center gap-1">
+            <span className="px-1.5 py-0.5 bg-emerald-700/95 text-white text-[9px] font-semibold rounded-md flex items-center gap-1 shadow-xs">
               <Check className="w-2.5 h-2.5" />
               <span>{t('In Stock', 'স্টকে আছে')}</span>
             </span>

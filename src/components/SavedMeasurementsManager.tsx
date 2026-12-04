@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 import { useTailor } from '../context/TailorContext';
 import { GARMENTS_DATA } from '../data/garments';
 import { ViewportPortal } from './common/ViewportPortal';
@@ -20,6 +21,7 @@ import { SavedMeasurementProfile, GarmentItem } from '../types/tailor';
 export const SavedMeasurementsManager: React.FC = () => {
   const { 
     t, 
+    garments,
     savedProfiles, 
     loadSavedProfile, 
     deleteSavedProfile, 
@@ -29,11 +31,13 @@ export const SavedMeasurementsManager: React.FC = () => {
     updateMeasurement
   } = useTailor();
 
-  const [selectedGarmentForNew, setSelectedGarmentForNew] = useState<GarmentItem>(GARMENTS_DATA[0]);
+  const activeGarments = garments.length > 0 ? garments : GARMENTS_DATA;
+  const [selectedGarmentForNew, setSelectedGarmentForNew] = useState<GarmentItem>(activeGarments[0]);
   const [personName, setPersonName] = useState('');
   const [profileName, setProfileName] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [createdSuccess, setCreatedSuccess] = useState(false);
+  const personNameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!showCreateModal) return;
@@ -45,14 +49,18 @@ export const SavedMeasurementsManager: React.FC = () => {
   }, [showCreateModal]);
 
   const handleCreateProfile = () => {
-    if (!personName.trim()) return;
+    if (!personName.trim()) {
+      personNameInputRef.current?.focus();
+      toast.error(t('Please enter the person name before saving.', 'সংরক্ষণ করার আগে ব্যক্তির নাম লিখুন।'));
+      return;
+    }
     
     // Start order draft to initialize measurements for this garment
     startOrderWithGarment(selectedGarmentForNew);
     
     // Save as profile
     saveCurrentAsProfile(
-      profileName.trim() || `${personName}'s ${selectedGarmentForNew.nameEn}`,
+      profileName.trim() || `${personName.trim()}'s ${selectedGarmentForNew.nameEn}`,
       personName.trim()
     );
 
@@ -64,7 +72,7 @@ export const SavedMeasurementsManager: React.FC = () => {
   };
 
   const handleUseProfileToOrder = (profile: SavedMeasurementProfile) => {
-    const garment = GARMENTS_DATA.find(g => g.id === profile.garmentId) || GARMENTS_DATA[0];
+    const garment = activeGarments.find(g => g.id === profile.garmentId) || activeGarments[0];
     startOrderWithGarment(garment);
     loadSavedProfile(profile);
     setActiveStep('customize');
@@ -197,14 +205,17 @@ export const SavedMeasurementsManager: React.FC = () => {
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
                       {garment ? (
-                        garment.measurementFields.slice(0, 4).map((f) => (
-                          <div key={f.id} className="p-1.5 rounded-lg bg-purple-50 border border-purple-200/80 flex items-center justify-between text-[11px]">
+                        (garment.measurementFields || []).slice(0, 4).map((f) => {
+                          const fieldKey = f.key || f.id;
+                          return (
+                          <div key={fieldKey} className="p-1.5 rounded-lg bg-purple-50 border border-purple-200/80 flex items-center justify-between text-[11px]">
                             <span className="text-purple-800/80 font-medium truncate pr-1">{t(f.nameEn, f.nameBn)}:</span>
                             <span className="font-bold text-purple-950 font-mono shrink-0">
-                              {profile.measurements[f.id] || f.defaultInch}"
+                              {profile.measurements[fieldKey] ?? profile.measurements[f.id] ?? f.defaultInch}"
                             </span>
                           </div>
-                        ))
+                          );
+                        })
                       ) : (
                         measurementKeys.slice(0, 4).map((key) => (
                           <div key={key} className="p-1.5 rounded-lg bg-purple-50 border border-purple-200/80 flex items-center justify-between text-[11px]">
@@ -269,12 +280,12 @@ export const SavedMeasurementsManager: React.FC = () => {
                 <select
                   value={selectedGarmentForNew.id}
                   onChange={(e) => {
-                    const found = GARMENTS_DATA.find(g => g.id === e.target.value);
+                    const found = activeGarments.find(g => g.id === e.target.value);
                     if (found) setSelectedGarmentForNew(found);
                   }}
                   className="w-full p-2.5 text-xs sm:text-sm rounded-xl border border-purple-300 bg-purple-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 font-semibold"
                 >
-                  {GARMENTS_DATA.map((g) => (
+                  {activeGarments.map((g) => (
                     <option key={g.id} value={g.id}>
                       {t(g.nameEn, g.nameBn)} ({g.gender === 'men' ? t("Men's", 'পুরুষ') : g.gender === 'women' ? t("Women's", 'নারী') : t("Kids'", 'ছোটদের')})
                     </option>
@@ -288,6 +299,7 @@ export const SavedMeasurementsManager: React.FC = () => {
                   {t('Person Name (ব্যক্তির নাম):', 'ব্যক্তির নাম:')}
                 </label>
                 <input
+                  ref={personNameInputRef}
                   type="text"
                   placeholder="e.g. Tanvir, Nuha, Dad"
                   value={personName}
@@ -322,8 +334,7 @@ export const SavedMeasurementsManager: React.FC = () => {
               <button
                 type="button"
                 onClick={handleCreateProfile}
-                disabled={!personName.trim()}
-                className="px-5 py-2.5 bg-orange-700 hover:bg-orange-800 active:bg-orange-900 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
+                className="px-5 py-2.5 bg-orange-700 hover:bg-orange-800 active:bg-orange-900 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
               >
                 {t('Save Profile', 'প্রোফাইল সংরক্ষণ করুন')}
               </button>

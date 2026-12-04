@@ -14,7 +14,30 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@400;500;600;700&family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Cinzel:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Core Storefront Fonts (Plus Jakarta Sans, Inter, Hind Siliguri) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+    <!-- Deferred Studio Display Fonts (loaded post-paint / idle so first render stays unblocked) -->
+    <script>
+      (function () {
+        var loadStudioFonts = function () {
+          if (document.getElementById('dd-studio-fonts')) return;
+          var link = document.createElement('link');
+          link.id = 'dd-studio-fonts';
+          link.rel = 'stylesheet';
+          link.href = 'https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Cormorant+Garamond:wght@600;700&family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap';
+          document.head.appendChild(link);
+        };
+        if ('requestIdleCallback' in window) {
+          window.addEventListener('load', function () {
+            window.requestIdleCallback(loadStudioFonts, { timeout: 1500 });
+          }, { once: true });
+        } else {
+          window.addEventListener('load', function () {
+            setTimeout(loadStudioFonts, 300);
+          }, { once: true });
+        }
+      })();
+    </script>
     
     <!-- Chrome & Mobile UI Optimization Flags -->
     <meta name="theme-color" content="#F6F4EF" media="(prefers-color-scheme: light)">

@@ -26,6 +26,10 @@ import { useAuth } from '../../../context/AuthContext';
 import { hasPermission } from '../../../utils/permissions';
 import { ViewportPortal } from '../../common/ViewportPortal';
 import { LibraryOptionsManagerModal } from './LibraryOptionsManagerModal';
+import {
+  formatPromptFromField,
+  syncMeasurementPromptsToFields
+} from '../../../utils/measurementPromptSync';
 
 interface BespokeGarmentDrawerProps {
   garment: any | null;
@@ -40,6 +44,16 @@ interface BespokeGarmentDrawerProps {
 }
 
 type DrawerTab = 'identity' | 'pricing' | 'measurements' | 'designs' | 'media';
+
+interface PromptRow {
+  id: string;
+  text: string;
+}
+
+const makePromptRow = (text: string): PromptRow => ({
+  id: `mp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+  text
+});
 
 interface CustomOptionDraft {
   id: string;
@@ -104,6 +118,9 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   const [newMeasureField, setNewMeasureField] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const optFileInputRef = useRef<HTMLInputElement>(null);
+  const newMeasureInputRef = useRef<HTMLInputElement>(null);
+  const newImageUrlInputRef = useRef<HTMLInputElement>(null);
+  const lastAddedOptIdRef = useRef<string | null>(null);
   const pendingOptTargetRef = useRef<{ groupIdx: number; optIdx: number; optId: string } | null>(null);
 
   useEffect(() => {
@@ -162,14 +179,23 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   const [availableColors, setAvailableColors] = useState<string[]>(
     Array.isArray(garment?.availableColors) ? garment.availableColors : []
   );
-  const [measurementSchema, setMeasurementSchema] = useState<string[]>(() => {
-    if (Array.isArray(garment?.measurementSchema) && garment.measurementSchema.length > 0) {
-      return garment.measurementSchema;
+  const [measurementSchema, setMeasurementSchema] = useState<PromptRow[]>(() => {
+    if (Array.isArray(garment?.measurementSchema)) {
+      return garment.measurementSchema.map((s: string) => makePromptRow(String(s || '')));
     }
-    if (Array.isArray(garment?.measurementFields) && garment.measurementFields.length > 0) {
-      return garment.measurementFields.map((f: any) => `${f.nameEn} / ${f.nameBn}`);
+    if (Array.isArray(garment?.measurement_schema?.fields)) {
+      return garment.measurement_schema.fields
+        .map((f: any) => formatPromptFromField(f))
+        .filter(Boolean)
+        .map(makePromptRow);
     }
-    return ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা'];
+    if (Array.isArray(garment?.measurementFields)) {
+      return garment.measurementFields
+        .map((f: any) => formatPromptFromField(f))
+        .filter(Boolean)
+        .map(makePromptRow);
+    }
+    return ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা'].map(makePromptRow);
   });
 
   // Designs & Customizations
@@ -218,9 +244,19 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
 
   const addMeasurementField = () => {
     const val = newMeasureField.trim();
-    if (!val) return;
-    setMeasurementSchema((prev) => [...prev, val]);
+    if (!val) {
+      newMeasureInputRef.current?.focus();
+      toast.error(t('Enter a measurement prompt name before clicking Add.', 'যোগ করার আগে একটি মাপের নাম লিখুন।'));
+      return;
+    }
+    if (measurementSchema.some((item) => item.text.trim().toLowerCase() === val.toLowerCase())) {
+      newMeasureInputRef.current?.focus();
+      toast.error(t(`"${val}" is already in the measurement list.`, `"${val}" ইতিমধ্যেই মাপের তালিকায় রয়েছে।`));
+      return;
+    }
+    setMeasurementSchema((prev) => [...prev, makePromptRow(val)]);
     setNewMeasureField('');
+    requestAnimationFrame(() => newMeasureInputRef.current?.focus());
   };
 
   const moveMeasurement = (idx: number, dir: -1 | 1) => {
@@ -289,6 +325,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
 
   const addOptionToGroup = (groupIdx: number) => {
     const optId = `opt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+    lastAddedOptIdRef.current = optId;
     setCustomizationGroups((prev) =>
       prev.map((g, i) =>
         i === groupIdx
@@ -374,14 +411,25 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
     }
   };
 
-  const addImageUrl = (url: string) => {
+  const addImageUrl = (url: string, fromManualInput: boolean = false) => {
     const clean = url.trim();
-    if (!clean) return;
-    if (!galleryImages.includes(clean)) {
-      setGalleryImages((prev) => [...prev, clean]);
+    if (!clean) {
+      if (fromManualInput) {
+        newImageUrlInputRef.current?.focus();
+        toast.error(t('Paste an image URL before clicking Add URL.', 'যোগ করার আগে ছবির URL দিন।'));
+      }
+      return;
     }
+    if (galleryImages.includes(clean)) {
+      if (fromManualInput) {
+        newImageUrlInputRef.current?.focus();
+        toast.info(t('This photo URL is already in the gallery.', 'এই ছবির URL ইতিমধ্যেই গ্যালারিতে রয়েছে।'));
+      }
+      return;
+    }
+    setGalleryImages((prev) => [...prev, clean]);
     if (!coverImage) setCoverImage(clean);
-    setNewImageUrl('');
+    if (fromManualInput) setNewImageUrl('');
   };
 
   const handleSave = async () => {
@@ -398,30 +446,47 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
       return;
     }
 
+    if (measurementSchema.some((m) => !m.text.trim())) {
+      toast.error(t('Please fill or delete any blank measurement prompt rows.', 'খালি মাপের সারি পূরণ করুন অথবা মুছে ফেলুন।'));
+      setActiveTab('measurements');
+      return;
+    }
+
+    const hasIncompleteGroup = customizationGroups.some(
+      (g) => !g.titleEn.trim() || g.options.some((o) => !o.labelEn.trim())
+    );
+    if (hasIncompleteGroup) {
+      toast.error(t('Please enter names for every design group and option (or remove blank rows).', 'প্রতিটি ডিজাইন গ্রুপ ও অপশনের নাম দিন অথবা খালি সারি মুছুন।'));
+      setActiveTab('designs');
+      return;
+    }
+
     setSaving(true);
     try {
-      const cleanedGroups = customizationGroups
-        .filter((g) => g.titleEn.trim())
-        .map((g) => {
-          const validOpts = g.options
-            .filter((o) => o.labelEn.trim())
-            .map((o) => ({
-              id: o.id,
-              labelEn: o.labelEn.trim(),
-              labelBn: o.labelBn.trim() || o.labelEn.trim(),
-              priceDelta: Number(o.priceDelta) || 0,
-              ...(o.image ? { image: o.image } : {})
-            }));
-          return {
-            id: g.id,
-            titleEn: g.titleEn.trim(),
-            titleBn: g.titleBn.trim() || g.titleEn.trim(),
-            defaultOptionId: validOpts.some((o) => o.id === g.defaultOptionId)
-              ? g.defaultOptionId
-              : validOpts[0]?.id || '',
-            options: validOpts
-          };
-        });
+      const cleanedGroups = customizationGroups.map((g) => {
+        const validOpts = g.options.map((o) => ({
+          id: o.id,
+          labelEn: o.labelEn.trim(),
+          labelBn: o.labelBn.trim() || o.labelEn.trim(),
+          priceDelta: Number(o.priceDelta) || 0,
+          ...(o.image ? { image: o.image } : {})
+        }));
+        return {
+          id: g.id,
+          titleEn: g.titleEn.trim(),
+          titleBn: g.titleBn.trim() || g.titleEn.trim(),
+          defaultOptionId: validOpts.some((o) => o.id === g.defaultOptionId)
+            ? g.defaultOptionId
+            : validOpts[0]?.id || '',
+          options: validOpts
+        };
+      });
+
+      const syncedMeasurements = syncMeasurementPromptsToFields(
+        measurementSchema.map((m) => m.text.trim()),
+        garment?.measurementFields,
+        garment?.measurement_schema
+      );
 
       const payload = {
         nameEn: nameEn.trim(),
@@ -440,7 +505,9 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
         expressPriceExtra: Math.max(0, Number(expressPriceExtra) || 0),
         availableSizes,
         availableColors,
-        measurementSchema: measurementSchema.filter((m) => m.trim()),
+        measurementSchema: syncedMeasurements.measurementSchema,
+        measurementFields: syncedMeasurements.measurementFields,
+        measurement_schema: syncedMeasurements.measurement_schema,
         customizationGroups: cleanedGroups,
         image: coverImage || galleryImages[0] || '/images/garments/panjabi-kurta.jpg',
         galleryImages: galleryImages.filter((u) => u.trim()),
@@ -826,7 +893,10 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                       <button
                         key={presetKey}
                         type="button"
-                        onClick={() => setMeasurementSchema(MEASUREMENT_PRESETS[presetKey])}
+                        onClick={() => {
+                          setMeasurementSchema(MEASUREMENT_PRESETS[presetKey].map(makePromptRow));
+                          toast.info(t(`Applied "${presetKey}" preset`, `"${presetKey}" প্রিসেট যুক্ত হয়েছে`));
+                        }}
                         className="px-2 py-1 text-[11px] font-semibold text-purple-950/75 border border-cream-300 rounded hover:bg-cream-100 cursor-pointer"
                       >
                         {presetKey}
@@ -835,49 +905,67 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   </div>
                 </div>
 
-                <div className="divide-y divide-cream-200 border border-cream-300 rounded-lg bg-white">
-                  {measurementSchema.map((field, idx) => (
-                    <div key={idx} className="flex items-center gap-2 px-3 py-2">
-                      <span className="text-[11px] font-mono text-purple-950/45 w-5">{idx + 1}.</span>
-                      <input
-                        value={field}
-                        onChange={(e) =>
-                          setMeasurementSchema((prev) => prev.map((item, i) => (i === idx ? e.target.value : item)))
-                        }
-                        className="flex-1 text-xs text-purple-950 bg-transparent focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => moveMeasurement(idx, -1)}
-                        disabled={idx === 0}
-                        className="p-1 text-purple-950/50 hover:text-purple-950 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => moveMeasurement(idx, 1)}
-                        disabled={idx === measurementSchema.length - 1}
-                        className="p-1 text-purple-950/50 hover:text-purple-950 disabled:opacity-30 cursor-pointer"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMeasurementSchema((prev) => prev.filter((_, i) => i !== idx))}
-                        className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                {measurementSchema.length === 0 ? (
+                  <div className="border border-dashed border-cream-300 rounded-lg bg-cream-50/40 px-4 py-4 text-center text-xs text-purple-950/60">
+                    {t('No measurement prompts configured. Type one below or pick a preset above.', 'কোনো মাপের তালিকা নেই। নিচে যোগ করুন অথবা উপর থেকে প্রিসেট নির্বাচন করুন।')}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-cream-200 border border-cream-300 rounded-lg bg-white">
+                    {measurementSchema.map((row, idx) => (
+                      <div key={row.id} className="flex items-center gap-2 px-3 py-2">
+                        <span className="text-[11px] font-mono tabular-nums text-purple-950/45 w-5">{idx + 1}.</span>
+                        <input
+                          value={row.text}
+                          onChange={(e) =>
+                            setMeasurementSchema((prev) =>
+                              prev.map((item) => (item.id === row.id ? { ...item, text: e.target.value } : item))
+                            )
+                          }
+                          placeholder={t('Measurement field name...', 'মাপের নাম...')}
+                          className="flex-1 text-xs text-purple-950 bg-transparent focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => moveMeasurement(idx, -1)}
+                          disabled={idx === 0}
+                          aria-label={t('Move up', 'উপরে নিন')}
+                          className="p-1 text-purple-950/50 hover:text-purple-950 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => moveMeasurement(idx, 1)}
+                          disabled={idx === measurementSchema.length - 1}
+                          aria-label={t('Move down', 'নিচে নিন')}
+                          className="p-1 text-purple-950/50 hover:text-purple-950 disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMeasurementSchema((prev) => prev.filter((item) => item.id !== row.id))}
+                          aria-label={t('Remove measurement prompt', 'মাপের সারি মুছুন')}
+                          className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <div className="flex gap-2">
                   <input
+                    ref={newMeasureInputRef}
                     value={newMeasureField}
                     onChange={(e) => setNewMeasureField(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addMeasurementField())}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addMeasurementField();
+                      }
+                    }}
                     placeholder={t('Add field e.g. Armhole / আর্মহোল', 'নতুন মাপ যোগ করুন যেমন: আর্মহোল')}
                     className="flex-1 px-3 py-1.5 text-xs border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
                   />
@@ -1051,6 +1139,12 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               </button>
                             )}
                             <input
+                              ref={(el) => {
+                                if (el && lastAddedOptIdRef.current === opt.id) {
+                                  el.focus();
+                                  lastAddedOptIdRef.current = null;
+                                }
+                              }}
                               value={opt.labelEn}
                               onChange={(e) => updateOption(gIdx, oIdx, { labelEn: e.target.value })}
                               placeholder="Option (EN)"
@@ -1120,14 +1214,21 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                 </button>
                 <div className="flex-1 flex gap-2 min-w-[220px]">
                   <input
+                    ref={newImageUrlInputRef}
                     value={newImageUrl}
                     onChange={(e) => setNewImageUrl(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addImageUrl(newImageUrl, true);
+                      }
+                    }}
                     placeholder={t('Or paste image URL...', 'অথবা ছবির URL দিন...')}
                     className="flex-1 px-3 py-2 text-xs border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
                   />
                   <button
                     type="button"
-                    onClick={() => addImageUrl(newImageUrl)}
+                    onClick={() => addImageUrl(newImageUrl, true)}
                     className="px-3 py-2 text-xs font-semibold border border-cream-300 rounded-lg hover:bg-cream-100 cursor-pointer"
                   >
                     {t('Add URL', 'যোগ')}

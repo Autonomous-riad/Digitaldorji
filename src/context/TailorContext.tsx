@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from 'react';
 import { 
   GarmentItem, 
   TailorOrder, 
@@ -20,6 +20,7 @@ import { DIGITAL_FABRICS_DATA } from '../data/fabrics';
 import { getDeliveryChargeForDistrict } from '../data/bangladeshGeo';
 import { ordersApi, adminApi } from '../services/api';
 import { createMeasurementsSnapshot } from '../utils/measurementConverter';
+import { normalizeGarmentMeasurementSync } from '../utils/measurementPromptSync';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { createNotificationFromOrder } from '../utils/orderStageMeta';
 import { HomepageCustomizationConfig } from '../data/defaultHomepageConfig';
@@ -206,7 +207,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     return 'bn';
   });
 
-  const setLang = (newLang: AppLanguage) => {
+  const setLang = useCallback((newLang: AppLanguage) => {
     setLangState(newLang);
     try {
       localStorage.setItem(LOCAL_STORAGE_LANG_KEY, newLang);
@@ -214,19 +215,20 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     } catch (e) {
       console.error(e);
     }
-  };
+  }, []);
   const [role, setRole] = useState<AppRole>('customer');
   const [activeStep, setActiveStep] = useState<AppStep>('home');
   
   // Fabrics data & active selection (Dynamically synchronized with the database)
   const [fabrics, setFabrics] = useState<FabricProduct[]>(DIGITAL_FABRICS_DATA);
-  // Helper to hydrate garment catalog (server-persisted customizationGroups always take precedence)
+  // Helper to hydrate garment catalog (server-persisted customizationGroups & measurementSchema always take precedence)
   const applyCustomOptionImages = (garmentList: GarmentItem[]): GarmentItem[] => {
     try {
       const raw = localStorage.getItem('dorji_custom_option_images');
       const cache = raw ? JSON.parse(raw) : {};
 
-      return garmentList.map(g => {
+      return garmentList.map(rawG => {
+        const g = normalizeGarmentMeasurementSync(rawG);
         const baseGroups = g.customizationGroups || [];
         return {
           ...g,
@@ -240,7 +242,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         };
       });
     } catch {
-      return garmentList;
+      return garmentList.map(g => normalizeGarmentMeasurementSync(g));
     }
   };
 
@@ -307,70 +309,96 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }));
   };
 
-  // Unified dynamic database fetch (callable immediately after Product Studio saves)
-  const refreshCatalog = async () => {
-    try {
-      const [gRes, fRes, sRes, lRes] = await Promise.all([
-        fetch('/api/catalog/garments'),
-        fetch('/api/catalog/fabrics'),
-        fetch('/api/catalog/settings'),
-        fetch('/api/catalog/libraries')
-      ]);
-      if (gRes.ok) {
-        const gData = await gRes.json();
-        if (Array.isArray(gData.garments)) {
-          const enriched = applyCustomOptionImages(gData.garments);
-          setGarments(enriched);
-          setActiveGarment(prev => {
-            if (prev) {
-              const refreshed = enriched.find((x: any) => x.id === prev.id);
-              return refreshed || prev;
-            }
-            return null;
-          });
-        }
-      }
-      if (fRes.ok) {
-        const fData = await fRes.json();
-        if (Array.isArray(fData.fabrics)) {
-          setFabrics(fData.fabrics);
-        }
-      }
-      if (sRes.ok) {
-        const sData = await sRes.json();
-        if (sData.settings) {
-          setShopSettings(prev => ({
-            ...prev,
-            ...sData.settings,
-            shopLat: typeof sData.settings.shopLat === 'number' ? sData.settings.shopLat : prev.shopLat,
-            shopLng: typeof sData.settings.shopLng === 'number' ? sData.settings.shopLng : prev.shopLng,
-            pickupServiceRadiusKm: typeof sData.settings.pickupServiceRadiusKm === 'number' ? sData.settings.pickupServiceRadiusKm : prev.pickupServiceRadiusKm,
-            localPickupFee: typeof sData.settings.localPickupFee === 'number' ? sData.settings.localPickupFee : prev.localPickupFee,
-            chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
-            nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee
-          }));
-        }
-      }
-      if (lRes.ok) {
-        const lData = await lRes.json();
-        if (lData.libraries) {
-          setLibraries({
-            categories: Array.isArray(lData.libraries.categories) ? lData.libraries.categories : [],
-            sizes: Array.isArray(lData.libraries.sizes) ? lData.libraries.sizes : [],
-            colors: Array.isArray(lData.libraries.colors) ? lData.libraries.colors : [],
-            design_templates: Array.isArray(lData.libraries.design_templates) ? lData.libraries.design_templates : [],
-            attributes: Array.isArray(lData.libraries.attributes) ? lData.libraries.attributes : []
-          });
-        }
-      }
-    } catch (err) {
-      console.warn('Database offline or fallback triggered. Standard local catalogs in use:', err);
-    }
-  };
+  const lastCatalogFetchRef = useRef<number>(0);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
 
+  // Unified dynamic database fetch (callable immediately after Product Studio saves)
+  const refreshCatalog = useCallback(async () => {
+    if (inFlightRefreshRef.current) {
+      return inFlightRefreshRef.current;
+    }
+    const run = (async () => {
+      try {
+        const [gRes, fRes, sRes, lRes] = await Promise.all([
+          fetch('/api/catalog/garments'),
+          fetch('/api/catalog/fabrics'),
+          fetch('/api/catalog/settings'),
+          fetch('/api/catalog/libraries')
+        ]);
+        if (gRes.ok) {
+          const gData = await gRes.json();
+          if (Array.isArray(gData.garments)) {
+            const enriched = applyCustomOptionImages(gData.garments);
+            setGarments(enriched);
+            setActiveGarment(prev => {
+              if (prev) {
+                const refreshed = enriched.find((x: any) => x.id === prev.id);
+                return refreshed || prev;
+              }
+              return null;
+            });
+          }
+        }
+        if (fRes.ok) {
+          const fData = await fRes.json();
+          if (Array.isArray(fData.fabrics)) {
+            setFabrics(fData.fabrics);
+          }
+        }
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          if (sData.settings) {
+            setShopSettings(prev => ({
+              ...prev,
+              ...sData.settings,
+              shopLat: typeof sData.settings.shopLat === 'number' ? sData.settings.shopLat : prev.shopLat,
+              shopLng: typeof sData.settings.shopLng === 'number' ? sData.settings.shopLng : prev.shopLng,
+              pickupServiceRadiusKm: typeof sData.settings.pickupServiceRadiusKm === 'number' ? sData.settings.pickupServiceRadiusKm : prev.pickupServiceRadiusKm,
+              localPickupFee: typeof sData.settings.localPickupFee === 'number' ? sData.settings.localPickupFee : prev.localPickupFee,
+              chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
+              nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee
+            }));
+          }
+        }
+        if (lRes.ok) {
+          const lData = await lRes.json();
+          if (lData.libraries) {
+            setLibraries({
+              categories: Array.isArray(lData.libraries.categories) ? lData.libraries.categories : [],
+              sizes: Array.isArray(lData.libraries.sizes) ? lData.libraries.sizes : [],
+              colors: Array.isArray(lData.libraries.colors) ? lData.libraries.colors : [],
+              design_templates: Array.isArray(lData.libraries.design_templates) ? lData.libraries.design_templates : [],
+              attributes: Array.isArray(lData.libraries.attributes) ? lData.libraries.attributes : []
+            });
+          }
+        }
+        lastCatalogFetchRef.current = Date.now();
+      } catch (err) {
+        console.warn('Database offline or fallback triggered. Standard local catalogs in use:', err);
+      } finally {
+        inFlightRefreshRef.current = null;
+      }
+    })();
+
+    inFlightRefreshRef.current = run;
+    return run;
+  }, []);
+
+  // Fetch once on initial mount instead of re-fetching all 4 endpoints on every activeStep navigation
   useEffect(() => {
     refreshCatalog();
-  }, [activeStep]);
+  }, [refreshCatalog]);
+
+  // Refresh in background only if catalog data is older than 60s when entering catalog views
+  useEffect(() => {
+    if (
+      (activeStep === 'catalog' || activeStep === 'fabric_catalog') &&
+      lastCatalogFetchRef.current > 0 &&
+      Date.now() - lastCatalogFetchRef.current > 60_000
+    ) {
+      refreshCatalog();
+    }
+  }, [activeStep, refreshCatalog]);
   const [measurementMethod, setMeasurementMethod] = useState<MeasurementMethod>(
     () => initialDraft?.measurementMethod ?? 'custom_manual'
   );
@@ -449,27 +477,30 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     () => initialDraft?.paymentMethod ?? 'cod'
   );
 
-  // Persist wizard draft state in sessionStorage so full-page payment redirects preserve user work
+  // Debounce wizard draft serialization in sessionStorage so typing/sliders stay 60fps
   useEffect(() => {
-    try {
-      sessionStorage.setItem(
-        SESSION_DRAFT_KEY,
-        JSON.stringify({
-          activeGarment,
-          selectedShopFabric,
-          measurementMethod,
-          measurements,
-          selectedSizePreset,
-          referenceClothDetails,
-          selectedCustomizations,
-          stitchingSpecs,
-          fabricDetails,
-          pickupAddress,
-          deliveryUrgency,
-          paymentMethod
-        })
-      );
-    } catch {}
+    const timer = setTimeout(() => {
+      try {
+        sessionStorage.setItem(
+          SESSION_DRAFT_KEY,
+          JSON.stringify({
+            activeGarment,
+            selectedShopFabric,
+            measurementMethod,
+            measurements,
+            selectedSizePreset,
+            referenceClothDetails,
+            selectedCustomizations,
+            stitchingSpecs,
+            fabricDetails,
+            pickupAddress,
+            deliveryUrgency,
+            paymentMethod
+          })
+        );
+      } catch {}
+    }, 250);
+    return () => clearTimeout(timer);
   }, [
     activeGarment,
     selectedShopFabric,
@@ -532,9 +563,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   }, [savedProfiles]);
 
   // Helper for multi-language translation
-  const t = (en: string, bn: string): string => {
+  const t = useCallback((en: string, bn: string): string => {
     return lang === 'bn' ? bn : en;
-  };
+  }, [lang]);
 
   const selectShopFabric = (fabric: FabricProduct | null) => {
     setSelectedShopFabric(fabric);
@@ -561,31 +592,36 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const startOrderWithFabric = (fabric: FabricProduct, targetGarment?: GarmentItem) => {
     const garmentPool = garments.length > 0 ? garments : GARMENTS_DATA;
-    const garment = targetGarment || (
+    const rawGarment = targetGarment || (
       fabric.suitableGarmentIds.length > 0
         ? garmentPool.find(g => g.id === fabric.suitableGarmentIds[0]) || garmentPool[0]
         : garmentPool[0]
     );
+    const enriched = applyCustomOptionImages([rawGarment])[0] || rawGarment;
 
-    setActiveGarment(garment);
+    setActiveGarment(enriched);
     setSelectedShopFabric(fabric);
 
     // Init customizations
     const initialCustoms: Record<string, string> = {};
-    garment.customizationGroups.forEach(g => {
+    enriched.customizationGroups.forEach(g => {
       initialCustoms[g.id] = g.defaultOptionId;
     });
     setSelectedCustomizations(initialCustoms);
 
     // Init measurements based on first preset or default values
-    const firstPresetKey = Object.keys(garment.sizePresets)[0];
-    if (firstPresetKey && garment.sizePresets[firstPresetKey]) {
+    const firstPresetKey = Object.keys(enriched.sizePresets || {})[0];
+    if (firstPresetKey && enriched.sizePresets[firstPresetKey]) {
       setSelectedSizePreset(firstPresetKey);
-      setMeasurements({ ...garment.sizePresets[firstPresetKey] });
+      setMeasurements({ ...enriched.sizePresets[firstPresetKey] });
     } else {
       const defaultMeas: Record<string, number> = {};
-      garment.measurementFields.forEach(f => {
-        defaultMeas[f.id] = f.defaultInch;
+      const activeFields = Array.isArray(enriched.measurement_schema?.fields)
+        ? enriched.measurement_schema.fields
+        : enriched.measurementFields || [];
+      activeFields.forEach((f: any) => {
+        const key = f.key || f.id;
+        if (key) defaultMeas[key] = f.default ?? f.defaultInch ?? 18;
       });
       setMeasurements(defaultMeas);
     }
@@ -605,11 +641,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       hasFabricAtHome: false,
       fabricType: fabric.nameEn,
       colorName: fabric.colorName,
-      lengthGaz: garment.recommendedFabricGaz,
+      lengthGaz: enriched.recommendedFabricGaz,
       needLiningAstra,
       selectedShopFabricId: fabric.id,
       selectedShopFabric: fabric,
-      fabricCost: garment.recommendedFabricGaz * fabric.pricePerGaz,
+      fabricCost: enriched.recommendedFabricGaz * fabric.pricePerGaz,
       specialInstructions: ''
     });
 
@@ -629,23 +665,27 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setSelectedCustomizations(initialCustoms);
 
     // Init measurements based on first preset or default values
-    const firstPresetKey = Object.keys(garment.sizePresets)[0];
-    if (firstPresetKey && garment.sizePresets[firstPresetKey]) {
+    const firstPresetKey = Object.keys(enriched.sizePresets || {})[0];
+    if (firstPresetKey && enriched.sizePresets[firstPresetKey]) {
       setSelectedSizePreset(firstPresetKey);
-      setMeasurements({ ...garment.sizePresets[firstPresetKey] });
+      setMeasurements({ ...enriched.sizePresets[firstPresetKey] });
     } else {
       const defaultMeas: Record<string, number> = {};
-      garment.measurementFields.forEach(f => {
-        defaultMeas[f.id] = f.defaultInch;
+      const activeFields = Array.isArray(enriched.measurement_schema?.fields)
+        ? enriched.measurement_schema.fields
+        : enriched.measurementFields || [];
+      activeFields.forEach((f: any) => {
+        const key = f.key || f.id;
+        if (key) defaultMeas[key] = f.default ?? f.defaultInch ?? 18;
       });
       setMeasurements(defaultMeas);
     }
 
     setFabricDetails(prev => ({
       ...prev,
-      lengthGaz: garment.recommendedFabricGaz,
+      lengthGaz: enriched.recommendedFabricGaz,
       fabricCost: prev.fabricSource === 'shop_fabric' && prev.selectedShopFabric 
-        ? garment.recommendedFabricGaz * prev.selectedShopFabric.pricePerGaz 
+        ? enriched.recommendedFabricGaz * prev.selectedShopFabric.pricePerGaz 
         : 0
     }));
 
@@ -981,15 +1021,17 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         garmentNameEn: activeGarment.nameEn,
         garmentNameBn: activeGarment.nameBn,
         measurementsInInch: { ...measurements },
-        fields: activeGarment.measurement_schema?.fields || activeGarment.measurementFields.map(f => ({
-          key: f.key || f.id,
-          label_en: f.nameEn,
-          label_bn: f.nameBn,
-          min: f.minInch,
-          max: f.maxInch,
-          default: f.defaultInch,
-          required: f.required !== false
-        })),
+        fields: (Array.isArray(activeGarment.measurement_schema?.fields)
+          ? activeGarment.measurement_schema.fields
+          : (activeGarment.measurementFields || []).map(f => ({
+              key: f.key || f.id,
+              label_en: f.nameEn,
+              label_bn: f.nameBn,
+              min: f.minInch,
+              max: f.maxInch,
+              default: f.defaultInch,
+              required: f.required !== false
+            }))),
         method: measurementMethod,
         specialNotes: fabricDetails.specialInstructions
       }),
@@ -1199,79 +1241,111 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setSavedProfiles(prev => prev.filter(p => p.id !== id));
   };
 
-  return (
-    <TailorContext.Provider
-      value={{
-        lang,
-        setLang,
-        t,
-        role,
-        setRole,
-        activeStep,
-        setActiveStep,
-        
-        fabrics,
-        garments,
-        libraries,
-        shopSettings,
-        updateShopSettingsState,
-        refreshCatalog,
-        selectedShopFabric,
-        selectShopFabric,
-        startOrderWithFabric,
+  const contextValue = useMemo(
+    () => ({
+      lang,
+      setLang,
+      t,
+      role,
+      setRole,
+      activeStep,
+      setActiveStep,
 
-        activeGarment,
-        measurementMethod,
-        measurements,
-        selectedSizePreset,
-        referenceClothDetails,
-        selectedCustomizations,
-        stitchingSpecs,
-        fabricDetails,
-        pickupAddress,
-        deliveryUrgency,
-        appliedPromoCode,
-        promoDiscount,
-        paymentMethod,
-        
-        startOrderWithGarment,
-        setMeasurementMethod,
-        updateMeasurement,
-        applySizePreset,
-        updateReferenceClothDetails,
-        updateCustomization,
-        updateOptionImage,
-        updateGarmentCustomizationGroups,
-        addCustomizationOption,
-        removeCustomizationOption,
-        updateCustomizationOption,
-        addCustomizationGroup,
-        removeCustomizationGroup,
-        resetGarmentCustomizationsToDefault,
-        updateStitchingSpecs,
-        updateFabricDetails,
-        updatePickupAddress,
-        setDeliveryUrgency,
-        setPaymentMethod,
-        applyPromo,
-        removePromo,
-        calculatePricing,
-        
-        orders,
-        latestCreatedOrder,
-        activeTrackingId,
-        setActiveTrackingId,
-        buildOrderObject,
-        submitOrder,
-        updateOrderStage,
-        simulateOrderProgress,
-        
-        savedProfiles,
-        saveCurrentAsProfile,
-        loadSavedProfile,
-        deleteSavedProfile
-      }}
-    >
+      fabrics,
+      garments,
+      libraries,
+      shopSettings,
+      updateShopSettingsState,
+      refreshCatalog,
+      selectedShopFabric,
+      selectShopFabric,
+      startOrderWithFabric,
+
+      activeGarment,
+      measurementMethod,
+      measurements,
+      selectedSizePreset,
+      referenceClothDetails,
+      selectedCustomizations,
+      stitchingSpecs,
+      fabricDetails,
+      pickupAddress,
+      deliveryUrgency,
+      appliedPromoCode,
+      promoDiscount,
+      paymentMethod,
+
+      startOrderWithGarment,
+      setMeasurementMethod,
+      updateMeasurement,
+      applySizePreset,
+      updateReferenceClothDetails,
+      updateCustomization,
+      updateOptionImage,
+      updateGarmentCustomizationGroups,
+      addCustomizationOption,
+      removeCustomizationOption,
+      updateCustomizationOption,
+      addCustomizationGroup,
+      removeCustomizationGroup,
+      resetGarmentCustomizationsToDefault,
+      updateStitchingSpecs,
+      updateFabricDetails,
+      updatePickupAddress,
+      setDeliveryUrgency,
+      setPaymentMethod,
+      applyPromo,
+      removePromo,
+      calculatePricing,
+
+      orders,
+      latestCreatedOrder,
+      activeTrackingId,
+      setActiveTrackingId,
+      buildOrderObject,
+      submitOrder,
+      updateOrderStage,
+      simulateOrderProgress,
+
+      savedProfiles,
+      saveCurrentAsProfile,
+      loadSavedProfile,
+      deleteSavedProfile
+    }),
+    [
+      lang,
+      setLang,
+      t,
+      role,
+      activeStep,
+      fabrics,
+      garments,
+      libraries,
+      shopSettings,
+      refreshCatalog,
+      selectedShopFabric,
+      activeGarment,
+      measurementMethod,
+      measurements,
+      selectedSizePreset,
+      referenceClothDetails,
+      selectedCustomizations,
+      stitchingSpecs,
+      fabricDetails,
+      pickupAddress,
+      deliveryUrgency,
+      appliedPromoCode,
+      promoDiscount,
+      paymentMethod,
+      orders,
+      latestCreatedOrder,
+      activeTrackingId,
+      savedProfiles
+    ]
+  );
+
+  return (
+    <TailorContext.Provider value={contextValue}>
       {children}
     </TailorContext.Provider>
   );

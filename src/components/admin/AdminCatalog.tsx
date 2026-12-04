@@ -12,6 +12,10 @@ import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../utils/permissions';
 import { LibraryUsageSummary, ProductLibraries } from '../../types/productStudio';
 import { LibraryOptionsManagerModal } from './studio/LibraryOptionsManagerModal';
+import {
+  formatPromptFromField,
+  syncMeasurementPromptsToFields
+} from '../../utils/measurementPromptSync';
 
 const ATELIER_FABRIC_PRESETS = [
   { name: 'Giza Egyptian Cotton', category: 'Cotton', url: '/images/fabrics/giza-egyptian-cotton.jpg' },
@@ -161,8 +165,9 @@ export const AdminCatalog: React.FC = () => {
   const [categoryEn, setCategoryEn] = useState('Traditional');
 
   // Schema Editor state
-  const [customFields, setCustomFields] = useState<string[]>([]);
+  const [customFields, setCustomFields] = useState<{ id: string; text: string }[]>([]);
   const [newFieldName, setNewFieldName] = useState('');
+  const newSchemaFieldInputRef = useRef<HTMLInputElement>(null);
 
   const triggerToast = (message: string, type: 'success' | 'error' = 'success') => {
     setToast({ message, type });
@@ -552,28 +557,74 @@ export const AdminCatalog: React.FC = () => {
     }
   };
 
+  const makeCatalogPromptRow = (text: string) => ({
+    id: `cf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    text
+  });
+
   const handleOpenSchema = (g: any) => {
     setSchemaGarment(g);
-    setCustomFields(g.measurementSchema || ['Chest', 'Waist', 'Length', 'Shoulder', 'Sleeve']);
-  };
-
-  const handleAddFieldToSchema = () => {
-    if (!newFieldName.trim()) return;
-    setCustomFields([...customFields, newFieldName.trim()]);
+    const initialPrompts: string[] = Array.isArray(g.measurementSchema)
+      ? g.measurementSchema
+      : Array.isArray(g.measurement_schema?.fields)
+        ? g.measurement_schema.fields.map((f: any) => formatPromptFromField(f)).filter(Boolean)
+        : Array.isArray(g.measurementFields)
+          ? g.measurementFields.map((f: any) => formatPromptFromField(f)).filter(Boolean)
+          : ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা'];
+    setCustomFields(initialPrompts.map(makeCatalogPromptRow));
     setNewFieldName('');
   };
 
-  const handleRemoveFieldFromSchema = (index: number) => {
-    setCustomFields(customFields.filter((_, i) => i !== index));
+  const handleAddFieldToSchema = () => {
+    const val = newFieldName.trim();
+    if (!val) {
+      newSchemaFieldInputRef.current?.focus();
+      triggerToast(t('Enter a measurement field name before adding', 'যোগ করার আগে মাপের নাম লিখুন'), 'error');
+      return;
+    }
+    if (customFields.some((f) => f.text.trim().toLowerCase() === val.toLowerCase())) {
+      newSchemaFieldInputRef.current?.focus();
+      triggerToast(t(`"${val}" is already in this schema`, `"${val}" ইতিমধ্যেই রয়েছে`), 'error');
+      return;
+    }
+    setCustomFields((prev) => [...prev, makeCatalogPromptRow(val)]);
+    setNewFieldName('');
+    requestAnimationFrame(() => newSchemaFieldInputRef.current?.focus());
+  };
+
+  const handleRemoveFieldFromSchema = (id: string) => {
+    setCustomFields((prev) => prev.filter((f) => f.id !== id));
   };
 
   const handleSaveSchema = async () => {
     if (!schemaGarment) return;
+    if (customFields.some((f) => !f.text.trim())) {
+      triggerToast(t('Please fill or remove blank measurement rows', 'খালি সারি পূরণ করুন অথবা মুছে ফেলুন'), 'error');
+      return;
+    }
     setIsSubmitting(true);
     try {
-      await adminApi.updateGarment(schemaGarment.id, { measurementSchema: customFields });
+      const synced = syncMeasurementPromptsToFields(
+        customFields.map((f) => f.text.trim()),
+        schemaGarment.measurementFields,
+        schemaGarment.measurement_schema
+      );
+      await adminApi.updateGarment(schemaGarment.id, {
+        measurementSchema: synced.measurementSchema,
+        measurementFields: synced.measurementFields,
+        measurement_schema: synced.measurement_schema
+      });
       setGarmentsList(prev =>
-        prev.map(g => g.id === schemaGarment.id ? { ...g, measurementSchema: customFields } : g)
+        prev.map(g =>
+          g.id === schemaGarment.id
+            ? {
+                ...g,
+                measurementSchema: synced.measurementSchema,
+                measurementFields: synced.measurementFields,
+                measurement_schema: synced.measurement_schema
+              }
+            : g
+        )
       );
       setSchemaGarment(null);
       triggerToast(t('Measurement schema saved!', 'মেজারমেন্ট স্কিমা সেভ হয়েছে!'), 'success');
@@ -1968,32 +2019,54 @@ export const AdminCatalog: React.FC = () => {
           }
         >
           <div className="space-y-1.5">
-            {customFields.map((field, idx) => (
-              <div key={idx} className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="font-semibold text-slate-950">{field}</span>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveFieldFromSchema(idx)}
-                  className="text-red-700 hover:text-red-800 text-xs cursor-pointer p-1 font-semibold"
-                >
-                  Remove
-                </button>
+            {customFields.length === 0 ? (
+              <div className="p-4 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-slate-500">
+                {t('No measurement prompts configured. Add a field below.', 'কোনো মাপ নির্ধারিত নেই। নিচে নতুন ফিল্ড যোগ করুন।')}
               </div>
-            ))}
+            ) : (
+              customFields.map((field) => (
+                <div key={field.id} className="flex items-center justify-between gap-2 p-2.5 bg-slate-50 rounded-xl border border-slate-200">
+                  <input
+                    type="text"
+                    value={field.text}
+                    onChange={(e) =>
+                      setCustomFields((prev) =>
+                        prev.map((item) => (item.id === field.id ? { ...item, text: e.target.value } : item))
+                      )
+                    }
+                    className="flex-1 font-semibold text-slate-950 bg-transparent focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveFieldFromSchema(field.id)}
+                    className="text-red-700 hover:text-red-800 text-xs cursor-pointer p-1 font-semibold shrink-0"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))
+            )}
           </div>
 
           <div className="flex gap-2 pt-2 border-t border-slate-200">
             <input
+              ref={newSchemaFieldInputRef}
               type="text"
               value={newFieldName}
               onChange={(e) => setNewFieldName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddFieldToSchema();
+                }
+              }}
               placeholder="e.g. Collar / কলার"
               className="flex-1 p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
             />
             <button
               type="button"
               onClick={handleAddFieldToSchema}
-              className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-semibold cursor-pointer"
+              className="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl font-semibold cursor-pointer shrink-0"
             >
               Add Field
             </button>

@@ -99,6 +99,9 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   const [manageCategoryOpen, setManageCategoryOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState<{ url: string; alt: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const newImageUrlInputRef = useRef<HTMLInputElement>(null);
+  const lastAddedSizeRowIdRef = useRef<string | null>(null);
+  const lastAddedVariantRowIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -148,8 +151,9 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   const [returnPolicyEn, setReturnPolicyEn] = useState(product?.return_policy_en || '7-day easy replacement');
   const [returnPolicyBn, setReturnPolicyBn] = useState(product?.return_policy_bn || '৭ দিনের সহজ রিপ্লেসমেন্ট');
 
-  const [variants, setVariants] = useState<VariantDraft[]>(() =>
-    (product?.variants || []).map((v) => ({
+  const [variants, setVariants] = useState<(VariantDraft & { _rowId?: string })[]>(() =>
+    (product?.variants || []).map((v, idx) => ({
+      _rowId: v.id || `v_${idx}_${Date.now().toString(36)}`,
       id: v.id,
       sku: v.sku,
       size: v.size,
@@ -174,8 +178,13 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   });
   const [defaultMatrixStock, setDefaultMatrixStock] = useState('15');
 
-  const [sizeChart, setSizeChart] = useState<SizeChartEntry[]>(() =>
-    Array.isArray(product?.size_chart) ? product!.size_chart.map((r) => ({ ...r })) : []
+  const [sizeChart, setSizeChart] = useState<(SizeChartEntry & { _rowId?: string })[]>(() =>
+    Array.isArray(product?.size_chart)
+      ? product!.size_chart.map((r, idx) => ({
+          ...r,
+          _rowId: `sc_${idx}_${Date.now().toString(36)}`
+        }))
+      : []
   );
 
   const [customizationGroupIds, setCustomizationGroupIds] = useState<string[]>(
@@ -219,15 +228,20 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
     const initialStock = Math.max(0, Number(defaultMatrixStock) || 0);
     const existingMap = new Map(variants.map((v) => [`${v.size.toLowerCase()}::${v.color.toLowerCase()}`, v]));
 
-    const nextRows: VariantDraft[] = [];
+    const nextRows: (VariantDraft & { _rowId?: string })[] = [];
     for (const sz of selectedSizes) {
       for (const clr of chosenColors) {
         const key = `${sz.toLowerCase()}::${clr.name_en.toLowerCase()}`;
         const prev = existingMap.get(key);
         if (prev) {
-          nextRows.push({ ...prev, color_code: clr.hex });
+          nextRows.push({
+            ...prev,
+            _rowId: prev._rowId || prev.id || `v_${sz}_${clr.id}_${Date.now().toString(36)}`,
+            color_code: clr.hex
+          });
         } else {
           nextRows.push({
+            _rowId: `v_${sz}_${clr.id}_${Date.now().toString(36)}`,
             sku: `${prefix}-${sz.replace(/\s+/g, '')}-${clr.name_en.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 3)}`,
             size: sz,
             color: clr.name_en,
@@ -245,9 +259,10 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 
     // Also auto-populate empty Size Chart rows from Shared Size Library defaults
     if (sizeChart.length === 0) {
-      const autoChart: SizeChartEntry[] = selectedSizes.map((code) => {
+      const autoChart = selectedSizes.map((code, idx) => {
         const libSz = (libraries.sizes || []).find((s) => s.code === code);
         return {
+          _rowId: `sc_${idx}_${Date.now().toString(36)}`,
           size: code,
           chest: libSz?.default_measurements?.chest || '',
           waist: libSz?.default_measurements?.waist || '',
@@ -289,10 +304,17 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
     }
   };
 
-  const addImageByUrl = (url: string) => {
+  const addImageByUrl = (url: string, fromManualInput: boolean = false) => {
     const clean = url.trim();
-    if (!clean) return;
+    if (!clean) {
+      if (fromManualInput) {
+        newImageUrlInputRef.current?.focus();
+        toast.error(t('Paste an image URL before clicking Add URL.', 'যোগ করার আগে ছবির URL দিন।'));
+      }
+      return;
+    }
     if (images.some((i) => i.image_url === clean)) {
+      if (fromManualInput) newImageUrlInputRef.current?.focus();
       toast.info(t('This photo is already in the gallery.', 'এই ছবিটি ইতিমধ্যেই গ্যালারিতে আছে।'));
       return;
     }
@@ -300,7 +322,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
       ...prev,
       { image_url: clean, alt_en: nameEn || 'Product Photo', alt_bn: nameBn || nameEn || 'ছবি', is_primary: prev.length === 0 }
     ]);
-    setNewImageUrl('');
+    if (fromManualInput) setNewImageUrl('');
   };
 
   const moveImage = (idx: number, dir: -1 | 1) => {
@@ -325,6 +347,11 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
       toast.error(t('Enter a valid base price.', 'সঠিক মূল্য দিন।'));
       return;
     }
+    if (sizeChart.some((r) => !r.size.trim())) {
+      setActiveTab('matrix');
+      toast.error(t('Please enter a size name for every Size Chart row (or remove empty rows).', 'সাইজ চার্টের প্রতিটি সারিতে সাইজের নাম দিন অথবা খালি সারি মুছুন।'));
+      return;
+    }
 
     setSaving(true);
     try {
@@ -334,6 +361,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         sort_order: i + 1,
         is_primary: img.is_primary || (!images.some((x) => x.is_primary) && i === 0)
       }));
+      const cleanSizeChart: SizeChartEntry[] = sizeChart.map(({ _rowId, ...rest }) => rest);
+      const cleanVariants: VariantDraft[] = variants.map(({ _rowId, ...rest }) => rest);
 
       const payload: Record<string, any> = {
         name_en: nameEn.trim(),
@@ -353,12 +382,12 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         ready_to_ship: readyToShip,
         return_policy_en: returnPolicyEn.trim(),
         return_policy_bn: returnPolicyBn.trim(),
-        size_chart: sizeChart.filter((r) => r.size.trim()),
+        size_chart: cleanSizeChart,
         customization_group_ids: customizationGroupIds,
         primary_image: cleanImages.find((i) => i.is_primary)?.image_url || cleanImages[0]?.image_url || '/images/ready-made/panjabi-front.jpg',
         images: cleanImages,
-        variants: variants.length > 0
-          ? variants
+        variants: cleanVariants.length > 0
+          ? cleanVariants
           : [
               {
                 sku: `${(nameEn.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4) || 'PRD')}-M-STD`,
@@ -479,7 +508,16 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         </div>
 
         {/* Scrollable Form Body */}
-        <form id="ready-made-studio-form" onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-xs">
+        <form
+          id="ready-made-studio-form"
+          onSubmit={handleSubmit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.target as HTMLElement).tagName === 'INPUT') {
+              e.preventDefault();
+            }
+          }}
+          className="flex-1 overflow-y-auto px-6 py-5 space-y-5 text-xs"
+        >
           {/* TAB 1: IDENTITY */}
           {activeTab === 'identity' && (
             <div className="space-y-4">
@@ -784,10 +822,13 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   </h4>
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => {
+                      const newId = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+                      lastAddedVariantRowIdRef.current = newId;
                       setVariants((prev) => [
                         ...prev,
                         {
+                          _rowId: newId,
                           sku: `SKU-${Date.now().toString(36).slice(-4).toUpperCase()}`,
                           size: 'M',
                           color: 'Custom',
@@ -797,8 +838,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                           low_stock_threshold: 5,
                           active: true
                         }
-                      ])
-                    }
+                      ]);
+                    }}
                     className="px-2.5 py-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
@@ -824,10 +865,19 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-cream-200">
-                        {variants.map((v, idx) => (
-                          <tr key={v.id || idx}>
+                        {variants.map((v, idx) => {
+                          const rowKey = v._rowId || v.id || String(idx);
+                          return (
+                          <tr key={rowKey}>
                             <td className="py-1.5 px-2">
                               <input
+                                ref={(el) => {
+                                  if (el && lastAddedVariantRowIdRef.current === rowKey) {
+                                    el.focus();
+                                    el.select();
+                                    lastAddedVariantRowIdRef.current = null;
+                                  }
+                                }}
                                 type="text"
                                 value={v.size}
                                 onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, size: e.target.value } : x)))}
@@ -885,7 +935,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                               </button>
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -898,7 +949,11 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   <h4 className="text-xs font-bold text-purple-950">{t('Product Size Chart (Storefront Table)', 'সাইজ চার্ট')}</h4>
                   <button
                     type="button"
-                    onClick={() => setSizeChart((prev) => [...prev, { size: '', chest: '', waist: '', length: '', shoulder: '', sleeve: '' }])}
+                    onClick={() => {
+                      const newId = `sc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+                      lastAddedSizeRowIdRef.current = newId;
+                      setSizeChart((prev) => [...prev, { _rowId: newId, size: '', chest: '', waist: '', length: '', shoulder: '', sleeve: '' }]);
+                    }}
                     className="px-2.5 py-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
@@ -920,13 +975,22 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-cream-200">
-                        {sizeChart.map((row, idx) => (
-                          <tr key={idx}>
+                        {sizeChart.map((row, idx) => {
+                          const rowKey = row._rowId || String(idx);
+                          return (
+                          <tr key={rowKey}>
                             {(['size', 'chest', 'waist', 'length', 'shoulder', 'sleeve'] as const).map((field) => (
                               <td key={field} className="p-1.5">
                                 <input
+                                  ref={(el) => {
+                                    if (el && field === 'size' && lastAddedSizeRowIdRef.current === rowKey) {
+                                      el.focus();
+                                      lastAddedSizeRowIdRef.current = null;
+                                    }
+                                  }}
                                   type="text"
                                   value={(row as any)[field] || ''}
+                                  placeholder={field === 'size' ? 'S/M/L...' : undefined}
                                   onChange={(e) =>
                                     setSizeChart((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: e.target.value } : r)))
                                   }
@@ -944,7 +1008,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                               </button>
                             </td>
                           </tr>
-                        ))}
+                          );
+                        })}
                       </tbody>
                     </table>
                   </div>
@@ -1016,15 +1081,23 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                 </button>
                 <div className="flex-1 flex gap-2">
                   <input
+                    ref={newImageUrlInputRef}
                     type="text"
                     value={newImageUrl}
                     onChange={(e) => setNewImageUrl(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        addImageByUrl(newImageUrl, true);
+                      }
+                    }}
                     placeholder={t('Paste image URL (/images/... or https://...)', 'ছবির লিংক পেস্ট করুন')}
                     className="flex-1 px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-xs"
                   />
                   <button
                     type="button"
-                    onClick={() => addImageByUrl(newImageUrl)}
+                    onClick={() => addImageByUrl(newImageUrl, true)}
                     className="px-3.5 py-2 bg-cream-200 hover:bg-cream-300 text-purple-950 rounded-lg text-xs font-semibold cursor-pointer shrink-0"
                   >
                     {t('Add URL', 'যোগ করুন')}

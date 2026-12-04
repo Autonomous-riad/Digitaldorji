@@ -169,6 +169,7 @@ export const ReadyMadeAdminSection: React.FC = () => {
   const [isSavingPhotos, setIsSavingPhotos] = useState(false);
   const photoFileInputRef = useRef<HTMLInputElement>(null);
   const editFormFileInputRef = useRef<HTMLInputElement>(null);
+  const newCouponInputRef = useRef<HTMLInputElement>(null);
 
   const showNotice = (type: 'success' | 'error', message: string) => {
     setActionNotice({ type, message });
@@ -671,7 +672,11 @@ export const ReadyMadeAdminSection: React.FC = () => {
   // Create Coupon
   const handleCreateCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCouponCode.trim()) return;
+    if (!newCouponCode.trim()) {
+      newCouponInputRef.current?.focus();
+      showNotice('error', t('Please enter a coupon code before creating.', 'তৈরি করার আগে কুপন কোড লিখুন।'));
+      return;
+    }
 
     try {
       const res = await adminFetch('/api/ready-made/admin/coupons', {
@@ -1265,8 +1270,8 @@ export const ReadyMadeAdminSection: React.FC = () => {
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">{t('Coupon Code', 'কুপন কোড')}</label>
                 <input
+                  ref={newCouponInputRef}
                   type="text"
-                  required
                   placeholder="e.g. SUMMER26"
                   value={newCouponCode}
                   onChange={(e) => setNewCouponCode(e.target.value.toUpperCase())}

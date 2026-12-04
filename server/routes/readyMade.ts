@@ -22,6 +22,50 @@ import { validatePickupEligibility } from '../../src/utils/geoDistance';
 
 const router = Router();
 
+// Pre-indexed batch hydration to avoid O(N*M) array scans across products
+function hydrateProductWithLookup(
+  product: ReadyMadeProduct,
+  imagesByProduct: Map<string, ReturnType<typeof db.getProductImages>>,
+  variantsByProduct: Map<string, ReturnType<typeof db.getProductVariants>>,
+  groupsById: Map<string, CustomizationGroup>
+) {
+  const images = (imagesByProduct.get(product.id) || []).slice().sort((a, b) => a.sort_order - b.sort_order);
+  const rawVariants = variantsByProduct.get(product.id) || [];
+  const variants = rawVariants
+    .filter(v => v.active)
+    .map(v => ({
+      ...v,
+      price: (product.sale_price ?? product.base_price) + (v.price_adjustment || 0)
+    }));
+  const groups = (product.customization_group_ids || [])
+    .map(gid => groupsById.get(gid))
+    .filter((g): g is CustomizationGroup => Boolean(g));
+
+  const available_sizes = Array.from(new Set(variants.map(v => v.size)));
+  const colorMap = new Map<string, string>();
+  variants.forEach(v => {
+    if (!colorMap.has(v.color)) {
+      colorMap.set(v.color, v.color_code);
+    }
+  });
+  const available_colors = Array.from(colorMap.entries()).map(([name, hex]) => ({ name, hex }));
+
+  const total_stock = variants.reduce((sum, v) => sum + (v.stock_quantity - (v.reserved_quantity || 0)), 0);
+  const primary_image = images.find(img => img.is_primary)?.image_url || images[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
+
+  return {
+    ...product,
+    images,
+    variants,
+    customization_groups: groups,
+    primary_image,
+    available_sizes,
+    available_colors,
+    total_stock,
+    in_stock: total_stock > 0
+  };
+}
+
 // Helper to populate full product with images, variants, customization groups, colors, sizes, stock
 function hydrateProduct(product: ReadyMadeProduct) {
   const images = db.getProductImages().filter(img => img.product_id === product.id).sort((a, b) => a.sort_order - b.sort_order);
@@ -147,10 +191,28 @@ router.get('/products', (req: Request, res: Response) => {
       );
     }
 
+    // Build lookup indexes once per request (O(M) total instead of O(N*M))
+    const imagesByProduct = new Map<string, ReturnType<typeof db.getProductImages>>();
+    for (const img of db.getProductImages()) {
+      const list = imagesByProduct.get(img.product_id);
+      if (list) list.push(img);
+      else imagesByProduct.set(img.product_id, [img]);
+    }
+    const variantsByProduct = new Map<string, ReturnType<typeof db.getProductVariants>>();
+    for (const variant of db.getProductVariants()) {
+      const list = variantsByProduct.get(variant.product_id);
+      if (list) list.push(variant);
+      else variantsByProduct.set(variant.product_id, [variant]);
+    }
+    const groupsById = new Map<string, CustomizationGroup>();
+    for (const group of db.getCustomizationGroups()) {
+      groupsById.set(group.id, group);
+    }
+
     if (search && typeof search === 'string' && search.trim()) {
       const term = search.toLowerCase().trim();
       products = products.filter(p => {
-        const variants = db.getProductVariants().filter(v => v.product_id === p.id);
+        const variants = variantsByProduct.get(p.id) || [];
         const skuMatch = variants.some(v => (v.sku || '').toLowerCase().includes(term));
         return (
           p.name_en.toLowerCase().includes(term) ||
@@ -164,7 +226,9 @@ router.get('/products', (req: Request, res: Response) => {
       });
     }
 
-    let hydrated = products.map(hydrateProduct);
+    let hydrated = products.map(p =>
+      hydrateProductWithLookup(p, imagesByProduct, variantsByProduct, groupsById)
+    );
 
     if (minPrice) {
       const min = Number(minPrice);

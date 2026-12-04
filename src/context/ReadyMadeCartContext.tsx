@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import {
   ReadyMadeCartItem,
   ReadyMadeProduct,
@@ -107,29 +107,35 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [appliedCoupon]);
 
-  const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
+  const cartCount = useMemo(
+    () => cart.reduce((total, item) => total + item.quantity, 0),
+    [cart]
+  );
 
-  const subtotal = cart.reduce((total, item) => total + (item.unit_price * item.quantity), 0);
-  const customizationSubtotal = cart.reduce((total, item) => total + (item.customization_total * item.quantity), 0);
+  const subtotal = useMemo(
+    () => cart.reduce((total, item) => total + item.unit_price * item.quantity, 0),
+    [cart]
+  );
+
+  const customizationSubtotal = useMemo(
+    () => cart.reduce((total, item) => total + item.customization_total * item.quantity, 0),
+    [cart]
+  );
 
   // Calculate coupon discount
-  let couponDiscount = 0;
-  if (appliedCoupon) {
+  const couponDiscount = useMemo(() => {
+    if (!appliedCoupon) return 0;
     const rawTotal = subtotal + customizationSubtotal;
-    if (rawTotal >= appliedCoupon.min_order_amount) {
-      if (appliedCoupon.discount_type === 'percentage') {
-        couponDiscount = Math.round((rawTotal * appliedCoupon.discount_value) / 100);
-        if (appliedCoupon.max_discount && couponDiscount > appliedCoupon.max_discount) {
-          couponDiscount = appliedCoupon.max_discount;
-        }
-      } else {
-        couponDiscount = appliedCoupon.discount_value;
+    if (rawTotal < appliedCoupon.min_order_amount) return 0;
+    if (appliedCoupon.discount_type === 'percentage') {
+      let discount = Math.round((rawTotal * appliedCoupon.discount_value) / 100);
+      if (appliedCoupon.max_discount && discount > appliedCoupon.max_discount) {
+        discount = appliedCoupon.max_discount;
       }
-    } else {
-      // Below min threshold, reset discount
-      couponDiscount = 0;
+      return discount;
     }
-  }
+    return appliedCoupon.discount_value;
+  }, [appliedCoupon, subtotal, customizationSubtotal]);
 
   const getDeliveryFee = (district: string, isExpress: boolean) => {
     const d = (district || '').toLowerCase();
@@ -408,31 +414,44 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     setCouponError(null);
   };
 
+  const contextValue = useMemo(
+    () => ({
+      cart,
+      cartCount,
+      isCartOpen,
+      setIsCartOpen,
+      isCheckoutOpen,
+      setIsCheckoutOpen,
+      addToCart,
+      addTailoredGarmentToCart,
+      removeFromCart,
+      updateQuantity,
+      clearCart,
+      appliedCoupon,
+      couponDiscount,
+      couponError,
+      applyCoupon,
+      removeCoupon,
+      subtotal,
+      customizationSubtotal,
+      getDeliveryFee,
+      getGrandTotal
+    }),
+    [
+      cart,
+      cartCount,
+      isCartOpen,
+      isCheckoutOpen,
+      appliedCoupon,
+      couponDiscount,
+      couponError,
+      subtotal,
+      customizationSubtotal
+    ]
+  );
+
   return (
-    <ReadyMadeCartContext.Provider
-      value={{
-        cart,
-        cartCount,
-        isCartOpen,
-        setIsCartOpen,
-        isCheckoutOpen,
-        setIsCheckoutOpen,
-        addToCart,
-        addTailoredGarmentToCart,
-        removeFromCart,
-        updateQuantity,
-        clearCart,
-        appliedCoupon,
-        couponDiscount,
-        couponError,
-        applyCoupon,
-        removeCoupon,
-        subtotal,
-        customizationSubtotal,
-        getDeliveryFee,
-        getGrandTotal
-      }}
-    >
+    <ReadyMadeCartContext.Provider value={contextValue}>
       {children}
     </ReadyMadeCartContext.Provider>
   );

@@ -370,10 +370,10 @@ export const GarmentCatalog: React.FC = () => {
     <div className="space-y-6 sm:space-y-8 pb-12">
       {/* Filter and Search Bar */}
       <div className="space-y-2.5 sm:space-y-3">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2.5 sm:gap-3 bg-cream-50 p-2.5 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2 sm:gap-3 bg-cream-50 p-2 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
           {/* Primary Gender Tabs: All, Men's, Women's, Kids' */}
           <div
-            className="grid grid-cols-4 sm:flex bg-cream-200 p-1 rounded-xl border border-cream-300 w-full lg:w-auto gap-1"
+            className="flex items-center bg-cream-200 p-1 rounded-xl border border-cream-300 w-full lg:w-auto gap-1 shrink-0 overflow-x-auto no-scrollbar"
             role="tablist"
             aria-label="লিঙ্গ অনুসারে পোশাক ফিল্টার"
           >
@@ -382,15 +382,15 @@ export const GarmentCatalog: React.FC = () => {
               role="tab"
               aria-selected={selectedGender === 'all'}
               aria-label="সব পোশাক (All garments)"
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[44px] sm:min-h-[40px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'all'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <span className="truncate">{t('All', 'সব')}</span>
+              <span className="whitespace-nowrap">{t('All', 'সব')}</span>
               <span
-                className={`text-[10px] sm:text-[11px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                className={`text-[10px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -403,16 +403,16 @@ export const GarmentCatalog: React.FC = () => {
               role="tab"
               aria-selected={selectedGender === 'men'}
               aria-label="পুরুষদের পোশাক (Men garments)"
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[44px] sm:min-h-[40px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'men'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <User className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
-              <span className="truncate">{t("Men's", 'পুরুষ')}</span>
+              <User className={`w-3.5 h-3.5 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
+              <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
               <span
-                className={`text-[10px] sm:text-[11px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                className={`text-[10px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -425,20 +425,20 @@ export const GarmentCatalog: React.FC = () => {
               role="tab"
               aria-selected={selectedGender === 'women'}
               aria-label="মহিলাদের পোশাক (Women garments)"
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[44px] sm:min-h-[40px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'women'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
               <Heart
-                className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${
+                className={`w-3.5 h-3.5 shrink-0 hidden sm:inline ${
                   selectedGender === 'women' ? 'fill-cream-50 text-cream-50' : 'text-purple-950'
                 }`}
               />
-              <span className="truncate">{t("Women's", 'নারী')}</span>
+              <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
               <span
-                className={`text-[10px] sm:text-[11px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                className={`text-[10px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -451,16 +451,16 @@ export const GarmentCatalog: React.FC = () => {
               role="tab"
               aria-selected={selectedGender === 'kids'}
               aria-label="ছোটদের পোশাক (Kids garments)"
-              className={`flex items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[38px] focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 sm:gap-1.5 px-1.5 sm:px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer min-w-0 min-h-[44px] sm:min-h-[40px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'kids'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
               }`}
             >
-              <Baby className={`w-3.5 h-3.5 shrink-0 hidden xs:inline ${selectedGender === 'kids' ? 'text-cream-50' : 'text-purple-950'}`} />
-              <span className="truncate">{t("Kids'", 'ছোটদের')}</span>
+              <Baby className={`w-3.5 h-3.5 shrink-0 hidden sm:inline ${selectedGender === 'kids' ? 'text-cream-50' : 'text-purple-950'}`} />
+              <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
               <span
-                className={`text-[10px] sm:text-[11px] px-1.5 py-0.2 rounded-full font-bold shrink-0 ${
+                className={`text-[10px] sm:text-[11px] px-1 sm:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -470,8 +470,8 @@ export const GarmentCatalog: React.FC = () => {
           </div>
 
           {/* Search input, Sort dropdown, More Filters & Measurement Guide */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <div className="relative flex-1 min-w-[150px] sm:w-52">
+          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-2 flex-1 lg:justify-end">
+            <div className="relative col-span-3 sm:col-span-1 sm:flex-1 sm:min-w-[160px] lg:max-w-xs">
               <Search className="w-4 h-4 text-[#4B5565] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -479,14 +479,14 @@ export const GarmentCatalog: React.FC = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('Search Panjabi, Kids, Kurti...', 'পাঞ্জাবি, ছোটদের, কুর্তি খুঁজুন...')}
-                className="w-full h-10 pl-9 pr-8 py-2 text-xs sm:text-sm rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-[#4B5565] focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
+                className="w-full h-11 sm:h-10 pl-9 pr-9 py-2 text-sm rounded-xl border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-[#4B5565] focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-purple-950/50 hover:text-purple-950 p-1 cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 text-purple-950/50 hover:text-purple-950 p-2 cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -494,13 +494,13 @@ export const GarmentCatalog: React.FC = () => {
             </div>
 
             {/* Sort By Dropdown */}
-            <div className="relative flex items-center shrink-0">
-              <ArrowUpDown className="w-3.5 h-3.5 text-purple-950/60 absolute left-2.5 pointer-events-none" />
+            <div className="relative flex items-center min-w-0 w-full sm:w-auto sm:shrink-0">
+              <ArrowUpDown className="w-3.5 h-3.5 text-purple-950/60 absolute left-2.5 pointer-events-none shrink-0" />
               <select
                 aria-label={t('Sort garments', 'পোশাক সাজান')}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as TailoringSortBy)}
-                className="h-10 pl-8 pr-3 py-2 text-xs font-semibold rounded-xl border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors"
+                className="w-full min-w-0 h-11 sm:h-10 pl-7 sm:pl-8 pr-2 sm:pr-3 py-2 text-xs font-semibold rounded-xl border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors truncate"
               >
                 <option value="popular">{t('Popular', 'জনপ্রিয়')}</option>
                 <option value="price_asc">{t('Fee: Low to High', 'চার্জ: কম থেকে বেশি')}</option>
@@ -514,16 +514,16 @@ export const GarmentCatalog: React.FC = () => {
               type="button"
               onClick={() => setIsFilterPanelOpen((prev) => !prev)}
               aria-expanded={isFilterPanelOpen}
-              className={`flex items-center gap-1.5 h-10 px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`h-11 sm:h-10 w-full sm:w-auto flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 isFilterPanelOpen || drawerActiveCount > 0
                   ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
               }`}
             >
-              <Filter className="w-3.5 h-3.5" />
-              <span>{t('Filters', 'ফিল্টার')}</span>
+              <Filter className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{t('Filters', 'ফিল্টার')}</span>
               {drawerActiveCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-400 text-purple-950 font-bold">
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-amber-400 text-purple-950 font-bold shrink-0 tabular-nums leading-none">
                   {drawerActiveCount}
                 </span>
               )}
@@ -532,11 +532,11 @@ export const GarmentCatalog: React.FC = () => {
             <button
               onClick={() => setIsGuideOpen(true)}
               aria-label="পরিমাপ নির্দেশিকা খুলুন"
-              className="flex items-center gap-1.5 h-10 px-3 py-2 bg-cream-200 hover:bg-cream-300 text-purple-950 text-xs sm:text-sm font-semibold rounded-xl border border-cream-300 transition-colors whitespace-nowrap cursor-pointer shrink-0 focus-visible:ring-2 focus-visible:ring-purple-950/20"
+              className="h-11 sm:h-10 w-full sm:w-auto flex items-center justify-center gap-1.5 px-2 sm:px-3 py-2 bg-cream-200 hover:bg-cream-300 text-purple-950 text-xs sm:text-sm font-semibold rounded-xl border border-cream-300 transition-colors whitespace-nowrap cursor-pointer min-w-0 sm:shrink-0 focus-visible:ring-2 focus-visible:ring-purple-950/20"
             >
-              <Ruler className="w-4 h-4 text-purple-800" />
+              <Ruler className="w-4 h-4 text-purple-800 shrink-0" />
               <span className="hidden xl:inline">{t('Measurement Guide', 'পরিমাপ নির্দেশিকা')}</span>
-              <span className="xl:hidden">{t('Guide', 'গাইড')}</span>
+              <span className="xl:hidden truncate">{t('Guide', 'গাইড')}</span>
             </button>
           </div>
         </div>

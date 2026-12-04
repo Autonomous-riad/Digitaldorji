@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { OrderNotification } from '../types/notifications';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { playRealtimeNotificationChime } from '../utils/audioChime';
@@ -123,7 +123,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     };
   }, [audioEnabled]);
 
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const unreadCount = useMemo(
+    () => notifications.filter(n => !n.read).length,
+    [notifications]
+  );
 
   const markAsRead = useCallback((id: string) => {
     setNotifications(prev => prev.map(n => n.id === id ? { ...n, read: true } : n));
@@ -184,24 +187,41 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     await realtimeNotificationService.broadcast(notif, mockOrder);
   }, []);
 
+  const contextValue = useMemo(
+    () => ({
+      notifications,
+      unreadCount,
+      activeToast,
+      isRealtimeConnected,
+      connectionSource,
+      audioEnabled,
+      markAsRead,
+      markAllAsRead,
+      clearNotifications,
+      dismissToast,
+      toggleAudio,
+      triggerTestNotification,
+      broadcastOrderStatus
+    }),
+    [
+      notifications,
+      unreadCount,
+      activeToast,
+      isRealtimeConnected,
+      connectionSource,
+      audioEnabled,
+      markAsRead,
+      markAllAsRead,
+      clearNotifications,
+      dismissToast,
+      toggleAudio,
+      triggerTestNotification,
+      broadcastOrderStatus
+    ]
+  );
+
   return (
-    <NotificationContext.Provider
-      value={{
-        notifications,
-        unreadCount,
-        activeToast,
-        isRealtimeConnected,
-        connectionSource,
-        audioEnabled,
-        markAsRead,
-        markAllAsRead,
-        clearNotifications,
-        dismissToast,
-        toggleAudio,
-        triggerTestNotification,
-        broadcastOrderStatus
-      }}
-    >
+    <NotificationContext.Provider value={contextValue}>
       {children}
     </NotificationContext.Provider>
   );

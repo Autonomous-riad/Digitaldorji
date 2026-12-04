@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import { Check, Edit2, Loader2, Plus, Trash2, X, AlertTriangle, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -67,6 +67,7 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
   // Safe delete state
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [reassignTarget, setReassignTarget] = useState<string>('__keep__');
+  const newNameEnInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -117,7 +118,15 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canCreate || !newNameEn.trim()) return;
+    if (!canCreate) {
+      toast.error(t('Permission denied to create options.', 'নতুন অপশন তৈরির অনুমতি নেই।'));
+      return;
+    }
+    if (!newNameEn.trim()) {
+      newNameEnInputRef.current?.focus();
+      toast.error(t('Enter an English name before adding.', 'যোগ করার আগে ইংরেজি নাম লিখুন।'));
+      return;
+    }
     setBusy(true);
     try {
       if (mode === 'category') {
@@ -313,8 +322,8 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
           </div>
           <div className={`grid grid-cols-1 gap-2 ${showSlugInput ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
             <input
+              ref={newNameEnInputRef}
               type="text"
-              required
               value={newNameEn}
               onChange={(e) => setNewNameEn(e.target.value)}
               placeholder={t('English Name *', 'ইংরেজি নাম *')}
@@ -356,7 +365,7 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
             )}
             <button
               type="submit"
-              disabled={busy || !newNameEn.trim()}
+              disabled={busy}
               className="px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}

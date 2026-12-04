@@ -8,57 +8,59 @@ import { NotificationProvider } from './context/NotificationContext';
 import { Toaster } from 'sonner';
 import { RealtimeToastBanner } from './components/notifications/RealtimeToastBanner';
 
-// Core UI & Layout Components
+// Core UI & Layout Components (Eager for immediate homepage paint)
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { MobileOrderStepBar } from './components/MobileOrderStepBar';
 import { HomePage } from './components/HomePage';
-import { GarmentCatalog } from './components/GarmentCatalog';
-import { FabricCatalog } from './components/FabricCatalog';
-import { CustomizerForm } from './components/CustomizerForm';
-import { MeasurementForm } from './components/MeasurementForm';
-import { FabricPickupForm } from './components/FabricPickupForm';
-import { CheckoutReview } from './components/CheckoutReview';
-import { OrderSuccessModal } from './components/OrderSuccessModal';
-import { OrderTracker } from './components/OrderTracker';
-import { SavedMeasurementsManager } from './components/SavedMeasurementsManager';
 
 // Error Boundary & SEO
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SEOHead } from './components/common/SEOHead';
 import { Skeleton, TableSkeleton } from './components/common/Skeleton';
 
-// Legal & Info Pages
-import { PrivacyPolicy } from './components/legal/PrivacyPolicy';
-import { TermsOfService } from './components/legal/TermsOfService';
-import { RefundPolicy } from './components/legal/RefundPolicy';
-import { ShippingPolicy } from './components/legal/ShippingPolicy';
-import { AboutPage } from './components/legal/AboutPage';
-import { ContactPage } from './components/legal/ContactPage';
+// Lazy-Loaded Storefront & Ordering Flow Views
+const GarmentCatalog = lazy(() => import('./components/GarmentCatalog').then(m => ({ default: m.GarmentCatalog })));
+const FabricCatalog = lazy(() => import('./components/FabricCatalog').then(m => ({ default: m.FabricCatalog })));
+const CustomizerForm = lazy(() => import('./components/CustomizerForm').then(m => ({ default: m.CustomizerForm })));
+const MeasurementForm = lazy(() => import('./components/MeasurementForm').then(m => ({ default: m.MeasurementForm })));
+const FabricPickupForm = lazy(() => import('./components/FabricPickupForm').then(m => ({ default: m.FabricPickupForm })));
+const CheckoutReview = lazy(() => import('./components/CheckoutReview').then(m => ({ default: m.CheckoutReview })));
+const OrderSuccessModal = lazy(() => import('./components/OrderSuccessModal').then(m => ({ default: m.OrderSuccessModal })));
+const OrderTracker = lazy(() => import('./components/OrderTracker').then(m => ({ default: m.OrderTracker })));
+const SavedMeasurementsManager = lazy(() => import('./components/SavedMeasurementsManager').then(m => ({ default: m.SavedMeasurementsManager })));
 
-// Customer Components
-import { CustomerDashboard } from './components/customer/CustomerDashboard';
-import { CustomerOrders } from './components/customer/CustomerOrders';
-import { CustomerMeasurements } from './components/customer/CustomerMeasurements';
-import { CustomerProfile } from './components/customer/CustomerProfile';
-import { AccountPage } from './components/customer/AccountPage';
+// Lazy-Loaded Legal & Info Pages
+const PrivacyPolicy = lazy(() => import('./components/legal/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
+const TermsOfService = lazy(() => import('./components/legal/TermsOfService').then(m => ({ default: m.TermsOfService })));
+const RefundPolicy = lazy(() => import('./components/legal/RefundPolicy').then(m => ({ default: m.RefundPolicy })));
+const ShippingPolicy = lazy(() => import('./components/legal/ShippingPolicy').then(m => ({ default: m.ShippingPolicy })));
+const AboutPage = lazy(() => import('./components/legal/AboutPage').then(m => ({ default: m.AboutPage })));
+const ContactPage = lazy(() => import('./components/legal/ContactPage').then(m => ({ default: m.ContactPage })));
 
-// Ready-Made Commerce
-import { ReadyMadeCartProvider } from './context/ReadyMadeCartContext';
-import { CartDrawer } from './components/readymade/CartDrawer';
-import { CheckoutModal } from './components/readymade/CheckoutModal';
-import { ReadyMadeCatalogPage } from './pages/ReadyMadeCatalogPage';
-import { ReadyMadeDetailPage } from './pages/ReadyMadeDetailPage';
+// Lazy-Loaded Customer Portal Components
+const CustomerDashboard = lazy(() => import('./components/customer/CustomerDashboard').then(m => ({ default: m.CustomerDashboard })));
+const CustomerOrders = lazy(() => import('./components/customer/CustomerOrders').then(m => ({ default: m.CustomerOrders })));
+const CustomerMeasurements = lazy(() => import('./components/customer/CustomerMeasurements').then(m => ({ default: m.CustomerMeasurements })));
+const CustomerProfile = lazy(() => import('./components/customer/CustomerProfile').then(m => ({ default: m.CustomerProfile })));
+const AccountPage = lazy(() => import('./components/customer/AccountPage').then(m => ({ default: m.AccountPage })));
 
-// Dedicated Auth Pages
-import { LoginPage } from './components/auth/LoginPage';
-import { SignupPage } from './components/auth/SignupPage';
+// Ready-Made Commerce (Provider stays eager for cart count; pages & modals lazy-loaded)
+import { ReadyMadeCartProvider, useReadyMadeCart } from './context/ReadyMadeCartContext';
+const CartDrawer = lazy(() => import('./components/readymade/CartDrawer').then(m => ({ default: m.CartDrawer })));
+const CheckoutModal = lazy(() => import('./components/readymade/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
+const ReadyMadeCatalogPage = lazy(() => import('./pages/ReadyMadeCatalogPage').then(m => ({ default: m.ReadyMadeCatalogPage })));
+const ReadyMadeDetailPage = lazy(() => import('./pages/ReadyMadeDetailPage').then(m => ({ default: m.ReadyMadeDetailPage })));
 
-// Payment Gateway & Order Confirmation Pages
-import { OrderPaymentSuccess } from './components/payment/OrderPaymentSuccess';
-import { OrderPaymentFailed } from './components/payment/OrderPaymentFailed';
-import { SSLCommerzSandboxGateway } from './components/payment/SSLCommerzSandboxGateway';
+// Lazy-Loaded Dedicated Auth Pages
+const LoginPage = lazy(() => import('./components/auth/LoginPage').then(m => ({ default: m.LoginPage })));
+const SignupPage = lazy(() => import('./components/auth/SignupPage').then(m => ({ default: m.SignupPage })));
+
+// Lazy-Loaded Payment Gateway & Order Confirmation Pages
+const OrderPaymentSuccess = lazy(() => import('./components/payment/OrderPaymentSuccess').then(m => ({ default: m.OrderPaymentSuccess })));
+const OrderPaymentFailed = lazy(() => import('./components/payment/OrderPaymentFailed').then(m => ({ default: m.OrderPaymentFailed })));
+const SSLCommerzSandboxGateway = lazy(() => import('./components/payment/SSLCommerzSandboxGateway').then(m => ({ default: m.SSLCommerzSandboxGateway })));
 
 // Lazy Loaded Admin Components for Performance & Code Splitting
 const AdminLogin = lazy(() => import('./components/admin/AdminLogin').then(m => ({ default: m.AdminLogin })));
@@ -99,10 +101,36 @@ const AdminLoadingFallback = () => (
   </div>
 );
 
+const StorefrontLoadingFallback = () => (
+  <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 space-y-6">
+    <div className="flex flex-col sm:flex-row justify-between gap-3">
+      <Skeleton className="w-56 h-9 rounded-xl" />
+      <Skeleton className="w-40 h-9 rounded-xl" />
+    </div>
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+      {Array.from({ length: 8 }).map((_, i) => (
+        <Skeleton key={i} className="h-64 rounded-2xl" />
+      ))}
+    </div>
+  </div>
+);
+
 const AppRouterContent: React.FC = () => {
   const { currentPath } = useRouter();
   const { user, isLoading } = useAuth();
   const { activeStep, setActiveStep, shopSettings } = useTailor();
+  const { isCartOpen, cartCount, isCheckoutOpen } = useReadyMadeCart();
+  const [hasLoadedCart, setHasLoadedCart] = useState(() => isCartOpen || cartCount > 0);
+  const [hasLoadedCheckout, setHasLoadedCheckout] = useState(() => isCheckoutOpen);
+
+  useEffect(() => {
+    if ((isCartOpen || cartCount > 0) && !hasLoadedCart) setHasLoadedCart(true);
+  }, [isCartOpen, cartCount, hasLoadedCart]);
+
+  useEffect(() => {
+    if (isCheckoutOpen && !hasLoadedCheckout) setHasLoadedCheckout(true);
+  }, [isCheckoutOpen, hasLoadedCheckout]);
+
   const hpConfig = mergeHomepageConfig(shopSettings?.homepageCustomization);
 
   // Sync route changes with activeStep for storefront
@@ -179,10 +207,10 @@ const AppRouterContent: React.FC = () => {
       return <Navigate to="/account" replace />;
     }
     return (
-      <>
+      <Suspense fallback={<StorefrontLoadingFallback />}>
         <SEOHead title="লগইন (Customer Login) | Digital Dorji" />
         <LoginPage initialTab="signin" />
-      </>
+      </Suspense>
     );
   }
 
@@ -191,10 +219,10 @@ const AppRouterContent: React.FC = () => {
       return <Navigate to="/account" replace />;
     }
     return (
-      <>
+      <Suspense fallback={<StorefrontLoadingFallback />}>
         <SEOHead title="রেজিস্ট্রেশন (Create Customer Account) | Digital Dorji" />
         <SignupPage />
-      </>
+      </Suspense>
     );
   }
 
@@ -352,11 +380,13 @@ const AppRouterContent: React.FC = () => {
         <SEOHead title="আমার একাউন্ট (Customer Portal) | Digital Dorji" />
         <Header />
         <main className="flex-1 w-full pb-20 md:pb-12">
-          {currentPath === '/account' && <AccountPage />}
-          {(currentPath === '/dashboard' || currentPath === '/customer/dashboard') && <CustomerDashboard />}
-          {currentPath === '/customer/orders' && <CustomerOrders />}
-          {currentPath === '/customer/measurements' && <CustomerMeasurements />}
-          {currentPath === '/customer/profile' && <CustomerProfile />}
+          <Suspense fallback={<StorefrontLoadingFallback />}>
+            {currentPath === '/account' && <AccountPage />}
+            {(currentPath === '/dashboard' || currentPath === '/customer/dashboard') && <CustomerDashboard />}
+            {currentPath === '/customer/orders' && <CustomerOrders />}
+            {currentPath === '/customer/measurements' && <CustomerMeasurements />}
+            {currentPath === '/customer/profile' && <CustomerProfile />}
+          </Suspense>
         </main>
         <MobileBottomNav />
       </div>
@@ -368,10 +398,10 @@ const AppRouterContent: React.FC = () => {
   // ==========================================
   if (currentPath === '/sandbox/sslcommerz' || currentPath === '/payment/sandbox') {
     return (
-      <>
+      <Suspense fallback={<StorefrontLoadingFallback />}>
         <SEOHead title="SSLCommerz Sandbox Gateway | Digital Dorji" />
         <SSLCommerzSandboxGateway />
-      </>
+      </Suspense>
     );
   }
 
@@ -383,7 +413,9 @@ const AppRouterContent: React.FC = () => {
         <SEOHead title="অর্ডার কনফার্মেশন (Order Confirmed) | Digital Dorji" />
         <Header />
         <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
-          <OrderPaymentSuccess orderNumber={orderNum} />
+          <Suspense fallback={<StorefrontLoadingFallback />}>
+            <OrderPaymentSuccess orderNumber={orderNum} />
+          </Suspense>
         </main>
         <MobileBottomNav />
       </div>
@@ -398,7 +430,9 @@ const AppRouterContent: React.FC = () => {
         <SEOHead title="পেমেন্ট ব্যর্থ হয়েছে (Payment Failed) | Digital Dorji" />
         <Header />
         <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
-          <OrderPaymentFailed orderNumber={orderNum} />
+          <Suspense fallback={<StorefrontLoadingFallback />}>
+            <OrderPaymentFailed orderNumber={orderNum} />
+          </Suspense>
         </main>
         <MobileBottomNav />
       </div>
@@ -425,12 +459,14 @@ const AppRouterContent: React.FC = () => {
         <SEOHead {...seo} />
         <Header />
         <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
-          {(currentPath === '/privacy-policy' || currentPath === '/legal/privacy') && <PrivacyPolicy />}
-          {(currentPath === '/terms' || currentPath === '/legal/terms') && <TermsOfService />}
-          {(currentPath === '/refund-policy' || currentPath === '/legal/refund') && <RefundPolicy />}
-          {(currentPath === '/shipping-policy' || currentPath === '/legal/shipping') && <ShippingPolicy />}
-          {currentPath === '/about' && <AboutPage />}
-          {currentPath === '/contact' && <ContactPage />}
+          <Suspense fallback={<StorefrontLoadingFallback />}>
+            {(currentPath === '/privacy-policy' || currentPath === '/legal/privacy') && <PrivacyPolicy />}
+            {(currentPath === '/terms' || currentPath === '/legal/terms') && <TermsOfService />}
+            {(currentPath === '/refund-policy' || currentPath === '/legal/refund') && <RefundPolicy />}
+            {(currentPath === '/shipping-policy' || currentPath === '/legal/shipping') && <ShippingPolicy />}
+            {currentPath === '/about' && <AboutPage />}
+            {currentPath === '/contact' && <ContactPage />}
+          </Suspense>
         </main>
         <MobileBottomNav />
       </div>
@@ -446,10 +482,20 @@ const AppRouterContent: React.FC = () => {
         <SEOHead {...seo} />
         <Header />
         <main className="flex-1 w-full">
-          <ReadyMadeCatalogPage />
+          <Suspense fallback={<StorefrontLoadingFallback />}>
+            <ReadyMadeCatalogPage />
+          </Suspense>
         </main>
-        <CartDrawer />
-        <CheckoutModal />
+        {hasLoadedCart && (
+          <Suspense fallback={null}>
+            <CartDrawer />
+          </Suspense>
+        )}
+        {hasLoadedCheckout && (
+          <Suspense fallback={null}>
+            <CheckoutModal />
+          </Suspense>
+        )}
         <MobileBottomNav />
       </div>
     );
@@ -461,10 +507,20 @@ const AppRouterContent: React.FC = () => {
         <SEOHead {...seo} />
         <Header />
         <main className="flex-1 w-full">
-          <ReadyMadeDetailPage />
+          <Suspense fallback={<StorefrontLoadingFallback />}>
+            <ReadyMadeDetailPage />
+          </Suspense>
         </main>
-        <CartDrawer />
-        <CheckoutModal />
+        {hasLoadedCart && (
+          <Suspense fallback={null}>
+            <CartDrawer />
+          </Suspense>
+        )}
+        {hasLoadedCheckout && (
+          <Suspense fallback={null}>
+            <CheckoutModal />
+          </Suspense>
+        )}
         <MobileBottomNav />
       </div>
     );
@@ -495,21 +551,33 @@ const AppRouterContent: React.FC = () => {
         <MobileOrderStepBar />
         <div key={activeStep} className="animate-stepFadeIn">
           {activeStep === 'home' && <HomePage />}
-          {activeStep === 'catalog' && <GarmentCatalog />}
-          {activeStep === 'fabric_catalog' && <FabricCatalog />}
-          {activeStep === 'customize' && <CustomizerForm />}
-          {activeStep === 'measurements' && <MeasurementForm />}
-          {activeStep === 'pickup_details' && <FabricPickupForm />}
-          {activeStep === 'checkout' && <CheckoutReview />}
-          {activeStep === 'order_success' && <OrderSuccessModal />}
-          {activeStep === 'track_orders' && <OrderTracker />}
-          {activeStep === 'saved_measurements' && <SavedMeasurementsManager />}
+          {activeStep !== 'home' && (
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              {activeStep === 'catalog' && <GarmentCatalog />}
+              {activeStep === 'fabric_catalog' && <FabricCatalog />}
+              {activeStep === 'customize' && <CustomizerForm />}
+              {activeStep === 'measurements' && <MeasurementForm />}
+              {activeStep === 'pickup_details' && <FabricPickupForm />}
+              {activeStep === 'checkout' && <CheckoutReview />}
+              {activeStep === 'order_success' && <OrderSuccessModal />}
+              {activeStep === 'track_orders' && <OrderTracker />}
+              {activeStep === 'saved_measurements' && <SavedMeasurementsManager />}
+            </Suspense>
+          )}
         </div>
       </main>
 
-      {/* Global Ready-Made Cart Drawer and Checkout Modal */}
-      <CartDrawer />
-      <CheckoutModal />
+      {/* Global Ready-Made Cart Drawer and Checkout Modal (loaded on demand) */}
+      {hasLoadedCart && (
+        <Suspense fallback={null}>
+          <CartDrawer />
+        </Suspense>
+      )}
+      {hasLoadedCheckout && (
+        <Suspense fallback={null}>
+          <CheckoutModal />
+        </Suspense>
+      )}
 
       {/* Persistent Mobile Bottom Navigation Bar */}
       <MobileBottomNav />
