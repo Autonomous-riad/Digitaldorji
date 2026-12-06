@@ -114,6 +114,8 @@ export const MeasurementForm: React.FC = () => {
       max: f.maxInch,
       default: f.defaultInch,
       diagram: f.diagram || (f.id.includes('shoulder') ? 'shoulder' : f.id.includes('chest') || f.id.includes('bust') ? 'chest' : f.id.includes('waist') ? 'waist' : f.id.includes('sleeve') ? 'sleeve' : f.id.includes('neck') ? 'neck' : f.id.includes('length') ? 'length' : 'shoulder'),
+      image: f.image,
+      step: f.step,
       hint_en: f.hintEn || f.description,
       hint_bn: f.hintBn
     }));
@@ -626,9 +628,9 @@ export const MeasurementForm: React.FC = () => {
                         title={t('Click to open 3-step interactive diagram guide', 'অ্যানিমেটেড নির্দেশিকা দেখতে ক্লিক করুন')}
                       >
                         <img 
-                          src={`/diagrams/${field.diagram || (field.key.includes('shoulder') ? 'shoulder' : field.key.includes('chest') ? 'chest' : field.key.includes('waist') ? 'waist' : field.key.includes('sleeve') ? 'sleeve' : field.key.includes('neck') ? 'neck' : 'length')}.svg`} 
+                          src={field.image || `/diagrams/${field.diagram || (field.key.includes('shoulder') ? 'shoulder' : field.key.includes('chest') ? 'chest' : field.key.includes('waist') ? 'waist' : field.key.includes('sleeve') ? 'sleeve' : field.key.includes('neck') ? 'neck' : 'length')}.svg`} 
                           alt="" 
-                          className="w-7 h-7 object-contain" 
+                          className={`w-7 h-7 ${field.image ? 'object-cover rounded' : 'object-contain'}`} 
                           onError={(e) => { (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg'; }}
                         />
                         {isHoveredOrActive && (
@@ -714,11 +716,11 @@ export const MeasurementForm: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleStepChange(field, displayUnit === 'cm' ? -0.2 : -0.25)}
+                        onClick={() => handleStepChange(field, displayUnit === 'cm' ? -0.2 : -(field.step || 0.25))}
                         className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-white border border-stone-300 hover:bg-amber-50 text-stone-800 text-xs font-bold flex items-center justify-center transition-colors active:scale-95 shadow-xs cursor-pointer"
-                        title={displayUnit === 'cm' ? '-0.5 cm' : '-0.25 inch'}
+                        title={displayUnit === 'cm' ? '-0.5 cm' : `-${field.step || 0.25} inch`}
                       >
-                        {displayUnit === 'cm' ? '-.5' : '-¼"'}
+                        {displayUnit === 'cm' ? '-.5' : field.step && field.step !== 0.25 ? `-${field.step}` : '-¼"'}
                       </button>
                     </div>
 
@@ -727,7 +729,7 @@ export const MeasurementForm: React.FC = () => {
                       <input
                         type="number"
                         inputMode="decimal"
-                        step={displayUnit === 'cm' ? '0.5' : '0.25'}
+                        step={displayUnit === 'cm' ? '0.5' : String(field.step || 0.25)}
                         min={minDisplay}
                         max={maxDisplay}
                         value={displayVal}
@@ -745,11 +747,11 @@ export const MeasurementForm: React.FC = () => {
                     <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleStepChange(field, displayUnit === 'cm' ? 0.2 : 0.25)}
+                        onClick={() => handleStepChange(field, displayUnit === 'cm' ? 0.2 : (field.step || 0.25))}
                         className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-white border border-stone-300 hover:bg-amber-50 text-stone-800 text-xs font-bold flex items-center justify-center transition-colors active:scale-95 shadow-xs cursor-pointer"
-                        title={displayUnit === 'cm' ? '+0.5 cm' : '+0.25 inch'}
+                        title={displayUnit === 'cm' ? '+0.5 cm' : `+${field.step || 0.25} inch`}
                       >
-                        {displayUnit === 'cm' ? '+.5' : '+¼"'}
+                        {displayUnit === 'cm' ? '+.5' : field.step && field.step !== 0.25 ? `+${field.step}` : '+¼"'}
                       </button>
                       <button
                         type="button"
@@ -800,9 +802,9 @@ export const MeasurementForm: React.FC = () => {
                 title={t('Open full 3-step interactive guide', 'সম্পূর্ণ ৩ ধাপের নির্দেশিকা খুলুন')}
               >
                 <img
-                  src={`/diagrams/${activeHoveredGuideField.diagram || (activeHoveredGuideField.key.includes('shoulder') ? 'shoulder' : activeHoveredGuideField.key.includes('chest') ? 'chest' : activeHoveredGuideField.key.includes('waist') ? 'waist' : activeHoveredGuideField.key.includes('sleeve') ? 'sleeve' : activeHoveredGuideField.key.includes('neck') ? 'neck' : 'length')}.svg`}
+                  src={activeHoveredGuideField.image || `/diagrams/${activeHoveredGuideField.diagram || (activeHoveredGuideField.key.includes('shoulder') ? 'shoulder' : activeHoveredGuideField.key.includes('chest') ? 'chest' : activeHoveredGuideField.key.includes('waist') ? 'waist' : activeHoveredGuideField.key.includes('sleeve') ? 'sleeve' : activeHoveredGuideField.key.includes('neck') ? 'neck' : 'length')}.svg`}
                   alt=""
-                  className="w-full h-full object-contain filter drop-shadow-xs"
+                  className={`w-full h-full filter drop-shadow-xs ${activeHoveredGuideField.image ? 'object-cover rounded-lg' : 'object-contain'}`}
                   onError={(e) => { (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg'; }}
                 />
                 <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping" />

@@ -591,7 +591,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
               <div className="mt-6 pt-5 border-t border-[#DCE0E6]">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-[#434C5E] flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    {/* Temporary discreet portal shortcut — remove button wrapper to revert later */}
+                    <button
+                      type="button"
+                      onClick={() => navigate('/Autonomous')}
+                      aria-label="Portal entry"
+                      className="inline-flex items-center justify-center p-1 -m-1 rounded-md hover:bg-[#E8ECF2] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    </button>
                     <span>{t('Try Demo Customer Account:', 'ডেমো গ্রাহক অ্যাকাউন্ট:')}</span>
                   </span>
                   <button

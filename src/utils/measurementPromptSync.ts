@@ -220,6 +220,32 @@ function findSpecForLabel(nameEn: string, nameBn: string): KnownMeasurementSpec 
   return undefined;
 }
 
+export function buildDefaultSchemaFieldForPrompt(
+  rawPrompt: string,
+  index = 0
+): MeasurementSchemaField {
+  const { nameEn, nameBn } = parseMeasurementPromptLabel(rawPrompt);
+  const spec = findSpecForLabel(nameEn, nameBn);
+  const slugEn = slugifyAscii(nameEn);
+  const key = spec?.key || slugEn || `custom_${index + 1}`;
+  const min = spec?.min ?? 1;
+  const max = spec?.max ?? 100;
+  const def = spec?.defaultInch ?? 18;
+  return {
+    key,
+    label_en: nameEn,
+    label_bn: nameBn,
+    required: true,
+    min,
+    max,
+    default: Math.min(max, Math.max(min, def)),
+    diagram: spec?.diagram || 'shoulder',
+    hint_en: spec?.hintEn || `Enter ${nameEn} measurement in inches.`,
+    hint_bn: spec?.hintBn || `${nameBn} এর সঠিক মাপ লিখুন।`,
+    step: 0.25
+  };
+}
+
 export interface SyncedMeasurementResult {
   measurementSchema: string[];
   measurementFields: MeasurementField[];
@@ -258,15 +284,29 @@ export function syncMeasurementPromptsToFields(
     const nBn = normalizeToken(nameBn);
     const slugEn = slugifyAscii(nameEn);
 
-    const matchedSchema = prevSchema.find((f) => {
-      const fk = slugifyAscii(f.key);
-      return (
-        !usedKeys.has(f.key) &&
-        (normalizeToken(f.label_en) === nEn ||
-          (nBn && normalizeToken(f.label_bn) === nBn) ||
-          (slugEn && fk === slugEn))
-      );
-    });
+    const indexedSchema =
+      prevSchema.length === cleanPrompts.length &&
+      prevSchema[index] &&
+      !usedKeys.has(prevSchema[index].key)
+        ? prevSchema[index]
+        : undefined;
+
+    const matchedSchema =
+      (indexedSchema &&
+      (normalizeToken(indexedSchema.label_en) === nEn ||
+        (nBn && normalizeToken(indexedSchema.label_bn) === nBn) ||
+        formatPromptFromField(indexedSchema) === rawPrompt)
+        ? indexedSchema
+        : undefined) ||
+      prevSchema.find((f) => {
+        const fk = slugifyAscii(f.key);
+        return (
+          !usedKeys.has(f.key) &&
+          (normalizeToken(f.label_en) === nEn ||
+            (nBn && normalizeToken(f.label_bn) === nBn) ||
+            (slugEn && fk === slugEn))
+        );
+      });
 
     const matchedLegacy = prevLegacy.find((f) => {
       const fk = slugifyAscii(f.key || f.id);
@@ -298,27 +338,39 @@ export function syncMeasurementPromptsToFields(
     }
     usedKeys.add(baseKey);
 
-    const min = Number(matchedSchema?.min ?? matchedLegacy?.minInch ?? spec?.min ?? 1);
-    const max = Number(matchedSchema?.max ?? matchedLegacy?.maxInch ?? spec?.max ?? 100);
+    const rawMin = Number(matchedSchema?.min ?? matchedLegacy?.minInch ?? spec?.min ?? 1);
+    const rawMax = Number(matchedSchema?.max ?? matchedLegacy?.maxInch ?? spec?.max ?? 100);
+    const min = isNaN(rawMin) ? 1 : rawMin;
+    const max = isNaN(rawMax) || rawMax <= min ? min + 10 : rawMax;
     const rawDefault = Number(
       matchedSchema?.default ?? matchedLegacy?.defaultInch ?? spec?.defaultInch ?? 18
     );
     const defaultVal = Math.min(max, Math.max(min, isNaN(rawDefault) ? min : rawDefault));
     const diagram = matchedSchema?.diagram || matchedLegacy?.diagram || spec?.diagram || 'shoulder';
+    const resolvedImage = matchedSchema
+      ? typeof matchedSchema.image === 'string' && matchedSchema.image.trim()
+        ? matchedSchema.image.trim()
+        : undefined
+      : typeof matchedLegacy?.image === 'string' && matchedLegacy.image.trim()
+      ? matchedLegacy.image.trim()
+      : undefined;
     const category = matchedLegacy?.category || spec?.category || 'upper';
     const hintEn =
-      matchedSchema?.hint_en ||
-      matchedLegacy?.hintEn ||
-      matchedLegacy?.description ||
-      spec?.hintEn ||
-      `Enter ${nameEn} measurement in inches.`;
+      matchedSchema?.hint_en !== undefined
+        ? matchedSchema.hint_en
+        : matchedLegacy?.hintEn ||
+          matchedLegacy?.description ||
+          spec?.hintEn ||
+          `Enter ${nameEn} measurement in inches.`;
     const hintBn =
-      matchedSchema?.hint_bn ||
-      matchedLegacy?.hintBn ||
-      spec?.hintBn ||
-      `${nameBn} এর সঠিক মাপ লিখুন।`;
+      matchedSchema?.hint_bn !== undefined
+        ? matchedSchema.hint_bn
+        : matchedLegacy?.hintBn ||
+          spec?.hintBn ||
+          `${nameBn} এর সঠিক মাপ লিখুন।`;
     const required = matchedSchema?.required ?? matchedLegacy?.required ?? true;
-    const step = matchedSchema?.step ?? matchedLegacy?.step ?? 0.25;
+    const rawStep = Number(matchedSchema?.step ?? matchedLegacy?.step ?? 0.25);
+    const step = !isNaN(rawStep) && rawStep > 0 ? rawStep : 0.25;
 
     nextFields.push({
       id: matchedLegacy?.id && !nextFields.some((x) => x.id === matchedLegacy.id) ? matchedLegacy.id : baseKey,
@@ -333,6 +385,7 @@ export function syncMeasurementPromptsToFields(
       unit: matchedLegacy?.unit || 'inch',
       step,
       diagram,
+      ...(resolvedImage ? { image: resolvedImage } : {}),
       category,
       hintEn,
       hintBn
@@ -347,6 +400,7 @@ export function syncMeasurementPromptsToFields(
       max,
       default: defaultVal,
       diagram,
+      ...(resolvedImage ? { image: resolvedImage } : {}),
       hint_en: hintEn,
       hint_bn: hintBn,
       description: matchedSchema?.description || hintEn,

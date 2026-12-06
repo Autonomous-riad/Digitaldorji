@@ -718,7 +718,8 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
   }, [diagramKey]);
 
   const activeStep = guideData.steps[currentStepIndex];
-  const diagramSrc = `/diagrams/${diagramKey}.svg`;
+  const hasCustomImage = Boolean(field.image && field.image.trim());
+  const diagramSrc = hasCustomImage ? field.image!.trim() : `/diagrams/${diagramKey}.svg`;
 
   // Display calculations
   const displayVal = activeUnit === 'cm' ? inchToCm(simulatedValue) : simulatedValue;
@@ -881,19 +882,22 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
 
         {/* Visual Diagram Stage with animated measuring tape layer */}
         <div className="relative flex items-center justify-center w-full max-w-[280px] h-[140px] sm:h-[165px] z-10">
-          {/* Base garment silhouette SVG */}
+          {/* Base garment silhouette SVG or custom uploaded photo */}
           <img
             src={diagramSrc}
             alt={`${field.label_en} measurement diagram`}
-            className={`max-h-full max-w-full object-contain filter drop-shadow-md transition-transform duration-300 select-none ${
-              isZoomed ? 'scale-125' : 'scale-100'
-            }`}
+            className={`max-h-full max-w-full transition-transform duration-300 select-none ${
+              hasCustomImage
+                ? 'object-contain rounded-lg border border-cream-300 bg-white p-1 shadow-sm'
+                : 'object-contain filter drop-shadow-md'
+            } ${isZoomed ? 'scale-125' : 'scale-100'}`}
             onError={(e) => {
               (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg';
             }}
           />
 
-          {/* Dynamic SVG Animated Measuring Tape Layer (mapped 1:1 on 0 0 200 200) */}
+          {/* Dynamic SVG Animated Measuring Tape Layer (mapped 1:1 on 0 0 200 200 for built-in diagrams) */}
+          {!hasCustomImage && (
           <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
             <svg 
               className={`w-full h-full max-w-[280px] overflow-visible transition-transform duration-300 ${
@@ -1150,6 +1154,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
               )}
             </svg>
           </div>
+          )}
 
           {/* Interactive Zoom Lens button */}
           <button

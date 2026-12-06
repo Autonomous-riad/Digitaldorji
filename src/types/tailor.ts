@@ -26,6 +26,7 @@ export interface MeasurementSchemaField {
   max: number;
   default?: number;
   diagram?: string;
+  image?: string;
   hint_en?: string;
   hint_bn?: string;
   description?: string;
@@ -50,6 +51,7 @@ export interface MeasurementField {
   unit?: string;
   step?: number;
   diagram?: string;
+  image?: string;
   category: 'upper' | 'lower' | 'full';
   hintEn: string;
   hintBn: string;
