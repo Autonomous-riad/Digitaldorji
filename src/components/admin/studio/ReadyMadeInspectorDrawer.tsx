@@ -13,7 +13,8 @@ import {
   Image as ImageIcon,
   Wand2,
   ZoomIn,
-  Settings2
+  Settings2,
+  ExternalLink
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ReadyMadeProduct, SizeChartEntry } from '../../../types/readyMade';
@@ -21,6 +22,7 @@ import { LibraryUsageSummary, ProductLibraries } from '../../../types/productStu
 import { productStudioApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
 import { useAuth } from '../../../context/AuthContext';
+import { useRouter } from '../../../context/RouterContext';
 import { hasPermission } from '../../../utils/permissions';
 import { ViewportPortal } from '../../common/ViewportPortal';
 import { LibraryOptionsManagerModal } from './LibraryOptionsManagerModal';
@@ -86,6 +88,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 }) => {
   const { t } = useTailor();
   const { user } = useAuth();
+  const { navigate } = useRouter();
   const effectiveCanCreate = canCreateOptions ?? hasPermission(user, 'readyMade', 'create');
   const effectiveCanEdit = canEditOptions ?? hasPermission(user, 'readyMade', 'edit');
   const effectiveCanDelete = canDeleteOptions ?? hasPermission(user, 'readyMade', 'delete');
@@ -161,7 +164,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
       color_code: v.color_code || '#1E293B',
       price_adjustment: Number(v.price_adjustment) || 0,
       stock_quantity: Number(v.stock_quantity) || 0,
-      low_stock_threshold: Number(v.low_stock_threshold) || 5,
+      low_stock_threshold: v.low_stock_threshold !== undefined ? Math.max(0, Number(v.low_stock_threshold)) : 5,
       active: v.active !== false
     }))
   );
@@ -347,9 +350,21 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
       toast.error(t('Enter a valid base price.', 'সঠিক মূল্য দিন।'));
       return;
     }
+    if (salePriceNum !== null && salePriceNum >= basePriceNum) {
+      setActiveTab('pricing');
+      toast.error(t('Sale price must be lower than base price.', 'অফার দাম মূল দামের চেয়ে কম হতে হবে।'));
+      return;
+    }
     if (sizeChart.some((r) => !r.size.trim())) {
       setActiveTab('matrix');
       toast.error(t('Please enter a size name for every Size Chart row (or remove empty rows).', 'সাইজ চার্টের প্রতিটি সারিতে সাইজের নাম দিন অথবা খালি সারি মুছুন।'));
+      return;
+    }
+
+    const cleanVariants: VariantDraft[] = variants.map(({ _rowId, ...rest }) => rest);
+    if (cleanVariants.length === 0 && status === 'published') {
+      setActiveTab('matrix');
+      toast.error(t('Add at least one size × color variant before publishing.', 'পাবলিশ করার আগে অন্তত একটি সাইজ × রঙ ভ্যারিয়েন্ট যোগ করুন।'));
       return;
     }
 
@@ -362,7 +377,6 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         is_primary: img.is_primary || (!images.some((x) => x.is_primary) && i === 0)
       }));
       const cleanSizeChart: SizeChartEntry[] = sizeChart.map(({ _rowId, ...rest }) => rest);
-      const cleanVariants: VariantDraft[] = variants.map(({ _rowId, ...rest }) => rest);
 
       const payload: Record<string, any> = {
         name_en: nameEn.trim(),
@@ -386,20 +400,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         customization_group_ids: customizationGroupIds,
         primary_image: cleanImages.find((i) => i.is_primary)?.image_url || cleanImages[0]?.image_url || '/images/ready-made/panjabi-front.jpg',
         images: cleanImages,
-        variants: cleanVariants.length > 0
-          ? cleanVariants
-          : [
-              {
-                sku: `${(nameEn.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 4) || 'PRD')}-M-STD`,
-                size: 'M',
-                color: 'Classic',
-                color_code: '#1B2A4A',
-                price_adjustment: 0,
-                stock_quantity: 10,
-                low_stock_threshold: 5,
-                active: true
-              }
-            ]
+        variants: cleanVariants
       };
 
       if (isEditing && product?.id) {
@@ -471,14 +472,30 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 text-purple-900/60 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer shrink-0"
-            aria-label="Close drawer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {isEditing && product?.slug && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigate(`/ready-made/${product.slug}`);
+                }}
+                className="px-2.5 py-1.5 text-[11px] font-semibold border border-cream-300 bg-white hover:border-purple-950 text-purple-950 rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
+                title={t('View on Storefront', 'স্টোরফ্রন্টে দেখুন')}
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t('Storefront', 'স্টোরফ্রন্ট')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-2 text-purple-900/60 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer shrink-0"
+              aria-label="Close drawer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Section Tabs */}
@@ -861,6 +878,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                           <th className="py-2 px-3">SKU</th>
                           <th className="py-2 px-3">{t('Price +/- (৳)', 'দাম (+/-)')}</th>
                           <th className="py-2 px-3">{t('Stock', 'স্টক')}</th>
+                          <th className="py-2 px-3">{t('Low Alert', 'সতর্ক সীমা')}</th>
+                          <th className="py-2 px-2 text-center">{t('Active', 'সচল')}</th>
                           <th className="py-2 px-2"></th>
                         </tr>
                       </thead>
@@ -868,7 +887,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                         {variants.map((v, idx) => {
                           const rowKey = v._rowId || v.id || String(idx);
                           return (
-                          <tr key={rowKey}>
+                          <tr key={rowKey} className={!v.active ? 'opacity-60 bg-cream-50/40' : ''}>
                             <td className="py-1.5 px-2">
                               <input
                                 ref={(el) => {
@@ -896,7 +915,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                                   type="text"
                                   value={v.color}
                                   onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, color: e.target.value } : x)))}
-                                  className="w-28 px-2 py-1 bg-cream-50 border border-cream-300 rounded text-xs"
+                                  className="w-24 px-2 py-1 bg-cream-50 border border-cream-300 rounded text-xs"
                                 />
                               </div>
                             </td>
@@ -905,7 +924,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                                 type="text"
                                 value={v.sku}
                                 onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)))}
-                                className="w-32 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono text-[11px]"
+                                className="w-28 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono text-[11px]"
                               />
                             </td>
                             <td className="py-1.5 px-2">
@@ -913,7 +932,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                                 type="number"
                                 value={v.price_adjustment}
                                 onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, price_adjustment: Number(e.target.value) || 0 } : x)))}
-                                className="w-20 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
+                                className="w-18 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
                               />
                             </td>
                             <td className="py-1.5 px-2">
@@ -922,7 +941,25 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                                 min={0}
                                 value={v.stock_quantity}
                                 onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, stock_quantity: Math.max(0, Number(e.target.value) || 0) } : x)))}
-                                className="w-20 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
+                                className="w-16 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
+                              />
+                            </td>
+                            <td className="py-1.5 px-2">
+                              <input
+                                type="number"
+                                min={0}
+                                value={v.low_stock_threshold}
+                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, low_stock_threshold: Math.max(0, Number(e.target.value) || 0) } : x)))}
+                                className="w-16 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
+                              />
+                            </td>
+                            <td className="py-1.5 px-2 text-center">
+                              <input
+                                type="checkbox"
+                                checked={v.active}
+                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, active: e.target.checked } : x)))}
+                                aria-label={t('Variant active', 'ভ্যারিয়েন্ট সচল')}
+                                className="rounded border-cream-400 text-purple-950 cursor-pointer"
                               />
                             </td>
                             <td className="py-1.5 px-2 text-right">

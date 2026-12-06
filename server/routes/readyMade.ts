@@ -67,10 +67,10 @@ function hydrateProductWithLookup(
 }
 
 // Helper to populate full product with images, variants, customization groups, colors, sizes, stock
-function hydrateProduct(product: ReadyMadeProduct) {
+function hydrateProduct(product: ReadyMadeProduct, includeInactiveVariants: boolean = false) {
   const images = db.getProductImages().filter(img => img.product_id === product.id).sort((a, b) => a.sort_order - b.sort_order);
   const variants = db.getProductVariants()
-    .filter(v => v.product_id === product.id && v.active)
+    .filter(v => v.product_id === product.id && (includeInactiveVariants || v.active))
     .map(v => ({
       ...v,
       price: (product.sale_price ?? product.base_price) + (v.price_adjustment || 0)
@@ -86,7 +86,9 @@ function hydrateProduct(product: ReadyMadeProduct) {
   });
   const available_colors = Array.from(colorMap.entries()).map(([name, hex]) => ({ name, hex }));
 
-  const total_stock = variants.reduce((sum, v) => sum + (v.stock_quantity - (v.reserved_quantity || 0)), 0);
+  const total_stock = variants
+    .filter(v => v.active)
+    .reduce((sum, v) => sum + Math.max(0, v.stock_quantity - (v.reserved_quantity || 0)), 0);
   const primary_image = images.find(img => img.is_primary)?.image_url || images[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
 
   return {
@@ -338,7 +340,7 @@ router.get('/products/:slug/related', (req: Request, res: Response) => {
     const related = db.getReadyMadeProducts()
       .filter(p => p.id !== current.id && (p.category_slug === current.category_slug || p.featured))
       .slice(0, 4)
-      .map(hydrateProduct);
+      .map(p => hydrateProduct(p));
 
     res.json({ success: true, data: related });
   } catch (error: any) {
@@ -371,8 +373,12 @@ router.get('/coupons/validate', (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'Invalid or inactive coupon code' });
     }
 
-    if (new Date(coupon.expires_at) < new Date()) {
+    if (coupon.expires_at && new Date(coupon.expires_at) < new Date()) {
       return res.status(400).json({ success: false, message: 'Coupon has expired' });
+    }
+
+    if ((coupon as any).usage_limit && ((coupon as any).used_count || 0) >= (coupon as any).usage_limit) {
+      return res.status(400).json({ success: false, message: 'Coupon usage limit has been reached' });
     }
 
     if (orderAmount < coupon.min_order_amount) {
@@ -574,12 +580,15 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       delivery_fee += 50;
     }
 
-    // Calculate coupon discount (validate active status, min order amount, and expiry date)
+    // Calculate coupon discount (validate active status, min order amount, usage limit, and expiry date)
     let discount = 0;
+    let appliedCouponCode = '';
     if (coupon_code) {
       const coupon = db.getCoupons().find(c => c.code.toUpperCase() === coupon_code.trim().toUpperCase() && c.active);
       const isNotExpired = !coupon?.expires_at || new Date(coupon.expires_at).getTime() >= Date.now();
-      if (coupon && isNotExpired && (subtotal + customization_total) >= coupon.min_order_amount) {
+      const underUsageLimit = !(coupon as any)?.usage_limit || ((coupon as any).used_count || 0) < (coupon as any).usage_limit;
+      if (coupon && isNotExpired && underUsageLimit && (subtotal + customization_total) >= coupon.min_order_amount) {
+        appliedCouponCode = coupon.code;
         if (coupon.discount_type === 'percentage') {
           discount = Math.round(((subtotal + customization_total) * coupon.discount_value) / 100);
           if (coupon.max_discount && discount > coupon.max_discount) {
@@ -639,6 +648,12 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
 
     // Deduct stock, record inventory transactions, and route tailored items to Workshop queue
     db.mutate(data => {
+      if (appliedCouponCode) {
+        const usedCpn: any = data.coupons.find(c => c.code === appliedCouponCode);
+        if (usedCpn) {
+          usedCpn.used_count = (usedCpn.used_count || 0) + 1;
+        }
+      }
       // 1. Save order and items
       data.ready_made_orders.unshift(newOrder);
       data.ready_made_order_items.push(...orderItems);
@@ -923,7 +938,7 @@ router.use('/admin', requirePermission('readyMade', 'view'));
 // GET /api/ready-made/admin/products
 router.get('/admin/products', (req: Request, res: Response) => {
   try {
-    const products = db.getReadyMadeProducts().map(hydrateProduct);
+    const products = db.getReadyMadeProducts().map(p => hydrateProduct(p, true));
     res.json({ success: true, data: products });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -933,24 +948,53 @@ router.get('/admin/products', (req: Request, res: Response) => {
 // POST /api/ready-made/admin/products
 router.post('/admin/products', requirePermission('readyMade', 'create'), (req: Request, res: Response) => {
   try {
-    const payload = req.body;
+    const payload = req.body || {};
+    if (!payload.name_en || !String(payload.name_en).trim()) {
+      return res.status(400).json({ success: false, message: 'Product English name is required' });
+    }
+
+    const basePrice = Number(payload.base_price);
+    if (isNaN(basePrice) || basePrice < 0) {
+      return res.status(400).json({ success: false, message: 'Base price must be a non-negative number' });
+    }
+
+    const salePrice = payload.sale_price !== undefined && payload.sale_price !== null && payload.sale_price !== ''
+      ? Number(payload.sale_price)
+      : null;
+    if (salePrice !== null && (isNaN(salePrice) || salePrice < 0 || salePrice >= basePrice)) {
+      return res.status(400).json({ success: false, message: 'Sale price must be less than base price' });
+    }
+
     const now = new Date().toISOString();
     const id = payload.id || `prod-${Date.now()}`;
-    const slug = payload.slug || (payload.name_en || 'product').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+    const rawSlug = payload.slug && String(payload.slug).trim()
+      ? String(payload.slug)
+      : String(payload.name_en || 'product');
+    const slug = rawSlug.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || `product-${Date.now().toString(36)}`;
+
+    const existingSlug = db.getReadyMadeProducts().find(
+      p => p.id !== id && p.slug.toLowerCase() === slug.toLowerCase()
+    );
+    if (existingSlug) {
+      return res.status(409).json({
+        success: false,
+        message: `A product with slug "${slug}" already exists. Please enter a unique URL slug.`
+      });
+    }
 
     const newProduct: ReadyMadeProduct = {
       id,
       slug,
       category: payload.category || 'General',
-      category_slug: payload.category_slug || (payload.category || 'general').toLowerCase().replace(/\s+/g, '-'),
-      name_en: payload.name_en,
-      name_bn: payload.name_bn || payload.name_en,
+      category_slug: payload.category_slug || (payload.category || 'general').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+      name_en: String(payload.name_en).trim(),
+      name_bn: (payload.name_bn && String(payload.name_bn).trim()) || String(payload.name_en).trim(),
       description_en: payload.description_en || '',
       description_bn: payload.description_bn || '',
       fabric_description: payload.fabric_description || '',
       care_instructions: payload.care_instructions || '',
-      base_price: Number(payload.base_price) || 0,
-      sale_price: payload.sale_price ? Number(payload.sale_price) : null,
+      base_price: basePrice,
+      sale_price: salePrice,
       status: payload.status || 'published',
       featured: Boolean(payload.featured),
       rating: payload.rating || 5.0,
@@ -973,16 +1017,39 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
         data.ready_made_products.unshift(newProduct);
       }
 
-      // If primary image provided
-      if (payload.primary_image) {
+      // Persist full gallery images array if supplied; otherwise fall back to primary_image
+      if (Array.isArray(payload.images) && payload.images.length > 0) {
+        data.product_images = data.product_images.filter(img => img.product_id !== id);
+        payload.images.forEach((img: any, iIdx: number) => {
+          const imgUrl = typeof img === 'string' ? img : img.image_url;
+          if (imgUrl && String(imgUrl).trim()) {
+            const isPrim = img.is_primary !== undefined ? Boolean(img.is_primary) : (iIdx === 0);
+            data.product_images.push({
+              id: img.id || `img-${id}-${Date.now()}-${iIdx}`,
+              product_id: id,
+              image_url: String(imgUrl).trim(),
+              alt_en: img.alt_en || newProduct.name_en,
+              alt_bn: img.alt_bn || newProduct.name_bn,
+              sort_order: img.sort_order ?? (iIdx + 1),
+              is_primary: isPrim
+            });
+          }
+        });
+        const primaryEntry = data.product_images.find(img => img.product_id === id && img.is_primary) || data.product_images.find(img => img.product_id === id);
+        if (primaryEntry) {
+          primaryEntry.is_primary = true;
+          newProduct.primary_image = primaryEntry.image_url;
+        }
+      } else if (payload.primary_image) {
+        newProduct.primary_image = String(payload.primary_image).trim();
         const existingImg = data.product_images.find(img => img.product_id === id && img.is_primary);
         if (existingImg) {
-          existingImg.image_url = payload.primary_image;
+          existingImg.image_url = newProduct.primary_image;
         } else {
           data.product_images.push({
             id: `img-${id}-1`,
             product_id: id,
-            image_url: payload.primary_image,
+            image_url: newProduct.primary_image,
             alt_en: newProduct.name_en,
             alt_bn: newProduct.name_bn,
             sort_order: 1,
@@ -1004,9 +1071,9 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
             color: v.color || 'Default',
             color_code: v.color_code || '#1E293B',
             price_adjustment: Number(v.price_adjustment) || 0,
-            stock_quantity: Number(v.stock_quantity) || 0,
+            stock_quantity: Math.max(0, Number(v.stock_quantity) || 0),
             reserved_quantity: 0,
-            low_stock_threshold: Number(v.low_stock_threshold) || 5,
+            low_stock_threshold: Math.max(0, Number(v.low_stock_threshold) || 5),
             active: v.active !== false
           };
           if (existingVar) {
@@ -1033,7 +1100,7 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
       }
     });
 
-    res.json({ success: true, data: hydrateProduct(newProduct) });
+    res.status(201).json({ success: true, data: hydrateProduct(newProduct, true) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -1043,8 +1110,33 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
 router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: Request, res: Response) => {
   try {
     const { id } = req.params;
-    const payload = req.body;
+    const payload = req.body || {};
     const now = new Date().toISOString();
+
+    const existing = db.getReadyMadeProducts().find(p => p.id === id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Product not found' });
+    }
+
+    const effectiveBasePrice = payload.base_price !== undefined ? Number(payload.base_price) : existing.base_price;
+    if (isNaN(effectiveBasePrice) || effectiveBasePrice < 0) {
+      return res.status(400).json({ success: false, message: 'Base price must be a non-negative number' });
+    }
+
+    const effectiveSalePrice = payload.sale_price !== undefined
+      ? (payload.sale_price !== null && payload.sale_price !== '' ? Number(payload.sale_price) : null)
+      : existing.sale_price;
+    if (effectiveSalePrice !== null && effectiveSalePrice !== undefined && (isNaN(effectiveSalePrice) || effectiveSalePrice < 0 || effectiveSalePrice >= effectiveBasePrice)) {
+      return res.status(400).json({ success: false, message: 'Sale price must be less than base price' });
+    }
+
+    const nextSlug =
+      payload.slug && String(payload.slug).trim()
+        ? String(payload.slug).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
+        : existing.slug;
+    if (nextSlug && db.getReadyMadeProducts().some(p => p.id !== id && p.slug.toLowerCase() === nextSlug.toLowerCase())) {
+      return res.status(409).json({ success: false, message: `Slug "${nextSlug}" is already used by another product.` });
+    }
 
     let updatedProduct: ReadyMadeProduct | null = null;
 
@@ -1053,10 +1145,6 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
       if (idx === -1) return;
 
       const current = data.ready_made_products[idx];
-      const nextSlug =
-        payload.slug && String(payload.slug).trim()
-          ? String(payload.slug).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
-          : current.slug;
 
       const merged: ReadyMadeProduct = {
         ...current,
@@ -1069,8 +1157,8 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
         description_bn: payload.description_bn ?? current.description_bn,
         fabric_description: payload.fabric_description ?? current.fabric_description,
         care_instructions: payload.care_instructions ?? current.care_instructions,
-        base_price: payload.base_price !== undefined ? Number(payload.base_price) : current.base_price,
-        sale_price: payload.sale_price !== undefined ? (payload.sale_price ? Number(payload.sale_price) : null) : current.sale_price,
+        base_price: effectiveBasePrice,
+        sale_price: effectiveSalePrice ?? null,
         status: payload.status ?? current.status,
         featured: payload.featured !== undefined ? Boolean(payload.featured) : current.featured,
         delivery_time_days: payload.delivery_time_days ?? current.delivery_time_days,
@@ -1179,7 +1267,7 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
             price_adjustment: Number(v.price_adjustment) || 0,
             stock_quantity: nextStock,
             reserved_quantity: prev?.reserved_quantity || 0,
-            low_stock_threshold: Math.max(0, Number(v.low_stock_threshold) || 5),
+            low_stock_threshold: Math.max(0, Number(v.low_stock_threshold) ?? 5),
             image_id: v.image_id,
             active: v.active !== false
           };
@@ -1196,7 +1284,7 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
 
-    res.json({ success: true, data: hydrateProduct(updatedProduct) });
+    res.json({ success: true, data: hydrateProduct(updatedProduct, true) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -1254,7 +1342,7 @@ router.post('/admin/products/:id/duplicate', requirePermission('readyMade', 'cre
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
 
-    res.status(201).json({ success: true, data: hydrateProduct(clonedProduct) });
+    res.status(201).json({ success: true, data: hydrateProduct(clonedProduct, true) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -1317,7 +1405,7 @@ router.put('/admin/products/:id/images', requirePermission('readyMade', 'edit'),
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
 
-    res.json({ success: true, data: hydrateProduct(updatedProduct) });
+    res.json({ success: true, data: hydrateProduct(updatedProduct, true) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -1477,12 +1565,14 @@ router.get('/admin/inventory', (req: Request, res: Response) => {
 
     const items = variants.map(v => {
       const prod = products.find(p => p.id === v.product_id);
+      const available = Math.max(0, v.stock_quantity - (v.reserved_quantity || 0));
       return {
         ...v,
+        available_quantity: available,
         product_name_en: prod?.name_en || 'Unknown',
         product_name_bn: prod?.name_bn || 'Unknown',
         category: prod?.category || 'General',
-        is_low_stock: v.stock_quantity <= v.low_stock_threshold,
+        is_low_stock: v.stock_quantity > 0 && v.stock_quantity <= v.low_stock_threshold,
         is_out_of_stock: v.stock_quantity <= 0
       };
     });
@@ -1490,7 +1580,8 @@ router.get('/admin/inventory', (req: Request, res: Response) => {
     res.json({
       success: true,
       data: items,
-      transactions: transactions.slice(0, 50)
+      transactions: transactions.slice(0, 250),
+      total_transactions: transactions.length
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -1618,28 +1709,142 @@ router.get('/admin/coupons', (req: Request, res: Response) => {
 // POST /api/ready-made/admin/coupons
 router.post('/admin/coupons', requirePermission('readyMade', 'create'), (req: Request, res: Response) => {
   try {
-    const payload = req.body;
-    const newCoupon = {
+    const payload = req.body || {};
+    const code = String(payload.code || '').toUpperCase().trim();
+    if (!code) {
+      return res.status(400).json({ success: false, message: 'Coupon code is required' });
+    }
+    const discountType = payload.discount_type === 'fixed' ? 'fixed' : 'percentage';
+    const discountValue = Number(payload.discount_value);
+    if (isNaN(discountValue) || discountValue <= 0) {
+      return res.status(400).json({ success: false, message: 'Discount value must be greater than 0' });
+    }
+    if (discountType === 'percentage' && discountValue > 100) {
+      return res.status(400).json({ success: false, message: 'Percentage discount cannot exceed 100%' });
+    }
+
+    const exists = db.getCoupons().some(c => c.code.toUpperCase() === code);
+    if (exists) {
+      return res.status(409).json({ success: false, message: `Coupon "${code}" already exists` });
+    }
+
+    const maxDiscountNum = payload.max_discount !== undefined && payload.max_discount !== null && payload.max_discount !== ''
+      ? Math.max(0, Number(payload.max_discount))
+      : undefined;
+    const usageLimitNum = payload.usage_limit !== undefined && payload.usage_limit !== null && payload.usage_limit !== ''
+      ? Math.max(1, Number(payload.usage_limit))
+      : undefined;
+
+    const newCoupon: any = {
       id: payload.id || `cpn-${Date.now()}`,
-      code: payload.code.toUpperCase().trim(),
-      discount_type: payload.discount_type || 'percentage',
-      discount_value: Number(payload.discount_value) || 0,
-      min_order_amount: Number(payload.min_order_amount) || 0,
-      max_discount: payload.max_discount ? Number(payload.max_discount) : undefined,
+      code,
+      discount_type: discountType,
+      discount_value: discountValue,
+      min_order_amount: Math.max(0, Number(payload.min_order_amount) || 0),
+      ...(maxDiscountNum && maxDiscountNum > 0 ? { max_discount: maxDiscountNum } : {}),
+      ...(usageLimitNum && !isNaN(usageLimitNum) ? { usage_limit: usageLimitNum } : {}),
+      used_count: 0,
       active: payload.active !== false,
-      expires_at: payload.expires_at || new Date(Date.now() + 90 * 86400000).toISOString()
+      expires_at: payload.expires_at ? new Date(payload.expires_at).toISOString() : new Date(Date.now() + 90 * 86400000).toISOString()
     };
 
     db.mutate(data => {
-      const idx = data.coupons.findIndex(c => c.code === newCoupon.code);
-      if (idx >= 0) {
-        data.coupons[idx] = newCoupon;
-      } else {
-        data.coupons.unshift(newCoupon);
-      }
+      data.coupons.unshift(newCoupon);
     });
 
-    res.json({ success: true, data: newCoupon });
+    res.status(201).json({ success: true, data: newCoupon });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// PUT /api/ready-made/admin/coupons/:id
+router.put('/admin/coupons/:id', requirePermission('readyMade', 'edit'), (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const payload = req.body || {};
+
+    const existing = db.getCoupons().find(c => c.id === id);
+    if (!existing) {
+      return res.status(404).json({ success: false, message: 'Coupon not found' });
+    }
+
+    const nextCode = payload.code !== undefined ? String(payload.code).toUpperCase().trim() : existing.code;
+    if (!nextCode) {
+      return res.status(400).json({ success: false, message: 'Coupon code cannot be empty' });
+    }
+    if (db.getCoupons().some(c => c.id !== id && c.code.toUpperCase() === nextCode)) {
+      return res.status(409).json({ success: false, message: `Coupon "${nextCode}" already exists` });
+    }
+
+    const nextType = payload.discount_type !== undefined
+      ? (payload.discount_type === 'fixed' ? 'fixed' : 'percentage')
+      : existing.discount_type;
+    const nextValue = payload.discount_value !== undefined ? Number(payload.discount_value) : existing.discount_value;
+    if (isNaN(nextValue) || nextValue <= 0) {
+      return res.status(400).json({ success: false, message: 'Discount value must be greater than 0' });
+    }
+    if (nextType === 'percentage' && nextValue > 100) {
+      return res.status(400).json({ success: false, message: 'Percentage discount cannot exceed 100%' });
+    }
+
+    let updatedCoupon: any = null;
+    db.mutate(data => {
+      const target: any = data.coupons.find(c => c.id === id);
+      if (!target) return;
+      target.code = nextCode;
+      target.discount_type = nextType;
+      target.discount_value = nextValue;
+      if (payload.min_order_amount !== undefined) {
+        target.min_order_amount = Math.max(0, Number(payload.min_order_amount) || 0);
+      }
+      if (payload.max_discount !== undefined) {
+        const md = Number(payload.max_discount);
+        if (payload.max_discount === null || payload.max_discount === '' || isNaN(md) || md <= 0) {
+          delete target.max_discount;
+        } else {
+          target.max_discount = md;
+        }
+      }
+      if (payload.usage_limit !== undefined) {
+        const ul = Number(payload.usage_limit);
+        if (payload.usage_limit === null || payload.usage_limit === '' || isNaN(ul) || ul <= 0) {
+          delete target.usage_limit;
+        } else {
+          target.usage_limit = ul;
+        }
+      }
+      if (payload.active !== undefined) {
+        target.active = Boolean(payload.active);
+      }
+      if (payload.expires_at !== undefined && payload.expires_at) {
+        target.expires_at = new Date(payload.expires_at).toISOString();
+      }
+      updatedCoupon = target;
+    });
+
+    res.json({ success: true, data: updatedCoupon });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// DELETE /api/ready-made/admin/coupons/:id
+router.delete('/admin/coupons/:id', requirePermission('readyMade', 'delete'), (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    let deleted = false;
+    db.mutate(data => {
+      const idx = data.coupons.findIndex(c => c.id === id);
+      if (idx !== -1) {
+        data.coupons.splice(idx, 1);
+        deleted = true;
+      }
+    });
+    if (!deleted) {
+      return res.status(404).json({ success: false, message: 'Coupon not found' });
+    }
+    res.json({ success: true, message: 'Coupon deleted' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }

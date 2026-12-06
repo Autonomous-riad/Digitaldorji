@@ -302,6 +302,8 @@ export interface Coupon {
   discount_value: number;
   min_order_amount: number;
   max_discount?: number;
+  usage_limit?: number;
+  used_count?: number;
   active: boolean;
   expires_at: string;
 }

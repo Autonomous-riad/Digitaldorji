@@ -487,6 +487,23 @@ export const productStudioApi = {
   deleteReadyMadeProduct: (id: string) =>
     apiRequest<{ success: boolean; message: string }>(`/api/ready-made/admin/products/${id}`, {
       method: 'DELETE'
+    }),
+
+  // Promo Coupons CRUD
+  getCoupons: () => apiRequest<{ success: boolean; data: any[] }>('/api/ready-made/admin/coupons'),
+  createCoupon: (data: Record<string, any>) =>
+    apiRequest<{ success: boolean; data: any }>('/api/ready-made/admin/coupons', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateCoupon: (id: string, data: Record<string, any>) =>
+    apiRequest<{ success: boolean; data: any }>(`/api/ready-made/admin/coupons/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteCoupon: (id: string) =>
+    apiRequest<{ success: boolean; message: string }>(`/api/ready-made/admin/coupons/${id}`, {
+      method: 'DELETE'
     })
 };
 

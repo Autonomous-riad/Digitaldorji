@@ -1904,9 +1904,20 @@ adminRouter.post('/catalog/fabrics', requirePermission('catalog', 'create'), (re
   if (!payload.nameEn || payload.pricePerGaz === undefined) {
     return res.status(400).json({ error: 'Fabric English name and pricePerGaz are required' });
   }
-  const pricePerGaz = Math.max(0, Number(payload.pricePerGaz) || 400);
-  const stockGaz = payload.stockGaz !== undefined ? Math.max(0, Number(payload.stockGaz)) : 60;
-  const lowStockThresholdGaz = payload.lowStockThresholdGaz !== undefined ? Math.max(1, Number(payload.lowStockThresholdGaz)) : 15;
+  const parsedPrice = Number(payload.pricePerGaz);
+  if (isNaN(parsedPrice) || parsedPrice < 0) {
+    return res.status(400).json({ error: 'Price per gaz must be a non-negative number' });
+  }
+  const pricePerGaz = parsedPrice;
+  const parsedStock = payload.stockGaz !== undefined ? Number(payload.stockGaz) : 60;
+  if (isNaN(parsedStock) || parsedStock < 0) {
+    return res.status(400).json({ error: 'Stock Gaz must be a non-negative number' });
+  }
+  const stockGaz = Number(parsedStock.toFixed(2));
+  if (stockGaz <= 0 && payload.inStock === true) {
+    return res.status(400).json({ error: 'Cannot mark a fabric In Stock when yardage is 0 Gaz. Restock yardage first.' });
+  }
+  const lowStockThresholdGaz = payload.lowStockThresholdGaz !== undefined ? Math.max(0, Number(payload.lowStockThresholdGaz)) : 15;
   const id = payload.id || `fab-${Date.now().toString(36)}`;
   const sku = payload.sku || `FAB-${Math.floor(100 + Math.random() * 900)}`;
   const normalizedGender =
@@ -1940,7 +1951,7 @@ adminRouter.post('/catalog/fabrics', requirePermission('catalog', 'create'), (re
     descriptionBn: payload.descriptionBn || 'ডিজিটাল দর্জি ওয়ার্কশপের প্রিমিয়াম মানের কাপড়।',
     washCareEn: payload.washCareEn || 'Gentle machine wash cool, warm steam iron.',
     washCareBn: payload.washCareBn || 'হালকা ঠান্ডা পানিতে ধৌত করুন এবং স্টিম আয়রন করুন।',
-    suitableGarmentIds: Array.isArray(payload.suitableGarmentIds) && payload.suitableGarmentIds.length > 0
+    suitableGarmentIds: Array.isArray(payload.suitableGarmentIds)
       ? payload.suitableGarmentIds
       : ['men-formal-shirt', 'men-panjabi-kurta', 'women-three-piece'],
     stockGaz,
@@ -2006,17 +2017,25 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
   }
 
   let updatedFabric: any = null;
+  let zeroStockError = false;
   db.mutate(data => {
     const list = data.fabrics_catalog || [];
     const item = list.find(f => f.id === id);
     if (item) {
+      const effectiveGaz = stockGaz !== undefined
+        ? Number(Number(stockGaz).toFixed(2))
+        : (typeof item.stockGaz === 'number' ? item.stockGaz : 0);
+      if (inStock === true && effectiveGaz <= 0) {
+        zeroStockError = true;
+        return;
+      }
       if (pricePerGaz !== undefined) {
         item.pricePerGaz = Number(pricePerGaz);
         item.pricePerMeter = Math.round(Number(pricePerGaz) * 1.0936);
       }
       if (stockGaz !== undefined) {
         const prevGaz = typeof item.stockGaz === 'number' ? item.stockGaz : 0;
-        const nextGaz = Number(Number(stockGaz).toFixed(2));
+        const nextGaz = effectiveGaz;
         item.stockGaz = nextGaz;
         if (nextGaz === 0) {
           item.inStock = false;
@@ -2041,7 +2060,9 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
         }
       }
       if (lowStockThresholdGaz !== undefined) item.lowStockThresholdGaz = Math.max(0, Number(lowStockThresholdGaz));
-      if (inStock !== undefined) item.inStock = Boolean(inStock);
+      if (inStock !== undefined) {
+        item.inStock = effectiveGaz > 0 && Boolean(inStock);
+      }
       if (featured !== undefined) item.featured = Boolean(featured);
       if (image !== undefined && typeof image === 'string' && image.trim()) {
         item.image = image.trim();
@@ -2076,6 +2097,9 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
     }
   });
 
+  if (zeroStockError) {
+    return res.status(400).json({ error: 'Cannot mark a fabric In Stock when yardage is 0 Gaz. Restock yardage first.' });
+  }
   if (!updatedFabric) {
     return res.status(404).json({ error: 'Fabric not found' });
   }

@@ -132,7 +132,9 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
     fabric?.gender === 'women' ? 'women' : fabric?.gender === 'kids' ? 'kids' : 'men'
   );
   const [sku, setSku] = useState(fabric?.sku || `FAB-${Math.floor(100 + Math.random() * 900)}`);
-  const [materialCategory, setMaterialCategory] = useState(fabric?.materialCategory || 'cotton');
+  const [materialCategory, setMaterialCategory] = useState(
+    fabric?.materialCategory || fabricCategories[0]?.slug || 'cotton'
+  );
   const [materialComposition, setMaterialComposition] = useState(
     fabric?.materialComposition || '100% Premium Woven Cotton'
   );
@@ -219,6 +221,18 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
       return;
     }
 
+    const stockNum = Math.max(0, Number(stockGaz) || 0);
+    if (inStock && stockNum <= 0) {
+      toast.error(
+        t(
+          'Cannot mark fabric In Stock when yardage is 0 Gaz. Restock yardage first.',
+          'মজুত ০ গজ হলে স্টকে আছে দেখানো যাবে না। আগে গজ যোগ করুন।'
+        )
+      );
+      setActiveTab('pricing');
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {
@@ -226,7 +240,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
         nameBn: nameBn.trim() || nameEn.trim(),
         gender,
         sku: sku.trim() || `FAB-${Date.now().toString(36).slice(-4).toUpperCase()}`,
-        materialCategory: materialCategory.trim() || 'cotton',
+        materialCategory: materialCategory.trim() || fabricCategories[0]?.slug || 'cotton',
         materialComposition: materialComposition.trim(),
         pattern,
         patternBn: patternBn.trim() || pattern,
@@ -234,9 +248,9 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
         seasonBn: seasonBn.trim() || season,
         featured,
         pricePerGaz: priceNum,
-        stockGaz: Math.max(0, Number(stockGaz) || 0),
-        lowStockThresholdGaz: Math.max(1, Number(lowStockThresholdGaz) || 15),
-        inStock,
+        stockGaz: stockNum,
+        lowStockThresholdGaz: Math.max(0, Number(lowStockThresholdGaz) ?? 15),
+        inStock: stockNum > 0 && inStock,
         colorName: colorName.trim() || 'Classic',
         colorNameBn: colorNameBn.trim() || colorName.trim(),
         colorHex: colorHex.trim() || '#E2E8F0',
@@ -613,7 +627,13 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                     min={0}
                     step="0.5"
                     value={stockGaz}
-                    onChange={(e) => setStockGaz(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setStockGaz(val);
+                      if (Number(val) <= 0) {
+                        setInStock(false);
+                      }
+                    }}
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
                   />
                 </div>
@@ -626,7 +646,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                   </label>
                   <input
                     type="number"
-                    min={1}
+                    min={0}
                     value={lowStockThresholdGaz}
                     onChange={(e) => setLowStockThresholdGaz(e.target.value)}
                     className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
@@ -637,7 +657,19 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                     <input
                       type="checkbox"
                       checked={inStock}
-                      onChange={(e) => setInStock(e.target.checked)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        if (checked && (Number(stockGaz) || 0) <= 0) {
+                          toast.error(
+                            t(
+                              'Increase Available Stock above 0 Gaz before marking In Stock.',
+                              'স্টকে আছে চিহ্নিত করার আগে মজুত ০ গজের বেশি করুন।'
+                            )
+                          );
+                          return;
+                        }
+                        setInStock(checked);
+                      }}
                       className="rounded border-cream-300 text-orange-600 focus:ring-orange-500"
                     />
                     {t('Available for Customer Orders (In Stock)', 'কাস্টমার অর্ডারের জন্য উপলব্ধ')}

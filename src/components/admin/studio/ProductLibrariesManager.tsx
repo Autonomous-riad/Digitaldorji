@@ -304,7 +304,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
       const res = editingSizeId
         ? await productStudioApi.updateSize(editingSizeId, payload)
         : await productStudioApi.createSize(payload);
-      onLibrariesUpdated(res.libraries);
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
       toast.success(editingSizeId ? t('Size updated.', 'সাইজ আপডেট হয়েছে।') : t('Size added to library.', 'সাইজ যোগ হয়েছে।'));
       resetSizeForm();
     } catch (err: any) {
@@ -318,7 +319,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
     setSaving(true);
     try {
       const res = await productStudioApi.deleteSize(id);
-      onLibrariesUpdated(res.libraries);
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
       toast.success(t('Size removed.', 'সাইজ মুছে ফেলা হয়েছে।'));
       setConfirmDeleteId(null);
       if (editingSizeId === id) resetSizeForm();
@@ -346,7 +348,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
       const res = editingColorId
         ? await productStudioApi.updateColor(editingColorId, colorForm)
         : await productStudioApi.createColor(colorForm);
-      onLibrariesUpdated(res.libraries);
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
       toast.success(editingColorId ? t('Color updated.', 'রঙ আপডেট হয়েছে।') : t('Color swatch added.', 'রঙ যোগ হয়েছে।'));
       resetColorForm();
     } catch (err: any) {
@@ -360,7 +363,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
     setSaving(true);
     try {
       const res = await productStudioApi.deleteColor(id);
-      onLibrariesUpdated(res.libraries);
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
       toast.success(t('Color removed.', 'রঙ মুছে ফেলা হয়েছে।'));
       setConfirmDeleteId(null);
       if (editingColorId === id) resetColorForm();
@@ -453,7 +457,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
       const res = editingDesignId
         ? await productStudioApi.updateDesignTemplate(editingDesignId, payload)
         : await productStudioApi.createDesignTemplate(payload);
-      onLibrariesUpdated(res.libraries);
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
       toast.success(editingDesignId ? t('Design template updated.', 'ডিজাইন টেমপ্লেট আপডেট হয়েছে।') : t('Design template created.', 'ডিজাইন টেমপ্লেট তৈরি হয়েছে।'));
       resetDesignForm();
     } catch (err: any) {
@@ -467,7 +472,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
     setSaving(true);
     try {
       const res = await productStudioApi.deleteDesignTemplate(id);
-      onLibrariesUpdated(res.libraries);
+      if (res.usage) setUsage(res.usage);
+      onLibrariesUpdated(res.libraries, res.usage);
       toast.success(t('Design template removed.', 'ডিজাইন টেমপ্লেট মুছে ফেলা হয়েছে।'));
       setConfirmDeleteId(null);
       if (editingDesignId === id) resetDesignForm();
@@ -652,12 +658,22 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">{t('Short Description', 'সংক্ষিপ্ত বিবরণ')}</label>
+                <label className="block font-semibold text-purple-950 mb-1">{t('Short Description (EN)', 'সংক্ষিপ্ত বিবরণ (ইংরেজি)')}</label>
                 <textarea
                   rows={2}
                   value={catForm.description_en}
                   onChange={(e) => setCatForm((p) => ({ ...p, description_en: e.target.value }))}
                   placeholder="Optional storefront description..."
+                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Description (BN)', 'বাংলা বিবরণ')}</label>
+                <textarea
+                  rows={2}
+                  value={catForm.description_bn}
+                  onChange={(e) => setCatForm((p) => ({ ...p, description_bn: e.target.value }))}
+                  placeholder="ঐচ্ছিক বাংলা বিবরণ..."
                   className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
                 />
               </div>
@@ -855,15 +871,27 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="block font-semibold text-purple-950 mb-1">{t('English Label', 'ইংরেজি লেবেল')}</label>
-                <input
-                  type="text"
-                  value={sizeForm.label_en}
-                  onChange={(e) => setSizeForm((p) => ({ ...p, label_en: e.target.value }))}
-                  placeholder="e.g., Triple XL (3XL)"
-                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
-                />
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('English Label', 'ইংরেজি লেবেল')}</label>
+                  <input
+                    type="text"
+                    value={sizeForm.label_en}
+                    onChange={(e) => setSizeForm((p) => ({ ...p, label_en: e.target.value }))}
+                    placeholder="e.g., Triple XL (3XL)"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Label', 'বাংলা লেবেল')}</label>
+                  <input
+                    type="text"
+                    value={sizeForm.label_bn}
+                    onChange={(e) => setSizeForm((p) => ({ ...p, label_bn: e.target.value }))}
+                    placeholder="যেমন: ৩এক্সএল"
+                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block font-semibold text-purple-950 mb-1">{t('Default Measurements (Optional)', 'ডিফল্ট মাপ (ঐচ্ছিক)')}</label>
@@ -875,6 +903,15 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   <input type="text" value={sizeForm.sleeve} onChange={(e) => setSizeForm((p) => ({ ...p, sleeve: e.target.value }))} placeholder='Sleeve (24.5")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px] col-span-2" />
                 </div>
               </div>
+              <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={sizeForm.active}
+                  onChange={(e) => setSizeForm((p) => ({ ...p, active: e.target.checked }))}
+                  className="rounded border-cream-400 text-purple-950 focus:ring-purple-900"
+                />
+                <span className="font-medium text-purple-950">{t('Active in matrix & size pickers', 'সাইজ ও ম্যাট্রিক্স পিকারে সচল')}</span>
+              </label>
             </div>
 
             <button
@@ -913,6 +950,9 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                         <td className="py-2.5 px-4">
                           <span className="font-mono font-bold text-purple-950 tabular-nums">{sz.code}</span>
                           <span className="text-purple-900/60 ml-2">{sz.label_en}</span>
+                          {sz.active === false && (
+                            <span className="ml-2 text-[11px] font-medium text-amber-700">{t('Hidden', 'লুকানো')}</span>
+                          )}
                         </td>
                         <td className="py-2.5 px-3 capitalize text-purple-900/70">{sz.group}</td>
                         <td className="py-2.5 px-3 font-mono text-[11px] tabular-nums text-purple-900/70">
@@ -945,13 +985,22 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                             )}
                             {canDelete && (
                               confirmDeleteId === sz.id ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteSize(sz.id)}
-                                  className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
-                                >
-                                  {t('Confirm', 'হ্যাঁ')}
-                                </button>
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSize(sz.id)}
+                                    className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                                  >
+                                    {t('Confirm', 'হ্যাঁ')}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteId(null)}
+                                    className="px-2 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
+                                  >
+                                    {t('Cancel', 'বাতিল')}
+                                  </button>
+                                </div>
                               ) : (
                                 <button
                                   type="button"
@@ -1061,6 +1110,15 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   </select>
                 </div>
               </div>
+              <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
+                <input
+                  type="checkbox"
+                  checked={colorForm.active}
+                  onChange={(e) => setColorForm((p) => ({ ...p, active: e.target.checked }))}
+                  className="rounded border-cream-400 text-purple-950 focus:ring-purple-900"
+                />
+                <span className="font-medium text-purple-950">{t('Active in color pickers', 'কালার পিকারে সচল')}</span>
+              </label>
             </div>
 
             <button
@@ -1089,6 +1147,9 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                       <p className="text-xs font-semibold text-purple-950 truncate">{clr.name_en}</p>
                       <p className="text-[11px] text-purple-900/60 font-mono truncate">
                         {clr.hex} · {clr.family}
+                        {clr.active === false && (
+                          <span className="ml-1.5 font-sans text-amber-700 font-medium">· {t('Hidden', 'লুকানো')}</span>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -1113,13 +1174,22 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                     )}
                     {canDelete && (
                       confirmDeleteId === clr.id ? (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteColor(clr.id)}
-                          className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
-                        >
-                          {t('Delete', 'হ্যাঁ')}
-                        </button>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteColor(clr.id)}
+                            className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                          >
+                            {t('Delete', 'হ্যাঁ')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
+                          >
+                            {t('Cancel', 'বাতিল')}
+                          </button>
+                        </div>
                       ) : (
                         <button
                           type="button"
@@ -1253,9 +1323,9 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                     {t('Click "Add Option" to add selectable styles and extra charges.', 'নতুন স্টাইল ও চার্জ যোগ করতে "অপশন যোগ" ক্লিক করুন।')}
                   </p>
                 ) : (
-                  <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                  <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                     {designForm.options.map((opt, idx) => (
-                      <div key={opt.id || idx} className="p-2.5 bg-cream-50 rounded-lg border border-cream-200 space-y-2">
+                      <div key={opt.id || idx} className={`p-2.5 rounded-lg border space-y-2 ${opt.active === false ? 'bg-cream-100/60 border-cream-300 opacity-75' : 'bg-cream-50 border-cream-200'}`}>
                         <div className="flex items-center gap-2">
                           <input
                             ref={(el) => {
@@ -1297,6 +1367,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               }))
                             }
                             className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
+                            title={t('Remove option', 'অপশন মুছুন')}
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1314,6 +1385,57 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                             placeholder="বাংলা নাম"
                             className="flex-1 px-2.5 py-1 bg-white border border-cream-300 rounded text-[11px]"
                           />
+                          <label className="inline-flex items-center gap-1 text-[11px] text-purple-950 cursor-pointer shrink-0">
+                            <input
+                              type="radio"
+                              name="design-default-option"
+                              checked={Boolean(opt.is_default)}
+                              onChange={() =>
+                                setDesignForm((p) => ({
+                                  ...p,
+                                  options: p.options.map((o, i) => ({ ...o, is_default: i === idx }))
+                                }))
+                              }
+                              className="text-purple-950 cursor-pointer"
+                            />
+                            <span>{t('Default', 'ডিফল্ট')}</span>
+                          </label>
+                          <label className="inline-flex items-center gap-1 text-[11px] text-purple-950 cursor-pointer shrink-0">
+                            <input
+                              type="checkbox"
+                              checked={opt.active !== false}
+                              onChange={(e) =>
+                                setDesignForm((p) => ({
+                                  ...p,
+                                  options: p.options.map((o, i) => (i === idx ? { ...o, active: e.target.checked } : o))
+                                }))
+                              }
+                              className="rounded border-cream-400 text-purple-950 cursor-pointer"
+                            />
+                            <span>{t('Active', 'সচল')}</span>
+                          </label>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {opt.image_url && (
+                            <img
+                              src={opt.image_url}
+                              alt={opt.label_en || 'Option'}
+                              referrerPolicy="no-referrer"
+                              className="w-7 h-7 rounded object-cover border border-cream-300 bg-white shrink-0"
+                            />
+                          )}
+                          <input
+                            type="text"
+                            value={opt.image_url || ''}
+                            onChange={(e) =>
+                              setDesignForm((p) => ({
+                                ...p,
+                                options: p.options.map((o, i) => (i === idx ? { ...o, image_url: e.target.value } : o))
+                              }))
+                            }
+                            placeholder={t('Image URL (optional)', 'ছবির লিংক (ঐচ্ছিক)')}
+                            className="flex-1 px-2 py-1 bg-white border border-cream-300 rounded text-[11px] font-mono"
+                          />
                           <button
                             type="button"
                             onClick={() => {
@@ -1327,8 +1449,23 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                             ) : (
                               <Upload className="w-3 h-3" />
                             )}
-                            <span>{opt.image_url ? t('Change Photo', 'ছবি বদলান') : t('Photo', 'ছবি')}</span>
+                            <span>{opt.image_url ? t('Change', 'বদলান') : t('Photo', 'ছবি')}</span>
                           </button>
+                          {opt.image_url && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDesignForm((p) => ({
+                                  ...p,
+                                  options: p.options.map((o, i) => (i === idx ? { ...o, image_url: '' } : o))
+                                }))
+                              }
+                              className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer shrink-0"
+                              title={t('Remove photo', 'ছবি সরান')}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1399,13 +1536,22 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                       )}
                       {canDelete && (
                         confirmDeleteId === tpl.id ? (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteDesign(tpl.id)}
-                            className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
-                          >
-                            {t('Delete', 'হ্যাঁ')}
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDesign(tpl.id)}
+                              className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                            >
+                              {t('Delete', 'হ্যাঁ')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
+                            >
+                              {t('Cancel', 'বাতিল')}
+                            </button>
+                          </div>
                         ) : (
                           <button
                             type="button"

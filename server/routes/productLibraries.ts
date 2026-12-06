@@ -266,17 +266,27 @@ productLibrariesRouter.put(
       if (payload.active !== undefined) item.active = Boolean(payload.active);
 
       if (payload.propagate !== false) {
-        if (oldNameEn !== item.name_en) {
+        if (oldNameEn !== item.name_en || oldSlug !== item.slug) {
           if (Array.isArray(data.ready_made_products)) {
             data.ready_made_products.forEach((p: any) => {
-              if (String(p.category || '').toLowerCase() === oldNameEn.toLowerCase()) {
+              const pCat = String(p.category || '').toLowerCase();
+              const pSlug = String(p.category_slug || '').toLowerCase();
+              if (
+                pCat === oldNameEn.toLowerCase() ||
+                pCat === oldSlug.toLowerCase() ||
+                pSlug === oldSlug.toLowerCase()
+              ) {
                 p.category = item.name_en;
+                p.category_slug = item.slug;
               }
             });
           }
           if (Array.isArray(data.garments_catalog)) {
             data.garments_catalog.forEach((g: any) => {
-              if (String(g.categoryEn || '').toLowerCase() === oldNameEn.toLowerCase()) {
+              if (
+                String(g.categoryEn || '').toLowerCase() === oldNameEn.toLowerCase() ||
+                String(g.categoryEn || '').toLowerCase() === oldSlug.toLowerCase()
+              ) {
                 g.categoryEn = item.name_en;
                 g.categoryBn = item.name_bn;
               }
@@ -335,8 +345,10 @@ productLibrariesRouter.delete(
         if (Array.isArray(data.ready_made_products)) {
           data.ready_made_products.forEach((p: any) => {
             const c = String(p.category || '').toLowerCase();
-            if (c === oldNameLower || c === oldSlugLower) {
+            const cs = String(p.category_slug || '').toLowerCase();
+            if (c === oldNameLower || c === oldSlugLower || cs === oldSlugLower) {
               p.category = replacement.name_en;
+              p.category_slug = replacement.slug;
             }
           });
         }
@@ -911,7 +923,16 @@ productLibrariesRouter.delete(
       const before = libs.design_templates.length;
       libs.design_templates = libs.design_templates.filter((d: ProductLibraryDesignTemplate) => d.id !== id);
       removed = libs.design_templates.length < before;
-      if (removed) syncCustomizationGroupsFromLibraries(data);
+      if (removed) {
+        if (Array.isArray(data.ready_made_products)) {
+          data.ready_made_products.forEach((p: any) => {
+            if (Array.isArray(p.customization_group_ids)) {
+              p.customization_group_ids = p.customization_group_ids.filter((gid: string) => gid !== id);
+            }
+          });
+        }
+        syncCustomizationGroupsFromLibraries(data);
+      }
     });
     if (!removed) return res.status(404).json({ error: 'Design template not found' });
     res.json({
