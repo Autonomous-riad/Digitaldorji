@@ -570,14 +570,23 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       maxRadiusKm: settings.pickupServiceRadiusKm
     });
 
-    let delivery_fee = geoCheck.eligible
-      ? (settings.localPickupFee ?? 60)
+    let delivery_fee = settings.standardPickupFee === 0
+      ? 0
+      : geoCheck.eligible
+      ? (settings.localPickupFee ?? settings.standardPickupFee ?? 60)
       : isChattogram
-      ? (settings.chattogramCityDeliveryFee ?? 80)
-      : (settings.nationwideCourierFee ?? 120);
+      ? (settings.chattogramCityDeliveryFee ?? settings.standardPickupFee ?? 80)
+      : (settings.nationwideCourierFee ?? settings.standardPickupFee ?? 120);
+
+    const itemsSubtotal = subtotal + customization_total;
+    const freeMinAmount = settings.freePickupMinAmount;
+    if (typeof freeMinAmount === 'number' && freeMinAmount >= 0 && itemsSubtotal >= freeMinAmount) {
+      delivery_fee = 0;
+    }
 
     if (delivery_method === 'express') {
-      delivery_fee += 50;
+      const expressSurcharge = typeof settings.expressFee === 'number' ? settings.expressFee : 50;
+      delivery_fee += Math.max(0, expressSurcharge);
     }
 
     // Calculate coupon discount (validate active status, min order amount, usage limit, and expiry date)

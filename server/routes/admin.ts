@@ -1120,7 +1120,40 @@ adminRouter.get('/settings', requirePermission('settings', 'view'), (req: Authen
 
 // PUT /api/admin/settings - Update settings (Delivery charges, Measurement fee, SMS templates, Business info)
 adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: AuthenticatedRequest, res: Response) => {
-  const updates = req.body;
+  const updates = req.body && typeof req.body === 'object' ? { ...req.body } : {};
+
+  const nonNegativeNumericFields = [
+    'standardDays',
+    'expressDays',
+    'urgentDays',
+    'expressFee',
+    'urgentFee',
+    'standardPickupFee',
+    'measurementFee',
+    'expressMarkupPercent',
+    'freePickupMinAmount',
+    'localPickupFee',
+    'chattogramCityDeliveryFee',
+    'nationwideCourierFee'
+  ];
+
+  for (const field of nonNegativeNumericFields) {
+    if (updates[field] !== undefined) {
+      const parsed = updates[field] === '' || updates[field] === null ? 0 : Number(updates[field]);
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        return res.status(400).json({ error: `Invalid value for ${field}: must be 0 or greater.` });
+      }
+      updates[field] = parsed;
+    }
+  }
+
+  if (updates.pickupServiceRadiusKm !== undefined) {
+    const r = Number(updates.pickupServiceRadiusKm);
+    if (!Number.isFinite(r) || r < 0.5 || r > 50) {
+      return res.status(400).json({ error: 'Invalid pickupServiceRadiusKm: must be between 0.5 and 50 km.' });
+    }
+    updates.pickupServiceRadiusKm = r;
+  }
 
   let updatedSettings: any = null;
   db.mutate(data => {

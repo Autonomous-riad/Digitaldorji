@@ -1112,17 +1112,26 @@ export function getDistrictById(districtId: string): DistrictGeo | undefined {
 export function getDeliveryChargeForDistrict(
   districtIdOrName: string,
   distanceFromShopKm?: number | null,
-  maxRadiusKm: number = 3.0
+  maxRadiusKm: number = 3.0,
+  feeOverrides?: {
+    localPickupFee?: number;
+    chattogramCityDeliveryFee?: number;
+    nationwideCourierFee?: number;
+    standardPickupFee?: number;
+  }
 ): number {
+  if (feeOverrides?.standardPickupFee === 0) {
+    return 0;
+  }
   if (typeof distanceFromShopKm === 'number' && !Number.isNaN(distanceFromShopKm) && distanceFromShopKm <= maxRadiusKm) {
-    return 60; // Within 3 km Oxygen local service zone
+    return feeOverrides?.localPickupFee ?? feeOverrides?.standardPickupFee ?? 60; // Within local service zone
   }
   const district = getDistrictById(districtIdOrName);
-  if (!district) return 80;
+  if (!district) return feeOverrides?.chattogramCityDeliveryFee ?? feeOverrides?.standardPickupFee ?? 80;
   if (district.id === 'chattogram') {
-    return 80; // Chattogram city outside 3 km
+    return feeOverrides?.chattogramCityDeliveryFee ?? feeOverrides?.standardPickupFee ?? 80; // Chattogram city outside radius
   }
-  return district.deliveryCharge || 120; // Nationwide courier outside Chattogram
+  return feeOverrides?.nationwideCourierFee ?? feeOverrides?.standardPickupFee ?? district.deliveryCharge ?? 120; // Nationwide courier outside Chattogram
 }
 
 export function getThanasForDistrict(districtIdOrName: string): ThanaArea[] {

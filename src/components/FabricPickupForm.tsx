@@ -116,11 +116,19 @@ export const FabricPickupForm: React.FC = () => {
     });
   }, [pickupAddress, shopSettings]);
 
-  const deliveryCharge = getDeliveryChargeForDistrict(
+  const rawDeliveryCharge = getDeliveryChargeForDistrict(
     currentDistrict.id,
     pickupEligibility.distanceKm,
-    shopSettings?.pickupServiceRadiusKm ?? 3.0
+    shopSettings?.pickupServiceRadiusKm ?? 3.0,
+    {
+      localPickupFee: shopSettings?.localPickupFee,
+      chattogramCityDeliveryFee: shopSettings?.chattogramCityDeliveryFee,
+      nationwideCourierFee: shopSettings?.nationwideCourierFee,
+      standardPickupFee: shopSettings?.standardPickupFee
+    }
   );
+  const currentPricing = calculatePricing();
+  const deliveryCharge = currentPricing?.doorstepPickupFee ?? rawDeliveryCharge;
 
   // Faceted in-flow fabric picker computations
   const pickerMaterialFacets = useMemo(() => {
@@ -879,8 +887,14 @@ export const FabricPickupForm: React.FC = () => {
                 : t('2. Garment Delivery Address (পোশাক ডেলিভারির ঠিকানা)', '২. পোশাক ডেলিভারির ঠিকানা')}
             </span>
           </h3>
-          <span className="text-xs text-[#2C3A52] font-bold bg-[#E8ECF2] px-3 py-1 rounded-lg border border-[#C5CBD4] self-start sm:self-auto">
-            {currentDistrict.nameEn}: ৳{deliveryCharge} {t('Delivery Fee', 'ডেলিভারি চার্জ')}
+          <span className={`text-xs font-bold px-3 py-1 rounded-lg border self-start sm:self-auto ${
+            deliveryCharge === 0
+              ? 'text-emerald-800 bg-emerald-50 border-emerald-200'
+              : 'text-[#2C3A52] bg-[#E8ECF2] border-[#C5CBD4]'
+          }`}>
+            {deliveryCharge === 0
+              ? `${currentDistrict.nameEn}: ${t('FREE Delivery (৳0)', 'ফ্রি ডেলিভারি (৳০)')}`
+              : `${currentDistrict.nameEn}: ৳${deliveryCharge} ${t('Delivery Fee', 'ডেলিভারি চার্জ')}`}
           </span>
         </div>
 

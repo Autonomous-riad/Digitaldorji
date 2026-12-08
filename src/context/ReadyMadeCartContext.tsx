@@ -8,6 +8,7 @@ import {
   TailoredCartDetails
 } from '../types/readyMade';
 import { GarmentItem, FabricProduct, FabricDetails, StitchingSpecifications, PickupAddress, DeliveryUrgency, MeasurementMethod } from '../types/tailor';
+import { useTailor } from './TailorContext';
 
 export interface TailoredCartInput {
   garment: GarmentItem;
@@ -56,8 +57,8 @@ interface ReadyMadeCartContextType {
   removeCoupon: () => void;
   subtotal: number;
   customizationSubtotal: number;
-  getDeliveryFee: (district: string, isExpress: boolean) => number;
-  getGrandTotal: (district: string, isExpress: boolean) => number;
+  getDeliveryFee: (district: string, isExpress: boolean, isLocalZone?: boolean) => number;
+  getGrandTotal: (district: string, isExpress: boolean, isLocalZone?: boolean) => number;
 }
 
 const ReadyMadeCartContext = createContext<ReadyMadeCartContextType | undefined>(undefined);
@@ -66,6 +67,7 @@ const CART_STORAGE_KEY = 'digital_dorji_ready_made_cart';
 const COUPON_STORAGE_KEY = 'digital_dorji_ready_made_coupon';
 
 export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { shopSettings } = useTailor();
   const [cart, setCart] = useState<ReadyMadeCartItem[]>(() => {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
@@ -137,16 +139,31 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     return appliedCoupon.discount_value;
   }, [appliedCoupon, subtotal, customizationSubtotal]);
 
-  const getDeliveryFee = (district: string, isExpress: boolean) => {
+  const getDeliveryFee = (district: string, isExpress: boolean, isLocalZone?: boolean) => {
     const d = (district || '').toLowerCase();
     const isChattogram = d.includes('chattogram') || d.includes('chittagong') || d.includes('oxygen');
-    let fee = isChattogram ? 80 : 120;
-    if (isExpress) fee += 50;
+    let fee = shopSettings.standardPickupFee === 0
+      ? 0
+      : isLocalZone
+      ? (shopSettings.localPickupFee ?? shopSettings.standardPickupFee ?? 60)
+      : isChattogram
+      ? (shopSettings.chattogramCityDeliveryFee ?? shopSettings.standardPickupFee ?? 80)
+      : (shopSettings.nationwideCourierFee ?? shopSettings.standardPickupFee ?? 120);
+
+    const itemsSubtotal = subtotal + customizationSubtotal;
+    const freeMin = shopSettings.freePickupMinAmount;
+    if (typeof freeMin === 'number' && freeMin >= 0 && itemsSubtotal >= freeMin) {
+      fee = 0;
+    }
+
+    if (isExpress) {
+      fee += Math.max(0, shopSettings.expressFee ?? 50);
+    }
     return fee;
   };
 
-  const getGrandTotal = (district: string, isExpress: boolean) => {
-    const delivery = getDeliveryFee(district, isExpress);
+  const getGrandTotal = (district: string, isExpress: boolean, isLocalZone?: boolean) => {
+    const delivery = getDeliveryFee(district, isExpress, isLocalZone);
     const total = subtotal + customizationSubtotal + delivery - couponDiscount;
     return Math.max(0, total);
   };

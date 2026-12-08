@@ -46,13 +46,68 @@ export const AdminSettings: React.FC = () => {
     fetchSettings();
   }, []);
 
+  const FEE_AND_DAY_FIELDS = [
+    'standardDays',
+    'expressFee',
+    'standardPickupFee',
+    'measurementFee',
+    'expressMarkupPercent',
+    'freePickupMinAmount',
+    'localPickupFee',
+    'chattogramCityDeliveryFee',
+    'nationwideCourierFee',
+  ] as const;
+
+  const normalizeSettingsBeforeSave = (raw: any) => {
+    const next = { ...raw };
+    for (const key of FEE_AND_DAY_FIELDS) {
+      if (next[key] === '' || next[key] === null || next[key] === undefined) {
+        next[key] = 0;
+      } else {
+        const parsed = Number(next[key]);
+        next[key] = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+      }
+    }
+    if (next.pickupServiceRadiusKm === '' || next.pickupServiceRadiusKm === null || next.pickupServiceRadiusKm === undefined) {
+      next.pickupServiceRadiusKm = 0.5;
+    } else {
+      const r = Number(next.pickupServiceRadiusKm);
+      next.pickupServiceRadiusKm = Number.isFinite(r) ? Math.max(0.5, r) : 3.0;
+    }
+    return next;
+  };
+
+  const handleNumericDraftChange = (field: string, rawValue: string) => {
+    if (rawValue === '') {
+      setSettings((prev: any) => ({ ...prev, [field]: '' }));
+      return;
+    }
+    const parsed = Number(rawValue);
+    if (!Number.isFinite(parsed)) return;
+    setSettings((prev: any) => ({ ...prev, [field]: Math.max(0, parsed) }));
+  };
+
+  const handleNumericBlur = (field: string) => {
+    setSettings((prev: any) => {
+      const val = prev?.[field];
+      if (val === '' || val === null || val === undefined || !Number.isFinite(Number(val))) {
+        return { ...prev, [field]: 0 };
+      }
+      return { ...prev, [field]: Math.max(0, Number(val)) };
+    });
+  };
+
+  const isZeroSetting = (val: unknown) => val !== '' && val !== null && val !== undefined && Number(val) === 0;
+
   const persistSettings = async (nextSettings: any) => {
+    const normalized = normalizeSettingsBeforeSave(nextSettings);
     setSaving(true);
     setSavedSuccess(false);
     try {
-      await adminApi.updateSettings(nextSettings);
-      setSettings(nextSettings);
-      updateShopSettingsState(nextSettings);
+      const res = await adminApi.updateSettings(normalized);
+      const saved = res?.settings || normalized;
+      setSettings(saved);
+      updateShopSettingsState(saved);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 4000);
     } catch (err) {
@@ -169,62 +224,122 @@ export const AdminSettings: React.FC = () => {
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block text-slate-900 font-semibold mb-1">Standard Tailoring Turnaround (Days)</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-slate-900 font-semibold">Standard Tailoring Turnaround (Days)</label>
+                  {isZeroSetting(settings.standardDays ?? 4) && (
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                      Same-Day (0d)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
-                  value={settings.standardDays || 4}
-                  onChange={(e) => setSettings({ ...settings, standardDays: Number(e.target.value) })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  min={0}
+                  step={1}
+                  value={settings.standardDays === '' ? '' : (settings.standardDays ?? 4)}
+                  onChange={(e) => handleNumericDraftChange('standardDays', e.target.value)}
+                  onBlur={() => handleNumericBlur('standardDays')}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-900 font-semibold mb-1">Express Speed Surcharge (BDT ৳)</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-slate-900 font-semibold">Express Speed Surcharge (BDT ৳)</label>
+                  {isZeroSetting(settings.expressFee ?? 250) && (
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                      Free (৳0)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
-                  value={settings.expressFee || 250}
-                  onChange={(e) => setSettings({ ...settings, expressFee: Number(e.target.value) })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  min={0}
+                  step={1}
+                  value={settings.expressFee === '' ? '' : (settings.expressFee ?? 250)}
+                  onChange={(e) => handleNumericDraftChange('expressFee', e.target.value)}
+                  onBlur={() => handleNumericBlur('expressFee')}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-900 font-semibold mb-1">Standard Doorstep Pickup & Delivery Fee (BDT ৳)</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-slate-900 font-semibold">Standard Doorstep Pickup & Delivery Fee (BDT ৳)</label>
+                  {isZeroSetting(settings.standardPickupFee ?? 80) && (
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                      Free (৳0)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
-                  value={settings.standardPickupFee || 80}
-                  onChange={(e) => setSettings({ ...settings, standardPickupFee: Number(e.target.value) })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  min={0}
+                  step={1}
+                  value={settings.standardPickupFee === '' ? '' : (settings.standardPickupFee ?? 80)}
+                  onChange={(e) => handleNumericDraftChange('standardPickupFee', e.target.value)}
+                  onBlur={() => handleNumericBlur('standardPickupFee')}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-900 font-semibold mb-1">In-Person Master Tailor Measurement Fee (BDT ৳)</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-slate-900 font-semibold">In-Person Master Tailor Measurement Fee (BDT ৳)</label>
+                  {isZeroSetting(settings.measurementFee ?? 150) && (
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                      Free (৳0)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
-                  value={settings.measurementFee || 150}
-                  onChange={(e) => setSettings({ ...settings, measurementFee: Number(e.target.value) })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  min={0}
+                  step={1}
+                  value={settings.measurementFee === '' ? '' : (settings.measurementFee ?? 150)}
+                  onChange={(e) => handleNumericDraftChange('measurementFee', e.target.value)}
+                  onBlur={() => handleNumericBlur('measurementFee')}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-900 font-semibold mb-1">Express Speed Tailoring Surcharge Markup (%)</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-slate-900 font-semibold">Express Speed Tailoring Surcharge Markup (%)</label>
+                  {isZeroSetting(settings.expressMarkupPercent ?? 30) && (
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                      Free (0%)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
-                  value={settings.expressMarkupPercent || 30}
-                  onChange={(e) => setSettings({ ...settings, expressMarkupPercent: Number(e.target.value) })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  min={0}
+                  step={1}
+                  value={settings.expressMarkupPercent === '' ? '' : (settings.expressMarkupPercent ?? 30)}
+                  onChange={(e) => handleNumericDraftChange('expressMarkupPercent', e.target.value)}
+                  onBlur={() => handleNumericBlur('expressMarkupPercent')}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-900 font-semibold mb-1">Free Pickup Minimum Order (BDT ৳)</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-slate-900 font-semibold">Free Pickup Minimum Order (BDT ৳)</label>
+                  {isZeroSetting(settings.freePickupMinAmount ?? 1500) && (
+                    <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                      Free All Orders (৳0)
+                    </span>
+                  )}
+                </div>
                 <input
                   type="number"
-                  value={settings.freePickupMinAmount || 1500}
-                  onChange={(e) => setSettings({ ...settings, freePickupMinAmount: Number(e.target.value) })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  min={0}
+                  step={1}
+                  value={settings.freePickupMinAmount === '' ? '' : (settings.freePickupMinAmount ?? 1500)}
+                  onChange={(e) => handleNumericDraftChange('freePickupMinAmount', e.target.value)}
+                  onBlur={() => handleNumericBlur('freePickupMinAmount')}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600"
                 />
               </div>
             </div>
@@ -395,32 +510,62 @@ export const AdminSettings: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-slate-100 text-xs">
             <div>
-              <label className="block text-slate-900 font-semibold mb-1">Within {settings.pickupServiceRadiusKm ?? 3.0}km Local Pickup & Delivery Fee (৳)</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-slate-900 font-semibold">Within {settings.pickupServiceRadiusKm ?? 3.0}km Local Pickup & Delivery Fee (৳)</label>
+                {isZeroSetting(settings.localPickupFee ?? 60) && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                    Free (৳0)
+                  </span>
+                )}
+              </div>
               <input
                 type="number"
-                value={settings.localPickupFee ?? 60}
-                onChange={(e) => setSettings({ ...settings, localPickupFee: Number(e.target.value) })}
-                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                min={0}
+                step={1}
+                value={settings.localPickupFee === '' ? '' : (settings.localPickupFee ?? 60)}
+                onChange={(e) => handleNumericDraftChange('localPickupFee', e.target.value)}
+                onBlur={() => handleNumericBlur('localPickupFee')}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600"
               />
             </div>
 
             <div>
-              <label className="block text-slate-900 font-semibold mb-1">Chattogram City Delivery Fee (৳)</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-slate-900 font-semibold">Chattogram City Delivery Fee (৳)</label>
+                {isZeroSetting(settings.chattogramCityDeliveryFee ?? 80) && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                    Free (৳0)
+                  </span>
+                )}
+              </div>
               <input
                 type="number"
-                value={settings.chattogramCityDeliveryFee ?? 80}
-                onChange={(e) => setSettings({ ...settings, chattogramCityDeliveryFee: Number(e.target.value) })}
-                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                min={0}
+                step={1}
+                value={settings.chattogramCityDeliveryFee === '' ? '' : (settings.chattogramCityDeliveryFee ?? 80)}
+                onChange={(e) => handleNumericDraftChange('chattogramCityDeliveryFee', e.target.value)}
+                onBlur={() => handleNumericBlur('chattogramCityDeliveryFee')}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600"
               />
             </div>
 
             <div>
-              <label className="block text-slate-900 font-semibold mb-1">Nationwide Bangladesh Courier Fee (৳)</label>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-slate-900 font-semibold">Nationwide Bangladesh Courier Fee (৳)</label>
+                {isZeroSetting(settings.nationwideCourierFee ?? 120) && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded whitespace-nowrap">
+                    Free (৳0)
+                  </span>
+                )}
+              </div>
               <input
                 type="number"
-                value={settings.nationwideCourierFee ?? 120}
-                onChange={(e) => setSettings({ ...settings, nationwideCourierFee: Number(e.target.value) })}
-                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                min={0}
+                step={1}
+                value={settings.nationwideCourierFee === '' ? '' : (settings.nationwideCourierFee ?? 120)}
+                onChange={(e) => handleNumericDraftChange('nationwideCourierFee', e.target.value)}
+                onBlur={() => handleNumericBlur('nationwideCourierFee')}
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-600"
               />
             </div>
           </div>

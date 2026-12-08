@@ -131,8 +131,10 @@ export const CheckoutModal: React.FC = () => {
     maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0
   });
 
-  const deliveryFee = getDeliveryFee(district, isExpress);
-  const grandTotal = getGrandTotal(district, isExpress);
+  const standardDeliveryFee = getDeliveryFee(district, false, pickupCheck.eligible);
+  const expressDeliveryFee = getDeliveryFee(district, true, pickupCheck.eligible);
+  const deliveryFee = isExpress ? expressDeliveryFee : standardDeliveryFee;
+  const grandTotal = getGrandTotal(district, isExpress, pickupCheck.eligible);
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -506,8 +508,8 @@ export const CheckoutModal: React.FC = () => {
                 >
                   <div className="flex justify-between items-center mb-1">
                     <span className="font-bold">{t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')}</span>
-                    <span className="font-mono text-xs">
-                      ৳{getDeliveryFee(district, false)}
+                    <span className={`font-mono text-xs ${standardDeliveryFee === 0 ? 'font-bold text-emerald-700' : ''}`}>
+                      {standardDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${standardDeliveryFee}`}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 font-normal">
@@ -529,8 +531,8 @@ export const CheckoutModal: React.FC = () => {
                       <span>{t('Express Delivery', 'এক্সপ্রেস ডেলিভারি')}</span>
                       <span className="text-[9px] bg-indigo-700 text-white px-1.5 py-0.2 rounded font-bold">24H</span>
                     </span>
-                    <span className="font-mono text-xs">
-                      ৳{getDeliveryFee(district, true)}
+                    <span className={`font-mono text-xs ${expressDeliveryFee === 0 ? 'font-bold text-emerald-700' : ''}`}>
+                      {expressDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${expressDeliveryFee}`}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 font-normal">
@@ -617,7 +619,9 @@ export const CheckoutModal: React.FC = () => {
 
             <div className="flex justify-between text-slate-600">
               <span>{t('Delivery Charge', 'ডেলিভারি চার্জ')} ({district})</span>
-              <span className="font-semibold text-slate-900">৳{deliveryFee.toLocaleString()}</span>
+              <span className={`font-semibold ${deliveryFee === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                {deliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${deliveryFee.toLocaleString()}`}
+              </span>
             </div>
 
             {couponDiscount > 0 && (

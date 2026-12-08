@@ -39,7 +39,7 @@ export const CartDrawer: React.FC = () => {
     removeCoupon
   } = useReadyMadeCart();
 
-  const { t, lang } = useTailor();
+  const { t, lang, shopSettings } = useTailor();
   const { navigate } = useRouter();
 
   const [couponInput, setCouponInput] = useState('');
@@ -420,7 +420,24 @@ export const CartDrawer: React.FC = () => {
 
                 <div className="flex justify-between text-[11px] text-purple-950/60">
                   <span>{t('Delivery Fee', 'ডেলিভারি চার্জ')}</span>
-                  <span>{t('Calculated at checkout (from ৳60)', 'চেকআউটে নির্ধারিত হবে (৳৬০ থেকে)')}</span>
+                  {(() => {
+                    const itemsSubtotal = subtotal + customizationSubtotal;
+                    const freeMin = shopSettings.freePickupMinAmount;
+                    const minFee = Math.min(
+                      shopSettings.localPickupFee ?? 60,
+                      shopSettings.chattogramCityDeliveryFee ?? 80,
+                      shopSettings.nationwideCourierFee ?? 120
+                    );
+                    const isFree =
+                      shopSettings.standardPickupFee === 0 ||
+                      (typeof freeMin === 'number' && freeMin >= 0 && itemsSubtotal >= freeMin) ||
+                      minFee === 0;
+                    return isFree ? (
+                      <span className="font-bold text-emerald-700">{t('FREE standard delivery (৳0)', 'ফ্রি স্ট্যান্ডার্ড ডেলিভারি (৳০)')}</span>
+                    ) : (
+                      <span>{t(`Calculated at checkout (from ৳${minFee})`, `চেকআউটে নির্ধারিত হবে (৳${minFee} থেকে)`)}</span>
+                    );
+                  })()}
                 </div>
 
                 <div className="flex justify-between text-base font-extrabold text-purple-950 pt-2 border-t border-cream-300">

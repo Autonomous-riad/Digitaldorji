@@ -539,8 +539,12 @@ export const CheckoutReview: React.FC = () => {
               <p className="text-slate-600">{pickupAddress.streetAddress}{pickupAddress.apartmentFloor ? `, ${pickupAddress.apartmentFloor}` : ''}</p>
               <p className="text-slate-600">{thanaName}, {districtName}, {pickupAddress.division}</p>
               <div className="pt-2 text-[11px] text-slate-900 font-semibold flex items-center justify-between">
-                <span>⏱ {pricing.estimatedDays} {t('Days Delivery Timeline (Standard 4-Day Handover)', 'দিনের স্ট্যান্ডার্ড ডেলিভারি')}</span>
-                <span>📅 {new Date(Date.now() + pricing.estimatedDays * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                <span>
+                  ⏱ {pricing.estimatedDays === 0
+                    ? t('Same-Day Delivery Timeline', 'একই দিনে ডেলিভারি')
+                    : `${pricing.estimatedDays} ${t('Days Delivery Timeline', 'দিনের ডেলিভারি')}`}
+                </span>
+                <span>📅 {new Date(Date.now() + Math.max(0, pricing.estimatedDays) * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
               </div>
             </div>
           </div>
@@ -796,7 +800,11 @@ export const CheckoutReview: React.FC = () => {
               <div className="pt-3 border-t border-[#DCE0E6] flex items-baseline justify-between">
                 <div>
                   <span className="text-xs font-bold text-[#1E2530] block">{t('Total Order Value', 'সর্বমোট অর্ডারের মূল্য')}</span>
-                  <span className="text-[10px] text-[#5C6677]">{t('Includes 4-day delivery assurance', '৪ দিনে ডেলিভারি নিশ্চয়তা')}</span>
+                  <span className="text-[10px] text-[#5C6677]">
+                    {pricing.estimatedDays === 0
+                      ? t('Same-day delivery assurance', 'একই দিনে ডেলিভারি নিশ্চয়তা')
+                      : t(`Includes ${pricing.estimatedDays}-day delivery assurance`, `${pricing.estimatedDays} দিনে ডেলিভারি নিশ্চয়তা`)}
+                  </span>
                 </div>
                 <span className="text-2xl font-black text-[#1E2530] font-mono">
                   {formatBDT(pricing.grandTotal, { useBanglaNumerals: lang === 'bn' })}

@@ -64,6 +64,12 @@ interface TailorContextType {
     shopLat: number;
     shopLng: number;
     pickupServiceRadiusKm: number;
+    standardDays: number;
+    expressFee: number;
+    standardPickupFee: number;
+    measurementFee: number;
+    expressMarkupPercent: number;
+    freePickupMinAmount: number;
     localPickupFee: number;
     chattogramCityDeliveryFee: number;
     nationwideCourierFee: number;
@@ -279,6 +285,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     shopLat: number;
     shopLng: number;
     pickupServiceRadiusKm: number;
+    standardDays: number;
+    expressFee: number;
+    standardPickupFee: number;
+    measurementFee: number;
+    expressMarkupPercent: number;
+    freePickupMinAmount: number;
     localPickupFee: number;
     chattogramCityDeliveryFee: number;
     nationwideCourierFee: number;
@@ -291,6 +303,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     shopLat: 22.3918,
     shopLng: 91.8215,
     pickupServiceRadiusKm: 3.0,
+    standardDays: 4,
+    expressFee: 250,
+    standardPickupFee: 80,
+    measurementFee: 150,
+    expressMarkupPercent: 30,
+    freePickupMinAmount: 1500,
     localPickupFee: 60,
     chattogramCityDeliveryFee: 80,
     nationwideCourierFee: 120
@@ -303,6 +321,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       shopLat: typeof newSettings.shopLat === 'number' ? newSettings.shopLat : prev.shopLat,
       shopLng: typeof newSettings.shopLng === 'number' ? newSettings.shopLng : prev.shopLng,
       pickupServiceRadiusKm: typeof newSettings.pickupServiceRadiusKm === 'number' ? newSettings.pickupServiceRadiusKm : prev.pickupServiceRadiusKm,
+      standardDays: typeof newSettings.standardDays === 'number' ? newSettings.standardDays : prev.standardDays,
+      expressFee: typeof newSettings.expressFee === 'number' ? newSettings.expressFee : prev.expressFee,
+      standardPickupFee: typeof newSettings.standardPickupFee === 'number' ? newSettings.standardPickupFee : prev.standardPickupFee,
+      measurementFee: typeof newSettings.measurementFee === 'number' ? newSettings.measurementFee : prev.measurementFee,
+      expressMarkupPercent: typeof newSettings.expressMarkupPercent === 'number' ? newSettings.expressMarkupPercent : prev.expressMarkupPercent,
+      freePickupMinAmount: typeof newSettings.freePickupMinAmount === 'number' ? newSettings.freePickupMinAmount : prev.freePickupMinAmount,
       localPickupFee: typeof newSettings.localPickupFee === 'number' ? newSettings.localPickupFee : prev.localPickupFee,
       chattogramCityDeliveryFee: typeof newSettings.chattogramCityDeliveryFee === 'number' ? newSettings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
       nationwideCourierFee: typeof newSettings.nationwideCourierFee === 'number' ? newSettings.nationwideCourierFee : prev.nationwideCourierFee
@@ -354,6 +378,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               shopLat: typeof sData.settings.shopLat === 'number' ? sData.settings.shopLat : prev.shopLat,
               shopLng: typeof sData.settings.shopLng === 'number' ? sData.settings.shopLng : prev.shopLng,
               pickupServiceRadiusKm: typeof sData.settings.pickupServiceRadiusKm === 'number' ? sData.settings.pickupServiceRadiusKm : prev.pickupServiceRadiusKm,
+              standardDays: typeof sData.settings.standardDays === 'number' ? sData.settings.standardDays : prev.standardDays,
+              expressFee: typeof sData.settings.expressFee === 'number' ? sData.settings.expressFee : prev.expressFee,
+              standardPickupFee: typeof sData.settings.standardPickupFee === 'number' ? sData.settings.standardPickupFee : prev.standardPickupFee,
+              measurementFee: typeof sData.settings.measurementFee === 'number' ? sData.settings.measurementFee : prev.measurementFee,
+              expressMarkupPercent: typeof sData.settings.expressMarkupPercent === 'number' ? sData.settings.expressMarkupPercent : prev.expressMarkupPercent,
+              freePickupMinAmount: typeof sData.settings.freePickupMinAmount === 'number' ? sData.settings.freePickupMinAmount : prev.freePickupMinAmount,
               localPickupFee: typeof sData.settings.localPickupFee === 'number' ? sData.settings.localPickupFee : prev.localPickupFee,
               chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
               nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee
@@ -958,20 +988,45 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       : 0;
 
     const liningFee = fabricDetails.needLiningAstra ? 150 : 0;
-    
-    const speedOpt = DELIVERY_SPEED_OPTIONS.find(s => s.id === deliveryUrgency);
-    const deliverySpeedFee = speedOpt ? speedOpt.extraFee : 0;
-    const estimatedDays = speedOpt ? speedOpt.days : 4;
 
-    const doorstepPickupFee = pickupAddress.district 
+    const speedOpt = DELIVERY_SPEED_OPTIONS.find(s => s.id === deliveryUrgency);
+    const expressFlat = Math.max(0, shopSettings.expressFee ?? 0);
+    const expressMarkup = Math.round(activeGarment.basePrice * (Math.max(0, shopSettings.expressMarkupPercent ?? 0) / 100));
+    const deliverySpeedFee = deliveryUrgency === 'urgent'
+      ? (expressFlat * 2) + expressMarkup
+      : deliveryUrgency === 'express'
+      ? expressFlat + expressMarkup
+      : 0;
+    const estimatedDays = deliveryUrgency === 'standard'
+      ? Math.max(0, shopSettings.standardDays ?? 4)
+      : (speedOpt ? speedOpt.days : 4);
+
+    const rawPickupFee = shopSettings.standardPickupFee === 0
+      ? 0
+      : pickupAddress.district
       ? getDeliveryChargeForDistrict(
           pickupAddress.district,
           pickupAddress.distanceFromShopKm,
-          shopSettings.pickupServiceRadiusKm
+          shopSettings.pickupServiceRadiusKm,
+          {
+            localPickupFee: shopSettings.localPickupFee,
+            chattogramCityDeliveryFee: shopSettings.chattogramCityDeliveryFee,
+            nationwideCourierFee: shopSettings.nationwideCourierFee,
+            standardPickupFee: shopSettings.standardPickupFee
+          }
         )
-      : (pickupAddress.division === 'Chattogram' ? shopSettings.chattogramCityDeliveryFee : shopSettings.nationwideCourierFee);
+      : (pickupAddress.division === 'Chattogram'
+          ? (shopSettings.chattogramCityDeliveryFee ?? shopSettings.standardPickupFee ?? 80)
+          : (shopSettings.nationwideCourierFee ?? shopSettings.standardPickupFee ?? 120));
 
-    const subTotal = activeGarment.basePrice + customizationTotal + fabricCost + liningFee + deliverySpeedFee + doorstepPickupFee;
+    const subtotalBeforePickup = activeGarment.basePrice + customizationTotal + fabricCost + liningFee;
+    const freeMinAmount = shopSettings.freePickupMinAmount;
+    const doorstepPickupFee =
+      typeof freeMinAmount === 'number' && freeMinAmount >= 0 && subtotalBeforePickup >= freeMinAmount
+        ? 0
+        : rawPickupFee;
+
+    const subTotal = subtotalBeforePickup + deliverySpeedFee + doorstepPickupFee;
     const discountAmount = Math.min(subTotal, promoDiscount);
     const grandTotal = Math.max(0, subTotal - discountAmount);
 

@@ -89,6 +89,8 @@ export interface ShopSettings {
   urgentDays: number;
   expressFee: number;
   urgentFee: number;
+  measurementFee?: number;
+  expressMarkupPercent?: number;
   freePickupMinAmount: number;
   standardPickupFee: number;
   localPickupFee?: number;
@@ -345,8 +347,10 @@ const INITIAL_DB: DatabaseSchema = {
     urgentDays: 1,
     expressFee: 250,
     urgentFee: 500,
+    measurementFee: 150,
+    expressMarkupPercent: 30,
     freePickupMinAmount: 1500,
-    standardPickupFee: 60,
+    standardPickupFee: 80,
     localPickupFee: 60,
     chattogramCityDeliveryFee: 80,
     nationwideCourierFee: 120,
@@ -550,6 +554,12 @@ class Database {
           if (typeof merged.settings.shopLat !== 'number') merged.settings.shopLat = 22.3918;
           if (typeof merged.settings.shopLng !== 'number') merged.settings.shopLng = 91.8215;
           if (typeof merged.settings.pickupServiceRadiusKm !== 'number') merged.settings.pickupServiceRadiusKm = 3.0;
+          if (typeof merged.settings.standardDays !== 'number') merged.settings.standardDays = 4;
+          if (typeof merged.settings.expressFee !== 'number') merged.settings.expressFee = 250;
+          if (typeof merged.settings.measurementFee !== 'number') merged.settings.measurementFee = 150;
+          if (typeof merged.settings.expressMarkupPercent !== 'number') merged.settings.expressMarkupPercent = 30;
+          if (typeof merged.settings.freePickupMinAmount !== 'number') merged.settings.freePickupMinAmount = 1500;
+          if (typeof merged.settings.standardPickupFee !== 'number') merged.settings.standardPickupFee = 80;
           if (typeof merged.settings.localPickupFee !== 'number') merged.settings.localPickupFee = 60;
           if (typeof merged.settings.chattogramCityDeliveryFee !== 'number') merged.settings.chattogramCityDeliveryFee = 80;
           if (typeof merged.settings.nationwideCourierFee !== 'number') merged.settings.nationwideCourierFee = 120;

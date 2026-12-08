@@ -121,10 +121,15 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
   const userId = req.user ? req.user.id : `guest-${Date.now().toString(36)}`;
   const isGuest = !req.user;
 
-  // Calculate estimated delivery
-  const estimatedDays = orderData.deliveryUrgency === 'urgent' ? 2 : orderData.deliveryUrgency === 'express' ? 3 : 5;
+  // Calculate estimated delivery honoring admin standardDays (including 0)
+  const standardDaysVal = typeof settings.standardDays === 'number' ? settings.standardDays : 4;
+  const estimatedDays = orderData.deliveryUrgency === 'urgent'
+    ? (typeof settings.urgentDays === 'number' ? settings.urgentDays : 1)
+    : orderData.deliveryUrgency === 'express'
+    ? (typeof settings.expressDays === 'number' ? settings.expressDays : 2)
+    : standardDaysVal;
   const estimatedDeliveryDate = orderData.estimatedDeliveryDate || 
-    new Date(Date.now() + estimatedDays * 86400000).toISOString();
+    new Date(Date.now() + Math.max(0, estimatedDays) * 86400000).toISOString();
 
   // Check idempotency to prevent duplicate orders from rapid double-clicks
   const idempotencyKey = orderData.idempotencyKey || (req.headers['idempotency-key'] as string);
@@ -202,16 +207,30 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     deliveryUrgency: orderData.deliveryUrgency || 'standard',
     estimatedDeliveryDate,
     
-    // Pricing
-    basePrice: orderData.basePrice || orderData.garment.basePrice || 0,
-    customizationTotal: orderData.customizationTotal || 0,
-    fabricCost: orderData.fabricCost || 0,
-    liningFee: orderData.liningFee || 0,
-    deliverySpeedFee: orderData.deliverySpeedFee || 0,
-    doorstepPickupFee: orderData.doorstepPickupFee || 0,
-    discountAmount: orderData.discountAmount || 0,
+    // Pricing (preserve explicit 0 / Free fees cleanly)
+    basePrice: orderData.basePrice ?? orderData.garment.basePrice ?? 0,
+    customizationTotal: orderData.customizationTotal ?? 0,
+    fabricCost: orderData.fabricCost ?? 0,
+    liningFee: orderData.liningFee ?? 0,
+    deliverySpeedFee: orderData.deliverySpeedFee ?? 0,
+    doorstepPickupFee: (() => {
+      if (settings.standardPickupFee === 0) {
+        return 0;
+      }
+      const subtotalBeforePickup =
+        Number(orderData.basePrice ?? orderData.garment.basePrice ?? 0) +
+        Number(orderData.customizationTotal ?? 0) +
+        Number(orderData.fabricCost ?? 0) +
+        Number(orderData.liningFee ?? 0);
+      const freeThreshold = settings.freePickupMinAmount;
+      if (typeof freeThreshold === 'number' && freeThreshold >= 0 && subtotalBeforePickup >= freeThreshold) {
+        return 0;
+      }
+      return orderData.doorstepPickupFee ?? 0;
+    })(),
+    discountAmount: orderData.discountAmount ?? 0,
     appliedPromoCode: orderData.appliedPromoCode,
-    grandTotal: orderData.grandTotal || 0,
+    grandTotal: orderData.grandTotal ?? 0,
 
     // Payment details
     paymentMethod: orderData.paymentMethod || 'cod',
