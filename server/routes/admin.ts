@@ -875,7 +875,7 @@ adminRouter.post('/products', requirePermission('catalog', 'create'), (req: Auth
       { key: 'chest', labelEn: 'Chest', labelBn: 'ছাতি', defaultValue: 40 },
       { key: 'length', labelEn: 'Length', labelBn: 'দৈর্ঘ্য', defaultValue: 42 }
     ],
-    image_url: image_url || 'https://images.unsplash.com/photo-1597983073493-88cd35cf93b0?w=600&auto=format&fit=crop&q=80',
+    image_url: image_url || '/images/garments/panjabi-kurta.jpg',
     is_active: true
   };
 

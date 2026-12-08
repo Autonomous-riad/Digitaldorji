@@ -1,17 +1,13 @@
-// Digital Dorji - Service Worker for Offline Caching and Chrome Performance
-const CACHE_NAME = 'digital-dorji-cache-v2';
+// Digital Dorji - Service Worker for Offline Fallback & Safe Asset Handling
+const CACHE_NAME = 'digital-dorji-cache-v3';
 
-// Essential static resources to pre-cache on install
+// Only cache static manifest/icon assets on install (never cache index.html or hashed /assets/*)
 const PRECACHE_ASSETS = [
-  '/',
-  '/index.html',
   '/manifest.json',
-  '/robots.txt',
-  '/sitemap.xml',
   '/icon.svg'
 ];
 
-// Install Event: pre-cache critical shell assets
+// Install Event: pre-cache lightweight non-HTML shell metadata
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
@@ -27,66 +23,61 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activate Event: clean up obsolete cache versions and take immediate control
+// Activate Event: delete all obsolete cache versions (including poisoned v2 caches) and claim clients
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((cacheNames) => {
       return Promise.all(
         cacheNames
           .filter((name) => name !== CACHE_NAME)
-          .map((name) => {
-            console.log(`[ServiceWorker] Removing old cache: ${name}`);
-            return caches.delete(name);
-          })
+          .map((name) => caches.delete(name))
       );
     }).then(() => self.clients.claim())
   );
 });
 
-// Fetch Event: handle navigation and asset requests
+// Fetch Event: bypass hashed build chunks and dynamic APIs; Network-First for HTML navigation
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // 1. Only intercept GET requests
-  if (request.method !== 'GET') {
+  // 1. Only intercept same-origin GET requests
+  if (request.method !== 'GET' || url.origin !== self.location.origin) {
     return;
   }
 
-  // 2. Bypass API, WebSocket, uploads, service worker, and ALL Vite dev/module paths (always live network)
+  // 2. Always bypass API, SSE, uploads, Vite hashed /assets/*, JS/CSS modules, and sw.js
+  // Bypassing /assets/* prevents stale or HTML-fallback responses from ever poisoning chunk caches.
   if (
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/socket.io/') ||
     url.pathname.startsWith('/uploads/') ||
+    url.pathname.startsWith('/assets/') ||
     url.pathname.startsWith('/src/') ||
     url.pathname.startsWith('/node_modules/') ||
     url.pathname.startsWith('/@') ||
     url.pathname === '/sw.js' ||
-    /\.(tsx?|jsx?)(\?.*)?$/.test(url.pathname)
+    /\.(tsx?|jsx?|mjs|cjs|css|map)(\?.*)?$/.test(url.pathname)
   ) {
     return;
   }
 
-  // 3. Navigation requests (HTML documents) - Network First with Cache Fallback
+  // 3. Navigation requests (HTML documents) - Always Network-First with cache-busting ('no-store')
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(new Request(request, { cache: 'no-store' }))
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
+          const contentType = networkResponse.headers.get('content-type') || '';
+          if (networkResponse && networkResponse.status === 200 && contentType.includes('text/html')) {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
-              cache.put(request, responseToCache);
+              cache.put('/', responseToCache);
             });
           }
           return networkResponse;
         })
         .catch(async () => {
-          // If network is offline, attempt cached URL first, then fallback to cached index.html
-          const cachedPage = await caches.match(request);
-          if (cachedPage) {
-            return cachedPage;
-          }
-          const offlineShell = await caches.match('/index.html');
+          const offlineShell = await caches.match('/');
           if (offlineShell) {
             return offlineShell;
           }
@@ -101,16 +92,17 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Static assets (JS, CSS, Web Fonts, Images) - Stale-While-Revalidate
-  // Serves instant cached copy if present, while updating the cache in the background for Chrome
+  // 4. Local images/diagrams/icons - Stale-While-Revalidate (never cache HTML error fallbacks!)
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
       const fetchPromise = fetch(request)
         .then((networkResponse) => {
+          const contentType = (networkResponse.headers.get('content-type') || '').toLowerCase();
           if (
             networkResponse &&
             networkResponse.status === 200 &&
-            (networkResponse.type === 'basic' || networkResponse.type === 'cors')
+            networkResponse.type === 'basic' &&
+            !contentType.includes('text/html')
           ) {
             const responseToCache = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => {
@@ -126,9 +118,14 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-// Support manual skip waiting message
+// Support skip waiting and explicit cache purge messages
 self.addEventListener('message', (event) => {
-  if (event.data && event.data.type === 'SKIP_WAITING') {
+  if (!event.data) return;
+  if (event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
+  } else if (event.data.type === 'CLEAR_CACHES') {
+    event.waitUntil(
+      caches.keys().then((names) => Promise.all(names.map((name) => caches.delete(name))))
+    );
   }
 });

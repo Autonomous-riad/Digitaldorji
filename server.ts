@@ -181,6 +181,18 @@ async function startServer() {
     });
   } else {
     const distPath = path.join(process.cwd(), 'dist');
+    const isStaticAssetRequest = (reqPath: string): boolean => {
+      if (
+        reqPath.startsWith('/assets/') ||
+        reqPath.startsWith('/images/') ||
+        reqPath.startsWith('/diagrams/') ||
+        reqPath.startsWith('/uploads/')
+      ) {
+        return true;
+      }
+      return /\.(js|mjs|cjs|css|map|json|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|eot|txt|xml)$/i.test(reqPath);
+    };
+
     app.use(express.static(distPath, {
       maxAge: '1y',
       immutable: true,
@@ -188,10 +200,20 @@ async function startServer() {
       setHeaders: (res, filePath) => {
         if (filePath.endsWith('.html') || filePath.endsWith('sw.js')) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.setHeader('Pragma', 'no-cache');
+          res.setHeader('Expires', '0');
         }
       }
     }));
+
+    // Never serve index.html for missing JS/CSS chunks or static asset paths
     app.get('*', (req, res) => {
+      if (isStaticAssetRequest(req.path)) {
+        return res.status(404).type('text/plain').send('Asset not found');
+      }
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

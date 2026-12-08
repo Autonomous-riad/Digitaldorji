@@ -137,13 +137,13 @@ interface CustomGroupDraft {
 const GARMENT_IMAGE_PRESETS = [
   { name: 'Panjabi Kurta', url: '/images/garments/panjabi-kurta.jpg' },
   { name: 'Formal Shirt', url: '/images/garments/formal-shirt.jpg' },
-  { name: 'Formal Trouser', url: '/images/garments/formal-trouser.jpg' },
-  { name: 'Bespoke Blazer', url: '/images/garments/bespoke-blazer.jpg' },
-  { name: 'Wedding Sherwani', url: '/images/garments/wedding-sherwani.jpg' },
-  { name: 'Salwar Kameez', url: '/images/garments/salwar-kameez.jpg' },
+  { name: 'Formal Trouser', url: '/images/garments/formal-pant.jpg' },
+  { name: 'Tailored Waistcoat', url: '/images/ready-made/waistcoat-front.jpg' },
+  { name: 'Aligarhi Pajama', url: '/images/garments/pajama-aligarhi.jpg' },
+  { name: 'Three-Piece Kameez', url: '/images/garments/three-piece.jpg' },
   { name: 'Saree Blouse', url: '/images/garments/saree-blouse.jpg' },
-  { name: 'Bridal Lehenga', url: '/images/garments/bridal-lehenga.jpg' },
-  { name: 'Anarkali Gown', url: '/images/garments/anarkali-gown.jpg' }
+  { name: 'Kurti Tunic', url: '/images/garments/kurti-tunic.jpg' },
+  { name: 'Burkha & Abaya', url: '/images/garments/burkha-abaya.jpg' }
 ];
 
 const MEASUREMENT_PRESETS: Record<string, string[]> = {

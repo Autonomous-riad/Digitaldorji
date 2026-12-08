@@ -1,4 +1,4 @@
-import React, { useEffect, useState, Suspense, lazy } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { TailorProvider, useTailor } from './context/TailorContext';
 import { mergeHomepageConfig } from './data/defaultHomepageConfig';
 import { resolveFontFamilyCss, resolveSurfaceStyle } from './utils/surfaceStyles';
@@ -7,6 +7,7 @@ import { RouterProvider, useRouter, Navigate } from './context/RouterContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { Toaster } from 'sonner';
 import { RealtimeToastBanner } from './components/notifications/RealtimeToastBanner';
+import { lazyNamed } from './utils/lazyWithRetry';
 
 // Core UI & Layout Components (Eager for immediate homepage paint)
 import { Header } from './components/Header';
@@ -21,68 +22,68 @@ import { SEOHead } from './components/common/SEOHead';
 import { Skeleton, TableSkeleton } from './components/common/Skeleton';
 
 // Lazy-Loaded Storefront & Ordering Flow Views
-const GarmentCatalog = lazy(() => import('./components/GarmentCatalog').then(m => ({ default: m.GarmentCatalog })));
-const FabricCatalog = lazy(() => import('./components/FabricCatalog').then(m => ({ default: m.FabricCatalog })));
-const CustomizerForm = lazy(() => import('./components/CustomizerForm').then(m => ({ default: m.CustomizerForm })));
-const MeasurementForm = lazy(() => import('./components/MeasurementForm').then(m => ({ default: m.MeasurementForm })));
-const FabricPickupForm = lazy(() => import('./components/FabricPickupForm').then(m => ({ default: m.FabricPickupForm })));
-const CheckoutReview = lazy(() => import('./components/CheckoutReview').then(m => ({ default: m.CheckoutReview })));
-const OrderSuccessModal = lazy(() => import('./components/OrderSuccessModal').then(m => ({ default: m.OrderSuccessModal })));
-const OrderTracker = lazy(() => import('./components/OrderTracker').then(m => ({ default: m.OrderTracker })));
-const SavedMeasurementsManager = lazy(() => import('./components/SavedMeasurementsManager').then(m => ({ default: m.SavedMeasurementsManager })));
+const GarmentCatalog = lazyNamed(() => import('./components/GarmentCatalog'), 'GarmentCatalog');
+const FabricCatalog = lazyNamed(() => import('./components/FabricCatalog'), 'FabricCatalog');
+const CustomizerForm = lazyNamed(() => import('./components/CustomizerForm'), 'CustomizerForm');
+const MeasurementForm = lazyNamed(() => import('./components/MeasurementForm'), 'MeasurementForm');
+const FabricPickupForm = lazyNamed(() => import('./components/FabricPickupForm'), 'FabricPickupForm');
+const CheckoutReview = lazyNamed(() => import('./components/CheckoutReview'), 'CheckoutReview');
+const OrderSuccessModal = lazyNamed(() => import('./components/OrderSuccessModal'), 'OrderSuccessModal');
+const OrderTracker = lazyNamed(() => import('./components/OrderTracker'), 'OrderTracker');
+const SavedMeasurementsManager = lazyNamed(() => import('./components/SavedMeasurementsManager'), 'SavedMeasurementsManager');
 
 // Lazy-Loaded Legal & Info Pages
-const PrivacyPolicy = lazy(() => import('./components/legal/PrivacyPolicy').then(m => ({ default: m.PrivacyPolicy })));
-const TermsOfService = lazy(() => import('./components/legal/TermsOfService').then(m => ({ default: m.TermsOfService })));
-const RefundPolicy = lazy(() => import('./components/legal/RefundPolicy').then(m => ({ default: m.RefundPolicy })));
-const ShippingPolicy = lazy(() => import('./components/legal/ShippingPolicy').then(m => ({ default: m.ShippingPolicy })));
-const AboutPage = lazy(() => import('./components/legal/AboutPage').then(m => ({ default: m.AboutPage })));
-const ContactPage = lazy(() => import('./components/legal/ContactPage').then(m => ({ default: m.ContactPage })));
+const PrivacyPolicy = lazyNamed(() => import('./components/legal/PrivacyPolicy'), 'PrivacyPolicy');
+const TermsOfService = lazyNamed(() => import('./components/legal/TermsOfService'), 'TermsOfService');
+const RefundPolicy = lazyNamed(() => import('./components/legal/RefundPolicy'), 'RefundPolicy');
+const ShippingPolicy = lazyNamed(() => import('./components/legal/ShippingPolicy'), 'ShippingPolicy');
+const AboutPage = lazyNamed(() => import('./components/legal/AboutPage'), 'AboutPage');
+const ContactPage = lazyNamed(() => import('./components/legal/ContactPage'), 'ContactPage');
 
 // Lazy-Loaded Customer Portal Components
-const CustomerDashboard = lazy(() => import('./components/customer/CustomerDashboard').then(m => ({ default: m.CustomerDashboard })));
-const CustomerOrders = lazy(() => import('./components/customer/CustomerOrders').then(m => ({ default: m.CustomerOrders })));
-const CustomerMeasurements = lazy(() => import('./components/customer/CustomerMeasurements').then(m => ({ default: m.CustomerMeasurements })));
-const CustomerProfile = lazy(() => import('./components/customer/CustomerProfile').then(m => ({ default: m.CustomerProfile })));
-const AccountPage = lazy(() => import('./components/customer/AccountPage').then(m => ({ default: m.AccountPage })));
+const CustomerDashboard = lazyNamed(() => import('./components/customer/CustomerDashboard'), 'CustomerDashboard');
+const CustomerOrders = lazyNamed(() => import('./components/customer/CustomerOrders'), 'CustomerOrders');
+const CustomerMeasurements = lazyNamed(() => import('./components/customer/CustomerMeasurements'), 'CustomerMeasurements');
+const CustomerProfile = lazyNamed(() => import('./components/customer/CustomerProfile'), 'CustomerProfile');
+const AccountPage = lazyNamed(() => import('./components/customer/AccountPage'), 'AccountPage');
 
 // Ready-Made Commerce (Provider stays eager for cart count; pages & modals lazy-loaded)
 import { ReadyMadeCartProvider, useReadyMadeCart } from './context/ReadyMadeCartContext';
-const CartDrawer = lazy(() => import('./components/readymade/CartDrawer').then(m => ({ default: m.CartDrawer })));
-const CheckoutModal = lazy(() => import('./components/readymade/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
-const ReadyMadeCatalogPage = lazy(() => import('./pages/ReadyMadeCatalogPage').then(m => ({ default: m.ReadyMadeCatalogPage })));
-const ReadyMadeDetailPage = lazy(() => import('./pages/ReadyMadeDetailPage').then(m => ({ default: m.ReadyMadeDetailPage })));
+const CartDrawer = lazyNamed(() => import('./components/readymade/CartDrawer'), 'CartDrawer');
+const CheckoutModal = lazyNamed(() => import('./components/readymade/CheckoutModal'), 'CheckoutModal');
+const ReadyMadeCatalogPage = lazyNamed(() => import('./pages/ReadyMadeCatalogPage'), 'ReadyMadeCatalogPage');
+const ReadyMadeDetailPage = lazyNamed(() => import('./pages/ReadyMadeDetailPage'), 'ReadyMadeDetailPage');
 
 // Lazy-Loaded Dedicated Auth Pages
-const LoginPage = lazy(() => import('./components/auth/LoginPage').then(m => ({ default: m.LoginPage })));
-const SignupPage = lazy(() => import('./components/auth/SignupPage').then(m => ({ default: m.SignupPage })));
+const LoginPage = lazyNamed(() => import('./components/auth/LoginPage'), 'LoginPage');
+const SignupPage = lazyNamed(() => import('./components/auth/SignupPage'), 'SignupPage');
 
 // Lazy-Loaded Payment Gateway & Order Confirmation Pages
-const OrderPaymentSuccess = lazy(() => import('./components/payment/OrderPaymentSuccess').then(m => ({ default: m.OrderPaymentSuccess })));
-const OrderPaymentFailed = lazy(() => import('./components/payment/OrderPaymentFailed').then(m => ({ default: m.OrderPaymentFailed })));
-const SSLCommerzSandboxGateway = lazy(() => import('./components/payment/SSLCommerzSandboxGateway').then(m => ({ default: m.SSLCommerzSandboxGateway })));
+const OrderPaymentSuccess = lazyNamed(() => import('./components/payment/OrderPaymentSuccess'), 'OrderPaymentSuccess');
+const OrderPaymentFailed = lazyNamed(() => import('./components/payment/OrderPaymentFailed'), 'OrderPaymentFailed');
+const SSLCommerzSandboxGateway = lazyNamed(() => import('./components/payment/SSLCommerzSandboxGateway'), 'SSLCommerzSandboxGateway');
 
 // Lazy Loaded Admin Components for Performance & Code Splitting
-const AdminLogin = lazy(() => import('./components/admin/AdminLogin').then(m => ({ default: m.AdminLogin })));
-const AdminLayout = lazy(() => import('./components/admin/AdminLayout').then(m => ({ default: m.AdminLayout })));
-const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
-const AdminOrders = lazy(() => import('./components/admin/AdminOrders').then(m => ({ default: m.AdminOrders })));
-const AdminCustomers = lazy(() => import('./components/admin/AdminCustomers').then(m => ({ default: m.AdminCustomers })));
-const AdminPickups = lazy(() => import('./components/admin/AdminPickups').then(m => ({ default: m.AdminPickups })));
-const AdminProduction = lazy(() => import('./components/admin/AdminProduction').then(m => ({ default: m.AdminProduction })));
-const AdminDelivery = lazy(() => import('./components/admin/AdminDelivery').then(m => ({ default: m.AdminDelivery })));
-const AdminLogistics = lazy(() => import('./components/admin/AdminLogistics').then(m => ({ default: m.AdminLogistics })));
-const ProductStudio = lazy(() => import('./components/admin/ProductStudio').then(m => ({ default: m.ProductStudio })));
-const AdminStaff = lazy(() => import('./components/admin/AdminStaff').then(m => ({ default: m.AdminStaff })));
-const AdminSettings = lazy(() => import('./components/admin/AdminSettings').then(m => ({ default: m.AdminSettings })));
-const AdminReports = lazy(() => import('./components/admin/AdminReports').then(m => ({ default: m.AdminReports })));
+const AdminLogin = lazyNamed(() => import('./components/admin/AdminLogin'), 'AdminLogin');
+const AdminLayout = lazyNamed(() => import('./components/admin/AdminLayout'), 'AdminLayout');
+const AdminDashboard = lazyNamed(() => import('./components/admin/AdminDashboard'), 'AdminDashboard');
+const AdminOrders = lazyNamed(() => import('./components/admin/AdminOrders'), 'AdminOrders');
+const AdminCustomers = lazyNamed(() => import('./components/admin/AdminCustomers'), 'AdminCustomers');
+const AdminPickups = lazyNamed(() => import('./components/admin/AdminPickups'), 'AdminPickups');
+const AdminProduction = lazyNamed(() => import('./components/admin/AdminProduction'), 'AdminProduction');
+const AdminDelivery = lazyNamed(() => import('./components/admin/AdminDelivery'), 'AdminDelivery');
+const AdminLogistics = lazyNamed(() => import('./components/admin/AdminLogistics'), 'AdminLogistics');
+const ProductStudio = lazyNamed(() => import('./components/admin/ProductStudio'), 'ProductStudio');
+const AdminStaff = lazyNamed(() => import('./components/admin/AdminStaff'), 'AdminStaff');
+const AdminSettings = lazyNamed(() => import('./components/admin/AdminSettings'), 'AdminSettings');
+const AdminReports = lazyNamed(() => import('./components/admin/AdminReports'), 'AdminReports');
 
 // Lazy Loaded Dedicated Staff Portal Components (/staff)
-const StaffLogin = lazy(() => import('./components/staff/StaffLogin').then(m => ({ default: m.StaffLogin })));
-const StaffLayout = lazy(() => import('./components/staff/StaffLayout').then(m => ({ default: m.StaffLayout })));
-const StaffDashboard = lazy(() => import('./components/staff/StaffDashboard').then(m => ({ default: m.StaffDashboard })));
-const StaffLocalLogistics = lazy(() => import('./components/staff/StaffLocalLogistics').then(m => ({ default: m.StaffLocalLogistics })));
-const StaffProfile = lazy(() => import('./components/staff/StaffProfile').then(m => ({ default: m.StaffProfile })));
+const StaffLogin = lazyNamed(() => import('./components/staff/StaffLogin'), 'StaffLogin');
+const StaffLayout = lazyNamed(() => import('./components/staff/StaffLayout'), 'StaffLayout');
+const StaffDashboard = lazyNamed(() => import('./components/staff/StaffDashboard'), 'StaffDashboard');
+const StaffLocalLogistics = lazyNamed(() => import('./components/staff/StaffLocalLogistics'), 'StaffLocalLogistics');
+const StaffProfile = lazyNamed(() => import('./components/staff/StaffProfile'), 'StaffProfile');
 
 import { Loader2 } from 'lucide-react';
 

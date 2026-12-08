@@ -38,11 +38,11 @@ type DrawerTab = 'identity' | 'pricing' | 'specs' | 'media';
 
 const FABRIC_IMAGE_PRESETS = [
   { name: 'Giza Egyptian Cotton', url: '/images/fabrics/giza-egyptian-cotton.jpg' },
-  { name: 'Belgian Pure Linen', url: '/images/fabrics/belgian-linen.jpg' },
-  { name: 'Rajshahi Mulberry Silk', url: '/images/fabrics/rajshahi-silk.jpg' },
-  { name: 'Italian Super 120s Wool', url: '/images/fabrics/italian-wool.jpg' },
-  { name: 'Handloom Khadi', url: '/images/fabrics/handloom-khadi.jpg' },
-  { name: 'Dhakai Jamdani Brocade', url: '/images/fabrics/jamdani-brocade.jpg' }
+  { name: 'Irish Flax Linen', url: '/images/fabrics/irish-flax-linen.jpg' },
+  { name: 'Mulberry Raw Silk', url: '/images/fabrics/mulberry-raw-silk.jpg' },
+  { name: 'Tropical Poly-Wool Suiting', url: '/images/fabrics/tropical-poly-wool-suiting.jpg' },
+  { name: 'Handloom Khadi Cotton', url: '/images/fabrics/handloom-khadi-cotton.jpg' },
+  { name: 'Zari Brocade Jamdani', url: '/images/fabrics/zari-brocade-jamdani.jpg' }
 ];
 
 type ManageTarget =

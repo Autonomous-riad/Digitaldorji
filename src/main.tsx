@@ -3,9 +3,19 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
+import { reloadOnceOnChunkError } from './utils/lazyWithRetry';
 
 if (typeof window !== 'undefined' && 'scrollRestoration' in window.history) {
   window.history.scrollRestoration = 'manual';
+}
+
+// Auto-recover once if Vite fails to preload a dynamic JS/CSS chunk after a fresh deploy
+if (typeof window !== 'undefined') {
+  window.addEventListener('vite:preloadError', (event) => {
+    if (reloadOnceOnChunkError()) {
+      event.preventDefault();
+    }
+  });
 }
 
 // Service Worker: only register in production; in dev mode clean up any stale SW/caches
@@ -14,14 +24,15 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   if (import.meta.env.PROD) {
     window.addEventListener('load', () => {
       navigator.serviceWorker
-        .register('/sw.js')
+        .register('/sw.js', { updateViaCache: 'none' })
         .then((registration) => {
+          void registration.update();
           registration.onupdatefound = () => {
             const installingWorker = registration.installing;
             if (installingWorker) {
               installingWorker.onstatechange = () => {
                 if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                  console.log('[ServiceWorker] New content is available; please refresh.');
+                  installingWorker.postMessage({ type: 'SKIP_WAITING' });
                 }
               };
             }

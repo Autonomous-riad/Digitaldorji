@@ -36,13 +36,13 @@ const ATELIER_GARMENT_PRESETS = [
   { name: 'Classic Panjabi Kurta', category: 'Men', url: '/images/garments/panjabi-kurta.jpg' },
   { name: 'Executive Dress Shirt', category: 'Men', url: '/images/garments/formal-shirt.jpg' },
   { name: 'Formal Trouser Pant', category: 'Men', url: '/images/garments/formal-pant.jpg' },
-  { name: 'Aligarhi Pajama', category: 'Men', url: '/images/garments/aligarhi-pajama.jpg' },
-  { name: 'Traditional Sherwani', category: 'Men', url: '/images/garments/sherwani.jpg' },
+  { name: 'Aligarhi Pajama', category: 'Men', url: '/images/garments/pajama-aligarhi.jpg' },
+  { name: 'Tailored Waistcoat', category: 'Men', url: '/images/ready-made/waistcoat-front.jpg' },
   { name: 'Designer Three-Piece Kameez', category: 'Women', url: '/images/garments/three-piece.jpg' },
-  { name: 'Salwar Kameez Ensemble', category: 'Women', url: '/images/garments/salwar-kameez.jpg' },
+  { name: 'Burkha & Abaya', category: 'Women', url: '/images/garments/burkha-abaya.jpg' },
   { name: 'Bespoke Saree Blouse', category: 'Women', url: '/images/garments/saree-blouse.jpg' },
   { name: 'Contemporary Kurti', category: 'Women', url: '/images/garments/kurti-tunic.jpg' },
-  { name: 'Kids Panjabi Set', category: 'Kids', url: '/images/garments/kids-panjabi.jpg' }
+  { name: 'Kids Panjabi Set', category: 'Kids', url: '/images/ready-made/kids-wear-front.jpg' }
 ];
 
 export const AdminCatalog: React.FC = () => {
