@@ -1,7 +1,8 @@
 import { OrderNotification } from '../types/notifications';
+import { getStoredToken } from './api';
 
 type NotificationListener = (notification: OrderNotification, order?: any) => void;
-type ConnectionStatusListener = (connected: boolean, source: 'supabase' | 'server_sse' | 'local_broadcast') => void;
+type ConnectionStatusListener = (connected: boolean, source: 'server_sse' | 'local_broadcast') => void;
 
 class RealtimeNotificationService {
   private localBroadcastChannel: BroadcastChannel | null = null;
@@ -10,7 +11,8 @@ class RealtimeNotificationService {
   private statusListeners: Set<ConnectionStatusListener> = new Set();
   private processedIds: Set<string> = new Set();
   private isConnected: boolean = false;
-  private connectionSource: 'supabase' | 'server_sse' | 'local_broadcast' = 'local_broadcast';
+  private connectionSource: 'server_sse' | 'local_broadcast' = 'local_broadcast';
+  private trackedOrder: { orderNumber: string; phone: string } | null = null;
 
   constructor() {
     this.initLocalBroadcast();
@@ -36,18 +38,33 @@ class RealtimeNotificationService {
     }
   }
 
+  private buildEventsUrl(): string {
+    const params = new URLSearchParams();
+    const token = getStoredToken();
+    if (token) {
+      params.set('token', token);
+    }
+    if (this.trackedOrder?.orderNumber && this.trackedOrder?.phone) {
+      params.set('orderNumber', this.trackedOrder.orderNumber);
+      params.set('phone', this.trackedOrder.phone);
+    }
+    const qs = params.toString();
+    return qs ? `/api/realtime/events?${qs}` : '/api/realtime/events';
+  }
+
   /**
-   * Connect to server-sent events (SSE) for server-side push
+   * Connect to server-sent events (SSE) for scoped server-side push
    */
   private initServerEvents() {
     if (typeof window === 'undefined') return;
     try {
       if (this.eventSource) {
         this.eventSource.close();
+        this.eventSource = null;
       }
 
-      this.eventSource = new EventSource('/api/realtime/events');
-      
+      this.eventSource = new EventSource(this.buildEventsUrl());
+
       this.eventSource.onopen = () => {
         this.isConnected = true;
         this.connectionSource = 'server_sse';
@@ -76,13 +93,36 @@ class RealtimeNotificationService {
   }
 
   /**
+   * Re-establish SSE stream after login/logout so server applies updated auth scope
+   */
+  public reconnect() {
+    this.initServerEvents();
+  }
+
+  /**
+   * Scope guest SSE stream to a verified tracked order
+   */
+  public setTrackedOrder(orderNumber?: string, phone?: string) {
+    if (orderNumber && phone) {
+      this.trackedOrder = { orderNumber: orderNumber.trim(), phone: phone.trim() };
+    } else {
+      this.trackedOrder = null;
+    }
+    this.initServerEvents();
+  }
+
+  /**
    * Handle incoming notification with de-duplication
    */
-  private handleIncoming(notification: OrderNotification, order?: any, _source?: 'supabase' | 'server_sse' | 'local_broadcast') {
+  private handleIncoming(
+    notification: OrderNotification,
+    order?: any,
+    _source?: 'server_sse' | 'local_broadcast'
+  ) {
     if (!notification || !notification.id) return;
 
-    // Deduplicate within session
-    const dedupeKey = `${notification.orderId}-${notification.stage}-${notification.timestamp.slice(0, 16)}`;
+    const timestampSlice = typeof notification.timestamp === 'string' ? notification.timestamp.slice(0, 16) : '';
+    const dedupeKey = `${notification.orderId}-${notification.stage}-${timestampSlice}`;
     if (this.processedIds.has(notification.id) || this.processedIds.has(dedupeKey)) {
       return;
     }
@@ -104,7 +144,7 @@ class RealtimeNotificationService {
   }
 
   /**
-   * Broadcast an order status update to all connected clients & channels
+   * Broadcast an order status update to authorized connected clients & tabs
    */
   public async broadcast(notification: OrderNotification, order?: any): Promise<void> {
     this.processedIds.add(notification.id);
@@ -121,14 +161,20 @@ class RealtimeNotificationService {
       }
     }
 
-    try {
-      fetch('/api/realtime/broadcast', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notification, order })
-      }).catch(() => {});
-    } catch {
-      // Offline fallback
+    const token = getStoredToken();
+    if (token) {
+      try {
+        fetch('/api/realtime/broadcast', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ notification, order })
+        }).catch(() => {});
+      } catch {
+        // Offline fallback
+      }
     }
 
     this.listeners.forEach((listener) => {
@@ -155,7 +201,7 @@ class RealtimeNotificationService {
     };
   }
 
-  private notifyStatus(connected: boolean, source: 'supabase' | 'server_sse' | 'local_broadcast') {
+  private notifyStatus(connected: boolean, source: 'server_sse' | 'local_broadcast') {
     this.statusListeners.forEach((fn) => {
       try {
         fn(connected, source);
@@ -166,8 +212,7 @@ class RealtimeNotificationService {
   public getConnectionStatus() {
     return {
       connected: this.isConnected,
-      source: this.connectionSource,
-      isSupabaseActive: false
+      source: this.connectionSource
     };
   }
 }

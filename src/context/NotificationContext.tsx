@@ -1,15 +1,16 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { OrderNotification } from '../types/notifications';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { playRealtimeNotificationChime } from '../utils/audioChime';
 import { createNotificationFromOrder } from '../utils/orderStageMeta';
+import { useAuth } from './AuthContext';
 
 interface NotificationContextType {
   notifications: OrderNotification[];
   unreadCount: number;
   activeToast: OrderNotification | null;
   isRealtimeConnected: boolean;
-  connectionSource: 'supabase' | 'server_sse' | 'local_broadcast';
+  connectionSource: 'server_sse' | 'local_broadcast';
   audioEnabled: boolean;
   markAsRead: (id: string) => void;
   markAllAsRead: () => void;
@@ -25,9 +26,9 @@ const NotificationContext = createContext<NotificationContextType | undefined>(u
 const STORAGE_KEY = 'digitaldorji_notifications_v1';
 const AUDIO_KEY = 'digitaldorji_notification_audio';
 
-const INITIAL_DEMO_NOTIFICATIONS: OrderNotification[] = [];
-
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth();
+
   const [notifications, setNotifications] = useState<OrderNotification[]>(() => {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
@@ -38,12 +39,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         }
       }
     } catch {}
-    return INITIAL_DEMO_NOTIFICATIONS;
+    return [];
   });
 
   const [activeToast, setActiveToast] = useState<OrderNotification | null>(null);
   const [isRealtimeConnected, setIsRealtimeConnected] = useState(true);
-  const [connectionSource, setConnectionSource] = useState<'supabase' | 'server_sse' | 'local_broadcast'>('supabase');
+  const [connectionSource, setConnectionSource] = useState<'server_sse' | 'local_broadcast'>('server_sse');
   const [audioEnabled, setAudioEnabled] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(AUDIO_KEY);
@@ -52,6 +53,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       return true;
     }
   });
+
+  const audioEnabledRef = useRef(audioEnabled);
+  audioEnabledRef.current = audioEnabled;
+
+  // Refresh SSE authorization scope whenever user signs in or out
+  const userIdKey = user?.id || '';
+  useEffect(() => {
+    realtimeNotificationService.reconnect();
+  }, [userIdKey]);
 
   // Save notifications to localStorage
   useEffect(() => {
@@ -76,33 +86,32 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     return () => clearTimeout(timer);
   }, [activeToast]);
 
-  // Subscribe to real-time events
+  // Subscribe to real-time events once on mount
   useEffect(() => {
-    // 1. Connection status listener
     const unsubscribeStatus = realtimeNotificationService.onStatusChange((connected, source) => {
       setIsRealtimeConnected(connected);
       setConnectionSource(source);
     });
 
-    // 2. Incoming notification listener
     const unsubscribeNotification = realtimeNotificationService.subscribe((incomingNotif, updatedOrder) => {
-      // Add notification to state
       setNotifications(prev => {
-        // Prevent duplicate entries
-        const exists = prev.some(n => n.id === incomingNotif.id || (n.orderId === incomingNotif.orderId && n.stage === incomingNotif.stage && Math.abs(new Date(n.timestamp).getTime() - new Date(incomingNotif.timestamp).getTime()) < 3000));
+        const exists = prev.some(
+          n =>
+            n.id === incomingNotif.id ||
+            (n.orderId === incomingNotif.orderId &&
+              n.stage === incomingNotif.stage &&
+              Math.abs(new Date(n.timestamp).getTime() - new Date(incomingNotif.timestamp).getTime()) < 3000)
+        );
         if (exists) return prev;
         return [incomingNotif, ...prev];
       });
 
-      // Play audio chime if enabled
-      if (audioEnabled) {
+      if (audioEnabledRef.current) {
         playRealtimeNotificationChime(0.18);
       }
 
-      // Show toast banner
       setActiveToast(incomingNotif);
 
-      // Dispatch window event so OrderTracker & CustomerOrders update live without polling
       if (typeof window !== 'undefined') {
         const event = new CustomEvent('digitaldorji:order_updated', {
           detail: {
@@ -121,7 +130,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       unsubscribeStatus();
       unsubscribeNotification();
     };
-  }, [audioEnabled]);
+  }, []);
 
   const unreadCount = useMemo(
     () => notifications.filter(n => !n.read).length,
@@ -148,17 +157,11 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     setAudioEnabled(prev => !prev);
   }, []);
 
-  /**
-   * Broadcast an order status update from anywhere in the app
-   */
   const broadcastOrderStatus = useCallback(async (order: any, stage: string, note?: string) => {
     const notif = createNotificationFromOrder(order, stage, note);
     await realtimeNotificationService.broadcast(notif, order);
   }, []);
 
-  /**
-   * Trigger a test notification for demo / manual verification
-   */
   const triggerTestNotification = useCallback(async (customStage?: string) => {
     const testStages = [
       'fabric_received_at_shop',
@@ -167,7 +170,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       'out_for_delivery'
     ];
     const stage = customStage || testStages[Math.floor(Math.random() * testStages.length)];
-    
+
     const mockOrder = {
       id: 'ord-demo-01',
       orderNumber: 'DB-2026-9812',

@@ -4,6 +4,7 @@ import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
 import { customerApi } from '../../services/api';
 import { formatBDT } from '../../utils/currency';
+import { normalizeCanonicalStage } from '../../utils/orderStageMeta';
 import { OptimizedImage } from '../common/OptimizedImage';
 import { ModalShell } from '../common/ModalShell';
 import { NumericInput } from '../common/NumericInput';
@@ -29,15 +30,25 @@ import {
   Layers,
   Shirt,
   CreditCard,
-  RefreshCw
+  RefreshCw,
+  AlertCircle
 } from 'lucide-react';
 
 export const AccountPage: React.FC = () => {
   const { user, logout, updateProfile } = useAuth();
-  const { navigate } = useRouter();
+  const { currentPath, navigate } = useRouter();
   const { t, setActiveStep, updateFabricDetails, updatePickupAddress, loadSavedProfile } = useTailor();
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'measurements' | 'addresses' | 'profile'>('orders');
+  const resolveTabFromUrl = (): 'orders' | 'measurements' | 'addresses' | 'profile' => {
+    if (typeof window === 'undefined') return 'orders';
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    if (tabParam === 'measurements' || tabParam === 'addresses' || tabParam === 'profile') {
+      return tabParam;
+    }
+    return 'orders';
+  };
+
+  const [activeTab, setActiveTab] = useState<'orders' | 'measurements' | 'addresses' | 'profile'>(resolveTabFromUrl);
   const [orderDivisionFilter, setOrderDivisionFilter] = useState<'all' | 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made'>('all');
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState<any>(null);
@@ -96,6 +107,55 @@ export const AccountPage: React.FC = () => {
 
   useEffect(() => {
     loadData();
+  }, []);
+
+  useEffect(() => {
+    setActiveTab(resolveTabFromUrl());
+  }, [currentPath]);
+
+  // Live SSE real-time order update synchronization
+  useEffect(() => {
+    const handleLiveOrderUpdate = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail) return;
+      const incomingId = detail.orderId || detail.order?.id;
+      const incomingNum = detail.orderNumber || detail.order?.orderNumber;
+      const nextStage = normalizeCanonicalStage(detail.stage || detail.order?.currentStage);
+
+      let matchedExisting = false;
+      setDashboardData((prev: any) => {
+        if (!prev || !Array.isArray(prev.recentOrders)) return prev;
+        const updatedOrders = prev.recentOrders.map((ord: any) => {
+          const isMatch =
+            (incomingId && ord.id === incomingId) ||
+            (incomingNum && ord.orderNumber === incomingNum);
+          if (!isMatch) return ord;
+          matchedExisting = true;
+          return {
+            ...ord,
+            ...(detail.order ? { paymentStatus: detail.order.paymentStatus ?? ord.paymentStatus } : {}),
+            currentStage: nextStage,
+          };
+        });
+        if (!matchedExisting) return prev;
+        const activeCount = updatedOrders.filter((o: any) => {
+          const st = normalizeCanonicalStage(o.currentStage);
+          return st !== 'delivered' && st !== 'cancelled';
+        }).length;
+        return {
+          ...prev,
+          recentOrders: updatedOrders,
+          stats: {
+            ...(prev.stats || {}),
+            activeOrders: activeCount,
+            activeOrdersCount: activeCount,
+          },
+        };
+      });
+    };
+
+    window.addEventListener('digitaldorji:order_updated', handleLiveOrderUpdate);
+    return () => window.removeEventListener('digitaldorji:order_updated', handleLiveOrderUpdate);
   }, []);
 
   useEffect(() => {
@@ -248,12 +308,16 @@ export const AccountPage: React.FC = () => {
         { key: 'out_for_delivery', labelBn: 'কুরিয়ারে প্রেরিত', labelEn: 'Dispatched' },
         { key: 'delivered', labelBn: 'ডেলিভার্ড', labelEn: 'Delivered' },
       ];
-      const idx = rmStages.findIndex(s => s.key === ord.currentStage);
-      return { stages: rmStages, currentIdx: idx === -1 ? 0 : idx };
+      const canonical = normalizeCanonicalStage(ord.currentStage);
+      if (canonical === 'cancelled') {
+        return { stages: rmStages, currentIdx: -1, isCancelled: true };
+      }
+      const idx = rmStages.findIndex(s => s.key === canonical);
+      return { stages: rmStages, currentIdx: idx === -1 ? 0 : idx, isCancelled: false };
     }
     const bespokeStages = [
       ...(ord.orderType === 'custom_own_fabric'
-        ? [{ key: 'pickup_scheduled', labelBn: 'কাপড় পিকআপ', labelEn: '3km Pickup' }]
+        ? [{ key: 'pickup_scheduled', labelBn: 'কাপড় পিকআপ', labelEn: 'Fabric Pickup' }]
         : []),
       { key: 'fabric_received_at_shop', labelBn: 'কারখানায় প্রাপ্ত', labelEn: 'At Atelier' },
       { key: 'cutting_in_progress', labelBn: 'কাটিং', labelEn: 'Cutting' },
@@ -262,9 +326,13 @@ export const AccountPage: React.FC = () => {
       { key: 'out_for_delivery', labelBn: 'ডেলিভারিতে', labelEn: 'On the Way' },
       { key: 'delivered', labelBn: 'ডেলিভার্ড', labelEn: 'Delivered' },
     ];
-    const normStage = ord.currentStage === 'deliveryman_enroute_pickup' ? 'pickup_scheduled' : ord.currentStage;
-    const idx = bespokeStages.findIndex(s => s.key === normStage);
-    return { stages: bespokeStages, currentIdx: idx === -1 ? 0 : idx };
+    const canonical = normalizeCanonicalStage(ord.currentStage);
+    if (canonical === 'cancelled') {
+      return { stages: bespokeStages, currentIdx: -1, isCancelled: true };
+    }
+    const mappedKey = canonical === 'deliveryman_enroute_pickup' ? 'pickup_scheduled' : canonical;
+    const idx = bespokeStages.findIndex(s => s.key === mappedKey);
+    return { stages: bespokeStages, currentIdx: idx === -1 ? 0 : idx, isCancelled: false };
   };
 
   return (
@@ -426,7 +494,8 @@ export const AccountPage: React.FC = () => {
           ) : (
             <div className="space-y-4">
               {filteredOrders.map((ord: any) => {
-                const { stages, currentIdx } = getStageStepper(ord);
+                const { stages, currentIdx, isCancelled } = getStageStepper(ord);
+                const hasSeparateDelivery = ord.deliverySameAsPickup === false && Boolean(ord.deliveryAddress?.streetAddress);
                 return (
                   <div key={ord.id} className="bg-cream-50 rounded-2xl border border-cream-300 p-5 shadow-xs space-y-4">
                     {/* Top Row: Order Number, Service Division Badge & Payment Breakdown */}
@@ -477,13 +546,32 @@ export const AccountPage: React.FC = () => {
                               {ord.fabricDetails.fabricType} {ord.fabricDetails.colorName ? `• ${ord.fabricDetails.colorName}` : ''}
                             </p>
                           )}
-                          <p className="text-[11px] text-purple-950/70 flex items-center gap-1.5">
-                            <MapPin className="w-3.5 h-3.5 text-purple-950 shrink-0" />
-                            <span>{ord.pickupAddress?.streetAddress}, {ord.pickupAddress?.area}</span>
-                          </p>
+                          {hasSeparateDelivery ? (
+                            <div className="space-y-1 text-[11px] text-[#434C5E]">
+                              <p className="flex items-start gap-1.5">
+                                <MapPin className="w-3.5 h-3.5 text-[#2C3A52] shrink-0 mt-0.5" />
+                                <span>
+                                  <strong className="text-[#1E2530]">{t('Pickup:', 'পিকআপ:')}</strong>{' '}
+                                  {ord.pickupAddress?.streetAddress}, {ord.pickupAddress?.area}
+                                </span>
+                              </p>
+                              <p className="flex items-start gap-1.5">
+                                <Truck className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                                <span>
+                                  <strong className="text-[#1E2530]">{t('Delivery:', 'ডেলিভারি:')}</strong>{' '}
+                                  {ord.deliveryAddress?.streetAddress}, {ord.deliveryAddress?.area}
+                                </span>
+                              </p>
+                            </div>
+                          ) : (
+                            <p className="text-[11px] text-[#434C5E] flex items-center gap-1.5">
+                              <MapPin className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                              <span>{ord.pickupAddress?.streetAddress}, {ord.pickupAddress?.area}</span>
+                            </p>
+                          )}
                           {ord.courierName && (
                             <p className="text-[11px] font-mono font-bold text-emerald-800">
-                              🚚 Courier: {ord.courierName} {ord.courierTrackingNumber ? `(#${ord.courierTrackingNumber})` : ''}
+                              {t('Courier:', 'কুরিয়ার:')} {ord.courierName} {ord.courierTrackingNumber ? `(#${ord.courierTrackingNumber})` : ''}
                             </p>
                           )}
                         </div>
@@ -507,46 +595,65 @@ export const AccountPage: React.FC = () => {
                     </div>
 
                     {/* Live Order Status Stepper */}
-                    <div className="p-3.5 bg-cream-100 rounded-xl border border-cream-300 space-y-2.5">
+                    <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-purple-950 flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-purple-950" />
+                        <span className="font-bold text-[#1E2530] flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-[#2C3A52]" />
                           <span>{t('Live Order Progress:', 'অর্ডারের লাইভ স্ট্যাটাস:')}</span>
                         </span>
                         <button
-                          onClick={() => navigate('/track-orders')}
-                          className="text-xs font-bold text-purple-950 hover:underline flex items-center gap-1 cursor-pointer"
+                          onClick={() => {
+                            const phoneQuery = ord.customerPhone || ord.pickupAddress?.phone || user?.phone || '';
+                            navigate(
+                              `/track-orders?orderId=${encodeURIComponent(ord.orderNumber)}${
+                                phoneQuery ? `&phone=${encodeURIComponent(phoneQuery)}` : ''
+                              }`
+                            );
+                          }}
+                          className="text-xs font-bold text-[#2C3A52] hover:underline flex items-center gap-1 cursor-pointer"
                         >
                           <span>{t('Full Tracker', 'বিস্তারিত ট্র্যাকার')}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
-                        {stages.map((st, idx) => {
-                          const isDone = idx <= currentIdx;
-                          const isCurrent = idx === currentIdx;
-                          return (
-                            <div
-                              key={st.key}
-                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 ${
-                                isCurrent
-                                  ? 'bg-purple-950 text-white border-purple-950 shadow-2xs'
-                                  : isDone
-                                  ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
-                                  : 'bg-cream-50 text-purple-950/60 border-cream-300'
-                              }`}
-                            >
-                              <span className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center shrink-0 ${
-                                isCurrent ? 'bg-cream-50 text-[#0F172A]' : isDone ? 'bg-emerald-600 text-white' : 'bg-cream-200 text-[#0F172A]'
-                              }`}>
-                                {isDone && !isCurrent ? '✓' : idx + 1}
-                              </span>
-                              <span className="truncate">{t(st.labelEn, st.labelBn)}</span>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      {isCancelled ? (
+                        <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                          <span>
+                            {t(
+                              'This order has been cancelled. Any applicable refund or adjustment will be reflected in your payment ledger.',
+                              'এই অর্ডারটি বাতিল করা হয়েছে। প্রযোজ্য রিফান্ড বা সমন্বয় আপনার পেমেন্ট বিবরণীতে প্রতিফলিত হবে।'
+                            )}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
+                          {stages.map((st, idx) => {
+                            const isDone = idx <= currentIdx;
+                            const isCurrent = idx === currentIdx;
+                            return (
+                              <div
+                                key={st.key}
+                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 ${
+                                  isCurrent
+                                    ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs'
+                                    : isDone
+                                    ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                    : 'bg-[#FCFBF8] text-[#64748B] border-[#DCE0E6]'
+                                }`}
+                              >
+                                <span className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center shrink-0 ${
+                                  isCurrent ? 'bg-[#FCFBF8] text-[#1E2530]' : isDone ? 'bg-emerald-600 text-white' : 'bg-[#EFECE6] text-[#1E2530]'
+                                }`}>
+                                  {isDone && !isCurrent ? '✓' : idx + 1}
+                                </span>
+                                <span className="truncate">{t(st.labelEn, st.labelBn)}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );

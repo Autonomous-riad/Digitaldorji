@@ -17,6 +17,8 @@ const AUTH_CREDENTIAL_ENDPOINTS = new Set([
   '/api/auth/admin-login',
   '/api/auth/staff-login',
   '/api/auth/register',
+  '/api/auth/phone-otp/send',
+  '/api/auth/phone-otp/verify',
   '/api/auth/send-otp',
   '/api/auth/verify-otp',
   '/api/admin/login'

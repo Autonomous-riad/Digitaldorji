@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import { db, User } from '../db';
 import { createSession, revokeSession, extractToken, requireAuth, AuthenticatedRequest, hashPassword, verifyPassword } from '../auth';
 
@@ -222,9 +223,9 @@ authRouter.post('/register', (req: Request, res: Response) => {
     role: 'customer', // Always customer on public registration
     phone: phone || '',
     address: address || '',
-    city: 'Dhaka',
+    city: 'Chattogram',
     gender: gender === 'women' ? 'women' : 'men',
-    avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
+    avatar: '',
     createdAt: new Date().toISOString()
   };
 
@@ -296,8 +297,9 @@ authRouter.get('/verify-staff', requireAuth, (req: AuthenticatedRequest, res: Re
 // ==============================================================================
 // Customer Phone OTP Authentication (Real Server-Side Sessions)
 // ==============================================================================
-const otpStore = new Map<string, { code: string; expiresAt: number }>();
+const otpStore = new Map<string, { code: string; expiresAt: number; attempts: number }>();
 const OTP_TTL_MS = 5 * 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
 
 function formatBdPhone(rawPhone: string): string {
   let formatted = String(rawPhone || '').replace(/[\s-]/g, '').trim();
@@ -339,14 +341,23 @@ authRouter.post('/phone-otp/send', (req: Request, res: Response) => {
     });
   }
 
-  // Generate 6-digit OTP (keep demo code 123456 accepted in sandbox/dev)
-  const code = '123456';
-  otpStore.set(digits, { code, expiresAt: Date.now() + OTP_TTL_MS });
+  // Prune expired OTP entries to bound memory
+  const now = Date.now();
+  for (const [k, v] of otpStore.entries()) {
+    if (v.expiresAt <= now) otpStore.delete(k);
+  }
+
+  // Cryptographically random 6-digit OTP in production; predictable sandbox code only in non-production
+  const isProd = process.env.NODE_ENV === 'production';
+  const code = isProd ? String(crypto.randomInt(100000, 1000000)) : '123456';
+  otpStore.set(digits, { code, expiresAt: now + OTP_TTL_MS, attempts: 0 });
 
   res.json({
     success: true,
     phone: formattedPhone,
-    message: `OTP sent to ${formattedPhone} (Demo code: ${code})`
+    message: isProd
+      ? `Verification code sent to ${formattedPhone}. Valid for 5 minutes.`
+      : `OTP sent to ${formattedPhone} (Preview code: ${code})`
   });
 });
 
@@ -361,10 +372,20 @@ authRouter.post('/phone-otp/verify', (req: Request, res: Response) => {
   }
 
   const record = otpStore.get(digits);
-  const isValidStoredOtp = record && record.expiresAt > Date.now() && record.code === otpToken;
-  const isDemoFallback = process.env.NODE_ENV !== 'production' && otpToken === '123456';
+  const isProd = process.env.NODE_ENV === 'production';
+
+  if (record && record.attempts >= MAX_OTP_ATTEMPTS) {
+    otpStore.delete(digits);
+    return res.status(429).json({ error: 'Too many invalid OTP attempts. Please request a new code.' });
+  }
+
+  const isValidStoredOtp = Boolean(record && record.expiresAt > Date.now() && record.code === otpToken);
+  const isDemoFallback = !isProd && otpToken === '123456';
 
   if (!isValidStoredOtp && !isDemoFallback) {
+    if (record) {
+      record.attempts += 1;
+    }
     return res.status(401).json({ error: 'Invalid or expired OTP verification code.' });
   }
 
@@ -386,11 +407,11 @@ authRouter.post('/phone-otp/verify', (req: Request, res: Response) => {
       id: 'usr-otp-' + Date.now().toString(36),
       name: customerName || `Client (${digits.slice(-4)})`,
       email: `${digits}@digitaldorji.client`,
-      password: hashPassword('otp_' + Date.now().toString(36) + Math.random().toString(36).slice(2)),
+      password: hashPassword('otp_' + crypto.randomBytes(16).toString('hex')),
       role: 'customer',
       phone: formattedPhone,
-      address: 'Dhaka Metro',
-      city: 'Dhaka',
+      address: '',
+      city: 'Chattogram',
       gender: 'men',
       createdAt: new Date().toISOString()
     };

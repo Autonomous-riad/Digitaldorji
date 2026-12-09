@@ -40,11 +40,7 @@ const ShippingPolicy = lazyNamed(() => import('./components/legal/ShippingPolicy
 const AboutPage = lazyNamed(() => import('./components/legal/AboutPage'), 'AboutPage');
 const ContactPage = lazyNamed(() => import('./components/legal/ContactPage'), 'ContactPage');
 
-// Lazy-Loaded Customer Portal Components
-const CustomerDashboard = lazyNamed(() => import('./components/customer/CustomerDashboard'), 'CustomerDashboard');
-const CustomerOrders = lazyNamed(() => import('./components/customer/CustomerOrders'), 'CustomerOrders');
-const CustomerMeasurements = lazyNamed(() => import('./components/customer/CustomerMeasurements'), 'CustomerMeasurements');
-const CustomerProfile = lazyNamed(() => import('./components/customer/CustomerProfile'), 'CustomerProfile');
+// Lazy-Loaded Unified Customer Account Portal
 const AccountPage = lazyNamed(() => import('./components/customer/AccountPage'), 'AccountPage');
 
 // Ready-Made Commerce (Provider stays eager for cart count; pages & modals lazy-loaded)
@@ -360,14 +356,15 @@ const AppRouterContent: React.FC = () => {
   }
 
   // ==========================================
-  // 3. CUSTOMER ACCOUNT & DASHBOARD (/account, /dashboard, /customer/*)
+  // 3. UNIFIED CUSTOMER ACCOUNT (/account + legacy redirects)
   // ==========================================
-  if (currentPath === '/account' || currentPath === '/dashboard' || currentPath.startsWith('/customer')) {
+  const cleanCustomerPath = currentPath.split('?')[0];
+  if (cleanCustomerPath === '/account' || cleanCustomerPath === '/dashboard' || cleanCustomerPath.startsWith('/customer')) {
     if (isLoading) {
       return (
-        <div className="min-h-screen bg-cream-100 flex flex-col items-center justify-center p-4">
-          <Loader2 className="w-8 h-8 animate-spin text-orange-600 mb-2" />
-          <p className="text-xs text-purple-950/70 font-medium">Loading your atelier account...</p>
+        <div className="min-h-screen bg-[#FCFBF8] flex flex-col items-center justify-center p-4">
+          <Loader2 className="w-8 h-8 animate-spin text-[#2C3A52] mb-2" />
+          <p className="text-xs text-[#434C5E] font-medium">Loading your atelier account...</p>
         </div>
       );
     }
@@ -376,17 +373,23 @@ const AppRouterContent: React.FC = () => {
       return <Navigate to="/login" replace />;
     }
 
+    if (cleanCustomerPath !== '/account') {
+      const tabTarget =
+        cleanCustomerPath === '/customer/measurements'
+          ? 'measurements'
+          : cleanCustomerPath === '/customer/profile'
+          ? 'profile'
+          : 'orders';
+      return <Navigate to={`/account?tab=${tabTarget}`} replace />;
+    }
+
     return (
       <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
         <SEOHead title="আমার একাউন্ট (Customer Portal) | Digital Dorji" />
         <Header />
         <main className="flex-1 w-full pb-20 md:pb-12">
           <Suspense fallback={<StorefrontLoadingFallback />}>
-            {currentPath === '/account' && <AccountPage />}
-            {(currentPath === '/dashboard' || currentPath === '/customer/dashboard') && <CustomerDashboard />}
-            {currentPath === '/customer/orders' && <CustomerOrders />}
-            {currentPath === '/customer/measurements' && <CustomerMeasurements />}
-            {currentPath === '/customer/profile' && <CustomerProfile />}
+            <AccountPage />
           </Suspense>
         </main>
         <MobileBottomNav />

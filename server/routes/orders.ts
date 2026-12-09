@@ -1,7 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { db, RelationalOrder } from '../db';
 import { optionalAuth, AuthenticatedRequest } from '../auth';
-import { orderPlacementRateLimiter } from '../lib/security';
 import {
   validatePickupEligibility,
   evaluateStoreFreeZone,
@@ -25,12 +24,11 @@ function normalizePhone(phone: string): string {
 }
 
 /**
- * POST /api/orders
- * Public endpoint: Allows guest checkout OR authenticated customer order placement.
- * Collects customer name, phone number, delivery address, measurements, garment details,
- * fabric pickup info, and payment information.
+ * POST /api/orders (and shared handler for POST /api/customer/orders)
+ * Allows guest checkout OR authenticated customer order placement with full
+ * pickup-radius validation, dual-address delivery fee computation, and inventory sync.
  */
-ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: AuthenticatedRequest, res: Response) => {
+export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   const orderData = req.body;
 
   if (!orderData) {
@@ -616,7 +614,9 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     order: newOrder,
     isGuest
   });
-});
+}
+
+ordersRouter.post('/', optionalAuth, handleCreateOrder);
 
 /**
  * GET or POST /api/orders/track

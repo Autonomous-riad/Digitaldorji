@@ -1,5 +1,67 @@
 import { NotificationIconType, OrderNotification } from '../types/notifications';
 
+export const CANONICAL_STAGE_ORDER = [
+  'pickup_scheduled',
+  'deliveryman_enroute_pickup',
+  'fabric_received_at_shop',
+  'cutting_in_progress',
+  'stitching_in_progress',
+  'quality_and_ironing',
+  'out_for_delivery',
+  'delivered',
+] as const;
+
+export type CanonicalOrderStage = (typeof CANONICAL_STAGE_ORDER)[number] | 'cancelled';
+
+/**
+ * Maps legacy, shorthand, payment, and admin stage names onto one canonical pipeline.
+ */
+export function normalizeCanonicalStage(stage?: string): CanonicalOrderStage {
+  const norm = String(stage || '').trim().toLowerCase();
+  switch (norm) {
+    case 'pending':
+    case 'pending_pickup':
+    case 'pickup_scheduled':
+      return 'pickup_scheduled';
+    case 'deliveryman_enroute_pickup':
+    case 'pickup_enroute':
+    case 'in_transit':
+      return 'deliveryman_enroute_pickup';
+    case 'fabric_received_at_shop':
+    case 'fabric_received':
+    case 'fabric_picked':
+    case 'confirmed':
+    case 'ready_made_confirmed':
+      return 'fabric_received_at_shop';
+    case 'cutting':
+    case 'cutting_in_progress':
+      return 'cutting_in_progress';
+    case 'sewing':
+    case 'stitching':
+    case 'stitching_in_progress':
+      return 'stitching_in_progress';
+    case 'ready':
+    case 'quality_check':
+    case 'quality_and_ironing':
+    case 'processing':
+    case 'ironing':
+      return 'quality_and_ironing';
+    case 'out_for_delivery':
+    case 'dispatched':
+    case 'shipped':
+      return 'out_for_delivery';
+    case 'delivered':
+    case 'completed':
+      return 'delivered';
+    case 'cancelled':
+    case 'canceled':
+    case 'refunded':
+      return 'cancelled';
+    default:
+      return 'pickup_scheduled';
+  }
+}
+
 export interface StageMetaInfo {
   stageKey: string;
   stageTitleEn: string;
@@ -12,7 +74,7 @@ export interface StageMetaInfo {
 }
 
 export function getStageMeta(stage: string, context?: { garmentName?: string; orderNumber?: string; riderName?: string; tailorName?: string }): StageMetaInfo {
-  const norm = (stage || '').toLowerCase();
+  const norm = normalizeCanonicalStage(stage);
   const garment = context?.garmentName || 'Bespoke Garment';
   const rider = context?.riderName || 'Md. Kamrul Hasan';
   const tailor = context?.tailorName || 'Ustad Jalal Master';
@@ -43,8 +105,6 @@ export function getStageMeta(stage: string, context?: { garmentName?: string; or
       };
 
     case 'fabric_received_at_shop':
-    case 'fabric_picked':
-    case 'fabric_received':
       return {
         stageKey: 'fabric_received_at_shop',
         stageTitleEn: 'Fabric Picked Up & Received',
@@ -56,7 +116,6 @@ export function getStageMeta(stage: string, context?: { garmentName?: string; or
         bgClass: 'bg-emerald-50 border-emerald-200'
       };
 
-    case 'cutting':
     case 'cutting_in_progress':
       return {
         stageKey: 'cutting_in_progress',
@@ -69,7 +128,6 @@ export function getStageMeta(stage: string, context?: { garmentName?: string; or
         bgClass: 'bg-amber-50 border-amber-200'
       };
 
-    case 'sewing':
     case 'stitching_in_progress':
       return {
         stageKey: 'stitching_in_progress',
@@ -82,9 +140,7 @@ export function getStageMeta(stage: string, context?: { garmentName?: string; or
         bgClass: 'bg-indigo-50 border-indigo-200'
       };
 
-    case 'ready':
     case 'quality_and_ironing':
-    case 'quality_check':
       return {
         stageKey: 'quality_and_ironing',
         stageTitleEn: 'Ready for Delivery (QC Passed)',

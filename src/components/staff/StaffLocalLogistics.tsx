@@ -95,7 +95,8 @@ export const StaffLocalLogistics: React.FC = () => {
 
   const isLocalDeliveryOrder = (o: any) => {
     if (o.deliveryMode === 'local_rider') return true;
-    const areaText = `${o.pickupAddress?.district || ''} ${o.pickupAddress?.area || ''} ${o.pickupAddress?.streetAddress || ''}`.toLowerCase();
+    const dest = o.deliveryAddress || o.pickupAddress;
+    const areaText = `${dest?.district || ''} ${dest?.area || ''} ${dest?.streetAddress || ''}`.toLowerCase();
     return (
       !o.deliveryMode ||
       areaText.includes('chattogram') ||
@@ -140,11 +141,12 @@ export const StaffLocalLogistics: React.FC = () => {
       if (deliveryFilter !== 'all' && normalized !== deliveryFilter) return false;
 
       if (!q) return true;
+      const dest = o.deliveryAddress || o.pickupAddress;
       return (
         String(o.orderNumber || o.id || '').toLowerCase().includes(q) ||
-        String(o.customerName || '').toLowerCase().includes(q) ||
-        String(o.customerPhone || o.pickupAddress?.phone || '').toLowerCase().includes(q) ||
-        String(o.pickupAddress?.streetAddress || o.pickupAddress?.area || '').toLowerCase().includes(q)
+        String(dest?.fullName || o.customerName || '').toLowerCase().includes(q) ||
+        String(dest?.phone || o.customerPhone || o.pickupAddress?.phone || '').toLowerCase().includes(q) ||
+        String(dest?.streetAddress || dest?.area || '').toLowerCase().includes(q)
       );
     });
   }, [deliveries, localOnly, deliveryFilter, search]);
@@ -536,7 +538,11 @@ export const StaffLocalLogistics: React.FC = () => {
               const stage = o.currentStage || o.status || 'ready';
               const isDelivered = stage === 'delivered';
               const isOut = stage === 'out_for_delivery';
-              const phone = o.customerPhone || o.pickupAddress?.phone;
+              const deliveryDest = o.deliveryAddress || o.pickupAddress;
+              const hasSeparateDelivery =
+                o.deliverySameAsPickup === false && Boolean(o.deliveryAddress);
+              const recipientName = deliveryDest?.fullName || o.customerName;
+              const phone = deliveryDest?.phone || o.customerPhone || o.pickupAddress?.phone;
               const isCOD =
                 o.paymentMethod === 'cod' ||
                 o.paymentStatus === 'cod_pending' ||
@@ -574,6 +580,11 @@ export const StaffLocalLogistics: React.FC = () => {
                             {t('Ready-Made', 'রেডিমেড')}
                           </span>
                         )}
+                        {hasSeparateDelivery && (
+                          <span className="text-[11px] font-semibold text-[#115E59]">
+                            · {t('Separate Delivery', 'আলাদা ডেলিভারি')}
+                          </span>
+                        )}
                         {isCOD && !isDelivered && (
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-900 border border-amber-200">
                             <Banknote className="w-3 h-3" />
@@ -583,7 +594,7 @@ export const StaffLocalLogistics: React.FC = () => {
                       </div>
 
                       <h3 className="text-sm font-bold text-slate-950">
-                        {o.customerName}{' '}
+                        {recipientName}{' '}
                         <span className="font-normal text-slate-500">
                           — {o.garment?.nameEn || t('Order Item', 'পোশাক')}
                         </span>
@@ -592,9 +603,9 @@ export const StaffLocalLogistics: React.FC = () => {
                         <MapPin className="w-3.5 h-3.5 text-[#115E59] shrink-0 mt-0.5" />
                         <span>
                           {[
-                            o.pickupAddress?.streetAddress,
-                            o.pickupAddress?.area,
-                            o.pickupAddress?.district
+                            deliveryDest?.streetAddress,
+                            deliveryDest?.area,
+                            deliveryDest?.district
                           ]
                             .filter(Boolean)
                             .join(', ') || 'Chattogram'}

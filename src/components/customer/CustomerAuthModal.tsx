@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
-import { Scissors, Mail, Lock, User, Phone, MapPin, Sparkles, AlertCircle } from 'lucide-react';
+import { Scissors, Mail, Lock, User, Phone, MapPin, AlertCircle } from 'lucide-react';
 import { LoginValidationSchema, RegisterValidationSchema, formatZodErrors, normalizeBDPhone } from '../../utils/validation';
 import { toast } from 'sonner';
 import { ModalShell } from '../common/ModalShell';
@@ -21,12 +21,12 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
   const { t } = useTailor();
 
   const [mode, setMode] = useState<'login' | 'register'>(defaultMode);
-  const [email, setEmail] = useState(defaultMode === 'login' ? 'customer@example.com' : '');
-  const [password, setPassword] = useState(defaultMode === 'login' ? 'customer123' : '');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
-  const [gender, setGender] = useState<'men' | 'women'>('men');
+  const [gender] = useState<'men' | 'women'>('men');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [generalError, setGeneralError] = useState('');
 
@@ -81,15 +81,6 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
     }
   };
 
-  const fillDemoCustomer = () => {
-    setMode('login');
-    setEmail('customer@example.com');
-    setPassword('customer123');
-    setFieldErrors({});
-    setGeneralError('');
-    toast.info(t('Demo customer credentials filled', 'ডেমো গ্রাহকের তথ্য পূরণ করা হয়েছে'));
-  };
-
   return (
     <ModalShell
       onClose={onClose}
@@ -112,13 +103,13 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
         </span>
       }
       subtitle={t('Manage tailoring orders, saved measurements & pickups', 'সেলাই অর্ডার ও মাপের প্রোফাইল সংরক্ষণ করুন')}
-      bodyClassName="p-5 sm:p-6 space-y-3 text-xs"
+      bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
       footer={
         <div className="space-y-3">
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full py-2.5 px-4 bg-purple-950 hover:bg-purple-900 text-cream-50 font-bold rounded-xl transition-colors cursor-pointer shadow-sm text-xs focus-visible:ring-2 focus-visible:ring-purple-950 focus-visible:outline-none disabled:opacity-50"
+            className="w-full py-2.5 px-4 bg-[#2C3A52] hover:bg-[#1E2530] text-[#FCFBF8] font-bold rounded-xl transition-colors cursor-pointer shadow-xs text-xs focus-visible:ring-2 focus-visible:ring-[#2C3A52] focus-visible:outline-none disabled:opacity-50"
           >
             {isLoading
               ? t('Processing...', 'প্রক্রিয়াধীন...')
@@ -127,21 +118,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
               : t('Complete Registration', 'রেজিস্ট্রেশন সম্পন্ন করুন')}
           </button>
 
-          {mode === 'login' && (
-            <div className="flex items-center justify-between text-xs pt-1 border-t border-cream-300">
-              <span className="text-purple-950/70">{t('Demo account:', 'ডেমো অ্যাকাউন্ট:')}</span>
-              <button
-                onClick={fillDemoCustomer}
-                type="button"
-                className="text-purple-900 hover:text-purple-950 font-bold flex items-center gap-1 cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 rounded p-1"
-              >
-                <Sparkles className="w-3 h-3 text-purple-900" />
-                <span>{t('Fill Demo Customer', 'ডেমো গ্রাহক অটো ফিল')}</span>
-              </button>
-            </div>
-          )}
-
-          <div className="text-center text-xs text-purple-950/70 pt-1 border-t border-cream-300">
+          <div className="text-center text-xs text-[#434C5E] pt-1 border-t border-[#DCE0E6]">
             {mode === 'login' ? (
               <p>
                 {t("Don't have an account yet?", 'এখনও অ্যাকাউন্ট নেই?')}{' '}
@@ -154,7 +131,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
                     setFieldErrors({});
                     setGeneralError('');
                   }}
-                  className="text-purple-900 font-bold hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 rounded px-1"
+                  className="text-[#2C3A52] font-bold hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-[#2C3A52] rounded px-1"
                 >
                   {t('Register here', 'রেজিস্ট্রেশন করুন')}
                 </button>
@@ -166,12 +143,12 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
                   type="button"
                   onClick={() => {
                     setMode('login');
-                    setEmail('customer@example.com');
-                    setPassword('customer123');
+                    setEmail('');
+                    setPassword('');
                     setFieldErrors({});
                     setGeneralError('');
                   }}
-                  className="text-purple-900 font-bold hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 rounded px-1"
+                  className="text-[#2C3A52] font-bold hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-[#2C3A52] rounded px-1"
                 >
                   {t('Sign in', 'লগইন করুন')}
                 </button>
@@ -190,19 +167,22 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
 
       {mode === 'register' && (
         <div>
-          <label className="block text-purple-900 font-medium mb-1">{t('Full Name', 'পূর্ণ নাম')} <span className="text-rose-600">*</span></label>
+          <label className="block text-[#1E2530] font-semibold mb-1">
+            {t('Full Name', 'পূর্ণ নাম')} <span className="text-rose-600">*</span>
+          </label>
           <div className="relative">
-            <User className="w-4 h-4 text-purple-950/60 absolute left-3 top-2.5" />
+            <User className="w-4 h-4 text-[#64748B] absolute left-3 top-2.5" />
             <input
               type="text"
               required
+              autoComplete="name"
               value={name}
               onChange={(e) => {
                 setName(e.target.value);
                 if (fieldErrors.name) setFieldErrors(prev => ({ ...prev, name: '' }));
               }}
-              placeholder="e.g. Tanvir Ahmed"
-              className={`w-full pl-9 pr-3 py-2 bg-purple-50 border ${fieldErrors.name ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-purple-200'} rounded-xl text-purple-950 focus:outline-none focus:ring-2 focus:ring-orange-500`}
+              placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
+              className={`w-full pl-9 pr-3 py-2 bg-[#F6F4EF] border ${fieldErrors.name ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-[#C5CBD4]'} rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
             />
           </div>
           {fieldErrors.name && (
@@ -212,19 +192,22 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
       )}
 
       <div>
-        <label className="block text-purple-900 font-medium mb-1">{t('Email Address', 'ইমেইল অ্যাড্রেস')} <span className="text-rose-600">*</span></label>
+        <label className="block text-[#1E2530] font-semibold mb-1">
+          {t('Email Address', 'ইমেইল অ্যাড্রেস')} <span className="text-rose-600">*</span>
+        </label>
         <div className="relative">
-          <Mail className="w-4 h-4 text-purple-950/60 absolute left-3 top-2.5" />
+          <Mail className="w-4 h-4 text-[#64748B] absolute left-3 top-2.5" />
           <input
             type="email"
             required
+            autoComplete="email"
             value={email}
             onChange={(e) => {
               setEmail(e.target.value);
               if (fieldErrors.email) setFieldErrors(prev => ({ ...prev, email: '' }));
             }}
-            placeholder="customer@example.com"
-            className={`w-full pl-9 pr-3 py-2 bg-purple-50 border ${fieldErrors.email ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-purple-200'} rounded-xl text-purple-950 focus:outline-none focus:ring-2 focus:ring-orange-500`}
+            placeholder="name@example.com"
+            className={`w-full pl-9 pr-3 py-2 bg-[#F6F4EF] border ${fieldErrors.email ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-[#C5CBD4]'} rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
           />
         </div>
         {fieldErrors.email && (
@@ -233,19 +216,22 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
       </div>
 
       <div>
-        <label className="block text-purple-900 font-medium mb-1">{t('Password', 'পাসওয়ার্ড')} <span className="text-rose-600">*</span></label>
+        <label className="block text-[#1E2530] font-semibold mb-1">
+          {t('Password', 'পাসওয়ার্ড')} <span className="text-rose-600">*</span>
+        </label>
         <div className="relative">
-          <Lock className="w-4 h-4 text-purple-950/60 absolute left-3 top-2.5" />
+          <Lock className="w-4 h-4 text-[#64748B] absolute left-3 top-2.5" />
           <input
             type="password"
             required
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
             value={password}
             onChange={(e) => {
               setPassword(e.target.value);
               if (fieldErrors.password) setFieldErrors(prev => ({ ...prev, password: '' }));
             }}
             placeholder="••••••••"
-            className={`w-full pl-9 pr-3 py-2 bg-purple-50 border ${fieldErrors.password ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-purple-200'} rounded-xl text-purple-950 focus:outline-none focus:ring-2 focus:ring-orange-500`}
+            className={`w-full pl-9 pr-3 py-2 bg-[#F6F4EF] border ${fieldErrors.password ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-[#C5CBD4]'} rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
           />
         </div>
         {fieldErrors.password && (
@@ -256,18 +242,21 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
       {mode === 'register' && (
         <>
           <div>
-            <label className="block text-purple-900 font-medium mb-1">{t('Phone (Mobile / WhatsApp)', 'ফোন নম্বর')} <span className="text-rose-600">*</span></label>
+            <label className="block text-[#1E2530] font-semibold mb-1">
+              {t('Phone (Mobile / WhatsApp)', 'ফোন নম্বর')} <span className="text-rose-600">*</span>
+            </label>
             <div className="relative">
-              <Phone className="w-4 h-4 text-purple-950/60 absolute left-3 top-2.5" />
+              <Phone className="w-4 h-4 text-[#64748B] absolute left-3 top-2.5" />
               <input
                 type="tel"
+                autoComplete="tel"
                 value={phone}
                 onChange={(e) => {
                   setPhone(e.target.value);
                   if (fieldErrors.phone) setFieldErrors(prev => ({ ...prev, phone: '' }));
                 }}
-                placeholder="01711234567"
-                className={`w-full pl-9 pr-3 py-2 bg-purple-50 border ${fieldErrors.phone ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-purple-200'} rounded-xl text-purple-950 focus:outline-none focus:ring-2 focus:ring-orange-500`}
+                placeholder="01712345678"
+                className={`w-full pl-9 pr-3 py-2 bg-[#F6F4EF] border ${fieldErrors.phone ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-[#C5CBD4]'} rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
               />
             </div>
             {fieldErrors.phone && (
@@ -275,15 +264,18 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
             )}
           </div>
           <div>
-            <label className="block text-purple-900 font-medium mb-1">{t('Delivery Address in Bangladesh', 'ডেলিভারির ঠিকানা')}</label>
+            <label className="block text-[#1E2530] font-semibold mb-1">
+              {t('Delivery Address in Bangladesh', 'ডেলিভারির ঠিকানা')}
+            </label>
             <div className="relative">
-              <MapPin className="w-4 h-4 text-purple-950/60 absolute left-3 top-2.5" />
+              <MapPin className="w-4 h-4 text-[#64748B] absolute left-3 top-2.5" />
               <input
                 type="text"
+                autoComplete="street-address"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="Road 9/A, Dhanmondi, Dhaka"
-                className="w-full pl-9 pr-3 py-2 bg-purple-50 border border-purple-200 rounded-xl text-purple-950 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                placeholder={t('House, Road, Area, Chattogram', 'বাসা, রোড, এলাকা, চট্টগ্রাম')}
+                className="w-full pl-9 pr-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]"
               />
             </div>
           </div>

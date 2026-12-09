@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { db } from '../db';
 import { requireCustomer, optionalAuth, AuthenticatedRequest, hashPassword } from '../auth';
+import { handleCreateOrder } from './orders';
 
 export const customerRouter = Router();
 
@@ -131,34 +132,9 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
   );
 }
 
-function getUserSavedAddresses(userId: string, user?: any) {
+function getUserSavedAddresses(userId: string) {
   const allAddresses = db.getData().addresses || [];
-  const matches = allAddresses.filter(a => a.customer_id === userId);
-  if (matches.length > 0) return matches;
-
-  // Seed default address from user profile if none exist yet
-  if (user) {
-    const defaultAddr = {
-      id: `addr-${userId}-default`,
-      customer_id: userId,
-      label: 'Home (বাসা)',
-      district: user.city || 'Chattogram',
-      thana: 'Bayazid Bostami',
-      area: 'Oxygen Residential Area',
-      street: user.address || 'Road 2, Oxygen Moor, Chattogram',
-      landmark: 'Near Oxygen Mosque',
-      is_default: true,
-      created_at: new Date().toISOString()
-    };
-    db.mutate(data => {
-      if (!data.addresses) data.addresses = [];
-      if (!data.addresses.some(a => a.customer_id === userId)) {
-        data.addresses.push(defaultAddr);
-      }
-    });
-    return [defaultAddr];
-  }
-  return [];
+  return allAddresses.filter(a => a.customer_id === userId);
 }
 
 // GET /api/customer/dashboard
@@ -170,7 +146,7 @@ customerRouter.get('/dashboard', requireCustomer, (req: AuthenticatedRequest, re
   // Match orders by userId, phone, or email across both bespoke and ready-made
   const userOrders = getUserAllOrders(userId, userPhone, userEmail);
   const userMeasurements = db.getData().savedMeasurements.filter(m => m.userId === userId);
-  const userAddresses = getUserSavedAddresses(userId, req.user);
+  const userAddresses = getUserSavedAddresses(userId);
   const userPickups = db.getData().pickups.filter(p => {
     const matchedOrder = userOrders.find(o => o.id === p.orderId || o.orderNumber === p.orderNumber);
     return !!matchedOrder;
@@ -224,58 +200,8 @@ customerRouter.get('/orders', requireCustomer, (req: AuthenticatedRequest, res: 
   res.json({ orders: userOrders });
 });
 
-// POST /api/customer/orders - place new tailoring order (Allows guests)
-customerRouter.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
-  const isGuest = !req.user;
-  const userId = req.user?.id || 'guest-' + Date.now().toString(36);
-  const orderData = req.body;
-
-  const customerName = req.user?.name || orderData.customerName || orderData.pickupAddress?.fullName || 'Guest Customer';
-  const customerPhone = orderData.pickupAddress?.phone || req.user?.phone || orderData.customerPhone || 'N/A';
-  const customerEmail = req.user?.email || orderData.customerEmail || 'guest@example.com';
-
-  const newOrder = {
-    ...orderData,
-    id: 'ord-' + Date.now().toString(36),
-    orderNumber: 'DB-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000),
-    userId,
-    customerName,
-    customerPhone,
-    customerEmail,
-    isGuest,
-    createdAt: new Date().toISOString(),
-    currentStage: 'pickup_scheduled',
-    assignedTailor: 'Al-Amin Shikder',
-    assignedRider: 'Rashedul Karim'
-  };
-
-  // Also create a pickup entry if doorstep pickup requested
-  const newPickup = {
-    id: 'pck-' + Date.now().toString(36),
-    orderId: newOrder.id,
-    orderNumber: newOrder.orderNumber,
-    customerName,
-    customerPhone,
-    area: newOrder.pickupAddress?.area || 'Oxygen',
-    address: `${newOrder.pickupAddress?.streetAddress || ''}, ${newOrder.pickupAddress?.apartmentFloor || ''}`,
-    scheduledDate: newOrder.pickupAddress?.pickupDate || new Date().toISOString().split('T')[0],
-    slot: newOrder.pickupAddress?.pickupSlot === 'morning' ? 'Morning (10:00 AM - 1:00 PM)' : 'Afternoon (2:00 PM - 5:00 PM)',
-    status: 'pending',
-    assignedRider: 'Rashedul Karim',
-    itemsCount: 1,
-    fabricNotes: newOrder.fabricDetails?.fabricType || 'Bespoke tailoring cloth piece'
-  };
-
-  db.mutate(data => {
-    data.orders.unshift(newOrder);
-    data.pickups.unshift(newPickup);
-  });
-
-  res.status(201).json({
-    message: 'Tailoring order placed successfully',
-    order: newOrder
-  });
-});
+// POST /api/customer/orders - delegates to unified validated tailoring order handler
+customerRouter.post('/orders', optionalAuth, handleCreateOrder);
 
 // GET /api/customer/measurements
 customerRouter.get('/measurements', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
@@ -332,7 +258,7 @@ customerRouter.delete('/measurements/:id', requireCustomer, (req: AuthenticatedR
 // GET /api/customer/addresses - Persistent Saved Addresses in Central DB
 customerRouter.get('/addresses', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
-  const addresses = getUserSavedAddresses(userId, req.user);
+  const addresses = getUserSavedAddresses(userId);
   res.json({ addresses });
 });
 

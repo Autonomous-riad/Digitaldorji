@@ -1,8 +1,9 @@
 import { Router, Request, Response } from 'express';
 import { db, Payment, Notification, restoreBespokeOrderInventory, restoreReadyMadeOrderInventory } from '../db';
 import { sslcommerz } from '../sslcommerz';
-import { requireStaffOrAdmin, AuthenticatedRequest } from '../auth';
+import { AuthenticatedRequest } from '../auth';
 import { requirePermission } from '../lib/permissions';
+import { broadcastServerNotification } from './realtime';
 
 export const paymentRouter = Router();
 
@@ -117,7 +118,7 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
   // If order does not exist yet but client sent order_data, upsert it with proper stage & stock handling
   if (!order && order_data) {
     const isShopFabric = order_data.fabricDetails?.fabricSource === 'shop_fabric' || order_data.fabricSource === 'shop_fabric';
-    const initialStage = isShopFabric ? 'fabric_received' : 'pending_pickup';
+    const initialStage = isShopFabric ? 'fabric_received_at_shop' : 'pickup_scheduled';
     order = {
       ...order_data,
       id: order_data.id || `ord-${Date.now().toString(36)}`,
@@ -346,13 +347,13 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       matchedOrder.cardType = valData.card_type || payload.card_type;
       matchedOrder.cardIssuer = valData.card_issuer;
 
-      // If website fabric order was waiting at fabric_received for online payment, advance to cutting
+      // If website fabric order was waiting at fabric_received_at_shop for online payment, advance to cutting_in_progress
       if (
         (matchedOrder.fabricSource === 'shop_fabric' || matchedOrder.fabricDetails?.fabricSource === 'shop_fabric') &&
-        matchedOrder.currentStage === 'fabric_received'
+        (matchedOrder.currentStage === 'fabric_received' || matchedOrder.currentStage === 'fabric_received_at_shop')
       ) {
-        matchedOrder.currentStage = 'cutting';
-        matchedOrder.status = 'cutting';
+        matchedOrder.currentStage = 'cutting_in_progress';
+        matchedOrder.status = 'cutting_in_progress';
       }
 
       // Status history entry
@@ -453,6 +454,30 @@ async function processSuccessfulPayment(payload: any, res: Response) {
 
   if (notFound) {
     return res.redirect(`/order/${orderNumber || 'unknown'}/failed?reason=order_not_found`);
+  }
+
+  const liveOrder = matchedOrder || matchedReadyMadeOrder;
+  if (liveOrder) {
+    const liveStage = matchedOrder ? matchedOrder.currentStage : 'fabric_received_at_shop';
+    broadcastServerNotification(
+      {
+        id: `notif-pay-${Date.now().toString(36)}`,
+        orderId: liveOrder.id,
+        orderNumber: liveOrder.orderNumber || liveOrder.order_number,
+        customerPhone: liveOrder.customerPhone || liveOrder.pickupAddress?.phone || liveOrder.customer_phone,
+        customerEmail: liveOrder.customerEmail || liveOrder.customer_email,
+        customerName: liveOrder.customerName || liveOrder.customer_name,
+        stage: liveStage,
+        stageTitleEn: 'Payment Confirmed',
+        stageTitleBn: 'পেমেন্ট নিশ্চিত হয়েছে',
+        messageEn: `Online payment of ৳${verifiedAmount} confirmed for order #${liveOrder.orderNumber || liveOrder.order_number}.`,
+        messageBn: `অর্ডার #${liveOrder.orderNumber || liveOrder.order_number}-এর জন্য ৳${verifiedAmount} পেমেন্ট নিশ্চিত হয়েছে।`,
+        timestamp: new Date().toISOString(),
+        read: false,
+        iconType: 'ready'
+      },
+      liveOrder
+    );
   }
 
   const redirectOrderNumber = matchedReadyMadeOrder?.order_number || matchedOrder?.orderNumber || orderNumber || 'success';

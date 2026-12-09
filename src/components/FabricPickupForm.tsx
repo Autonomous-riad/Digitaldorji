@@ -1,5 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useTailor } from '../context/TailorContext';
+import { useAuth } from '../context/AuthContext';
+import { customerApi } from '../services/api';
 import { 
   BANGLADESH_DIVISIONS, 
   BANGLADESH_64_DISTRICTS, 
@@ -43,7 +45,8 @@ import {
   X,
   Sparkles,
   Camera,
-  Upload
+  Upload,
+  Bookmark
 } from 'lucide-react';
 import { countFacetValues, toggleArrayValue } from '../utils/facetedFilter';
 
@@ -70,6 +73,17 @@ export const FabricPickupForm: React.FC = () => {
     calculatePricing 
   } = useTailor();
 
+  const { user } = useAuth();
+  const [savedAddresses, setSavedAddresses] = useState<Array<{
+    id: string;
+    label: string;
+    district?: string;
+    thana?: string;
+    area?: string;
+    street?: string;
+    landmark?: string;
+    is_default?: boolean;
+  }>>([]);
   const [showFabricPicker, setShowFabricPicker] = useState(!selectedShopFabric);
   const [pickerSearch, setPickerSearch] = useState('');
   const [pickerMaterials, setPickerMaterials] = useState<string[]>([]);
@@ -78,6 +92,30 @@ export const FabricPickupForm: React.FC = () => {
   const [pickerInStockOnly, setPickerInStockOnly] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [showOwnFabricPinError, setShowOwnFabricPinError] = useState(false);
+
+  const authUserId = user?.id || '';
+  const authUserRole = user?.role || '';
+
+  useEffect(() => {
+    if (!authUserId || authUserRole !== 'customer') {
+      setSavedAddresses([]);
+      return;
+    }
+    let cancelled = false;
+    customerApi
+      .getAddresses()
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.addresses)) {
+          setSavedAddresses(res.addresses);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSavedAddresses([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUserId, authUserRole]);
 
   const catalogFabrics = fabrics && fabrics.length > 0 ? fabrics : DIGITAL_FABRICS_DATA;
 
@@ -364,6 +402,109 @@ export const FabricPickupForm: React.FC = () => {
         distanceFromShopKm: merged.distanceFromShopKm,
       },
     });
+  };
+
+  const applySavedAddress = (
+    addr: {
+      id: string;
+      label: string;
+      district?: string;
+      thana?: string;
+      area?: string;
+      street?: string;
+      landmark?: string;
+    },
+    target: 'pickup' | 'delivery'
+  ) => {
+    const rawDistrict = (addr.district || 'chattogram').trim().toLowerCase();
+    const matchedDistrict =
+      BANGLADESH_64_DISTRICTS.find(
+        (d) =>
+          d.id.toLowerCase() === rawDistrict ||
+          d.nameEn.toLowerCase() === rawDistrict ||
+          rawDistrict.includes(d.nameEn.toLowerCase())
+      ) || BANGLADESH_64_DISTRICTS.find((d) => d.id === 'chattogram') || BANGLADESH_64_DISTRICTS[0];
+
+    const thanas = getThanasForDistrict(matchedDistrict.id);
+    const rawThana = (addr.thana || '').trim().toLowerCase();
+    const matchedThana =
+      thanas.find(
+        (th) =>
+          th.id.toLowerCase() === rawThana ||
+          th.nameEn.toLowerCase() === rawThana ||
+          (rawThana && th.nameEn.toLowerCase().includes(rawThana))
+      ) || thanas[0];
+
+    const rawArea = (addr.area || '').trim();
+    const matchedOxygen =
+      matchedDistrict.id === 'chattogram'
+        ? OXYGEN_CHATTOGRAM_ZONES.find((z) => {
+            const haystack = `${rawArea} ${addr.street || ''} ${rawThana}`.toLowerCase();
+            return (
+              z.nameEn.toLowerCase().includes(rawArea.toLowerCase()) ||
+              (rawArea.length >= 3 && haystack.includes(z.nameEn.split(' ')[0].toLowerCase()))
+            );
+          })
+        : undefined;
+
+    const matchedFree = findMatchingFreePickupZone(shopSettings?.freePickupZones, {
+      oxygenZoneId: matchedOxygen?.id,
+      district: matchedDistrict.id,
+      thana: matchedThana?.id || addr.thana || '',
+      area: rawArea || matchedThana?.nameEn || '',
+    });
+
+    const currentTarget = target === 'pickup' ? pickupAddress : deliveryAddress;
+    const patch: Partial<typeof pickupAddress> = {
+      fullName: currentTarget.fullName?.trim() ? currentTarget.fullName : user?.name || currentTarget.fullName,
+      phone: currentTarget.phone?.trim()
+        ? currentTarget.phone
+        : user?.phone
+        ? normalizeBDPhone(user.phone)
+        : currentTarget.phone,
+      division: matchedDistrict.divisionEn,
+      district: matchedDistrict.id,
+      thana: matchedThana?.id || addr.thana || '',
+      area: rawArea || matchedThana?.nameEn || '',
+      streetAddress: addr.street || '',
+      apartmentFloor: addr.landmark || '',
+      oxygenZoneId: matchedOxygen?.id,
+      freePickupZoneId: matchedFree?.id,
+    };
+
+    if (target === 'pickup') {
+      updatePickupAddress(patch);
+      syncSamplePickupAddress(patch);
+      setShowOwnFabricPinError(false);
+      setFieldErrors((prev) => ({
+        ...prev,
+        fullName: '',
+        phone: '',
+        division: '',
+        district: '',
+        thana: '',
+        area: '',
+        streetAddress: '',
+      }));
+      toast.success(
+        t(`Filled from saved "${addr.label}" address.`, `সংরক্ষিত "${addr.label}" ঠিকানা যুক্ত হয়েছে।`)
+      );
+    } else {
+      updateDeliveryAddress(patch);
+      setFieldErrors((prev) => ({
+        ...prev,
+        delivery_fullName: '',
+        delivery_phone: '',
+        delivery_division: '',
+        delivery_district: '',
+        delivery_thana: '',
+        delivery_area: '',
+        delivery_streetAddress: '',
+      }));
+      toast.success(
+        t(`Delivery filled from saved "${addr.label}" address.`, `ডেলিভারিতে সংরক্ষিত "${addr.label}" ঠিকানা যুক্ত হয়েছে।`)
+      );
+    }
   };
 
   const handleDivisionChange = (newDiv: string) => {
@@ -1568,6 +1709,30 @@ export const FabricPickupForm: React.FC = () => {
             </div>
           )}
 
+          {/* One-click Saved Address Quick-Fill (Signed-in Customers) */}
+          {savedAddresses.length > 0 && (
+            <div className="p-3 rounded-xl bg-[#F4F1EA] border border-[#DCE0E6] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#1E2530] shrink-0">
+                <Bookmark className="w-3.5 h-3.5 text-[#2C3A52]" />
+                <span>{t('Fill from Saved Address:', 'সংরক্ষিত ঠিকানা থেকে পূরণ করুন:')}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {savedAddresses.map((addr) => (
+                  <button
+                    key={addr.id}
+                    type="button"
+                    onClick={() => applySavedAddress(addr, 'pickup')}
+                    className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border border-[#C5CBD4] hover:border-[#2C3A52] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/40"
+                    title={[addr.street, addr.area, addr.district].filter(Boolean).join(', ')}
+                  >
+                    {addr.label}
+                    {addr.area ? ` · ${addr.area}` : ''}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Part A Contact & Address Inputs */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             {/* Customer Full Name */}
@@ -1870,6 +2035,30 @@ export const FabricPickupForm: React.FC = () => {
                   outOfZoneMessageEn={`Outside our ${storeRadiusKm.toFixed(1)} km local rider circle — eligible for city/nationwide courier delivery (Delivery Fee: ৳${deliveryCharge}).`}
                   outOfZoneMessageBn={`আমাদের ${storeRadiusKm.toFixed(1)} কি.মি. লোকাল রাইডার বৃত্তের বাইরে — সিটি বা নেশনওয়াইড কুরিয়ারে ডেলিভারি হবে (ডেলিভারি চার্জ: ৳${deliveryCharge})।`}
                 />
+
+                {/* One-click Saved Address Quick-Fill for Separate Delivery */}
+                {savedAddresses.length > 0 && (
+                  <div className="p-3 rounded-xl bg-[#F4F1EA] border border-[#DCE0E6] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#1E2530] shrink-0">
+                      <Bookmark className="w-3.5 h-3.5 text-[#2C3A52]" />
+                      <span>{t('Fill Delivery from Saved:', 'সংরক্ষিত ঠিকানা থেকে ডেলিভারি:')}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {savedAddresses.map((addr) => (
+                        <button
+                          key={`del-${addr.id}`}
+                          type="button"
+                          onClick={() => applySavedAddress(addr, 'delivery')}
+                          className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border border-[#C5CBD4] hover:border-[#2C3A52] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/40"
+                          title={[addr.street, addr.area, addr.district].filter(Boolean).join(', ')}
+                        >
+                          {addr.label}
+                          {addr.area ? ` · ${addr.area}` : ''}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Separate Delivery Contact & Address Inputs */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">

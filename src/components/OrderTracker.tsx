@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { OrderStage, TailorOrder } from '../types/tailor';
 import { ordersApi } from '../services/api';
+import { realtimeNotificationService } from '../services/realtimeNotifications';
+import { normalizeCanonicalStage } from '../utils/orderStageMeta';
 import { TrackOrderValidationSchema } from '../utils/validation';
 import { Analytics } from '../utils/analytics';
 import { toast } from 'sonner';
@@ -69,53 +71,61 @@ export const OrderTracker: React.FC = () => {
         if (phoneParam) {
           setSearchPhone(phoneParam);
           ordersApi.trackOrder(orderIdParam, phoneParam).then(res => {
-            if (res?.order) setSearchedOrder(res.order);
+            if (res?.order) {
+              setSearchedOrder(res.order);
+              realtimeNotificationService.setTrackedOrder(res.order.orderNumber || orderIdParam, phoneParam);
+            }
           }).catch(() => {});
         }
       }
     }
   }, []);
 
-  // Listen to Supabase Realtime / SSE order update events live
+  // Listen to scoped SSE order update events live
   useEffect(() => {
     const handleLiveOrderUpdate = (e: Event) => {
       const customEvent = e as CustomEvent;
       const detail = customEvent.detail;
       if (!detail) return;
-      
-      // If tracking an order that got updated live
-      if (
-        (searchedOrder && (searchedOrder.id === detail.orderId || searchedOrder.orderNumber === detail.orderNumber)) ||
-        (activeTrackingId && activeTrackingId === detail.orderId)
-      ) {
+
+      const activeContextOrder = orders.find(o => o.id === activeTrackingId) || null;
+      const targetOrder = searchedOrder || activeContextOrder;
+      if (!targetOrder) return;
+
+      const isMatch =
+        targetOrder.id === detail.orderId ||
+        targetOrder.orderNumber === detail.orderNumber;
+
+      if (isMatch) {
+        const canonicalNext = normalizeCanonicalStage(detail.stage || detail.order?.currentStage) as OrderStage;
         if (detail.order) {
-          setSearchedOrder(detail.order);
+          setSearchedOrder({ ...detail.order, currentStage: canonicalNext });
         } else {
-          setSearchedOrder(prev => prev ? {
-            ...prev,
-            currentStage: detail.stage,
+          setSearchedOrder({
+            ...targetOrder,
+            currentStage: canonicalNext,
             statusHistory: [
-              ...(prev.statusHistory || []),
+              ...(targetOrder.statusHistory || []),
               {
-                stage: detail.stage,
+                stage: canonicalNext,
                 timestamp: new Date().toISOString(),
-                noteEn: detail.notification?.messageEn || `Status updated to ${detail.stage}`,
+                noteEn: detail.notification?.messageEn || `Status updated to ${canonicalNext}`,
                 noteBn: detail.notification?.messageBn || `স্ট্যাটাস আপডেট হয়েছে`
               }
             ]
-          } : null);
+          });
         }
         toast.success(
-          detail.notification?.stageTitleEn 
-            ? `⚡ Live Update: ${detail.notification.stageTitleEn}` 
-            : '⚡ Live Status Updated!'
+          detail.notification?.stageTitleEn
+            ? `Live Update: ${detail.notification.stageTitleEn}`
+            : 'Live Status Updated!'
         );
       }
     };
 
     window.addEventListener('digitaldorji:order_updated', handleLiveOrderUpdate);
     return () => window.removeEventListener('digitaldorji:order_updated', handleLiveOrderUpdate);
-  }, [searchedOrder, activeTrackingId, t]);
+  }, [searchedOrder, activeTrackingId, orders, t]);
 
   const [hasSearched, setHasSearched] = useState(false);
 
@@ -147,6 +157,7 @@ export const OrderTracker: React.FC = () => {
       const res = await ordersApi.trackOrder(searchOrderId.trim(), searchPhone.trim());
       if (res && res.order) {
         setSearchedOrder(res.order);
+        realtimeNotificationService.setTrackedOrder(res.order.orderNumber || searchOrderId.trim(), searchPhone.trim());
         Analytics.trackOrderSearch(searchOrderId.trim());
         toast.success(t('Order found!', 'অর্ডার পাওয়া গেছে!'));
       } else {
@@ -320,7 +331,11 @@ export const OrderTracker: React.FC = () => {
       : allStagesMeta;
 
   const stageKeys = stagesMeta.map(s => s.stage);
-  const currentStageIndex = currentOrder ? Math.max(0, stageKeys.indexOf(currentOrder.currentStage)) : -1;
+  const normalizedCurrentStage = currentOrder ? normalizeCanonicalStage(currentOrder.currentStage) : null;
+  const isCancelledOrder = normalizedCurrentStage === 'cancelled';
+  const currentStageIndex = !currentOrder || isCancelledOrder
+    ? -1
+    : Math.max(0, stageKeys.indexOf(normalizedCurrentStage as OrderStage));
 
   return (
     <div className="max-w-5xl mx-auto space-y-8 pb-12">
@@ -410,6 +425,7 @@ export const OrderTracker: React.FC = () => {
                 setSearchedOrder(null);
                 setSearchOrderId('');
                 setSearchPhone('');
+                realtimeNotificationService.setTrackedOrder(undefined, undefined);
               }}
               className="text-[11px] text-emerald-700 underline font-semibold cursor-pointer"
             >
@@ -526,7 +542,7 @@ export const OrderTracker: React.FC = () => {
               </h3>
 
               {/* Interactive Stage Simulation Button: Restrict strictly to isolated demo or authorized staff view */}
-              {canSimulate && currentStageIndex < stageKeys.length - 1 && (
+              {canSimulate && !isCancelledOrder && currentStageIndex < stageKeys.length - 1 && (
                 <button
                   type="button"
                   id="simulate-next-stage-button"
@@ -539,6 +555,23 @@ export const OrderTracker: React.FC = () => {
                 </button>
               )}
             </div>
+
+            {isCancelledOrder && (
+              <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-3 text-xs">
+                <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold text-sm text-rose-900">
+                    {t('Order Cancelled', 'অর্ডার বাতিল করা হয়েছে')}
+                  </p>
+                  <p>
+                    {t(
+                      'This tailoring order has been cancelled and is no longer active in workshop production. Contact our atelier concierge if you need assistance or wish to rebook.',
+                      'এই অর্ডারটি বাতিল করা হয়েছে এবং এটি আর ওয়ার্কশপ প্রোডাকশনে সক্রিয় নেই। কোনো সহায়তা বা পুনরায় অর্ডারের জন্য আমাদের সাথে যোগাযোগ করুন।'
+                    )}
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* Interactive Status Simulation Bar: Only shown for isolated demo or authorized staff */}
             {canSimulate && (
