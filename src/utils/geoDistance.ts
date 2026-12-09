@@ -1,3 +1,5 @@
+import type { FreePickupZone } from '../types/tailor';
+
 export const DEFAULT_SHOP_LAT = 22.3918; // Oxygen Mor, Bayazid Bostami, Chattogram
 export const DEFAULT_SHOP_LNG = 91.8215;
 export const DEFAULT_SERVICE_RADIUS_KM = 3.0;
@@ -351,3 +353,66 @@ export function validatePickupEligibility(
     reasonBn: `নিজস্ব কাপড় পিকআপের জন্য অনুগ্রহ করে অক্সিজেন, চট্টগ্রামের ${maxRadiusKm} কি.মি. এরিয়ার ভেতরে একটি নির্ধারিত জোন নির্বাচন করুন অথবা জিপিএস ভেরিফিকেশন ব্যবহার করুন।`,
   };
 }
+
+export const DEFAULT_FREE_PICKUP_ZONES: FreePickupZone[] = OXYGEN_CHATTOGRAM_ZONES.filter(
+  (z) => z.approxDistanceKm <= DEFAULT_SERVICE_RADIUS_KM
+).map((z) => ({
+  id: z.id,
+  nameEn: z.nameEn,
+  nameBn: z.nameBn,
+  districtId: 'chattogram',
+  thanaId: z.thanaId,
+  enabled: true,
+  lat: z.lat,
+  lng: z.lng,
+  approxDistanceKm: z.approxDistanceKm,
+}));
+
+export function resolveConfiguredFreePickupZones(
+  configured?: FreePickupZone[] | null
+): FreePickupZone[] {
+  return Array.isArray(configured) ? configured : DEFAULT_FREE_PICKUP_ZONES;
+}
+
+export function findMatchingFreePickupZone(
+  configured: FreePickupZone[] | null | undefined,
+  criteria: {
+    freePickupZoneId?: string | null;
+    selectedPickupZoneId?: string | null;
+    oxygenZoneId?: string | null;
+    district?: string | null;
+    thana?: string | null;
+    area?: string | null;
+  }
+): FreePickupZone | undefined {
+  const zones = resolveConfiguredFreePickupZones(configured).filter((z) => z.enabled !== false);
+  if (zones.length === 0) return undefined;
+
+  const candidateIds = [
+    criteria.freePickupZoneId,
+    criteria.selectedPickupZoneId,
+    criteria.oxygenZoneId,
+  ]
+    .map((v) => (v || '').trim())
+    .filter(Boolean);
+
+  for (const id of candidateIds) {
+    const byId = zones.find((z) => z.id === id);
+    if (byId) return byId;
+  }
+
+  // Fallback exact area name match within same district if customer typed/kept zone name cleanly
+  const areaNorm = (criteria.area || '').trim().toLowerCase();
+  const distNorm = (criteria.district || '').trim().toLowerCase();
+  if (areaNorm) {
+    const byName = zones.find(
+      (z) =>
+        (!distNorm || z.districtId.toLowerCase() === distNorm) &&
+        (z.nameEn.toLowerCase() === areaNorm || z.nameBn === criteria.area)
+    );
+    if (byName) return byName;
+  }
+
+  return undefined;
+}
+

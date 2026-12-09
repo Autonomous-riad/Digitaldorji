@@ -26,6 +26,7 @@ import { useRouter } from '../../../context/RouterContext';
 import { hasPermission } from '../../../utils/permissions';
 import { ViewportPortal } from '../../common/ViewportPortal';
 import { LibraryOptionsManagerModal } from './LibraryOptionsManagerModal';
+import { NumericInput } from '../../common/NumericInput';
 
 interface ReadyMadeInspectorDrawerProps {
   product: ReadyMadeProduct | null; // null = create new
@@ -361,7 +362,12 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
       return;
     }
 
-    const cleanVariants: VariantDraft[] = variants.map(({ _rowId, ...rest }) => rest);
+    const cleanVariants: VariantDraft[] = variants.map(({ _rowId, ...rest }) => ({
+      ...rest,
+      price_adjustment: Math.max(0, Number(rest.price_adjustment) || 0),
+      stock_quantity: Math.max(0, Number(rest.stock_quantity) || 0),
+      low_stock_threshold: Math.max(0, Number(rest.low_stock_threshold) || 0)
+    }));
     if (cleanVariants.length === 0 && status === 'published') {
       setActiveTab('matrix');
       toast.error(t('Add at least one size × color variant before publishing.', 'পাবলিশ করার আগে অন্তত একটি সাইজ × রঙ ভ্যারিয়েন্ট যোগ করুন।'));
@@ -928,28 +934,26 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                               />
                             </td>
                             <td className="py-1.5 px-2">
-                              <input
-                                type="number"
+                              <NumericInput
+                                min={0}
                                 value={v.price_adjustment}
-                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, price_adjustment: Number(e.target.value) || 0 } : x)))}
+                                onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, price_adjustment: val } : x)))}
                                 className="w-18 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
                               />
                             </td>
                             <td className="py-1.5 px-2">
-                              <input
-                                type="number"
+                              <NumericInput
                                 min={0}
                                 value={v.stock_quantity}
-                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, stock_quantity: Math.max(0, Number(e.target.value) || 0) } : x)))}
+                                onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, stock_quantity: val } : x)))}
                                 className="w-16 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
                               />
                             </td>
                             <td className="py-1.5 px-2">
-                              <input
-                                type="number"
+                              <NumericInput
                                 min={0}
                                 value={v.low_stock_threshold}
-                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, low_stock_threshold: Math.max(0, Number(e.target.value) || 0) } : x)))}
+                                onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, low_stock_threshold: val } : x)))}
                                 className="w-16 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
                               />
                             </td>

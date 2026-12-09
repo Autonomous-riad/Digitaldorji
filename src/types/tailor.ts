@@ -1,6 +1,18 @@
 export type GenderCategory = 'men' | 'women' | 'kids';
 
-export type MeasurementMethod = 'custom_manual' | 'preset_size' | 'reference_sample' | 'home_technician' | 'use_my_clothes';
+export type MeasurementMethod = 'custom_manual' | 'preset_size' | 'reference_sample' | 'home_technician';
+
+export interface FreePickupZone {
+  id: string;
+  nameEn: string;
+  nameBn: string;
+  districtId: string;
+  thanaId: string;
+  enabled: boolean;
+  lat?: number;
+  lng?: number;
+  approxDistanceKm?: number;
+}
 
 export interface ReferenceClothDetails {
   itemType: string;
@@ -15,6 +27,9 @@ export interface ReferenceClothDetails {
   brandOrSizeTag?: string;
   approxDimensions?: Record<string, number>;
   usePhotoAndDimensionsOnly?: boolean;
+  selectedPickupZoneId?: string;
+  selectedPickupZoneName?: string;
+  selectedPickupZoneNameBn?: string;
 }
 
 export interface MeasurementSchemaField {
@@ -185,6 +200,7 @@ export interface PickupAddress {
   pickupDate: string;
   pickupSlot: 'morning' | 'afternoon' | 'evening';
   oxygenZoneId?: string;
+  freePickupZoneId?: string;
   customerLat?: number;
   customerLng?: number;
   distanceFromShopKm?: number;

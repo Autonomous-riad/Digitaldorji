@@ -40,6 +40,7 @@ import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { uploadApi, getStoredToken, notifySessionExpired } from '../../services/api';
 import { ModalShell } from '../common/ModalShell';
+import { NumericInput } from '../common/NumericInput';
 
 const adminFetch = async (url: string, options: RequestInit = {}) => {
   const token = getStoredToken();
@@ -1294,11 +1295,11 @@ export const ReadyMadeAdminSection: React.FC = () => {
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">{t('Discount Value', 'ছাড়ের পরিমাণ')}</label>
-                  <input
-                    type="number"
+                  <NumericInput
                     required
+                    min={0}
                     value={newCouponVal}
-                    onChange={(e) => setNewCouponVal(Number(e.target.value))}
+                    onValueChange={setNewCouponVal}
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
                   />
                 </div>
@@ -1306,10 +1307,10 @@ export const ReadyMadeAdminSection: React.FC = () => {
 
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">{t('Min Order Amount (৳)', 'ন্যূনতম অর্ডার (৳)')}</label>
-                <input
-                  type="number"
+                <NumericInput
+                  min={0}
                   value={newCouponMin}
-                  onChange={(e) => setNewCouponMin(Number(e.target.value))}
+                  onValueChange={setNewCouponMin}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
                 />
               </div>
@@ -1431,12 +1432,11 @@ export const ReadyMadeAdminSection: React.FC = () => {
 
             <div>
               <label className="block font-bold text-slate-800 mb-1">{t('Base Price (৳)', 'রেগুলার মূল্য (৳)')} *</label>
-              <input
-                type="number"
+              <NumericInput
                 required
                 min={0}
                 value={productFormData.base_price}
-                onChange={(e) => setProductFormData({ ...productFormData, base_price: Number(e.target.value) })}
+                onValueChange={(val) => setProductFormData({ ...productFormData, base_price: val })}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono"
               />
             </div>
@@ -1775,12 +1775,11 @@ export const ReadyMadeAdminSection: React.FC = () => {
                 {!editingVariant && (
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">{t('Initial Stock', 'শুরুতেই স্টক')}</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       required
                       value={variantFormData.stock_quantity}
-                      onChange={(e) => setVariantFormData({ ...variantFormData, stock_quantity: Number(e.target.value) })}
+                      onValueChange={(val) => setVariantFormData({ ...variantFormData, stock_quantity: val })}
                       className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
                     />
                   </div>
@@ -1788,21 +1787,20 @@ export const ReadyMadeAdminSection: React.FC = () => {
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">{t('Price Adj. (৳)', 'মূল্য বৃদ্ধি (৳)')}</label>
-                  <input
-                    type="number"
+                  <NumericInput
+                    min={0}
                     value={variantFormData.price_adjustment}
-                    onChange={(e) => setVariantFormData({ ...variantFormData, price_adjustment: Number(e.target.value) })}
+                    onValueChange={(val) => setVariantFormData({ ...variantFormData, price_adjustment: val })}
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
                   />
                 </div>
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">{t('Low Stock Alert', 'সতর্কতা সীমা')}</label>
-                  <input
-                    type="number"
-                    min={1}
+                  <NumericInput
+                    min={0}
                     value={variantFormData.low_stock_threshold}
-                    onChange={(e) => setVariantFormData({ ...variantFormData, low_stock_threshold: Number(e.target.value) })}
+                    onValueChange={(val) => setVariantFormData({ ...variantFormData, low_stock_threshold: val })}
                     className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white font-mono"
                   />
                 </div>
@@ -1898,12 +1896,11 @@ export const ReadyMadeAdminSection: React.FC = () => {
           <div>
             <label className="block font-semibold text-slate-700 mb-1">{t('New Quantity in Hand', 'নতুন মোট স্টক সংখ্যা')}</label>
             <div className="flex items-center gap-2">
-              <input
-                type="number"
+              <NumericInput
                 min={0}
                 required
                 value={newStockVal}
-                onChange={(e) => setNewStockVal(Number(e.target.value))}
+                onValueChange={setNewStockVal}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-base font-bold text-slate-900"
               />
               <div className="text-xs font-mono font-bold text-slate-500 whitespace-nowrap">

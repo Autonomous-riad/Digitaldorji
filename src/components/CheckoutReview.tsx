@@ -438,12 +438,12 @@ export const CheckoutReview: React.FC = () => {
               </button>
             </div>
 
-            {(measurementMethod === 'reference_sample' || measurementMethod === 'use_my_clothes') ? (
+            {measurementMethod === 'reference_sample' ? (
               <div className="p-4 bg-cream-100 rounded-xl border border-cream-300 text-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-purple-950 flex items-center gap-1.5">
                     <Shirt className="w-4 h-4 text-purple-800" />
-                    {t('Use My Clothes / Reference Mode', 'পছন্দের জামার ফটো ও স্যাম্পল মাপ')}
+                    {t('Sample Garment Pickup / Reference Mode', 'স্যাম্পল জামা পিকআপ ও রেফারেন্স মাপ')}
                   </span>
                   <span className="font-mono font-bold text-purple-950 bg-cream-200 px-2 py-0.5 rounded border border-cream-300">
                     {referenceClothDetails.tagNumber}
@@ -458,9 +458,17 @@ export const CheckoutReview: React.FC = () => {
                     referenceClothDetails.usePhotoAndDimensionsOnly || referenceClothDetails.pickupMode === 'photo_only'
                       ? t('Photo & Dimensions Only (No physical pickup required)', 'ছবি ও ফ্লাট মাপ দেখেই সেলাই হবে')
                       : referenceClothDetails.pickupMode === 'runner_pickup' 
-                      ? t('Doorstep Runner Pickup from Home', 'হোম পিকআপ রাইডার সংগ্রহ করবে') 
+                      ? t('Doorstep Runner Pickup from Home (Free Zone ৳0)', 'হোম পিকআপ রাইডার সংগ্রহ করবে (ফ্রি এরিয়া ৳০)') 
                       : t('Customer Drop-off at Tailoring Hub', 'ওয়ার্কশপে প্রদান / কুরিয়ার')
                   }</p>
+                  {referenceClothDetails.selectedPickupZoneName && !referenceClothDetails.usePhotoAndDimensionsOnly && referenceClothDetails.pickupMode !== 'photo_only' && (
+                    <p>
+                      <strong>{t('Free Pickup & Delivery Location:', 'ফ্রি পিকআপ ও ডেলিভারি এলাকা:')}</strong>{' '}
+                      <span className="text-emerald-800 font-bold">
+                        {t(referenceClothDetails.selectedPickupZoneName, referenceClothDetails.selectedPickupZoneNameBn || referenceClothDetails.selectedPickupZoneName)} (৳0)
+                      </span>
+                    </p>
+                  )}
 
                   {/* Approximate Flat Dimensions Summary */}
                   {referenceClothDetails.approxDimensions && Object.keys(referenceClothDetails.approxDimensions).length > 0 && (

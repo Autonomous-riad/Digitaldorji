@@ -28,6 +28,7 @@ import { MeasurementField, MeasurementSchemaField } from '../../../types/tailor'
 import { adminApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
 import { useAuth } from '../../../context/AuthContext';
+import { NumericInput } from '../../common/NumericInput';
 import { hasPermission } from '../../../utils/permissions';
 import { ViewportPortal } from '../../common/ViewportPortal';
 import { LibraryOptionsManagerModal } from './LibraryOptionsManagerModal';
@@ -672,7 +673,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
           id: o.id,
           labelEn: o.labelEn.trim(),
           labelBn: o.labelBn.trim() || o.labelEn.trim(),
-          priceDelta: Number(o.priceDelta) || 0,
+          priceDelta: Math.max(0, Number(o.priceDelta) || 0),
           ...(o.image ? { image: o.image } : {})
         }));
         return {
@@ -1728,10 +1729,10 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                             />
                             <div className="flex items-center gap-1 w-24 shrink-0">
                               <span className="text-[11px] text-purple-950/50">+৳</span>
-                              <input
-                                type="number"
+                              <NumericInput
+                                min={0}
                                 value={opt.priceDelta}
-                                onChange={(e) => updateOption(gIdx, oIdx, { priceDelta: Number(e.target.value) || 0 })}
+                                onValueChange={(val) => updateOption(gIdx, oIdx, { priceDelta: val })}
                                 className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-cream-300 rounded focus:outline-none focus:border-orange-500"
                               />
                             </div>

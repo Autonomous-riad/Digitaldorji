@@ -6,6 +6,7 @@ import { customerApi } from '../../services/api';
 import { formatBDT } from '../../utils/currency';
 import { OptimizedImage } from '../common/OptimizedImage';
 import { ModalShell } from '../common/ModalShell';
+import { NumericInput } from '../common/NumericInput';
 import { toast } from 'sonner';
 import { 
   User, 
@@ -724,12 +725,12 @@ export const AccountPage: React.FC = () => {
                 ].map(f => (
                   <div key={f.key}>
                     <label className="block font-semibold text-purple-950 mb-1">{f.label}</label>
-                    <input
-                      type="number"
+                    <NumericInput
+                      min={0}
                       step="0.25"
                       required
                       value={(newProfileForm as any)[f.key]}
-                      onChange={e => setNewProfileForm({ ...newProfileForm, [f.key]: Number(e.target.value) })}
+                      onValueChange={(val) => setNewProfileForm({ ...newProfileForm, [f.key]: val })}
                       className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950 font-mono"
                     />
                   </div>

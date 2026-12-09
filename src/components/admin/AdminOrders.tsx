@@ -538,8 +538,21 @@ export const AdminOrders: React.FC = () => {
                   <strong>Description:</strong> {selectedOrder.referenceClothDetails?.description || 'Sample Garment provided by customer'}
                 </p>
                 <p className="text-slate-800">
-                  <strong>Collection:</strong> {selectedOrder.referenceClothDetails?.pickupMode === 'runner_pickup' ? 'Runner Pickup from Customer Home' : 'Customer Dropoff / Courier'}
+                  <strong>Collection:</strong>{' '}
+                  {selectedOrder.referenceClothDetails?.pickupMode === 'photo_only' ||
+                  selectedOrder.referenceClothDetails?.usePhotoAndDimensionsOnly
+                    ? 'Photo & Flat Dimensions Only'
+                    : selectedOrder.referenceClothDetails?.pickupMode === 'runner_pickup'
+                    ? 'Runner Pickup from Customer Home (Free Zone ৳0)'
+                    : 'Customer Dropoff / Courier'}
                 </p>
+                {selectedOrder.referenceClothDetails?.selectedPickupZoneName &&
+                  !selectedOrder.referenceClothDetails?.usePhotoAndDimensionsOnly &&
+                  selectedOrder.referenceClothDetails?.pickupMode !== 'photo_only' && (
+                    <p className="text-emerald-900">
+                      <strong>Free Pickup Area:</strong> {selectedOrder.referenceClothDetails.selectedPickupZoneName}
+                    </p>
+                  )}
                 <p className="text-slate-800">
                   <strong>Fit Requirement:</strong> {selectedOrder.referenceClothDetails?.fitPreference === 'slightly_slimmer' ? 'Slightly Slimmer Fit (-0.5")' : selectedOrder.referenceClothDetails?.fitPreference === 'slightly_looser' ? 'Slightly Relaxed Comfort Fit (+0.5")' : 'Exact 1:1 Duplicate Fit'}
                 </p>

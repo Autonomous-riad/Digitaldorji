@@ -4,6 +4,7 @@ import { useTailor } from '../../context/TailorContext';
 import { SkeletonCard } from '../common/Skeleton';
 import { EmptyState } from '../common/EmptyState';
 import { ViewportPortal } from '../common/ViewportPortal';
+import { NumericInput } from '../common/NumericInput';
 import { toast } from 'sonner';
 import { Ruler, Plus, Trash2, Edit3, CheckCircle2, User, HelpCircle, X, Sparkles } from 'lucide-react';
 
@@ -260,61 +261,61 @@ export const CustomerMeasurements: React.FC = () => {
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block text-purple-950/60 mb-1">Length (লম্বা)</label>
-                    <input
-                      type="number"
+                    <NumericInput
+                      min={0}
                       step="0.5"
-                      value={measurements.length || 40}
-                      onChange={(e) => setMeasurements({ ...measurements, length: Number(e.target.value) })}
+                      value={measurements.length}
+                      onValueChange={(val) => setMeasurements({ ...measurements, length: val })}
                       className="w-full p-2 bg-purple-50 border border-purple-200 rounded-xl font-mono text-center font-bold text-orange-600"
                     />
                   </div>
                   <div>
                     <label className="block text-purple-950/60 mb-1">Chest / Bust (বডি)</label>
-                    <input
-                      type="number"
+                    <NumericInput
+                      min={0}
                       step="0.5"
-                      value={measurements.chest || 38}
-                      onChange={(e) => setMeasurements({ ...measurements, chest: Number(e.target.value) })}
+                      value={measurements.chest}
+                      onValueChange={(val) => setMeasurements({ ...measurements, chest: val })}
                       className="w-full p-2 bg-purple-50 border border-purple-200 rounded-xl font-mono text-center font-bold text-orange-600"
                     />
                   </div>
                   <div>
                     <label className="block text-purple-950/60 mb-1">Shoulder (পুঁট)</label>
-                    <input
-                      type="number"
+                    <NumericInput
+                      min={0}
                       step="0.5"
-                      value={measurements.shoulder || 18}
-                      onChange={(e) => setMeasurements({ ...measurements, shoulder: Number(e.target.value) })}
+                      value={measurements.shoulder}
+                      onValueChange={(val) => setMeasurements({ ...measurements, shoulder: val })}
                       className="w-full p-2 bg-purple-50 border border-purple-200 rounded-xl font-mono text-center font-bold text-orange-600"
                     />
                   </div>
                   <div>
                     <label className="block text-purple-950/60 mb-1">Sleeve (হাতা)</label>
-                    <input
-                      type="number"
+                    <NumericInput
+                      min={0}
                       step="0.5"
-                      value={measurements.sleeve || 24}
-                      onChange={(e) => setMeasurements({ ...measurements, sleeve: Number(e.target.value) })}
+                      value={measurements.sleeve}
+                      onValueChange={(val) => setMeasurements({ ...measurements, sleeve: val })}
                       className="w-full p-2 bg-purple-50 border border-purple-200 rounded-xl font-mono text-center font-bold text-orange-600"
                     />
                   </div>
                   <div>
                     <label className="block text-purple-950/60 mb-1">Neck (কলার)</label>
-                    <input
-                      type="number"
+                    <NumericInput
+                      min={0}
                       step="0.5"
-                      value={measurements.neck || 15.5}
-                      onChange={(e) => setMeasurements({ ...measurements, neck: Number(e.target.value) })}
+                      value={measurements.neck}
+                      onValueChange={(val) => setMeasurements({ ...measurements, neck: val })}
                       className="w-full p-2 bg-purple-50 border border-purple-200 rounded-xl font-mono text-center font-bold text-orange-600"
                     />
                   </div>
                   <div>
                     <label className="block text-purple-950/60 mb-1">Waist (কোমর)</label>
-                    <input
-                      type="number"
+                    <NumericInput
+                      min={0}
                       step="0.5"
-                      value={measurements.waist || 34}
-                      onChange={(e) => setMeasurements({ ...measurements, waist: Number(e.target.value) })}
+                      value={measurements.waist}
+                      onValueChange={(val) => setMeasurements({ ...measurements, waist: val })}
                       className="w-full p-2 bg-purple-50 border border-purple-200 rounded-xl font-mono text-center font-bold text-orange-600"
                     />
                   </div>

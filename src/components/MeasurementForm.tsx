@@ -3,6 +3,7 @@ import { useTailor } from '../context/TailorContext';
 import { MeasurementMethod, MeasurementSchemaField } from '../types/tailor';
 import { syncMeasurementPromptsToFields } from '../utils/measurementPromptSync';
 import { ModalShell } from './common/ModalShell';
+import { NumericInput } from './common/NumericInput';
 import { ViewportPortal } from './common/ViewportPortal';
 import { 
   Ruler, 
@@ -37,6 +38,7 @@ import {
   formatMeasurementWithUnit, 
   validateMeasurementValue 
 } from '../utils/measurementConverter';
+import { findMatchingFreePickupZone } from '../utils/geoDistance';
 import { toast } from 'sonner';
 
 export const MeasurementForm: React.FC = () => {
@@ -51,6 +53,8 @@ export const MeasurementForm: React.FC = () => {
     applySizePreset,
     referenceClothDetails,
     updateReferenceClothDetails,
+    shopSettings,
+    pickupAddress,
     savedProfiles,
     saveCurrentAsProfile,
     loadSavedProfile,
@@ -164,11 +168,37 @@ export const MeasurementForm: React.FC = () => {
     setTimeout(() => setSaveSuccessMsg(false), 3500);
   };
 
+  const selectedSampleFreeZone = useMemo(
+    () =>
+      findMatchingFreePickupZone(shopSettings?.freePickupZones, {
+        selectedPickupZoneId: referenceClothDetails.selectedPickupZoneId,
+        freePickupZoneId: pickupAddress.freePickupZoneId,
+      }),
+    [shopSettings?.freePickupZones, referenceClothDetails.selectedPickupZoneId, pickupAddress.freePickupZoneId]
+  );
+
   const handleProceedToStyle = () => {
     if (measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') {
       const invalidFields = schemaFields.filter(f => f.required !== false && !validateMeasurementValue(getInchValue(f), f).valid);
       if (invalidFields.length > 0) {
         toast.error(t('Please ensure all required measurements are within valid range before continuing.', 'অনুগ্রহ করে পরবর্তী ধাপে যাওয়ার আগে সকল আবশ্যক মাপ সঠিক সীমার মধ্যে পূরণ করুন।'));
+        return;
+      }
+    }
+    if (
+      measurementMethod === 'reference_sample' &&
+      referenceClothDetails.pickupMode !== 'photo_only' &&
+      !referenceClothDetails.usePhotoAndDimensionsOnly
+    ) {
+      if (!selectedSampleFreeZone) {
+        toast.error(
+          t(
+            'Please choose a Free Pickup & Delivery location for Sample Pickup, or switch to Photo & Dimensions Only.',
+            'স্যাম্পল পিকআপের জন্য অনুগ্রহ করে একটি ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন, অথবা শুধু ছবি ও মাপ নির্বাচন করুন।'
+          )
+        );
+        const el = document.getElementById('sample-pickup-zone-selector');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         return;
       }
     }
@@ -270,42 +300,9 @@ export const MeasurementForm: React.FC = () => {
         </div>
       </div>
 
-      {/* Sizing Method Selection Cards - 2x2 Grid on Mobile */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
-        {/* Option 1: Use My Clothes (Photo + Dimensions) */}
-        <button
-          onClick={() => setMeasurementMethod('use_my_clothes')}
-          className={`p-3 sm:p-4 rounded-xl border text-left transition-all relative flex flex-col justify-between cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out ${
-            measurementMethod === 'use_my_clothes'
-              ? 'border-purple-950 bg-cream-100 ring-2 ring-purple-950/20 shadow-xs'
-              : 'border-cream-300 bg-cream-50 hover:border-purple-800'
-          }`}
-        >
-          <div>
-            <div className="flex items-center justify-between mb-1.5 sm:mb-2">
-              <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-purple-950 text-cream-50 flex items-center justify-center font-bold text-xs">
-                <Shirt className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cream-50" />
-              </span>
-              <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${
-                measurementMethod === 'use_my_clothes' ? 'bg-purple-950 border-purple-950 text-cream-50' : 'border-cream-300'
-              }`}>
-                {measurementMethod === 'use_my_clothes' && <Check className="w-3 h-3 animate-checkmarkPop" />}
-              </div>
-            </div>
-            <h3 className="text-xs sm:text-sm font-bold text-purple-950 mb-0.5 sm:mb-1 leading-snug">
-              {t('Use My Clothes', 'পছন্দের জামার মাপ')}
-            </h3>
-            <p className="text-[11px] sm:text-xs text-purple-950/70 leading-relaxed line-clamp-2 hidden sm:block">
-              {t('Upload a photo or input flat dimensions of a garment that fits you well.', 'আপনার পছন্দের ফিটিং জামার ছবি আপলোড করুন বা মেপে সংক্ষেপে মাপ দিন।')}
-            </p>
-          </div>
-          <span className="text-[10px] sm:text-[11px] font-bold text-purple-950 mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 flex items-center gap-1 truncate">
-            <Sparkles className="w-3 h-3 text-purple-800 shrink-0" />
-            <span className="truncate">{t('Photo / Flat Fit', 'ফটো ও মাপ')}</span>
-          </span>
-        </button>
-
-        {/* Option 2: Custom Manual Tape Input */}
+      {/* Sizing Method Selection Cards - 3-Option Responsive Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-4">
+        {/* Option 1: Custom Manual Tape Input */}
         <button
           onClick={() => setMeasurementMethod('custom_manual')}
           className={`p-3 sm:p-4 rounded-xl border text-left transition-all relative flex flex-col justify-between cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out ${
@@ -393,12 +390,16 @@ export const MeasurementForm: React.FC = () => {
               {t('Sample Pickup', 'স্যাম্পল জামা পিকআপ')}
             </h3>
             <p className="text-[11px] sm:text-xs text-purple-950/70 leading-relaxed line-clamp-2 hidden sm:block">
-              {t('Our runner collects your physical garment from home to duplicate fit.', 'আমাদের রাইডার বাসা থেকে স্যাম্পল জামা নিয়ে টেইলারকে বুঝিয়ে দেবে।')}
+              {t('Choose a Free Pickup & Delivery area for our runner to collect and return your sample garment.', 'আমাদের ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন — রাইডার স্যাম্পল আনবে ও ফেরত দেবে।')}
             </p>
           </div>
           <span className="text-[10px] sm:text-[11px] font-bold text-emerald-800 mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 flex items-center gap-1 truncate">
-            <Truck className="w-3 h-3 text-emerald-700 shrink-0" />
-            <span className="truncate">{t('100% Exact Fit', '১০০% গ্যারান্টি ফিট')}</span>
+            <MapPin className="w-3 h-3 text-emerald-700 shrink-0" />
+            <span className="truncate">
+              {selectedSampleFreeZone
+                ? t(`Free Zone: ${selectedSampleFreeZone.nameEn} (৳0)`, `ফ্রি এলাকা: ${selectedSampleFreeZone.nameBn} (৳০)`)
+                : t('Free Pickup & Delivery Zones (৳0)', 'ফ্রি পিকআপ ও ডেলিভারি (৳০)')}
+            </span>
           </span>
         </button>
       </div>
@@ -726,19 +727,15 @@ export const MeasurementForm: React.FC = () => {
 
                     {/* Central Display / Direct Input */}
                     <div className="flex items-baseline justify-center gap-0.5 sm:gap-1 bg-white px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border-2 border-amber-600 shadow-xs min-w-[75px] sm:min-w-[95px]">
-                      <input
-                        type="number"
+                      <NumericInput
                         inputMode="decimal"
                         step={displayUnit === 'cm' ? '0.5' : String(field.step || 0.25)}
-                        min={minDisplay}
-                        max={maxDisplay}
+                        min={Number(minDisplay)}
+                        max={Number(maxDisplay)}
                         value={displayVal}
-                        onChange={(e) => {
-                          const val = parseFloat(e.target.value);
-                          if (!isNaN(val)) {
-                            handleValueChange(field, val);
-                          }
-                        }}
+                        fallbackOnBlur={Number(displayVal)}
+                        commitEmptyAs={undefined}
+                        onValueChange={(val) => handleValueChange(field, val)}
                         className="w-12 sm:w-16 text-center font-bold text-base sm:text-lg text-[#18202C] bg-transparent focus:outline-none font-mono"
                       />
                       <span className="text-xs font-bold text-amber-800">{displayUnit}</span>
@@ -782,8 +779,8 @@ export const MeasurementForm: React.FC = () => {
         </div>
       )}
 
-      {/* 2. USE MY CLOTHES / REFERENCE SAMPLE CLOTHING PANEL */}
-      {(measurementMethod === 'use_my_clothes' || measurementMethod === 'reference_sample') && (
+      {/* 2. REFERENCE SAMPLE CLOTHING PANEL */}
+      {measurementMethod === 'reference_sample' && (
         <UseMyClothesReference onProceed={handleProceedToStyle} />
       )}
 
@@ -977,7 +974,7 @@ export const MeasurementForm: React.FC = () => {
       </div>
 
       {/* Sticky Bottom Action Bar for Mobile */}
-      <MobileBottomActionBar step="measurements" />
+      <MobileBottomActionBar step="measurements" onNext={handleProceedToStyle} />
 
       <MeasurementGuideModal
         isOpen={isGuideOpen}

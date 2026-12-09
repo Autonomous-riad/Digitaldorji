@@ -7,6 +7,7 @@ import { BookOpen, Scissors, Sparkles, Check, X, Plus, Edit3, Edit2, Ruler, Eye,
 import { AdminOptionPictureModal } from './AdminOptionPictureModal';
 import { CustomizationOptionArt } from '../CustomizationArt';
 import { ModalShell } from '../common/ModalShell';
+import { NumericInput } from '../common/NumericInput';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { useAuth } from '../../context/AuthContext';
 import { hasPermission } from '../../utils/permissions';
@@ -1642,12 +1643,11 @@ export const AdminCatalog: React.FC = () => {
             </div>
             <div>
               <label className="text-slate-600 font-semibold block mb-1">Price per Gaz (BDT):</label>
-              <input
-                type="number"
+              <NumericInput
                 required
                 min={0}
                 value={fabricFormData.pricePerGaz}
-                onChange={(e) => setFabricFormData({ ...fabricFormData, pricePerGaz: Number(e.target.value) })}
+                onValueChange={(val) => setFabricFormData({ ...fabricFormData, pricePerGaz: val })}
                 className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950 focus:outline-none focus:ring-2 focus:ring-indigo-600"
               />
             </div>
@@ -1684,23 +1684,21 @@ export const AdminCatalog: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-slate-600 font-semibold block mb-1">Available Stock (Gaz / গজ):</label>
-              <input
-                type="number"
+              <NumericInput
                 step="0.5"
                 min={0}
                 required
                 value={fabricFormData.stockGaz}
-                onChange={(e) => setFabricFormData({ ...fabricFormData, stockGaz: Number(e.target.value) })}
+                onValueChange={(val) => setFabricFormData({ ...fabricFormData, stockGaz: val })}
                 className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-emerald-800 focus:outline-none focus:ring-2 focus:ring-indigo-600"
               />
             </div>
             <div>
               <label className="text-slate-600 font-semibold block mb-1">Low Stock Alert (Gaz):</label>
-              <input
-                type="number"
-                min={1}
+              <NumericInput
+                min={0}
                 value={fabricFormData.lowStockThresholdGaz}
-                onChange={(e) => setFabricFormData({ ...fabricFormData, lowStockThresholdGaz: Number(e.target.value) })}
+                onValueChange={(val) => setFabricFormData({ ...fabricFormData, lowStockThresholdGaz: val })}
                 className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
               />
             </div>
@@ -1763,23 +1761,21 @@ export const AdminCatalog: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="text-slate-600 font-semibold block mb-1">Price per Gaz (BDT):</label>
-              <input
-                type="number"
+              <NumericInput
                 required
                 min={0}
                 value={fabricFormData.pricePerGaz}
-                onChange={(e) => setFabricFormData({ ...fabricFormData, pricePerGaz: Number(e.target.value) })}
+                onValueChange={(val) => setFabricFormData({ ...fabricFormData, pricePerGaz: val })}
                 className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-950"
               />
             </div>
             <div>
               <label className="text-slate-600 font-semibold block mb-1">Initial Roll Stock (Gaz):</label>
-              <input
-                type="number"
+              <NumericInput
                 required
                 min={1}
                 value={fabricFormData.stockGaz}
-                onChange={(e) => setFabricFormData({ ...fabricFormData, stockGaz: Number(e.target.value) })}
+                onValueChange={(val) => setFabricFormData({ ...fabricFormData, stockGaz: val })}
                 className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-mono font-bold text-emerald-800"
               />
             </div>
@@ -2416,12 +2412,11 @@ export const AdminCatalog: React.FC = () => {
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 {t('Additional Charge (৳ BDT)', 'অতিরিক্ত সেলাই চার্জ (৳)')}
               </label>
-              <input
-                type="number"
-                min="0"
+              <NumericInput
+                min={0}
                 step="10"
                 value={newOptionForm.priceDelta}
-                onChange={(e) => setNewOptionForm({ ...newOptionForm, priceDelta: Number(e.target.value) || 0 })}
+                onValueChange={(val) => setNewOptionForm({ ...newOptionForm, priceDelta: val })}
                 className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
               <p className="text-[10px] text-slate-500 mt-0.5">
@@ -2520,12 +2515,11 @@ export const AdminCatalog: React.FC = () => {
             <label className="block text-xs font-bold text-slate-700 mb-1">
               {t('Additional Charge (৳ BDT)', 'অতিরিক্ত সেলাই চার্জ (৳)')}
             </label>
-            <input
-              type="number"
-              min="0"
+            <NumericInput
+              min={0}
               step="10"
               value={editOptionForm.priceDelta}
-              onChange={(e) => setEditOptionForm({ ...editOptionForm, priceDelta: Number(e.target.value) || 0 })}
+              onValueChange={(val) => setEditOptionForm({ ...editOptionForm, priceDelta: val })}
               className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
@@ -2640,12 +2634,11 @@ export const AdminCatalog: React.FC = () => {
               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                 {t('Additional Charge (৳)', 'অতিরিক্ত চার্জ (৳)')}
               </label>
-              <input
-                type="number"
-                min="0"
+              <NumericInput
+                min={0}
                 step="10"
                 value={newGroupForm.firstOptionPriceDelta}
-                onChange={(e) => setNewGroupForm({ ...newGroupForm, firstOptionPriceDelta: Number(e.target.value) || 0 })}
+                onValueChange={(val) => setNewGroupForm({ ...newGroupForm, firstOptionPriceDelta: val })}
                 className="w-full p-2 bg-white border border-slate-300 rounded-lg text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>

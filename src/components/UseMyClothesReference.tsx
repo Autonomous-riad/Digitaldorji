@@ -17,9 +17,14 @@ import {
   Plus,
   Minus,
   Eye,
-  FileText
+  FileText,
+  MapPin
 } from 'lucide-react';
 import { inchToCm, cmToInch } from '../utils/measurementConverter';
+import { getDistrictById, getThanasForDistrict } from '../data/bangladeshGeo';
+import { findMatchingFreePickupZone, resolveConfiguredFreePickupZones } from '../utils/geoDistance';
+import { FreePickupZone } from '../types/tailor';
+import { NumericInput } from './common/NumericInput';
 
 interface UseMyClothesReferenceProps {
   onProceed?: () => void;
@@ -32,13 +37,69 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({ on
     referenceClothDetails, 
     updateReferenceClothDetails,
     updateMeasurement,
-    measurements
+    measurements,
+    shopSettings,
+    pickupAddress,
+    updatePickupAddress
   } = useTailor();
 
   const [displayUnit, setDisplayUnit] = useState<'inch' | 'cm'>('inch');
   const [analyzingPhoto, setAnalyzingPhoto] = useState(false);
   const [scanSuccess, setScanSuccess] = useState(false);
   const [selectedSampleTemplate, setSelectedSampleTemplate] = useState<string | null>(null);
+
+  const enabledFreeZones = resolveConfiguredFreePickupZones(shopSettings?.freePickupZones).filter(
+    (z) => z.enabled !== false
+  );
+
+  const isRunnerPickupMode =
+    referenceClothDetails.pickupMode !== 'photo_only' &&
+    !referenceClothDetails.usePhotoAndDimensionsOnly;
+
+  const selectedFreeZone = findMatchingFreePickupZone(shopSettings?.freePickupZones, {
+    selectedPickupZoneId: referenceClothDetails.selectedPickupZoneId,
+    freePickupZoneId: pickupAddress?.freePickupZoneId,
+  });
+
+  const handleSelectFreePickupZone = (zoneId: string) => {
+    if (!zoneId) {
+      updateReferenceClothDetails({
+        selectedPickupZoneId: undefined,
+        selectedPickupZoneName: undefined,
+        selectedPickupZoneNameBn: undefined,
+      });
+      updatePickupAddress({ freePickupZoneId: undefined });
+      return;
+    }
+
+    const zone: FreePickupZone | undefined = enabledFreeZones.find((z) => z.id === zoneId);
+    if (!zone) return;
+
+    const districtObj = getDistrictById(zone.districtId);
+    const thanaObj = getThanasForDistrict(zone.districtId).find((th) => th.id === zone.thanaId);
+
+    updateReferenceClothDetails({
+      pickupMode: 'runner_pickup',
+      usePhotoAndDimensionsOnly: false,
+      selectedPickupZoneId: zone.id,
+      selectedPickupZoneName: zone.nameEn,
+      selectedPickupZoneNameBn: zone.nameBn,
+    });
+
+    updatePickupAddress({
+      division: districtObj?.divisionEn || 'Chattogram',
+      district: zone.districtId || 'chattogram',
+      thana: zone.thanaId || thanaObj?.id || '',
+      area: zone.nameEn,
+      freePickupZoneId: zone.id,
+      oxygenZoneId: zone.districtId === 'chattogram' ? zone.id : undefined,
+      ...(typeof zone.lat === 'number' ? { customerLat: zone.lat } : {}),
+      ...(typeof zone.lng === 'number' ? { customerLng: zone.lng } : {}),
+      ...(typeof zone.approxDistanceKm === 'number'
+        ? { distanceFromShopKm: zone.approxDistanceKm }
+        : {}),
+    });
+  };
 
   // Default flat dimensions mapping based on activeGarment schema
   const dimensions = referenceClothDetails.approxDimensions || {};
@@ -180,7 +241,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({ on
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-[10px] font-bold text-[#0F172A] bg-cream-50 border border-cream-300 px-2.5 py-0.5 rounded-full uppercase tracking-wider shadow-2xs">
-                {t('Use My Clothes Mode', 'পছন্দের জামার মাপ')}
+                {t('Sample Garment Mode', 'স্যাম্পল জামার মাপ')}
               </span>
               <span className="text-[10px] font-mono font-bold text-white bg-slate-800 px-2 py-0.5 rounded border border-slate-600">
                 {referenceClothDetails.tagNumber || 'REF-TAG'}
@@ -405,11 +466,13 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({ on
                   </button>
 
                   <div className="flex-1 flex items-center justify-center bg-cream-50 border-2 border-purple-950 rounded-lg px-2 py-1 shadow-2xs">
-                    <input
-                      type="number"
+                    <NumericInput
                       step={displayUnit === 'cm' ? '1' : '0.5'}
+                      min={0}
                       value={displayVal}
-                      onChange={(e) => handleDimensionChange(f.key, parseFloat(e.target.value))}
+                      fallbackOnBlur={Number(displayVal)}
+                      commitEmptyAs={undefined}
+                      onValueChange={(val) => handleDimensionChange(f.key, val)}
                       className="w-16 text-center font-bold text-sm text-purple-950 bg-transparent outline-none font-mono"
                     />
                     <span className="text-xs font-bold text-purple-800">{displayUnit}</span>
@@ -554,6 +617,147 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({ on
             </span>
           </button>
         </div>
+
+        {/* Strict Free Pickup & Delivery Zone Selector when Runner Pickup is active */}
+        {isRunnerPickupMode && (
+          <div
+            id="sample-pickup-zone-selector"
+            className={`mt-3 p-4 rounded-xl border space-y-3 ${
+              selectedFreeZone
+                ? 'bg-emerald-50/90 border-emerald-300'
+                : 'bg-cream-50 border-amber-300'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <MapPin className={`w-4 h-4 shrink-0 mt-0.5 ${selectedFreeZone ? 'text-emerald-700' : 'text-purple-900'}`} />
+                <div>
+                  <h5 className="text-xs font-bold text-purple-950">
+                    {t('Choose Free Pickup & Delivery Location (৳0)', 'ফ্রি পিকআপ ও ডেলিভারি এলাকা নির্বাচন করুন (৳০)')}
+                    <span className="text-rose-700 ml-1">*</span>
+                  </h5>
+                  <p className="text-[11px] text-purple-950/75 mt-0.5">
+                    {t(
+                      'Runner sample pickup & final delivery are strictly limited to the verified free areas below and waive all pickup/delivery fees (৳0).',
+                      'স্যাম্পল পিকআপ ও ডেলিভারি শুধুমাত্র নিচের নির্ধারিত ফ্রি এলাকাগুলোতে চালু রয়েছে — পিকআপ ও ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳০)।'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] font-mono font-bold text-emerald-800 bg-white border border-emerald-200 px-2.5 py-1 rounded-lg self-start sm:self-auto shrink-0">
+                {enabledFreeZones.length} {t('Free Areas', 'টি ফ্রি এলাকা')}
+              </span>
+            </div>
+
+            {enabledFreeZones.length === 0 ? (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <span>
+                  {t(
+                    'No free runner pickup areas are currently enabled. You can still stitch from your garment photo & flat dimensions.',
+                    'এই মুহূর্তে কোনো ফ্রি রাইডার পিকআপ এলাকা চালু নেই। তবে আপনি ছবি ও ফ্লাট মাপ দিয়ে অর্ডার করতে পারেন।'
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateReferenceClothDetails({ pickupMode: 'photo_only', usePhotoAndDimensionsOnly: true })}
+                  className="px-3 py-2 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-lg text-xs font-bold shrink-0 cursor-pointer"
+                >
+                  {t('Switch to Photo & Dimensions Only', 'শুধু ছবি ও মাপ বেছে নিন')}
+                </button>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <select
+                    aria-label={t('Select Free Pickup & Delivery Location', 'ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন')}
+                    value={selectedFreeZone?.id || ''}
+                    onChange={(e) => handleSelectFreePickupZone(e.target.value)}
+                    className="w-full p-2.5 text-xs rounded-xl border border-cream-300 bg-white text-purple-950 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-950/25 focus:border-purple-950 cursor-pointer"
+                  >
+                    <option value="">
+                      {t('-- Select your Free Pickup & Delivery area --', '-- আপনার ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন --')}
+                    </option>
+                    {enabledFreeZones.map((zone) => {
+                      const distObj = getDistrictById(zone.districtId);
+                      return (
+                        <option key={zone.id} value={zone.id}>
+                          {t(zone.nameEn, zone.nameBn)} ({distObj?.nameEn || zone.districtId}
+                          {typeof zone.approxDistanceKm === 'number' ? `, ~${zone.approxDistanceKm.toFixed(1)} km` : ''}) — ৳0 Free
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {enabledFreeZones.map((zone) => {
+                    const isSelected = selectedFreeZone?.id === zone.id;
+                    const distObj = getDistrictById(zone.districtId);
+                    return (
+                      <button
+                        key={zone.id}
+                        type="button"
+                        onClick={() => handleSelectFreePickupZone(zone.id)}
+                        className={`min-h-[44px] p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                          isSelected
+                            ? 'bg-emerald-800 text-white border-emerald-900 shadow-xs'
+                            : 'bg-white text-purple-950 border-cream-300 hover:border-emerald-500 hover:bg-emerald-50/40'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="block text-xs font-bold truncate">
+                            {t(zone.nameEn, zone.nameBn)}
+                          </span>
+                          <span className={`block text-[10px] truncate ${isSelected ? 'text-emerald-100' : 'text-purple-950/65'}`}>
+                            {distObj?.nameEn || zone.districtId}
+                            {typeof zone.approxDistanceKm === 'number' ? ` · ~${zone.approxDistanceKm.toFixed(1)} km` : ''}
+                          </span>
+                        </div>
+                        <span className={`text-[10px] font-mono font-bold shrink-0 px-1.5 py-0.5 rounded ${
+                          isSelected
+                            ? 'bg-emerald-950/50 text-white'
+                            : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        }`}>
+                          {t('৳0 Free', '৳০ ফ্রি')}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {selectedFreeZone ? (
+                  <div className="p-2.5 rounded-xl bg-white border border-emerald-300 text-xs text-emerald-950 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <span className="font-semibold">
+                        {t(
+                          `Free Pickup & Delivery (৳0) applied for ${selectedFreeZone.nameEn}. Step 3 pickup address will auto-fill.`,
+                          `${selectedFreeZone.nameBn} এলাকার জন্য ফ্রি পিকআপ ও ডেলিভারি (৳০) প্রযোজ্য হয়েছে। পরবর্তী ধাপে ঠিকানা স্বয়ংক্রিয়ভাবে পূরণ থাকবে।`
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span>
+                      {t(
+                        'Outside these areas? Select Photo & Dimensions Only so no physical rider pickup is required.',
+                        'আপনার এলাকা তালিকায় না থাকলে "ছবি ও ফ্লাট মাপ দেখেই সেলাই করুন" বেছে নিন।'
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateReferenceClothDetails({ pickupMode: 'photo_only', usePhotoAndDimensionsOnly: true })}
+                      className="text-xs font-bold text-purple-950 underline hover:text-purple-800 cursor-pointer shrink-0 text-left"
+                    >
+                      {t('Use Photo Only Instead', 'শুধু ছবি ব্যবহার করুন')}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       {onProceed && (

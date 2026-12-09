@@ -74,6 +74,18 @@ export interface AdminStaff {
   active: boolean;
 }
 
+export interface FreePickupZone {
+  id: string;
+  nameEn: string;
+  nameBn: string;
+  districtId: string;
+  thanaId: string;
+  enabled: boolean;
+  lat?: number;
+  lng?: number;
+  approxDistanceKm?: number;
+}
+
 export interface ShopSettings {
   shopName: string;
   hotline: string;
@@ -97,6 +109,7 @@ export interface ShopSettings {
   chattogramCityDeliveryFee?: number;
   nationwideCourierFee?: number;
   activeZones: string[];
+  freePickupZones?: FreePickupZone[];
 }
 
 // ==========================================
@@ -364,6 +377,17 @@ const INITIAL_DB: DatabaseSchema = {
       'Ruby Gate & 2 No. Gate North (2.3 km)',
       'Aturar Depot & Hamjarbag (2.3 km)',
       'Chandranagar & Hillview R/A (2.2 km)'
+    ],
+    freePickupZones: [
+      { id: 'oxygen_mor', nameEn: 'Oxygen Mor & Bayazid Bostami Center', nameBn: 'অক্সিজেন মোড় ও বায়েজিদ বোস্তামী কেন্দ্র', districtId: 'chattogram', thanaId: 'oxygen_bayazid', enabled: true, lat: 22.3918, lng: 91.8215, approxDistanceKm: 0.2 },
+      { id: 'shershah_colony', nameEn: 'Shershah Colony & Journalist Housing', nameBn: 'শেরশাহ কলোনি ও সাংবাদিক হাউজিং', districtId: 'chattogram', thanaId: 'oxygen_bayazid', enabled: true, lat: 22.3882, lng: 91.8165, approxDistanceKm: 0.65 },
+      { id: 'kulgaon_baluchara', nameEn: 'Kulgaon & Baluchara Residential Area', nameBn: 'কুলগাঁও ও বালুচরা আবাসিক এলাকা', districtId: 'chattogram', thanaId: 'kulgaon_baluchara', enabled: true, lat: 22.4025, lng: 91.8240, approxDistanceKm: 1.22 },
+      { id: 'wazedia_amin_jute', nameEn: 'Wazedia & Amin Jute Mills Area', nameBn: 'ওয়াজেদিয়া ও আমিন জুট মিলস এলাকা', districtId: 'chattogram', thanaId: 'oxygen_bayazid', enabled: true, lat: 22.3865, lng: 91.8295, approxDistanceKm: 1.01 },
+      { id: 'jalalabad_cantonment', nameEn: 'Jalalabad & Cantonment Gate', nameBn: 'জালালাবাদ ও ক্যান্টনমেন্ট গেট', districtId: 'chattogram', thanaId: 'oxygen_bayazid', enabled: true, lat: 22.3985, lng: 91.8085, approxDistanceKm: 1.53 },
+      { id: 'polytechnic_nasirabad_ind', nameEn: 'Chattogram Polytechnic & Nasirabad Housing', nameBn: 'চট্টগ্রাম পলিটেকনিক ও নাসিরাবাদ হাউজিং', districtId: 'chattogram', thanaId: 'panchlaish', enabled: true, lat: 22.3762, lng: 91.8195, approxDistanceKm: 1.75 },
+      { id: 'ruby_gate_2no_gate', nameEn: 'Ruby Gate & 2 No. Gate North', nameBn: 'রুবি গেট ও ২ নং গেট উত্তর', districtId: 'chattogram', thanaId: 'muradpur_2nogate', enabled: true, lat: 22.3712, lng: 91.8235, approxDistanceKm: 2.30 },
+      { id: 'atrar_depot_hamjarbag', nameEn: 'Aturar Depot & Hamjarbag', nameBn: 'আতুরার ডিপো ও হামজারবাগ', districtId: 'chattogram', thanaId: 'muradpur_2nogate', enabled: true, lat: 22.3755, lng: 91.8355, approxDistanceKm: 2.31 },
+      { id: 'chandranagar_hillview', nameEn: 'Chandranagar & Hillview R/A', nameBn: 'চন্দ্রনগর ও হিলভিউ আবাসিক এলাকা', districtId: 'chattogram', thanaId: 'panchlaish', enabled: true, lat: 22.3735, lng: 91.8140, approxDistanceKm: 2.18 }
     ]
   },
   orders: [],
@@ -563,6 +587,9 @@ class Database {
           if (typeof merged.settings.localPickupFee !== 'number') merged.settings.localPickupFee = 60;
           if (typeof merged.settings.chattogramCityDeliveryFee !== 'number') merged.settings.chattogramCityDeliveryFee = 80;
           if (typeof merged.settings.nationwideCourierFee !== 'number') merged.settings.nationwideCourierFee = 120;
+          if (!Array.isArray(merged.settings.freePickupZones)) {
+            merged.settings.freePickupZones = [...(INITIAL_DB.settings.freePickupZones || [])];
+          }
         }
 
         // Backfill numeric stockGaz, lowStockThresholdGaz, and primary gender on fabrics_catalog

@@ -1155,6 +1155,47 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     updates.pickupServiceRadiusKm = r;
   }
 
+  if (updates.freePickupZones !== undefined) {
+    if (!Array.isArray(updates.freePickupZones)) {
+      return res.status(400).json({ error: 'freePickupZones must be an array.' });
+    }
+    const sanitizedZones = updates.freePickupZones
+      .filter((z: any) => z && typeof z === 'object' && String(z.nameEn || '').trim())
+      .map((z: any, index: number) => {
+        const nameEn = String(z.nameEn).trim();
+        const nameBn = String(z.nameBn || nameEn).trim();
+        const cleanId = String(z.id || `free_zone_${index}_${nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`).trim();
+        const districtId = String(z.districtId || 'chattogram').trim();
+        const thanaId = String(z.thanaId || 'oxygen_bayazid').trim();
+        const approxDistanceKm =
+          typeof z.approxDistanceKm === 'number' && Number.isFinite(z.approxDistanceKm)
+            ? Math.max(0, Number(z.approxDistanceKm))
+            : undefined;
+        const lat = typeof z.lat === 'number' && Number.isFinite(z.lat) ? z.lat : undefined;
+        const lng = typeof z.lng === 'number' && Number.isFinite(z.lng) ? z.lng : undefined;
+        return {
+          id: cleanId,
+          nameEn,
+          nameBn,
+          districtId,
+          thanaId,
+          enabled: z.enabled !== false,
+          ...(lat !== undefined ? { lat } : {}),
+          ...(lng !== undefined ? { lng } : {}),
+          ...(approxDistanceKm !== undefined ? { approxDistanceKm } : {}),
+        };
+      });
+
+    updates.freePickupZones = sanitizedZones;
+    updates.activeZones = sanitizedZones
+      .filter((z: any) => z.enabled)
+      .map((z: any) =>
+        typeof z.approxDistanceKm === 'number'
+          ? `${z.nameEn} (${z.approxDistanceKm.toFixed(1)} km)`
+          : z.nameEn
+      );
+  }
+
   let updatedSettings: any = null;
   db.mutate(data => {
     data.settings = {

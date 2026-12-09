@@ -13,11 +13,13 @@ import {
   FabricProduct,
   StitchingSpecifications,
   GarmentCustomizationGroup,
-  GarmentCustomizationOption
+  GarmentCustomizationOption,
+  FreePickupZone
 } from '../types/tailor';
 import { GARMENTS_DATA, DELIVERY_SPEED_OPTIONS } from '../data/garments';
 import { DIGITAL_FABRICS_DATA } from '../data/fabrics';
 import { getDeliveryChargeForDistrict } from '../data/bangladeshGeo';
+import { DEFAULT_FREE_PICKUP_ZONES, findMatchingFreePickupZone } from '../utils/geoDistance';
 import { ordersApi, adminApi } from '../services/api';
 import { createMeasurementsSnapshot } from '../utils/measurementConverter';
 import { normalizeGarmentMeasurementSync } from '../utils/measurementPromptSync';
@@ -73,6 +75,7 @@ interface TailorContextType {
     localPickupFee: number;
     chattogramCityDeliveryFee: number;
     nationwideCourierFee: number;
+    freePickupZones?: FreePickupZone[];
     homepageCustomization?: HomepageCustomizationConfig;
   };
   updateShopSettingsState: (newSettings: Record<string, any>) => void;
@@ -294,6 +297,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     localPickupFee: number;
     chattogramCityDeliveryFee: number;
     nationwideCourierFee: number;
+    freePickupZones?: FreePickupZone[];
     homepageCustomization?: HomepageCustomizationConfig;
   }>({
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
@@ -311,7 +315,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     freePickupMinAmount: 1500,
     localPickupFee: 60,
     chattogramCityDeliveryFee: 80,
-    nationwideCourierFee: 120
+    nationwideCourierFee: 120,
+    freePickupZones: DEFAULT_FREE_PICKUP_ZONES
   });
 
   const updateShopSettingsState = (newSettings: Record<string, any>) => {
@@ -329,7 +334,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       freePickupMinAmount: typeof newSettings.freePickupMinAmount === 'number' ? newSettings.freePickupMinAmount : prev.freePickupMinAmount,
       localPickupFee: typeof newSettings.localPickupFee === 'number' ? newSettings.localPickupFee : prev.localPickupFee,
       chattogramCityDeliveryFee: typeof newSettings.chattogramCityDeliveryFee === 'number' ? newSettings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
-      nationwideCourierFee: typeof newSettings.nationwideCourierFee === 'number' ? newSettings.nationwideCourierFee : prev.nationwideCourierFee
+      nationwideCourierFee: typeof newSettings.nationwideCourierFee === 'number' ? newSettings.nationwideCourierFee : prev.nationwideCourierFee,
+      freePickupZones: Array.isArray(newSettings.freePickupZones) ? newSettings.freePickupZones : prev.freePickupZones
     }));
   };
 
@@ -386,7 +392,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               freePickupMinAmount: typeof sData.settings.freePickupMinAmount === 'number' ? sData.settings.freePickupMinAmount : prev.freePickupMinAmount,
               localPickupFee: typeof sData.settings.localPickupFee === 'number' ? sData.settings.localPickupFee : prev.localPickupFee,
               chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
-              nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee
+              nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee,
+              freePickupZones: Array.isArray(sData.settings.freePickupZones) ? sData.settings.freePickupZones : prev.freePickupZones
             }));
           }
         }
@@ -429,9 +436,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       refreshCatalog();
     }
   }, [activeStep, refreshCatalog]);
-  const [measurementMethod, setMeasurementMethod] = useState<MeasurementMethod>(
-    () => initialDraft?.measurementMethod ?? 'custom_manual'
-  );
+  const [measurementMethod, setMeasurementMethod] = useState<MeasurementMethod>(() => {
+    const saved = initialDraft?.measurementMethod as string | undefined;
+    if (!saved || saved === 'use_my_clothes') return 'custom_manual';
+    return saved as MeasurementMethod;
+  });
   const [measurements, setMeasurements] = useState<Record<string, number>>(
     () => initialDraft?.measurements ?? {}
   );
@@ -1021,8 +1030,24 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     const subtotalBeforePickup = activeGarment.basePrice + customizationTotal + fabricCost + liningFee;
     const freeMinAmount = shopSettings.freePickupMinAmount;
+    const isMatchedFreeZone = Boolean(
+      findMatchingFreePickupZone(shopSettings.freePickupZones, {
+        freePickupZoneId: pickupAddress.freePickupZoneId,
+        selectedPickupZoneId:
+          measurementMethod === 'reference_sample' &&
+          referenceClothDetails.pickupMode !== 'photo_only' &&
+          !referenceClothDetails.usePhotoAndDimensionsOnly
+            ? referenceClothDetails.selectedPickupZoneId
+            : undefined,
+        oxygenZoneId: pickupAddress.oxygenZoneId,
+        district: pickupAddress.district,
+        thana: pickupAddress.thana,
+        area: pickupAddress.area,
+      })
+    );
     const doorstepPickupFee =
-      typeof freeMinAmount === 'number' && freeMinAmount >= 0 && subtotalBeforePickup >= freeMinAmount
+      isMatchedFreeZone ||
+      (typeof freeMinAmount === 'number' && freeMinAmount >= 0 && subtotalBeforePickup >= freeMinAmount)
         ? 0
         : rawPickupFee;
 

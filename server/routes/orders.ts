@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { db, RelationalOrder } from '../db';
 import { optionalAuth, AuthenticatedRequest } from '../auth';
 import { orderPlacementRateLimiter } from '../lib/security';
-import { validatePickupEligibility } from '../../src/utils/geoDistance';
+import { validatePickupEligibility, findMatchingFreePickupZone } from '../../src/utils/geoDistance';
 
 export const ordersRouter = Router();
 
@@ -62,9 +62,32 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
   const orderType = isShopFabric ? 'fabric_and_tailoring' : 'custom_own_fabric';
   const settings = db.getData().settings;
 
-  // Enforce 3-km Oxygen, Chattogram Service Radius when customer provides their own fabric
-  let calculatedDistanceKm: number | undefined = orderData.pickupAddress?.distanceFromShopKm;
-  if (orderType === 'custom_own_fabric' && !orderData.isDemo) {
+  const isSampleRunnerPickup =
+    orderData.measurementMethod === 'reference_sample' &&
+    orderData.referenceClothDetails?.pickupMode !== 'photo_only' &&
+    !orderData.referenceClothDetails?.usePhotoAndDimensionsOnly;
+
+  const matchedFreeZone = findMatchingFreePickupZone(settings.freePickupZones, {
+    freePickupZoneId: orderData.pickupAddress?.freePickupZoneId,
+    selectedPickupZoneId: isSampleRunnerPickup ? orderData.referenceClothDetails?.selectedPickupZoneId : undefined,
+    oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
+    district: orderData.pickupAddress?.district,
+    thana,
+    area,
+  });
+
+  if (isSampleRunnerPickup && !orderData.isDemo && !matchedFreeZone) {
+    return res.status(400).json({
+      error: 'Sample garment runner pickup is strictly limited to active Free Pickup & Delivery areas. Please select an approved free area or choose Photo & Dimensions Only.',
+      errorBn: 'স্যাম্পল জামা রাইডার পিকআপ শুধুমাত্র নির্ধারিত ফ্রি পিকআপ ও ডেলিভারি এলাকায় প্রযোজ্য। অনুগ্রহ করে একটি ফ্রি এলাকা নির্বাচন করুন অথবা শুধু ছবি ও মাপ বেছে নিন।',
+      code: 'FREE_ZONE_REQUIRED_FOR_SAMPLE_PICKUP'
+    });
+  }
+
+  // Enforce 3-km Oxygen, Chattogram Service Radius when customer provides their own fabric (unless in an admin-approved Free Pickup & Delivery zone)
+  let calculatedDistanceKm: number | undefined =
+    matchedFreeZone?.approxDistanceKm ?? orderData.pickupAddress?.distanceFromShopKm;
+  if (orderType === 'custom_own_fabric' && !orderData.isDemo && !matchedFreeZone) {
     const eligibility = validatePickupEligibility({
       division,
       district: orderData.pickupAddress?.district,
@@ -197,6 +220,7 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
         pickupSlot: normalizedSlot,
         pickupTimeSlot: normalizedSlot,
         oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
+        freePickupZoneId: matchedFreeZone?.id || orderData.pickupAddress?.freePickupZoneId,
         customerLat: orderData.pickupAddress?.customerLat,
         customerLng: orderData.pickupAddress?.customerLng,
         distanceFromShopKm: calculatedDistanceKm
@@ -214,7 +238,7 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     liningFee: orderData.liningFee ?? 0,
     deliverySpeedFee: orderData.deliverySpeedFee ?? 0,
     doorstepPickupFee: (() => {
-      if (settings.standardPickupFee === 0) {
+      if (matchedFreeZone || settings.standardPickupFee === 0) {
         return 0;
       }
       const subtotalBeforePickup =
@@ -230,7 +254,13 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     })(),
     discountAmount: orderData.discountAmount ?? 0,
     appliedPromoCode: orderData.appliedPromoCode,
-    grandTotal: orderData.grandTotal ?? 0,
+    grandTotal: (() => {
+      const clientFee = Number(orderData.doorstepPickupFee ?? 0);
+      if (matchedFreeZone && clientFee > 0) {
+        return Math.max(0, Number(orderData.grandTotal ?? 0) - clientFee);
+      }
+      return orderData.grandTotal ?? 0;
+    })(),
 
     // Payment details
     paymentMethod: orderData.paymentMethod || 'cod',

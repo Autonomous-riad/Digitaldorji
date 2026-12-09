@@ -32,6 +32,7 @@ import {
 import { productStudioApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
 import { LibraryOptionsManagerModal } from './LibraryOptionsManagerModal';
+import { NumericInput } from '../../common/NumericInput';
 
 interface ProductLibrariesManagerProps {
   libraries: ProductLibraries;
@@ -449,7 +450,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
     const validOptions = designForm.options.map((o) => ({
       ...o,
       label_en: o.label_en.trim(),
-      label_bn: o.label_bn.trim() || o.label_en.trim()
+      label_bn: o.label_bn.trim() || o.label_en.trim(),
+      price_adjustment: Math.max(0, Number(o.price_adjustment) || 0)
     }));
     setSaving(true);
     try {
@@ -1345,14 +1347,13 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                             placeholder="Option name (EN)"
                             className="flex-1 px-2.5 py-1.5 bg-white border border-cream-300 rounded text-xs"
                           />
-                          <input
-                            type="number"
+                          <NumericInput
                             min={0}
                             value={opt.price_adjustment}
-                            onChange={(e) =>
+                            onValueChange={(val) =>
                               setDesignForm((p) => ({
                                 ...p,
-                                options: p.options.map((o, i) => (i === idx ? { ...o, price_adjustment: Number(e.target.value) || 0 } : o))
+                                options: p.options.map((o, i) => (i === idx ? { ...o, price_adjustment: val } : o))
                               }))
                             }
                             placeholder="+৳"
