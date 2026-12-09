@@ -456,7 +456,20 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       adjustmentNotes: '',
       fitPreference: 'exact_sample',
       samplePhotoUrl: '',
-      tagNumber: `REF-${Math.floor(1000 + Math.random() * 9000)}`
+      tagNumber: `REF-${Math.floor(1000 + Math.random() * 9000)}`,
+      useAsDefaultDelivery: true,
+      samplePickupAddress: {
+        fullName: '',
+        phone: '',
+        division: 'Chattogram',
+        district: 'chattogram',
+        thana: 'oxygen_bayazid',
+        area: '',
+        streetAddress: '',
+        apartmentFloor: '',
+        pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+        pickupSlot: 'morning',
+      }
     }
   );
 
@@ -1030,15 +1043,18 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     const subtotalBeforePickup = activeGarment.basePrice + customizationTotal + fabricCost + liningFee;
     const freeMinAmount = shopSettings.freePickupMinAmount;
+    const isSampleDefaultDelivery =
+      measurementMethod === 'reference_sample' &&
+      referenceClothDetails.pickupMode !== 'photo_only' &&
+      !referenceClothDetails.usePhotoAndDimensionsOnly &&
+      referenceClothDetails.useAsDefaultDelivery !== false;
+
     const isMatchedFreeZone = Boolean(
       findMatchingFreePickupZone(shopSettings.freePickupZones, {
         freePickupZoneId: pickupAddress.freePickupZoneId,
-        selectedPickupZoneId:
-          measurementMethod === 'reference_sample' &&
-          referenceClothDetails.pickupMode !== 'photo_only' &&
-          !referenceClothDetails.usePhotoAndDimensionsOnly
-            ? referenceClothDetails.selectedPickupZoneId
-            : undefined,
+        selectedPickupZoneId: isSampleDefaultDelivery
+          ? referenceClothDetails.selectedPickupZoneId
+          : undefined,
         oxygenZoneId: pickupAddress.oxygenZoneId,
         district: pickupAddress.district,
         thana: pickupAddress.thana,

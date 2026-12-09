@@ -67,16 +67,34 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     orderData.referenceClothDetails?.pickupMode !== 'photo_only' &&
     !orderData.referenceClothDetails?.usePhotoAndDimensionsOnly;
 
-  const matchedFreeZone = findMatchingFreePickupZone(settings.freePickupZones, {
+  const isSampleDefaultDelivery =
+    isSampleRunnerPickup && orderData.referenceClothDetails?.useAsDefaultDelivery !== false;
+
+  const samplePickupAddr = orderData.referenceClothDetails?.samplePickupAddress;
+
+  const matchedDeliveryFreeZone = findMatchingFreePickupZone(settings.freePickupZones, {
     freePickupZoneId: orderData.pickupAddress?.freePickupZoneId,
-    selectedPickupZoneId: isSampleRunnerPickup ? orderData.referenceClothDetails?.selectedPickupZoneId : undefined,
+    selectedPickupZoneId: isSampleDefaultDelivery ? orderData.referenceClothDetails?.selectedPickupZoneId : undefined,
     oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
     district: orderData.pickupAddress?.district,
     thana,
     area,
   });
 
-  if (isSampleRunnerPickup && !orderData.isDemo && !matchedFreeZone) {
+  const matchedSamplePickupFreeZone = isSampleRunnerPickup
+    ? findMatchingFreePickupZone(settings.freePickupZones, {
+        freePickupZoneId:
+          samplePickupAddr?.freePickupZoneId ||
+          (isSampleDefaultDelivery ? orderData.pickupAddress?.freePickupZoneId : undefined),
+        selectedPickupZoneId: orderData.referenceClothDetails?.selectedPickupZoneId,
+        oxygenZoneId: isSampleDefaultDelivery ? orderData.pickupAddress?.oxygenZoneId : undefined,
+        district: samplePickupAddr?.district || (isSampleDefaultDelivery ? orderData.pickupAddress?.district : undefined),
+        thana: samplePickupAddr?.thana || (isSampleDefaultDelivery ? thana : undefined),
+        area: samplePickupAddr?.area || (isSampleDefaultDelivery ? area : undefined),
+      })
+    : undefined;
+
+  if (isSampleRunnerPickup && !orderData.isDemo && !matchedSamplePickupFreeZone) {
     return res.status(400).json({
       error: 'Sample garment runner pickup is strictly limited to active Free Pickup & Delivery areas. Please select an approved free area or choose Photo & Dimensions Only.',
       errorBn: 'স্যাম্পল জামা রাইডার পিকআপ শুধুমাত্র নির্ধারিত ফ্রি পিকআপ ও ডেলিভারি এলাকায় প্রযোজ্য। অনুগ্রহ করে একটি ফ্রি এলাকা নির্বাচন করুন অথবা শুধু ছবি ও মাপ বেছে নিন।',
@@ -86,8 +104,8 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
 
   // Enforce 3-km Oxygen, Chattogram Service Radius when customer provides their own fabric (unless in an admin-approved Free Pickup & Delivery zone)
   let calculatedDistanceKm: number | undefined =
-    matchedFreeZone?.approxDistanceKm ?? orderData.pickupAddress?.distanceFromShopKm;
-  if (orderType === 'custom_own_fabric' && !orderData.isDemo && !matchedFreeZone) {
+    matchedDeliveryFreeZone?.approxDistanceKm ?? orderData.pickupAddress?.distanceFromShopKm;
+  if (orderType === 'custom_own_fabric' && !orderData.isDemo && !matchedDeliveryFreeZone) {
     const eligibility = validatePickupEligibility({
       division,
       district: orderData.pickupAddress?.district,
@@ -220,7 +238,7 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
         pickupSlot: normalizedSlot,
         pickupTimeSlot: normalizedSlot,
         oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
-        freePickupZoneId: matchedFreeZone?.id || orderData.pickupAddress?.freePickupZoneId,
+        freePickupZoneId: matchedDeliveryFreeZone?.id || orderData.pickupAddress?.freePickupZoneId,
         customerLat: orderData.pickupAddress?.customerLat,
         customerLng: orderData.pickupAddress?.customerLng,
         distanceFromShopKm: calculatedDistanceKm
@@ -238,7 +256,7 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     liningFee: orderData.liningFee ?? 0,
     deliverySpeedFee: orderData.deliverySpeedFee ?? 0,
     doorstepPickupFee: (() => {
-      if (matchedFreeZone || settings.standardPickupFee === 0) {
+      if (matchedDeliveryFreeZone || settings.standardPickupFee === 0) {
         return 0;
       }
       const subtotalBeforePickup =
@@ -256,7 +274,7 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     appliedPromoCode: orderData.appliedPromoCode,
     grandTotal: (() => {
       const clientFee = Number(orderData.doorstepPickupFee ?? 0);
-      if (matchedFreeZone && clientFee > 0) {
+      if (matchedDeliveryFreeZone && clientFee > 0) {
         return Math.max(0, Number(orderData.grandTotal ?? 0) - clientFee);
       }
       return orderData.grandTotal ?? 0;

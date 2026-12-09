@@ -39,6 +39,7 @@ import {
   validateMeasurementValue 
 } from '../utils/measurementConverter';
 import { findMatchingFreePickupZone } from '../utils/geoDistance';
+import { normalizeBDPhone, bdPhoneRegex } from '../utils/validation';
 import { toast } from 'sonner';
 
 export const MeasurementForm: React.FC = () => {
@@ -72,6 +73,7 @@ export const MeasurementForm: React.FC = () => {
   const [fitSilhouette, setFitSilhouette] = useState<'slim' | 'regular' | 'comfort'>('regular');
   const [displayUnit, setDisplayUnit] = useState<'inch' | 'cm'>('inch');
   const [activeDiagramPreview, setActiveDiagramPreview] = useState<{ field: MeasurementSchemaField; diagramSrc: string } | null>(null);
+  const [sampleValidationCount, setSampleValidationCount] = useState(0);
 
   // Interactive 'How to Measure' guide states triggered on hover & focus
   const [hoveredField, setHoveredField] = useState<MeasurementSchemaField | null>(null);
@@ -172,9 +174,13 @@ export const MeasurementForm: React.FC = () => {
     () =>
       findMatchingFreePickupZone(shopSettings?.freePickupZones, {
         selectedPickupZoneId: referenceClothDetails.selectedPickupZoneId,
-        freePickupZoneId: pickupAddress.freePickupZoneId,
+        freePickupZoneId: referenceClothDetails.samplePickupAddress?.freePickupZoneId,
       }),
-    [shopSettings?.freePickupZones, referenceClothDetails.selectedPickupZoneId, pickupAddress.freePickupZoneId]
+    [
+      shopSettings?.freePickupZones,
+      referenceClothDetails.selectedPickupZoneId,
+      referenceClothDetails.samplePickupAddress?.freePickupZoneId,
+    ]
   );
 
   const handleProceedToStyle = () => {
@@ -190,11 +196,32 @@ export const MeasurementForm: React.FC = () => {
       referenceClothDetails.pickupMode !== 'photo_only' &&
       !referenceClothDetails.usePhotoAndDimensionsOnly
     ) {
-      if (!selectedSampleFreeZone) {
+      const useDefaultDeliv = referenceClothDetails.useAsDefaultDelivery !== false;
+      const sampleFullName =
+        referenceClothDetails.samplePickupAddress?.fullName ??
+        (useDefaultDeliv ? pickupAddress.fullName : '');
+      const samplePhone =
+        referenceClothDetails.samplePickupAddress?.phone ??
+        (useDefaultDeliv ? pickupAddress.phone : '');
+      const sampleStreet =
+        referenceClothDetails.samplePickupAddress?.streetAddress ??
+        (useDefaultDeliv ? pickupAddress.streetAddress : '');
+      const sampleDate =
+        referenceClothDetails.samplePickupAddress?.pickupDate || pickupAddress.pickupDate;
+      const cleanPhone = normalizeBDPhone(samplePhone || '').replace(/\s|-/g, '');
+      const detailsInvalid =
+        !selectedSampleFreeZone ||
+        (sampleFullName || '').trim().length < 2 ||
+        !bdPhoneRegex.test(cleanPhone) ||
+        (sampleStreet || '').trim().length < 3 ||
+        !sampleDate;
+
+      if (detailsInvalid) {
+        setSampleValidationCount((c) => c + 1);
         toast.error(
           t(
-            'Please choose a Free Pickup & Delivery location for Sample Pickup, or switch to Photo & Dimensions Only.',
-            'স্যাম্পল পিকআপের জন্য অনুগ্রহ করে একটি ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন, অথবা শুধু ছবি ও মাপ নির্বাচন করুন।'
+            'Please choose a Free Pickup area and complete your name, valid phone, house/road address, and pickup date (or switch to Photo & Dimensions Only).',
+            'স্যাম্পল পিকআপের জন্য একটি ফ্রি এলাকা বেছে নিন এবং নাম, সঠিক মোবাইল নম্বর, বাড়ি/রোডের ঠিকানা ও তারিখ পূরণ করুন (অথবা শুধু ছবি ও মাপ নির্বাচন করুন)।'
           )
         );
         const el = document.getElementById('sample-pickup-zone-selector');
@@ -781,7 +808,10 @@ export const MeasurementForm: React.FC = () => {
 
       {/* 2. REFERENCE SAMPLE CLOTHING PANEL */}
       {measurementMethod === 'reference_sample' && (
-        <UseMyClothesReference onProceed={handleProceedToStyle} />
+        <UseMyClothesReference
+          onProceed={handleProceedToStyle}
+          validationAttempt={sampleValidationCount}
+        />
       )}
 
       {/* Sticky Floating 'How to Measure' Live Companion (Always within reach when scrolling) */}

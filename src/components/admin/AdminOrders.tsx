@@ -546,12 +546,52 @@ export const AdminOrders: React.FC = () => {
                     ? 'Runner Pickup from Customer Home (Free Zone ৳0)'
                     : 'Customer Dropoff / Courier'}
                 </p>
-                {selectedOrder.referenceClothDetails?.selectedPickupZoneName &&
+                {(selectedOrder.referenceClothDetails?.selectedPickupZoneName ||
+                  selectedOrder.referenceClothDetails?.samplePickupAddress) &&
                   !selectedOrder.referenceClothDetails?.usePhotoAndDimensionsOnly &&
                   selectedOrder.referenceClothDetails?.pickupMode !== 'photo_only' && (
-                    <p className="text-emerald-900">
-                      <strong>Free Pickup Area:</strong> {selectedOrder.referenceClothDetails.selectedPickupZoneName}
-                    </p>
+                    <div className="p-2.5 bg-white rounded-lg border border-emerald-200 space-y-1 text-emerald-950">
+                      <p>
+                        <strong>Free Pickup Area:</strong>{' '}
+                        {selectedOrder.referenceClothDetails.selectedPickupZoneName ||
+                          selectedOrder.referenceClothDetails.samplePickupAddress?.area ||
+                          'Approved Free Zone'}
+                      </p>
+                      {selectedOrder.referenceClothDetails.samplePickupAddress && (
+                        <>
+                          {selectedOrder.referenceClothDetails.samplePickupAddress.streetAddress && (
+                            <p className="text-slate-800">
+                              <strong>Sample Street / Flat:</strong>{' '}
+                              {selectedOrder.referenceClothDetails.samplePickupAddress.streetAddress}
+                              {selectedOrder.referenceClothDetails.samplePickupAddress.apartmentFloor
+                                ? `, ${selectedOrder.referenceClothDetails.samplePickupAddress.apartmentFloor}`
+                                : ''}
+                            </p>
+                          )}
+                          <p className="text-slate-800">
+                            <strong>Pickup Contact:</strong>{' '}
+                            {selectedOrder.referenceClothDetails.samplePickupAddress.fullName || selectedOrder.customerName}
+                            {selectedOrder.referenceClothDetails.samplePickupAddress.phone
+                              ? ` (${selectedOrder.referenceClothDetails.samplePickupAddress.phone})`
+                              : ''}
+                          </p>
+                          {selectedOrder.referenceClothDetails.samplePickupAddress.pickupDate && (
+                            <p className="text-slate-800">
+                              <strong>Pickup Schedule:</strong>{' '}
+                              {selectedOrder.referenceClothDetails.samplePickupAddress.pickupDate}
+                              {selectedOrder.referenceClothDetails.samplePickupAddress.pickupSlot
+                                ? ` · ${selectedOrder.referenceClothDetails.samplePickupAddress.pickupSlot}`
+                                : ''}
+                            </p>
+                          )}
+                        </>
+                      )}
+                      <p className="text-[11px] font-bold text-emerald-800">
+                        {selectedOrder.referenceClothDetails.useAsDefaultDelivery === false
+                          ? 'Note: Delivery goes to the separate Final Delivery Address above'
+                          : 'Matches Default Delivery Address (৳0 Free Pickup & Delivery)'}
+                      </p>
+                    </div>
                   )}
                 <p className="text-slate-800">
                   <strong>Fit Requirement:</strong> {selectedOrder.referenceClothDetails?.fitPreference === 'slightly_slimmer' ? 'Slightly Slimmer Fit (-0.5")' : selectedOrder.referenceClothDetails?.fitPreference === 'slightly_looser' ? 'Slightly Relaxed Comfort Fit (+0.5")' : 'Exact 1:1 Duplicate Fit'}

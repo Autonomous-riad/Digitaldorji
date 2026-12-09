@@ -14,6 +14,23 @@ export interface FreePickupZone {
   approxDistanceKm?: number;
 }
 
+export interface SamplePickupAddress {
+  fullName: string;
+  phone: string;
+  division: string;
+  district: string;
+  thana: string;
+  area: string;
+  freePickupZoneId?: string;
+  streetAddress: string;
+  apartmentFloor?: string;
+  pickupDate: string;
+  pickupSlot: 'morning' | 'afternoon' | 'evening';
+  customerLat?: number;
+  customerLng?: number;
+  distanceFromShopKm?: number;
+}
+
 export interface ReferenceClothDetails {
   itemType: string;
   description: string;
@@ -30,6 +47,8 @@ export interface ReferenceClothDetails {
   selectedPickupZoneId?: string;
   selectedPickupZoneName?: string;
   selectedPickupZoneNameBn?: string;
+  samplePickupAddress?: SamplePickupAddress;
+  useAsDefaultDelivery?: boolean;
 }
 
 export interface MeasurementSchemaField {

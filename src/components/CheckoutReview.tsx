@@ -461,13 +461,56 @@ export const CheckoutReview: React.FC = () => {
                       ? t('Doorstep Runner Pickup from Home (Free Zone ৳0)', 'হোম পিকআপ রাইডার সংগ্রহ করবে (ফ্রি এরিয়া ৳০)') 
                       : t('Customer Drop-off at Tailoring Hub', 'ওয়ার্কশপে প্রদান / কুরিয়ার')
                   }</p>
-                  {referenceClothDetails.selectedPickupZoneName && !referenceClothDetails.usePhotoAndDimensionsOnly && referenceClothDetails.pickupMode !== 'photo_only' && (
-                    <p>
-                      <strong>{t('Free Pickup & Delivery Location:', 'ফ্রি পিকআপ ও ডেলিভারি এলাকা:')}</strong>{' '}
-                      <span className="text-emerald-800 font-bold">
-                        {t(referenceClothDetails.selectedPickupZoneName, referenceClothDetails.selectedPickupZoneNameBn || referenceClothDetails.selectedPickupZoneName)} (৳0)
-                      </span>
-                    </p>
+                  {!referenceClothDetails.usePhotoAndDimensionsOnly && referenceClothDetails.pickupMode !== 'photo_only' && (
+                    <div className="p-2.5 bg-white/80 rounded-lg border border-emerald-200 text-[11px] space-y-1 text-slate-900">
+                      <p>
+                        <strong>{t('Sample Pickup Location:', 'স্যাম্পল পিকআপ ঠিকানা:')}</strong>{' '}
+                        <span className="text-emerald-800 font-bold">
+                          {referenceClothDetails.selectedPickupZoneName
+                            ? t(
+                                referenceClothDetails.selectedPickupZoneName,
+                                referenceClothDetails.selectedPickupZoneNameBn || referenceClothDetails.selectedPickupZoneName
+                              )
+                            : referenceClothDetails.samplePickupAddress?.area || t('Free Zone', 'ফ্রি এলাকা')}{' '}
+                          (৳0)
+                        </span>
+                      </p>
+                      {referenceClothDetails.samplePickupAddress && (
+                        <>
+                          {referenceClothDetails.samplePickupAddress.streetAddress && (
+                            <p className="text-slate-700">
+                              {referenceClothDetails.samplePickupAddress.streetAddress}
+                              {referenceClothDetails.samplePickupAddress.apartmentFloor
+                                ? `, ${referenceClothDetails.samplePickupAddress.apartmentFloor}`
+                                : ''}
+                            </p>
+                          )}
+                          <p className="text-slate-700">
+                            {referenceClothDetails.samplePickupAddress.fullName}
+                            {referenceClothDetails.samplePickupAddress.phone
+                              ? ` (${referenceClothDetails.samplePickupAddress.phone})`
+                              : ''}
+                            {referenceClothDetails.samplePickupAddress.pickupDate
+                              ? ` · ${referenceClothDetails.samplePickupAddress.pickupDate}`
+                              : ''}
+                            {referenceClothDetails.samplePickupAddress.pickupSlot
+                              ? ` · ${
+                                  referenceClothDetails.samplePickupAddress.pickupSlot === 'morning'
+                                    ? t('Morning (10 AM–1 PM)', 'সকাল ১০টা–১টা')
+                                    : referenceClothDetails.samplePickupAddress.pickupSlot === 'afternoon'
+                                    ? t('Afternoon (2–5 PM)', 'দুপুর ২টা–৫টা')
+                                    : t('Evening (5–8 PM)', 'সন্ধ্যা ৫টা–৮টা')
+                                }`
+                              : ''}
+                          </p>
+                        </>
+                      )}
+                      <p className="text-[10px] font-bold text-emerald-800 pt-0.5">
+                        {referenceClothDetails.useAsDefaultDelivery === false
+                          ? t('Separate final delivery address selected below', 'নিচে আলাদা চূড়ান্ত ডেলিভারি ঠিকানা দেওয়া হয়েছে')
+                          : t('Set as Default Delivery Address (৳0 Free Pickup & Delivery)', 'ডিফল্ট ডেলিভারি ঠিকানা হিসেবে সেট করা (৳০ ফ্রি পিকআপ ও ডেলিভারি)')}
+                      </p>
+                    </div>
                   )}
 
                   {/* Approximate Flat Dimensions Summary */}
@@ -532,7 +575,14 @@ export const CheckoutReview: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-bold text-slate-950 flex items-center gap-2 font-serif-title">
                 <Truck className="w-4 h-4 text-orange-700" />
-                <span>{t('Delivery Address & Schedule', 'ডেলিভারি ঠিকানা ও শিডিউল')}</span>
+                <span>
+                  {measurementMethod === 'reference_sample' &&
+                  referenceClothDetails.pickupMode !== 'photo_only' &&
+                  !referenceClothDetails.usePhotoAndDimensionsOnly &&
+                  referenceClothDetails.useAsDefaultDelivery === false
+                    ? t('Final Garment Delivery Address (Separate)', 'চূড়ান্ত ডেলিভারি ঠিকানা (আলাদা)')
+                    : t('Delivery Address & Schedule', 'ডেলিভারি ঠিকানা ও শিডিউল')}
+                </span>
               </h3>
               <button 
                 onClick={() => setActiveStep('pickup_details')}
@@ -543,7 +593,18 @@ export const CheckoutReview: React.FC = () => {
             </div>
 
             <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-xs space-y-1">
-              <p className="font-bold text-slate-950">{pickupAddress.fullName} ({pickupAddress.phone})</p>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <p className="font-bold text-slate-950">{pickupAddress.fullName} ({pickupAddress.phone})</p>
+                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  pricing.doorstepPickupFee === 0
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                    : 'bg-white text-slate-700 border-slate-200'
+                }`}>
+                  {pricing.doorstepPickupFee === 0
+                    ? t('Delivery: Free (৳0)', 'ডেলিভারি: ফ্রি (৳০)')
+                    : `${t('Delivery Fee:', 'ডেলিভারি চার্জ:')} ৳${pricing.doorstepPickupFee}`}
+                </span>
+              </div>
               <p className="text-slate-600">{pickupAddress.streetAddress}{pickupAddress.apartmentFloor ? `, ${pickupAddress.apartmentFloor}` : ''}</p>
               <p className="text-slate-600">{thanaName}, {districtName}, {pickupAddress.division}</p>
               <div className="pt-2 text-[11px] text-slate-900 font-semibold flex items-center justify-between">
