@@ -10,25 +10,24 @@ import { DIGITAL_FABRICS_DATA } from '../data/fabrics';
 import { 
   OXYGEN_CHATTOGRAM_ZONES, 
   validatePickupEligibility, 
-  calculateHaversineDistanceKm,
   DEFAULT_SHOP_LAT,
   DEFAULT_SHOP_LNG,
+  DEFAULT_SERVICE_RADIUS_KM,
+  evaluateStoreFreeZone,
   findMatchingFreePickupZone,
   findMatchingConfiguredZone,
-  isFreePickupEligibleZone,
-  resolveZoneDeliveryFee,
-  resolveConfiguredFreePickupZones
+  resolveZoneDeliveryFee
 } from '../utils/geoDistance';
 import { FabricProduct } from '../types/tailor';
 import { getFabricAvailabilityStatus } from '../utils/stockAvailability';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
+import { StoreFreeZoneMap, StoreFreeZoneSelection } from './maps/StoreFreeZoneMap';
 import { PickupAddressSchema, formatZodErrors, formatBDPhoneInput, normalizeBDPhone } from '../utils/validation';
 import { toast } from 'sonner';
 import { 
   Truck, 
   ArrowLeft, 
   ArrowRight, 
-  ShieldCheck, 
   Layers, 
   Scissors, 
   Check, 
@@ -39,7 +38,6 @@ import {
   User,
   Calendar,
   Clock,
-  Navigation,
   AlertTriangle,
   Search,
   X,
@@ -73,7 +71,6 @@ export const FabricPickupForm: React.FC = () => {
   const [pickerRecommendedOnly, setPickerRecommendedOnly] = useState(false);
   const [pickerInStockOnly, setPickerInStockOnly] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [isDetectingGps, setIsDetectingGps] = useState(false);
 
   const catalogFabrics = fabrics && fabrics.length > 0 ? fabrics : DIGITAL_FABRICS_DATA;
 
@@ -107,11 +104,6 @@ export const FabricPickupForm: React.FC = () => {
   const availableThanas = useMemo(() => {
     return getThanasForDistrict(currentDistrict.id);
   }, [currentDistrict]);
-
-  const enabledFreeZones = useMemo(
-    () => resolveConfiguredFreePickupZones(shopSettings?.freePickupZones).filter(isFreePickupEligibleZone),
-    [shopSettings?.freePickupZones]
-  );
 
   const isSampleRunnerActive =
     measurementMethod === 'reference_sample' &&
@@ -166,12 +158,77 @@ export const FabricPickupForm: React.FC = () => {
     [shopSettings?.freePickupZones, pickupAddress, isSampleDefaultDelivery, referenceClothDetails.selectedPickupZoneId]
   );
 
+  const shopLat =
+    typeof shopSettings?.shopLat === 'number' && Number.isFinite(shopSettings.shopLat)
+      ? shopSettings.shopLat
+      : DEFAULT_SHOP_LAT;
+  const shopLng =
+    typeof shopSettings?.shopLng === 'number' && Number.isFinite(shopSettings.shopLng)
+      ? shopSettings.shopLng
+      : DEFAULT_SHOP_LNG;
+  const storeRadiusKm =
+    typeof shopSettings?.pickupServiceRadiusKm === 'number' && shopSettings.pickupServiceRadiusKm > 0
+      ? shopSettings.pickupServiceRadiusKm
+      : DEFAULT_SERVICE_RADIUS_KM;
+
+  const deliveryMapEval = useMemo(
+    () =>
+      evaluateStoreFreeZone(
+        pickupAddress.customerLat,
+        pickupAddress.customerLng,
+        shopLat,
+        shopLng,
+        storeRadiusKm
+      ),
+    [pickupAddress.customerLat, pickupAddress.customerLng, shopLat, shopLng, storeRadiusKm]
+  );
+
+  const sampleMapEval = useMemo(
+    () =>
+      evaluateStoreFreeZone(
+        referenceClothDetails.samplePickupAddress?.customerLat,
+        referenceClothDetails.samplePickupAddress?.customerLng,
+        shopLat,
+        shopLng,
+        storeRadiusKm
+      ),
+    [
+      referenceClothDetails.samplePickupAddress?.customerLat,
+      referenceClothDetails.samplePickupAddress?.customerLng,
+      shopLat,
+      shopLng,
+      storeRadiusKm,
+    ]
+  );
+
   const pickupEligibility = useMemo(() => {
+    if (deliveryMapEval.hasCoordinates && typeof deliveryMapEval.distanceKm === 'number') {
+      if (deliveryMapEval.isInsideFreeZone) {
+        return {
+          eligible: true,
+          distanceKm: deliveryMapEval.distanceKm,
+          maxRadiusKm: deliveryMapEval.radiusKm,
+          zoneNameEn: pickupAddress.area || 'Store Free Zone',
+          zoneNameBn: pickupAddress.area || 'স্টোর ফ্রি জোন',
+          reasonEn: `Pinned location is ${deliveryMapEval.distanceKm.toFixed(2)} km from our store — inside the ${deliveryMapEval.radiusKm.toFixed(1)} km Free Pickup & Delivery circle (৳0).`,
+          reasonBn: `পিন করা অবস্থান আমাদের স্টোর থেকে ${deliveryMapEval.distanceKm.toFixed(2)} কি.মি. দূরে — ${deliveryMapEval.radiusKm.toFixed(1)} কি.মি. ফ্রি পিকআপ ও ডেলিভারি জোনের ভেতরে (৳০)।`,
+        };
+      }
+      return {
+        eligible: false,
+        distanceKm: deliveryMapEval.distanceKm,
+        maxRadiusKm: deliveryMapEval.radiusKm,
+        zoneNameEn: pickupAddress.area,
+        zoneNameBn: pickupAddress.area,
+        reasonEn: `Pinned location is ${deliveryMapEval.distanceKm.toFixed(2)} km from our store, outside the ${deliveryMapEval.radiusKm.toFixed(1)} km pickup circle. Choose Website Fabric + Tailoring for courier delivery.`,
+        reasonBn: `পিন করা অবস্থান আমাদের স্টোর থেকে ${deliveryMapEval.distanceKm.toFixed(2)} কি.মি. দূরে, যা ${deliveryMapEval.radiusKm.toFixed(1)} কি.মি. পিকআপ জোনের বাইরে। কুরিয়ার ডেলিভারির জন্য ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`,
+      };
+    }
     if (matchedFreeZone) {
       return {
         eligible: true,
         distanceKm: matchedFreeZone.approxDistanceKm ?? pickupAddress.distanceFromShopKm ?? 0.5,
-        maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0,
+        maxRadiusKm: storeRadiusKm,
         zoneNameEn: matchedFreeZone.nameEn,
         zoneNameBn: matchedFreeZone.nameBn,
         reasonEn: `${matchedFreeZone.nameEn} is an active Free Pickup & Delivery area (৳0).`,
@@ -183,7 +240,7 @@ export const FabricPickupForm: React.FC = () => {
       return {
         eligible: true,
         distanceKm: matchedConfiguredZone.approxDistanceKm ?? pickupAddress.distanceFromShopKm ?? 1.5,
-        maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0,
+        maxRadiusKm: storeRadiusKm,
         zoneNameEn: matchedConfiguredZone.nameEn,
         zoneNameBn: matchedConfiguredZone.nameBn,
         reasonEn: `${matchedConfiguredZone.nameEn} is a configured service zone (Delivery fee ৳${fee}).`,
@@ -199,16 +256,16 @@ export const FabricPickupForm: React.FC = () => {
       customerLat: pickupAddress.customerLat,
       customerLng: pickupAddress.customerLng,
       zoneId: pickupAddress.oxygenZoneId,
-      shopLat: shopSettings?.shopLat ?? DEFAULT_SHOP_LAT,
-      shopLng: shopSettings?.shopLng ?? DEFAULT_SHOP_LNG,
-      maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0
+      shopLat,
+      shopLng,
+      maxRadiusKm: storeRadiusKm,
     });
-  }, [matchedFreeZone, matchedConfiguredZone, pickupAddress, shopSettings]);
+  }, [deliveryMapEval, matchedFreeZone, matchedConfiguredZone, pickupAddress, shopLat, shopLng, storeRadiusKm]);
 
   const fallbackDeliveryCharge = getDeliveryChargeForDistrict(
     currentDistrict.id,
     pickupEligibility.distanceKm,
-    shopSettings?.pickupServiceRadiusKm ?? 3.0,
+    storeRadiusKm,
     {
       localPickupFee: shopSettings?.localPickupFee,
       chattogramCityDeliveryFee: shopSettings?.chattogramCityDeliveryFee,
@@ -216,7 +273,9 @@ export const FabricPickupForm: React.FC = () => {
       standardPickupFee: shopSettings?.standardPickupFee
     }
   );
-  const rawDeliveryCharge = matchedConfiguredZone
+  const rawDeliveryCharge = deliveryMapEval.isInsideFreeZone
+    ? 0
+    : matchedConfiguredZone
     ? resolveZoneDeliveryFee(matchedConfiguredZone, fallbackDeliveryCharge)
     : fallbackDeliveryCharge;
   const currentPricing = calculatePricing();
@@ -362,63 +421,6 @@ export const FabricPickupForm: React.FC = () => {
     }
   };
 
-  const handleZoneChange = (zoneId: string) => {
-    const freeZone = enabledFreeZones.find((z) => z.id === zoneId);
-    const oxygenZone = OXYGEN_CHATTOGRAM_ZONES.find(z => z.id === zoneId);
-    const targetZone = freeZone || oxygenZone;
-    if (!targetZone) return;
-
-    const districtId = freeZone?.districtId || 'chattogram';
-    const districtObj = BANGLADESH_64_DISTRICTS.find((d) => d.id === districtId);
-    const lat = targetZone.lat;
-    const lng = targetZone.lng;
-    const distKm =
-      typeof lat === 'number' && typeof lng === 'number'
-        ? calculateHaversineDistanceKm(
-            shopSettings?.shopLat ?? DEFAULT_SHOP_LAT,
-            shopSettings?.shopLng ?? DEFAULT_SHOP_LNG,
-            lat,
-            lng
-          )
-        : targetZone.approxDistanceKm ?? 1.0;
-
-    updatePickupAddress({
-      division: districtObj?.divisionEn || 'Chattogram',
-      district: districtId,
-      thana: targetZone.thanaId,
-      area: targetZone.nameEn,
-      freePickupZoneId: freeZone?.id,
-      oxygenZoneId: oxygenZone ? oxygenZone.id : undefined,
-      ...(typeof lat === 'number' ? { customerLat: lat } : {}),
-      ...(typeof lng === 'number' ? { customerLng: lng } : {}),
-      distanceFromShopKm: distKm
-    });
-
-    if (freeZone && isSampleDefaultDelivery) {
-      updateReferenceClothDetails({
-        selectedPickupZoneId: freeZone.id,
-        selectedPickupZoneName: freeZone.nameEn,
-        selectedPickupZoneNameBn: freeZone.nameBn,
-        samplePickupAddress: {
-          fullName: referenceClothDetails.samplePickupAddress?.fullName ?? pickupAddress.fullName ?? '',
-          phone: referenceClothDetails.samplePickupAddress?.phone ?? pickupAddress.phone ?? '',
-          division: districtObj?.divisionEn || 'Chattogram',
-          district: districtId,
-          thana: targetZone.thanaId,
-          area: targetZone.nameEn,
-          freePickupZoneId: freeZone.id,
-          streetAddress: referenceClothDetails.samplePickupAddress?.streetAddress ?? pickupAddress.streetAddress ?? '',
-          apartmentFloor: referenceClothDetails.samplePickupAddress?.apartmentFloor ?? pickupAddress.apartmentFloor ?? '',
-          pickupDate: referenceClothDetails.samplePickupAddress?.pickupDate || pickupAddress.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0],
-          pickupSlot: referenceClothDetails.samplePickupAddress?.pickupSlot || pickupAddress.pickupSlot || 'morning',
-          ...(typeof lat === 'number' ? { customerLat: lat } : {}),
-          ...(typeof lng === 'number' ? { customerLng: lng } : {}),
-          distanceFromShopKm: distKm,
-        },
-      });
-    }
-  };
-
   const handleToggleDefaultDeliveryMode = (makeDefault: boolean) => {
     const sAddr = referenceClothDetails.samplePickupAddress;
     if (makeDefault) {
@@ -460,57 +462,47 @@ export const FabricPickupForm: React.FC = () => {
     }
   };
 
-  const handleDetectGpsLocation = () => {
-    setIsDetectingGps(true);
-    if (typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          const lat = Number(pos.coords.latitude.toFixed(5));
-          const lng = Number(pos.coords.longitude.toFixed(5));
-          const distKm = calculateHaversineDistanceKm(
-            shopSettings?.shopLat ?? DEFAULT_SHOP_LAT,
-            shopSettings?.shopLng ?? DEFAULT_SHOP_LNG,
-            lat,
-            lng
-          );
-          updatePickupAddress({
-            customerLat: lat,
-            customerLng: lng,
-            distanceFromShopKm: distKm
-          });
-          setIsDetectingGps(false);
-          toast.success(
-            t(
-              `GPS Location set (${distKm.toFixed(2)} km from Oxygen Workshop)`,
-              `জিপিএস অবস্থান শনাক্ত হয়েছে (অক্সিজেন শপ থেকে ${distKm.toFixed(2)} কি.মি.)`
-            )
-          );
+  const handleDeliveryMapSelect = (sel: StoreFreeZoneSelection) => {
+    // Keep customer-entered street/area/district fields separate from GPS & pin coordinates.
+    // Only prefill streetAddress or area when chosen via Places Autocomplete and the field is currently blank.
+    const nextStreet =
+      sel.source === 'place_autocomplete' && !pickupAddress.streetAddress?.trim() && sel.formattedAddress
+        ? sel.formattedAddress
+        : pickupAddress.streetAddress;
+    const nextArea =
+      sel.source === 'place_autocomplete' && !pickupAddress.area?.trim() && sel.displayName
+        ? sel.displayName
+        : pickupAddress.area;
+
+    updatePickupAddress({
+      customerLat: sel.lat,
+      customerLng: sel.lng,
+      distanceFromShopKm: sel.distanceKm,
+      area: nextArea,
+      streetAddress: nextStreet,
+      freePickupZoneId: undefined,
+      oxygenZoneId: undefined,
+    });
+
+    if (isSampleDefaultDelivery) {
+      updateReferenceClothDetails({
+        selectedPickupZoneId: undefined,
+        samplePickupAddress: {
+          fullName: referenceClothDetails.samplePickupAddress?.fullName || pickupAddress.fullName || '',
+          phone: referenceClothDetails.samplePickupAddress?.phone || pickupAddress.phone || '',
+          division: referenceClothDetails.samplePickupAddress?.division || pickupAddress.division || 'Chattogram',
+          district: referenceClothDetails.samplePickupAddress?.district || pickupAddress.district || 'chattogram',
+          thana: referenceClothDetails.samplePickupAddress?.thana || pickupAddress.thana || '',
+          area: nextArea || referenceClothDetails.samplePickupAddress?.area || '',
+          streetAddress: nextStreet || referenceClothDetails.samplePickupAddress?.streetAddress || '',
+          apartmentFloor: referenceClothDetails.samplePickupAddress?.apartmentFloor || pickupAddress.apartmentFloor || '',
+          pickupDate: referenceClothDetails.samplePickupAddress?.pickupDate || pickupAddress.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0],
+          pickupSlot: referenceClothDetails.samplePickupAddress?.pickupSlot || pickupAddress.pickupSlot || 'morning',
+          customerLat: sel.lat,
+          customerLng: sel.lng,
+          distanceFromShopKm: sel.distanceKm,
         },
-        () => {
-          // Graceful fallback to Oxygen Mor in preview iframe when browser blocks geolocation
-          const fallbackZone = OXYGEN_CHATTOGRAM_ZONES[0];
-          updatePickupAddress({
-            division: 'Chattogram',
-            district: 'chattogram',
-            thana: fallbackZone.thanaId,
-            area: fallbackZone.nameEn,
-            oxygenZoneId: fallbackZone.id,
-            customerLat: fallbackZone.lat,
-            customerLng: fallbackZone.lng,
-            distanceFromShopKm: fallbackZone.approxDistanceKm
-          });
-          setIsDetectingGps(false);
-          toast.info(
-            t(
-              'Set to Oxygen Mor, Chattogram (0.2 km from Atelier). You can also pick any neighborhood from the list.',
-              'অক্সিজেন মোড়, চট্টগ্রাম (০.২ কি.মি.) সেট করা হয়েছে। তালিকা থেকেও এলাকা বেছে নিতে পারেন।'
-            )
-          );
-        },
-        { timeout: 5000 }
-      );
-    } else {
-      setIsDetectingGps(false);
+      });
     }
   };
 
@@ -576,20 +568,27 @@ export const FabricPickupForm: React.FC = () => {
     }
 
     if (isSampleRunnerActive) {
-      if (isSampleDefaultDelivery && !matchedFreeZone) {
+      const defaultSampleOk = deliveryMapEval.hasCoordinates
+        ? deliveryMapEval.isInsideFreeZone
+        : Boolean(matchedFreeZone);
+      const separateSampleOk = sampleMapEval.hasCoordinates
+        ? sampleMapEval.isInsideFreeZone
+        : Boolean(matchedSampleZone);
+
+      if (isSampleDefaultDelivery && !defaultSampleOk) {
         toast.error(
           t(
-            'Sample Pickup runner collection is strictly limited to active Free Pickup & Delivery areas. Please select a free zone below or deliver to a different address.',
-            'স্যাম্পল পিকআপ রাইডার সেবা শুধুমাত্র নির্ধারিত ফ্রি পিকআপ ও ডেলিভারি এলাকায় প্রযোজ্য। অনুগ্রহ করে একটি ফ্রি এলাকা বেছে নিন অথবা আলাদা ডেলিভারি ঠিকানা ব্যবহার করুন।'
+            `Sample Pickup is strictly limited to within ${storeRadiusKm.toFixed(1)} km of our store free zone. Pin inside the green circle on the map or deliver to a separate address.`,
+            `স্যাম্পল পিকআপ শুধুমাত্র আমাদের স্টোরের ${storeRadiusKm.toFixed(1)} কি.মি. ফ্রি জোনের ভেতরে প্রযোজ্য। ম্যাপে সবুজ বৃত্তের ভেতরে পিন করুন অথবা আলাদা ডেলিভারি ঠিকানা ব্যবহার করুন।`
           )
         );
         return false;
       }
-      if (!isSampleDefaultDelivery && !matchedSampleZone) {
+      if (!isSampleDefaultDelivery && !separateSampleOk) {
         toast.error(
           t(
-            'Please choose an active Free Pickup & Delivery area for Sample Pickup in Step 2 (Measurements).',
-            'অনুগ্রহ করে ধাপ ২ (পরিমাপ)-এ স্যাম্পল পিকআপের জন্য একটি ফ্রি এলাকা নির্বাচন করুন।'
+            'Please pin a location inside our store free zone for Sample Pickup in Step 1 (Measurements).',
+            'অনুগ্রহ করে ধাপ ১ (পরিমাপ)-এ স্যাম্পল পিকআপের জন্য সবুজ ফ্রি জোনের ভেতরে লোকেশন পিন করুন।'
           )
         );
         return false;
@@ -1111,54 +1110,8 @@ export const FabricPickupForm: React.FC = () => {
           </span>
         </div>
 
-        {/* Oxygen, Chattogram 3-km Service Radius & Location Selector Card */}
-        <div className={`p-4 rounded-xl border space-y-3 ${
-          isOwnFabric && !pickupEligibility.eligible
-            ? 'bg-red-50/80 border-red-300'
-            : pickupEligibility.eligible
-              ? 'bg-[#EDF7F0] border-[#B8E1C6]'
-              : 'bg-[#EFECE6] border-[#C5CBD4]'
-        }`}>
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              {isOwnFabric && !pickupEligibility.eligible ? (
-                <AlertTriangle className="w-5 h-5 text-[#991B1B] shrink-0 mt-0.5" />
-              ) : (
-                <ShieldCheck className="w-5 h-5 text-[#166534] shrink-0 mt-0.5" />
-              )}
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-xs font-bold text-[#1E2530]">
-                    {t(
-                      `Atelier Location: ${shopSettings?.shopArea || 'Oxygen, Chattogram'} (${shopSettings?.pickupServiceRadiusKm ?? 3.0} km Local Pickup Zone)`,
-                      `শপের অবস্থান: অক্সিজেন, চট্টগ্রাম (${shopSettings?.pickupServiceRadiusKm ?? 3.0} কি.মি. লোকাল পিকআপ জোন)`
-                    )}
-                  </span>
-                  <span className={`text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${
-                    pickupEligibility.eligible
-                      ? 'bg-white text-[#166534] border-[#B8E1C6]'
-                      : 'bg-white text-[#991B1B] border-red-300'
-                  }`}>
-                    {pickupEligibility.distanceKm.toFixed(2)} km {t('from Oxygen Shop', 'দূরত্ব')}
-                  </span>
-                </div>
-                <p className="text-xs text-[#434C5E] mt-1">
-                  {t(pickupEligibility.reasonEn, pickupEligibility.reasonBn)}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleDetectGpsLocation}
-              disabled={isDetectingGps}
-              className="px-3.5 py-2 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold rounded-xl flex items-center gap-1.5 shrink-0 cursor-pointer shadow-xs"
-            >
-              <Navigation className="w-3.5 h-3.5" />
-              <span>{isDetectingGps ? t('Locating...', 'শনাক্ত হচ্ছে...') : t('Verify GPS Distance', 'জিপিএস দূরত্ব যাচাই')}</span>
-            </button>
-          </div>
-
+        {/* Live Google Maps Store Free-Zone Picker */}
+        <div className="space-y-3">
           {/* Sample Pickup Sync / Separate Address Banner */}
           {isSampleRunnerActive && !isSampleDefaultDelivery && (
             <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/80 text-xs text-slate-900 space-y-2">
@@ -1167,8 +1120,16 @@ export const FabricPickupForm: React.FC = () => {
                   <span className="font-bold text-indigo-950 flex items-center gap-1.5">
                     <Check className="w-4 h-4 text-emerald-700 shrink-0" />
                     {t(
-                      `Sample Pickup Scheduled Separately: ${matchedSampleZone ? t(matchedSampleZone.nameEn, matchedSampleZone.nameBn) : t('Free Zone', 'ফ্রি এলাকা')} (৳0 Runner Collection)`,
-                      `স্যাম্পল পিকআপ আলাদা ঠিকানায়: ${matchedSampleZone ? t(matchedSampleZone.nameEn, matchedSampleZone.nameBn) : 'ফ্রি এলাকা'} (৳০ রাইডার সংগ্রহ)`
+                      `Sample Pickup Scheduled Separately: ${
+                        referenceClothDetails.samplePickupAddress?.area ||
+                        matchedSampleZone?.nameEn ||
+                        'Store Free Zone'
+                      } (৳0 Runner Collection)`,
+                      `স্যাম্পল পিকআপ আলাদা ঠিকানায়: ${
+                        referenceClothDetails.samplePickupAddress?.area ||
+                        matchedSampleZone?.nameBn ||
+                        'স্টোর ফ্রি জোন'
+                      } (৳০ রাইডার সংগ্রহ)`
                     )}
                   </span>
                   {referenceClothDetails.samplePickupAddress && (
@@ -1186,14 +1147,14 @@ export const FabricPickupForm: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => handleToggleDefaultDeliveryMode(true)}
-                    className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                    className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap"
                   >
                     {t('Use Sample Address for Delivery (৳0)', 'স্যাম্পল ঠিকানা ডেলিভারিতে ব্যবহার করুন (৳০)')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveStep('measurements')}
-                    className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-indigo-900 border border-indigo-200 rounded-lg text-[11px] font-bold cursor-pointer"
+                    className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-indigo-900 border border-indigo-200 rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap"
                   >
                     {t('Edit Sample Pickup', 'পিকআপ পরিবর্তন')}
                   </button>
@@ -1201,107 +1162,93 @@ export const FabricPickupForm: React.FC = () => {
               </div>
               <p className="text-[11px] text-indigo-900/80">
                 {t(
-                  'Your final garment delivery location and fee below will use the separate delivery address you enter here.',
-                  'নিচে আপনার চূড়ান্ত পোশাক ডেলিভারির ঠিকানা দিন—ডেলিভারি চার্জ সেই ঠিকানা অনুযায়ী নির্ধারিত হবে।'
+                  'Pin or enter your final garment delivery location below — delivery fee updates automatically based on whether your pin is inside the green free zone.',
+                  'নিচে আপনার চূড়ান্ত পোশাক ডেলিভারির অবস্থান পিন বা টাইপ করুন—সবুজ ফ্রি জোনের ভেতরে হলে ডেলিভারি ফ্রি (৳০) হবে।'
                 )}
               </p>
             </div>
           )}
 
           {isSampleRunnerActive && isSampleDefaultDelivery && (
-            <div className={`p-3 rounded-xl border text-xs space-y-2 ${
-              matchedFreeZone
-                ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                : 'bg-red-50 border-red-300 text-red-950'
-            }`}>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <span className="font-bold flex items-center gap-1.5">
-                  <MapPin className="w-4 h-4 shrink-0" />
-                  {matchedFreeZone
-                    ? t(
-                        `Default Delivery Synced with Sample Pickup: ${matchedFreeZone.nameEn} (৳0 Pickup & Delivery)`,
-                        `স্যাম্পল পিকআপ ও ডিফল্ট ডেলিভারি এলাকা: ${matchedFreeZone.nameBn} (৳০ পিকআপ ও ডেলিভারি)`
-                      )
-                    : t(
-                        'Selected address is outside active Free Pickup & Delivery zones for Sample Runner Pickup.',
-                        'নির্বাচিত ঠিকানা স্যাম্পল রাইডার পিকআপের ফ্রি এলাকার বাইরে।'
-                      )}
-                </span>
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleDefaultDeliveryMode(false)}
-                    className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-900 border border-emerald-300 rounded-lg text-[11px] font-bold cursor-pointer"
-                  >
-                    {t('Deliver to Different Address', 'আলাদা ঠিকানায় ডেলিভারি নিন')}
-                  </button>
-                </div>
-              </div>
-
-              {enabledFreeZones.length > 0 && (
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                  <label className="text-[11px] font-semibold shrink-0">
-                    {t('Free Sample Zone:', 'ফ্রি স্যাম্পল এলাকা:')}
-                  </label>
-                  <select
-                    value={matchedFreeZone?.id || ''}
-                    onChange={(e) => handleZoneChange(e.target.value)}
-                    className="flex-1 p-2 text-xs rounded-lg border border-emerald-300 bg-white text-slate-900 font-semibold cursor-pointer"
-                  >
-                    <option value="">{t('-- Select Free Pickup & Delivery Area --', '-- ফ্রি পিকআপ এলাকা বেছে নিন --')}</option>
-                    {enabledFreeZones.map((fz) => (
-                      <option key={fz.id} value={fz.id}>
-                        {t(fz.nameEn, fz.nameBn)} — Free (৳0)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+            <div
+              className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                deliveryMapEval.isInsideFreeZone || matchedFreeZone
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                  : 'bg-red-50 border-red-300 text-red-950'
+              }`}
+            >
+              <span className="font-bold flex items-center gap-1.5">
+                <MapPin className="w-4 h-4 shrink-0" />
+                {deliveryMapEval.isInsideFreeZone || matchedFreeZone
+                  ? t(
+                      `Default Delivery Synced with Sample Pickup (${
+                        pickupAddress.area || matchedFreeZone?.nameEn || 'Store Free Zone'
+                      } · ৳0 Pickup & Delivery)`,
+                      `স্যাম্পল পিকআপ ও ডিফল্ট ডেলিভারি একই ঠিকানায় (${
+                        pickupAddress.area || matchedFreeZone?.nameBn || 'স্টোর ফ্রি জোন'
+                      } · ৳০)`
+                    )
+                  : t(
+                      `Pinned location is outside our ${storeRadiusKm.toFixed(1)} km free zone for Sample Pickup.`,
+                      `পিন করা অবস্থান স্যাম্পল পিকআপের ${storeRadiusKm.toFixed(1)} কি.মি. ফ্রি জোনের বাইরে।`
+                    )}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleToggleDefaultDeliveryMode(false)}
+                className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-900 border border-emerald-300 rounded-lg text-[11px] font-bold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                {t('Deliver to Different Address', 'আলাদা ঠিকানায় ডেলিভারি নিন')}
+              </button>
             </div>
           )}
 
-          {/* Chattogram / Oxygen Neighborhood & Landmark Selector */}
-          {(currentDistrict.id === 'chattogram' || isOwnFabric) && (
-            <div className="pt-2 border-t border-[#C5CBD4]/60 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-bold text-[#1E2530] block mb-1">
-                  {t('Select Oxygen / Chattogram Landmark (এলাকা ও দূরত্ব যাচাই)', 'অক্সিজেন / চট্টগ্রাম ল্যান্ডমার্ক নির্বাচন করুন')}
-                </label>
-                <select
-                  value={pickupAddress.freePickupZoneId || pickupAddress.oxygenZoneId || ''}
-                  onChange={(e) => handleZoneChange(e.target.value)}
-                  className="w-full p-2 text-xs rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-semibold cursor-pointer"
-                >
-                  <option value="">{t('-- Select Chattogram / Oxygen Landmark --', '-- চট্টগ্রাম / অক্সিজেন ল্যান্ডমার্ক বেছে নিন --')}</option>
-                  <optgroup label={t('✅ Within 3 km of Oxygen (Eligible for Own-Fabric Pickup)', '✅ অক্সিজেনের ৩ কি.মি. এর ভেতরে (পিকআপ যোগ্য)')}>
-                    {OXYGEN_CHATTOGRAM_ZONES.filter(z => z.approxDistanceKm <= (shopSettings?.pickupServiceRadiusKm ?? 3.0)).map(zone => (
-                      <option key={zone.id} value={zone.id}>
-                        {t(zone.nameEn, zone.nameBn)} (~{zone.approxDistanceKm} km)
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={t('⚠️ Outside 3 km Radius (Website Fabric / Ready-Made Only)', '⚠️ ৩ কি.মি. এর বাইরে (শুধু ওয়েবসাইটের কাপড় / রেডিমেড)')}>
-                    {OXYGEN_CHATTOGRAM_ZONES.filter(z => z.approxDistanceKm > (shopSettings?.pickupServiceRadiusKm ?? 3.0)).map(zone => (
-                      <option key={zone.id} value={zone.id}>
-                        {t(zone.nameEn, zone.nameBn)} (~{zone.approxDistanceKm} km)
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-              </div>
+          <StoreFreeZoneMap
+            mode="customer"
+            shopLat={shopLat}
+            shopLng={shopLng}
+            shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
+            radiusKm={storeRadiusKm}
+            selectedLat={pickupAddress.customerLat}
+            selectedLng={pickupAddress.customerLng}
+            onSelectLocation={handleDeliveryMapSelect}
+            t={t}
+            inZoneLabelEn={
+              isOwnFabric
+                ? 'Inside Free Fabric Pickup & Delivery Zone'
+                : 'Inside Free Garment Delivery Zone'
+            }
+            inZoneLabelBn={
+              isOwnFabric
+                ? 'ফ্রি কাপড় পিকআপ ও ডেলিভারি জোনের ভেতরে'
+                : 'ফ্রি ডেলিভারি জোনের ভেতরে'
+            }
+            outOfZoneMessageEn={
+              isOwnFabric
+                ? `Own-fabric doorstep pickup is limited to within ${storeRadiusKm.toFixed(1)} km of our store. Move your pin inside the green circle or switch to Website Fabric + Tailoring for courier delivery.`
+                : `This pin is outside our ${storeRadiusKm.toFixed(1)} km free delivery zone. Standard city/courier delivery fee (৳${deliveryCharge}) applies.`
+            }
+            outOfZoneMessageBn={
+              isOwnFabric
+                ? `নিজস্ব কাপড় পিকআপ শুধুমাত্র স্টোরের ${storeRadiusKm.toFixed(1)} কি.মি. এর মধ্যে সীমাবদ্ধ। সবুজ বৃত্তের ভেতরে পিন করুন অথবা ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`
+                : `এই অবস্থানটি আমাদের ${storeRadiusKm.toFixed(1)} কি.মি. ফ্রি ডেলিভারি জোনের বাইরে। স্ট্যান্ডার্ড ডেলিভারি চার্জ (৳${deliveryCharge}) প্রযোজ্য হবে।`
+            }
+          />
 
-              {isOwnFabric && !pickupEligibility.eligible && (
-                <div className="flex flex-col justify-end">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectFabricSource('shop_fabric')}
-                    className="w-full py-2 px-3 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs"
-                  >
-                    <Store className="w-3.5 h-3.5" />
-                    <span>{t('Switch to Website Fabric + Tailoring (Nationwide Delivery)', 'ওয়েবসাইটের কাপড় + সেলাই বেছে নিন (সারাদেশে ডেলিভারি)')}</span>
-                  </button>
-                </div>
-              )}
+          {isOwnFabric && !pickupEligibility.eligible && (
+            <div className="p-3 rounded-xl bg-red-50 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2 text-xs text-red-900">
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{t(pickupEligibility.reasonEn, pickupEligibility.reasonBn)}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSelectFabricSource('shop_fabric')}
+                className="py-2 px-3.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+              >
+                <Store className="w-3.5 h-3.5" />
+                <span>{t('Switch to Website Fabric + Tailoring', 'ওয়েবসাইটের কাপড় + সেলাই বেছে নিন')}</span>
+              </button>
             </div>
           )}
         </div>

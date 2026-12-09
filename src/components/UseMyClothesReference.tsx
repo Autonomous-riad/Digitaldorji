@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useTailor } from '../context/TailorContext';
 import {
   Camera,
@@ -12,15 +12,17 @@ import {
   Calendar,
   Clock,
   Home,
+  AlertTriangle,
 } from 'lucide-react';
-import { getDistrictById, getThanasForDistrict } from '../data/bangladeshGeo';
 import {
-  findMatchingFreePickupZone,
-  isFreePickupEligibleZone,
-  resolveConfiguredFreePickupZones,
+  DEFAULT_SHOP_LAT,
+  DEFAULT_SHOP_LNG,
+  DEFAULT_SERVICE_RADIUS_KM,
+  evaluateStoreFreeZone,
 } from '../utils/geoDistance';
-import { FreePickupZone, SamplePickupAddress } from '../types/tailor';
+import { SamplePickupAddress } from '../types/tailor';
 import { formatBDPhoneInput, normalizeBDPhone, bdPhoneRegex } from '../utils/validation';
+import { StoreFreeZoneMap, StoreFreeZoneSelection } from './maps/StoreFreeZoneMap';
 
 interface UseMyClothesReferenceProps {
   onProceed?: () => void;
@@ -38,6 +40,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
     shopSettings,
     pickupAddress,
     updatePickupAddress,
+    setMeasurementMethod,
   } = useTailor();
 
   const [showPickupErrors, setShowPickupErrors] = useState(false);
@@ -48,7 +51,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
     }
   }, [validationAttempt]);
 
-  // Ensure Sample Pickup is always in physical runner pickup mode (no photo-only reference fallback)
+  // Ensure Sample Pickup is always in physical runner pickup mode
   useEffect(() => {
     if (
       referenceClothDetails.pickupMode === 'photo_only' ||
@@ -61,9 +64,18 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
     }
   }, [referenceClothDetails.pickupMode, referenceClothDetails.usePhotoAndDimensionsOnly]);
 
-  const enabledFreeZones = resolveConfiguredFreePickupZones(shopSettings?.freePickupZones).filter(
-    isFreePickupEligibleZone
-  );
+  const shopLat =
+    typeof shopSettings?.shopLat === 'number' && Number.isFinite(shopSettings.shopLat)
+      ? shopSettings.shopLat
+      : DEFAULT_SHOP_LAT;
+  const shopLng =
+    typeof shopSettings?.shopLng === 'number' && Number.isFinite(shopSettings.shopLng)
+      ? shopSettings.shopLng
+      : DEFAULT_SHOP_LNG;
+  const freeRadiusKm =
+    typeof shopSettings?.pickupServiceRadiusKm === 'number' && shopSettings.pickupServiceRadiusKm > 0
+      ? shopSettings.pickupServiceRadiusKm
+      : DEFAULT_SERVICE_RADIUS_KM;
 
   const useAsDefaultDelivery = referenceClothDetails.useAsDefaultDelivery !== false;
 
@@ -79,7 +91,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
       (useAsDefaultDelivery ? pickupAddress.phone || '' : ''),
     division: referenceClothDetails.samplePickupAddress?.division || 'Chattogram',
     district: referenceClothDetails.samplePickupAddress?.district || 'chattogram',
-    thana: referenceClothDetails.samplePickupAddress?.thana || 'oxygen_bayazid',
+    thana: referenceClothDetails.samplePickupAddress?.thana || '',
     area: referenceClothDetails.samplePickupAddress?.area || '',
     freePickupZoneId:
       referenceClothDetails.samplePickupAddress?.freePickupZoneId ??
@@ -103,59 +115,84 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
     distanceFromShopKm: referenceClothDetails.samplePickupAddress?.distanceFromShopKm,
   };
 
-  const selectedFreeZone = findMatchingFreePickupZone(shopSettings?.freePickupZones, {
-    selectedPickupZoneId: referenceClothDetails.selectedPickupZoneId,
-    freePickupZoneId: sampleAddr.freePickupZoneId,
-  });
+  const zoneEval = evaluateStoreFreeZone(
+    sampleAddr.customerLat,
+    sampleAddr.customerLng,
+    shopLat,
+    shopLng,
+    freeRadiusKm
+  );
 
   const phoneClean = normalizeBDPhone(sampleAddr.phone).replace(/\s|-/g, '');
   const isPhoneValid = bdPhoneRegex.test(phoneClean);
 
-  const updateSamplePickupFields = (
-    patch: Partial<SamplePickupAddress>,
-    extraRefPatch?: Partial<typeof referenceClothDetails>,
-    forceSyncDelivery?: boolean
-  ) => {
-    const nextSampleAddr: SamplePickupAddress = {
-      ...sampleAddr,
-      ...patch,
-    };
+  const updateSamplePickupFields = useCallback(
+    (
+      patch: Partial<SamplePickupAddress>,
+      extraRefPatch?: Partial<typeof referenceClothDetails>,
+      forceSyncDelivery?: boolean
+    ) => {
+      const nextSampleAddr: SamplePickupAddress = {
+        ...sampleAddr,
+        ...patch,
+      };
 
-    updateReferenceClothDetails({
-      ...extraRefPatch,
-      pickupMode: 'runner_pickup',
-      usePhotoAndDimensionsOnly: false,
-      samplePickupAddress: nextSampleAddr,
-    });
-
-    const shouldSyncDelivery = forceSyncDelivery ?? useAsDefaultDelivery;
-    if (shouldSyncDelivery) {
-      const zoneId = nextSampleAddr.freePickupZoneId;
-      updatePickupAddress({
-        fullName: nextSampleAddr.fullName,
-        phone: nextSampleAddr.phone,
-        division: nextSampleAddr.division,
-        district: nextSampleAddr.district,
-        thana: nextSampleAddr.thana,
-        area: nextSampleAddr.area,
-        freePickupZoneId: zoneId,
-        oxygenZoneId: nextSampleAddr.district === 'chattogram' ? zoneId : undefined,
-        streetAddress: nextSampleAddr.streetAddress,
-        apartmentFloor: nextSampleAddr.apartmentFloor || '',
-        pickupDate: nextSampleAddr.pickupDate,
-        pickupSlot: nextSampleAddr.pickupSlot,
-        ...(typeof nextSampleAddr.customerLat === 'number'
-          ? { customerLat: nextSampleAddr.customerLat }
-          : {}),
-        ...(typeof nextSampleAddr.customerLng === 'number'
-          ? { customerLng: nextSampleAddr.customerLng }
-          : {}),
-        ...(typeof nextSampleAddr.distanceFromShopKm === 'number'
-          ? { distanceFromShopKm: nextSampleAddr.distanceFromShopKm }
-          : {}),
+      updateReferenceClothDetails({
+        ...extraRefPatch,
+        pickupMode: 'runner_pickup',
+        usePhotoAndDimensionsOnly: false,
+        samplePickupAddress: nextSampleAddr,
       });
-    }
-  };
+
+      const shouldSyncDelivery = forceSyncDelivery ?? useAsDefaultDelivery;
+      if (shouldSyncDelivery) {
+        updatePickupAddress({
+          fullName: nextSampleAddr.fullName,
+          phone: nextSampleAddr.phone,
+          division: nextSampleAddr.division,
+          district: nextSampleAddr.district,
+          thana: nextSampleAddr.thana,
+          area: nextSampleAddr.area,
+          freePickupZoneId: nextSampleAddr.freePickupZoneId,
+          oxygenZoneId: undefined,
+          streetAddress: nextSampleAddr.streetAddress,
+          apartmentFloor: nextSampleAddr.apartmentFloor || '',
+          pickupDate: nextSampleAddr.pickupDate,
+          pickupSlot: nextSampleAddr.pickupSlot,
+          customerLat: nextSampleAddr.customerLat,
+          customerLng: nextSampleAddr.customerLng,
+          distanceFromShopKm: nextSampleAddr.distanceFromShopKm,
+        });
+      }
+    },
+    [sampleAddr, useAsDefaultDelivery, updateReferenceClothDetails, updatePickupAddress]
+  );
+
+  const handleMapLocationSelect = useCallback(
+    (sel: StoreFreeZoneSelection) => {
+      // Keep GPS / map-pin coordinates separate from manually entered address text.
+      // Only suggest streetAddress if the user chose a Google Places search result and streetAddress is still blank.
+      const patch: Partial<SamplePickupAddress> = {
+        customerLat: sel.lat,
+        customerLng: sel.lng,
+        distanceFromShopKm: sel.distanceKm,
+        freePickupZoneId: undefined,
+      };
+
+      if (sel.source === 'place_autocomplete' && !sampleAddr.streetAddress.trim() && sel.formattedAddress) {
+        patch.streetAddress = sel.formattedAddress;
+      }
+
+      if (sel.source === 'place_autocomplete' && !sampleAddr.area.trim() && sel.displayName) {
+        patch.area = sel.displayName;
+      }
+
+      updateSamplePickupFields(patch, {
+        selectedPickupZoneId: undefined,
+      });
+    },
+    [sampleAddr.streetAddress, sampleAddr.area, updateSamplePickupFields]
+  );
 
   const handleToggleDefaultDelivery = (checked: boolean) => {
     if (checked) {
@@ -179,52 +216,6 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
         distanceFromShopKm: undefined,
       });
     }
-  };
-
-  const handleSelectFreePickupZone = (zoneId: string) => {
-    if (!zoneId) {
-      updateSamplePickupFields(
-        {
-          area: '',
-          freePickupZoneId: undefined,
-          customerLat: undefined,
-          customerLng: undefined,
-          distanceFromShopKm: undefined,
-        },
-        {
-          selectedPickupZoneId: undefined,
-          selectedPickupZoneName: undefined,
-          selectedPickupZoneNameBn: undefined,
-        }
-      );
-      return;
-    }
-
-    const zone: FreePickupZone | undefined = enabledFreeZones.find((z) => z.id === zoneId);
-    if (!zone) return;
-
-    const districtObj = getDistrictById(zone.districtId);
-    const thanaObj = getThanasForDistrict(zone.districtId).find((th) => th.id === zone.thanaId);
-
-    updateSamplePickupFields(
-      {
-        division: districtObj?.divisionEn || 'Chattogram',
-        district: zone.districtId || 'chattogram',
-        thana: zone.thanaId || thanaObj?.id || '',
-        area: zone.nameEn,
-        freePickupZoneId: zone.id,
-        customerLat: zone.lat,
-        customerLng: zone.lng,
-        distanceFromShopKm: zone.approxDistanceKm,
-      },
-      {
-        pickupMode: 'runner_pickup',
-        usePhotoAndDimensionsOnly: false,
-        selectedPickupZoneId: zone.id,
-        selectedPickupZoneName: zone.nameEn,
-        selectedPickupZoneNameBn: zone.nameBn,
-      }
-    );
   };
 
   const photosList =
@@ -273,6 +264,8 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
     });
   };
 
+  const isOutOfZone = zoneEval.hasCoordinates && !zoneEval.isInsideFreeZone;
+
   return (
     <div className="bg-cream-50 rounded-2xl border border-cream-300 p-5 sm:p-7 shadow-xs space-y-6 animate-fadeIn">
       {/* Header Banner */}
@@ -295,8 +288,8 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
             </h3>
             <p className="text-xs text-slate-100 leading-relaxed mt-0.5 max-w-xl">
               {t(
-                'Upload pictures of the sample item you will hand over to our pickup person, then confirm your free doorstep pickup details below.',
-                'রাইডারের হাতে যে স্যাম্পলটি দেবেন সেটির ছবি আপলোড করুন এবং নিচে আপনার ফ্রি পিকআপ ঠিকানা ও সময় নির্ধারণ করুন।'
+                'Upload pictures of the sample item you will hand over to our pickup person, then pin your exact location inside the green free zone on Google Maps.',
+                'রাইডারের হাতে যে স্যাম্পলটি দেবেন সেটির ছবি আপলোড করুন এবং গুগল ম্যাপের সবুজ ফ্রি জোনের ভেতরে আপনার সঠিক অবস্থান পিন করুন।'
               )}
             </p>
           </div>
@@ -394,350 +387,318 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
         </div>
       </div>
 
-      {/* SECTION 2: FREE SAMPLE PICKUP LOCATION & DOORSTEP DETAILS */}
+      {/* SECTION 2: LIVE GOOGLE MAPS FREE PICKUP ZONE & DOORSTEP DETAILS */}
       <div
         id="sample-pickup-zone-selector"
-        className={`p-4 rounded-xl border space-y-4 ${
-          selectedFreeZone
-            ? 'bg-emerald-50/90 border-emerald-300'
-            : 'bg-cream-100/70 border-amber-300'
+        className={`p-4 sm:p-5 rounded-xl border space-y-4 transition-colors ${
+          zoneEval.isInsideFreeZone
+            ? 'bg-emerald-50/50 border-emerald-300'
+            : isOutOfZone
+            ? 'bg-red-50/50 border-red-300'
+            : 'bg-white border-stone-200'
         }`}
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-start gap-2">
             <MapPin
               className={`w-4 h-4 shrink-0 mt-0.5 ${
-                selectedFreeZone ? 'text-emerald-700' : 'text-purple-900'
+                zoneEval.isInsideFreeZone
+                  ? 'text-emerald-700'
+                  : isOutOfZone
+                  ? 'text-red-600'
+                  : 'text-purple-900'
               }`}
             />
             <div>
-              <h5 className="text-xs font-bold text-purple-950">
+              <h5 className="text-xs sm:text-sm font-bold text-purple-950">
                 {t(
-                  '2. Sample Pickup Location & Doorstep Details (Free Zone · ৳0)',
-                  '২. স্যাম্পল পিকআপ ও ডোরস্টেপ ঠিকানার তথ্য (ফ্রি এরিয়া · ৳০)'
+                  `2. Pin Your Exact Pickup Location on Google Maps (Free within ${freeRadiusKm.toFixed(1)} km · ৳0)`,
+                  `২. গুগল ম্যাপে পিকআপ লোকেশন পিন করুন (${freeRadiusKm.toFixed(1)} কি.মি. এর মধ্যে ফ্রি · ৳০)`
                 )}
                 <span className="text-rose-700 ml-1">*</span>
               </h5>
               <p className="text-[11px] text-purple-950/75 mt-0.5">
                 {t(
-                  'Select an eligible free area and enter your exact doorstep details for our pickup person.',
-                  'আপনার নির্ধারিত ফ্রি এলাকা বেছে নিয়ে রাইডার পিকআপের জন্য সম্পূর্ণ বাসার ঠিকানা ও সময় লিখুন।'
+                  'Search your address, tap "Use My GPS", or drag the pin on the map. The green circle shows our store free pickup & delivery coverage.',
+                  'ঠিকানা সার্চ করুন, "আমার জিপিএস" চাপুন অথবা ম্যাপে পিন সরিয়ে আপনার বাসা নির্ধারণ করুন। সবুজ বৃত্তটি আমাদের ফ্রি পিকআপ ও ডেলিভারি এরিয়া।'
                 )}
               </p>
             </div>
           </div>
-          <span className="text-[11px] font-mono font-bold text-emerald-800 bg-white border border-emerald-200 px-2.5 py-1 rounded-lg self-start sm:self-auto shrink-0">
-            {enabledFreeZones.length} {t('Free Areas', 'টি ফ্রি এলাকা')}
+          <span className="text-[11px] font-mono font-bold text-emerald-800 bg-white border border-emerald-200 px-2.5 py-1 rounded-lg self-start sm:self-auto shrink-0 tabular-nums">
+            {t(`Free Radius: ${freeRadiusKm.toFixed(1)} km`, `ফ্রি এরিয়া: ${freeRadiusKm.toFixed(1)} কি.মি.`)}
           </span>
         </div>
 
-        {enabledFreeZones.length === 0 ? (
-          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
-            {t(
-              'No free pickup areas are currently enabled in atelier settings. Please contact support or choose manual sizing above.',
-              'এই মুহূর্তে কোনো ফ্রি পিকআপ এলাকা চালু নেই। অনুগ্রহ করে সাপোর্টে যোগাযোগ করুন অথবা উপরের অন্য মাপ পদ্ধতি নির্বাচন করুন।'
+        {/* Interactive Google Maps Picker */}
+        <StoreFreeZoneMap
+          mode="customer"
+          shopLat={shopLat}
+          shopLng={shopLng}
+          shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
+          radiusKm={freeRadiusKm}
+          selectedLat={sampleAddr.customerLat}
+          selectedLng={sampleAddr.customerLng}
+          onSelectLocation={handleMapLocationSelect}
+          t={t}
+          inZoneLabelEn="Inside Store Free Pickup Zone"
+          inZoneLabelBn="স্টোরের ফ্রি পিকআপ জোনের ভেতরে"
+          outOfZoneMessageEn={`Sample Pickup is unavailable outside our ${freeRadiusKm.toFixed(1)} km store free zone. Move your pin inside the green circle, or switch to Manual / Standard Size measurements.`}
+          outOfZoneMessageBn={`আমাদের স্টোরের ${freeRadiusKm.toFixed(1)} কি.মি. ফ্রি জোনের বাইরে স্যাম্পল পিকআপ সম্ভব নয়। সবুজ বৃত্তের ভেতরে পিন করুন অথবা ম্যানুয়াল/রেডি সাইজ মাপ বেছে নিন।`}
+        />
+
+        {showPickupErrors && !zoneEval.hasCoordinates && (
+          <div className="px-3 py-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-800 flex items-center gap-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+            <span>
+              {t(
+                'Please pin your exact pickup location inside the green free zone on the map above.',
+                'অনুগ্রহ করে উপরের গুগল ম্যাপে সবুজ ফ্রি জোনের ভেতরে আপনার অবস্থান পিন করুন।'
+              )}
+            </span>
+          </div>
+        )}
+
+        {isOutOfZone && (
+          <div className="p-3.5 rounded-xl bg-white border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <p className="text-xs text-red-900 font-medium">
+              {t(
+                'Need tailoring outside our local pickup circle? You can enter your measurements or pick a standard size for nationwide delivery.',
+                'ফ্রি পিকআপ জোনের বাইরে থেকে অর্ডার করতে চাইলে ম্যানুয়াল বা রেডি সাইজ মাপ দিয়ে সারাদেশে ডেলিভারি নিতে পারেন।'
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={() => setMeasurementMethod('custom_manual')}
+              className="px-3.5 py-2 rounded-lg bg-purple-950 hover:bg-purple-900 text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {t('Switch to Manual Measurements', 'ম্যানুয়াল মাপে যান')}
+            </button>
+          </div>
+        )}
+
+        {/* Doorstep Pickup Details Form */}
+        <div className="pt-3 border-t border-stone-200 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-bold text-purple-950 flex items-center gap-1.5">
+              <Home className="w-3.5 h-3.5 text-purple-800" />
+              {t(
+                'Specific Doorstep Pickup Address & Schedule',
+                'রাইডার পিকআপের বিস্তারিত ঠিকানা ও সময়'
+              )}
+            </span>
+            {sampleAddr.area && (
+              <span className="text-[11px] font-medium text-stone-600 truncate max-w-[220px]">
+                {t('Area:', 'এলাকা:')} <strong className="text-stone-900">{sampleAddr.area}</strong>
+              </span>
             )}
           </div>
-        ) : (
-          <>
-            <div className="space-y-2.5">
-              <div>
-                <label className="text-[11px] font-bold text-purple-950 block mb-1">
-                  {t('Free Pickup & Delivery Area', 'ফ্রি পিকআপ ও ডেলিভারি এলাকা')}{' '}
-                  <span className="text-rose-700">*</span>
-                </label>
-                <select
-                  aria-label={t(
-                    'Select Free Pickup & Delivery Location',
-                    'ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন'
-                  )}
-                  value={selectedFreeZone?.id || ''}
-                  onChange={(e) => handleSelectFreePickupZone(e.target.value)}
-                  className={`w-full p-2.5 text-xs rounded-xl border bg-white text-purple-950 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-950/25 focus:border-purple-950 cursor-pointer ${
-                    showPickupErrors && !selectedFreeZone
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            {/* Contact Full Name */}
+            <div>
+              <label className="text-[11px] font-bold text-purple-950 block mb-1">
+                {t('Contact Name (নাম)', 'আপনার পুরো নাম')}{' '}
+                <span className="text-rose-700">*</span>
+              </label>
+              <div className="relative">
+                <User className="w-3.5 h-3.5 text-purple-800/70 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  value={sampleAddr.fullName}
+                  onChange={(e) => updateSamplePickupFields({ fullName: e.target.value })}
+                  placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
+                  className={`w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border bg-white text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 ${
+                    showPickupErrors && sampleAddr.fullName.trim().length < 2
                       ? 'border-rose-500 ring-1 ring-rose-500/30'
                       : 'border-cream-300'
                   }`}
-                >
-                  <option value="">
-                    {t(
-                      '-- Select your Free Pickup & Delivery area --',
-                      '-- আপনার ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন --'
-                    )}
-                  </option>
-                  {enabledFreeZones.map((zone) => {
-                    const distObj = getDistrictById(zone.districtId);
-                    return (
-                      <option key={zone.id} value={zone.id}>
-                        {t(zone.nameEn, zone.nameBn)} ({distObj?.nameEn || zone.districtId}
-                        {typeof zone.approxDistanceKm === 'number'
-                          ? `, ~${zone.approxDistanceKm.toFixed(1)} km`
-                          : ''}
-                        ) — ৳0 Free
-                      </option>
-                    );
-                  })}
-                </select>
-                {showPickupErrors && !selectedFreeZone && (
-                  <p className="text-[11px] font-semibold text-rose-700 mt-1">
-                    {t(
-                      'Please select a Free Pickup & Delivery area above.',
-                      'অনুগ্রহ করে উপরের তালিকা থেকে একটি ফ্রি এলাকা নির্বাচন করুন।'
-                    )}
-                  </p>
-                )}
+                />
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {enabledFreeZones.map((zone) => {
-                  const isSelected = selectedFreeZone?.id === zone.id;
-                  const distObj = getDistrictById(zone.districtId);
-                  return (
-                    <button
-                      key={zone.id}
-                      type="button"
-                      onClick={() => handleSelectFreePickupZone(zone.id)}
-                      className={`min-h-[44px] p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
-                        isSelected
-                          ? 'bg-emerald-800 text-white border-emerald-900 shadow-xs'
-                          : 'bg-white text-purple-950 border-cream-300 hover:border-emerald-500 hover:bg-emerald-50/40'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <span className="block text-xs font-bold truncate">
-                          {t(zone.nameEn, zone.nameBn)}
-                        </span>
-                        <span
-                          className={`block text-[10px] truncate ${
-                            isSelected ? 'text-emerald-100' : 'text-purple-950/65'
-                          }`}
-                        >
-                          {distObj?.nameEn || zone.districtId}
-                          {typeof zone.approxDistanceKm === 'number'
-                            ? ` · ~${zone.approxDistanceKm.toFixed(1)} km`
-                            : ''}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[10px] font-mono font-bold shrink-0 px-1.5 py-0.5 rounded ${
-                          isSelected
-                            ? 'bg-emerald-950/50 text-white'
-                            : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                        }`}
-                      >
-                        {t('৳0 Free', '৳০ ফ্রি')}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              {showPickupErrors && sampleAddr.fullName.trim().length < 2 && (
+                <p className="text-[11px] font-semibold text-rose-700 mt-1">
+                  {t('Please enter your contact name.', 'অনুগ্রহ করে আপনার পুরো নাম লিখুন।')}
+                </p>
+              )}
             </div>
 
-            {/* Doorstep Pickup Details Form */}
-            <div className="pt-3 border-t border-emerald-200/80 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-purple-950 flex items-center gap-1.5">
-                  <Home className="w-3.5 h-3.5 text-purple-800" />
+            {/* Mobile Number */}
+            <div>
+              <label className="text-[11px] font-bold text-purple-950 block mb-1">
+                {t('Mobile Number (মোবাইল)', 'মোবাইল নম্বর')}{' '}
+                <span className="text-rose-700">*</span>
+              </label>
+              <div className="relative">
+                <Phone className="w-3.5 h-3.5 text-purple-800/70 absolute left-3 top-3" />
+                <input
+                  type="tel"
+                  value={sampleAddr.phone}
+                  onChange={(e) =>
+                    updateSamplePickupFields({ phone: formatBDPhoneInput(e.target.value) })
+                  }
+                  placeholder="017XXXXXXXX"
+                  className={`w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border bg-white text-purple-950 font-mono focus:outline-none focus:ring-2 focus:ring-purple-950/20 ${
+                    showPickupErrors && !isPhoneValid
+                      ? 'border-rose-500 ring-1 ring-rose-500/30'
+                      : 'border-cream-300'
+                  }`}
+                />
+              </div>
+              {showPickupErrors && !isPhoneValid && (
+                <p className="text-[11px] font-semibold text-rose-700 mt-1">
                   {t(
-                    'Specific Doorstep Pickup Address & Schedule',
-                    'রাইডার পিকআপের বিস্তারিত ঠিকানা ও সময়'
+                    'Enter a valid 11-digit BD mobile number (01XXXXXXXXX).',
+                    'সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (01XXXXXXXXX)।'
                   )}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                {/* Contact Full Name */}
-                <div>
-                  <label className="text-[11px] font-bold text-purple-950 block mb-1">
-                    {t('Contact Name (নাম)', 'আপনার পুরো নাম')}{' '}
-                    <span className="text-rose-700">*</span>
-                  </label>
-                  <div className="relative">
-                    <User className="w-3.5 h-3.5 text-purple-800/70 absolute left-3 top-3" />
-                    <input
-                      type="text"
-                      value={sampleAddr.fullName}
-                      onChange={(e) => updateSamplePickupFields({ fullName: e.target.value })}
-                      placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
-                      className={`w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border bg-white text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 ${
-                        showPickupErrors && sampleAddr.fullName.trim().length < 2
-                          ? 'border-rose-500 ring-1 ring-rose-500/30'
-                          : 'border-cream-300'
-                      }`}
-                    />
-                  </div>
-                  {showPickupErrors && sampleAddr.fullName.trim().length < 2 && (
-                    <p className="text-[11px] font-semibold text-rose-700 mt-1">
-                      {t('Please enter your contact name.', 'অনুগ্রহ করে আপনার পুরো নাম লিখুন।')}
-                    </p>
-                  )}
-                </div>
-
-                {/* Mobile Number */}
-                <div>
-                  <label className="text-[11px] font-bold text-purple-950 block mb-1">
-                    {t('Mobile Number (মোবাইল)', 'মোবাইল নম্বর')}{' '}
-                    <span className="text-rose-700">*</span>
-                  </label>
-                  <div className="relative">
-                    <Phone className="w-3.5 h-3.5 text-purple-800/70 absolute left-3 top-3" />
-                    <input
-                      type="tel"
-                      value={sampleAddr.phone}
-                      onChange={(e) =>
-                        updateSamplePickupFields({ phone: formatBDPhoneInput(e.target.value) })
-                      }
-                      placeholder="017XXXXXXXX"
-                      className={`w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border bg-white text-purple-950 font-mono focus:outline-none focus:ring-2 focus:ring-purple-950/20 ${
-                        showPickupErrors && !isPhoneValid
-                          ? 'border-rose-500 ring-1 ring-rose-500/30'
-                          : 'border-cream-300'
-                      }`}
-                    />
-                  </div>
-                  {showPickupErrors && !isPhoneValid && (
-                    <p className="text-[11px] font-semibold text-rose-700 mt-1">
-                      {t(
-                        'Enter a valid 11-digit BD mobile number (01XXXXXXXXX).',
-                        'সঠিক ১১ সংখ্যার মোবাইল নম্বর দিন (01XXXXXXXXX)।'
-                      )}
-                    </p>
-                  )}
-                </div>
-
-                {/* House #, Road #, Sector */}
-                <div>
-                  <label className="text-[11px] font-bold text-purple-950 block mb-1">
-                    {t('House #, Road #, Block / Lane', 'বাড়ি নং, রোড নং, ব্লক / লেন')}{' '}
-                    <span className="text-rose-700">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={sampleAddr.streetAddress}
-                    onChange={(e) => updateSamplePickupFields({ streetAddress: e.target.value })}
-                    placeholder={t(
-                      'e.g. House 18, Road 3, Oxygen Housing',
-                      'যেমন: বাড়ি ১৮, রোড ৩, অক্সিজেন হাউজিং'
-                    )}
-                    className={`w-full px-3 py-2.5 text-xs rounded-xl border bg-white text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 ${
-                      showPickupErrors && sampleAddr.streetAddress.trim().length < 3
-                        ? 'border-rose-500 ring-1 ring-rose-500/30'
-                        : 'border-cream-300'
-                    }`}
-                  />
-                  {showPickupErrors && sampleAddr.streetAddress.trim().length < 3 && (
-                    <p className="text-[11px] font-semibold text-rose-700 mt-1">
-                      {t(
-                        'Enter house and road details for runner pickup.',
-                        'রাইডার পিকআপের জন্য বাড়ি ও রোডের বিবরণ দিন।'
-                      )}
-                    </p>
-                  )}
-                </div>
-
-                {/* Apartment / Flat & Landmark */}
-                <div>
-                  <label className="text-[11px] font-bold text-purple-950 block mb-1">
-                    {t(
-                      'Apartment / Flat & Nearby Landmark',
-                      'ফ্ল্যাট নম্বর ও পরিচিত স্থান (ঐচ্ছিক)'
-                    )}
-                  </label>
-                  <input
-                    type="text"
-                    value={sampleAddr.apartmentFloor || ''}
-                    onChange={(e) => updateSamplePickupFields({ apartmentFloor: e.target.value })}
-                    placeholder={t(
-                      'e.g. Flat 4A, Beside Central Mosque',
-                      'যেমন: ফ্ল্যাট ৪এ, কেন্দ্রীয় মসজিদের পাশে'
-                    )}
-                    className="w-full px-3 py-2.5 text-xs rounded-xl border border-cream-300 bg-white text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20"
-                  />
-                </div>
-
-                {/* Pickup Date */}
-                <div>
-                  <label className="text-[11px] font-bold text-purple-950 block mb-1">
-                    {t('Pickup Date (পিকআপের তারিখ)', 'পিকআপের তারিখ')}{' '}
-                    <span className="text-rose-700">*</span>
-                  </label>
-                  <div className="relative">
-                    <Calendar className="w-3.5 h-3.5 text-purple-800/70 absolute left-3 top-3 pointer-events-none" />
-                    <input
-                      type="date"
-                      min={todayIso}
-                      value={sampleAddr.pickupDate}
-                      onChange={(e) => updateSamplePickupFields({ pickupDate: e.target.value })}
-                      className={`w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border bg-white text-purple-950 font-mono focus:outline-none focus:ring-2 focus:ring-purple-950/20 ${
-                        showPickupErrors && !sampleAddr.pickupDate
-                          ? 'border-rose-500 ring-1 ring-rose-500/30'
-                          : 'border-cream-300'
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Preferred Pickup Time Slot */}
-                <div>
-                  <label className="text-[11px] font-bold text-purple-950 block mb-1">
-                    {t('Preferred Pickup Time Slot', 'পিকআপের সুবিধাজনক সময়')}
-                  </label>
-                  <div className="relative">
-                    <Clock className="w-3.5 h-3.5 text-purple-800/70 absolute left-3 top-3 pointer-events-none" />
-                    <select
-                      value={sampleAddr.pickupSlot || 'morning'}
-                      onChange={(e) =>
-                        updateSamplePickupFields({
-                          pickupSlot: e.target.value as 'morning' | 'afternoon' | 'evening',
-                        })
-                      }
-                      className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border border-cream-300 bg-white text-purple-950 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer"
-                    >
-                      <option value="morning">{t('Morning (10 AM – 1 PM)', 'সকাল (১০টা – ১টা)')}</option>
-                      <option value="afternoon">{t('Afternoon (2 PM – 5 PM)', 'দুপুর (২টা – ৫টা)')}</option>
-                      <option value="evening">{t('Evening (5 PM – 8 PM)', 'সন্ধ্যা (৫টা – ৮টা)')}</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
+                </p>
+              )}
             </div>
 
-            {/* Make This Delivery Location as Default */}
-            <label
-              className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors min-h-[44px] ${
-                useAsDefaultDelivery
-                  ? 'bg-white border-emerald-400 shadow-2xs'
-                  : 'bg-white/80 border-cream-300 hover:border-purple-400'
-              }`}
-            >
+            {/* House #, Road #, Sector */}
+            <div>
+              <label className="text-[11px] font-bold text-purple-950 block mb-1">
+                {t('House #, Road #, Block / Lane', 'বাড়ি নং, রোড নং, ব্লক / লেন')}{' '}
+                <span className="text-rose-700">*</span>
+              </label>
               <input
-                type="checkbox"
-                checked={useAsDefaultDelivery}
-                onChange={(e) => handleToggleDefaultDelivery(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded border-purple-900 text-emerald-700 focus:ring-emerald-600 cursor-pointer shrink-0 accent-emerald-700"
+                type="text"
+                value={sampleAddr.streetAddress}
+                onChange={(e) => updateSamplePickupFields({ streetAddress: e.target.value })}
+                placeholder={t(
+                  'e.g. House 18, Road 3, Oxygen Housing',
+                  'যেমন: বাড়ি ১৮, রোড ৩, অক্সিজেন হাউজিং'
+                )}
+                className={`w-full px-3 py-2.5 text-xs rounded-xl border bg-white text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 ${
+                  showPickupErrors && sampleAddr.streetAddress.trim().length < 3
+                    ? 'border-rose-500 ring-1 ring-rose-500/30'
+                    : 'border-cream-300'
+                }`}
               />
-              <div className="text-xs leading-snug">
-                <span className="font-bold text-purple-950 block">
+              {showPickupErrors && sampleAddr.streetAddress.trim().length < 3 && (
+                <p className="text-[11px] font-semibold text-rose-700 mt-1">
                   {t(
-                    'Make this pickup location my default delivery location',
-                    'এই পিকআপ ঠিকানাটি আমার ডিফল্ট ডেলিভারি ঠিকানা হিসেবে সেট করুন'
+                    'Enter house and road details for runner pickup.',
+                    'রাইডার পিকআপের জন্য বাড়ি ও রোডের বিবরণ দিন।'
                   )}
-                </span>
-                <span className="text-[11px] text-purple-950/75 block mt-0.5">
-                  {useAsDefaultDelivery
-                    ? t(
-                        'Your finished garment will be delivered free (৳0) to this same address — no re-entry needed in Step 3.',
-                        'সেলাই শেষে পোশাক এই একই ঠিকানায় ফ্রি (৳০) ডেলিভারি করা হবে — ধাপ ৩-এ আলাদা ঠিকানা দিতে হবে না।'
-                      )
-                    : t(
-                        'Sample pickup stays free here. You will enter your final delivery address separately in Step 3.',
-                        'স্যাম্পল পিকআপ এখান থেকে ফ্রি নেওয়া হবে। ধাপ ৩-এ আলাদা ডেলিভারি ঠিকানা দিতে হবে।'
-                      )}
-                </span>
+                </p>
+              )}
+            </div>
+
+            {/* Area / Neighborhood (Manual Entry) */}
+            <div>
+              <label className="text-[11px] font-bold text-purple-950 block mb-1">
+                {t('Area / Neighborhood (এলাকা)', 'এলাকা / মহল্লা')}
+              </label>
+              <input
+                type="text"
+                value={sampleAddr.area}
+                onChange={(e) => updateSamplePickupFields({ area: e.target.value })}
+                placeholder={t('e.g. Oxygen Mor, Bayazid', 'যেমন: অক্সিজেন মোড়, বায়েজিদ')}
+                className="w-full px-3 py-2.5 text-xs rounded-xl border border-cream-300 bg-white text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20"
+              />
+            </div>
+
+            {/* Apartment / Flat & Landmark */}
+            <div>
+              <label className="text-[11px] font-bold text-purple-950 block mb-1">
+                {t(
+                  'Building / Flat & Nearby Landmark',
+                  'ভবন / ফ্ল্যাট নম্বর ও পরিচিত স্থান (ঐচ্ছিক)'
+                )}
+              </label>
+              <input
+                type="text"
+                value={sampleAddr.apartmentFloor || ''}
+                onChange={(e) => updateSamplePickupFields({ apartmentFloor: e.target.value })}
+                placeholder={t(
+                  'e.g. Flat 4A, Beside Central Mosque',
+                  'যেমন: ফ্ল্যাট ৪এ, কেন্দ্রীয় মসজিদের পাশে'
+                )}
+                className="w-full px-3 py-2.5 text-xs rounded-xl border border-cream-300 bg-white text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20"
+              />
+            </div>
+
+            {/* Pickup Date */}
+            <div>
+              <label className="text-[11px] font-bold text-purple-950 block mb-1">
+                {t('Pickup Date (পিকআপের তারিখ)', 'পিকআপের তারিখ')}{' '}
+                <span className="text-rose-700">*</span>
+              </label>
+              <div className="relative">
+                <Calendar className="w-3.5 h-3.5 text-purple-800/70 absolute left-3 top-3 pointer-events-none" />
+                <input
+                  type="date"
+                  min={todayIso}
+                  value={sampleAddr.pickupDate}
+                  onChange={(e) => updateSamplePickupFields({ pickupDate: e.target.value })}
+                  className={`w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border bg-white text-purple-950 font-mono focus:outline-none focus:ring-2 focus:ring-purple-950/20 ${
+                    showPickupErrors && !sampleAddr.pickupDate
+                      ? 'border-rose-500 ring-1 ring-rose-500/30'
+                      : 'border-cream-300'
+                  }`}
+                />
               </div>
-            </label>
-          </>
-        )}
+            </div>
+
+            {/* Preferred Pickup Time Slot */}
+            <div>
+              <label className="text-[11px] font-bold text-purple-950 block mb-1">
+                {t('Preferred Pickup Time Slot', 'পিকআপের সুবিধাজনক সময়')}
+              </label>
+              <div className="relative">
+                <Clock className="w-3.5 h-3.5 text-purple-800/70 absolute left-3 top-3 pointer-events-none" />
+                <select
+                  value={sampleAddr.pickupSlot || 'morning'}
+                  onChange={(e) =>
+                    updateSamplePickupFields({
+                      pickupSlot: e.target.value as 'morning' | 'afternoon' | 'evening',
+                    })
+                  }
+                  className="w-full pl-9 pr-3 py-2.5 text-xs rounded-xl border border-cream-300 bg-white text-purple-950 font-semibold focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer"
+                >
+                  <option value="morning">{t('Morning (10 AM – 1 PM)', 'সকাল (১০টা – ১টা)')}</option>
+                  <option value="afternoon">{t('Afternoon (2 PM – 5 PM)', 'দুপুর (২টা – ৫টা)')}</option>
+                  <option value="evening">{t('Evening (5 PM – 8 PM)', 'সন্ধ্যা (৫টা – ৮টা)')}</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Make This Delivery Location as Default */}
+        <label
+          className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors min-h-[44px] ${
+            useAsDefaultDelivery
+              ? 'bg-white border-emerald-400 shadow-2xs'
+              : 'bg-white/80 border-cream-300 hover:border-purple-400'
+          }`}
+        >
+          <input
+            type="checkbox"
+            checked={useAsDefaultDelivery}
+            onChange={(e) => handleToggleDefaultDelivery(e.target.checked)}
+            className="mt-0.5 w-4 h-4 rounded border-purple-900 text-emerald-700 focus:ring-emerald-600 cursor-pointer shrink-0 accent-emerald-700"
+          />
+          <div className="text-xs leading-snug">
+            <span className="font-bold text-purple-950 block">
+              {t(
+                'Make this pickup location my default delivery location',
+                'এই পিকআপ ঠিকানাটি আমার ডিফল্ট ডেলিভারি ঠিকানা হিসেবে সেট করুন'
+              )}
+            </span>
+            <span className="text-[11px] text-purple-950/75 block mt-0.5">
+              {useAsDefaultDelivery
+                ? t(
+                    'Your finished garment will be delivered free (৳0) to this same pinned location — no re-entry needed in Step 3.',
+                    'সেলাই শেষে পোশাক এই একই পিন করা ঠিকানায় ফ্রি (৳০) ডেলিভারি করা হবে — ধাপ ৩-এ আলাদা ঠিকানা দিতে হবে না।'
+                  )
+                : t(
+                    'Sample pickup stays free here. You will pin or enter your final delivery address separately in Step 3.',
+                    'স্যাম্পল পিকআপ এখান থেকে ফ্রি নেওয়া হবে। ধাপ ৩-এ আলাদা ডেলিভারি ঠিকানা দিতে হবে।'
+                  )}
+            </span>
+          </div>
+        </label>
       </div>
 
       {onProceed && (
@@ -745,10 +706,19 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
           <button
             type="button"
             onClick={onProceed}
-            className="px-6 py-3 bg-purple-950 hover:bg-purple-900 text-cream-50 text-xs font-bold rounded-xl shadow-md transition-all cursor-pointer flex items-center gap-2"
+            disabled={isOutOfZone}
+            className={`px-6 py-3 text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-2 whitespace-nowrap ${
+              isOutOfZone
+                ? 'bg-stone-300 text-stone-600 cursor-not-allowed'
+                : 'bg-purple-950 hover:bg-purple-900 text-cream-50 cursor-pointer'
+            }`}
           >
-            <span>{t('Confirm & Continue to Style Options', 'কনফার্ম করে স্টাইল অপশনে যান')}</span>
-            <Check className="w-4 h-4" />
+            <span>
+              {isOutOfZone
+                ? t('Out of Pickup Zone — Move Pin Inside Circle', 'পিকআপ জোনের বাইরে — সবুজ বৃত্তের ভেতরে পিন করুন')
+                : t('Confirm & Continue to Style Options', 'কনফার্ম করে স্টাইল অপশনে যান')}
+            </span>
+            {!isOutOfZone && <Check className="w-4 h-4" />}
           </button>
         </div>
       )}

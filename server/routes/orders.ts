@@ -4,6 +4,7 @@ import { optionalAuth, AuthenticatedRequest } from '../auth';
 import { orderPlacementRateLimiter } from '../lib/security';
 import {
   validatePickupEligibility,
+  evaluateStoreFreeZone,
   findMatchingFreePickupZone,
   findMatchingConfiguredZone,
   resolveZoneDeliveryFee
@@ -39,11 +40,11 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
   // Validate required customer contact info
   const fullName = orderData.pickupAddress?.fullName || orderData.customerName;
   const phone = orderData.pickupAddress?.phone || orderData.customerPhone;
-  const division = orderData.pickupAddress?.division;
+  const division = orderData.pickupAddress?.division || 'Chattogram';
   const district = orderData.pickupAddress?.district || division;
   const thana = orderData.pickupAddress?.thana || '';
-  const area = orderData.pickupAddress?.area;
   const streetAddress = orderData.pickupAddress?.streetAddress;
+  const area = orderData.pickupAddress?.area || thana || district || streetAddress || '';
 
   if (!fullName || !phone) {
     return res.status(400).json({
@@ -51,9 +52,9 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     });
   }
 
-  if (!division || !area || !streetAddress) {
+  if (!streetAddress) {
     return res.status(400).json({
-      error: 'Complete delivery/pickup address (division, area, and street address) is required.'
+      error: 'Complete street address is required for delivery/pickup.'
     });
   }
 
@@ -99,43 +100,96 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
       })
     : undefined;
 
-  if (isSampleRunnerPickup && !orderData.isDemo && !matchedSamplePickupFreeZone) {
+  const samplePinLat =
+    typeof samplePickupAddr?.customerLat === 'number'
+      ? samplePickupAddr.customerLat
+      : isSampleDefaultDelivery
+      ? orderData.pickupAddress?.customerLat
+      : undefined;
+  const samplePinLng =
+    typeof samplePickupAddr?.customerLng === 'number'
+      ? samplePickupAddr.customerLng
+      : isSampleDefaultDelivery
+      ? orderData.pickupAddress?.customerLng
+      : undefined;
+
+  const sampleMapEval = evaluateStoreFreeZone(
+    samplePinLat,
+    samplePinLng,
+    settings.shopLat,
+    settings.shopLng,
+    settings.pickupServiceRadiusKm
+  );
+
+  const deliveryMapEval = evaluateStoreFreeZone(
+    orderData.pickupAddress?.customerLat,
+    orderData.pickupAddress?.customerLng,
+    settings.shopLat,
+    settings.shopLng,
+    settings.pickupServiceRadiusKm
+  );
+
+  const samplePickupBlocked =
+    isSampleRunnerPickup &&
+    !orderData.isDemo &&
+    (sampleMapEval.hasCoordinates
+      ? !sampleMapEval.isInsideFreeZone
+      : !matchedSamplePickupFreeZone);
+
+  if (samplePickupBlocked) {
     return res.status(400).json({
-      error: 'Sample garment runner pickup is strictly limited to active Free Pickup & Delivery areas. Please select an approved free area or choose Photo & Dimensions Only.',
-      errorBn: 'স্যাম্পল জামা রাইডার পিকআপ শুধুমাত্র নির্ধারিত ফ্রি পিকআপ ও ডেলিভারি এলাকায় প্রযোজ্য। অনুগ্রহ করে একটি ফ্রি এলাকা নির্বাচন করুন অথবা শুধু ছবি ও মাপ বেছে নিন।',
-      code: 'FREE_ZONE_REQUIRED_FOR_SAMPLE_PICKUP'
+      error: `Sample pickup is strictly limited to within ${sampleMapEval.radiusKm.toFixed(1)} km of our store free zone. Please pin an address inside the green free circle or switch to manual measurements.`,
+      errorBn: `স্যাম্পল পিকআপ শুধুমাত্র আমাদের স্টোরের ${sampleMapEval.radiusKm.toFixed(1)} কি.মি. ফ্রি জোনের ভেতরে প্রযোজ্য। অনুগ্রহ করে সবুজ বৃত্তের ভেতরে অবস্থান পিন করুন অথবা ম্যানুয়াল মাপ বেছে নিন।`,
+      code: 'FREE_ZONE_REQUIRED_FOR_SAMPLE_PICKUP',
+      distanceKm: sampleMapEval.distanceKm,
+      maxRadiusKm: sampleMapEval.radiusKm,
     });
   }
 
-  // Enforce 3-km Oxygen, Chattogram Service Radius when customer provides their own fabric (unless in an admin-approved zone)
+  // Enforce Store Service Radius when customer provides their own fabric
   let calculatedDistanceKm: number | undefined =
-    matchedConfiguredDeliveryZone?.approxDistanceKm ?? orderData.pickupAddress?.distanceFromShopKm;
-  if (orderType === 'custom_own_fabric' && !orderData.isDemo && !matchedConfiguredDeliveryZone) {
-    const eligibility = validatePickupEligibility({
-      division,
-      district: orderData.pickupAddress?.district,
-      thana,
-      area,
-      streetAddress,
-      customerLat: orderData.pickupAddress?.customerLat,
-      customerLng: orderData.pickupAddress?.customerLng,
-      zoneId: orderData.pickupAddress?.oxygenZoneId,
-      shopLat: settings.shopLat,
-      shopLng: settings.shopLng,
-      maxRadiusKm: settings.pickupServiceRadiusKm
-    });
+    deliveryMapEval.distanceKm ??
+    matchedConfiguredDeliveryZone?.approxDistanceKm ??
+    orderData.pickupAddress?.distanceFromShopKm;
 
-    if (!eligibility.eligible) {
-      return res.status(400).json({
-        error: eligibility.reasonEn,
-        errorBn: eligibility.reasonBn,
-        code: 'OUTSIDE_SERVICE_RADIUS',
-        distanceKm: eligibility.distanceKm,
-        maxRadiusKm: eligibility.maxRadiusKm
+  if (orderType === 'custom_own_fabric' && !orderData.isDemo) {
+    if (deliveryMapEval.hasCoordinates) {
+      if (!deliveryMapEval.isInsideFreeZone) {
+        return res.status(400).json({
+          error: `Your pinned location is ${deliveryMapEval.distanceKm?.toFixed(2)} km from our store, which exceeds our ${deliveryMapEval.radiusKm.toFixed(1)} km pickup radius. Please choose Website Fabric + Tailoring for courier delivery.`,
+          errorBn: `আপনার পিন করা অবস্থান আমাদের স্টোর থেকে ${deliveryMapEval.distanceKm?.toFixed(2)} কি.মি. দূরে, যা আমাদের ${deliveryMapEval.radiusKm.toFixed(1)} কি.মি. পিকআপ সীমার বাইরে। কুরিয়ার ডেলিভারির জন্য ওয়েবসাইটের ফেব্রিক + টেইলারিং বেছে নিন।`,
+          code: 'OUTSIDE_SERVICE_RADIUS',
+          distanceKm: deliveryMapEval.distanceKm,
+          maxRadiusKm: deliveryMapEval.radiusKm,
+        });
+      }
+    } else if (!matchedConfiguredDeliveryZone) {
+      const eligibility = validatePickupEligibility({
+        division,
+        district: orderData.pickupAddress?.district,
+        thana,
+        area,
+        streetAddress,
+        customerLat: orderData.pickupAddress?.customerLat,
+        customerLng: orderData.pickupAddress?.customerLng,
+        zoneId: orderData.pickupAddress?.oxygenZoneId,
+        shopLat: settings.shopLat,
+        shopLng: settings.shopLng,
+        maxRadiusKm: settings.pickupServiceRadiusKm
       });
-    }
-    if (typeof eligibility.distanceKm === 'number') {
-      calculatedDistanceKm = eligibility.distanceKm;
+
+      if (!eligibility.eligible) {
+        return res.status(400).json({
+          error: eligibility.reasonEn,
+          errorBn: eligibility.reasonBn,
+          code: 'OUTSIDE_SERVICE_RADIUS',
+          distanceKm: eligibility.distanceKm,
+          maxRadiusKm: eligibility.maxRadiusKm
+        });
+      }
+      if (typeof eligibility.distanceKm === 'number') {
+        calculatedDistanceKm = eligibility.distanceKm;
+      }
     }
   }
 

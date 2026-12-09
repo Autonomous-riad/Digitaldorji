@@ -38,7 +38,7 @@ import {
   formatMeasurementWithUnit, 
   validateMeasurementValue 
 } from '../utils/measurementConverter';
-import { findMatchingFreePickupZone } from '../utils/geoDistance';
+import { evaluateStoreFreeZone, findMatchingFreePickupZone } from '../utils/geoDistance';
 import { normalizeBDPhone, bdPhoneRegex } from '../utils/validation';
 import { toast } from 'sonner';
 
@@ -183,6 +183,24 @@ export const MeasurementForm: React.FC = () => {
     ]
   );
 
+  const sampleMapEval = useMemo(
+    () =>
+      evaluateStoreFreeZone(
+        referenceClothDetails.samplePickupAddress?.customerLat,
+        referenceClothDetails.samplePickupAddress?.customerLng,
+        shopSettings?.shopLat,
+        shopSettings?.shopLng,
+        shopSettings?.pickupServiceRadiusKm
+      ),
+    [
+      referenceClothDetails.samplePickupAddress?.customerLat,
+      referenceClothDetails.samplePickupAddress?.customerLng,
+      shopSettings?.shopLat,
+      shopSettings?.shopLng,
+      shopSettings?.pickupServiceRadiusKm,
+    ]
+  );
+
   const handleProceedToStyle = () => {
     if (measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') {
       const invalidFields = schemaFields.filter(f => f.required !== false && !validateMeasurementValue(getInchValue(f), f).valid);
@@ -192,6 +210,21 @@ export const MeasurementForm: React.FC = () => {
       }
     }
     if (measurementMethod === 'reference_sample') {
+      if (sampleMapEval.hasCoordinates && !sampleMapEval.isInsideFreeZone) {
+        setSampleValidationCount((c) => c + 1);
+        toast.error(
+          t(
+            `Out of Pickup Zone: your pin is ${sampleMapEval.distanceKm?.toFixed(2)} km away (limit: ${sampleMapEval.radiusKm.toFixed(1)} km from our store). Move the pin inside the green circle or choose Manual / Standard Size.`,
+            `পিকআপ জোনের বাইরে: আপনার অবস্থান স্টোর থেকে ${sampleMapEval.distanceKm?.toFixed(2)} কি.মি. দূরে (সীমা: ${sampleMapEval.radiusKm.toFixed(1)} কি.মি.)। সবুজ বৃত্তের ভেতরে পিন করুন অথবা ম্যানুয়াল/রেডি সাইজ মাপ বেছে নিন।`
+          )
+        );
+        const el = document.getElementById('sample-pickup-zone-selector');
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return;
+      }
+
+      const isLocationInsideFreeZone = sampleMapEval.isInsideFreeZone || Boolean(selectedSampleFreeZone);
+
       const useDefaultDeliv = referenceClothDetails.useAsDefaultDelivery !== false;
       const sampleFullName =
         referenceClothDetails.samplePickupAddress?.fullName ??
@@ -206,7 +239,7 @@ export const MeasurementForm: React.FC = () => {
         referenceClothDetails.samplePickupAddress?.pickupDate || pickupAddress.pickupDate;
       const cleanPhone = normalizeBDPhone(samplePhone || '').replace(/\s|-/g, '');
       const detailsInvalid =
-        !selectedSampleFreeZone ||
+        !isLocationInsideFreeZone ||
         (sampleFullName || '').trim().length < 2 ||
         !bdPhoneRegex.test(cleanPhone) ||
         (sampleStreet || '').trim().length < 3 ||
@@ -216,8 +249,8 @@ export const MeasurementForm: React.FC = () => {
         setSampleValidationCount((c) => c + 1);
         toast.error(
           t(
-            'Please choose a Free Pickup area and complete your name, valid phone, house/road address, and pickup date.',
-            'স্যাম্পল পিকআপের জন্য একটি ফ্রি এলাকা বেছে নিন এবং নাম, সঠিক মোবাইল নম্বর, বাড়ি/রোডের ঠিকানা ও তারিখ পূরণ করুন।'
+            'Please pin your exact location inside the green free zone on Google Maps and complete your name, valid phone, house/road address, and pickup date.',
+            'অনুগ্রহ করে গুগল ম্যাপের সবুজ ফ্রি জোনে আপনার অবস্থান পিন করুন এবং নাম, সঠিক মোবাইল নম্বর, বাড়ি/রোডের ঠিকানা ও তারিখ পূরণ করুন।'
           )
         );
         const el = document.getElementById('sample-pickup-zone-selector');
@@ -419,12 +452,40 @@ export const MeasurementForm: React.FC = () => {
               {t('Upload pictures of your sample for the pickup person and select a Free Pickup & Delivery area.', 'রাইডারকে দেওয়ার জন্য স্যাম্পলের ছবি আপলোড করুন এবং ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন।')}
             </p>
           </div>
-          <span className="text-[10px] sm:text-[11px] font-bold text-emerald-800 mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 flex items-center gap-1 truncate">
-            <MapPin className="w-3 h-3 text-emerald-700 shrink-0" />
+          <span
+            className={`text-[10px] sm:text-[11px] font-bold mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 flex items-center gap-1 truncate tabular-nums ${
+              sampleMapEval.hasCoordinates && !sampleMapEval.isInsideFreeZone
+                ? 'text-red-700'
+                : 'text-emerald-800'
+            }`}
+          >
+            <MapPin
+              className={`w-3 h-3 shrink-0 ${
+                sampleMapEval.hasCoordinates && !sampleMapEval.isInsideFreeZone
+                  ? 'text-red-600'
+                  : 'text-emerald-700'
+              }`}
+            />
             <span className="truncate">
-              {selectedSampleFreeZone
-                ? t(`Free Zone: ${selectedSampleFreeZone.nameEn} (৳0)`, `ফ্রি এলাকা: ${selectedSampleFreeZone.nameBn} (৳০)`)
-                : t('Free Pickup & Delivery Zones (৳0)', 'ফ্রি পিকআপ ও ডেলিভারি (৳০)')}
+              {sampleMapEval.hasCoordinates
+                ? sampleMapEval.isInsideFreeZone
+                  ? t(
+                      `Inside Free Zone · ${sampleMapEval.distanceKm?.toFixed(2)} km (৳0)`,
+                      `ফ্রি জোনে · ${sampleMapEval.distanceKm?.toFixed(2)} কি.মি. (৳০)`
+                    )
+                  : t(
+                      `Out of Pickup Zone · ${sampleMapEval.distanceKm?.toFixed(2)} km`,
+                      `জোনের বাইরে · ${sampleMapEval.distanceKm?.toFixed(2)} কি.মি.`
+                    )
+                : selectedSampleFreeZone
+                ? t(
+                    `Free Zone: ${selectedSampleFreeZone.nameEn} (৳0)`,
+                    `ফ্রি এলাকা: ${selectedSampleFreeZone.nameBn} (৳০)`
+                  )
+                : t(
+                    `Free within ${sampleMapEval.radiusKm.toFixed(1)} km of Store (৳0)`,
+                    `স্টোরের ${sampleMapEval.radiusKm.toFixed(1)} কি.মি. এর মধ্যে ফ্রি (৳০)`
+                  )}
             </span>
           </span>
         </button>

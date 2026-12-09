@@ -21,6 +21,7 @@ import { DIGITAL_FABRICS_DATA } from '../data/fabrics';
 import { getDeliveryChargeForDistrict } from '../data/bangladeshGeo';
 import {
   DEFAULT_FREE_PICKUP_ZONES,
+  evaluateStoreFreeZone,
   findMatchingConfiguredZone,
   resolveZoneDeliveryFee
 } from '../utils/geoDistance';
@@ -1053,6 +1054,14 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       !referenceClothDetails.usePhotoAndDimensionsOnly &&
       referenceClothDetails.useAsDefaultDelivery !== false;
 
+    const deliveryMapEval = evaluateStoreFreeZone(
+      pickupAddress.customerLat,
+      pickupAddress.customerLng,
+      shopSettings.shopLat,
+      shopSettings.shopLng,
+      shopSettings.pickupServiceRadiusKm
+    );
+
     const matchedConfiguredZone = findMatchingConfiguredZone(shopSettings.freePickupZones, {
       freePickupZoneId: pickupAddress.freePickupZoneId,
       selectedPickupZoneId: isSampleDefaultDelivery
@@ -1063,9 +1072,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       thana: pickupAddress.thana,
       area: pickupAddress.area,
     });
-    const zoneResolvedFee = shopSettings.standardPickupFee === 0
-      ? 0
-      : resolveZoneDeliveryFee(matchedConfiguredZone, rawPickupFee);
+    const zoneResolvedFee =
+      shopSettings.standardPickupFee === 0 || deliveryMapEval.isInsideFreeZone
+        ? 0
+        : resolveZoneDeliveryFee(matchedConfiguredZone, rawPickupFee);
     const doorstepPickupFee =
       (typeof freeMinAmount === 'number' && freeMinAmount >= 0 && subtotalBeforePickup >= freeMinAmount)
         ? 0

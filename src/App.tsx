@@ -590,8 +590,34 @@ const AppRouterContent: React.FC = () => {
 };
 
 export default function App() {
+  const [quotaExceeded, setQuotaExceeded] = useState(false);
+
+  useEffect(() => {
+    const handler = () => setQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handler);
+    return () => window.removeEventListener('gmp-quota-exceeded', handler);
+  }, []);
+
   return (
     <ErrorBoundary>
+      {quotaExceeded && (
+        <div
+          role="alert"
+          className="sticky top-0 z-50 bg-amber-100 border-b border-amber-300 px-4 py-2 text-sm text-amber-900 flex items-center justify-between gap-2"
+        >
+          <span>
+            Google Maps demo key quota reached. Switch to your own Google Cloud API key to continue:{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold"
+            >
+              How to switch keys
+            </a>
+          </span>
+        </div>
+      )}
       <AuthProvider>
         <RouterProvider>
           <TailorProvider>

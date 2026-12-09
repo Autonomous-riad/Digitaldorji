@@ -601,3 +601,5 @@ export const schemaApi = {
     apiRequest<{ count: number; data: any[] }>(`/api/schema/notifications${orderId ? `?order_id=${orderId}` : ''}`)
 };
 
+
+

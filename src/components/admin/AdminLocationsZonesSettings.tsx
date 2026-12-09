@@ -12,6 +12,7 @@ import {
   DEFAULT_SHOP_LNG,
   calculateHaversineDistanceKm,
 } from '../../utils/geoDistance';
+import { StoreFreeZoneMap, StoreFreeZoneSelection } from '../maps/StoreFreeZoneMap';
 import { toast } from 'sonner';
 import {
   MapPin,
@@ -282,61 +283,36 @@ export const AdminLocationsZonesSettings: React.FC = () => {
     setZoneError('');
   };
 
-  // Interactive SVG coverage projection around Workshop Hub (shopLat, shopLng)
-  const coveragePlot = useMemo(() => {
-    const center = 180;
-    const maxDrawPx = 152;
-    const distances = currentFreeZones.map((z) =>
-      typeof z.lat === 'number' && typeof z.lng === 'number'
-        ? calculateHaversineDistanceKm(shopLat, shopLng, z.lat, z.lng)
-        : typeof z.approxDistanceKm === 'number'
-        ? z.approxDistanceKm
-        : 1.5
-    );
-    const maxScaleKm = Math.max(serviceRadiusKm * 1.35, ...distances, 4.0);
-
-    const nodes = currentFreeZones.map((zone, idx) => {
-      let dxKm = 0;
-      let dyKm = 0;
-      let distKm = typeof zone.approxDistanceKm === 'number' ? zone.approxDistanceKm : 1.5;
-
-      if (typeof zone.lat === 'number' && typeof zone.lng === 'number') {
-        distKm = calculateHaversineDistanceKm(shopLat, shopLng, zone.lat, zone.lng);
-        const kmPerDegLat = 111.32;
-        const kmPerDegLng = 111.32 * Math.cos((shopLat * Math.PI) / 180);
-        dxKm = (zone.lng - shopLng) * kmPerDegLng;
-        dyKm = -(zone.lat - shopLat) * kmPerDegLat; // SVG Y goes down, North is up
-      } else {
-        const angle = ((idx * 137.5) % 360) * (Math.PI / 180);
-        dxKm = Math.cos(angle) * distKm;
-        dyKm = Math.sin(angle) * distKm;
-      }
-
-      const rawMag = Math.hypot(dxKm, dyKm) || 0.01;
-      const scaledDist = (Math.min(maxScaleKm, distKm) / maxScaleKm) * maxDrawPx;
-      const px = center + (dxKm / rawMag) * scaledDist;
-      const py = center + (dyKm / rawMag) * scaledDist;
-      const radiusPx = Math.max(10, Math.min(48, ((zone.zoneRadiusKm ?? 1.0) / maxScaleKm) * maxDrawPx));
-
+  const handleAdminMapStoreMove = (sel: StoreFreeZoneSelection) => {
+    if (!canEdit) return;
+    setSettings((prev: any) => {
+      if (!prev) return prev;
       return {
-        zone,
-        px,
-        py,
-        distKm,
-        radiusPx,
-        withinRadius: distKm <= serviceRadiusKm,
-        isFree: zone.enabled !== false && (zone.customFee === undefined || Number(zone.customFee) === 0),
+        ...prev,
+        shopLat: sel.lat,
+        shopLng: sel.lng,
+        ...(sel.source === 'place_autocomplete' && sel.displayName ? { shopArea: sel.displayName } : {}),
+        ...(sel.source === 'place_autocomplete' && sel.formattedAddress ? { address: sel.formattedAddress } : {}),
       };
     });
+  };
 
-    const serviceRingPx = Math.min(maxDrawPx, (serviceRadiusKm / maxScaleKm) * maxDrawPx);
-    const oneKmRingPx = (1.0 / maxScaleKm) * maxDrawPx;
-
-    return { center, maxDrawPx, maxScaleKm, serviceRingPx, oneKmRingPx, nodes };
-  }, [currentFreeZones, shopLat, shopLng, serviceRadiusKm]);
-
-  const selectedNode =
-    coveragePlot.nodes.find((n) => n.zone.id === selectedZoneId) || coveragePlot.nodes[0] || null;
+  const selectedNode = useMemo(() => {
+    const zone = currentFreeZones.find((z) => z.id === selectedZoneId) || currentFreeZones[0];
+    if (!zone) return null;
+    const distKm =
+      typeof zone.lat === 'number' && typeof zone.lng === 'number'
+        ? calculateHaversineDistanceKm(shopLat, shopLng, zone.lat, zone.lng)
+        : typeof zone.approxDistanceKm === 'number'
+        ? zone.approxDistanceKm
+        : 1.5;
+    return {
+      zone,
+      distKm,
+      withinRadius: distKm <= serviceRadiusKm,
+      isFree: zone.enabled !== false && (zone.customFee === undefined || Number(zone.customFee) === 0),
+    };
+  }, [currentFreeZones, selectedZoneId, shopLat, shopLng, serviceRadiusKm]);
 
   if (loading || !settings) {
     return (
@@ -396,192 +372,114 @@ export const AdminLocationsZonesSettings: React.FC = () => {
           </div>
         </div>
 
-        {/* 2-Column Split: Coverage SVG Radar + Zone Inspector & Summary */}
+        {/* 2-Column Split: Live Google Maps Store & Radius Editor + Radius Slider & Zone Inspector */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Interactive SVG Radar */}
-          <div className="lg:col-span-5 flex flex-col items-center bg-slate-50 rounded-xl border border-slate-200 p-4 space-y-3">
-            <div className="w-full flex items-center justify-between text-[11px] text-slate-600 font-mono tabular-nums">
-              <span>{settings.shopArea || 'Oxygen, Chattogram'}</span>
-              <span>
-                {shopLat.toFixed(4)}, {shopLng.toFixed(4)}
-              </span>
-            </div>
-
-            <svg
-              viewBox="0 0 360 360"
-              className="w-full max-w-[320px] aspect-square select-none"
-              role="img"
-              aria-label="Workshop pickup and delivery zone radius coverage map"
-            >
-              {/* Outer backdrop circle */}
-              <circle
-                cx={coveragePlot.center}
-                cy={coveragePlot.center}
-                r={coveragePlot.maxDrawPx}
-                fill="#FFFFFF"
-                stroke="#E2E8F0"
-                strokeWidth="1"
-              />
-              {/* 1 km inner reference ring */}
-              {coveragePlot.oneKmRingPx < coveragePlot.serviceRingPx - 14 && (
-                <circle
-                  cx={coveragePlot.center}
-                  cy={coveragePlot.center}
-                  r={coveragePlot.oneKmRingPx}
-                  fill="none"
-                  stroke="#CBD5E1"
-                  strokeDasharray="3 3"
-                  strokeWidth="1"
-                />
-              )}
-              {/* Active local service radius boundary */}
-              <circle
-                cx={coveragePlot.center}
-                cy={coveragePlot.center}
-                r={coveragePlot.serviceRingPx}
-                fill="#ECFDF5"
-                fillOpacity="0.45"
-                stroke="#059669"
-                strokeDasharray="5 4"
-                strokeWidth="1.5"
-              />
-              {/* Crosshairs */}
-              <line
-                x1={coveragePlot.center}
-                y1={24}
-                x2={coveragePlot.center}
-                y2={336}
-                stroke="#E2E8F0"
-                strokeWidth="1"
-              />
-              <line
-                x1={24}
-                y1={coveragePlot.center}
-                x2={336}
-                y2={coveragePlot.center}
-                stroke="#E2E8F0"
-                strokeWidth="1"
-              />
-              {/* Cardinal markers */}
-              <text x={coveragePlot.center} y={17} textAnchor="middle" fontSize="10" fill="#64748B" fontWeight="600">
-                N
-              </text>
-              <text x={coveragePlot.center} y={352} textAnchor="middle" fontSize="10" fill="#64748B" fontWeight="600">
-                S
-              </text>
-              <text x={346} y={coveragePlot.center + 3} textAnchor="middle" fontSize="10" fill="#64748B" fontWeight="600">
-                E
-              </text>
-              <text x={14} y={coveragePlot.center + 3} textAnchor="middle" fontSize="10" fill="#64748B" fontWeight="600">
-                W
-              </text>
-              {/* Service Radius label */}
-              <text
-                x={coveragePlot.center}
-                y={Math.max(36, coveragePlot.center - coveragePlot.serviceRingPx + 14)}
-                textAnchor="middle"
-                fontSize="10"
-                fill="#047857"
-                fontWeight="700"
-              >
-                {serviceRadiusKm.toFixed(1)} km limit
-              </text>
-
-              {/* Selected Zone Coverage Circle */}
-              {selectedNode && (
-                <circle
-                  cx={selectedNode.px}
-                  cy={selectedNode.py}
-                  r={selectedNode.radiusPx}
-                  fill={selectedNode.isFree ? '#10B981' : '#6366F1'}
-                  fillOpacity="0.14"
-                  stroke={selectedNode.isFree ? '#059669' : '#4F46E5'}
-                  strokeWidth="1.25"
-                  strokeDasharray="3 2"
-                />
-              )}
-
-              {/* Workshop Center Hub */}
-              <circle cx={coveragePlot.center} cy={coveragePlot.center} r={7} fill="#0F172A" stroke="#FFFFFF" strokeWidth="2" />
-
-              {/* Zone Nodes */}
-              {coveragePlot.nodes.map(({ zone, px, py, isFree }) => {
-                const isSelected = selectedNode?.zone.id === zone.id;
-                const fillColor =
-                  zone.enabled === false
-                    ? '#94A3B8'
-                    : isFree
-                    ? '#16A34A'
-                    : '#4F46E5';
-                return (
-                  <g
-                    key={zone.id}
-                    className="cursor-pointer"
-                    onClick={() => setSelectedZoneId(zone.id)}
-                  >
-                    <circle
-                      cx={px}
-                      cy={py}
-                      r={isSelected ? 8 : 5.5}
-                      fill={fillColor}
-                      stroke={isSelected ? '#0F172A' : '#FFFFFF'}
-                      strokeWidth={isSelected ? 2 : 1.5}
-                    />
-                    {isSelected && (
-                      <text
-                        x={px}
-                        y={py < 50 ? py + 18 : py - 11}
-                        textAnchor="middle"
-                        fontSize="10"
-                        fontWeight="700"
-                        fill="#0F172A"
-                      >
-                        {zone.nameEn.split('&')[0].trim().slice(0, 22)}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-
-            {/* Unboxed legend */}
-            <div className="w-full flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] text-slate-600 pt-1 border-t border-slate-200">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-900 inline-block" />
-                {t('Atelier Hub', 'ওয়ার্কশপ')}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block" />
-                {t('Free Zone (৳0)', 'ফ্রি জোন (৳০)')}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 inline-block" />
-                {t('Custom Fee Zone', 'কাস্টম চার্জ জোন')}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-400 inline-block" />
-                {t('Paused', 'বন্ধ')}
-              </span>
-            </div>
+          {/* Interactive Google Maps Store Pin & Adjustable Free Zone Circle */}
+          <div className="lg:col-span-7 space-y-3">
+            <StoreFreeZoneMap
+              mode="admin"
+              shopLat={shopLat}
+              shopLng={shopLng}
+              shopName={settings.shopName || 'Digital Dorji Workshop'}
+              radiusKm={serviceRadiusKm}
+              onSelectLocation={handleAdminMapStoreMove}
+              t={t}
+              heightClassName="h-[380px] sm:h-[420px]"
+            />
           </div>
 
-          {/* Selected Zone Inspector + Zone Summary Stats */}
-          <div className="lg:col-span-7 space-y-4">
-            <div className="grid grid-cols-3 gap-3 text-xs">
+          {/* Adjustable Free Radius Control + Summary Stats + Selected Zone Inspector */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* Live Adjustable Free Pickup & Delivery Radius Card */}
+            <div className="p-4 bg-emerald-50/70 rounded-xl border border-emerald-200 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-emerald-950 block">
+                    {t('Free Pickup & Delivery Radius', 'ফ্রি পিকআপ ও ডেলিভারি রেডিয়াস')}
+                  </span>
+                  <span className="text-[11px] text-emerald-900/75 block">
+                    {t(
+                      'Customers inside this green circle receive ৳0 Free Pickup & Delivery. Outside is blocked for Sample Pickup.',
+                      'এই সবুজ বৃত্তের ভেতরের কাস্টমাররা ৳০ ফ্রি পিকআপ ও ডেলিভারি পাবেন। বাইরে স্যাম্পল পিকআপ বন্ধ থাকবে।'
+                    )}
+                  </span>
+                </div>
+                <span className="text-base font-bold text-emerald-800 font-mono tabular-nums bg-white border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0">
+                  {serviceRadiusKm.toFixed(1)} km
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                <input
+                  type="range"
+                  min={0.5}
+                  max={25}
+                  step={0.1}
+                  disabled={!canEdit}
+                  value={Math.min(25, Math.max(0.5, serviceRadiusKm))}
+                  onChange={(e) =>
+                    setSettings((prev: any) => ({
+                      ...prev,
+                      pickupServiceRadiusKm: parseFloat(e.target.value) || 3.0,
+                    }))
+                  }
+                  aria-label={t('Adjust Free Pickup & Delivery Radius in km', 'ফ্রি পিকআপ রেডিয়াস নির্ধারণ করুন')}
+                  className="w-full accent-emerald-700 cursor-pointer disabled:opacity-50"
+                />
+                <div className="flex items-center justify-between text-[10px] font-mono text-emerald-900/70 tabular-nums">
+                  <span>0.5 km</span>
+                  <span>5 km</span>
+                  <span>12 km</span>
+                  <span>25 km</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-emerald-200/70 text-xs">
+                <div>
+                  <label className="text-[10px] font-bold text-slate-700 uppercase tracking-wider block mb-1">
+                    {t('Exact Radius (km)', 'সঠিক রেডিয়াস (কি.মি.)')}
+                  </label>
+                  <NumericInput
+                    disabled={!canEdit}
+                    step={0.1}
+                    min={0.5}
+                    max={25}
+                    value={serviceRadiusKm}
+                    onValueChange={(val) =>
+                      setSettings((prev: any) => ({
+                        ...prev,
+                        pickupServiceRadiusKm: Math.min(25, Math.max(0.5, val || 0.5)),
+                      }))
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-mono font-bold text-slate-900 tabular-nums"
+                  />
+                </div>
+                <div className="flex flex-col justify-end">
+                  <span className="text-[10px] text-emerald-900/70 block mb-1">
+                    {t('Store Pin Coordinates', 'স্টোর পিন কো-অর্ডিনেট')}
+                  </span>
+                  <span className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 text-[11px] font-mono text-slate-700 tabular-nums truncate">
+                    {shopLat.toFixed(4)}, {shopLng.toFixed(4)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5 text-xs">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-slate-600 block text-[11px]">{t('Active Free Zones (৳0)', 'সক্রিয় ফ্রি জোন (৳০)')}</span>
+                <span className="text-slate-600 block text-[11px]">{t('Free Zones (৳0)', 'ফ্রি জোন (৳০)')}</span>
                 <span className="text-lg font-bold text-emerald-700 font-mono tabular-nums mt-0.5 block">
                   {currentFreeZones.filter((z) => z.enabled !== false && (!z.customFee || z.customFee === 0)).length}
                 </span>
               </div>
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-slate-600 block text-[11px]">{t('Custom-Fee Zones', 'কাস্টম ফি জোন')}</span>
+                <span className="text-slate-600 block text-[11px]">{t('Custom-Fee', 'কাস্টম ফি')}</span>
                 <span className="text-lg font-bold text-indigo-700 font-mono tabular-nums mt-0.5 block">
                   {currentFreeZones.filter((z) => z.enabled !== false && Number(z.customFee) > 0).length}
                 </span>
               </div>
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-                <span className="text-slate-600 block text-[11px]">{t('Local Service Limit', 'সার্ভিস রেডিয়াস')}</span>
+                <span className="text-slate-600 block text-[11px]">{t('Free Circle', 'ফ্রি সার্কেল')}</span>
                 <span className="text-lg font-bold text-slate-900 font-mono tabular-nums mt-0.5 block">
                   {serviceRadiusKm.toFixed(1)} km
                 </span>

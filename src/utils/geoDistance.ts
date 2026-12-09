@@ -229,6 +229,52 @@ export function calculateHaversineDistanceKm(
   return Math.round(R * c * 100) / 100;
 }
 
+export interface StoreFreeZoneEvaluation {
+  hasCoordinates: boolean;
+  isInsideFreeZone: boolean;
+  distanceKm: number | null;
+  radiusKm: number;
+}
+
+export function evaluateStoreFreeZone(
+  customerLat: number | undefined | null,
+  customerLng: number | undefined | null,
+  shopLat?: number | null,
+  shopLng?: number | null,
+  radiusKm?: number | null
+): StoreFreeZoneEvaluation {
+  const safeShopLat =
+    typeof shopLat === 'number' && Number.isFinite(shopLat) ? shopLat : DEFAULT_SHOP_LAT;
+  const safeShopLng =
+    typeof shopLng === 'number' && Number.isFinite(shopLng) ? shopLng : DEFAULT_SHOP_LNG;
+  const safeRadiusKm =
+    typeof radiusKm === 'number' && Number.isFinite(radiusKm) && radiusKm > 0
+      ? radiusKm
+      : DEFAULT_SERVICE_RADIUS_KM;
+
+  if (
+    typeof customerLat !== 'number' ||
+    typeof customerLng !== 'number' ||
+    !Number.isFinite(customerLat) ||
+    !Number.isFinite(customerLng)
+  ) {
+    return {
+      hasCoordinates: false,
+      isInsideFreeZone: false,
+      distanceKm: null,
+      radiusKm: safeRadiusKm,
+    };
+  }
+
+  const distanceKm = calculateHaversineDistanceKm(safeShopLat, safeShopLng, customerLat, customerLng);
+  return {
+    hasCoordinates: true,
+    isInsideFreeZone: distanceKm <= safeRadiusKm,
+    distanceKm,
+    radiusKm: safeRadiusKm,
+  };
+}
+
 export interface PickupValidationInput {
   division?: string;
   district?: string;
