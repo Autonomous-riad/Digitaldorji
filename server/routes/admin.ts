@@ -1287,7 +1287,7 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
       p.fabric_notes ||
       p.notes ||
       (pickupKind === 'sample_garment'
-        ? order?.referenceClothDetails?.description || 'Sample Garment for 1:1 measurement fitting'
+        ? order?.referenceClothDetails?.description || 'Sample item for doorstep rider collection'
         : order?.fabricNotes || order?.notes || 'Customer providing fabric');
     const address =
       p.address ||
@@ -1303,12 +1303,20 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
       sampleAddr?.area ||
       order?.pickupAddress?.area ||
       'Oxygen, Chattogram';
+    const samplePhotos =
+      Array.isArray(order?.referenceClothDetails?.samplePhotos) &&
+      order.referenceClothDetails.samplePhotos.length > 0
+        ? order.referenceClothDetails.samplePhotos
+        : order?.referenceClothDetails?.samplePhotoUrl
+        ? [order.referenceClothDetails.samplePhotoUrl]
+        : [];
 
     return {
       ...p,
       pickupKind,
       sampleTagNumber: p.sampleTagNumber || order?.referenceClothDetails?.tagNumber,
       sampleGarmentDescription: order?.referenceClothDetails?.description,
+      samplePhotos,
       zoneName: order?.referenceClothDetails?.selectedPickupZoneName || area,
       orderNumber: p.orderNumber || p.order_number || order?.orderNumber || p.order_id || p.orderId,
       customerName: p.customerName || p.customer_name || sampleAddr?.fullName || order?.customerName || 'Customer',

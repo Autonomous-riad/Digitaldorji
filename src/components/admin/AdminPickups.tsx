@@ -509,15 +509,15 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
                     </div>
                   </div>
 
-                  {/* Sample / Fabric Note */}
-                  <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
+                  {/* Sample / Fabric Note & Sample Pictures */}
+                  <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-2">
                     {(p.pickupKind === 'sample_garment' || p.pickupKind === 'fabric_and_sample') && (
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold text-purple-950">
                         <Tag className="w-3 h-3 text-purple-800 shrink-0" />
                         <span>
                           {p.sampleTagNumber
                             ? `${t('Sample Tag', 'স্যাম্পল ট্যাগ')}: ${p.sampleTagNumber}`
-                            : t('1:1 Reference Sample Garment', '১:১ রেফারেন্স স্যাম্পল পোশাক')}
+                            : t('Sample Pickup Item', 'স্যাম্পল পিকআপ')}
                         </span>
                       </div>
                     )}
@@ -526,6 +526,18 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
                         ? p.sampleGarmentDescription
                         : p.fabricNotes || p.notes || t('Customer providing fabric/sample', 'গ্রাহক কাপড়/স্যাম্পল দিচ্ছেন')}
                     </p>
+                    {Array.isArray(p.samplePhotos) && p.samplePhotos.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-1">
+                        {p.samplePhotos.map((src: string, idx: number) => (
+                          <img
+                            key={idx}
+                            src={src}
+                            alt={`Sample ${idx + 1}`}
+                            className="w-12 h-12 rounded-lg object-cover border border-slate-300 bg-white"
+                          />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 

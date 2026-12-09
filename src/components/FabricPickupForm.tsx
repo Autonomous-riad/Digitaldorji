@@ -1235,15 +1235,6 @@ export const FabricPickupForm: React.FC = () => {
                   >
                     {t('Deliver to Different Address', 'আলাদা ঠিকানায় ডেলিভারি নিন')}
                   </button>
-                  {!matchedFreeZone && (
-                    <button
-                      type="button"
-                      onClick={() => updateReferenceClothDetails({ pickupMode: 'photo_only', usePhotoAndDimensionsOnly: true })}
-                      className="px-2.5 py-1.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-white rounded-lg text-[11px] font-bold cursor-pointer"
-                    >
-                      {t('Switch Sample to Photo Only', 'স্যাম্পল শুধু ছবিতে পরিবর্তন করুন')}
-                    </button>
-                  )}
                 </div>
               </div>
 

@@ -442,101 +442,90 @@ export const CheckoutReview: React.FC = () => {
               <div className="p-4 bg-cream-100 rounded-xl border border-cream-300 text-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-purple-950 flex items-center gap-1.5">
-                    <Shirt className="w-4 h-4 text-purple-800" />
-                    {t('Sample Garment Pickup / Reference Mode', 'স্যাম্পল জামা পিকআপ ও রেফারেন্স মাপ')}
+                    <Truck className="w-4 h-4 text-purple-800" />
+                    {t('Sample Pickup & Uploaded Photos', 'স্যাম্পল পিকআপ ও আপলোডকৃত ছবি')}
                   </span>
                   <span className="font-mono font-bold text-purple-950 bg-cream-200 px-2 py-0.5 rounded border border-cream-300">
                     {referenceClothDetails.tagNumber}
                   </span>
                 </div>
-                <div className="text-purple-950 space-y-1.5 pt-1 border-t border-cream-300">
-                  <p><strong>{t('Garment Description / Name:', 'জামার বিবরণ:')}</strong> {referenceClothDetails.description || t('Sample garment for fitting clone', 'মাপের পছন্দসই স্যাম্পল কাপড়')}</p>
-                  {referenceClothDetails.brandOrSizeTag && (
-                    <p><strong>{t('Brand / Size Tag:', 'ব্র্যান্ড বা সাইজ ট্যাগ:')}</strong> {referenceClothDetails.brandOrSizeTag}</p>
-                  )}
-                  <p><strong>{t('Collection Mode:', 'সংগ্রহের উপায়:')}</strong> {
-                    referenceClothDetails.usePhotoAndDimensionsOnly || referenceClothDetails.pickupMode === 'photo_only'
-                      ? t('Photo & Dimensions Only (No physical pickup required)', 'ছবি ও ফ্লাট মাপ দেখেই সেলাই হবে')
-                      : referenceClothDetails.pickupMode === 'runner_pickup' 
-                      ? t('Doorstep Runner Pickup from Home (Free Zone ৳0)', 'হোম পিকআপ রাইডার সংগ্রহ করবে (ফ্রি এরিয়া ৳০)') 
-                      : t('Customer Drop-off at Tailoring Hub', 'ওয়ার্কশপে প্রদান / কুরিয়ার')
-                  }</p>
-                  {!referenceClothDetails.usePhotoAndDimensionsOnly && referenceClothDetails.pickupMode !== 'photo_only' && (
-                    <div className="p-2.5 bg-white/80 rounded-lg border border-emerald-200 text-[11px] space-y-1 text-slate-900">
-                      <p>
-                        <strong>{t('Sample Pickup Location:', 'স্যাম্পল পিকআপ ঠিকানা:')}</strong>{' '}
-                        <span className="text-emerald-800 font-bold">
-                          {referenceClothDetails.selectedPickupZoneName
-                            ? t(
-                                referenceClothDetails.selectedPickupZoneName,
-                                referenceClothDetails.selectedPickupZoneNameBn || referenceClothDetails.selectedPickupZoneName
-                              )
-                            : referenceClothDetails.samplePickupAddress?.area || t('Free Zone', 'ফ্রি এলাকা')}{' '}
-                          (৳0)
-                        </span>
-                      </p>
-                      {referenceClothDetails.samplePickupAddress && (
-                        <>
-                          {referenceClothDetails.samplePickupAddress.streetAddress && (
-                            <p className="text-slate-700">
-                              {referenceClothDetails.samplePickupAddress.streetAddress}
-                              {referenceClothDetails.samplePickupAddress.apartmentFloor
-                                ? `, ${referenceClothDetails.samplePickupAddress.apartmentFloor}`
-                                : ''}
-                            </p>
-                          )}
-                          <p className="text-slate-700">
-                            {referenceClothDetails.samplePickupAddress.fullName}
-                            {referenceClothDetails.samplePickupAddress.phone
-                              ? ` (${referenceClothDetails.samplePickupAddress.phone})`
-                              : ''}
-                            {referenceClothDetails.samplePickupAddress.pickupDate
-                              ? ` · ${referenceClothDetails.samplePickupAddress.pickupDate}`
-                              : ''}
-                            {referenceClothDetails.samplePickupAddress.pickupSlot
-                              ? ` · ${
-                                  referenceClothDetails.samplePickupAddress.pickupSlot === 'morning'
-                                    ? t('Morning (10 AM–1 PM)', 'সকাল ১০টা–১টা')
-                                    : referenceClothDetails.samplePickupAddress.pickupSlot === 'afternoon'
-                                    ? t('Afternoon (2–5 PM)', 'দুপুর ২টা–৫টা')
-                                    : t('Evening (5–8 PM)', 'সন্ধ্যা ৫টা–৮টা')
-                                }`
-                              : ''}
-                          </p>
-                        </>
-                      )}
-                      <p className="text-[10px] font-bold text-emerald-800 pt-0.5">
-                        {referenceClothDetails.useAsDefaultDelivery === false
-                          ? t('Separate final delivery address selected below', 'নিচে আলাদা চূড়ান্ত ডেলিভারি ঠিকানা দেওয়া হয়েছে')
-                          : t('Set as Default Delivery Address (৳0 Free Pickup & Delivery)', 'ডিফল্ট ডেলিভারি ঠিকানা হিসেবে সেট করা (৳০ ফ্রি পিকআপ ও ডেলিভারি)')}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Approximate Flat Dimensions Summary */}
-                  {referenceClothDetails.approxDimensions && Object.keys(referenceClothDetails.approxDimensions).length > 0 && (
-                    <div className="p-2.5 bg-cream-50 rounded-lg border border-cream-300 text-[11px] text-purple-950 my-1">
-                      <span className="font-bold block mb-1 text-purple-950">{t('Flat Table Dimensions:', 'টেবিলে মাপা ফ্লাট পরিমাপ:')}</span>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 font-mono">
-                        {Object.entries(referenceClothDetails.approxDimensions).map(([k, v]) => (
-                          <span key={k} className="bg-cream-200 px-2 py-0.5 rounded border border-cream-300 capitalize text-center">
-                            {k}: {v}"
-                          </span>
+                <div className="text-purple-950 space-y-2 pt-1 border-t border-cream-300">
+                  <p>
+                    <strong>{t('Collection Mode:', 'সংগ্রহের উপায়:')}</strong>{' '}
+                    {t('Doorstep Runner Pickup from Home (Free Zone ৳0)', 'হোম পিকআপ রাইডার সংগ্রহ করবে (ফ্রি এরিয়া ৳০)')}
+                  </p>
+                  {((referenceClothDetails.samplePhotos && referenceClothDetails.samplePhotos.length > 0) ||
+                    referenceClothDetails.samplePhotoUrl) && (
+                    <div className="space-y-1.5">
+                      <span className="text-[11px] font-bold text-purple-950 block">
+                        {t('Sample Pictures for Pickup Person:', 'পিকআপ রাইডারের জন্য স্যাম্পলের ছবি:')}
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {(referenceClothDetails.samplePhotos && referenceClothDetails.samplePhotos.length > 0
+                          ? referenceClothDetails.samplePhotos
+                          : referenceClothDetails.samplePhotoUrl
+                          ? [referenceClothDetails.samplePhotoUrl]
+                          : []
+                        ).map((src, idx) => (
+                          <img
+                            key={idx}
+                            src={src}
+                            alt={`Sample ${idx + 1}`}
+                            className="w-16 h-16 rounded-lg object-cover border border-cream-300 bg-white"
+                          />
                         ))}
                       </div>
                     </div>
                   )}
-
-                  <p><strong>{t('Fit Cut relative to Reference:', 'ফিটিং কাটিং নিয়ম:')}</strong> {
-                    referenceClothDetails.fitPreference === 'slightly_slimmer' ? t('Slightly Slimmer Fit (-0.5")', 'স্যাম্পল থেকে একটু স্লিম') :
-                    referenceClothDetails.fitPreference === 'slightly_looser' ? t('Slightly Relaxed Comfort Fit (+0.5")', 'স্যাম্পল থেকে একটু ঢিলেঢালা') :
-                    t('Exact 1:1 Duplicate Fit', 'হুবহু স্যাম্পলের মতো সাইজ')
-                  }</p>
-                  {referenceClothDetails.adjustmentNotes && (
-                    <p className="p-2 bg-cream-50 rounded-lg border border-cream-300 text-purple-950 text-[11px] mt-1">
-                      <strong>{t('Custom Alteration Notes:', 'অতিরিক্ত নির্দেশাবলী:')}</strong> {referenceClothDetails.adjustmentNotes}
+                  <div className="p-2.5 bg-white/80 rounded-lg border border-emerald-200 text-[11px] space-y-1 text-slate-900">
+                    <p>
+                      <strong>{t('Sample Pickup Location:', 'স্যাম্পল পিকআপ ঠিকানা:')}</strong>{' '}
+                      <span className="text-emerald-800 font-bold">
+                        {referenceClothDetails.selectedPickupZoneName
+                          ? t(
+                              referenceClothDetails.selectedPickupZoneName,
+                              referenceClothDetails.selectedPickupZoneNameBn || referenceClothDetails.selectedPickupZoneName
+                            )
+                          : referenceClothDetails.samplePickupAddress?.area || t('Free Zone', 'ফ্রি এলাকা')}{' '}
+                        (৳0)
+                      </span>
                     </p>
-                  )}
+                    {referenceClothDetails.samplePickupAddress && (
+                      <>
+                        {referenceClothDetails.samplePickupAddress.streetAddress && (
+                          <p className="text-slate-700">
+                            {referenceClothDetails.samplePickupAddress.streetAddress}
+                            {referenceClothDetails.samplePickupAddress.apartmentFloor
+                              ? `, ${referenceClothDetails.samplePickupAddress.apartmentFloor}`
+                              : ''}
+                          </p>
+                        )}
+                        <p className="text-slate-700">
+                          {referenceClothDetails.samplePickupAddress.fullName}
+                          {referenceClothDetails.samplePickupAddress.phone
+                            ? ` (${referenceClothDetails.samplePickupAddress.phone})`
+                            : ''}
+                          {referenceClothDetails.samplePickupAddress.pickupDate
+                            ? ` · ${referenceClothDetails.samplePickupAddress.pickupDate}`
+                            : ''}
+                          {referenceClothDetails.samplePickupAddress.pickupSlot
+                            ? ` · ${
+                                referenceClothDetails.samplePickupAddress.pickupSlot === 'morning'
+                                  ? t('Morning (10 AM–1 PM)', 'সকাল ১০টা–১টা')
+                                  : referenceClothDetails.samplePickupAddress.pickupSlot === 'afternoon'
+                                  ? t('Afternoon (2–5 PM)', 'দুপুর ২টা–৫টা')
+                                  : t('Evening (5–8 PM)', 'সন্ধ্যা ৫টা–৮টা')
+                              }`
+                            : ''}
+                        </p>
+                      </>
+                    )}
+                    <p className="text-[10px] font-bold text-emerald-800 pt-0.5">
+                      {referenceClothDetails.useAsDefaultDelivery === false
+                        ? t('Separate final delivery address selected below', 'নিচে আলাদা চূড়ান্ত ডেলিভারি ঠিকানা দেওয়া হয়েছে')
+                        : t('Set as Default Delivery Address (৳0 Free Pickup & Delivery)', 'ডিফল্ট ডেলিভারি ঠিকানা হিসেবে সেট করা (৳০ ফ্রি পিকআপ ও ডেলিভারি)')}
+                    </p>
+                  </div>
                 </div>
               </div>
             ) : measurementMethod === 'custom_manual' || measurementMethod === 'preset_size' ? (

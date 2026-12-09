@@ -520,13 +520,13 @@ export const AdminOrders: React.FC = () => {
               </div>
             </div>
 
-            {/* Reference Sample Cloth Card if present */}
+            {/* Sample Pickup Details & Uploaded Photos */}
             {(selectedOrder.measurementMethod === 'reference_sample' || selectedOrder.referenceClothDetails) && (
-              <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-xs space-y-1.5">
+              <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-emerald-950 flex items-center gap-1">
-                    <Shirt className="w-4 h-4 text-emerald-700" />
-                    <span>Reference Sample Garment Attached</span>
+                    <Truck className="w-4 h-4 text-emerald-700" />
+                    <span>Sample Pickup & Uploaded Photos</span>
                   </span>
                   {selectedOrder.referenceClothDetails?.tagNumber && (
                     <span className="font-mono text-[10px] font-bold bg-white px-2 py-0.5 rounded border border-emerald-300 text-purple-900">
@@ -534,22 +534,29 @@ export const AdminOrders: React.FC = () => {
                     </span>
                   )}
                 </div>
+                {((selectedOrder.referenceClothDetails?.samplePhotos &&
+                  selectedOrder.referenceClothDetails.samplePhotos.length > 0) ||
+                  selectedOrder.referenceClothDetails?.samplePhotoUrl) && (
+                  <div className="flex flex-wrap gap-2">
+                    {(selectedOrder.referenceClothDetails.samplePhotos &&
+                    selectedOrder.referenceClothDetails.samplePhotos.length > 0
+                      ? selectedOrder.referenceClothDetails.samplePhotos
+                      : [selectedOrder.referenceClothDetails.samplePhotoUrl]
+                    ).map((src: string, idx: number) => (
+                      <img
+                        key={idx}
+                        src={src}
+                        alt={`Customer Sample ${idx + 1}`}
+                        className="w-16 h-16 rounded-lg object-cover border border-emerald-300 bg-white"
+                      />
+                    ))}
+                  </div>
+                )}
                 <p className="text-slate-800">
-                  <strong>Description:</strong> {selectedOrder.referenceClothDetails?.description || 'Sample Garment provided by customer'}
-                </p>
-                <p className="text-slate-800">
-                  <strong>Collection:</strong>{' '}
-                  {selectedOrder.referenceClothDetails?.pickupMode === 'photo_only' ||
-                  selectedOrder.referenceClothDetails?.usePhotoAndDimensionsOnly
-                    ? 'Photo & Flat Dimensions Only'
-                    : selectedOrder.referenceClothDetails?.pickupMode === 'runner_pickup'
-                    ? 'Runner Pickup from Customer Home (Free Zone ৳0)'
-                    : 'Customer Dropoff / Courier'}
+                  <strong>Collection:</strong> Runner Pickup from Customer Home (Free Zone ৳0)
                 </p>
                 {(selectedOrder.referenceClothDetails?.selectedPickupZoneName ||
-                  selectedOrder.referenceClothDetails?.samplePickupAddress) &&
-                  !selectedOrder.referenceClothDetails?.usePhotoAndDimensionsOnly &&
-                  selectedOrder.referenceClothDetails?.pickupMode !== 'photo_only' && (
+                  selectedOrder.referenceClothDetails?.samplePickupAddress) && (
                     <div className="p-2.5 bg-white rounded-lg border border-emerald-200 space-y-1 text-emerald-950">
                       <p>
                         <strong>Free Pickup Area:</strong>{' '}
@@ -593,12 +600,9 @@ export const AdminOrders: React.FC = () => {
                       </p>
                     </div>
                   )}
-                <p className="text-slate-800">
-                  <strong>Fit Requirement:</strong> {selectedOrder.referenceClothDetails?.fitPreference === 'slightly_slimmer' ? 'Slightly Slimmer Fit (-0.5")' : selectedOrder.referenceClothDetails?.fitPreference === 'slightly_looser' ? 'Slightly Relaxed Comfort Fit (+0.5")' : 'Exact 1:1 Duplicate Fit'}
-                </p>
-                {selectedOrder.referenceClothDetails?.adjustmentNotes && (
-                  <p className="p-2 bg-white rounded border border-emerald-200 text-[11px] text-slate-900">
-                    <strong>Tailor Notes:</strong> {selectedOrder.referenceClothDetails.adjustmentNotes}
+                {selectedOrder.referenceClothDetails?.description && (
+                  <p className="text-slate-800">
+                    <strong>Note:</strong> {selectedOrder.referenceClothDetails.description}
                   </p>
                 )}
               </div>

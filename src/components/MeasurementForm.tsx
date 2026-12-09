@@ -191,11 +191,7 @@ export const MeasurementForm: React.FC = () => {
         return;
       }
     }
-    if (
-      measurementMethod === 'reference_sample' &&
-      referenceClothDetails.pickupMode !== 'photo_only' &&
-      !referenceClothDetails.usePhotoAndDimensionsOnly
-    ) {
+    if (measurementMethod === 'reference_sample') {
       const useDefaultDeliv = referenceClothDetails.useAsDefaultDelivery !== false;
       const sampleFullName =
         referenceClothDetails.samplePickupAddress?.fullName ??
@@ -220,8 +216,8 @@ export const MeasurementForm: React.FC = () => {
         setSampleValidationCount((c) => c + 1);
         toast.error(
           t(
-            'Please choose a Free Pickup area and complete your name, valid phone, house/road address, and pickup date (or switch to Photo & Dimensions Only).',
-            'স্যাম্পল পিকআপের জন্য একটি ফ্রি এলাকা বেছে নিন এবং নাম, সঠিক মোবাইল নম্বর, বাড়ি/রোডের ঠিকানা ও তারিখ পূরণ করুন (অথবা শুধু ছবি ও মাপ নির্বাচন করুন)।'
+            'Please choose a Free Pickup area and complete your name, valid phone, house/road address, and pickup date.',
+            'স্যাম্পল পিকআপের জন্য একটি ফ্রি এলাকা বেছে নিন এবং নাম, সঠিক মোবাইল নম্বর, বাড়ি/রোডের ঠিকানা ও তারিখ পূরণ করুন।'
           )
         );
         const el = document.getElementById('sample-pickup-zone-selector');
@@ -284,7 +280,7 @@ export const MeasurementForm: React.FC = () => {
               {t('Enter Body Measurements', 'পোশাকের নিখুঁত মাপ দিন')}
             </h2>
             <p className="text-xs text-purple-950/70">
-              {t('Choose between manual tape measurements, standard size presets, or providing a sample garment.', 'ম্যানুয়াল ফিতার মাপ, স্ট্যান্ডার্ড সাইজ প্রিসেট বা স্যাম্পল পোশাকের মাপ বেছে নিন।')}
+              {t('Choose manual tape measurements, standard size presets, or scheduling a sample pickup with photos.', 'ম্যানুয়াল ফিতার মাপ, স্ট্যান্ডার্ড সাইজ প্রিসেট বা ছবিসহ স্যাম্পল পিকআপ বেছে নিন।')}
             </p>
           </div>
         </div>
@@ -393,9 +389,12 @@ export const MeasurementForm: React.FC = () => {
           </span>
         </button>
 
-        {/* Option 4: Send Sample Reference Clothing */}
+        {/* Option 3: Sample Pickup */}
         <button
-          onClick={() => setMeasurementMethod('reference_sample')}
+          onClick={() => {
+            setMeasurementMethod('reference_sample');
+            updateReferenceClothDetails({ pickupMode: 'runner_pickup', usePhotoAndDimensionsOnly: false });
+          }}
           className={`p-3 sm:p-4 rounded-xl border text-left transition-all relative flex flex-col justify-between cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out ${
             measurementMethod === 'reference_sample'
               ? 'border-purple-950 bg-cream-100 ring-2 ring-purple-950/20 shadow-xs'
@@ -414,10 +413,10 @@ export const MeasurementForm: React.FC = () => {
               </div>
             </div>
             <h3 className="text-xs sm:text-sm font-bold text-purple-950 mb-0.5 sm:mb-1 leading-snug">
-              {t('Sample Pickup', 'স্যাম্পল জামা পিকআপ')}
+              {t('Sample Pickup', 'স্যাম্পল পিকআপ')}
             </h3>
             <p className="text-[11px] sm:text-xs text-purple-950/70 leading-relaxed line-clamp-2 hidden sm:block">
-              {t('Choose a Free Pickup & Delivery area for our runner to collect and return your sample garment.', 'আমাদের ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন — রাইডার স্যাম্পল আনবে ও ফেরত দেবে।')}
+              {t('Upload pictures of your sample for the pickup person and select a Free Pickup & Delivery area.', 'রাইডারকে দেওয়ার জন্য স্যাম্পলের ছবি আপলোড করুন এবং ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন।')}
             </p>
           </div>
           <span className="text-[10px] sm:text-[11px] font-bold text-emerald-800 mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 flex items-center gap-1 truncate">
