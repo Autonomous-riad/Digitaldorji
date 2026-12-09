@@ -40,6 +40,8 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
     shopSettings,
     pickupAddress,
     updatePickupAddress,
+    deliverySameAsPickup,
+    setDeliverySameAsPickup,
     setMeasurementMethod,
   } = useTailor();
 
@@ -77,7 +79,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
       ? shopSettings.pickupServiceRadiusKm
       : DEFAULT_SERVICE_RADIUS_KM;
 
-  const useAsDefaultDelivery = referenceClothDetails.useAsDefaultDelivery !== false;
+  const useAsDefaultDelivery = deliverySameAsPickup;
 
   const defaultTomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
   const todayIso = new Date().toISOString().split('T')[0];
@@ -129,8 +131,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
   const updateSamplePickupFields = useCallback(
     (
       patch: Partial<SamplePickupAddress>,
-      extraRefPatch?: Partial<typeof referenceClothDetails>,
-      forceSyncDelivery?: boolean
+      extraRefPatch?: Partial<typeof referenceClothDetails>
     ) => {
       const nextSampleAddr: SamplePickupAddress = {
         ...sampleAddr,
@@ -144,28 +145,27 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
         samplePickupAddress: nextSampleAddr,
       });
 
-      const shouldSyncDelivery = forceSyncDelivery ?? useAsDefaultDelivery;
-      if (shouldSyncDelivery) {
-        updatePickupAddress({
-          fullName: nextSampleAddr.fullName,
-          phone: nextSampleAddr.phone,
-          division: nextSampleAddr.division,
-          district: nextSampleAddr.district,
-          thana: nextSampleAddr.thana,
-          area: nextSampleAddr.area,
-          freePickupZoneId: nextSampleAddr.freePickupZoneId,
-          oxygenZoneId: undefined,
-          streetAddress: nextSampleAddr.streetAddress,
-          apartmentFloor: nextSampleAddr.apartmentFloor || '',
-          pickupDate: nextSampleAddr.pickupDate,
-          pickupSlot: nextSampleAddr.pickupSlot,
-          customerLat: nextSampleAddr.customerLat,
-          customerLng: nextSampleAddr.customerLng,
-          distanceFromShopKm: nextSampleAddr.distanceFromShopKm,
-        });
-      }
+      // Always keep Step 3 Part A (Pickup Location & Details) synced with Sample Pickup.
+      // TailorContext automatically mirrors to deliveryAddress while deliverySameAsPickup is checked.
+      updatePickupAddress({
+        fullName: nextSampleAddr.fullName,
+        phone: nextSampleAddr.phone,
+        division: nextSampleAddr.division,
+        district: nextSampleAddr.district,
+        thana: nextSampleAddr.thana,
+        area: nextSampleAddr.area,
+        freePickupZoneId: nextSampleAddr.freePickupZoneId,
+        oxygenZoneId: undefined,
+        streetAddress: nextSampleAddr.streetAddress,
+        apartmentFloor: nextSampleAddr.apartmentFloor || '',
+        pickupDate: nextSampleAddr.pickupDate,
+        pickupSlot: nextSampleAddr.pickupSlot,
+        customerLat: nextSampleAddr.customerLat,
+        customerLng: nextSampleAddr.customerLng,
+        distanceFromShopKm: nextSampleAddr.distanceFromShopKm,
+      });
     },
-    [sampleAddr, useAsDefaultDelivery, updateReferenceClothDetails, updatePickupAddress]
+    [sampleAddr, updateReferenceClothDetails, updatePickupAddress]
   );
 
   const handleMapLocationSelect = useCallback(
@@ -195,27 +195,8 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
   );
 
   const handleToggleDefaultDelivery = (checked: boolean) => {
-    if (checked) {
-      updateSamplePickupFields({}, { useAsDefaultDelivery: true }, true);
-    } else {
-      updateReferenceClothDetails({
-        useAsDefaultDelivery: false,
-        pickupMode: 'runner_pickup',
-        usePhotoAndDimensionsOnly: false,
-        samplePickupAddress: sampleAddr,
-      });
-      updatePickupAddress({
-        area: '',
-        thana: '',
-        streetAddress: '',
-        apartmentFloor: '',
-        freePickupZoneId: undefined,
-        oxygenZoneId: undefined,
-        customerLat: undefined,
-        customerLng: undefined,
-        distanceFromShopKm: undefined,
-      });
-    }
+    setDeliverySameAsPickup(checked);
+    updateSamplePickupFields({}, { useAsDefaultDelivery: checked });
   };
 
   const photosList =
@@ -441,8 +422,12 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
           selectedLng={sampleAddr.customerLng}
           onSelectLocation={handleMapLocationSelect}
           t={t}
-          inZoneLabelEn="Inside Store Free Pickup Zone"
-          inZoneLabelBn="স্টোরের ফ্রি পিকআপ জোনের ভেতরে"
+          legendCircleLabelEn={`Free Sample Pickup (${freeRadiusKm.toFixed(1)} km)`}
+          legendCircleLabelBn={`ফ্রি স্যাম্পল পিকআপ (${freeRadiusKm.toFixed(1)} কি.মি.)`}
+          inZoneLabelEn="Inside Store Free Sample Pickup Zone"
+          inZoneLabelBn="স্টোরের ফ্রি স্যাম্পল পিকআপ জোনের ভেতরে"
+          inZoneFeeLabelEn="৳0 FREE SAMPLE PICKUP"
+          inZoneFeeLabelBn="৳০ ফ্রি স্যাম্পল পিকআপ"
           outOfZoneMessageEn={`Sample Pickup is unavailable outside our ${freeRadiusKm.toFixed(1)} km store free zone. Move your pin inside the green circle, or switch to Manual / Standard Size measurements.`}
           outOfZoneMessageBn={`আমাদের স্টোরের ${freeRadiusKm.toFixed(1)} কি.মি. ফ্রি জোনের বাইরে স্যাম্পল পিকআপ সম্ভব নয়। সবুজ বৃত্তের ভেতরে পিন করুন অথবা ম্যানুয়াল/রেডি সাইজ মাপ বেছে নিন।`}
         />

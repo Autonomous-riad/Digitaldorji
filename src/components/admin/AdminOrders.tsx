@@ -478,12 +478,19 @@ export const AdminOrders: React.FC = () => {
             {/* Addresses with Google Maps Links */}
             <div className="space-y-2 text-xs">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] text-slate-600 uppercase font-bold">Doorstep Pickup Address</span>
                   <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                      `${selectedOrder.pickupAddress?.streetAddress || ''}, ${selectedOrder.pickupAddress?.area || 'Dhaka'}`
-                    )}`}
+                    href={
+                      typeof selectedOrder.pickupAddress?.customerLat === 'number' &&
+                      typeof selectedOrder.pickupAddress?.customerLng === 'number'
+                        ? `https://www.google.com/maps/search/?api=1&query=${selectedOrder.pickupAddress.customerLat},${selectedOrder.pickupAddress.customerLng}`
+                        : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                            [selectedOrder.pickupAddress?.streetAddress, selectedOrder.pickupAddress?.area, selectedOrder.pickupAddress?.division]
+                              .filter(Boolean)
+                              .join(', ')
+                          )}`
+                    }
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-[10px] text-indigo-700 hover:text-indigo-800 font-semibold hover:underline flex items-center gap-1"
@@ -494,30 +501,67 @@ export const AdminOrders: React.FC = () => {
                   </a>
                 </div>
                 <p className="text-slate-900 font-semibold">
-                  {selectedOrder.pickupAddress?.streetAddress || 'Not specified'}, {selectedOrder.pickupAddress?.area || 'Dhaka'}
+                  {[
+                    selectedOrder.pickupAddress?.streetAddress || 'Not specified',
+                    selectedOrder.pickupAddress?.apartmentFloor,
+                    selectedOrder.pickupAddress?.area,
+                    selectedOrder.pickupAddress?.division,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
                 </p>
+                {selectedOrder.pickupAddress?.fullName && (
+                  <p className="text-[11px] text-slate-600 font-mono tabular-nums">
+                    {selectedOrder.pickupAddress.fullName} · {selectedOrder.pickupAddress.phone}
+                  </p>
+                )}
               </div>
 
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-slate-600 uppercase font-bold">Final Delivery Address</span>
-                  <a
-                    href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
-                      `${selectedOrder.deliveryAddress?.streetAddress || selectedOrder.pickupAddress?.streetAddress || ''}, Dhaka`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-[10px] text-indigo-700 hover:text-indigo-800 font-semibold hover:underline flex items-center gap-1"
-                  >
-                    <MapPin className="w-3 h-3" />
-                    <span>Google Maps</span>
-                    <ExternalLink className="w-2.5 h-2.5" />
-                  </a>
-                </div>
-                <p className="text-slate-900 font-semibold">
-                  {selectedOrder.deliveryAddress?.streetAddress || selectedOrder.pickupAddress?.streetAddress || 'Doorstep Address'}, Dhaka
-                </p>
-              </div>
+              {(() => {
+                const deliv = selectedOrder.deliveryAddress || selectedOrder.pickupAddress;
+                const isSeparate = selectedOrder.deliverySameAsPickup === false && Boolean(selectedOrder.deliveryAddress);
+                return (
+                  <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-slate-600 uppercase font-bold">
+                        Final Delivery Address {isSeparate ? '· Separate' : '· Same as Pickup'}
+                      </span>
+                      <a
+                        href={
+                          typeof deliv?.customerLat === 'number' &&
+                          typeof deliv?.customerLng === 'number'
+                            ? `https://www.google.com/maps/search/?api=1&query=${deliv.customerLat},${deliv.customerLng}`
+                            : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+                                [deliv?.streetAddress, deliv?.area, deliv?.division].filter(Boolean).join(', ')
+                              )}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[10px] text-indigo-700 hover:text-indigo-800 font-semibold hover:underline flex items-center gap-1"
+                      >
+                        <MapPin className="w-3 h-3" />
+                        <span>Google Maps</span>
+                        <ExternalLink className="w-2.5 h-2.5" />
+                      </a>
+                    </div>
+                    <p className="text-slate-900 font-semibold">
+                      {[
+                        deliv?.streetAddress || 'Doorstep Address',
+                        deliv?.apartmentFloor,
+                        deliv?.area,
+                        deliv?.division,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
+                    </p>
+                    {deliv?.fullName && (
+                      <p className="text-[11px] text-slate-600 font-mono tabular-nums">
+                        {deliv.fullName} · {deliv.phone}
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Sample Pickup Details & Uploaded Photos */}

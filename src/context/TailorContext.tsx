@@ -7,6 +7,7 @@ import {
   ReferenceClothDetails,
   FabricDetails, 
   PickupAddress, 
+  DeliveryAddress,
   DeliveryUrgency, 
   PaymentMethod, 
   OrderStage,
@@ -99,6 +100,8 @@ interface TailorContextType {
   fabricDetails: FabricDetails;
   stitchingSpecs: StitchingSpecifications;
   pickupAddress: PickupAddress;
+  deliverySameAsPickup: boolean;
+  deliveryAddress: DeliveryAddress;
   deliveryUrgency: DeliveryUrgency;
   appliedPromoCode: string;
   promoDiscount: number;
@@ -122,6 +125,8 @@ interface TailorContextType {
   updateFabricDetails: (details: Partial<FabricDetails>) => void;
   updateStitchingSpecs: (specs: Partial<StitchingSpecifications>) => void;
   updatePickupAddress: (address: Partial<PickupAddress>) => void;
+  setDeliverySameAsPickup: (same: boolean) => void;
+  updateDeliveryAddress: (address: Partial<DeliveryAddress>) => void;
   setDeliveryUrgency: (urgency: DeliveryUrgency) => void;
   setPaymentMethod: (pm: PaymentMethod) => void;
   applyPromo: (code: string) => { success: boolean; message: string };
@@ -504,6 +509,23 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
   );
 
+  const toDeliveryAddress = (src: PickupAddress): DeliveryAddress => ({
+    fullName: src.fullName || '',
+    phone: src.phone || '',
+    division: src.division || 'Chattogram',
+    district: src.district || 'chattogram',
+    thana: src.thana || '',
+    area: src.area || '',
+    streetAddress: src.streetAddress || '',
+    apartmentFloor: src.apartmentFloor || '',
+    landmark: src.landmark || '',
+    oxygenZoneId: src.oxygenZoneId,
+    freePickupZoneId: src.freePickupZoneId,
+    customerLat: src.customerLat,
+    customerLng: src.customerLng,
+    distanceFromShopKm: src.distanceFromShopKm,
+  });
+
   // Pickup Address in Bangladesh with division, district, thana (defaults to Oxygen, Chattogram service area)
   const [pickupAddress, setPickupAddress] = useState<PickupAddress>(
     () => initialDraft?.pickupAddress ?? {
@@ -524,6 +546,39 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       distanceFromShopKm: 0.2
     }
   );
+
+  const [deliverySameAsPickup, setDeliverySameAsPickupState] = useState<boolean>(
+    () =>
+      typeof initialDraft?.deliverySameAsPickup === 'boolean'
+        ? initialDraft.deliverySameAsPickup
+        : initialDraft?.referenceClothDetails?.useAsDefaultDelivery !== false
+  );
+  const deliverySameAsPickupRef = useRef<boolean>(deliverySameAsPickup);
+  deliverySameAsPickupRef.current = deliverySameAsPickup;
+
+  const [deliveryAddress, setDeliveryAddress] = useState<DeliveryAddress>(() => {
+    if (initialDraft?.deliveryAddress) {
+      return initialDraft.deliveryAddress;
+    }
+    const base = initialDraft?.pickupAddress ?? {
+      fullName: '',
+      phone: '',
+      division: 'Chattogram',
+      district: 'chattogram',
+      thana: 'oxygen_bayazid',
+      area: 'Oxygen Mor & Bayazid Bostami',
+      streetAddress: '',
+      apartmentFloor: '',
+      landmark: '',
+      pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
+      pickupSlot: 'morning' as const,
+      oxygenZoneId: 'oxygen_mor',
+      customerLat: 22.3918,
+      customerLng: 91.8215,
+      distanceFromShopKm: 0.2,
+    };
+    return toDeliveryAddress(base);
+  });
 
   const [deliveryUrgency, setDeliveryUrgency] = useState<DeliveryUrgency>(
     () => initialDraft?.deliveryUrgency ?? 'standard'
@@ -551,6 +606,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             stitchingSpecs,
             fabricDetails,
             pickupAddress,
+            deliverySameAsPickup,
+            deliveryAddress,
             deliveryUrgency,
             paymentMethod
           })
@@ -569,6 +626,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     stitchingSpecs,
     fabricDetails,
     pickupAddress,
+    deliverySameAsPickup,
+    deliveryAddress,
     deliveryUrgency,
     paymentMethod
   ]);
@@ -961,7 +1020,31 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   const updatePickupAddress = (address: Partial<PickupAddress>) => {
-    setPickupAddress(prev => ({ ...prev, ...address }));
+    setPickupAddress(prev => {
+      const next = { ...prev, ...address };
+      if (deliverySameAsPickupRef.current) {
+        setDeliveryAddress(toDeliveryAddress(next));
+      }
+      return next;
+    });
+  };
+
+  const setDeliverySameAsPickup = (same: boolean) => {
+    deliverySameAsPickupRef.current = same;
+    setDeliverySameAsPickupState(same);
+    setReferenceClothDetails(prev =>
+      prev.useAsDefaultDelivery === same ? prev : { ...prev, useAsDefaultDelivery: same }
+    );
+    if (same) {
+      setPickupAddress(currentPickup => {
+        setDeliveryAddress(toDeliveryAddress(currentPickup));
+        return currentPickup;
+      });
+    }
+  };
+
+  const updateDeliveryAddress = (address: Partial<DeliveryAddress>) => {
+    setDeliveryAddress(prev => ({ ...prev, ...address }));
   };
 
   const applyPromo = (code: string) => {
@@ -1028,12 +1111,20 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       ? Math.max(0, shopSettings.standardDays ?? 4)
       : (speedOpt ? speedOpt.days : 4);
 
+    const isSampleRunnerActive =
+      measurementMethod === 'reference_sample' &&
+      referenceClothDetails.pickupMode !== 'photo_only' &&
+      !referenceClothDetails.usePhotoAndDimensionsOnly;
+    const isOwnFabricOrder = fabricDetails.fabricSource === 'customer_provided';
+    const needsPickup = isOwnFabricOrder || isSampleRunnerActive;
+    const effectiveDelivery = needsPickup && !deliverySameAsPickup ? deliveryAddress : pickupAddress;
+
     const rawPickupFee = shopSettings.standardPickupFee === 0
       ? 0
-      : pickupAddress.district
+      : effectiveDelivery.district
       ? getDeliveryChargeForDistrict(
-          pickupAddress.district,
-          pickupAddress.distanceFromShopKm,
+          effectiveDelivery.district,
+          effectiveDelivery.distanceFromShopKm,
           shopSettings.pickupServiceRadiusKm,
           {
             localPickupFee: shopSettings.localPickupFee,
@@ -1042,40 +1133,42 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             standardPickupFee: shopSettings.standardPickupFee
           }
         )
-      : (pickupAddress.division === 'Chattogram'
+      : (effectiveDelivery.division === 'Chattogram'
           ? (shopSettings.chattogramCityDeliveryFee ?? shopSettings.standardPickupFee ?? 80)
           : (shopSettings.nationwideCourierFee ?? shopSettings.standardPickupFee ?? 120));
 
     const subtotalBeforePickup = activeGarment.basePrice + customizationTotal + fabricCost + liningFee;
     const freeMinAmount = shopSettings.freePickupMinAmount;
-    const isSampleDefaultDelivery =
-      measurementMethod === 'reference_sample' &&
-      referenceClothDetails.pickupMode !== 'photo_only' &&
-      !referenceClothDetails.usePhotoAndDimensionsOnly &&
-      referenceClothDetails.useAsDefaultDelivery !== false;
+    const isSampleDefaultDelivery = isSampleRunnerActive && deliverySameAsPickup;
 
     const deliveryMapEval = evaluateStoreFreeZone(
-      pickupAddress.customerLat,
-      pickupAddress.customerLng,
+      effectiveDelivery.customerLat,
+      effectiveDelivery.customerLng,
       shopSettings.shopLat,
       shopSettings.shopLng,
       shopSettings.pickupServiceRadiusKm
     );
 
     const matchedConfiguredZone = findMatchingConfiguredZone(shopSettings.freePickupZones, {
-      freePickupZoneId: pickupAddress.freePickupZoneId,
+      freePickupZoneId: effectiveDelivery.freePickupZoneId,
       selectedPickupZoneId: isSampleDefaultDelivery
         ? referenceClothDetails.selectedPickupZoneId
         : undefined,
-      oxygenZoneId: pickupAddress.oxygenZoneId,
-      district: pickupAddress.district,
-      thana: pickupAddress.thana,
-      area: pickupAddress.area,
+      oxygenZoneId: effectiveDelivery.oxygenZoneId,
+      district: effectiveDelivery.district,
+      thana: effectiveDelivery.thana,
+      area: effectiveDelivery.area,
     });
+    const configuredLocalFee = Math.max(0, shopSettings.localPickupFee ?? 60);
+    const localOrStandardFee = deliveryMapEval.isInsideFreeZone
+      ? configuredLocalFee
+      : rawPickupFee;
     const zoneResolvedFee =
-      shopSettings.standardPickupFee === 0 || deliveryMapEval.isInsideFreeZone
+      shopSettings.standardPickupFee === 0
         ? 0
-        : resolveZoneDeliveryFee(matchedConfiguredZone, rawPickupFee);
+        : matchedConfiguredZone
+        ? resolveZoneDeliveryFee(matchedConfiguredZone, localOrStandardFee)
+        : localOrStandardFee;
     const doorstepPickupFee =
       (typeof freeMinAmount === 'number' && freeMinAmount >= 0 && subtotalBeforePickup >= freeMinAmount)
         ? 0
@@ -1115,12 +1208,35 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     };
 
     const isCod = (overrides?.paymentMethod || paymentMethod) === 'cod';
+    const isSampleRunnerActive =
+      measurementMethod === 'reference_sample' &&
+      referenceClothDetails.pickupMode !== 'photo_only' &&
+      !referenceClothDetails.usePhotoAndDimensionsOnly;
+    const needsPickup = fabricDetails.fabricSource === 'customer_provided' || isSampleRunnerActive;
+    const effectiveSameAsPickup = needsPickup ? deliverySameAsPickup : true;
+    const resolvedDeliveryAddr: DeliveryAddress = effectiveSameAsPickup
+      ? toDeliveryAddress({ ...pickupAddress, ...(overrides?.pickupAddress || {}) })
+      : { ...deliveryAddress, ...(overrides?.deliveryAddress || {}) };
+    const delivEval = evaluateStoreFreeZone(
+      resolvedDeliveryAddr.customerLat,
+      resolvedDeliveryAddr.customerLng,
+      shopSettings.shopLat,
+      shopSettings.shopLng,
+      shopSettings.pickupServiceRadiusKm
+    );
+    const isDelivChattogram =
+      (resolvedDeliveryAddr.district || '').toLowerCase().includes('chattogram') ||
+      (resolvedDeliveryAddr.district || '').toLowerCase().includes('chittagong') ||
+      (resolvedDeliveryAddr.division || '').toLowerCase().includes('chattogram');
+    const resolvedDeliveryMode: 'local_rider' | 'nationwide_courier' =
+      delivEval.isInsideFreeZone || isDelivChattogram ? 'local_rider' : 'nationwide_courier';
 
     const orderObj: TailorOrder = {
       id: newOrderId,
       orderNumber,
       orderType: fabricDetails.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric',
       distanceFromShopKm: pickupAddress.distanceFromShopKm,
+      deliveryMode: overrides?.deliveryMode || resolvedDeliveryMode,
       createdAt: new Date().toISOString(),
       garment: activeGarment,
       gender: activeGarment.gender,
@@ -1146,10 +1262,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         specialNotes: fabricDetails.specialInstructions
       }),
       selectedSizePreset,
-      referenceClothDetails: { ...referenceClothDetails },
+      referenceClothDetails: { ...referenceClothDetails, useAsDefaultDelivery: effectiveSameAsPickup },
       selectedCustomizations: { ...selectedCustomizations },
       fabricDetails: orderFabricDetails,
       pickupAddress: { ...pickupAddress, ...(overrides?.pickupAddress || {}) },
+      deliverySameAsPickup: effectiveSameAsPickup,
+      deliveryAddress: resolvedDeliveryAddr,
       deliveryUrgency,
       estimatedDeliveryDate: estimatedDelivery,
       
@@ -1402,6 +1520,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       updateStitchingSpecs,
       updateFabricDetails,
       updatePickupAddress,
+      deliverySameAsPickup,
+      setDeliverySameAsPickup,
+      deliveryAddress,
+      updateDeliveryAddress,
       setDeliveryUrgency,
       setPaymentMethod,
       applyPromo,
@@ -1443,6 +1565,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       stitchingSpecs,
       fabricDetails,
       pickupAddress,
+      deliverySameAsPickup,
+      deliveryAddress,
       deliveryUrgency,
       appliedPromoCode,
       promoDiscount,

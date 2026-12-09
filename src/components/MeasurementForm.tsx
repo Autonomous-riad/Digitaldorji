@@ -201,6 +201,26 @@ export const MeasurementForm: React.FC = () => {
     ]
   );
 
+  const isOwnFabric = fabricDetails.fabricSource === 'customer_provided';
+
+  const ownFabricMapEval = useMemo(
+    () =>
+      evaluateStoreFreeZone(
+        pickupAddress.customerLat,
+        pickupAddress.customerLng,
+        shopSettings?.shopLat,
+        shopSettings?.shopLng,
+        shopSettings?.pickupServiceRadiusKm
+      ),
+    [
+      pickupAddress.customerLat,
+      pickupAddress.customerLng,
+      shopSettings?.shopLat,
+      shopSettings?.shopLng,
+      shopSettings?.pickupServiceRadiusKm,
+    ]
+  );
+
   const handleProceedToStyle = () => {
     if (measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') {
       const invalidFields = schemaFields.filter(f => f.required !== false && !validateMeasurementValue(getInchValue(f), f).valid);
@@ -385,12 +405,46 @@ export const MeasurementForm: React.FC = () => {
               {t('Input exact body measurements for shoulder, chest, length, sleeves with fine steps.', 'ঝুল, বুক, হাতা, কলারের সরাসরি পরিমাপ ফিতা দিয়ে মেপে বসান।')}
             </p>
           </div>
-          <span className="text-[10px] sm:text-[11px] font-bold text-purple-950 mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 block truncate">
-            {t('Recommended Fit', 'সবচেয়ে নিখুঁত মাপ')}
-          </span>
+          {isOwnFabric ? (
+            <span
+              className={`text-[10px] sm:text-[11px] font-bold mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 flex items-center gap-1 truncate tabular-nums ${
+                ownFabricMapEval.hasCoordinates && !ownFabricMapEval.isInsideFreeZone
+                  ? 'text-red-700'
+                  : 'text-emerald-800'
+              }`}
+            >
+              <MapPin
+                className={`w-3 h-3 shrink-0 ${
+                  ownFabricMapEval.hasCoordinates && !ownFabricMapEval.isInsideFreeZone
+                    ? 'text-red-600'
+                    : 'text-emerald-700'
+                }`}
+              />
+              <span className="truncate">
+                {ownFabricMapEval.hasCoordinates
+                  ? ownFabricMapEval.isInsideFreeZone
+                    ? t(
+                        `Pickup & Delivery Pinned · ${ownFabricMapEval.distanceKm?.toFixed(2)} km`,
+                        `পিকআপ ও ডেলিভারি পিন করা · ${ownFabricMapEval.distanceKm?.toFixed(2)} কি.মি.`
+                      )
+                    : t(
+                        `Out of Pickup Zone · ${ownFabricMapEval.distanceKm?.toFixed(2)} km`,
+                        `পিকআপ জোনের বাইরে · ${ownFabricMapEval.distanceKm?.toFixed(2)} কি.মি.`
+                      )
+                  : t(
+                      `Step 3 Pickup & Delivery · ${ownFabricMapEval.radiusKm.toFixed(1)} km zone`,
+                      `ধাপ ৩ পিকআপ ও ডেলিভারি · ${ownFabricMapEval.radiusKm.toFixed(1)} কি.মি.`
+                    )}
+              </span>
+            </span>
+          ) : (
+            <span className="text-[10px] sm:text-[11px] font-bold text-purple-950 mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 block truncate">
+              {t('Recommended Fit', 'সবচেয়ে নিখুঁত মাপ')}
+            </span>
+          )}
         </button>
 
-        {/* Option 3: Standard Size Presets */}
+        {/* Option 2: Standard Size Presets */}
         <button
           onClick={() => setMeasurementMethod('preset_size')}
           className={`p-3 sm:p-4 rounded-xl border text-left transition-all relative flex flex-col justify-between cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out ${
@@ -417,9 +471,43 @@ export const MeasurementForm: React.FC = () => {
               {t('Pick standard S, M, L, XL or XXL and fine-tune individual numbers.', 'স্ট্যান্ডার্ড সাইজ বেছে নিন এবং চাইলে নির্দিষ্ট মাপ বদলান।')}
             </p>
           </div>
-          <span className="text-[10px] sm:text-[11px] font-bold text-purple-950 mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 block truncate">
-            {t('Quick 1-Click Setup', 'সহজ ও দ্রুত নির্বাচন')}
-          </span>
+          {isOwnFabric ? (
+            <span
+              className={`text-[10px] sm:text-[11px] font-bold mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 flex items-center gap-1 truncate tabular-nums ${
+                ownFabricMapEval.hasCoordinates && !ownFabricMapEval.isInsideFreeZone
+                  ? 'text-red-700'
+                  : 'text-emerald-800'
+              }`}
+            >
+              <MapPin
+                className={`w-3 h-3 shrink-0 ${
+                  ownFabricMapEval.hasCoordinates && !ownFabricMapEval.isInsideFreeZone
+                    ? 'text-red-600'
+                    : 'text-emerald-700'
+                }`}
+              />
+              <span className="truncate">
+                {ownFabricMapEval.hasCoordinates
+                  ? ownFabricMapEval.isInsideFreeZone
+                    ? t(
+                        `Pickup & Delivery Pinned · ${ownFabricMapEval.distanceKm?.toFixed(2)} km`,
+                        `পিকআপ ও ডেলিভারি পিন করা · ${ownFabricMapEval.distanceKm?.toFixed(2)} কি.মি.`
+                      )
+                    : t(
+                        `Out of Pickup Zone · ${ownFabricMapEval.distanceKm?.toFixed(2)} km`,
+                        `পিকআপ জোনের বাইরে · ${ownFabricMapEval.distanceKm?.toFixed(2)} কি.মি.`
+                      )
+                  : t(
+                      `Step 3 Pickup & Delivery · ${ownFabricMapEval.radiusKm.toFixed(1)} km zone`,
+                      `ধাপ ৩ পিকআপ ও ডেলিভারি · ${ownFabricMapEval.radiusKm.toFixed(1)} কি.মি.`
+                    )}
+              </span>
+            </span>
+          ) : (
+            <span className="text-[10px] sm:text-[11px] font-bold text-purple-950 mt-2 sm:mt-3 pt-1.5 sm:pt-2 border-t border-cream-300 block truncate">
+              {t('Quick 1-Click Setup', 'সহজ ও দ্রুত নির্বাচন')}
+            </span>
+          )}
         </button>
 
         {/* Option 3: Sample Pickup */}
@@ -449,7 +537,15 @@ export const MeasurementForm: React.FC = () => {
               {t('Sample Pickup', 'স্যাম্পল পিকআপ')}
             </h3>
             <p className="text-[11px] sm:text-xs text-purple-950/70 leading-relaxed line-clamp-2 hidden sm:block">
-              {t('Upload pictures of your sample for the pickup person and select a Free Pickup & Delivery area.', 'রাইডারকে দেওয়ার জন্য স্যাম্পলের ছবি আপলোড করুন এবং ফ্রি পিকআপ ও ডেলিভারি এলাকা বেছে নিন।')}
+              {isOwnFabric
+                ? t(
+                    'Upload sample pictures and pin your pickup location here—auto-fills Step 3 fabric pickup & delivery.',
+                    'স্যাম্পলের ছবি দিন ও এখানে লোকেশন পিন করুন—ধাপ ৩ কাপড় পিকআপ ও ডেলিভারিতে স্বয়ংক্রিয়ভাবে যুক্ত হবে।'
+                  )
+                : t(
+                    'Upload pictures of your sample for the pickup person and pin your location inside the free zone.',
+                    'রাইডারকে দেওয়ার জন্য স্যাম্পলের ছবি আপলোড করুন এবং ফ্রি জোনের ভেতরে আপনার অবস্থান পিন করুন।'
+                  )}
             </p>
           </div>
           <span
@@ -483,8 +579,8 @@ export const MeasurementForm: React.FC = () => {
                     `ফ্রি এলাকা: ${selectedSampleFreeZone.nameBn} (৳০)`
                   )
                 : t(
-                    `Free within ${sampleMapEval.radiusKm.toFixed(1)} km of Store (৳0)`,
-                    `স্টোরের ${sampleMapEval.radiusKm.toFixed(1)} কি.মি. এর মধ্যে ফ্রি (৳০)`
+                    `Free within ${sampleMapEval.radiusKm.toFixed(1)} km · Auto-fills Step 3`,
+                    `স্টোরের ${sampleMapEval.radiusKm.toFixed(1)} কি.মি. ফ্রি · ধাপ ৩-এ যুক্ত`
                   )}
             </span>
           </span>

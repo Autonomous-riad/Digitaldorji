@@ -58,6 +58,8 @@ export const CheckoutReview: React.FC = () => {
     stitchingSpecs,
     fabricDetails, 
     pickupAddress, 
+    deliverySameAsPickup,
+    deliveryAddress,
     deliveryUrgency, 
     paymentMethod, 
     setPaymentMethod, 
@@ -107,10 +109,23 @@ export const CheckoutReview: React.FC = () => {
   }
 
   const pricing = calculatePricing();
+  const isSampleRunnerActive =
+    measurementMethod === 'reference_sample' &&
+    referenceClothDetails.pickupMode !== 'photo_only' &&
+    !referenceClothDetails.usePhotoAndDimensionsOnly;
+  const needsPickup = fabricDetails.fabricSource === 'customer_provided' || isSampleRunnerActive;
+  const isSeparateDelivery = needsPickup && !deliverySameAsPickup;
+  const effectiveDelivery = isSeparateDelivery ? deliveryAddress : pickupAddress;
+
   const districtObj = getDistrictById(pickupAddress.district);
   const thanaObj = districtObj?.thanas.find(tOpt => tOpt.id === pickupAddress.thana);
   const districtName = districtObj ? (lang === 'bn' ? districtObj.nameBn : districtObj.nameEn) : pickupAddress.district;
   const thanaName = thanaObj ? (lang === 'bn' ? thanaObj.nameBn : thanaObj.nameEn) : pickupAddress.thana;
+
+  const delivDistrictObj = getDistrictById(effectiveDelivery.district);
+  const delivThanaObj = delivDistrictObj?.thanas.find(tOpt => tOpt.id === effectiveDelivery.thana);
+  const delivDistrictName = delivDistrictObj ? (lang === 'bn' ? delivDistrictObj.nameBn : delivDistrictObj.nameEn) : effectiveDelivery.district;
+  const delivThanaName = delivThanaObj ? (lang === 'bn' ? delivThanaObj.nameBn : delivThanaObj.nameEn) : effectiveDelivery.thana;
 
   const payableNow = advanceOption === 'advance_50' ? Math.round(pricing.grandTotal * 0.5) : pricing.grandTotal;
   const balanceDue = advanceOption === 'advance_50' ? pricing.grandTotal - payableNow : 0;
@@ -559,17 +574,16 @@ export const CheckoutReview: React.FC = () => {
             )}
           </div>
 
-          {/* Delivery Location & Schedule Card */}
+          {/* Pickup & Delivery Location & Schedule Card */}
           <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-3">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-base font-bold text-slate-950 flex items-center gap-2 font-serif-title">
                 <Truck className="w-4 h-4 text-orange-700" />
                 <span>
-                  {measurementMethod === 'reference_sample' &&
-                  referenceClothDetails.pickupMode !== 'photo_only' &&
-                  !referenceClothDetails.usePhotoAndDimensionsOnly &&
-                  referenceClothDetails.useAsDefaultDelivery === false
-                    ? t('Final Garment Delivery Address (Separate)', 'চূড়ান্ত ডেলিভারি ঠিকানা (আলাদা)')
+                  {isSeparateDelivery
+                    ? t('Pickup & Separate Delivery Locations', 'পিকআপ ও আলাদা ডেলিভারির ঠিকানা')
+                    : needsPickup
+                    ? t('Pickup & Delivery Location (Same Address)', 'পিকআপ ও ডেলিভারি ঠিকানা (একই ঠিকানা)')
                     : t('Delivery Address & Schedule', 'ডেলিভারি ঠিকানা ও শিডিউল')}
                 </span>
               </h3>
@@ -581,30 +595,97 @@ export const CheckoutReview: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 text-xs space-y-1">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <p className="font-bold text-slate-950">{pickupAddress.fullName} ({pickupAddress.phone})</p>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                  pricing.doorstepPickupFee === 0
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-white text-slate-700 border-slate-200'
-                }`}>
-                  {pricing.doorstepPickupFee === 0
-                    ? t('Delivery: Free (৳0)', 'ডেলিভারি: ফ্রি (৳০)')
-                    : `${t('Delivery Fee:', 'ডেলিভারি চার্জ:')} ৳${pricing.doorstepPickupFee}`}
-                </span>
+            {isSeparateDelivery ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                {/* Pickup Address Block */}
+                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-200/70">
+                    <span className="text-[11px] font-bold text-slate-900">
+                      {t('Pickup Location', 'পিকআপ ঠিকানা')}
+                    </span>
+                    <span className="text-[11px] font-semibold text-emerald-800">
+                      {t('Local Rider', 'লোকাল রাইডার')}
+                    </span>
+                  </div>
+                  <p className="font-bold text-slate-950">
+                    {pickupAddress.fullName} <span className="font-mono font-normal text-slate-700">({pickupAddress.phone})</span>
+                  </p>
+                  <p className="text-slate-700">
+                    {pickupAddress.streetAddress}{pickupAddress.apartmentFloor ? `, ${pickupAddress.apartmentFloor}` : ''}
+                  </p>
+                  <p className="text-slate-600">
+                    {thanaName}{thanaName ? ', ' : ''}{districtName}, {pickupAddress.division}
+                  </p>
+                  {pickupAddress.pickupDate && (
+                    <p className="text-[11px] text-slate-700 font-medium pt-1 font-mono tabular-nums">
+                      {t('Pickup:', 'পিকআপ:')} {pickupAddress.pickupDate} · {pickupAddress.pickupSlot || 'morning'}
+                    </p>
+                  )}
+                </div>
+
+                {/* Separate Delivery Address Block */}
+                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-200/70">
+                    <span className="text-[11px] font-bold text-slate-900">
+                      {t('Final Delivery Location', 'চূড়ান্ত ডেলিভারি ঠিকানা')}
+                    </span>
+                    <span className={`text-[11px] font-bold font-mono tabular-nums ${
+                      pricing.doorstepPickupFee === 0 ? 'text-emerald-800' : 'text-slate-800'
+                    }`}>
+                      {pricing.doorstepPickupFee === 0
+                        ? t('FREE (৳0)', 'ফ্রি (৳০)')
+                        : `৳${pricing.doorstepPickupFee}`}
+                    </span>
+                  </div>
+                  <p className="font-bold text-slate-950">
+                    {effectiveDelivery.fullName} <span className="font-mono font-normal text-slate-700">({effectiveDelivery.phone})</span>
+                  </p>
+                  <p className="text-slate-700">
+                    {effectiveDelivery.streetAddress}{effectiveDelivery.apartmentFloor ? `, ${effectiveDelivery.apartmentFloor}` : ''}
+                  </p>
+                  <p className="text-slate-600">
+                    {delivThanaName}{delivThanaName ? ', ' : ''}{delivDistrictName}, {effectiveDelivery.division}
+                  </p>
+                  <p className="text-[11px] text-slate-700 font-medium pt-1 tabular-nums">
+                    {pricing.estimatedDays === 0
+                      ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
+                      : `${pricing.estimatedDays} ${t('Days Delivery', 'দিনের ডেলিভারি')}`} ·{' '}
+                    {new Date(Date.now() + Math.max(0, pricing.estimatedDays) * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                  </p>
+                </div>
               </div>
-              <p className="text-slate-600">{pickupAddress.streetAddress}{pickupAddress.apartmentFloor ? `, ${pickupAddress.apartmentFloor}` : ''}</p>
-              <p className="text-slate-600">{thanaName}, {districtName}, {pickupAddress.division}</p>
-              <div className="pt-2 text-[11px] text-slate-900 font-semibold flex items-center justify-between">
-                <span>
-                  ⏱ {pricing.estimatedDays === 0
-                    ? t('Same-Day Delivery Timeline', 'একই দিনে ডেলিভারি')
-                    : `${pricing.estimatedDays} ${t('Days Delivery Timeline', 'দিনের ডেলিভারি')}`}
-                </span>
-                <span>📅 {new Date(Date.now() + Math.max(0, pricing.estimatedDays) * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+            ) : (
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 text-xs space-y-1">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <p className="font-bold text-slate-950">
+                    {effectiveDelivery.fullName} <span className="font-mono font-normal text-slate-700">({effectiveDelivery.phone})</span>
+                  </p>
+                  <span className={`text-[11px] font-bold font-mono tabular-nums ${
+                    pricing.doorstepPickupFee === 0 ? 'text-emerald-800' : 'text-slate-800'
+                  }`}>
+                    {pricing.doorstepPickupFee === 0
+                      ? t('Delivery: Free (৳0)', 'ডেলিভারি: ফ্রি (৳০)')
+                      : `${t('Delivery Fee:', 'ডেলিভারি চার্জ:')} ৳${pricing.doorstepPickupFee}`}
+                  </span>
+                </div>
+                <p className="text-slate-700">{effectiveDelivery.streetAddress}{effectiveDelivery.apartmentFloor ? `, ${effectiveDelivery.apartmentFloor}` : ''}</p>
+                <p className="text-slate-600">{delivThanaName}{delivThanaName ? ', ' : ''}{delivDistrictName}, {effectiveDelivery.division}</p>
+                {needsPickup && (
+                  <p className="text-[11px] text-emerald-800 font-semibold pt-0.5">
+                    {t('Synced: Rider picks up from & delivers back to this same address', 'একই ঠিকানা: রাইডার এখান থেকে পিকআপ ও এখানেই ডেলিভারি দেবেন')}
+                    {pickupAddress.pickupDate ? ` · ${pickupAddress.pickupDate}` : ''}
+                  </p>
+                )}
+                <div className="pt-2 text-[11px] text-slate-900 font-semibold flex items-center justify-between tabular-nums">
+                  <span>
+                    {pricing.estimatedDays === 0
+                      ? t('Same-Day Delivery Timeline', 'একই দিনে ডেলিভারি')
+                      : `${pricing.estimatedDays} ${t('Days Delivery Timeline', 'দিনের ডেলিভারি')}`}
+                  </span>
+                  <span>{new Date(Date.now() + Math.max(0, pricing.estimatedDays) * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Payment Method Selector */}

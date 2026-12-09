@@ -112,6 +112,9 @@ export function sanitizeObject<T>(obj: T): T {
     'imageData',
     'svg',
     'fabricPhotoUrl',
+    'fabricPhotos',
+    'samplePhotoUrl',
+    'samplePhotos',
     'proofPhotoUrl',
     'primary_image',
     'raw_response'
@@ -198,10 +201,10 @@ export function securityHeadersMiddleware(_req: Request, res: Response, next: Ne
   res.setHeader('X-DNS-Prefetch-Control', 'on');
   // Chrome Cross-Origin Opener Policy (allows Google sign-in popups safely)
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-  // Content Security Policy
+  // Content Security Policy (permits Google Sign-In, Google Fonts, and Google Maps JS / Places API)
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https: blob:; connect-src 'self' https: wss:; frame-src 'self' https:;"
+    "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://accounts.google.com https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://maps.googleapis.com https://maps.gstatic.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https: blob:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; frame-src 'self' https:;"
   );
   // HSTS in production
   if (process.env.NODE_ENV === 'production') {

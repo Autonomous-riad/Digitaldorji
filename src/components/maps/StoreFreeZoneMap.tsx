@@ -16,7 +16,6 @@ import {
   AlertTriangle,
   Store,
   Crosshair,
-  Search,
 } from 'lucide-react';
 import {
   DEFAULT_SHOP_LAT,
@@ -33,6 +32,17 @@ export type LocationSelectionSource =
   | 'marker_drag'
   | 'gps';
 
+export interface StoreZoneMarker {
+  id: string;
+  nameEn: string;
+  nameBn?: string;
+  lat?: number;
+  lng?: number;
+  enabled?: boolean;
+  customFee?: number;
+  zoneRadiusKm?: number;
+}
+
 export interface StoreFreeZoneSelection {
   lat: number;
   lng: number;
@@ -42,6 +52,13 @@ export interface StoreFreeZoneSelection {
   /** Populated only from Places API Autocomplete search; never via Reverse Geocoding */
   formattedAddress?: string;
   displayName?: string;
+}
+
+export interface MapFocusTarget {
+  lat: number;
+  lng: number;
+  zoom?: number;
+  seq: number;
 }
 
 export interface StoreFreeZoneMapProps {
@@ -55,11 +72,23 @@ export interface StoreFreeZoneMapProps {
   onSelectLocation: (selection: StoreFreeZoneSelection) => void;
   t?: (en: string, bn: string) => string;
   heightClassName?: string;
-  /** Optional custom copy when outside the free zone (e.g. Sample Pickup vs Delivery) */
+  /** Optional saved zone pins to display on the map (used in Admin Locations & Zones) */
+  zones?: StoreZoneMarker[];
+  selectedZoneId?: string | null;
+  onSelectZone?: (zoneId: string) => void;
+  /** Optional external camera pan target (e.g., when selecting a saved zone card) */
+  focusTarget?: MapFocusTarget | null;
+  /** Optional custom copy when outside the service circle */
   outOfZoneMessageEn?: string;
   outOfZoneMessageBn?: string;
   inZoneLabelEn?: string;
   inZoneLabelBn?: string;
+  inZoneFeeLabelEn?: string;
+  inZoneFeeLabelBn?: string;
+  emptyHintEn?: string;
+  emptyHintBn?: string;
+  legendCircleLabelEn?: string;
+  legendCircleLabelBn?: string;
   /** Whether to show the built-in status banner under the map */
   showStatusBanner?: boolean;
 }
@@ -67,8 +96,9 @@ export interface StoreFreeZoneMapProps {
 const defaultTranslate = (en: string) => en;
 
 /**
- * Imperatively manages a single google.maps.Circle overlay via useRef (zero-state, no memory leaks).
- * clickable: false ensures clicks inside the free-zone circle still trigger map onClick to move pins.
+ * Imperatively manages a single google.maps.Circle overlay via useRef.
+ * Separates creation/disposal from center/radius mutation so dragging the radius slider
+ * updates smoothly in-place with zero flicker.
  */
 const FreeZoneCircleOverlay: React.FC<{
   shopLat: number;
@@ -81,41 +111,43 @@ const FreeZoneCircleOverlay: React.FC<{
   useEffect(() => {
     if (!map || typeof google === 'undefined' || !google.maps?.Circle) return;
 
-    if (!circleRef.current) {
-      circleRef.current = new google.maps.Circle({
-        map,
-        center: { lat: shopLat, lng: shopLng },
-        radius: Math.max(0.1, radiusKm) * 1000,
-        strokeColor: '#059669',
-        strokeOpacity: 0.9,
-        strokeWeight: 2,
-        fillColor: '#10B981',
-        fillOpacity: 0.16,
-        clickable: false,
-      });
-    } else {
-      circleRef.current.setMap(map);
-      circleRef.current.setCenter({ lat: shopLat, lng: shopLng });
-      circleRef.current.setRadius(Math.max(0.1, radiusKm) * 1000);
-    }
+    const circle = new google.maps.Circle({
+      map,
+      center: { lat: shopLat, lng: shopLng },
+      radius: Math.max(0.1, radiusKm) * 1000,
+      strokeColor: '#059669',
+      strokeOpacity: 0.9,
+      strokeWeight: 2,
+      fillColor: '#10B981',
+      fillOpacity: 0.16,
+      clickable: false,
+    });
+    circleRef.current = circle;
 
     return () => {
-      if (circleRef.current) {
-        circleRef.current.setMap(null);
+      circle.setMap(null);
+      if (circleRef.current === circle) {
         circleRef.current = null;
       }
     };
-  }, [map, shopLat, shopLng, radiusKm]);
+  }, [map]);
+
+  useEffect(() => {
+    const circle = circleRef.current;
+    if (!circle) return;
+    circle.setCenter({ lat: shopLat, lng: shopLng });
+    circle.setRadius(Math.max(0.1, radiusKm) * 1000);
+  }, [shopLat, shopLng, radiusKm]);
 
   return null;
 };
 
 /**
- * Pans the map smoothly only when an explicit camera action occurs (search, GPS, or "Center on Store"),
- * avoiding fighting manual user pan/zoom gestures.
+ * Pans the map smoothly only when an explicit camera action occurs (search, GPS,
+ * "Center on Store", or selecting a saved zone), never fighting manual user pan/zoom gestures.
  */
 const CameraActionController: React.FC<{
-  panRequest: { lat: number; lng: number; zoom?: number; seq: number } | null;
+  panRequest: MapFocusTarget | null;
 }> = ({ panRequest }) => {
   const map = useMap();
   const lastSeqRef = useRef<number>(0);
@@ -133,22 +165,36 @@ const CameraActionController: React.FC<{
 };
 
 /**
- * Imperatively mounts the modern Places API (New) PlaceAutocompleteElement web component via ref (CF8).
- * Fetches only the minimal Place fields needed (location, displayName, formattedAddress) — zero follow-up API calls.
+ * Imperatively mounts the modern Places API (New) PlaceAutocompleteElement web component via ref.
+ * Uses NO overflow-hidden and elevated z-index so the autocomplete dropdown renders unclipped
+ * above the map canvas. Fetches only minimal fields (location, displayName, formattedAddress).
  */
 const PlacesAutocompleteControl: React.FC<{
   placeholder: string;
+  t: (en: string, bn: string) => string;
   onPlaceChosen: (
     lat: number,
     lng: number,
     formattedAddress?: string,
     displayName?: string
   ) => void;
-}> = ({ placeholder, onPlaceChosen }) => {
+}> = ({ placeholder, t, onPlaceChosen }) => {
   const placesLib = useMapsLibrary('places');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const callbackRef = useRef(onPlaceChosen);
   callbackRef.current = onPlaceChosen;
+  const [loadTimedOut, setLoadTimedOut] = useState(false);
+
+  useEffect(() => {
+    if (placesLib) {
+      setLoadTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setLoadTimedOut(true);
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [placesLib]);
 
   useEffect(() => {
     if (!placesLib || !containerRef.current) return;
@@ -170,6 +216,7 @@ const PlacesAutocompleteControl: React.FC<{
     autocompleteEl.setAttribute('placeholder', placeholder);
     autocompleteEl.style.width = '100%';
     autocompleteEl.style.display = 'block';
+    autocompleteEl.style.colorScheme = 'light';
 
     const handleSelect = async (event: any) => {
       try {
@@ -215,15 +262,29 @@ const PlacesAutocompleteControl: React.FC<{
   }, [placesLib, placeholder]);
 
   return (
-    <div className="relative flex-1 min-w-0">
+    <div className="relative z-30 flex-1 min-w-0">
       <div
         ref={containerRef}
-        className="w-full min-h-[40px] rounded-xl border border-stone-300 bg-white overflow-hidden shadow-2xs focus-within:border-purple-800 focus-within:ring-2 focus-within:ring-purple-900/15 [&>gmp-place-autocomplete]:w-full"
+        className="relative w-full min-h-[42px] rounded-xl border border-stone-300 bg-white shadow-2xs focus-within:border-purple-800 focus-within:ring-2 focus-within:ring-purple-900/15 [&>gmp-place-autocomplete]:w-full [&>gmp-place-autocomplete]:rounded-xl"
       />
       {!placesLib && (
-        <div className="absolute inset-0 flex items-center gap-2 px-3 bg-stone-50 text-xs text-stone-500 rounded-xl pointer-events-none">
-          <Search className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-          <span>{placeholder}</span>
+        <div className="absolute inset-0 flex items-center gap-2 px-3 bg-stone-50 text-xs text-stone-600 rounded-xl pointer-events-none">
+          {loadTimedOut ? (
+            <>
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span className="truncate">
+                {t(
+                  'Search unavailable — tap map directly or use GPS',
+                  'সার্চ লোড হয়নি — সরাসরি ম্যাপে ক্লিক বা জিপিএস ব্যবহার করুন'
+                )}
+              </span>
+            </>
+          ) : (
+            <>
+              <Loader2 className="w-3.5 h-3.5 text-stone-400 animate-spin shrink-0" />
+              <span className="truncate">{placeholder}</span>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -241,10 +302,20 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
   onSelectLocation,
   t = defaultTranslate,
   heightClassName,
+  zones = [],
+  selectedZoneId,
+  onSelectZone,
+  focusTarget,
   outOfZoneMessageEn,
   outOfZoneMessageBn,
   inZoneLabelEn,
   inZoneLabelBn,
+  inZoneFeeLabelEn,
+  inZoneFeeLabelBn,
+  emptyHintEn,
+  emptyHintBn,
+  legendCircleLabelEn,
+  legendCircleLabelBn,
   showStatusBanner = true,
 }) => {
   const safeShopLat = Number.isFinite(shopLat) ? shopLat : DEFAULT_SHOP_LAT;
@@ -255,15 +326,23 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [searchedPlaceLabel, setSearchedPlaceLabel] = useState<string>('');
-  const [panRequest, setPanRequest] = useState<{
-    lat: number;
-    lng: number;
-    zoom?: number;
-    seq: number;
-  } | null>(null);
+  const [panRequest, setPanRequest] = useState<MapFocusTarget | null>(null);
 
   const onSelectRef = useRef(onSelectLocation);
   onSelectRef.current = onSelectLocation;
+
+  // Sync external focus requests (e.g. selecting a saved zone card in admin)
+  const lastExternalFocusSeqRef = useRef<number>(0);
+  useEffect(() => {
+    if (!focusTarget || focusTarget.seq === lastExternalFocusSeqRef.current) return;
+    lastExternalFocusSeqRef.current = focusTarget.seq;
+    setPanRequest((prev) => ({
+      lat: focusTarget.lat,
+      lng: focusTarget.lng,
+      zoom: focusTarget.zoom ?? 14,
+      seq: (prev?.seq || 0) + 1,
+    }));
+  }, [focusTarget?.seq, focusTarget?.lat, focusTarget?.lng, focusTarget?.zoom]);
 
   const evaluation = evaluateStoreFreeZone(
     selectedLat,
@@ -271,6 +350,10 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
     safeShopLat,
     safeShopLng,
     safeRadiusKm
+  );
+
+  const mappedZones = zones.filter(
+    (z) => typeof z.lat === 'number' && Number.isFinite(z.lat) && typeof z.lng === 'number' && Number.isFinite(z.lng)
   );
 
   /**
@@ -426,7 +509,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
   return (
     <div className="space-y-2.5">
       {/* Search & GPS Controls */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+      <div className="relative z-30 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
         <PlacesAutocompleteControl
           placeholder={
             mode === 'admin'
@@ -439,6 +522,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
                   'গুগল ম্যাপে আপনার এলাকা, রোড বা ল্যান্ডমার্ক খুঁজুন...'
                 )
           }
+          t={t}
           onPlaceChosen={handlePlaceChosen}
         />
 
@@ -478,7 +562,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
 
       {/* Interactive Google Map Canvas */}
       <div
-        className={`relative w-full ${mapHeight} rounded-xl overflow-hidden border border-stone-200 bg-stone-100`}
+        className={`relative z-10 w-full ${mapHeight} rounded-xl overflow-hidden border border-stone-200 bg-stone-100`}
       >
         <GoogleMap
           mapId="DEMO_MAP_ID"
@@ -505,7 +589,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
             draggable={mode === 'admin'}
             onDragEnd={mode === 'admin' ? handleMarkerDragEnd : undefined}
             title={shopName}
-            zIndex={mode === 'admin' ? 20 : 10}
+            zIndex={mode === 'admin' ? 30 : 10}
           >
             <Pin
               background="#3B0764"
@@ -514,6 +598,37 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
               scale={1.15}
             />
           </AdvancedMarker>
+
+          {/* Clickable Saved Zone Markers (Admin mode / whenever zones are provided) */}
+          {mappedZones.map((zone) => {
+            const isSelected = selectedZoneId === zone.id;
+            const isPaused = zone.enabled === false;
+            const isCustomFee = !isPaused && Number(zone.customFee || 0) > 0;
+            const pinBg = isPaused ? '#64748B' : isCustomFee ? '#4F46E5' : '#059669';
+            const borderCol = isSelected ? '#F59E0B' : '#FFFFFF';
+            const feeTag = isPaused
+              ? 'Paused'
+              : isCustomFee
+              ? `৳${zone.customFee}`
+              : 'Free (৳0)';
+
+            return (
+              <AdvancedMarker
+                key={zone.id}
+                position={{ lat: zone.lat as number, lng: zone.lng as number }}
+                title={`${zone.nameEn} · ${feeTag}`}
+                zIndex={isSelected ? 25 : 15}
+                onClick={() => onSelectZone?.(zone.id)}
+              >
+                <Pin
+                  background={pinBg}
+                  borderColor={borderCol}
+                  glyphColor="#FFFFFF"
+                  scale={isSelected ? 1.15 : 0.9}
+                />
+              </AdvancedMarker>
+            );
+          })}
 
           {/* Customer Pin (Draggable in customer mode) */}
           {mode === 'customer' &&
@@ -525,7 +640,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
                 draggable={true}
                 onDragEnd={handleMarkerDragEnd}
                 title={t('Your selected pickup/delivery location', 'আপনার নির্বাচিত লোকেশন')}
-                zIndex={30}
+                zIndex={35}
               >
                 <Pin
                   background={evaluation.isInsideFreeZone ? '#059669' : '#DC2626'}
@@ -546,10 +661,22 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
           <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 tabular-nums">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/35 border border-emerald-600 inline-block shrink-0" />
             {t(
-              `Free Zone (${safeRadiusKm.toFixed(1)} km)`,
-              `ফ্রি জোন (${safeRadiusKm.toFixed(1)} কি.মি.)`
+              legendCircleLabelEn || `Service Circle (${safeRadiusKm.toFixed(1)} km)`,
+              legendCircleLabelBn || `সার্ভিস জোন (${safeRadiusKm.toFixed(1)} কি.মি.)`
             )}
           </span>
+          {mode === 'admin' && mappedZones.length > 0 && (
+            <>
+              <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
+                <span className="w-2 h-2 rounded-full bg-[#059669] inline-block shrink-0" />
+                {t('Free Zone', 'ফ্রি জোন')}
+              </span>
+              <span className="inline-flex items-center gap-1 font-medium text-indigo-800">
+                <span className="w-2 h-2 rounded-full bg-[#4F46E5] inline-block shrink-0" />
+                {t('Custom Fee', 'কাস্টম ফি')}
+              </span>
+            </>
+          )}
           {mode === 'customer' && (
             <span className="text-stone-500 hidden sm:inline">
               · {t('Tap map or drag pin', 'ম্যাপে ক্লিক বা পিন ড্র্যাগ করুন')}
@@ -557,7 +684,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
           )}
           {mode === 'admin' && (
             <span className="text-stone-500 hidden sm:inline">
-              · {t('Click map or drag store pin', 'ম্যাপে ক্লিক বা স্টোর পিন ড্র্যাগ করুন')}
+              · {t('Drag store pin or click zone markers', 'স্টোর পিন সরান বা জোন পিনে ক্লিক করুন')}
             </span>
           )}
         </div>
@@ -593,8 +720,10 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
                 </p>
                 <p className="text-[11px] text-stone-600 tabular-nums">
                   {t(
-                    `Locations inside the green ${safeRadiusKm.toFixed(1)} km circle around our store get ৳0 Free Pickup & Delivery.`,
-                    `আমাদের স্টোরের চারপাশে সবুজ ${safeRadiusKm.toFixed(1)} কি.মি. বৃত্তের ভেতরের লোকেশনে পিকআপ ও ডেলিভারি সম্পূর্ণ ফ্রি (৳০)।`
+                    emptyHintEn ||
+                      `Locations inside the green ${safeRadiusKm.toFixed(1)} km circle around our store qualify for ৳0 Free Sample Pickup and local rider service.`,
+                    emptyHintBn ||
+                      `আমাদের স্টোরের চারপাশে সবুজ ${safeRadiusKm.toFixed(1)} কি.মি. বৃত্তের ভেতরে ৳০ ফ্রি স্যাম্পল পিকআপ ও লোকাল রাইডার সার্ভিস পাওয়া যায়।`
                   )}
                 </p>
               </>
@@ -603,8 +732,8 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-bold text-emerald-900">
                   <span>
                     {t(
-                      inZoneLabelEn || 'Inside Free Pickup & Delivery Zone',
-                      inZoneLabelBn || 'ফ্রি পিকআপ ও ডেলিভারি জোনের ভেতরে'
+                      inZoneLabelEn || 'Inside Store Free Sample Pickup Zone',
+                      inZoneLabelBn || 'স্টোরের ফ্রি স্যাম্পল পিকআপ জোনের ভেতরে'
                     )}
                   </span>
                   <span className="text-emerald-700/60">·</span>
@@ -612,7 +741,9 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
                     {evaluation.distanceKm?.toFixed(2)} km / {safeRadiusKm.toFixed(1)} km
                   </span>
                   <span className="text-emerald-700/60">·</span>
-                  <span className="text-emerald-800">{t('৳0 FREE', '৳০ ফ্রি')}</span>
+                  <span className="text-emerald-800 tabular-nums">
+                    {t(inZoneFeeLabelEn || '৳0 FREE', inZoneFeeLabelBn || '৳০ ফ্রি')}
+                  </span>
                 </div>
                 <p className="text-[11px] text-emerald-900/75 truncate font-mono tabular-nums">
                   {searchedPlaceLabel
@@ -623,7 +754,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
             ) : (
               <>
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-bold text-red-900">
-                  <span>{t('Out of Pickup Zone', 'পিকআপ জোনের বাইরে')}</span>
+                  <span>{t('Out of Local Service Zone', 'লোকাল সার্ভিস জোনের বাইরে')}</span>
                   <span className="text-red-700/60">·</span>
                   <span className="tabular-nums">
                     {evaluation.distanceKm?.toFixed(2)} km {t('away', 'দূরে')} ({t('Limit', 'সীমা')}:{' '}
@@ -633,9 +764,9 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
                 <p className="text-[11px] text-red-800 leading-relaxed">
                   {t(
                     outOfZoneMessageEn ||
-                      `This pin is outside our ${safeRadiusKm.toFixed(1)} km free pickup radius around the store. Move the pin inside the green circle or choose Manual / Standard Size measurements.`,
+                      `This pin is outside our ${safeRadiusKm.toFixed(1)} km free sample pickup radius around the store. Move the pin inside the green circle or choose Manual / Standard Size measurements.`,
                     outOfZoneMessageBn ||
-                      `এই অবস্থানটি স্টোরের ${safeRadiusKm.toFixed(1)} কি.মি. ফ্রি পিকআপ এরিয়ার বাইরে। অনুগ্রহ করে সবুজ বৃত্তের ভেতরে পিন করুন অথবা ম্যানুয়াল/রেডি সাইজ মাপ নির্বাচন করুন।`
+                      `এই অবস্থানটি স্টোরের ${safeRadiusKm.toFixed(1)} কি.মি. ফ্রি স্যাম্পল পিকআপ এরিয়ার বাইরে। অনুগ্রহ করে সবুজ বৃত্তের ভেতরে পিন করুন অথবা ম্যানুয়াল/রেডি সাইজ মাপ নির্বাচন করুন।`
                   )}
                 </p>
                 <p className="text-[11px] text-red-900/70 truncate font-mono tabular-nums">
@@ -661,8 +792,8 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
           </div>
           <span className="text-[11px] font-semibold text-emerald-800 tabular-nums">
             {t(
-              `Free Circle Radius: ${safeRadiusKm.toFixed(1)} km`,
-              `ফ্রি বৃত্তের ব্যাসার্ধ: ${safeRadiusKm.toFixed(1)} কি.মি.`
+              `Service Circle: ${safeRadiusKm.toFixed(1)} km · ${mappedZones.length} pinned zones`,
+              `সার্ভিস বৃত্ত: ${safeRadiusKm.toFixed(1)} কি.মি. · ${mappedZones.length}টি পিন করা জোন`
             )}
           </span>
         </div>

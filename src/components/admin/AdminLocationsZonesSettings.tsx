@@ -12,7 +12,7 @@ import {
   DEFAULT_SHOP_LNG,
   calculateHaversineDistanceKm,
 } from '../../utils/geoDistance';
-import { StoreFreeZoneMap, StoreFreeZoneSelection } from '../maps/StoreFreeZoneMap';
+import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from '../maps/StoreFreeZoneMap';
 import { toast } from 'sonner';
 import {
   MapPin,
@@ -54,6 +54,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
   // Interactive coverage preview selection & inline editor state
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [editingZoneId, setEditingZoneId] = useState<string | null>(null);
+  const [mapFocusTarget, setMapFocusTarget] = useState<MapFocusTarget | null>(null);
 
   // Add new zone form state
   const [newZoneNameEn, setNewZoneNameEn] = useState('');
@@ -110,6 +111,17 @@ export const AdminLocationsZonesSettings: React.FC = () => {
 
   const normalizeSettingsBeforeSave = (raw: any) => {
     const next = { ...raw };
+    const nextShopLat =
+      typeof next.shopLat === 'number' && Number.isFinite(next.shopLat)
+        ? Number(next.shopLat.toFixed(6))
+        : DEFAULT_SHOP_LAT;
+    const nextShopLng =
+      typeof next.shopLng === 'number' && Number.isFinite(next.shopLng)
+        ? Number(next.shopLng.toFixed(6))
+        : DEFAULT_SHOP_LNG;
+    next.shopLat = nextShopLat;
+    next.shopLng = nextShopLng;
+
     for (const key of FEE_AND_DAY_FIELDS) {
       if (next[key] === '' || next[key] === null || next[key] === undefined) {
         next[key] = 0;
@@ -122,7 +134,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
       next.pickupServiceRadiusKm = 0.5;
     } else {
       const r = Number(next.pickupServiceRadiusKm);
-      next.pickupServiceRadiusKm = Number.isFinite(r) ? Math.min(50, Math.max(0.5, r)) : 3.0;
+      next.pickupServiceRadiusKm = Number.isFinite(r) ? Math.min(25, Math.max(0.5, r)) : 3.0;
     }
     if (Array.isArray(next.freePickupZones)) {
       next.freePickupZones = next.freePickupZones.map((z: FreePickupZone) => {
@@ -136,7 +148,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
             : Math.min(25, Math.max(0.2, Number(z.zoneRadiusKm)));
         const distVal =
           typeof z.lat === 'number' && typeof z.lng === 'number'
-            ? calculateHaversineDistanceKm(shopLat, shopLng, z.lat, z.lng)
+            ? calculateHaversineDistanceKm(nextShopLat, nextShopLng, z.lat, z.lng)
             : z.approxDistanceKm;
         return {
           ...z,
@@ -173,8 +185,8 @@ export const AdminLocationsZonesSettings: React.FC = () => {
 
   const isZeroSetting = (val: unknown) => val !== '' && val !== null && val !== undefined && Number(val) === 0;
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!canEdit) return;
     const normalized = normalizeSettingsBeforeSave(settings);
     setSaving(true);
@@ -297,6 +309,20 @@ export const AdminLocationsZonesSettings: React.FC = () => {
     });
   };
 
+  const handleSelectZone = (zoneId: string, panToZone = false) => {
+    setSelectedZoneId(zoneId);
+    if (!panToZone) return;
+    const zone = currentFreeZones.find((z) => z.id === zoneId);
+    if (zone && typeof zone.lat === 'number' && Number.isFinite(zone.lat) && typeof zone.lng === 'number' && Number.isFinite(zone.lng)) {
+      setMapFocusTarget((prev) => ({
+        lat: zone.lat as number,
+        lng: zone.lng as number,
+        zoom: 14,
+        seq: (prev?.seq || 0) + 1,
+      }));
+    }
+  };
+
   const selectedNode = useMemo(() => {
     const zone = currentFreeZones.find((z) => z.id === selectedZoneId) || currentFreeZones[0];
     if (!zone) return null;
@@ -323,7 +349,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
   }
 
   return (
-    <form onSubmit={handleSave} className="space-y-6">
+    <div className="space-y-6">
       {!canEdit && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-center gap-2">
           <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
@@ -346,8 +372,8 @@ export const AdminLocationsZonesSettings: React.FC = () => {
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
               {t(
-                'Click any zone marker on the radar to inspect distance, or edit zones inline with custom fees (৳0 = Free Sample Pickup & Delivery) and coverage radii.',
-                'রাডারে যেকোনো জোনে ক্লিক করে দূরত্ব দেখুন অথবা প্রতিটি জোনের কাস্টম চার্জ (৳০ = ফ্রি) ও রেডিয়াস এডিট করুন।'
+                'Search or drag the store pin, adjust the green service radius, or click any saved zone marker on Google Maps to inspect distance and custom fees.',
+                'গুগল ম্যাপে স্টোরের পিন সরান, সবুজ সার্ভিস রেডিয়াস নির্ধারণ করুন অথবা যেকোনো সেভ করা জোন পিনে ক্লিক করে দূরত্ব ও চার্জ এডিট করুন।'
               )}
             </p>
           </div>
@@ -382,25 +408,29 @@ export const AdminLocationsZonesSettings: React.FC = () => {
               shopLng={shopLng}
               shopName={settings.shopName || 'Digital Dorji Workshop'}
               radiusKm={serviceRadiusKm}
+              zones={currentFreeZones}
+              selectedZoneId={selectedZoneId}
+              onSelectZone={(id) => handleSelectZone(id, false)}
+              focusTarget={mapFocusTarget}
               onSelectLocation={handleAdminMapStoreMove}
               t={t}
               heightClassName="h-[380px] sm:h-[420px]"
             />
           </div>
 
-          {/* Adjustable Free Radius Control + Summary Stats + Selected Zone Inspector */}
+          {/* Adjustable Service Radius Control + Summary Stats + Selected Zone Inspector */}
           <div className="lg:col-span-5 space-y-4">
-            {/* Live Adjustable Free Pickup & Delivery Radius Card */}
+            {/* Live Adjustable Service Radius Card */}
             <div className="p-4 bg-emerald-50/70 rounded-xl border border-emerald-200 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <span className="text-xs font-bold text-emerald-950 block">
-                    {t('Free Pickup & Delivery Radius', 'ফ্রি পিকআপ ও ডেলিভারি রেডিয়াস')}
+                    {t('Store Service & Free Sample Pickup Radius', 'স্টোর সার্ভিস ও ফ্রি স্যাম্পল পিকআপ রেডিয়াস')}
                   </span>
-                  <span className="text-[11px] text-emerald-900/75 block">
+                  <span className="text-[11px] text-emerald-900/80 block mt-0.5">
                     {t(
-                      'Customers inside this green circle receive ৳0 Free Pickup & Delivery. Outside is blocked for Sample Pickup.',
-                      'এই সবুজ বৃত্তের ভেতরের কাস্টমাররা ৳০ ফ্রি পিকআপ ও ডেলিভারি পাবেন। বাইরে স্যাম্পল পিকআপ বন্ধ থাকবে।'
+                      'Sample Pickup is ৳0 Free inside this green circle (outside is blocked). Standard delivery inside this radius uses your Local Delivery Fee below.',
+                      'এই সবুজ বৃত্তের ভেতরে স্যাম্পল পিকআপ সম্পূর্ণ ফ্রি (৳০) এবং বাইরে বন্ধ থাকবে। সাধারণ ডেলিভারির জন্য নিচের লোকাল ডেলিভারি ফি প্রযোজ্য হবে।'
                     )}
                   </span>
                 </div>
@@ -423,7 +453,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                       pickupServiceRadiusKm: parseFloat(e.target.value) || 3.0,
                     }))
                   }
-                  aria-label={t('Adjust Free Pickup & Delivery Radius in km', 'ফ্রি পিকআপ রেডিয়াস নির্ধারণ করুন')}
+                  aria-label={t('Adjust Store Service Radius in km', 'স্টোর সার্ভিস রেডিয়াস নির্ধারণ করুন')}
                   className="w-full accent-emerald-700 cursor-pointer disabled:opacity-50"
                 />
                 <div className="flex items-center justify-between text-[10px] font-mono text-emerald-900/70 tabular-nums">
@@ -444,6 +474,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                     step={0.1}
                     min={0.5}
                     max={25}
+                    fallbackOnBlur={3.0}
                     value={serviceRadiusKm}
                     onValueChange={(val) =>
                       setSettings((prev: any) => ({
@@ -504,18 +535,31 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                     <p className="text-xs text-slate-600">{selectedNode.zone.nameBn}</p>
                   </div>
 
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setEditingZoneId(editingZoneId === selectedNode.zone.id ? null : selectedNode.zone.id)
-                      }
-                      className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>{editingZoneId === selectedNode.zone.id ? t('Close Editor', 'এডিটর বন্ধ') : t('Edit Zone', 'এডিট করুন')}</span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {typeof selectedNode.zone.lat === 'number' && typeof selectedNode.zone.lng === 'number' && (
+                      <button
+                        type="button"
+                        onClick={() => handleSelectZone(selectedNode.zone.id, true)}
+                        className="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-indigo-800 border border-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                        title={t('Pan map to this zone pin', 'ম্যাপে এই জোন পিন দেখুন')}
+                      >
+                        <MapPin className="w-3.5 h-3.5" />
+                        <span>{t('Locate', 'ম্যাপে দেখুন')}</span>
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setEditingZoneId(editingZoneId === selectedNode.zone.id ? null : selectedNode.zone.id)
+                        }
+                        className="px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>{editingZoneId === selectedNode.zone.id ? t('Close Editor', 'এডিটর বন্ধ') : t('Edit Zone', 'এডিট করুন')}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-700 font-mono tabular-nums pt-1 border-t border-slate-200">
@@ -554,8 +598,8 @@ export const AdminLocationsZonesSettings: React.FC = () => {
             return (
               <div
                 key={zone.id}
-                onClick={() => setSelectedZoneId(zone.id)}
-                className={`p-3.5 rounded-xl border transition-colors space-y-3 ${
+                onClick={() => handleSelectZone(zone.id, true)}
+                className={`p-3.5 rounded-xl border transition-colors space-y-3 cursor-pointer ${
                   isSelected
                     ? 'border-indigo-500 bg-indigo-50/30'
                     : zone.enabled !== false
@@ -996,28 +1040,16 @@ export const AdminLocationsZonesSettings: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div>
-              <label className="block text-slate-900 font-semibold mb-1">Workshop Hub Area</label>
+            <div className="sm:col-span-2">
+              <label className="block text-slate-900 font-semibold mb-1">
+                {t('Workshop Hub Area', 'ওয়ার্কশপ হাব এলাকা')}
+              </label>
               <input
                 type="text"
                 disabled={!canEdit}
                 value={settings.shopArea || 'Oxygen, Chattogram'}
                 onChange={(e) => setSettings({ ...settings, shopArea: e.target.value })}
                 className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600 disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <label className="block text-slate-900 font-semibold mb-1">Own-Fabric Radius (km)</label>
-              <NumericInput
-                step="0.1"
-                min={0.5}
-                max={25}
-                disabled={!canEdit}
-                fallbackOnBlur={3.0}
-                value={settings.pickupServiceRadiusKm ?? 3.0}
-                onValueChange={(val) => setSettings({ ...settings, pickupServiceRadiusKm: val })}
-                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-mono tabular-nums font-bold focus:outline-none focus:ring-2 focus:ring-indigo-600 disabled:opacity-60"
               />
             </div>
 
@@ -1050,7 +1082,14 @@ export const AdminLocationsZonesSettings: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 text-xs">
             <div>
-              <label className="block text-slate-900 font-semibold mb-1">Local ({serviceRadiusKm}km) Fee (৳)</label>
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <label className="block text-slate-900 font-semibold">
+                  {t(`Local Delivery (${serviceRadiusKm.toFixed(1)}km, ৳)`, `লোকাল ডেলিভারি (${serviceRadiusKm.toFixed(1)} কি.মি., ৳)`)}
+                </label>
+                {isZeroSetting(settings.localPickupFee ?? 60) && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-700">Free</span>
+                )}
+              </div>
               <input
                 type="number"
                 min={0}
@@ -1091,14 +1130,21 @@ export const AdminLocationsZonesSettings: React.FC = () => {
               />
             </div>
           </div>
+          <p className="text-[11px] text-slate-600">
+            {t(
+              'Inside the green radius circle, Sample Pickup is always ৳0 Free while garment delivery uses the Local Delivery fee above (set ৳0 for free local delivery).',
+              'সবুজ বৃত্তের ভেতরে স্যাম্পল পিকআপ সবসময় ফ্রি (৳০) এবং পোশাক ডেলিভারিতে উপরের লোকাল ডেলিভারি চার্জ প্রযোজ্য হবে (ফ্রি করতে ৳০ দিন)।'
+            )}
+          </p>
         </div>
       </div>
 
       {canEdit && (
         <div className="flex items-center justify-end gap-3">
           <button
-            type="submit"
+            type="button"
             disabled={saving}
+            onClick={() => handleSave()}
             className="px-6 py-2.5 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
           >
             {saving ? <Check className="w-4 h-4 animate-pulse" /> : <Save className="w-4 h-4" />}
@@ -1106,6 +1152,6 @@ export const AdminLocationsZonesSettings: React.FC = () => {
           </button>
         </div>
       )}
-    </form>
+    </div>
   );
 };

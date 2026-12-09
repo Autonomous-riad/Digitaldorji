@@ -285,11 +285,15 @@ export const OrderTracker: React.FC = () => {
     },
     {
       stage: 'out_for_delivery',
-      labelEn: resolvedOrderType === 'custom_own_fabric'
-        ? 'Out for Local Delivery (Oxygen 3km Zone)'
+      labelEn: currentOrder?.deliveryMode === 'nationwide_courier'
+        ? 'Dispatched via Nationwide Courier'
+        : resolvedOrderType === 'custom_own_fabric' && currentOrder?.deliverySameAsPickup !== false
+        ? 'Out for Local Rider Delivery'
         : 'Dispatched via Courier / Delivery Rider',
-      labelBn: resolvedOrderType === 'custom_own_fabric'
-        ? 'লোকাল ডেলিভারির জন্য বের হয়েছে'
+      labelBn: currentOrder?.deliveryMode === 'nationwide_courier'
+        ? 'নেশনওয়াইড কুরিয়ারে পাঠানো হয়েছে'
+        : resolvedOrderType === 'custom_own_fabric' && currentOrder?.deliverySameAsPickup !== false
+        ? 'লোকাল রাইডার ডেলিভারির জন্য বের হয়েছে'
         : 'কুরিয়ার / রাইডারের মাধ্যমে ডেলিভারিতে পাঠানো হয়েছে',
       descEn: currentOrder?.courierName
         ? `Dispatched via ${currentOrder.courierName}${currentOrder.courierTrackingNumber ? ` (Tracking: ${currentOrder.courierTrackingNumber})` : ''}`
@@ -767,10 +771,42 @@ export const OrderTracker: React.FC = () => {
               <span className="text-purple-950/60">{t('Payment:', 'পেমেন্ট:')}</span>
               <span className="font-bold text-purple-900 uppercase">{currentOrder.paymentMethod} (৳{currentOrder.grandTotal})</span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-purple-950/60">{t('Delivery Address:', 'ঠিকানা:')}</span>
-              <span className="font-bold text-purple-900 text-right truncate max-w-[160px]">{currentOrder.pickupAddress.area}, {currentOrder.pickupAddress.division}</span>
-            </div>
+            {currentOrder.deliverySameAsPickup === false && currentOrder.deliveryAddress ? (
+              <div className="pt-2 border-t border-purple-100 space-y-2">
+                <div className="space-y-0.5">
+                  <span className="text-[11px] font-semibold text-purple-950/70 block">
+                    {t('Pickup Address:', 'পিকআপ ঠিকানা:')}
+                  </span>
+                  <p className="font-bold text-purple-900">
+                    {currentOrder.pickupAddress.streetAddress ? `${currentOrder.pickupAddress.streetAddress}, ` : ''}
+                    {currentOrder.pickupAddress.area}, {currentOrder.pickupAddress.division}
+                  </p>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="text-[11px] font-semibold text-purple-950/70 block">
+                    {t('Separate Delivery Address:', 'আলাদা ডেলিভারি ঠিকানা:')}
+                  </span>
+                  <p className="font-bold text-purple-900">
+                    {currentOrder.deliveryAddress.fullName} ({currentOrder.deliveryAddress.phone})
+                  </p>
+                  <p className="text-purple-900/80">
+                    {currentOrder.deliveryAddress.streetAddress ? `${currentOrder.deliveryAddress.streetAddress}, ` : ''}
+                    {currentOrder.deliveryAddress.area}, {currentOrder.deliveryAddress.division}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-purple-950/60">
+                  {resolvedOrderType === 'custom_own_fabric' || currentOrder.measurementMethod === 'reference_sample'
+                    ? t('Pickup & Delivery:', 'পিকআপ ও ডেলিভারি:')
+                    : t('Delivery Address:', 'ঠিকানা:')}
+                </span>
+                <span className="font-bold text-purple-900 text-right truncate max-w-[180px]">
+                  {(currentOrder.deliveryAddress || currentOrder.pickupAddress).area}, {(currentOrder.deliveryAddress || currentOrder.pickupAddress).division}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>

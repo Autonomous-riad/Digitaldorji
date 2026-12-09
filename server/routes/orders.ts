@@ -74,13 +74,32 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     !orderData.referenceClothDetails?.usePhotoAndDimensionsOnly;
 
   const isSampleDefaultDelivery =
-    isSampleRunnerPickup && orderData.referenceClothDetails?.useAsDefaultDelivery !== false;
+    isSampleRunnerPickup &&
+    orderData.deliverySameAsPickup !== false &&
+    orderData.referenceClothDetails?.useAsDefaultDelivery !== false;
+
+  const needsPickup = !isShopFabric || isSampleRunnerPickup;
+  const deliverySameAsPickup =
+    needsPickup && orderData.deliverySameAsPickup === false ? false : true;
 
   const samplePickupAddr = orderData.referenceClothDetails?.samplePickupAddress;
+  const effectiveDeliveryInput =
+    !deliverySameAsPickup && orderData.deliveryAddress
+      ? orderData.deliveryAddress
+      : orderData.pickupAddress;
 
   const matchedConfiguredDeliveryZone = findMatchingConfiguredZone(settings.freePickupZones, {
-    freePickupZoneId: orderData.pickupAddress?.freePickupZoneId,
+    freePickupZoneId: effectiveDeliveryInput?.freePickupZoneId,
     selectedPickupZoneId: isSampleDefaultDelivery ? orderData.referenceClothDetails?.selectedPickupZoneId : undefined,
+    oxygenZoneId: effectiveDeliveryInput?.oxygenZoneId,
+    district: effectiveDeliveryInput?.district,
+    thana: effectiveDeliveryInput?.thana || thana,
+    area: effectiveDeliveryInput?.area || area,
+  });
+
+  const matchedConfiguredPickupZone = findMatchingConfiguredZone(settings.freePickupZones, {
+    freePickupZoneId: orderData.pickupAddress?.freePickupZoneId,
+    selectedPickupZoneId: isSampleRunnerPickup ? orderData.referenceClothDetails?.selectedPickupZoneId : undefined,
     oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
     district: orderData.pickupAddress?.district,
     thana,
@@ -90,28 +109,23 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
   const matchedSamplePickupFreeZone = isSampleRunnerPickup
     ? findMatchingFreePickupZone(settings.freePickupZones, {
         freePickupZoneId:
-          samplePickupAddr?.freePickupZoneId ||
-          (isSampleDefaultDelivery ? orderData.pickupAddress?.freePickupZoneId : undefined),
+          samplePickupAddr?.freePickupZoneId || orderData.pickupAddress?.freePickupZoneId,
         selectedPickupZoneId: orderData.referenceClothDetails?.selectedPickupZoneId,
-        oxygenZoneId: isSampleDefaultDelivery ? orderData.pickupAddress?.oxygenZoneId : undefined,
-        district: samplePickupAddr?.district || (isSampleDefaultDelivery ? orderData.pickupAddress?.district : undefined),
-        thana: samplePickupAddr?.thana || (isSampleDefaultDelivery ? thana : undefined),
-        area: samplePickupAddr?.area || (isSampleDefaultDelivery ? area : undefined),
+        oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
+        district: samplePickupAddr?.district || orderData.pickupAddress?.district,
+        thana: samplePickupAddr?.thana || thana,
+        area: samplePickupAddr?.area || area,
       })
     : undefined;
 
   const samplePinLat =
     typeof samplePickupAddr?.customerLat === 'number'
       ? samplePickupAddr.customerLat
-      : isSampleDefaultDelivery
-      ? orderData.pickupAddress?.customerLat
-      : undefined;
+      : orderData.pickupAddress?.customerLat;
   const samplePinLng =
     typeof samplePickupAddr?.customerLng === 'number'
       ? samplePickupAddr.customerLng
-      : isSampleDefaultDelivery
-      ? orderData.pickupAddress?.customerLng
-      : undefined;
+      : orderData.pickupAddress?.customerLng;
 
   const sampleMapEval = evaluateStoreFreeZone(
     samplePinLat,
@@ -121,9 +135,17 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     settings.pickupServiceRadiusKm
   );
 
-  const deliveryMapEval = evaluateStoreFreeZone(
+  const pickupMapEval = evaluateStoreFreeZone(
     orderData.pickupAddress?.customerLat,
     orderData.pickupAddress?.customerLng,
+    settings.shopLat,
+    settings.shopLng,
+    settings.pickupServiceRadiusKm
+  );
+
+  const deliveryMapEval = evaluateStoreFreeZone(
+    effectiveDeliveryInput?.customerLat,
+    effectiveDeliveryInput?.customerLng,
     settings.shopLat,
     settings.shopLng,
     settings.pickupServiceRadiusKm
@@ -146,24 +168,24 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     });
   }
 
-  // Enforce Store Service Radius when customer provides their own fabric
+  // Enforce Store Service Radius strictly against Pickup location when customer provides their own fabric
   let calculatedDistanceKm: number | undefined =
-    deliveryMapEval.distanceKm ??
-    matchedConfiguredDeliveryZone?.approxDistanceKm ??
+    pickupMapEval.distanceKm ??
+    matchedConfiguredPickupZone?.approxDistanceKm ??
     orderData.pickupAddress?.distanceFromShopKm;
 
   if (orderType === 'custom_own_fabric' && !orderData.isDemo) {
-    if (deliveryMapEval.hasCoordinates) {
-      if (!deliveryMapEval.isInsideFreeZone) {
+    if (pickupMapEval.hasCoordinates) {
+      if (!pickupMapEval.isInsideFreeZone) {
         return res.status(400).json({
-          error: `Your pinned location is ${deliveryMapEval.distanceKm?.toFixed(2)} km from our store, which exceeds our ${deliveryMapEval.radiusKm.toFixed(1)} km pickup radius. Please choose Website Fabric + Tailoring for courier delivery.`,
-          errorBn: `আপনার পিন করা অবস্থান আমাদের স্টোর থেকে ${deliveryMapEval.distanceKm?.toFixed(2)} কি.মি. দূরে, যা আমাদের ${deliveryMapEval.radiusKm.toFixed(1)} কি.মি. পিকআপ সীমার বাইরে। কুরিয়ার ডেলিভারির জন্য ওয়েবসাইটের ফেব্রিক + টেইলারিং বেছে নিন।`,
+          error: `Your pinned pickup location is ${pickupMapEval.distanceKm?.toFixed(2)} km from our store, which exceeds our ${pickupMapEval.radiusKm.toFixed(1)} km pickup radius. Please choose Website Fabric + Tailoring for courier delivery.`,
+          errorBn: `আপনার পিন করা পিকআপ অবস্থান আমাদের স্টোর থেকে ${pickupMapEval.distanceKm?.toFixed(2)} কি.মি. দূরে, যা আমাদের ${pickupMapEval.radiusKm.toFixed(1)} কি.মি. পিকআপ সীমার বাইরে। কুরিয়ার ডেলিভারির জন্য ওয়েবসাইটের ফেব্রিক + টেইলারিং বেছে নিন।`,
           code: 'OUTSIDE_SERVICE_RADIUS',
-          distanceKm: deliveryMapEval.distanceKm,
-          maxRadiusKm: deliveryMapEval.radiusKm,
+          distanceKm: pickupMapEval.distanceKm,
+          maxRadiusKm: pickupMapEval.radiusKm,
         });
       }
-    } else if (!matchedConfiguredDeliveryZone) {
+    } else if (!matchedConfiguredPickupZone) {
       const eligibility = validatePickupEligibility({
         division,
         district: orderData.pickupAddress?.district,
@@ -246,10 +268,74 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     }
   }
 
-  const isChattogram =
-    (district || '').toLowerCase().includes('chattogram') ||
-    (district || '').toLowerCase().includes('chittagong') ||
-    (division || '').toLowerCase().includes('chattogram');
+  const delivDistrict = effectiveDeliveryInput?.district || district;
+  const delivDivision = effectiveDeliveryInput?.division || division;
+  const isDeliveryChattogram =
+    (delivDistrict || '').toLowerCase().includes('chattogram') ||
+    (delivDistrict || '').toLowerCase().includes('chittagong') ||
+    (delivDivision || '').toLowerCase().includes('chattogram');
+
+  const normalizedPickupAddress = (() => {
+    const rawSlot = orderData.pickupAddress?.pickupSlot || orderData.pickupAddress?.pickupTimeSlot || 'morning';
+    const normalizedSlot = rawSlot === 'morning_10_1' || rawSlot === 'morning'
+      ? 'morning'
+      : rawSlot === 'evening'
+      ? 'evening'
+      : 'afternoon';
+    return {
+      fullName,
+      phone,
+      division,
+      district: orderData.pickupAddress?.district || division,
+      thana,
+      area,
+      streetAddress,
+      apartmentFloor: orderData.pickupAddress?.apartmentFloor || '',
+      landmark: orderData.pickupAddress?.landmark || '',
+      pickupDate: orderData.pickupAddress?.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0],
+      pickupSlot: normalizedSlot,
+      pickupTimeSlot: normalizedSlot,
+      oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
+      freePickupZoneId: matchedConfiguredPickupZone?.id || orderData.pickupAddress?.freePickupZoneId,
+      customerLat: orderData.pickupAddress?.customerLat,
+      customerLng: orderData.pickupAddress?.customerLng,
+      distanceFromShopKm: calculatedDistanceKm
+    };
+  })();
+
+  const normalizedDeliveryAddress = deliverySameAsPickup
+    ? {
+        fullName: normalizedPickupAddress.fullName,
+        phone: normalizedPickupAddress.phone,
+        division: normalizedPickupAddress.division,
+        district: normalizedPickupAddress.district,
+        thana: normalizedPickupAddress.thana,
+        area: normalizedPickupAddress.area,
+        streetAddress: normalizedPickupAddress.streetAddress,
+        apartmentFloor: normalizedPickupAddress.apartmentFloor,
+        landmark: normalizedPickupAddress.landmark,
+        oxygenZoneId: normalizedPickupAddress.oxygenZoneId,
+        freePickupZoneId: normalizedPickupAddress.freePickupZoneId,
+        customerLat: normalizedPickupAddress.customerLat,
+        customerLng: normalizedPickupAddress.customerLng,
+        distanceFromShopKm: normalizedPickupAddress.distanceFromShopKm,
+      }
+    : {
+        fullName: effectiveDeliveryInput?.fullName || fullName,
+        phone: effectiveDeliveryInput?.phone || phone,
+        division: delivDivision,
+        district: delivDistrict,
+        thana: effectiveDeliveryInput?.thana || '',
+        area: effectiveDeliveryInput?.area || effectiveDeliveryInput?.streetAddress || '',
+        streetAddress: effectiveDeliveryInput?.streetAddress || '',
+        apartmentFloor: effectiveDeliveryInput?.apartmentFloor || '',
+        landmark: effectiveDeliveryInput?.landmark || '',
+        oxygenZoneId: effectiveDeliveryInput?.oxygenZoneId,
+        freePickupZoneId: matchedConfiguredDeliveryZone?.id || effectiveDeliveryInput?.freePickupZoneId,
+        customerLat: effectiveDeliveryInput?.customerLat,
+        customerLng: effectiveDeliveryInput?.customerLng,
+        distanceFromShopKm: deliveryMapEval.distanceKm ?? effectiveDeliveryInput?.distanceFromShopKm,
+      };
 
   // Create unified order record
   const newOrder = {
@@ -276,35 +362,11 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
       colorName: 'Standard',
       lengthGaz: 3.5
     },
-    pickupAddress: (() => {
-      const rawSlot = orderData.pickupAddress?.pickupSlot || orderData.pickupAddress?.pickupTimeSlot || 'morning';
-      const normalizedSlot = rawSlot === 'morning_10_1' || rawSlot === 'morning'
-        ? 'morning'
-        : rawSlot === 'evening'
-        ? 'evening'
-        : 'afternoon';
-      return {
-        fullName,
-        phone,
-        division,
-        district: orderData.pickupAddress?.district || division,
-        thana,
-        area,
-        streetAddress,
-        apartmentFloor: orderData.pickupAddress?.apartmentFloor || '',
-        landmark: orderData.pickupAddress?.landmark || '',
-        pickupDate: orderData.pickupAddress?.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0],
-        pickupSlot: normalizedSlot,
-        pickupTimeSlot: normalizedSlot,
-        oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
-        freePickupZoneId: matchedConfiguredDeliveryZone?.id || orderData.pickupAddress?.freePickupZoneId,
-        customerLat: orderData.pickupAddress?.customerLat,
-        customerLng: orderData.pickupAddress?.customerLng,
-        distanceFromShopKm: calculatedDistanceKm
-      };
-    })(),
+    pickupAddress: normalizedPickupAddress,
+    deliverySameAsPickup,
+    deliveryAddress: normalizedDeliveryAddress,
     distanceFromShopKm: calculatedDistanceKm,
-    deliveryMode: isChattogram ? 'local_rider' : 'nationwide_courier',
+    deliveryMode: deliveryMapEval.isInsideFreeZone || isDeliveryChattogram ? 'local_rider' : 'nationwide_courier',
     deliveryUrgency: orderData.deliveryUrgency || 'standard',
     estimatedDeliveryDate,
     
@@ -358,7 +420,7 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
         timestamp: new Date().toISOString(),
         noteEn: isShopFabric
           ? `Website fabric (${requiredGaz} Gaz) allocated from inventory & dispatched to Oxygen Master Cutting table.`
-          : `Doorstep fabric pickup scheduled at ${area}, ${division} (${calculatedDistanceKm ? `${calculatedDistanceKm} km from Oxygen Atelier` : 'Within 3 km local service zone'}).`,
+          : `Doorstep fabric pickup scheduled at ${area}, ${division} (${calculatedDistanceKm ? `${calculatedDistanceKm} km from workshop` : `Within ${settings.pickupServiceRadiusKm ?? 3} km local service zone`}).`,
         noteBn: isShopFabric
           ? `ওয়েবসাইটের ফেব্রিক (${requiredGaz} গজ) স্টক থেকে বরাদ্দ করা হয়েছে এবং অক্সিজেন মাস্টার কাটিং টেবিলে পাঠানো হয়েছে।`
           : `${area}, ${division}-এ বাসার ঠিকানা থেকে কাপড় সংগ্রহের শিডিউল সম্পন্ন।`
@@ -426,6 +488,12 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     distanceFromShopKm: useSamplePickupSource
       ? (matchedSamplePickupFreeZone?.approxDistanceKm ?? samplePickupAddr?.distanceFromShopKm ?? calculatedDistanceKm)
       : calculatedDistanceKm,
+    customerLat: useSamplePickupSource
+      ? (samplePickupAddr?.customerLat ?? newOrder.pickupAddress.customerLat)
+      : newOrder.pickupAddress.customerLat,
+    customerLng: useSamplePickupSource
+      ? (samplePickupAddr?.customerLng ?? newOrder.pickupAddress.customerLng)
+      : newOrder.pickupAddress.customerLng,
     address: `${pickupStreet}${pickupFlat ? `, ${pickupFlat}` : ''}`,
     pickup_address: `${pickupStreet}${pickupFlat ? `, ${pickupFlat}` : ''}`,
     scheduledDate: pickupDateVal,
@@ -438,6 +506,11 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     fabricType: newOrder.fabricDetails.fabricType,
     colorName: newOrder.fabricDetails.colorName,
     lengthGaz: newOrder.fabricDetails.lengthGaz || 3.5,
+    fabricPhotos: Array.isArray(newOrder.fabricDetails.fabricPhotos) && newOrder.fabricDetails.fabricPhotos.length > 0
+      ? newOrder.fabricDetails.fabricPhotos
+      : newOrder.fabricDetails.fabricPhotoUrl
+      ? [newOrder.fabricDetails.fabricPhotoUrl]
+      : [],
     sampleGarmentProvided: newOrder.measurementMethod === 'reference_sample',
     securityBagCode: `BAG-CTG-${Math.floor(100 + Math.random() * 900)}`,
     fabricNotes: pickupDescription,

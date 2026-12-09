@@ -3,7 +3,7 @@ import { useTailor, AppStep } from '../context/TailorContext';
 import { ArrowLeft, Scissors, Ruler, Truck, CheckCircle2, Home } from 'lucide-react';
 
 export const MobileOrderStepBar: React.FC = () => {
-  const { activeStep, setActiveStep, activeGarment, fabricDetails, t } = useTailor();
+  const { activeStep, setActiveStep, activeGarment, fabricDetails, measurementMethod, t } = useTailor();
 
   const isOrderingStep = ['customize', 'measurements', 'pickup_details', 'checkout'].includes(activeStep);
 
@@ -12,15 +12,16 @@ export const MobileOrderStepBar: React.FC = () => {
   }
 
   const isShopFabric = fabricDetails.fabricSource === 'shop_fabric';
+  const hasPickupStep = !isShopFabric || measurementMethod === 'reference_sample';
   const steps: { id: AppStep; labelEn: string; labelBn: string; num: number; icon: any }[] = [
     { id: 'measurements', labelEn: 'Fit / Size', labelBn: 'মাপ', num: 1, icon: Ruler },
     { id: 'customize', labelEn: 'Style', labelBn: 'স্টাইল', num: 2, icon: Scissors },
     { 
       id: 'pickup_details', 
-      labelEn: isShopFabric ? 'Delivery' : 'Pickup', 
-      labelBn: isShopFabric ? 'ডেলিভারি' : 'পিকআপ', 
+      labelEn: hasPickupStep ? 'Pickup & Delivery' : 'Delivery', 
+      labelBn: hasPickupStep ? 'পিকআপ ও ডেলিভারি' : 'ডেলিভারি', 
       num: 3, 
-      icon: isShopFabric ? Home : Truck 
+      icon: hasPickupStep ? Truck : Home 
     },
     { id: 'checkout', labelEn: 'Review', labelBn: 'রিভিউ', num: 4, icon: CheckCircle2 },
   ];

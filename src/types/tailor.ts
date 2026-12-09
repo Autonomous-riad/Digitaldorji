@@ -198,6 +198,7 @@ export interface FabricDetails {
   liningType?: string;
   specialInstructions?: string;
   fabricPhotoUrl?: string;
+  fabricPhotos?: string[];
   
   // When chosen from shop catalog:
   selectedShopFabricId?: string;
@@ -220,6 +221,23 @@ export interface PickupAddress {
   landmark?: string;
   pickupDate: string;
   pickupSlot: 'morning' | 'afternoon' | 'evening';
+  oxygenZoneId?: string;
+  freePickupZoneId?: string;
+  customerLat?: number;
+  customerLng?: number;
+  distanceFromShopKm?: number;
+}
+
+export interface DeliveryAddress {
+  fullName: string;
+  phone: string;
+  division: string;
+  district: string;
+  thana: string;
+  area: string;
+  streetAddress: string;
+  apartmentFloor: string;
+  landmark?: string;
   oxygenZoneId?: string;
   freePickupZoneId?: string;
   customerLat?: number;
@@ -278,6 +296,8 @@ export interface TailorOrder {
   selectedCustomizations: { [groupId: string]: string };
   fabricDetails: FabricDetails;
   pickupAddress: PickupAddress;
+  deliverySameAsPickup?: boolean;
+  deliveryAddress?: DeliveryAddress;
   deliveryUrgency: DeliveryUrgency;
   estimatedDeliveryDate: string;
   distanceFromShopKm?: number;

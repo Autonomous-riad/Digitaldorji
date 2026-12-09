@@ -1160,6 +1160,22 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     updates.pickupServiceRadiusKm = r;
   }
 
+  if (updates.shopLat !== undefined) {
+    const lat = Number(updates.shopLat);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+      return res.status(400).json({ error: 'Invalid shopLat: must be a valid latitude between -90 and 90.' });
+    }
+    updates.shopLat = Number(lat.toFixed(6));
+  }
+
+  if (updates.shopLng !== undefined) {
+    const lng = Number(updates.shopLng);
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+      return res.status(400).json({ error: 'Invalid shopLng: must be a valid longitude between -180 and 180.' });
+    }
+    updates.shopLng = Number(lng.toFixed(6));
+  }
+
   if (updates.freePickupZones !== undefined) {
     if (!Array.isArray(updates.freePickupZones)) {
       return res.status(400).json({ error: 'freePickupZones must be an array.' });
@@ -1310,6 +1326,44 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
         : order?.referenceClothDetails?.samplePhotoUrl
         ? [order.referenceClothDetails.samplePhotoUrl]
         : [];
+    const fabricPhotos =
+      Array.isArray(p.fabricPhotos) && p.fabricPhotos.length > 0
+        ? p.fabricPhotos
+        : Array.isArray(order?.fabricDetails?.fabricPhotos) && order.fabricDetails.fabricPhotos.length > 0
+        ? order.fabricDetails.fabricPhotos
+        : order?.fabricDetails?.fabricPhotoUrl
+        ? [order.fabricDetails.fabricPhotoUrl]
+        : [];
+
+    const shopSettings: Record<string, any> = data.settings || {};
+    const shopLatRef = typeof shopSettings.shopLat === 'number' && Number.isFinite(shopSettings.shopLat)
+      ? shopSettings.shopLat
+      : DEFAULT_SHOP_LAT;
+    const shopLngRef = typeof shopSettings.shopLng === 'number' && Number.isFinite(shopSettings.shopLng)
+      ? shopSettings.shopLng
+      : DEFAULT_SHOP_LNG;
+    const customerLat =
+      typeof p.customerLat === 'number' && Number.isFinite(p.customerLat)
+        ? p.customerLat
+        : typeof sampleAddr?.customerLat === 'number' && Number.isFinite(sampleAddr.customerLat)
+        ? sampleAddr.customerLat
+        : typeof order?.pickupAddress?.customerLat === 'number' && Number.isFinite(order.pickupAddress.customerLat)
+        ? order.pickupAddress.customerLat
+        : undefined;
+    const customerLng =
+      typeof p.customerLng === 'number' && Number.isFinite(p.customerLng)
+        ? p.customerLng
+        : typeof sampleAddr?.customerLng === 'number' && Number.isFinite(sampleAddr.customerLng)
+        ? sampleAddr.customerLng
+        : typeof order?.pickupAddress?.customerLng === 'number' && Number.isFinite(order.pickupAddress.customerLng)
+        ? order.pickupAddress.customerLng
+        : undefined;
+    const distanceFromShopKm =
+      typeof customerLat === 'number' && typeof customerLng === 'number'
+        ? calculateHaversineDistanceKm(shopLatRef, shopLngRef, customerLat, customerLng)
+        : typeof order?.pickupAddress?.distanceFromShopKm === 'number' && Number.isFinite(order.pickupAddress.distanceFromShopKm)
+        ? order.pickupAddress.distanceFromShopKm
+        : undefined;
 
     return {
       ...p,
@@ -1317,6 +1371,7 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
       sampleTagNumber: p.sampleTagNumber || order?.referenceClothDetails?.tagNumber,
       sampleGarmentDescription: order?.referenceClothDetails?.description,
       samplePhotos,
+      fabricPhotos,
       zoneName: order?.referenceClothDetails?.selectedPickupZoneName || area,
       orderNumber: p.orderNumber || p.order_number || order?.orderNumber || p.order_id || p.orderId,
       customerName: p.customerName || p.customer_name || sampleAddr?.fullName || order?.customerName || 'Customer',
@@ -1325,6 +1380,9 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
       address,
       pickup_address: address,
       area,
+      customerLat,
+      customerLng,
+      distanceFromShopKm,
       slot,
       slotKey,
       preferredSlot: slot,

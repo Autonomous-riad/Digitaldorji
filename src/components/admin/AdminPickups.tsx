@@ -16,6 +16,7 @@ import {
   RotateCcw,
   Play,
   Tag,
+  Navigation,
 } from 'lucide-react';
 
 type StatusFilter = 'all' | 'scheduled' | 'in_transit' | 'collected';
@@ -60,6 +61,7 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [slotFilter, setSlotFilter] = useState<SlotFilter>('all');
   const [areaFilter, setAreaFilter] = useState<string>('all');
+  const [unassignedOnly, setUnassignedOnly] = useState(false);
 
   // Rider assignment drafts keyed by pickup ID
   const [riderDrafts, setRiderDrafts] = useState<Record<string, string>>({});
@@ -156,6 +158,8 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
       const pickupArea = String(p.zoneName || p.area || '').trim();
       if (areaFilter !== 'all' && pickupArea.toLowerCase() !== areaFilter.toLowerCase()) return false;
 
+      if (unassignedOnly && String(p.assignedRider || '').trim() !== '') return false;
+
       if (q) {
         const haystack = [
           p.orderNumber,
@@ -175,14 +179,15 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
       }
       return true;
     });
-  }, [pickups, searchQuery, statusFilter, kindFilter, slotFilter, areaFilter]);
+  }, [pickups, searchQuery, statusFilter, kindFilter, slotFilter, areaFilter, unassignedOnly]);
 
   const hasActiveFilters =
     searchQuery.trim() !== '' ||
     statusFilter !== 'all' ||
     kindFilter !== 'all' ||
     slotFilter !== 'all' ||
-    areaFilter !== 'all';
+    areaFilter !== 'all' ||
+    unassignedOnly;
 
   const resetFilters = () => {
     setSearchQuery('');
@@ -190,6 +195,7 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
     setKindFilter('all');
     setSlotFilter('all');
     setAreaFilter('all');
+    setUnassignedOnly(false);
   };
 
   const handleUpdateStatus = async (id: string, status: string) => {
@@ -389,6 +395,17 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
                 {tab.label} ({tab.count})
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setUnassignedOnly((prev) => !prev)}
+              className={`px-3 py-1 rounded-lg font-semibold border cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                unassignedOnly
+                  ? 'bg-rose-700 text-white border-rose-700'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {t('Needs Rider', 'রাইডার বাকি')} ({summary.unassigned})
+            </button>
           </div>
 
           <div className="flex items-center gap-2 text-[11px] text-slate-600 tabular-nums">
@@ -495,11 +512,22 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
                     <div className="flex items-start gap-2">
                       <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
                       <span>
-                        <strong className="text-slate-900 font-semibold">{p.zoneName || p.area || 'Oxygen, Chattogram'}</strong>
+                        <strong className="text-slate-900 font-semibold">{p.zoneName || p.area || shopSettings?.shopArea || 'Oxygen, Chattogram'}</strong>
                         {' · '}
                         {p.address}
                       </span>
                     </div>
+                    {(typeof p.customerLat === 'number' && typeof p.customerLng === 'number') && (
+                      <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-emerald-800">
+                        <Navigation className="w-3 h-3 text-emerald-700 shrink-0" />
+                        <span>
+                          {p.customerLat.toFixed(5)}, {p.customerLng.toFixed(5)}
+                          {typeof p.distanceFromShopKm === 'number'
+                            ? ` · ${p.distanceFromShopKm.toFixed(2)} km`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center gap-2">
                       <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span className="tabular-nums">
@@ -527,15 +555,37 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
                         : p.fabricNotes || p.notes || t('Customer providing fabric/sample', 'গ্রাহক কাপড়/স্যাম্পল দিচ্ছেন')}
                     </p>
                     {Array.isArray(p.samplePhotos) && p.samplePhotos.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-1">
-                        {p.samplePhotos.map((src: string, idx: number) => (
-                          <img
-                            key={idx}
-                            src={src}
-                            alt={`Sample ${idx + 1}`}
-                            className="w-12 h-12 rounded-lg object-cover border border-slate-300 bg-white"
-                          />
-                        ))}
+                      <div className="space-y-1 pt-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-purple-900">
+                          {t('Sample Photos', 'স্যাম্পলের ছবি')} ({p.samplePhotos.length})
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {p.samplePhotos.map((src: string, idx: number) => (
+                            <img
+                              key={`sample-${idx}`}
+                              src={src}
+                              alt={`Sample ${idx + 1}`}
+                              className="w-12 h-12 rounded-lg object-cover border border-slate-300 bg-white"
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {Array.isArray(p.fabricPhotos) && p.fabricPhotos.length > 0 && (
+                      <div className="space-y-1 pt-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wide text-emerald-900">
+                          {t('Own Fabric Photos', 'নিজস্ব কাপড়ের ছবি')} ({p.fabricPhotos.length})
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {p.fabricPhotos.map((src: string, idx: number) => (
+                            <img
+                              key={`fabric-${idx}`}
+                              src={src}
+                              alt={`Own Fabric ${idx + 1}`}
+                              className="w-12 h-12 rounded-lg object-cover border border-emerald-300 bg-white"
+                            />
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -608,7 +658,7 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
 
                         <button
                           type="button"
-                          disabled={isBusy || (!riderDirty && !draftRider.trim())}
+                          disabled={isBusy || !riderDirty}
                           onClick={() => handleAssignRider(p)}
                           className="px-2.5 py-1.5 bg-purple-950 hover:bg-purple-900 disabled:opacity-45 text-cream-50 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
                         >
