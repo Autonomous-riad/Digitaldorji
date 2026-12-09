@@ -1,20 +1,89 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
-import { Truck, Search, MapPin, Phone, Calendar, CheckCircle2, User, RefreshCw } from 'lucide-react';
+import { hasPermission } from '../../utils/permissions';
+import { toast } from 'sonner';
+import {
+  Truck,
+  Search,
+  MapPin,
+  Phone,
+  Calendar,
+  CheckCircle2,
+  User,
+  RefreshCw,
+  RotateCcw,
+  Play,
+  Tag,
+} from 'lucide-react';
+
+type StatusFilter = 'all' | 'scheduled' | 'in_transit' | 'collected';
+type KindFilter = 'all' | 'sample_garment' | 'fabric_and_sample' | 'own_fabric';
+type SlotFilter = 'all' | 'morning' | 'afternoon' | 'evening';
+
+const normalizeStatusKey = (rawStatus?: string): 'scheduled' | 'in_transit' | 'collected' => {
+  const s = (rawStatus || '').toLowerCase();
+  if (s === 'collected' || s === 'completed') return 'collected';
+  if (s === 'in_transit' || s === 'enroute' || s === 'en_route') return 'in_transit';
+  return 'scheduled';
+};
+
+const normalizeSlotKey = (pickup: any): 'morning' | 'afternoon' | 'evening' | 'other' => {
+  const raw = String(pickup.slotKey || pickup.slot || pickup.preferredSlot || pickup.timeSlot || '').toLowerCase();
+  if (raw.includes('morning') || raw.includes('10') || raw.includes('সকাল')) return 'morning';
+  if (raw.includes('afternoon') || raw.includes('2') || raw.includes('দুপুর') || raw.includes('বিকাল')) return 'afternoon';
+  if (raw.includes('evening') || raw.includes('6') || raw.includes('সন্ধ্যা')) return 'evening';
+  return 'other';
+};
+
+const formatSlotLabel = (slotKey: string, fallbackRaw: string, t: (en: string, bn: string) => string) => {
+  if (slotKey === 'morning') return t('Morning (10 AM - 1 PM)', 'সকাল (১০টা - ১টা)');
+  if (slotKey === 'afternoon') return t('Afternoon (2 PM - 5 PM)', 'দুপুর (২টা - ৫টা)');
+  if (slotKey === 'evening') return t('Evening (6 PM - 9 PM)', 'সন্ধ্যা (৬টা - ৯টা)');
+  return fallbackRaw || t('Daytime', 'দিনের বেলা');
+};
 
 export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
-  const { t } = useTailor();
+  const { user } = useAuth();
+  const { t, shopSettings } = useTailor();
+  const canEditOrders = hasPermission(user, 'orders', 'edit');
+
   const [pickups, setPickups] = useState<any[]>([]);
+  const [staffList, setStaffList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  // Filters
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [slotFilter, setSlotFilter] = useState<SlotFilter>('all');
+  const [areaFilter, setAreaFilter] = useState<string>('all');
+
+  // Rider assignment drafts keyed by pickup ID
+  const [riderDrafts, setRiderDrafts] = useState<Record<string, string>>({});
+  const [customRiderModes, setCustomRiderModes] = useState<Record<string, boolean>>({});
 
   const fetchPickups = async () => {
     setLoading(true);
     try {
-      const res = await adminApi.getPickups();
-      setPickups(res.pickups || []);
+      const [pickupsRes, staffRes] = await Promise.all([
+        adminApi.getPickups(),
+        adminApi.getStaff().catch(() => ({ staff: [] })),
+      ]);
+      const loadedPickups = pickupsRes.pickups || [];
+      setPickups(loadedPickups);
+      setStaffList((staffRes.staff || []).filter((s: any) => s.active !== false && s.name));
+
+      const initialDrafts: Record<string, string> = {};
+      for (const p of loadedPickups) {
+        initialDrafts[p.id] = p.assignedRider || '';
+      }
+      setRiderDrafts(initialDrafts);
     } catch (err) {
       console.error('Failed to load pickups:', err);
+      toast.error(t('Could not load pickup queue.', 'পিকআপ তালিকা লোড করা যায়নি।'));
     } finally {
       setLoading(false);
     }
@@ -24,123 +93,558 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
     fetchPickups();
   }, []);
 
+  const staffRiderNames = useMemo(() => {
+    const ridersFirst = [...staffList].sort((a, b) => {
+      const aIsRider = /rider|delivery|pickup|courier/i.test(String(a.role || ''));
+      const bIsRider = /rider|delivery|pickup|courier/i.test(String(b.role || ''));
+      if (aIsRider !== bIsRider) return aIsRider ? -1 : 1;
+      return String(a.name).localeCompare(String(b.name));
+    });
+    return Array.from(new Set(ridersFirst.map((s) => String(s.name).trim()).filter(Boolean)));
+  }, [staffList]);
+
+  const areaOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of pickups) {
+      const a = String(p.zoneName || p.area || '').trim();
+      if (a) set.add(a);
+    }
+    for (const z of shopSettings?.freePickupZones || []) {
+      if (z?.nameEn) set.add(z.nameEn.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [pickups, shopSettings?.freePickupZones]);
+
+  const summary = useMemo(() => {
+    let scheduled = 0;
+    let inTransit = 0;
+    let collected = 0;
+    let unassigned = 0;
+
+    for (const p of pickups) {
+      const st = normalizeStatusKey(p.status);
+      if (st === 'collected') collected += 1;
+      else if (st === 'in_transit') inTransit += 1;
+      else scheduled += 1;
+
+      if (!String(p.assignedRider || '').trim()) {
+        unassigned += 1;
+      }
+    }
+
+    return {
+      total: pickups.length,
+      scheduled,
+      inTransit,
+      collected,
+      unassigned,
+    };
+  }, [pickups]);
+
+  const filteredPickups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return pickups.filter((p) => {
+      const st = normalizeStatusKey(p.status);
+      if (statusFilter !== 'all' && st !== statusFilter) return false;
+
+      const kind = p.pickupKind || 'own_fabric';
+      if (kindFilter !== 'all' && kind !== kindFilter) return false;
+
+      const slotK = normalizeSlotKey(p);
+      if (slotFilter !== 'all' && slotK !== slotFilter) return false;
+
+      const pickupArea = String(p.zoneName || p.area || '').trim();
+      if (areaFilter !== 'all' && pickupArea.toLowerCase() !== areaFilter.toLowerCase()) return false;
+
+      if (q) {
+        const haystack = [
+          p.orderNumber,
+          p.customerName,
+          p.customerPhone,
+          p.phone,
+          p.address,
+          p.area,
+          p.zoneName,
+          p.sampleTagNumber,
+          p.assignedRider,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [pickups, searchQuery, statusFilter, kindFilter, slotFilter, areaFilter]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== '' ||
+    statusFilter !== 'all' ||
+    kindFilter !== 'all' ||
+    slotFilter !== 'all' ||
+    areaFilter !== 'all';
+
+  const resetFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('all');
+    setKindFilter('all');
+    setSlotFilter('all');
+    setAreaFilter('all');
+  };
+
   const handleUpdateStatus = async (id: string, status: string) => {
+    if (!canEditOrders) return;
+    setUpdatingId(id);
     try {
       await adminApi.updatePickup(id, status);
-      setPickups(prev => prev.map(p => p.id === id ? { ...p, status } : p));
+      setPickups((prev) => prev.map((p) => (p.id === id ? { ...p, status } : p)));
+      toast.success(
+        status === 'collected'
+          ? t('Pickup marked collected and synced to order.', 'পিকআপ সংগৃহীত হিসেবে আপডেট হয়েছে।')
+          : t('Rider marked en route for pickup.', 'রাইডার রওনা হয়েছে হিসেবে আপডেট হয়েছে।')
+      );
     } catch (err) {
-      console.error('Failed to update pickup:', err);
+      console.error('Failed to update pickup status:', err);
+      toast.error(t('Failed to update pickup status.', 'পিকআপ স্ট্যাটাস আপডেট করা যায়নি।'));
+    } finally {
+      setUpdatingId(null);
     }
   };
 
+  const handleAssignRider = async (pickup: any) => {
+    if (!canEditOrders) return;
+    const targetRider = (riderDrafts[pickup.id] || '').trim();
+    setUpdatingId(pickup.id);
+    try {
+      await adminApi.updatePickup(pickup.id, undefined, targetRider);
+      setPickups((prev) =>
+        prev.map((p) => (p.id === pickup.id ? { ...p, assignedRider: targetRider } : p))
+      );
+      setCustomRiderModes((prev) => ({ ...prev, [pickup.id]: false }));
+      toast.success(
+        targetRider
+          ? t(`Assigned ${targetRider} to ${pickup.orderNumber}.`, `${pickup.orderNumber}-এ ${targetRider} নির্ধারিত হয়েছে।`)
+          : t(`Cleared rider on ${pickup.orderNumber}.`, `${pickup.orderNumber} থেকে রাইডার সরানো হয়েছে।`)
+      );
+    } catch (err) {
+      console.error('Failed to assign rider:', err);
+      toast.error(t('Could not assign rider.', 'রাইডার নির্ধারণ করা যায়নি।'));
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const getKindLabel = (kind?: string) => {
+    if (kind === 'sample_garment') return t('Sample Garment', 'স্যাম্পল পোশাক');
+    if (kind === 'fabric_and_sample') return t('Own Fabric + Sample', 'নিজস্ব কাপড় + স্যাম্পল');
+    return t('Own Fabric', 'নিজস্ব কাপড়');
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {!embedded ? (
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-slate-950 flex items-center gap-2">
-              <Truck className="w-5 h-5 text-indigo-700" />
-              <span>{t('3km Fabric Pickup Logistics & Dispatch', '৩ কি.মি. ডোরস্টেপ কাপড় সংগ্রহ')}</span>
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950 flex items-center gap-2">
+              <Truck className="w-5 h-5 text-purple-900" />
+              <span>{t('Doorstep Fabric & Sample Pickups', 'ডোরস্টেপ কাপড় ও স্যাম্পল পিকআপ')}</span>
             </h1>
-            <p className="text-xs text-slate-600 mt-1">
-              {t('Assign local riders to collect unstitched fabric from customer homes within the 3km Oxygen, Chattogram zone.', 'অক্সিজেন, চট্টগ্রাম ৩ কি.মি. এলাকার গ্রাহকদের বাসা থেকে কাপড় সংগ্রহের জন্য রাইডার নিয়ন্ত্রণ করুন।')}
+            <p className="text-xs text-purple-950/75 mt-1">
+              {t(
+                'Filter incoming Sample Garment and Own Fabric collection requests, assign local riders, and track collection status.',
+                'স্যাম্পল পোশাক ও নিজস্ব কাপড় সংগ্রহের অনুরোধ ফিল্টার করুন, রাইডার নির্ধারণ করুন এবং সংগ্রহের অবস্থা ট্র্যাক করুন।'
+              )}
             </p>
           </div>
 
           <button
+            type="button"
             onClick={fetchPickups}
-            className="p-2 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 cursor-pointer flex items-center gap-1.5 text-xs shadow-xs"
+            className="px-3 py-2 bg-white hover:bg-cream-100 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-2xs whitespace-nowrap shrink-0"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-slate-700" />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{t('Refresh', 'রিফ্রেশ')}</span>
           </button>
         </div>
       ) : (
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs text-purple-950/75 font-medium">
-            {t('Doorstep fabric collection requests within the 3km Oxygen, Chattogram pickup radius.', 'অক্সিজেন, চট্টগ্রাম ৩ কি.মি. এলাকার কাপড় সংগ্রহের অনুরোধসমূহ।')}
+            {t(
+              'Assign local riders to Sample Garment and Own Fabric doorstep pickups, filter by zone or slot, and mark collections received.',
+              'স্যাম্পল পোশাক ও নিজস্ব কাপড় পিকআপে রাইডার নির্ধারণ করুন, এলাকা বা স্লট অনুযায়ী ফিল্টার করুন এবং সংগ্রহ সম্পন্ন করুন।'
+            )}
           </p>
           <button
+            type="button"
             onClick={fetchPickups}
-            className="px-3 py-1.5 bg-cream-50 hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-xs shrink-0"
+            className="px-3 py-1.5 bg-white hover:bg-cream-200 text-purple-950 rounded-xl border border-cream-300 cursor-pointer flex items-center gap-1.5 text-xs font-semibold shadow-2xs whitespace-nowrap shrink-0"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-purple-950" />
+            <RefreshCw className={`w-3.5 h-3.5 text-purple-950 ${loading ? 'animate-spin' : ''}`} />
             <span>{t('Refresh', 'রিফ্রেশ')}</span>
           </button>
         </div>
       )}
 
-      {!loading && pickups.length === 0 ? (
-        <div className="bg-cream-50 rounded-2xl border border-cream-300 p-10 text-center space-y-2 shadow-xs">
+      {/* Compact Operational Summary Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5">
+          <div className="text-[11px] text-slate-600 font-medium">{t('Total Requests', 'মোট পিকআপ')}</div>
+          <div className="text-lg font-bold font-mono tabular-nums text-slate-950 mt-0.5">{summary.total}</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5">
+          <div className="text-[11px] text-slate-600 font-medium">{t('Scheduled', 'নির্ধারিত')}</div>
+          <div className="text-lg font-bold font-mono tabular-nums text-amber-800 mt-0.5">{summary.scheduled}</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5">
+          <div className="text-[11px] text-slate-600 font-medium">{t('Rider En Route', 'রাইডার পথে')}</div>
+          <div className="text-lg font-bold font-mono tabular-nums text-indigo-700 mt-0.5">{summary.inTransit}</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5">
+          <div className="text-[11px] text-slate-600 font-medium">{t('Collected', 'সংগৃহীত')}</div>
+          <div className="text-lg font-bold font-mono tabular-nums text-emerald-700 mt-0.5">{summary.collected}</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 px-3.5 py-2.5 col-span-2 sm:col-span-1">
+          <div className="text-[11px] text-slate-600 font-medium">{t('Needs Rider', 'রাইডার বাকি')}</div>
+          <div className={`text-lg font-bold font-mono tabular-nums mt-0.5 ${summary.unassigned > 0 ? 'text-rose-700' : 'text-slate-900'}`}>
+            {summary.unassigned}
+          </div>
+        </div>
+      </div>
+
+      {/* Search & Operational Filters */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 text-xs">
+          {/* Search */}
+          <div className="relative lg:col-span-4">
+            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('Search order #, customer, phone, area, rider...', 'অর্ডার #, নাম, ফোন, এলাকা, রাইডার খুঁজুন...')}
+              className="w-full pl-8 pr-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-purple-800"
+            />
+          </div>
+
+          {/* Pickup Kind */}
+          <select
+            value={kindFilter}
+            onChange={(e) => setKindFilter(e.target.value as KindFilter)}
+            className="lg:col-span-3 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold cursor-pointer"
+          >
+            <option value="all">{t('All Pickup Types', 'সকল পিকআপ ধরন')}</option>
+            <option value="sample_garment">{t('Sample Garment Only', 'শুধু স্যাম্পল পোশাক')}</option>
+            <option value="fabric_and_sample">{t('Own Fabric + Sample', 'নিজস্ব কাপড় + স্যাম্পল')}</option>
+            <option value="own_fabric">{t('Own Fabric Only', 'শুধু নিজস্ব কাপড়')}</option>
+          </select>
+
+          {/* Slot */}
+          <select
+            value={slotFilter}
+            onChange={(e) => setSlotFilter(e.target.value as SlotFilter)}
+            className="lg:col-span-2 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold cursor-pointer"
+          >
+            <option value="all">{t('All Slots', 'সকল স্লট')}</option>
+            <option value="morning">{t('Morning', 'সকাল')}</option>
+            <option value="afternoon">{t('Afternoon', 'দুপুর')}</option>
+            <option value="evening">{t('Evening', 'সন্ধ্যা')}</option>
+          </select>
+
+          {/* Area */}
+          <select
+            value={areaFilter}
+            onChange={(e) => setAreaFilter(e.target.value)}
+            className="lg:col-span-3 px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-slate-900 font-semibold cursor-pointer"
+          >
+            <option value="all">{t('All Pickup Areas', 'সকল পিকআপ এলাকা')}</option>
+            {areaOptions.map((areaName) => (
+              <option key={areaName} value={areaName}>
+                {areaName}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Status Tabs + Result Count */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            {(
+              [
+                { id: 'all', label: t('All', 'সকল'), count: summary.total },
+                { id: 'scheduled', label: t('Scheduled', 'নির্ধারিত'), count: summary.scheduled },
+                { id: 'in_transit', label: t('En Route', 'পথে'), count: summary.inTransit },
+                { id: 'collected', label: t('Collected', 'সংগৃহীত'), count: summary.collected },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1 rounded-lg font-semibold border cursor-pointer transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                  statusFilter === tab.id
+                    ? 'bg-purple-950 text-cream-50 border-purple-950'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {tab.label} ({tab.count})
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-slate-600 tabular-nums">
+            <span>
+              {t(`Showing ${filteredPickups.length} of ${pickups.length}`, `মোট ${pickups.length}টির মধ্যে ${filteredPickups.length}টি`)}
+            </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold border border-slate-200 flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>{t('Reset', 'রিসেট')}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="p-8 text-center text-xs font-semibold text-purple-950/70">
+          {t('Loading pickup requests...', 'পিকআপ তালিকা লোড হচ্ছে...')}
+        </div>
+      ) : pickups.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2 shadow-xs">
           <Truck className="w-8 h-8 text-purple-900/40 mx-auto" />
           <p className="text-sm font-bold text-purple-950">
-            {t('No fabric pickups scheduled right now', 'বর্তমানে কোনো কাপড় পিকআপ শিডিউল নেই')}
+            {t('No fabric or sample pickups scheduled right now', 'বর্তমানে কোনো কাপড় বা স্যাম্পল পিকআপ শিডিউল নেই')}
           </p>
           <p className="text-xs text-purple-950/65">
-            {t('New doorstep fabric collection requests from local customers will appear here automatically.', 'লোকাল গ্রাহকদের নতুন কাপড় সংগ্রহের অনুরোধ এখানে স্বয়ংক্রিয়ভাবে দেখাবে।')}
+            {t(
+              'New Sample Garment and Own Fabric collection requests from customers will appear here automatically.',
+              'গ্রাহকদের নতুন স্যাম্পল ও কাপড় সংগ্রহের অনুরোধ এখানে স্বয়ংক্রিয়ভাবে দেখাবে।'
+            )}
           </p>
         </div>
+      ) : filteredPickups.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3 shadow-xs">
+          <p className="text-sm font-bold text-slate-900">
+            {t('No pickups match your active filters.', 'আপনার ফিল্টারের সাথে কোনো পিকআপ মেলেনি।')}
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="px-4 py-2 rounded-xl bg-purple-950 text-cream-50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>{t('Reset All Filters', 'সব ফিল্টার রিসেট করুন')}</span>
+          </button>
+        </div>
       ) : (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {pickups.map((p) => (
-          <div key={p.id} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-xs">
-            <div className="flex items-start justify-between">
-              <div>
-                <span className="font-mono text-xs font-bold text-indigo-700">{p.orderNumber}</span>
-                <h3 className="text-base font-bold text-slate-950 mt-0.5">{p.customerName}</h3>
-              </div>
-              <span className={`px-2.5 py-1 rounded-lg text-xs font-bold uppercase border ${
-                p.status === 'collected'
-                  ? 'bg-emerald-50 text-green-700 border-emerald-200'
-                  : 'bg-amber-50 text-amber-800 border-amber-200'
-              }`}>
-                {p.status}
-              </span>
-            </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filteredPickups.map((p) => {
+            const st = normalizeStatusKey(p.status);
+            const slotKey = normalizeSlotKey(p);
+            const isBusy = updatingId === p.id;
+            const currentAssigned = String(p.assignedRider || '').trim();
+            const draftRider = riderDrafts[p.id] ?? currentAssigned;
+            const isCustomMode =
+              customRiderModes[p.id] ||
+              (draftRider !== '' && !staffRiderNames.includes(draftRider));
+            const riderDirty = draftRider.trim() !== currentAssigned;
 
-            <div className="space-y-2 text-xs text-slate-600">
-              <div className="flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                <span className="font-mono">{p.customerPhone || p.phone || '-'}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <MapPin className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                <span>{p.address} ({p.area || 'Oxygen, Chattogram'})</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <Calendar className="w-3.5 h-3.5 text-slate-600 shrink-0" />
-                <span>{p.scheduledDate || p.preferredDate || 'Today'} • {p.slot || p.preferredSlot || p.timeSlot || 'Daytime'}</span>
-              </div>
-              <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-slate-600">
-                <span className="text-[10px] text-slate-600 font-bold block uppercase">Fabric Note:</span>
-                <span className="text-slate-900 font-medium">{p.fabricNotes || p.notes || 'Customer providing fabric'}</span>
-              </div>
-            </div>
+            return (
+              <div key={p.id} className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-3.5 shadow-xs flex flex-col justify-between">
+                <div className="space-y-3">
+                  {/* Card Header */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-[11px] text-slate-600 flex-wrap">
+                        <span className="font-mono font-bold text-indigo-700">{p.orderNumber}</span>
+                        <span>·</span>
+                        <span className="font-semibold text-purple-900">{getKindLabel(p.pickupKind)}</span>
+                      </div>
+                      <h3 className="text-base font-bold text-slate-950 mt-0.5 truncate">{p.customerName}</h3>
+                    </div>
 
-            <div className="pt-3 border-t border-slate-200 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-1.5 text-slate-600 font-medium">
-                <User className="w-3.5 h-3.5 text-indigo-700" />
-                <span>Rider: <strong className="text-slate-950 font-bold">{p.assignedRider || t('Unassigned', 'নির্ধারিত নয়')}</strong></span>
-              </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold uppercase border whitespace-nowrap shrink-0 ${
+                        st === 'collected'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : st === 'in_transit'
+                          ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {st === 'collected'
+                        ? t('Collected', 'সংগৃহীত')
+                        : st === 'in_transit'
+                        ? t('En Route', 'পথে')
+                        : t('Scheduled', 'নির্ধারিত')}
+                    </span>
+                  </div>
 
-              {p.status !== 'collected' ? (
-                <button
-                  onClick={() => handleUpdateStatus(p.id, 'collected')}
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{t('Mark Collected', 'সংগৃহীত')}</span>
-                </button>
-              ) : (
-                <span className="text-[11px] text-green-700 font-bold flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-green-700" />
-                  {t('Fabric in Atelier', 'কাপড় কারখানায় প্রাপ্ত')}
-                </span>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+                  {/* Metadata */}
+                  <div className="space-y-1.5 text-xs text-slate-700">
+                    <div className="flex items-center gap-2">
+                      <Phone className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span className="font-mono tabular-nums font-semibold text-slate-900">
+                        {p.customerPhone || p.phone || '-'}
+                      </span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+                      <span>
+                        <strong className="text-slate-900 font-semibold">{p.zoneName || p.area || 'Oxygen, Chattogram'}</strong>
+                        {' · '}
+                        {p.address}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span className="tabular-nums">
+                        {p.scheduledDate || p.preferredDate || t('Today', 'আজ')} ·{' '}
+                        {formatSlotLabel(slotKey, p.slot || p.preferredSlot || '', t)}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Sample / Fabric Note */}
+                  <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs space-y-1">
+                    {(p.pickupKind === 'sample_garment' || p.pickupKind === 'fabric_and_sample') && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-purple-950">
+                        <Tag className="w-3 h-3 text-purple-800 shrink-0" />
+                        <span>
+                          {p.sampleTagNumber
+                            ? `${t('Sample Tag', 'স্যাম্পল ট্যাগ')}: ${p.sampleTagNumber}`
+                            : t('1:1 Reference Sample Garment', '১:১ রেফারেন্স স্যাম্পল পোশাক')}
+                        </span>
+                      </div>
+                    )}
+                    <p className="text-slate-800 font-medium leading-snug">
+                      {p.sampleGarmentDescription && p.pickupKind === 'sample_garment'
+                        ? p.sampleGarmentDescription
+                        : p.fabricNotes || p.notes || t('Customer providing fabric/sample', 'গ্রাহক কাপড়/স্যাম্পল দিচ্ছেন')}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Rider Assignment & Workflow Actions */}
+                <div className="pt-3 border-t border-slate-200 space-y-2.5 text-xs">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-slate-700 font-medium">
+                        <User className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
+                        <span>
+                          {t('Rider:', 'রাইডার:')}{' '}
+                          <strong className={currentAssigned ? 'text-slate-950 font-bold' : 'text-rose-700 font-bold'}>
+                            {currentAssigned || t('Unassigned', 'নির্ধারিত নয়')}
+                          </strong>
+                        </span>
+                      </span>
+                    </div>
+
+                    {canEditOrders && st !== 'collected' && (
+                      <div className="flex items-center gap-1.5">
+                        {!isCustomMode && staffRiderNames.length > 0 ? (
+                          <select
+                            value={draftRider}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === '__custom__') {
+                                setCustomRiderModes((prev) => ({ ...prev, [p.id]: true }));
+                                setRiderDrafts((prev) => ({ ...prev, [p.id]: '' }));
+                              } else {
+                                setRiderDrafts((prev) => ({ ...prev, [p.id]: val }));
+                              }
+                            }}
+                            disabled={isBusy}
+                            className="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900 font-medium cursor-pointer"
+                          >
+                            <option value="">{t('Select rider...', 'রাইডার নির্বাচন করুন...')}</option>
+                            {staffRiderNames.map((name) => (
+                              <option key={name} value={name}>
+                                {name}
+                              </option>
+                            ))}
+                            <option value="__custom__">{t('+ Type custom rider name', '+ কাস্টম রাইডার নাম লিখুন')}</option>
+                          </select>
+                        ) : (
+                          <div className="flex-1 flex items-center gap-1 min-w-0">
+                            <input
+                              type="text"
+                              value={draftRider}
+                              onChange={(e) => setRiderDrafts((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                              placeholder={t('Enter rider name', 'রাইডারের নাম লিখুন')}
+                              disabled={isBusy}
+                              className="flex-1 min-w-0 px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-900"
+                            />
+                            {staffRiderNames.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCustomRiderModes((prev) => ({ ...prev, [p.id]: false }));
+                                  setRiderDrafts((prev) => ({ ...prev, [p.id]: currentAssigned }));
+                                }}
+                                className="px-2 py-1.5 text-[11px] text-slate-600 hover:text-slate-900 border border-slate-200 rounded-lg cursor-pointer shrink-0"
+                              >
+                                {t('List', 'তালিকা')}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={isBusy || (!riderDirty && !draftRider.trim())}
+                          onClick={() => handleAssignRider(p)}
+                          className="px-2.5 py-1.5 bg-purple-950 hover:bg-purple-900 disabled:opacity-45 text-cream-50 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          {t('Assign', 'নির্ধারণ')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Status Actions */}
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    {st === 'collected' ? (
+                      <span className="text-[11px] text-emerald-700 font-bold flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                        {p.pickupKind === 'sample_garment'
+                          ? t('Sample Received at Atelier', 'স্যাম্পল কারখানায় প্রাপ্ত')
+                          : t('Received at Atelier', 'কাপড় কারখানায় প্রাপ্ত')}
+                      </span>
+                    ) : canEditOrders ? (
+                      <>
+                        {st === 'scheduled' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleUpdateStatus(p.id, 'in_transit')}
+                            className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+                          >
+                            <Play className="w-3 h-3" />
+                            <span>{t('Start Pickup', 'পিকআপ শুরু')}</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleUpdateStatus(p.id, 'collected')}
+                          className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors shadow-xs whitespace-nowrap shrink-0 disabled:opacity-50"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{t('Mark Collected', 'সংগৃহীত')}</span>
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );

@@ -10,6 +10,11 @@ import {
 import { handleAdminLogin } from './auth';
 import { broadcastServerNotification } from './realtime';
 import { syncMeasurementPromptsToFields } from '../../src/utils/measurementPromptSync';
+import {
+  calculateHaversineDistanceKm,
+  DEFAULT_SHOP_LAT,
+  DEFAULT_SHOP_LNG
+} from '../../src/utils/geoDistance';
 
 export const adminRouter = Router();
 
@@ -1159,6 +1164,20 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     if (!Array.isArray(updates.freePickupZones)) {
       return res.status(400).json({ error: 'freePickupZones must be an array.' });
     }
+    const existingSettings: Record<string, any> = db.getData().settings || {};
+    const refLat =
+      typeof updates.shopLat === 'number' && Number.isFinite(updates.shopLat)
+        ? updates.shopLat
+        : typeof existingSettings.shopLat === 'number'
+        ? existingSettings.shopLat
+        : DEFAULT_SHOP_LAT;
+    const refLng =
+      typeof updates.shopLng === 'number' && Number.isFinite(updates.shopLng)
+        ? updates.shopLng
+        : typeof existingSettings.shopLng === 'number'
+        ? existingSettings.shopLng
+        : DEFAULT_SHOP_LNG;
+
     const sanitizedZones = updates.freePickupZones
       .filter((z: any) => z && typeof z === 'object' && String(z.nameEn || '').trim())
       .map((z: any, index: number) => {
@@ -1167,12 +1186,23 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
         const cleanId = String(z.id || `free_zone_${index}_${nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`).trim();
         const districtId = String(z.districtId || 'chattogram').trim();
         const thanaId = String(z.thanaId || 'oxygen_bayazid').trim();
-        const approxDistanceKm =
-          typeof z.approxDistanceKm === 'number' && Number.isFinite(z.approxDistanceKm)
-            ? Math.max(0, Number(z.approxDistanceKm))
-            : undefined;
         const lat = typeof z.lat === 'number' && Number.isFinite(z.lat) ? z.lat : undefined;
         const lng = typeof z.lng === 'number' && Number.isFinite(z.lng) ? z.lng : undefined;
+        const approxDistanceKm =
+          typeof lat === 'number' && typeof lng === 'number'
+            ? calculateHaversineDistanceKm(refLat, refLng, lat, lng)
+            : typeof z.approxDistanceKm === 'number' && Number.isFinite(z.approxDistanceKm)
+            ? Math.max(0, Number(z.approxDistanceKm))
+            : undefined;
+        const customFee =
+          z.customFee !== undefined && z.customFee !== '' && z.customFee !== null && Number.isFinite(Number(z.customFee))
+            ? Math.max(0, Number(z.customFee))
+            : 0;
+        const zoneRadiusKm =
+          z.zoneRadiusKm !== undefined && z.zoneRadiusKm !== '' && z.zoneRadiusKm !== null && Number.isFinite(Number(z.zoneRadiusKm))
+            ? Math.min(25, Math.max(0.2, Number(z.zoneRadiusKm)))
+            : 1.0;
+
         return {
           id: cleanId,
           nameEn,
@@ -1180,6 +1210,8 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
           districtId,
           thanaId,
           enabled: z.enabled !== false,
+          customFee,
+          zoneRadiusKm,
           ...(lat !== undefined ? { lat } : {}),
           ...(lng !== undefined ? { lng } : {}),
           ...(approxDistanceKm !== undefined ? { approxDistanceKm } : {}),
@@ -1189,11 +1221,11 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     updates.freePickupZones = sanitizedZones;
     updates.activeZones = sanitizedZones
       .filter((z: any) => z.enabled)
-      .map((z: any) =>
-        typeof z.approxDistanceKm === 'number'
-          ? `${z.nameEn} (${z.approxDistanceKm.toFixed(1)} km)`
-          : z.nameEn
-      );
+      .map((z: any) => {
+        const distPart = typeof z.approxDistanceKm === 'number' ? ` (${z.approxDistanceKm.toFixed(1)} km)` : '';
+        const feePart = z.customFee > 0 ? ` · ৳${z.customFee}` : ' · Free';
+        return `${z.nameEn}${distPart}${feePart}`;
+      });
   }
 
   let updatedSettings: any = null;
@@ -1208,40 +1240,98 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
   res.json({ message: 'Settings saved', settings: updatedSettings });
 });
 
-// GET /api/admin/pickups - Doorstep fabric pickups
+// GET /api/admin/pickups - Doorstep fabric & sample pickups
 adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
   const pickups = (data.pickups || []).map(p => {
     const order = (data.orders || []).find(o => o.id === p.order_id || o.orderNumber === p.order_number || o.id === p.orderId || o.orderNumber === p.orderNumber);
-    const phone = p.customerPhone || p.phone || p.customer_phone || order?.customerPhone || order?.pickupAddress?.phone || '01700000000';
-    const scheduledDate = p.scheduledDate || p.preferred_date || p.preferredDate || order?.pickupAddress?.pickupDate || 'Today';
-    const slot = p.slot || p.timeSlot || p.preferred_slot || p.preferredSlot || order?.pickupAddress?.pickupSlot || 'morning';
-    const fabricNotes = p.fabricNotes || p.fabric_notes || p.notes || order?.fabricNotes || order?.notes || 'Customer providing fabric';
-    const address = p.address || p.pickup_address || (order?.pickupAddress ? `${order.pickupAddress.streetAddress}, ${order.pickupAddress.area}` : 'Dhaka');
-    const area = p.area || order?.pickupAddress?.area || 'Dhaka';
+    const hasSampleRunner =
+      order?.measurementMethod === 'reference_sample' &&
+      order?.referenceClothDetails?.pickupMode !== 'photo_only' &&
+      !order?.referenceClothDetails?.usePhotoAndDimensionsOnly;
+    const isShopFabric = order?.fabricDetails?.fabricSource === 'shop_fabric' || order?.orderType === 'fabric_and_tailoring';
+    const sampleAddr = hasSampleRunner ? order?.referenceClothDetails?.samplePickupAddress : undefined;
+
+    const pickupKind: 'own_fabric' | 'sample_garment' | 'fabric_and_sample' =
+      p.pickupKind ||
+      (hasSampleRunner
+        ? isShopFabric
+          ? 'sample_garment'
+          : 'fabric_and_sample'
+        : 'own_fabric');
+
+    const phone =
+      p.customerPhone ||
+      p.phone ||
+      p.customer_phone ||
+      sampleAddr?.phone ||
+      order?.customerPhone ||
+      order?.pickupAddress?.phone ||
+      '01700000000';
+    const scheduledDate =
+      p.scheduledDate ||
+      p.preferred_date ||
+      p.preferredDate ||
+      sampleAddr?.pickupDate ||
+      order?.pickupAddress?.pickupDate ||
+      'Today';
+    const slotKey =
+      p.preferred_slot ||
+      p.preferredSlot ||
+      sampleAddr?.pickupSlot ||
+      order?.pickupAddress?.pickupSlot ||
+      'morning';
+    const slot = p.slot || p.timeSlot || p.preferred_slot || p.preferredSlot || sampleAddr?.pickupSlot || order?.pickupAddress?.pickupSlot || 'morning';
+    const fabricNotes =
+      p.fabricNotes ||
+      p.fabric_notes ||
+      p.notes ||
+      (pickupKind === 'sample_garment'
+        ? order?.referenceClothDetails?.description || 'Sample Garment for 1:1 measurement fitting'
+        : order?.fabricNotes || order?.notes || 'Customer providing fabric');
+    const address =
+      p.address ||
+      p.pickup_address ||
+      (sampleAddr?.streetAddress
+        ? `${sampleAddr.streetAddress}${sampleAddr.apartmentFloor ? `, ${sampleAddr.apartmentFloor}` : ''}`
+        : order?.pickupAddress
+        ? `${order.pickupAddress.streetAddress}, ${order.pickupAddress.area}`
+        : 'Oxygen, Chattogram');
+    const area =
+      p.area ||
+      order?.referenceClothDetails?.selectedPickupZoneName ||
+      sampleAddr?.area ||
+      order?.pickupAddress?.area ||
+      'Oxygen, Chattogram';
 
     return {
       ...p,
+      pickupKind,
+      sampleTagNumber: p.sampleTagNumber || order?.referenceClothDetails?.tagNumber,
+      sampleGarmentDescription: order?.referenceClothDetails?.description,
+      zoneName: order?.referenceClothDetails?.selectedPickupZoneName || area,
       orderNumber: p.orderNumber || p.order_number || order?.orderNumber || p.order_id || p.orderId,
-      customerName: p.customerName || p.customer_name || order?.customerName || 'Customer',
+      customerName: p.customerName || p.customer_name || sampleAddr?.fullName || order?.customerName || 'Customer',
       customerPhone: phone,
       phone,
       address,
       pickup_address: address,
       area,
       slot,
+      slotKey,
       preferredSlot: slot,
       scheduledDate,
       preferredDate: scheduledDate,
       fabricNotes,
-      notes: fabricNotes
+      notes: fabricNotes,
+      assignedRider: p.assignedRider || p.assigned_rider || order?.assignedRider || order?.assignedDeliveryMan?.name || ''
     };
   });
 
   res.json({ pickups });
 });
 
-// PUT /api/admin/pickups/:id/status - Update pickup status & trigger fabric picked up alert
+// PUT /api/admin/pickups/:id/status - Update pickup status / rider & trigger alert
 adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { status, assignedRider, followUpNote } = req.body;
@@ -1257,7 +1347,7 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
     );
     if (pickup) {
       if (status) pickup.status = status;
-      if (assignedRider) {
+      if (assignedRider !== undefined) {
         pickup.assignedRider = assignedRider;
         pickup.assigned_rider = assignedRider;
       }
@@ -1290,7 +1380,13 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
           order.currentStage = 'deliveryman_enroute_pickup';
           order.status = 'deliveryman_enroute_pickup';
         }
-        if (assignedRider) order.assignedRider = assignedRider;
+        if (assignedRider !== undefined) {
+          order.assignedRider = assignedRider;
+          order.assignedDeliveryMan = {
+            ...(order.assignedDeliveryMan || { phone: '01799-112233', vehicleNumber: 'CHATTOGRAM METRO' }),
+            name: assignedRider
+          };
+        }
         if (followUpNote && String(followUpNote).trim()) {
           if (!Array.isArray(order.followUpLogs)) order.followUpLogs = [];
           order.followUpLogs.unshift({

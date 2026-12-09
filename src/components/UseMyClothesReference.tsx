@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { inchToCm, cmToInch } from '../utils/measurementConverter';
 import { getDistrictById, getThanasForDistrict } from '../data/bangladeshGeo';
-import { findMatchingFreePickupZone, resolveConfiguredFreePickupZones } from '../utils/geoDistance';
+import { findMatchingFreePickupZone, isFreePickupEligibleZone, resolveConfiguredFreePickupZones } from '../utils/geoDistance';
 import { FreePickupZone, SamplePickupAddress } from '../types/tailor';
 import { formatBDPhoneInput, normalizeBDPhone, bdPhoneRegex } from '../utils/validation';
 import { NumericInput } from './common/NumericInput';
@@ -63,7 +63,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({ on
   }, [validationAttempt]);
 
   const enabledFreeZones = resolveConfiguredFreePickupZones(shopSettings?.freePickupZones).filter(
-    (z) => z.enabled !== false
+    isFreePickupEligibleZone
   );
 
   const isRunnerPickupMode =

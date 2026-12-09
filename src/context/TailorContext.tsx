@@ -19,7 +19,11 @@ import {
 import { GARMENTS_DATA, DELIVERY_SPEED_OPTIONS } from '../data/garments';
 import { DIGITAL_FABRICS_DATA } from '../data/fabrics';
 import { getDeliveryChargeForDistrict } from '../data/bangladeshGeo';
-import { DEFAULT_FREE_PICKUP_ZONES, findMatchingFreePickupZone } from '../utils/geoDistance';
+import {
+  DEFAULT_FREE_PICKUP_ZONES,
+  findMatchingConfiguredZone,
+  resolveZoneDeliveryFee
+} from '../utils/geoDistance';
 import { ordersApi, adminApi } from '../services/api';
 import { createMeasurementsSnapshot } from '../utils/measurementConverter';
 import { normalizeGarmentMeasurementSync } from '../utils/measurementPromptSync';
@@ -1049,23 +1053,23 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       !referenceClothDetails.usePhotoAndDimensionsOnly &&
       referenceClothDetails.useAsDefaultDelivery !== false;
 
-    const isMatchedFreeZone = Boolean(
-      findMatchingFreePickupZone(shopSettings.freePickupZones, {
-        freePickupZoneId: pickupAddress.freePickupZoneId,
-        selectedPickupZoneId: isSampleDefaultDelivery
-          ? referenceClothDetails.selectedPickupZoneId
-          : undefined,
-        oxygenZoneId: pickupAddress.oxygenZoneId,
-        district: pickupAddress.district,
-        thana: pickupAddress.thana,
-        area: pickupAddress.area,
-      })
-    );
+    const matchedConfiguredZone = findMatchingConfiguredZone(shopSettings.freePickupZones, {
+      freePickupZoneId: pickupAddress.freePickupZoneId,
+      selectedPickupZoneId: isSampleDefaultDelivery
+        ? referenceClothDetails.selectedPickupZoneId
+        : undefined,
+      oxygenZoneId: pickupAddress.oxygenZoneId,
+      district: pickupAddress.district,
+      thana: pickupAddress.thana,
+      area: pickupAddress.area,
+    });
+    const zoneResolvedFee = shopSettings.standardPickupFee === 0
+      ? 0
+      : resolveZoneDeliveryFee(matchedConfiguredZone, rawPickupFee);
     const doorstepPickupFee =
-      isMatchedFreeZone ||
       (typeof freeMinAmount === 'number' && freeMinAmount >= 0 && subtotalBeforePickup >= freeMinAmount)
         ? 0
-        : rawPickupFee;
+        : zoneResolvedFee;
 
     const subTotal = subtotalBeforePickup + deliverySpeedFee + doorstepPickupFee;
     const discountAmount = Math.min(subTotal, promoDiscount);

@@ -366,6 +366,8 @@ export const DEFAULT_FREE_PICKUP_ZONES: FreePickupZone[] = OXYGEN_CHATTOGRAM_ZON
   lat: z.lat,
   lng: z.lng,
   approxDistanceKm: z.approxDistanceKm,
+  customFee: 0,
+  zoneRadiusKm: 1.0,
 }));
 
 export function resolveConfiguredFreePickupZones(
@@ -374,7 +376,22 @@ export function resolveConfiguredFreePickupZones(
   return Array.isArray(configured) ? configured : DEFAULT_FREE_PICKUP_ZONES;
 }
 
-export function findMatchingFreePickupZone(
+export function isFreePickupEligibleZone(zone: FreePickupZone): boolean {
+  return zone.enabled !== false && (zone.customFee === undefined || Number(zone.customFee) === 0);
+}
+
+export function resolveZoneDeliveryFee(
+  zone: FreePickupZone | undefined,
+  fallbackFee: number
+): number {
+  if (!zone) return fallbackFee;
+  if (typeof zone.customFee === 'number' && Number.isFinite(zone.customFee) && zone.customFee >= 0) {
+    return zone.customFee;
+  }
+  return 0;
+}
+
+export function findMatchingConfiguredZone(
   configured: FreePickupZone[] | null | undefined,
   criteria: {
     freePickupZoneId?: string | null;
@@ -383,9 +400,11 @@ export function findMatchingFreePickupZone(
     district?: string | null;
     thana?: string | null;
     area?: string | null;
-  }
+  },
+  options?: { freeOnly?: boolean }
 ): FreePickupZone | undefined {
-  const zones = resolveConfiguredFreePickupZones(configured).filter((z) => z.enabled !== false);
+  const allEnabled = resolveConfiguredFreePickupZones(configured).filter((z) => z.enabled !== false);
+  const zones = options?.freeOnly ? allEnabled.filter(isFreePickupEligibleZone) : allEnabled;
   if (zones.length === 0) return undefined;
 
   const candidateIds = [
@@ -414,5 +433,19 @@ export function findMatchingFreePickupZone(
   }
 
   return undefined;
+}
+
+export function findMatchingFreePickupZone(
+  configured: FreePickupZone[] | null | undefined,
+  criteria: {
+    freePickupZoneId?: string | null;
+    selectedPickupZoneId?: string | null;
+    oxygenZoneId?: string | null;
+    district?: string | null;
+    thana?: string | null;
+    area?: string | null;
+  }
+): FreePickupZone | undefined {
+  return findMatchingConfiguredZone(configured, criteria, { freeOnly: true });
 }
 

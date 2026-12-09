@@ -14,6 +14,9 @@ import {
   DEFAULT_SHOP_LAT,
   DEFAULT_SHOP_LNG,
   findMatchingFreePickupZone,
+  findMatchingConfiguredZone,
+  isFreePickupEligibleZone,
+  resolveZoneDeliveryFee,
   resolveConfiguredFreePickupZones
 } from '../utils/geoDistance';
 import { FabricProduct } from '../types/tailor';
@@ -106,7 +109,7 @@ export const FabricPickupForm: React.FC = () => {
   }, [currentDistrict]);
 
   const enabledFreeZones = useMemo(
-    () => resolveConfiguredFreePickupZones(shopSettings?.freePickupZones).filter((z) => z.enabled !== false),
+    () => resolveConfiguredFreePickupZones(shopSettings?.freePickupZones).filter(isFreePickupEligibleZone),
     [shopSettings?.freePickupZones]
   );
 
@@ -150,6 +153,19 @@ export const FabricPickupForm: React.FC = () => {
     [shopSettings?.freePickupZones, pickupAddress, isSampleDefaultDelivery, referenceClothDetails.selectedPickupZoneId]
   );
 
+  const matchedConfiguredZone = useMemo(
+    () =>
+      findMatchingConfiguredZone(shopSettings?.freePickupZones, {
+        freePickupZoneId: pickupAddress.freePickupZoneId,
+        selectedPickupZoneId: isSampleDefaultDelivery ? referenceClothDetails.selectedPickupZoneId : undefined,
+        oxygenZoneId: pickupAddress.oxygenZoneId,
+        district: pickupAddress.district,
+        thana: pickupAddress.thana,
+        area: pickupAddress.area,
+      }),
+    [shopSettings?.freePickupZones, pickupAddress, isSampleDefaultDelivery, referenceClothDetails.selectedPickupZoneId]
+  );
+
   const pickupEligibility = useMemo(() => {
     if (matchedFreeZone) {
       return {
@@ -160,6 +176,18 @@ export const FabricPickupForm: React.FC = () => {
         zoneNameBn: matchedFreeZone.nameBn,
         reasonEn: `${matchedFreeZone.nameEn} is an active Free Pickup & Delivery area (৳0).`,
         reasonBn: `${matchedFreeZone.nameBn} একটি নির্ধারিত ফ্রি পিকআপ ও ডেলিভারি এলাকা (৳০)।`,
+      };
+    }
+    if (matchedConfiguredZone) {
+      const fee = resolveZoneDeliveryFee(matchedConfiguredZone, 0);
+      return {
+        eligible: true,
+        distanceKm: matchedConfiguredZone.approxDistanceKm ?? pickupAddress.distanceFromShopKm ?? 1.5,
+        maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0,
+        zoneNameEn: matchedConfiguredZone.nameEn,
+        zoneNameBn: matchedConfiguredZone.nameBn,
+        reasonEn: `${matchedConfiguredZone.nameEn} is a configured service zone (Delivery fee ৳${fee}).`,
+        reasonBn: `${matchedConfiguredZone.nameBn} একটি নির্ধারিত সার্ভিস এলাকা (ডেলিভারি চার্জ ৳${fee})।`,
       };
     }
     return validatePickupEligibility({
@@ -175,21 +203,22 @@ export const FabricPickupForm: React.FC = () => {
       shopLng: shopSettings?.shopLng ?? DEFAULT_SHOP_LNG,
       maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0
     });
-  }, [matchedFreeZone, pickupAddress, shopSettings]);
+  }, [matchedFreeZone, matchedConfiguredZone, pickupAddress, shopSettings]);
 
-  const rawDeliveryCharge = matchedFreeZone
-    ? 0
-    : getDeliveryChargeForDistrict(
-        currentDistrict.id,
-        pickupEligibility.distanceKm,
-        shopSettings?.pickupServiceRadiusKm ?? 3.0,
-        {
-          localPickupFee: shopSettings?.localPickupFee,
-          chattogramCityDeliveryFee: shopSettings?.chattogramCityDeliveryFee,
-          nationwideCourierFee: shopSettings?.nationwideCourierFee,
-          standardPickupFee: shopSettings?.standardPickupFee
-        }
-      );
+  const fallbackDeliveryCharge = getDeliveryChargeForDistrict(
+    currentDistrict.id,
+    pickupEligibility.distanceKm,
+    shopSettings?.pickupServiceRadiusKm ?? 3.0,
+    {
+      localPickupFee: shopSettings?.localPickupFee,
+      chattogramCityDeliveryFee: shopSettings?.chattogramCityDeliveryFee,
+      nationwideCourierFee: shopSettings?.nationwideCourierFee,
+      standardPickupFee: shopSettings?.standardPickupFee
+    }
+  );
+  const rawDeliveryCharge = matchedConfiguredZone
+    ? resolveZoneDeliveryFee(matchedConfiguredZone, fallbackDeliveryCharge)
+    : fallbackDeliveryCharge;
   const currentPricing = calculatePricing();
   const deliveryCharge = currentPricing?.doorstepPickupFee ?? rawDeliveryCharge;
 

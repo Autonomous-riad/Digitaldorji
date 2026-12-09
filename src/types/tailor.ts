@@ -12,6 +12,8 @@ export interface FreePickupZone {
   lat?: number;
   lng?: number;
   approxDistanceKm?: number;
+  customFee?: number;
+  zoneRadiusKm?: number;
 }
 
 export interface SamplePickupAddress {

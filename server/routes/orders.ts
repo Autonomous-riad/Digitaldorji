@@ -2,7 +2,12 @@ import { Router, Request, Response } from 'express';
 import { db, RelationalOrder } from '../db';
 import { optionalAuth, AuthenticatedRequest } from '../auth';
 import { orderPlacementRateLimiter } from '../lib/security';
-import { validatePickupEligibility, findMatchingFreePickupZone } from '../../src/utils/geoDistance';
+import {
+  validatePickupEligibility,
+  findMatchingFreePickupZone,
+  findMatchingConfiguredZone,
+  resolveZoneDeliveryFee
+} from '../../src/utils/geoDistance';
 
 export const ordersRouter = Router();
 
@@ -72,7 +77,7 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
 
   const samplePickupAddr = orderData.referenceClothDetails?.samplePickupAddress;
 
-  const matchedDeliveryFreeZone = findMatchingFreePickupZone(settings.freePickupZones, {
+  const matchedConfiguredDeliveryZone = findMatchingConfiguredZone(settings.freePickupZones, {
     freePickupZoneId: orderData.pickupAddress?.freePickupZoneId,
     selectedPickupZoneId: isSampleDefaultDelivery ? orderData.referenceClothDetails?.selectedPickupZoneId : undefined,
     oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
@@ -102,10 +107,10 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     });
   }
 
-  // Enforce 3-km Oxygen, Chattogram Service Radius when customer provides their own fabric (unless in an admin-approved Free Pickup & Delivery zone)
+  // Enforce 3-km Oxygen, Chattogram Service Radius when customer provides their own fabric (unless in an admin-approved zone)
   let calculatedDistanceKm: number | undefined =
-    matchedDeliveryFreeZone?.approxDistanceKm ?? orderData.pickupAddress?.distanceFromShopKm;
-  if (orderType === 'custom_own_fabric' && !orderData.isDemo && !matchedDeliveryFreeZone) {
+    matchedConfiguredDeliveryZone?.approxDistanceKm ?? orderData.pickupAddress?.distanceFromShopKm;
+  if (orderType === 'custom_own_fabric' && !orderData.isDemo && !matchedConfiguredDeliveryZone) {
     const eligibility = validatePickupEligibility({
       division,
       district: orderData.pickupAddress?.district,
@@ -238,7 +243,7 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
         pickupSlot: normalizedSlot,
         pickupTimeSlot: normalizedSlot,
         oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
-        freePickupZoneId: matchedDeliveryFreeZone?.id || orderData.pickupAddress?.freePickupZoneId,
+        freePickupZoneId: matchedConfiguredDeliveryZone?.id || orderData.pickupAddress?.freePickupZoneId,
         customerLat: orderData.pickupAddress?.customerLat,
         customerLng: orderData.pickupAddress?.customerLng,
         distanceFromShopKm: calculatedDistanceKm
@@ -249,14 +254,14 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     deliveryUrgency: orderData.deliveryUrgency || 'standard',
     estimatedDeliveryDate,
     
-    // Pricing (preserve explicit 0 / Free fees cleanly)
+    // Pricing (preserve explicit 0 / Free fees cleanly & zone customFee)
     basePrice: orderData.basePrice ?? orderData.garment.basePrice ?? 0,
     customizationTotal: orderData.customizationTotal ?? 0,
     fabricCost: orderData.fabricCost ?? 0,
     liningFee: orderData.liningFee ?? 0,
     deliverySpeedFee: orderData.deliverySpeedFee ?? 0,
     doorstepPickupFee: (() => {
-      if (matchedDeliveryFreeZone || settings.standardPickupFee === 0) {
+      if (settings.standardPickupFee === 0) {
         return 0;
       }
       const subtotalBeforePickup =
@@ -268,14 +273,20 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
       if (typeof freeThreshold === 'number' && freeThreshold >= 0 && subtotalBeforePickup >= freeThreshold) {
         return 0;
       }
+      if (matchedConfiguredDeliveryZone) {
+        return resolveZoneDeliveryFee(matchedConfiguredDeliveryZone, orderData.doorstepPickupFee ?? 0);
+      }
       return orderData.doorstepPickupFee ?? 0;
     })(),
     discountAmount: orderData.discountAmount ?? 0,
     appliedPromoCode: orderData.appliedPromoCode,
     grandTotal: (() => {
       const clientFee = Number(orderData.doorstepPickupFee ?? 0);
-      if (matchedDeliveryFreeZone && clientFee > 0) {
-        return Math.max(0, Number(orderData.grandTotal ?? 0) - clientFee);
+      if (matchedConfiguredDeliveryZone) {
+        const expectedZoneFee = resolveZoneDeliveryFee(matchedConfiguredDeliveryZone, clientFee);
+        if (clientFee !== expectedZoneFee) {
+          return Math.max(0, Number(orderData.grandTotal ?? 0) - clientFee + expectedZoneFee);
+        }
       }
       return orderData.grandTotal ?? 0;
     })(),
@@ -309,13 +320,38 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     idempotencyKey: idempotencyKey || undefined
   };
 
-  const slotKey = newOrder.pickupAddress.pickupSlot;
+  const useSamplePickupSource = isSampleRunnerPickup && samplePickupAddr && (!isSampleDefaultDelivery || isShopFabric);
+  const pickupContactName = (useSamplePickupSource ? samplePickupAddr.fullName : undefined) || fullName;
+  const pickupContactPhone = (useSamplePickupSource ? samplePickupAddr.phone : undefined) || phone;
+  const pickupDivision = (useSamplePickupSource ? samplePickupAddr.division : undefined) || division;
+  const pickupArea =
+    (useSamplePickupSource
+      ? matchedSamplePickupFreeZone?.nameEn || samplePickupAddr.area
+      : undefined) || area;
+  const pickupStreet = (useSamplePickupSource ? samplePickupAddr.streetAddress : undefined) || streetAddress;
+  const pickupFlat = (useSamplePickupSource ? samplePickupAddr.apartmentFloor : undefined) || orderData.pickupAddress?.apartmentFloor || '';
+  const pickupDateVal = (useSamplePickupSource ? samplePickupAddr.pickupDate : undefined) || newOrder.pickupAddress.pickupDate;
+  const slotKey = (useSamplePickupSource ? samplePickupAddr.pickupSlot : undefined) || newOrder.pickupAddress.pickupSlot;
   const timeSlotMap: Record<string, { timeSlot: string; slotLabel: string }> = {
     morning: { timeSlot: '10:00 AM - 01:00 PM', slotLabel: 'Morning (10 AM - 1 PM)' },
     afternoon: { timeSlot: '02:00 PM - 05:00 PM', slotLabel: 'Afternoon (2 PM - 5 PM)' },
     evening: { timeSlot: '06:00 PM - 09:00 PM', slotLabel: 'Evening (6 PM - 9 PM)' }
   };
   const resolvedSlot = timeSlotMap[slotKey] || timeSlotMap.morning;
+
+  const pickupKind: 'own_fabric' | 'sample_garment' | 'fabric_and_sample' =
+    isSampleRunnerPickup
+      ? isShopFabric
+        ? 'sample_garment'
+        : 'fabric_and_sample'
+      : 'own_fabric';
+
+  const pickupDescription =
+    pickupKind === 'sample_garment'
+      ? `Sample Garment (${orderData.referenceClothDetails?.tagNumber || 'REF'}): ${orderData.referenceClothDetails?.description || 'Clone fit sample'}`
+      : pickupKind === 'fabric_and_sample'
+      ? `Fabric + Sample (${orderData.referenceClothDetails?.tagNumber || 'REF'}): ${newOrder.fabricDetails.fabricType || 'Own Fabric'}`
+      : newOrder.fabricDetails.specialInstructions || `${newOrder.fabricDetails.fabricType || 'Fabric'} (${newOrder.fabricDetails.colorName || 'Default'})`;
 
   // Create pickup logistics record
   const newPickup = {
@@ -324,17 +360,22 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     order_id: newOrder.id,
     orderNumber: newOrder.orderNumber,
     order_number: newOrder.orderNumber,
-    customerName: fullName,
-    customer_name: fullName,
-    customerPhone: phone,
-    phone,
-    division,
-    area,
-    distanceFromShopKm: calculatedDistanceKm,
-    address: `${streetAddress}, ${orderData.pickupAddress?.apartmentFloor || ''}`,
-    pickup_address: `${streetAddress}, ${orderData.pickupAddress?.apartmentFloor || ''}`,
-    scheduledDate: newOrder.pickupAddress.pickupDate,
-    preferred_date: newOrder.pickupAddress.pickupDate,
+    pickupKind,
+    sampleTagNumber: orderData.referenceClothDetails?.tagNumber,
+    customerName: pickupContactName,
+    customer_name: pickupContactName,
+    customerPhone: pickupContactPhone,
+    phone: pickupContactPhone,
+    division: pickupDivision,
+    area: pickupArea,
+    zoneName: matchedSamplePickupFreeZone?.nameEn || pickupArea,
+    distanceFromShopKm: useSamplePickupSource
+      ? (matchedSamplePickupFreeZone?.approxDistanceKm ?? samplePickupAddr?.distanceFromShopKm ?? calculatedDistanceKm)
+      : calculatedDistanceKm,
+    address: `${pickupStreet}${pickupFlat ? `, ${pickupFlat}` : ''}`,
+    pickup_address: `${pickupStreet}${pickupFlat ? `, ${pickupFlat}` : ''}`,
+    scheduledDate: pickupDateVal,
+    preferred_date: pickupDateVal,
     timeSlot: resolvedSlot.timeSlot,
     slot: resolvedSlot.slotLabel,
     preferred_slot: slotKey,
@@ -343,10 +384,10 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
     fabricType: newOrder.fabricDetails.fabricType,
     colorName: newOrder.fabricDetails.colorName,
     lengthGaz: newOrder.fabricDetails.lengthGaz || 3.5,
-    sampleGarmentProvided: newOrder.measurementMethod === 'sample_pickup' || newOrder.measurementMethod === 'reference_sample',
+    sampleGarmentProvided: newOrder.measurementMethod === 'reference_sample',
     securityBagCode: `BAG-CTG-${Math.floor(100 + Math.random() * 900)}`,
-    fabricNotes: newOrder.fabricDetails.specialInstructions || `${newOrder.fabricDetails.fabricType || 'Fabric'} (${newOrder.fabricDetails.colorName || 'Default'})`,
-    notes: newOrder.fabricDetails.specialInstructions || `${newOrder.fabricDetails.fabricType || 'Fabric'} (${newOrder.fabricDetails.colorName || 'Default'})`
+    fabricNotes: pickupDescription,
+    notes: pickupDescription
   };
 
   // Atomic database save
@@ -384,10 +425,11 @@ ordersRouter.post('/', orderPlacementRateLimiter, optionalAuth, (req: Authentica
       }
     }
 
-    // If customer has fabric to pick up, add pickup record
+    // Create pickup record for customer own-fabric OR Sample Runner Pickup
     if (
       newOrder.fabricDetails.fabricSource === 'customer_own' ||
-      newOrder.fabricDetails.fabricSource === 'customer_provided'
+      newOrder.fabricDetails.fabricSource === 'customer_provided' ||
+      isSampleRunnerPickup
     ) {
       const existingPicIdx = data.pickups.findIndex(p => p.orderId === newOrder.id);
       if (existingPicIdx >= 0) {
