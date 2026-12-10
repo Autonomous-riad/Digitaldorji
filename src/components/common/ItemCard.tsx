@@ -21,6 +21,10 @@ export type ItemCardProps =
       loading?: 'lazy' | 'eager';
       onInspect?: (fabric: FabricProduct) => void;
       onAction: (fabric: FabricProduct) => void;
+      actionLabel?: string;
+      matchNote?: string;
+      estimatedTotalLabel?: string;
+      isSelected?: boolean;
     };
 
 export const ItemCard: React.FC<ItemCardProps> = (props) => {
@@ -31,9 +35,17 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
   const garment = isGarment ? (item as GarmentItem) : null;
   const fabric = !isGarment ? (item as FabricProduct) : null;
   const fabricStock = fabric ? getFabricAvailabilityStatus(fabric.inStock, fabric.stockGaz) : null;
+  const fabricOutOfStock = fabricStock?.tier === 'out_of_stock';
+  const isSelectedFabric = !isGarment && Boolean(props.isSelected);
 
   return (
-    <div className="chrome-optimize-render bg-cream-50 rounded-xl sm:rounded-2xl border border-cream-300 overflow-hidden hover:shadow-lg hover:border-purple-950 transition-all duration-300 flex flex-col h-full group active:scale-[0.99]">
+    <div
+      className={`chrome-optimize-render bg-cream-50 rounded-xl sm:rounded-2xl border overflow-hidden hover:shadow-lg transition-all duration-300 flex flex-col h-full group active:scale-[0.99] ${
+        isSelectedFabric
+          ? 'border-[#2C3A52] ring-2 ring-[#2C3A52]/25'
+          : 'border-cream-300 hover:border-purple-950'
+      }`}
+    >
       {/* Fixed aspect ratio 4/3 image container */}
       <div 
         onClick={() => {
@@ -80,7 +92,14 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
               <span>{t(garment.categoryEn, garment.categoryBn)}</span>
             )}
             {!isGarment && fabric && (
-              <span>{fabric.sku} • {fabric.pattern}</span>
+              <span className="inline-flex items-center gap-1.5 flex-wrap">
+                <span>{fabric.sku} • {fabric.pattern}</span>
+                {props.matchNote && (
+                  <span className="text-[#2C3A52] font-bold normal-case tracking-normal">
+                    · {props.matchNote}
+                  </span>
+                )}
+              </span>
             )}
           </div>
 
@@ -196,11 +215,16 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
                   {t('Price', 'কাপড়ের মূল্য')}
                 </span>
                 <div className="flex items-baseline gap-0.5">
-                  <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono">
+                  <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono tabular-nums">
                     {formatBDT(fabric.pricePerGaz, { useBanglaNumerals: lang === 'bn' })}
                   </span>
                   <span className="text-[10px] text-purple-950/70 font-medium">{t('/Gaz', '/গজ')}</span>
                 </div>
+                {props.estimatedTotalLabel && (
+                  <span className="text-[11px] font-semibold text-[#2C3A52] font-mono tabular-nums block mt-0.5">
+                    {props.estimatedTotalLabel}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 w-full sm:w-auto">
@@ -218,13 +242,14 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
 
                 <button
                   type="button"
+                  disabled={fabricOutOfStock}
                   onClick={() => props.onAction(fabric)}
-                  aria-label={`${fabric.nameEn} কাপড় দিয়ে সেলাই শুরু করুন`}
-                  className="w-full sm:w-auto px-3 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50 text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950 min-h-[38px] sm:min-h-[40px]"
-                  title={t('Select Garment to Tailor', 'পোশাক বেছে নিয়ে সেলাই করুন')}
+                  aria-label={props.actionLabel || `${fabric.nameEn} কাপড় দিয়ে সেলাই শুরু করুন`}
+                  className="w-full sm:w-auto px-3 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 active:bg-purple-950 disabled:opacity-45 disabled:cursor-not-allowed text-cream-50 text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950 min-h-[38px] sm:min-h-[40px] whitespace-nowrap"
+                  title={props.actionLabel || t('Select Garment to Tailor', 'পোশাক বেছে নিয়ে সেলাই করুন')}
                 >
                   <Scissors className="w-3.5 h-3.5 text-cream-50 shrink-0" />
-                  <span>{t('Tailor with Fabric', 'সেলাই করুন')}</span>
+                  <span>{props.actionLabel || t('Tailor with Fabric', 'সেলাই করুন')}</span>
                 </button>
               </div>
             </>

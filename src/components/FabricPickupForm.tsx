@@ -8,7 +8,6 @@ import {
   getThanasForDistrict, 
   getDeliveryChargeForDistrict 
 } from '../data/bangladeshGeo';
-import { DIGITAL_FABRICS_DATA } from '../data/fabrics';
 import { 
   OXYGEN_CHATTOGRAM_ZONES, 
   validatePickupEligibility, 
@@ -20,8 +19,6 @@ import {
   findMatchingConfiguredZone,
   resolveZoneDeliveryFee
 } from '../utils/geoDistance';
-import { FabricProduct } from '../types/tailor';
-import { getFabricAvailabilityStatus } from '../utils/stockAvailability';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { StoreFreeZoneMap, StoreFreeZoneSelection } from './maps/StoreFreeZoneMap';
 import { PickupAddressSchema, formatZodErrors, formatBDPhoneInput, normalizeBDPhone } from '../utils/validation';
@@ -41,25 +38,21 @@ import {
   Calendar,
   Clock,
   AlertTriangle,
-  Search,
   X,
-  Sparkles,
   Camera,
   Upload,
   Bookmark
 } from 'lucide-react';
-import { countFacetValues, toggleArrayValue } from '../utils/facetedFilter';
 
 export const FabricPickupForm: React.FC = () => {
   const { 
     t, 
     activeGarment, 
-    fabrics,
     shopSettings,
     fabricDetails, 
     updateFabricDetails, 
     selectedShopFabric,
-    selectShopFabric,
+    openFabricCatalogForOrder,
     pickupAddress, 
     updatePickupAddress, 
     deliverySameAsPickup,
@@ -84,12 +77,6 @@ export const FabricPickupForm: React.FC = () => {
     landmark?: string;
     is_default?: boolean;
   }>>([]);
-  const [showFabricPicker, setShowFabricPicker] = useState(!selectedShopFabric);
-  const [pickerSearch, setPickerSearch] = useState('');
-  const [pickerMaterials, setPickerMaterials] = useState<string[]>([]);
-  const [pickerColors, setPickerColors] = useState<string[]>([]);
-  const [pickerRecommendedOnly, setPickerRecommendedOnly] = useState(false);
-  const [pickerInStockOnly, setPickerInStockOnly] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [showOwnFabricPinError, setShowOwnFabricPinError] = useState(false);
 
@@ -116,8 +103,6 @@ export const FabricPickupForm: React.FC = () => {
       cancelled = true;
     };
   }, [authUserId, authUserRole]);
-
-  const catalogFabrics = fabrics && fabrics.length > 0 ? fabrics : DIGITAL_FABRICS_DATA;
 
   if (!activeGarment) {
     return (
@@ -315,70 +300,6 @@ export const FabricPickupForm: React.FC = () => {
     : localOrFallbackFee;
   const currentPricing = calculatePricing();
   const deliveryCharge = currentPricing?.doorstepPickupFee ?? rawDeliveryCharge;
-
-  // Faceted in-flow fabric picker computations
-  const pickerMaterialFacets = useMemo(() => {
-    const counts = countFacetValues(catalogFabrics, (f) => [(f.materialCategory || '').toLowerCase()]);
-    return Array.from(counts.entries())
-      .map(([key, count]) => ({
-        key,
-        label: key.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-        count,
-      }))
-      .sort((a, b) => b.count - a.count);
-  }, [catalogFabrics]);
-
-  const pickerColorFacets = useMemo(() => {
-    const seen = new Map<string, string>();
-    catalogFabrics.forEach((f) => {
-      if (f.colorHex && !seen.has(f.colorHex)) {
-        seen.set(f.colorHex, f.colorName || f.colorHex);
-      }
-    });
-    return Array.from(seen.entries()).map(([hex, name]) => ({ hex, name }));
-  }, [catalogFabrics]);
-
-  const filteredPickerFabrics = useMemo(() => {
-    const q = pickerSearch.trim().toLowerCase();
-    return catalogFabrics
-      .filter((fab) => {
-        const availGaz = fab.stockGaz !== undefined ? fab.stockGaz : 85;
-        const inStock = fab.inStock !== false && availGaz > 0;
-        if (pickerInStockOnly && !inStock) return false;
-        if (pickerRecommendedOnly && !fab.suitableGarmentIds.includes(activeGarment.id)) return false;
-        if (
-          pickerMaterials.length > 0 &&
-          !pickerMaterials.includes((fab.materialCategory || '').toLowerCase())
-        ) {
-          return false;
-        }
-        if (pickerColors.length > 0 && !pickerColors.includes(fab.colorHex)) return false;
-        if (q) {
-          const hit =
-            (fab.nameEn || '').toLowerCase().includes(q) ||
-            (fab.nameBn || '').toLowerCase().includes(q) ||
-            (fab.colorName || '').toLowerCase().includes(q) ||
-            (fab.materialComposition || '').toLowerCase().includes(q) ||
-            (fab.pattern || '').toLowerCase().includes(q);
-          if (!hit) return false;
-        }
-        return true;
-      })
-      .sort((a, b) => {
-        const aSuit = a.suitableGarmentIds.includes(activeGarment.id) ? 1 : 0;
-        const bSuit = b.suitableGarmentIds.includes(activeGarment.id) ? 1 : 0;
-        if (bSuit !== aSuit) return bSuit - aSuit;
-        return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
-      });
-  }, [
-    catalogFabrics,
-    activeGarment.id,
-    pickerSearch,
-    pickerMaterials,
-    pickerColors,
-    pickerRecommendedOnly,
-    pickerInStockOnly,
-  ]);
 
   const syncSamplePickupAddress = (patch: Partial<typeof pickupAddress>) => {
     if (!isSampleRunnerActive) return;
@@ -827,7 +748,7 @@ export const FabricPickupForm: React.FC = () => {
     });
   };
 
-  const handleSelectFabricSource = (mode: 'shop_fabric' | 'customer_provided', notifySwitch = false) => {
+  const handleSelectFabricSource = (mode: 'shop_fabric' | 'customer_provided') => {
     setShowOwnFabricPinError(false);
     if (mode === 'customer_provided') {
       updateFabricDetails({
@@ -838,27 +759,9 @@ export const FabricPickupForm: React.FC = () => {
         lengthGaz: fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz
       });
     } else {
-      const defaultFab = selectedShopFabric || catalogFabrics.find(f => f.inStock !== false && (f.stockGaz === undefined || f.stockGaz > 0) && f.suitableGarmentIds.includes(activeGarment.id)) || catalogFabrics[0];
-      if (!selectedShopFabric && defaultFab) {
-        selectShopFabric(defaultFab);
-      }
-      updateFabricDetails({
-        fabricSource: 'shop_fabric',
-        hasFabricAtHome: false,
-        fabricType: defaultFab?.nameEn || fabricDetails.fabricType,
-        colorName: defaultFab?.colorName || fabricDetails.colorName,
-        selectedShopFabricId: defaultFab?.id,
-        selectedShopFabric: defaultFab
-      });
-      if (notifySwitch) {
-        setShowFabricPicker(true);
-        toast.success(
-          t(
-            'Switched to Website Fabric + Tailoring — nationwide delivery is now available.',
-            'ওয়েবসাইটের কাপড় + সেলাইয়ে পরিবর্তন করা হয়েছে — সারাদেশে ডেলিভারি চালু হয়েছে।'
-          )
-        );
-      }
+      // Open the full Fabric Catalog in order-aware picker mode so the customer chooses their cloth
+      // while preserving their selected garment, sizes/measurements, and design customizations.
+      openFabricCatalogForOrder('pickup_details');
     }
   };
 
@@ -982,8 +885,13 @@ export const FabricPickupForm: React.FC = () => {
     }
 
     if (fabricDetails.fabricSource === 'shop_fabric' && !selectedShopFabric) {
-      toast.error(t('Please select an Atelier fabric from the catalog or switch to "I Have My Own Fabric"', 'ক্যাটালগ থেকে কাপড় নির্বাচন করুন অথবা "নিজস্ব কাপড়" অপশন বেছে নিন'));
-      setShowFabricPicker(true);
+      toast.error(
+        t(
+          'Please select an Atelier fabric from the catalog or switch to "I Have My Own Fabric".',
+          'ক্যাটালগ থেকে কাপড় নির্বাচন করুন অথবা "নিজস্ব কাপড়" অপশন বেছে নিন।'
+        )
+      );
+      openFabricCatalogForOrder('pickup_details');
       return false;
     }
 
@@ -1011,20 +919,6 @@ export const FabricPickupForm: React.FC = () => {
   };
 
   const pricing = calculatePricing();
-
-  const handleSwitchToShopFabric = (fabric: FabricProduct) => {
-    selectShopFabric(fabric);
-    updateFabricDetails({
-      fabricSource: 'shop_fabric',
-      hasFabricAtHome: false,
-      fabricType: fabric.nameEn,
-      colorName: fabric.colorName,
-      selectedShopFabricId: fabric.id,
-      selectedShopFabric: fabric
-    });
-    setShowFabricPicker(false);
-    toast.success(t(`Selected ${fabric.nameEn}`, `${fabric.nameEn} নির্বাচন করা হয়েছে`));
-  };
 
   return (
     <div className="max-w-5xl mx-auto space-y-6 pb-32 sm:pb-12">
@@ -1079,33 +973,6 @@ export const FabricPickupForm: React.FC = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => handleSelectFabricSource('shop_fabric')}
-            className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
-              !isOwnFabric
-                ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-2 ring-[#2C3A52]/15 shadow-xs'
-                : 'border-[#DCE0E6] bg-[#F6F4EF]/60 hover:bg-[#EFECE6]/70 text-[#434C5E]'
-            }`}
-          >
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-              !isOwnFabric ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]' : 'bg-[#FCFBF8] text-[#434C5E] border-[#C5CBD4]'
-            }`}>
-              <Store className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs sm:text-sm font-bold text-[#1E2530]">
-                  {t('Use Atelier Catalog Fabric', 'অ্যাটেলিয়ারের কাপড় ব্যবহার করুন')}
-                </span>
-                {!isOwnFabric && <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />}
-              </div>
-              <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed">
-                {t('Direct cutting in our workshop from 100% authentic Egyptian cotton, linen, or silk.', 'আমাদের স্টোরের প্রিমিয়াম কাপড় দিয়ে সরাসরি কাটিং ও সেলাই — কোনো পিকআপ ঝামেলা নেই।')}
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
             onClick={() => handleSelectFabricSource('customer_provided')}
             className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
               isOwnFabric
@@ -1130,28 +997,61 @@ export const FabricPickupForm: React.FC = () => {
               </p>
             </div>
           </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectFabricSource('shop_fabric')}
+            className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
+              !isOwnFabric
+                ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-2 ring-[#2C3A52]/15 shadow-xs'
+                : 'border-[#DCE0E6] bg-[#F6F4EF]/60 hover:bg-[#EFECE6]/70 text-[#434C5E]'
+            }`}
+          >
+            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+              !isOwnFabric ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]' : 'bg-[#FCFBF8] text-[#434C5E] border-[#C5CBD4]'
+            }`}>
+              <Store className="w-5 h-5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-bold text-[#1E2530]">
+                  {t('Use Atelier Catalog Fabric', 'অ্যাটেলিয়ারের কাপড় ব্যবহার করুন')}
+                </span>
+                {!isOwnFabric && <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />}
+              </div>
+              <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed">
+                {t('Direct cutting in our workshop from 100% authentic Egyptian cotton, linen, or silk.', 'আমাদের স্টোরের প্রিমিয়াম কাপড় দিয়ে সরাসরি কাটিং ও সেলাই — কোনো পিকআপ ঝামেলা নেই।')}
+              </p>
+            </div>
+          </button>
         </div>
 
-        {/* MODE A: SHOP-PROVIDED FABRIC SELECTION CARD */}
+        {/* MODE A: SHOP-PROVIDED FABRIC SUMMARY CARD */}
         {!isOwnFabric ? (
           <div className="p-4 sm:p-5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#FCFBF8] px-2.5 py-0.5 rounded border border-[#C5CBD4]">
-                  {t('Catalog Fabric', 'ক্যাটালগ কাপড়')}
+                <span className="text-[11px] font-semibold text-[#2C3A52]">
+                  {t('Selected Atelier Catalog Fabric', 'বাছাইকৃত অ্যাটেলিয়ার কাপড়')}
                 </span>
-                <h4 className="text-base font-bold text-[#1E2530] mt-1">
-                  {selectedShopFabric ? t(selectedShopFabric.nameEn, selectedShopFabric.nameBn) : t('Select a Fabric from Catalog Below', 'নিচের ক্যাটালগ থেকে কাপড় বেছে নিন')}
+                <h4 className="text-base font-bold text-[#1E2530] mt-0.5 font-serif-title">
+                  {selectedShopFabric
+                    ? t(selectedShopFabric.nameEn, selectedShopFabric.nameBn)
+                    : t('No Fabric Selected Yet', 'এখনো কোনো কাপড় নির্বাচন করা হয়নি')}
                 </h4>
               </div>
 
               <button
                 type="button"
-                onClick={() => setShowFabricPicker(!showFabricPicker)}
-                className="px-4 py-2 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                onClick={() => openFabricCatalogForOrder('pickup_details')}
+                className="min-h-[40px] px-4 py-2 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs whitespace-nowrap"
               >
                 <Scissors className="w-3.5 h-3.5" />
-                <span>{showFabricPicker ? t('Hide Fabric Picker', 'হাইড করুন') : t('Browse / Change Fabric', 'কাপড় পরিবর্তন / ব্রাউজ')}</span>
+                <span>
+                  {selectedShopFabric
+                    ? t('Change Fabric in Catalog', 'ক্যাটালগ থেকে কাপড় পরিবর্তন')
+                    : t('Open Fabric Catalog', 'ফ্যাব্রিক ক্যাটালগ খুলুন')}
+                </span>
               </button>
             </div>
 
@@ -1166,233 +1066,29 @@ export const FabricPickupForm: React.FC = () => {
                     referrerPolicy="no-referrer"
                   />
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="w-3 h-3 rounded-full border border-[#9BA3B0]" style={{ backgroundColor: selectedShopFabric.colorHex }} />
-                      <span className="font-bold text-xs text-[#1E2530]">{selectedShopFabric.colorName}</span>
-                      <span className="text-[10px] bg-[#EFECE6] px-2 py-0.5 rounded text-[#434C5E] border border-[#DCE0E6]">{selectedShopFabric.pattern}</span>
+                    <div className="flex items-center gap-2 text-xs text-[#434C5E] flex-wrap">
+                      <span
+                        className="w-3 h-3 rounded-full border border-[#9BA3B0] shrink-0"
+                        style={{ backgroundColor: selectedShopFabric.colorHex }}
+                      />
+                      <span className="font-bold text-[#1E2530]">{selectedShopFabric.colorName}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{selectedShopFabric.pattern}</span>
                     </div>
                     <p className="text-xs text-[#434C5E] mt-1">
-                      {selectedShopFabric.materialComposition} • {selectedShopFabric.weightGsm} GSM ({selectedShopFabric.yarnCount})
+                      {selectedShopFabric.materialComposition} · {selectedShopFabric.weightGsm} GSM ({selectedShopFabric.yarnCount})
                     </p>
                   </div>
                 </div>
 
                 <div className="text-right sm:border-l sm:border-[#DCE0E6] sm:pl-4">
-                  <span className="text-[11px] text-[#434C5E] block">{activeGarment.recommendedFabricGaz} {t('Gaz × ৳', 'গজ × ৳')}{selectedShopFabric.pricePerGaz}</span>
-                  <span className="text-lg font-black text-[#1E2530] font-mono">
+                  <span className="text-[11px] text-[#434C5E] block font-mono tabular-nums">
+                    {activeGarment.recommendedFabricGaz} {t('Gaz × ৳', 'গজ × ৳')}{selectedShopFabric.pricePerGaz}
+                  </span>
+                  <span className="text-lg font-black text-[#1E2530] font-mono tabular-nums">
                     ৳{Math.round(activeGarment.recommendedFabricGaz * selectedShopFabric.pricePerGaz)}
                   </span>
                 </div>
-              </div>
-            )}
-
-            {/* In-place Faceted Fabric Picker Grid */}
-            {showFabricPicker && (
-              <div className="pt-3 border-t border-[#DCE0E6] space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <h5 className="text-xs font-bold text-[#1E2530]">
-                    {t('Choose a fabric matching your garment style:', 'আপনার পছন্দের কাপড়টি নির্বাচন করুন:')}{' '}
-                    <span className="font-mono text-[#434C5E]">
-                      ({filteredPickerFabrics.length}/{catalogFabrics.length})
-                    </span>
-                  </h5>
-
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setPickerRecommendedOnly((prev) => !prev)}
-                      aria-pressed={pickerRecommendedOnly}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors flex items-center gap-1 cursor-pointer ${
-                        pickerRecommendedOnly
-                          ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
-                          : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
-                      }`}
-                    >
-                      <Sparkles className="w-3 h-3" />
-                      <span>{t('Recommended Only', 'সেরা মানানসই')}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setPickerInStockOnly((prev) => !prev)}
-                      aria-pressed={pickerInStockOnly}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors flex items-center gap-1 cursor-pointer ${
-                        pickerInStockOnly
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                          : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${pickerInStockOnly ? 'bg-emerald-600' : 'bg-[#9BA3B0]'}`} />
-                      <span>{t('In Stock', 'স্টকে আছে')}</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Search + Dynamic Material & Color Facets */}
-                <div className="space-y-2 bg-[#FCFBF8] p-2.5 rounded-xl border border-[#DCE0E6]">
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-[#5C6677] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={pickerSearch}
-                      onChange={(e) => setPickerSearch(e.target.value)}
-                      placeholder={t('Search fabric name, color, pattern...', 'কাপড়, রঙ বা প্যাটার্ন খুঁজুন...')}
-                      className="w-full h-8 pl-8 pr-7 text-xs rounded-lg border border-[#C5CBD4] bg-[#F6F4EF]/60 text-[#1E2530] focus:bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
-                    />
-                    {pickerSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setPickerSearch('')}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Dynamic Material Chips */}
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setPickerMaterials([])}
-                      className={`px-2.5 py-1 rounded-full font-semibold shrink-0 cursor-pointer transition-colors ${
-                        pickerMaterials.length === 0
-                          ? 'bg-[#2C3A52] text-[#FCFBF8]'
-                          : 'bg-[#EFECE6] text-[#1E2530] border border-[#DCE0E6] hover:bg-[#E8ECF2]'
-                      }`}
-                    >
-                      {t('All Materials', 'সব কাপড়')}
-                    </button>
-                    {pickerMaterialFacets.map((mf) => {
-                      const active = pickerMaterials.includes(mf.key);
-                      return (
-                        <button
-                          key={mf.key}
-                          type="button"
-                          onClick={() => setPickerMaterials((prev) => toggleArrayValue(prev, mf.key))}
-                          className={`px-2.5 py-1 rounded-full font-semibold shrink-0 cursor-pointer transition-colors flex items-center gap-1 ${
-                            active
-                              ? 'bg-[#2C3A52] text-[#FCFBF8]'
-                              : 'bg-[#EFECE6] text-[#1E2530] border border-[#DCE0E6] hover:bg-[#E8ECF2]'
-                          }`}
-                        >
-                          {active && <Check className="w-2.5 h-2.5" />}
-                          <span>{mf.label}</span>
-                          <span className="opacity-75">({mf.count})</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Dynamic Color Swatches */}
-                  {pickerColorFacets.length > 0 && (
-                    <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-[#DCE0E6]/70">
-                      <span className="text-[10px] font-bold uppercase text-[#5C6677]">
-                        {t('Colors:', 'রঙ:')}
-                      </span>
-                      {pickerColorFacets.map((c) => {
-                        const active = pickerColors.includes(c.hex);
-                        return (
-                          <button
-                            key={c.hex}
-                            type="button"
-                            title={c.name}
-                            onClick={() => setPickerColors((prev) => toggleArrayValue(prev, c.hex))}
-                            className={`w-5 h-5 rounded-full border cursor-pointer transition-transform ${
-                              active
-                                ? 'scale-125 ring-2 ring-[#2C3A52] ring-offset-1 border-[#2C3A52]'
-                                : 'border-[#9BA3B0] hover:scale-110'
-                            }`}
-                            style={{ backgroundColor: c.hex }}
-                          />
-                        );
-                      })}
-                      {(pickerMaterials.length > 0 || pickerColors.length > 0 || pickerRecommendedOnly || pickerSearch) && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPickerMaterials([]);
-                            setPickerColors([]);
-                            setPickerRecommendedOnly(false);
-                            setPickerSearch('');
-                          }}
-                          className="ml-auto text-[11px] font-bold text-rose-700 hover:underline cursor-pointer"
-                        >
-                          {t('Reset', 'রিসেট')}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                {filteredPickerFabrics.length > 0 ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-72 overflow-y-auto p-1">
-                    {filteredPickerFabrics.map((fab) => {
-                      const isCurrent = selectedShopFabric?.id === fab.id;
-                      const isSuitable = fab.suitableGarmentIds.includes(activeGarment.id);
-                      const fabricStatus = getFabricAvailabilityStatus(fab.inStock, fab.stockGaz);
-                      const outOfStock = fabricStatus.tier === 'out_of_stock';
-
-                      return (
-                        <button
-                          key={fab.id}
-                          type="button"
-                          disabled={outOfStock}
-                          onClick={() => handleSwitchToShopFabric(fab)}
-                          className={`p-3 rounded-xl border text-left flex items-start gap-2.5 transition-all cursor-pointer disabled:opacity-50 ${
-                            isCurrent
-                              ? 'border-[#2C3A52] bg-[#FCFBF8] ring-2 ring-[#2C3A52]/20 shadow-xs'
-                              : 'border-[#DCE0E6] bg-[#FCFBF8] hover:border-[#9BA3B0]'
-                          }`}
-                        >
-                          <img
-                            src={fab.image}
-                            alt={fab.nameEn}
-                            loading="lazy"
-                            className="w-12 h-12 rounded-lg object-cover border border-[#DCE0E6] shrink-0"
-                            referrerPolicy="no-referrer"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center justify-between gap-1">
-                              <h6 className="font-bold text-xs text-[#1E2530] truncate">{t(fab.nameEn, fab.nameBn)}</h6>
-                              {isSuitable && (
-                                <span className="text-[9px] text-[#2C3A52] font-bold bg-[#E8ECF2] px-1.5 py-0.2 rounded shrink-0">
-                                  ★
-                                </span>
-                              )}
-                            </div>
-                            <span className="text-[10px] text-[#434C5E] block truncate">{fab.colorName} • {fab.materialCategory}</span>
-                            <div className="flex items-center justify-between mt-1">
-                              <span className="text-xs font-black text-[#1E2530] font-mono">৳{fab.pricePerGaz}/Gaz</span>
-                              <span className={`text-[10px] font-bold whitespace-nowrap ${fabricStatus.textClass}`}>
-                                {t(fabricStatus.compactEn, fabricStatus.compactBn)}
-                              </span>
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="text-center py-6 bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] space-y-1.5">
-                    <p className="text-xs font-semibold text-[#434C5E]">
-                      {t('No fabrics matched these filters.', 'এই ফিল্টারে কোনো কাপড় পাওয়া যায়নি।')}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPickerMaterials([]);
-                        setPickerColors([]);
-                        setPickerRecommendedOnly(false);
-                        setPickerInStockOnly(false);
-                        setPickerSearch('');
-                      }}
-                      className="text-xs font-bold text-[#2C3A52] underline cursor-pointer"
-                    >
-                      {t('Show all fabrics', 'সব কাপড় দেখুন')}
-                    </button>
-                  </div>
-                )}
               </div>
             )}
           </div>
@@ -1699,7 +1395,7 @@ export const FabricPickupForm: React.FC = () => {
               {isOwnFabric && (
                 <button
                   type="button"
-                  onClick={() => handleSelectFabricSource('shop_fabric', true)}
+                  onClick={() => handleSelectFabricSource('shop_fabric')}
                   className="py-2 px-3.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap shrink-0"
                 >
                   <Store className="w-3.5 h-3.5" />

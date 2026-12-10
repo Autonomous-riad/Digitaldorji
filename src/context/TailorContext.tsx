@@ -89,6 +89,10 @@ interface TailorContextType {
   selectedShopFabric: FabricProduct | null;
   selectShopFabric: (fabric: FabricProduct | null) => void;
   startOrderWithFabric: (fabric: FabricProduct, targetGarment?: GarmentItem) => void;
+  isPickingFabricForOrder: boolean;
+  openFabricCatalogForOrder: (returnStep?: AppStep) => void;
+  attachFabricToCurrentOrder: (fabric: FabricProduct) => void;
+  cancelFabricCatalogForOrder: () => void;
   
   // Active Wizard draft
   activeGarment: GarmentItem | null;
@@ -236,7 +240,23 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
   }, []);
   const [role, setRole] = useState<AppRole>('customer');
-  const [activeStep, setActiveStep] = useState<AppStep>('home');
+  const [activeStep, setActiveStepRaw] = useState<AppStep>('home');
+  const [fabricPickerState, setFabricPickerState] = useState<{
+    active: boolean;
+    returnStep: AppStep;
+    previousSource: 'shop_fabric' | 'customer_provided';
+  }>({
+    active: false,
+    returnStep: 'pickup_details',
+    previousSource: 'customer_provided',
+  });
+
+  const setActiveStep = useCallback((step: AppStep) => {
+    setActiveStepRaw(step);
+    if (step !== 'fabric_catalog') {
+      setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
+    }
+  }, []);
   
   // Fabrics data & active selection (Dynamically synchronized with the database)
   const [fabrics, setFabrics] = useState<FabricProduct[]>(DIGITAL_FABRICS_DATA);
@@ -493,13 +513,13 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     () => initialDraft?.stitchingSpecs ?? DEFAULT_STITCHING_SPECS
   );
   
-  // Fabric details: synchronized with selectedShopFabric (starts unselected/0 cost until chosen)
+  // Fabric details: default to customer-provided own fabric (0 fabric cost until shop fabric is chosen)
   const [fabricDetails, setFabricDetails] = useState<FabricDetails>(
     () => initialDraft?.fabricDetails ?? {
-      fabricSource: 'shop_fabric',
-      hasFabricAtHome: false,
-      fabricType: DIGITAL_FABRICS_DATA[0]?.nameEn || 'Royal Egyptian Cotton',
-      colorName: DIGITAL_FABRICS_DATA[0]?.colorName || 'Pure White',
+      fabricSource: 'customer_provided',
+      hasFabricAtHome: true,
+      fabricType: 'Cotton / Linen',
+      colorName: 'As Provided',
       lengthGaz: 2.5,
       needLiningAstra: false,
       specialInstructions: '',
@@ -765,7 +785,66 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       specialInstructions: ''
     });
 
-    setActiveStep('measurements');
+    setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
+    setActiveStepRaw('measurements');
+  };
+
+  const openFabricCatalogForOrder = (returnStep: AppStep = 'pickup_details') => {
+    setFabricPickerState({
+      active: true,
+      returnStep,
+      previousSource: fabricDetails.fabricSource,
+    });
+    setActiveStepRaw('fabric_catalog');
+  };
+
+  const attachFabricToCurrentOrder = (fabric: FabricProduct) => {
+    const reqGaz = activeGarment?.recommendedFabricGaz || fabricDetails.lengthGaz || 2.5;
+    const opacityLower = (fabric.opacity || '').toLowerCase();
+    const matchedOpacityAttr = (libraries.attributes || []).find(
+      (a) =>
+        a.group === 'fabric_opacity' &&
+        (a.key.toLowerCase() === opacityLower || a.name_en.toLowerCase() === opacityLower)
+    );
+    const needLiningAstra = matchedOpacityAttr
+      ? Boolean(matchedOpacityAttr.recommends_lining)
+      : opacityLower.includes('lining recommended') || opacityLower === 'sheer';
+
+    setSelectedShopFabric(fabric);
+    setFabricDetails((prev) => ({
+      ...prev,
+      fabricSource: 'shop_fabric',
+      hasFabricAtHome: false,
+      fabricType: fabric.nameEn,
+      colorName: fabric.colorName,
+      lengthGaz: reqGaz,
+      needLiningAstra,
+      selectedShopFabricId: fabric.id,
+      selectedShopFabric: fabric,
+      fabricCost: Math.round(reqGaz * fabric.pricePerGaz),
+    }));
+
+    const targetStep = fabricPickerState.returnStep || 'pickup_details';
+    setFabricPickerState((prev) => ({ ...prev, active: false }));
+    setActiveStepRaw(targetStep);
+  };
+
+  const cancelFabricCatalogForOrder = () => {
+    const targetStep = fabricPickerState.returnStep || 'pickup_details';
+    const shouldRevertToOwn =
+      fabricPickerState.previousSource === 'customer_provided' || !selectedShopFabric;
+
+    if (shouldRevertToOwn) {
+      setFabricDetails((prev) => ({
+        ...prev,
+        fabricSource: 'customer_provided',
+        hasFabricAtHome: true,
+        fabricCost: 0,
+      }));
+    }
+
+    setFabricPickerState((prev) => ({ ...prev, active: false }));
+    setActiveStepRaw(targetStep);
   };
 
   // Start order with garment
@@ -797,12 +876,17 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setMeasurements(defaultMeas);
     }
 
+    setSelectedShopFabric(null);
     setFabricDetails(prev => ({
       ...prev,
+      fabricSource: 'customer_provided',
+      hasFabricAtHome: true,
+      fabricType: prev.fabricSource === 'customer_provided' && prev.fabricType ? prev.fabricType : 'Cotton / Linen',
+      colorName: prev.fabricSource === 'customer_provided' && prev.colorName ? prev.colorName : 'As Provided',
       lengthGaz: enriched.recommendedFabricGaz,
-      fabricCost: prev.fabricSource === 'shop_fabric' && prev.selectedShopFabric 
-        ? enriched.recommendedFabricGaz * prev.selectedShopFabric.pricePerGaz 
-        : 0
+      selectedShopFabricId: undefined,
+      selectedShopFabric: undefined,
+      fabricCost: 0
     }));
 
     setActiveStep('measurements');
@@ -1488,6 +1572,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       selectedShopFabric,
       selectShopFabric,
       startOrderWithFabric,
+      isPickingFabricForOrder: fabricPickerState.active,
+      openFabricCatalogForOrder,
+      attachFabricToCurrentOrder,
+      cancelFabricCatalogForOrder,
 
       activeGarment,
       measurementMethod,
@@ -1550,6 +1638,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       t,
       role,
       activeStep,
+      setActiveStep,
+      fabricPickerState,
       fabrics,
       garments,
       libraries,

@@ -24,6 +24,7 @@ import {
   Check,
   Layers,
   X,
+  ArrowLeft,
   ArrowRight,
   ArrowUpDown,
   Sparkles,
@@ -31,6 +32,7 @@ import {
   Heart,
   Baby,
 } from 'lucide-react';
+import { toast } from 'sonner';
 
 type FabricSortBy = 'featured' | 'price_low' | 'price_high' | 'weight_light';
 type FabricGenderFilter = 'all' | GenderCategory;
@@ -40,7 +42,24 @@ function isFabricInStock(fab: FabricProduct): boolean {
 }
 
 export const FabricCatalog: React.FC = () => {
-  const { t, lang, fabrics, garments, libraries, startOrderWithFabric } = useTailor();
+  const {
+    t,
+    lang,
+    fabrics,
+    garments,
+    libraries,
+    activeGarment,
+    measurementMethod,
+    selectedSizePreset,
+    selectedShopFabric,
+    isPickingFabricForOrder,
+    startOrderWithFabric,
+    attachFabricToCurrentOrder,
+    cancelFabricCatalogForOrder,
+  } = useTailor();
+
+  const orderPickerActive = Boolean(isPickingFabricForOrder && activeGarment);
+  const [pickerMatchOnly, setPickerMatchOnly] = useState<boolean>(false);
 
   const formatMaterialLabel = (key: string, currentLang: 'en' | 'bn'): string => {
     const lower = (key || '').toLowerCase();
@@ -389,15 +408,29 @@ export const FabricCatalog: React.FC = () => {
     }));
   }, [allFabrics, facetPredicates, priceBrackets]);
 
+  const activeOrderMatchCount = useMemo(() => {
+    if (!orderPickerActive || !activeGarment) return 0;
+    return allFabrics.filter((f) => (f.suitableGarmentIds || []).includes(activeGarment.id)).length;
+  }, [orderPickerActive, activeGarment, allFabrics]);
+
   // Final filtered & sorted fabric list
   const filteredFabrics = useMemo(() => {
-    return crossFilterItems(allFabrics, facetPredicates).sort((a, b) => {
+    let list = crossFilterItems(allFabrics, facetPredicates);
+    if (orderPickerActive && activeGarment && pickerMatchOnly) {
+      list = list.filter((f) => (f.suitableGarmentIds || []).includes(activeGarment.id));
+    }
+    return list.sort((a, b) => {
+      if (orderPickerActive && activeGarment && sortBy === 'featured') {
+        const aMatch = (a.suitableGarmentIds || []).includes(activeGarment.id) ? 1 : 0;
+        const bMatch = (b.suitableGarmentIds || []).includes(activeGarment.id) ? 1 : 0;
+        if (bMatch !== aMatch) return bMatch - aMatch;
+      }
       if (sortBy === 'price_low') return a.pricePerGaz - b.pricePerGaz;
       if (sortBy === 'price_high') return b.pricePerGaz - a.pricePerGaz;
       if (sortBy === 'weight_light') return (a.weightGsm || 999) - (b.weightGsm || 999);
       return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
     });
-  }, [allFabrics, facetPredicates, sortBy]);
+  }, [allFabrics, facetPredicates, sortBy, orderPickerActive, activeGarment, pickerMatchOnly]);
 
   const drawerActiveFiltersCount =
     selectedPatterns.length +
@@ -415,6 +448,7 @@ export const FabricCatalog: React.FC = () => {
     setSelectedGarmentIds([]);
     setSelectedPriceBrackets([]);
     setOnlyInStock(false);
+    setPickerMatchOnly(false);
     setSearchQuery('');
     setSortBy('featured');
   };
@@ -578,8 +612,112 @@ export const FabricCatalog: React.FC = () => {
     startOrderWithFabric(fabric, garment);
   };
 
+  const handleSelectFabricForCurrentOrder = (fabric: FabricProduct) => {
+    if (!isFabricInStock(fabric)) {
+      toast.error(t('This fabric is currently out of stock.', 'এই কাপড়টি বর্তমানে স্টকে নেই।'));
+      return;
+    }
+    setInspectFabric(null);
+    setShowGarmentSelectModal(null);
+    const reqGaz = activeGarment?.recommendedFabricGaz || 2.5;
+    const totalCost = Math.round(reqGaz * fabric.pricePerGaz);
+    attachFabricToCurrentOrder(fabric);
+    toast.success(
+      t(
+        `Selected "${fabric.nameEn}" (${reqGaz} Gaz · ৳${totalCost}) for your ${activeGarment?.nameEn || 'order'}.`,
+        `আপনার ${activeGarment?.nameBn || 'অর্ডার'}-এর জন্য "${fabric.nameBn}" (${reqGaz} গজ · ৳${totalCost}) বাছাই করা হয়েছে।`
+      )
+    );
+  };
+
+  const activeOrderSizeSummary = useMemo(() => {
+    if (measurementMethod === 'preset_size') {
+      return selectedSizePreset
+        ? t(`Standard Size ${selectedSizePreset}`, `স্ট্যান্ডার্ড সাইজ ${selectedSizePreset}`)
+        : t('Standard Size', 'স্ট্যান্ডার্ড সাইজ');
+    }
+    if (measurementMethod === 'reference_sample') {
+      return t('Sample Cloth Fit', 'স্যাম্পল পোশাক মাপ');
+    }
+    if (measurementMethod === 'home_technician') {
+      return t('Home Tailor Measurement', 'হোম টেইলার মাপ');
+    }
+    return t('Manual Tape Fit', 'ম্যানুয়াল মাপ');
+  }, [measurementMethod, selectedSizePreset, t]);
+
   return (
     <div className="space-y-6 sm:space-y-8 pb-12">
+      {/* Order-Aware Fabric Picker Banner (Shown when opened from Step 3) */}
+      {orderPickerActive && activeGarment && (
+        <div className="bg-[#F4F1EA] border border-[#C5CBD4] rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <OptimizedImage
+              src={activeGarment.image}
+              alt={activeGarment.nameEn}
+              fallbackSrc="/images/garments/panjabi-kurta.jpg"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover border border-[#DCE0E6] shrink-0"
+            />
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-[#1E2530] font-serif-title leading-snug">
+                {t(
+                  `Choose Atelier Fabric for ${activeGarment.nameEn}`,
+                  `${activeGarment.nameBn}-এর জন্য অ্যাটেলিয়ার কাপড় বেছে নিন`
+                )}
+              </h2>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#434C5E] mt-1">
+                <span>{activeOrderSizeSummary}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">
+                  {activeGarment.recommendedFabricGaz} {t('Gaz required', 'গজ প্রয়োজন')}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{t('Your size & design are saved', 'আপনার সাইজ ও ডিজাইন সংরক্ষিত আছে')}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {/* Segmented Match Filter: All Fabrics (Matches First) vs Best for Garment */}
+            <div className="inline-flex items-center p-1 rounded-xl bg-[#EFECE6] border border-[#DCE0E6]">
+              <button
+                type="button"
+                onClick={() => setPickerMatchOnly(false)}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+                  !pickerMatchOnly
+                    ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
+                    : 'text-[#434C5E] hover:text-[#1E2530]'
+                }`}
+              >
+                {t('All Fabrics', 'সব কাপড়')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPickerMatchOnly(true)}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+                  pickerMatchOnly
+                    ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
+                    : 'text-[#434C5E] hover:text-[#1E2530]'
+                }`}
+              >
+                <span>
+                  {t(`Best for ${activeGarment.nameEn}`, `${activeGarment.nameBn}-এর জন্য সেরা`)}
+                </span>
+                <span className="font-mono tabular-nums opacity-80">({activeOrderMatchCount})</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={cancelFabricCatalogForOrder}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
+            >
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span>{t('Cancel & Return', 'ফিরে যান')}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Modern Data-Driven Faceted Filter & Search Controls */}
       <div className="space-y-2.5 sm:space-y-3">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2 sm:gap-3 bg-cream-50 p-2 sm:p-4 rounded-2xl border border-cream-300 shadow-xs">
@@ -1086,16 +1224,49 @@ export const FabricCatalog: React.FC = () => {
 
       {/* Fabric Cards Grid - Responsive CSS Grid with equal height ItemCards */}
       <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
-        {filteredFabrics.map((fabric) => (
-          <ItemCard
-            key={fabric.id}
-            type="fabric"
-            item={fabric}
-            loading="lazy"
-            onInspect={(fab) => setInspectFabric(fab)}
-            onAction={(fab) => setShowGarmentSelectModal(fab)}
-          />
-        ))}
+        {filteredFabrics.map((fabric) => {
+          const isMatch =
+            orderPickerActive &&
+            activeGarment &&
+            (fabric.suitableGarmentIds || []).includes(activeGarment.id);
+          const reqGaz = activeGarment?.recommendedFabricGaz || 2.5;
+          const estimatedTotal = Math.round(reqGaz * fabric.pricePerGaz);
+          const isCurrentlyChosen =
+            orderPickerActive && selectedShopFabric?.id === fabric.id;
+
+          return (
+            <ItemCard
+              key={fabric.id}
+              type="fabric"
+              item={fabric}
+              loading="lazy"
+              onInspect={(fab) => setInspectFabric(fab)}
+              onAction={(fab) => {
+                if (orderPickerActive) {
+                  handleSelectFabricForCurrentOrder(fab);
+                } else {
+                  setShowGarmentSelectModal(fab);
+                }
+              }}
+              actionLabel={
+                orderPickerActive
+                  ? isCurrentlyChosen
+                    ? t('Selected Cloth', 'বাছাইকৃত কাপড়')
+                    : t('Use This Fabric', 'এই কাপড় বাছাই')
+                  : undefined
+              }
+              matchNote={isMatch ? t('Best Match', 'সেরা মানানসই') : undefined}
+              estimatedTotalLabel={
+                orderPickerActive && activeGarment
+                  ? `${reqGaz} ${t('Gaz', 'গজ')} · ${formatBDT(estimatedTotal, {
+                      useBanglaNumerals: lang === 'bn',
+                    })}`
+                  : undefined
+              }
+              isSelected={isCurrentlyChosen}
+            />
+          );
+        })}
       </div>
 
       {/* Empty State */}
@@ -1148,11 +1319,23 @@ export const FabricCatalog: React.FC = () => {
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div>
                 <span className="text-xs text-purple-950/70 block">
-                  {t('Price per Gaz', 'প্রতি গজ মূল্য')}
+                  {orderPickerActive && activeGarment
+                    ? t(
+                        `Price per Gaz · Est. ${activeGarment.recommendedFabricGaz} Gaz Total`,
+                        `প্রতি গজ · আনুমানিক ${activeGarment.recommendedFabricGaz} গজ মোট`
+                      )
+                    : t('Price per Gaz', 'প্রতি গজ মূল্য')}
                 </span>
-                <span className="text-xl sm:text-2xl font-black text-purple-950 font-mono">
-                  {formatBDT(inspectFabric.pricePerGaz)}
-                </span>
+                <div className="flex items-baseline gap-2 flex-wrap">
+                  <span className="text-xl sm:text-2xl font-black text-purple-950 font-mono tabular-nums">
+                    {formatBDT(inspectFabric.pricePerGaz)}
+                  </span>
+                  {orderPickerActive && activeGarment && (
+                    <span className="text-sm font-bold text-[#2C3A52] font-mono tabular-nums">
+                      ({formatBDT(Math.round(activeGarment.recommendedFabricGaz * inspectFabric.pricePerGaz))})
+                    </span>
+                  )}
+                </div>
               </div>
 
               <button
@@ -1161,12 +1344,20 @@ export const FabricCatalog: React.FC = () => {
                 onClick={() => {
                   const fab = inspectFabric;
                   setInspectFabric(null);
-                  setShowGarmentSelectModal(fab);
+                  if (orderPickerActive) {
+                    handleSelectFabricForCurrentOrder(fab);
+                  } else {
+                    setShowGarmentSelectModal(fab);
+                  }
                 }}
-                className="px-6 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                className="px-6 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs whitespace-nowrap"
               >
                 <Scissors className="w-4 h-4" />
-                <span>{t('Tailor with this Fabric', 'এই কাপড় দিয়ে সেলাই করুন')}</span>
+                <span>
+                  {orderPickerActive && activeGarment
+                    ? t(`Use for ${activeGarment.nameEn}`, `${activeGarment.nameBn}-এ এই কাপড় নিন`)
+                    : t('Tailor with this Fabric', 'এই কাপড় দিয়ে সেলাই করুন')}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
