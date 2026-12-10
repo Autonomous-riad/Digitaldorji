@@ -1,5 +1,6 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { Suspense, useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
+import { lazyNamed } from '../utils/lazyWithRetry';
 import { MeasurementMethod, MeasurementSchemaField } from '../types/tailor';
 import { syncMeasurementPromptsToFields } from '../utils/measurementPromptSync';
 import { ModalShell } from './common/ModalShell';
@@ -28,10 +29,17 @@ import {
   Sparkles,
   MapPin
 } from 'lucide-react';
-import { MeasurementGuideModal } from './MeasurementGuideModal';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { UseMyClothesReference } from './UseMyClothesReference';
-import { HowToMeasureInteractiveGuide } from './measurement/HowToMeasureInteractiveGuide';
+
+const MeasurementGuideModal = lazyNamed(
+  () => import('./MeasurementGuideModal'),
+  'MeasurementGuideModal'
+);
+const HowToMeasureInteractiveGuide = lazyNamed(
+  () => import('./measurement/HowToMeasureInteractiveGuide'),
+  'HowToMeasureInteractiveGuide'
+);
 import { 
   inchToCm, 
   cmToInch, 
@@ -735,25 +743,31 @@ export const MeasurementForm: React.FC = () => {
           {/* Interactive 'How to Measure' Live Guide Triggered by Hover / Focus */}
           {showLiveGuidePanel && activeHoveredGuideField && (
             <div className="animate-fadeIn">
-              <HowToMeasureInteractiveGuide
-                field={activeHoveredGuideField}
-                garment={activeGarment}
-                displayUnit={displayUnit}
-                currentValue={getInchValue(activeHoveredGuideField)}
-                onApplyValue={(val) => handleValueChange(activeHoveredGuideField, val)}
-                isPinned={isGuidePinned}
-                onTogglePin={() => {
-                  if (isGuidePinned) {
-                    setIsGuidePinned(false);
-                    setPinnedField(null);
-                  } else {
-                    setIsGuidePinned(true);
-                    setPinnedField(activeHoveredGuideField);
-                  }
-                }}
-                onClose={() => setShowLiveGuidePanel(false)}
-                variant="docked"
-              />
+              <Suspense
+                fallback={
+                  <div className="h-44 w-full rounded-2xl bg-[#EFECE6]/70 border border-[#DCE0E6]" aria-hidden="true" />
+                }
+              >
+                <HowToMeasureInteractiveGuide
+                  field={activeHoveredGuideField}
+                  garment={activeGarment}
+                  displayUnit={displayUnit}
+                  currentValue={getInchValue(activeHoveredGuideField)}
+                  onApplyValue={(val) => handleValueChange(activeHoveredGuideField, val)}
+                  isPinned={isGuidePinned}
+                  onTogglePin={() => {
+                    if (isGuidePinned) {
+                      setIsGuidePinned(false);
+                      setPinnedField(null);
+                    } else {
+                      setIsGuidePinned(true);
+                      setPinnedField(activeHoveredGuideField);
+                    }
+                  }}
+                  onClose={() => setShowLiveGuidePanel(false)}
+                  variant="docked"
+                />
+              </Suspense>
             </div>
           )}
 
@@ -1042,15 +1056,21 @@ export const MeasurementForm: React.FC = () => {
             aria-modal="true"
           >
             <div className="max-w-xl w-full flex flex-col rounded-2xl shadow-2xl animate-modalPop">
-              <HowToMeasureInteractiveGuide
-                field={activeInteractiveModalField}
-                garment={activeGarment}
-                displayUnit={displayUnit}
-                currentValue={getInchValue(activeInteractiveModalField)}
-                onApplyValue={(val) => handleValueChange(activeInteractiveModalField, val)}
-                onClose={() => setActiveInteractiveModalField(null)}
-                variant="modal"
-              />
+              <Suspense
+                fallback={
+                  <div className="h-64 w-full rounded-2xl bg-[#FCFBF8] border border-[#DCE0E6]" aria-hidden="true" />
+                }
+              >
+                <HowToMeasureInteractiveGuide
+                  field={activeInteractiveModalField}
+                  garment={activeGarment}
+                  displayUnit={displayUnit}
+                  currentValue={getInchValue(activeInteractiveModalField)}
+                  onApplyValue={(val) => handleValueChange(activeInteractiveModalField, val)}
+                  onClose={() => setActiveInteractiveModalField(null)}
+                  variant="modal"
+                />
+              </Suspense>
             </div>
           </div>
         </ViewportPortal>
@@ -1066,15 +1086,21 @@ export const MeasurementForm: React.FC = () => {
             aria-modal="true"
           >
             <div className="max-w-xl w-full flex flex-col rounded-2xl shadow-2xl animate-modalPop">
-              <HowToMeasureInteractiveGuide
-                field={activeDiagramPreview.field}
-                garment={activeGarment}
-                displayUnit={displayUnit}
-                currentValue={getInchValue(activeDiagramPreview.field)}
-                onApplyValue={(val) => handleValueChange(activeDiagramPreview.field, val)}
-                onClose={() => setActiveDiagramPreview(null)}
-                variant="modal"
-              />
+              <Suspense
+                fallback={
+                  <div className="h-64 w-full rounded-2xl bg-[#FCFBF8] border border-[#DCE0E6]" aria-hidden="true" />
+                }
+              >
+                <HowToMeasureInteractiveGuide
+                  field={activeDiagramPreview.field}
+                  garment={activeGarment}
+                  displayUnit={displayUnit}
+                  currentValue={getInchValue(activeDiagramPreview.field)}
+                  onApplyValue={(val) => handleValueChange(activeDiagramPreview.field, val)}
+                  onClose={() => setActiveDiagramPreview(null)}
+                  variant="modal"
+                />
+              </Suspense>
             </div>
           </div>
         </ViewportPortal>
@@ -1162,12 +1188,16 @@ export const MeasurementForm: React.FC = () => {
       {/* Sticky Bottom Action Bar for Mobile */}
       <MobileBottomActionBar step="measurements" onNext={handleProceedToStyle} />
 
-      <MeasurementGuideModal
-        isOpen={isGuideOpen}
-        onClose={() => setIsGuideOpen(false)}
-        garmentNameEn={activeGarment.nameEn}
-        garmentNameBn={activeGarment.nameBn}
-      />
+      {isGuideOpen && (
+        <Suspense fallback={null}>
+          <MeasurementGuideModal
+            isOpen={isGuideOpen}
+            onClose={() => setIsGuideOpen(false)}
+            garmentNameEn={activeGarment.nameEn}
+            garmentNameBn={activeGarment.nameBn}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

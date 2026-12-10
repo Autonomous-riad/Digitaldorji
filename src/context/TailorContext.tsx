@@ -31,11 +31,19 @@ import { createMeasurementsSnapshot } from '../utils/measurementConverter';
 import { normalizeGarmentMeasurementSync } from '../utils/measurementPromptSync';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { createNotificationFromOrder } from '../utils/orderStageMeta';
-import { HomepageCustomizationConfig } from '../data/defaultHomepageConfig';
+import { HomepageCustomizationConfig, mergeHomepageConfig } from '../data/defaultHomepageConfig';
 import { ProductLibraries } from '../types/productStudio';
 
 export type AppLanguage = 'en' | 'bn';
 export type AppRole = 'customer' | 'tailor_master';
+export type WizardStep = 'measurements' | 'customize' | 'pickup_details' | 'checkout';
+export const WIZARD_STEP_ORDER: readonly WizardStep[] = [
+  'measurements',
+  'customize',
+  'pickup_details',
+  'checkout',
+] as const;
+
 export type AppStep = 
   | 'home'
   | 'catalog'
@@ -57,6 +65,9 @@ interface TailorContextType {
   setRole: (role: AppRole) => void;
   activeStep: AppStep;
   setActiveStep: (step: AppStep) => void;
+  maxReachedWizardStep: number;
+  lastWizardStep: WizardStep;
+  homepageConfig: HomepageCustomizationConfig;
   
   // Fabric Catalog Data & Selection
   fabrics: FabricProduct[];
@@ -251,12 +262,45 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     previousSource: 'customer_provided',
   });
 
+  // Helper to safely restore persisted draft state from sessionStorage
+  const SESSION_DRAFT_KEY = 'digitaldorji_wizard_draft_v1';
+  const loadDraftFromSession = () => {
+    try {
+      const raw = sessionStorage.getItem(SESSION_DRAFT_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch {}
+    return null;
+  };
+
+  // Read draft once on initial mount instead of JSON.parsing sessionStorage on every render
+  const [initialDraft] = useState<Record<string, any> | null>(() => loadDraftFromSession());
+
+  const [maxReachedWizardStep, setMaxReachedWizardStep] = useState<number>(() =>
+    typeof initialDraft?.maxReachedWizardStep === 'number' && initialDraft.maxReachedWizardStep >= 0
+      ? Math.min(WIZARD_STEP_ORDER.length - 1, initialDraft.maxReachedWizardStep)
+      : 0
+  );
+  const [lastWizardStep, setLastWizardStep] = useState<WizardStep>(() =>
+    initialDraft?.lastWizardStep && WIZARD_STEP_ORDER.includes(initialDraft.lastWizardStep)
+      ? initialDraft.lastWizardStep
+      : 'measurements'
+  );
+
+  const recordWizardProgress = useCallback((step: AppStep) => {
+    const wizardIdx = WIZARD_STEP_ORDER.indexOf(step as WizardStep);
+    if (wizardIdx >= 0) {
+      setLastWizardStep(step as WizardStep);
+      setMaxReachedWizardStep((prev) => (wizardIdx > prev ? wizardIdx : prev));
+    }
+  }, []);
+
   const setActiveStep = useCallback((step: AppStep) => {
     setActiveStepRaw(step);
+    recordWizardProgress(step);
     if (step !== 'fabric_catalog') {
       setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
     }
-  }, []);
+  }, [recordWizardProgress]);
   
   // Fabrics data & active selection (Dynamically synchronized with the database)
   const [fabrics, setFabrics] = useState<FabricProduct[]>(DIGITAL_FABRICS_DATA);
@@ -284,18 +328,6 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       return garmentList.map(g => normalizeGarmentMeasurementSync(g));
     }
   };
-
-  const SESSION_DRAFT_KEY = 'digitaldorji_wizard_draft_v1';
-
-  const loadDraftFromSession = () => {
-    try {
-      const raw = sessionStorage.getItem(SESSION_DRAFT_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return null;
-  };
-
-  const initialDraft = loadDraftFromSession();
 
   const [garments, setGarments] = useState<GarmentItem[]>(() => applyCustomOptionImages(GARMENTS_DATA));
   const [libraries, setLibraries] = useState<ProductLibraries>(DEFAULT_EMPTY_LIBRARIES);
@@ -348,6 +380,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     nationwideCourierFee: 120,
     freePickupZones: DEFAULT_FREE_PICKUP_ZONES
   });
+
+  const homepageConfig = useMemo<HomepageCustomizationConfig>(
+    () => mergeHomepageConfig(shopSettings?.homepageCustomization),
+    [shopSettings?.homepageCustomization]
+  );
 
   const updateShopSettingsState = (newSettings: Record<string, any>) => {
     setShopSettings(prev => ({
@@ -629,7 +666,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             deliverySameAsPickup,
             deliveryAddress,
             deliveryUrgency,
-            paymentMethod
+            paymentMethod,
+            maxReachedWizardStep,
+            lastWizardStep
           })
         );
       } catch {}
@@ -649,7 +688,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     deliverySameAsPickup,
     deliveryAddress,
     deliveryUrgency,
-    paymentMethod
+    paymentMethod,
+    maxReachedWizardStep,
+    lastWizardStep
   ]);
   
   // Orders & Saved Profiles
@@ -786,6 +827,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     });
 
     setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
+    setMaxReachedWizardStep(0);
+    setLastWizardStep('measurements');
     setActiveStepRaw('measurements');
   };
 
@@ -889,6 +932,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       fabricCost: 0
     }));
 
+    setMaxReachedWizardStep(0);
+    setLastWizardStep('measurements');
     setActiveStep('measurements');
   };
 
@@ -1433,6 +1478,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     setLatestCreatedOrder(finalOrder);
     setActiveTrackingId(finalOrder.id || finalOrder.orderNumber);
+    setMaxReachedWizardStep(0);
+    setLastWizardStep('measurements');
     setActiveStep('order_success');
 
     return finalOrder;
@@ -1562,6 +1609,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setRole,
       activeStep,
       setActiveStep,
+      maxReachedWizardStep,
+      lastWizardStep,
+      homepageConfig,
 
       fabrics,
       garments,
@@ -1639,6 +1689,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       role,
       activeStep,
       setActiveStep,
+      maxReachedWizardStep,
+      lastWizardStep,
+      homepageConfig,
       fabricPickerState,
       fabrics,
       garments,

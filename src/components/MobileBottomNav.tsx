@@ -3,7 +3,7 @@ import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { useAuth } from '../context/AuthContext';
-import { mergeHomepageConfig, NavTargetType } from '../data/defaultHomepageConfig';
+import { NavTargetType } from '../data/defaultHomepageConfig';
 import { renderCustomIcon } from './Header';
 import { ArrowRight, X } from 'lucide-react';
 import { ViewportPortal } from './common/ViewportPortal';
@@ -12,17 +12,17 @@ export const MobileBottomNav: React.FC = () => {
   const { 
     activeStep, 
     setActiveStep, 
+    lastWizardStep,
     t, 
     activeGarment,
-    shopSettings
+    homepageConfig
   } = useTailor();
   const { currentPath, navigate } = useRouter();
   const { setIsCartOpen } = useReadyMadeCart();
   const { user } = useAuth();
   const [dismissedGarmentId, setDismissedGarmentId] = useState<string | null>(null);
 
-  const hpConfig = mergeHomepageConfig(shopSettings?.homepageCustomization);
-  const hCfg = hpConfig.header;
+  const hCfg = homepageConfig.header;
   const visibleTabs = hCfg.navTabs.filter((tab) => tab.visible);
 
   // If in admin dashboard or active ordering customizer flow, hide bottom nav
@@ -104,26 +104,31 @@ export const MobileBottomNav: React.FC = () => {
       {activeGarment && activeStep !== 'catalog' && dismissedGarmentId !== activeGarment.id && (
         <div className="mb-1.5 -mx-1 px-3 py-1.5 bg-[#2C3A52] text-[#FCFBF8] rounded-xl flex items-center justify-between shadow-xs border border-[#9BA3B0] animate-fadeIn">
           <div className="flex items-center gap-2 min-w-0 pr-2">
-            <span className="w-2 h-2 rounded-full bg-[#E8ECF2] animate-pulse shrink-0"></span>
             <span className="text-xs font-semibold text-[#E8ECF2] truncate">
-              {t('Continue Order:', 'অর্ডার চালু রাখুন:')} <strong className="text-white font-bold">{t(activeGarment.nameEn, activeGarment.nameBn)}</strong>
+              {t('Continue Order:', 'অর্ডার চালু রাখুন:')}{' '}
+              <strong className="text-white font-bold">{t(activeGarment.nameEn, activeGarment.nameBn)}</strong>
             </span>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
+              type="button"
               onClick={() => {
                 setIsCartOpen(false);
-                setActiveStep('customize');
-                navigate('/customize');
+                const resumeStep = lastWizardStep || 'measurements';
+                setActiveStep(resumeStep);
+                if (currentPath !== '/order') {
+                  navigate('/order');
+                }
               }}
-              className="flex items-center gap-1 text-xs font-bold text-[#1E2530] bg-[#FCFBF8] hover:bg-[#EFECE6] px-2.5 py-1 rounded-lg active:scale-95 transition-transform shrink-0 cursor-pointer min-h-[30px] shadow-xs"
+              className="flex items-center gap-1 text-xs font-bold text-[#1E2530] bg-[#FCFBF8] hover:bg-[#EFECE6] px-2.5 py-1 rounded-lg active:scale-95 transition-transform shrink-0 cursor-pointer min-h-[32px] shadow-xs whitespace-nowrap"
             >
               <span>{t('Resume', 'চালান')}</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#2C3A52]" />
             </button>
             <button
+              type="button"
               onClick={() => setDismissedGarmentId(activeGarment.id)}
-              className="p-1 text-[#E8ECF2] hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer min-h-[30px] min-w-[30px] flex items-center justify-center"
+              className="p-1 text-[#E8ECF2] hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer min-h-[32px] min-w-[32px] flex items-center justify-center"
               aria-label={t('Dismiss reminder', 'রিমাইন্ডার বন্ধ করুন')}
               title={t('Dismiss', 'বন্ধ')}
             >

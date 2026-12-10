@@ -3,7 +3,6 @@ import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import {
   HomepageCustomizationConfig,
-  mergeHomepageConfig,
   StudioZoneId,
 } from '../data/defaultHomepageConfig';
 import { resolveFontFamilyCss, resolveSurfaceStyle } from '../utils/surfaceStyles';
@@ -23,10 +22,10 @@ export const Footer: React.FC<FooterProps> = ({
   selectedZone,
   onSelectZone,
 }) => {
-  const { t, shopSettings } = useTailor();
+  const { t, homepageConfig } = useTailor();
   const { navigate } = useRouter();
 
-  const hpConfig = configOverride || mergeHomepageConfig(shopSettings?.homepageCustomization);
+  const hpConfig = configOverride || homepageConfig;
   const fCfg = hpConfig.footer;
 
   if (!fCfg.visible && !previewMode) {

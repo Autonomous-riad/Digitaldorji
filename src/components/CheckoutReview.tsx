@@ -1,17 +1,21 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { Suspense, useEffect, useState, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { PaymentMethod } from '../types/tailor';
 import { useAuth } from '../context/AuthContext';
 import { paymentApi } from '../services/api';
-import { CustomerAuthModal } from './customer/CustomerAuthModal';
+import { lazyNamed } from '../utils/lazyWithRetry';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { ViewportPortal } from './common/ViewportPortal';
 import { Analytics } from '../utils/analytics';
 import { toast } from 'sonner';
-import confetti from 'canvas-confetti';
 import { getDistrictById } from '../data/bangladeshGeo';
 import { formatBDT } from '../utils/currency';
+
+const CustomerAuthModal = lazyNamed(
+  () => import('./customer/CustomerAuthModal'),
+  'CustomerAuthModal'
+);
 import { 
   CreditCard, 
   Wallet, 
@@ -190,11 +194,17 @@ export const CheckoutReview: React.FC = () => {
 
         Analytics.orderPlaced(order.orderNumber, pricing.grandTotal, activeGarment?.nameEn || 'Garment', 'cod');
 
-        confetti({
-          particleCount: 90,
-          spread: 80,
-          origin: { y: 0.6 }
-        });
+        if (typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          import('canvas-confetti')
+            .then(({ default: confetti }) => {
+              confetti({
+                particleCount: 90,
+                spread: 80,
+                origin: { y: 0.6 },
+              });
+            })
+            .catch(() => {});
+        }
 
         toast.success(t('Order placed successfully!', 'অর্ডার সফলভাবে সম্পন্ন হয়েছে!'));
         navigate(`/order/${order.orderNumber}/success?method=cod`);
@@ -1114,11 +1124,15 @@ export const CheckoutReview: React.FC = () => {
       )}
 
       {/* Optional Customer Auth Modal */}
-      <CustomerAuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        defaultMode="login"
-      />
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <CustomerAuthModal
+            isOpen={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            defaultMode="login"
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

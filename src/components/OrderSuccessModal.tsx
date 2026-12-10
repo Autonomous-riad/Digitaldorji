@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
-import { CustomerAuthModal } from './customer/CustomerAuthModal';
+import { lazyNamed } from '../utils/lazyWithRetry';
 import { 
   CheckCircle, 
   Truck, 
@@ -17,6 +17,11 @@ import {
   Sparkles,
   KeyRound
 } from 'lucide-react';
+
+const CustomerAuthModal = lazyNamed(
+  () => import('./customer/CustomerAuthModal'),
+  'CustomerAuthModal'
+);
 
 export const OrderSuccessModal: React.FC = () => {
   const { t, orders, latestCreatedOrder, setActiveStep, setActiveTrackingId } = useTailor();
@@ -252,11 +257,15 @@ export const OrderSuccessModal: React.FC = () => {
         </div>
       </div>
 
-      <CustomerAuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        defaultMode="register"
-      />
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <CustomerAuthModal
+            isOpen={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            defaultMode="register"
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

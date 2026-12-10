@@ -3,7 +3,6 @@ import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { useAuth } from '../context/AuthContext';
 import {
-  mergeHomepageConfig,
   NavTargetType,
   HomepageSectionEntry,
   HomepageCustomizationConfig,
@@ -38,11 +37,11 @@ export const HomePage: React.FC<HomePageProps> = ({
   selectedZone,
   onSelectZone,
 }) => {
-  const { t, setActiveStep, updateFabricDetails, shopSettings } = useTailor();
+  const { t, setActiveStep, updateFabricDetails, shopSettings, homepageConfig } = useTailor();
   const { navigate } = useRouter();
   const { user } = useAuth();
 
-  const hpConfig = configOverride || mergeHomepageConfig(shopSettings?.homepageCustomization);
+  const hpConfig = configOverride || homepageConfig;
   const { hero, divisions, processCoverage, pageTheme } = hpConfig;
 
   const headingFontStyle = { fontFamily: resolveFontFamilyCss(pageTheme.headingFont) };

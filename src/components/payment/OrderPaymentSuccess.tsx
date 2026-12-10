@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
 import { ordersApi } from '../../services/api';
-import confetti from 'canvas-confetti';
 import { 
   CheckCircle2, 
   Package, 
@@ -41,12 +40,18 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
   const [loading, setLoading] = useState(!localOrder);
 
   useEffect(() => {
-    // Launch celebratory confetti
-    confetti({
-      particleCount: 100,
-      spread: 70,
-      origin: { y: 0.6 }
-    });
+    // Launch celebratory confetti unless user prefers reduced motion
+    if (typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      import('canvas-confetti')
+        .then(({ default: confetti }) => {
+          confetti({
+            particleCount: 100,
+            spread: 70,
+            origin: { y: 0.6 },
+          });
+        })
+        .catch(() => {});
+    }
 
     // Fetch order details from tracking API only when a verified phone number is available
     const resolvedPhone = queryPhone || localOrder?.customerPhone || localOrder?.pickupAddress?.phone || '';

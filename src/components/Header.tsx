@@ -1,11 +1,10 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
-import { CustomerAuthModal } from './customer/CustomerAuthModal';
+import { lazyNamed } from '../utils/lazyWithRetry';
 import {
-  mergeHomepageConfig,
   CustomIconName,
   NavTargetType,
   HomepageCustomizationConfig,
@@ -13,6 +12,11 @@ import {
 } from '../data/defaultHomepageConfig';
 import { resolveFontFamilyCss, resolveSurfaceStyle } from '../utils/surfaceStyles';
 import { PreviewSelectableZone } from './homepage/PreviewSelectableZone';
+
+const CustomerAuthModal = lazyNamed(
+  () => import('./customer/CustomerAuthModal'),
+  'CustomerAuthModal'
+);
 import { 
   Scissors, 
   Layers,
@@ -81,14 +85,14 @@ export const Header: React.FC<HeaderProps> = ({
   selectedZone,
   onSelectZone,
 }) => {
-  const { lang, setLang, t, activeStep, setActiveStep, shopSettings } = useTailor();
+  const { lang, setLang, t, activeStep, setActiveStep, homepageConfig } = useTailor();
   const { user, logout } = useAuth();
   const { currentPath, navigate } = useRouter();
   const { cartCount, setIsCartOpen } = useReadyMadeCart();
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
 
-  const hpConfig = configOverride || mergeHomepageConfig(shopSettings?.homepageCustomization);
+  const hpConfig = configOverride || homepageConfig;
   const hCfg = hpConfig.header;
   const headingFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.headingFont) };
   const bodyFontStyle = { fontFamily: resolveFontFamilyCss(hpConfig.pageTheme.bodyFont) };
@@ -435,11 +439,13 @@ export const Header: React.FC<HeaderProps> = ({
         {headerElement}
       </PreviewSelectableZone>
 
-      {!previewMode && (
-        <CustomerAuthModal
-          isOpen={authModalOpen}
-          onClose={() => setAuthModalOpen(false)}
-        />
+      {!previewMode && authModalOpen && (
+        <Suspense fallback={null}>
+          <CustomerAuthModal
+            isOpen={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+          />
+        </Suspense>
       )}
     </>
   );

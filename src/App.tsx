@@ -1,6 +1,5 @@
 import React, { useEffect, useState, Suspense } from 'react';
 import { TailorProvider, useTailor } from './context/TailorContext';
-import { mergeHomepageConfig } from './data/defaultHomepageConfig';
 import { resolveFontFamilyCss, resolveSurfaceStyle } from './utils/surfaceStyles';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RouterProvider, useRouter, Navigate } from './context/RouterContext';
@@ -115,7 +114,13 @@ const StorefrontLoadingFallback = () => (
 const AppRouterContent: React.FC = () => {
   const { currentPath } = useRouter();
   const { user, isLoading } = useAuth();
-  const { activeStep, setActiveStep, shopSettings } = useTailor();
+  const {
+    activeStep,
+    setActiveStep,
+    activeGarment,
+    lastWizardStep,
+    homepageConfig: hpConfig,
+  } = useTailor();
   const { isCartOpen, cartCount, isCheckoutOpen } = useReadyMadeCart();
   const [hasLoadedCart, setHasLoadedCart] = useState(() => isCartOpen || cartCount > 0);
   const [hasLoadedCheckout, setHasLoadedCheckout] = useState(() => isCheckoutOpen);
@@ -128,7 +133,8 @@ const AppRouterContent: React.FC = () => {
     if (isCheckoutOpen && !hasLoadedCheckout) setHasLoadedCheckout(true);
   }, [isCheckoutOpen, hasLoadedCheckout]);
 
-  const hpConfig = mergeHomepageConfig(shopSettings?.homepageCustomization);
+  const wizardResumeRef = React.useRef({ activeGarment, lastWizardStep });
+  wizardResumeRef.current = { activeGarment, lastWizardStep };
 
   // Sync route changes with activeStep for storefront
   useEffect(() => {
@@ -140,6 +146,9 @@ const AppRouterContent: React.FC = () => {
       setActiveStep('fabric_catalog');
     } else if (currentPath === '/customize') {
       setActiveStep('customize');
+    } else if (currentPath === '/order') {
+      const { activeGarment: currentGarment, lastWizardStep: resumeStep } = wizardResumeRef.current;
+      setActiveStep(currentGarment ? resumeStep : 'catalog');
     } else if (currentPath === '/track-orders' || currentPath === '/track') {
       setActiveStep('track_orders');
     }

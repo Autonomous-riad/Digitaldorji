@@ -27,7 +27,7 @@ export type ItemCardProps =
       isSelected?: boolean;
     };
 
-export const ItemCard: React.FC<ItemCardProps> = (props) => {
+export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
   const { t, lang } = useTailor();
   const { type, item, priority, loading = 'lazy' } = props;
 
@@ -190,7 +190,7 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
                 <span className="text-[10px] sm:text-[11px] font-medium text-[#3B4454] block leading-none mb-0.5">
                   {t('Stitching', 'সেলাই চার্জ')}
                 </span>
-                <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono leading-tight">
+                <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono tabular-nums leading-tight">
                   {formatBDT(garment.basePrice, { useBanglaNumerals: lang === 'bn' })}
                 </span>
               </div>
@@ -258,4 +258,5 @@ export const ItemCard: React.FC<ItemCardProps> = (props) => {
       </div>
     </div>
   );
-};
+});
+ItemCard.displayName = 'ItemCard';

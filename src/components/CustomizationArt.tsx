@@ -1,6 +1,11 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { CUSTOMIZATION_GUIDES } from '../data/customizationGuides';
-import { ThreePieceCustomizationArt } from './ThreePieceCustomizationArt';
+import { lazyNamed } from '../utils/lazyWithRetry';
+
+const ThreePieceCustomizationArt = lazyNamed(
+  () => import('./ThreePieceCustomizationArt'),
+  'ThreePieceCustomizationArt'
+);
 
 interface CustomizationArtProps {
   optionId: string;
@@ -1325,11 +1330,20 @@ export const CustomizationOptionArt: React.FC<CustomizationArtProps> = ({
       case 'dupatta_four_corner_latkans':
       case 'dupatta_all_around_zari':
         return (
-          <ThreePieceCustomizationArt
-            optionId={optionId}
-            isSelected={isSelected}
-            className="w-full h-full"
-          />
+          <Suspense
+            fallback={
+              <div
+                className="w-full h-full rounded-lg bg-[#EFECE6]/70"
+                aria-hidden="true"
+              />
+            }
+          >
+            <ThreePieceCustomizationArt
+              optionId={optionId}
+              isSelected={isSelected}
+              className="w-full h-full"
+            />
+          </Suspense>
         );
 
       // Astra / Linings
