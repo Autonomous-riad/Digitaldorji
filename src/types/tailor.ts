@@ -169,7 +169,7 @@ export interface FabricProduct {
   tags: string[];
 }
 
-export type OrderType = 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made';
+export type OrderType = 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made' | 'combined_order';
 
 export interface StitchingSpecifications {
   threadColor: string;
@@ -341,6 +341,31 @@ export interface TailorOrder {
   tailorNotes?: string;
   measurements_snapshot?: any;
   idempotencyKey?: string;
+  isReadyMade?: boolean;
+  items?: any[];
+  deliveryPreference?: 'combined' | 'split';
+  pickupSchedule?: {
+    pickupDate: string;
+    pickupSlot: 'morning' | 'afternoon' | 'evening';
+    differentPickupAddress?: boolean;
+    pickupAddress?: string;
+    pickupDistrict?: string;
+    pickupArea?: string;
+    pickupZoneId?: string;
+  } | null;
+  childTailoringOrders?: Array<{
+    id: string;
+    orderNumber: string;
+    orderType: string;
+    garmentNameEn: string;
+    garmentNameBn: string;
+    garmentImage: string;
+    fabricSource: 'shop_fabric' | 'customer_provided';
+    fabricName?: string;
+    currentStage: string;
+    estimatedDeliveryDate?: string;
+    grandTotal: number;
+  }>;
 }
 
 export interface SavedMeasurementProfile {

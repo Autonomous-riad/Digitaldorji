@@ -73,6 +73,9 @@ export const CheckoutReview: React.FC = () => {
     calculatePricing, 
     buildOrderObject,
     submitOrder,
+    editingCartItemId,
+    setEditingCartItemId,
+    clearActiveWizardDraft,
     setActiveStep 
   } = useTailor();
 
@@ -81,6 +84,7 @@ export const CheckoutReview: React.FC = () => {
   const { user, isLoggedInCustomer } = useAuth();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [showPostAddModal, setShowPostAddModal] = useState(false);
+  const [postAddUpdated, setPostAddUpdated] = useState(false);
 
   const [promoInput, setPromoInput] = useState('');
   const promoInputRef = useRef<HTMLInputElement>(null);
@@ -136,25 +140,40 @@ export const CheckoutReview: React.FC = () => {
 
   const handleAddToCart = () => {
     if (!activeGarment) return;
-    addTailoredGarmentToCart({
+    const wasUpdated = Boolean(editingCartItemId);
+    const res = addTailoredGarmentToCart({
       garment: activeGarment,
       fabricDetails,
       shopFabric: selectedShopFabric,
       measurements,
       measurementMethod,
       selectedSizePreset,
+      referenceClothDetails,
       selectedCustomizations,
       stitchingSpecs,
       pickupAddress,
       deliveryUrgency,
       pricing,
-      fullTailorOrder: buildOrderObject()
+      fullTailorOrder: buildOrderObject(),
+      replaceCartItemId: editingCartItemId,
+      openDrawer: false
     });
 
+    if (!res.success) {
+      toast.error(res.message || t('Could not add item to cart.', 'কার্টে যোগ করা যায়নি।'));
+      return;
+    }
+
+    setEditingCartItemId(null);
+    setPostAddUpdated(wasUpdated);
     toast.success(
-      lang === 'bn' 
-        ? `"${activeGarment.nameBn}" কার্টে সফলভাবে যোগ করা হয়েছে!` 
-        : `"${activeGarment.nameEn}" added to cart!`
+      wasUpdated
+        ? (lang === 'bn'
+            ? `"${activeGarment.nameBn}" কার্টে আপডেট করা হয়েছে!`
+            : `"${activeGarment.nameEn}" updated in cart!`)
+        : (lang === 'bn'
+            ? `"${activeGarment.nameBn}" কার্টে সফলভাবে যোগ করা হয়েছে!`
+            : `"${activeGarment.nameEn}" added to cart!`)
     );
     setShowPostAddModal(true);
   };
@@ -1005,19 +1024,23 @@ export const CheckoutReview: React.FC = () => {
               )}
             </form>
 
-            {/* Action Buttons: Add to Cart (Only for store-chosen fabric stitching) & Direct Checkout */}
+            {/* Action Buttons: Add to Cart (Both Own Fabric & Store Fabric) & Direct Checkout */}
             <div className="space-y-2.5 pt-2">
-              {fabricDetails.fabricSource === 'shop_fabric' && (
-                <button
-                  type="button"
-                  onClick={handleAddToCart}
-                  className="w-full py-3.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
-                >
-                  <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
-                  <span>{t('Add Fabric Stitching to Cart & Shop More', 'নির্বাচিত কাপড়ে সেলাই কার্টে যোগ করুন')}</span>
-                  <Plus className="w-4 h-4 text-[#2C3A52]" />
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className="w-full py-3.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
+              >
+                <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
+                <span>
+                  {editingCartItemId
+                    ? t('Update Cart Item', 'কার্ট আইটেম আপডেট করুন')
+                    : fabricDetails.fabricSource === 'shop_fabric'
+                    ? t('Add to Cart & Order Multiple Items', 'কার্টে যোগ করুন ও আরও শপিং করুন')
+                    : t('Add Own-Fabric Tailoring to Cart & Shop More', 'নিজস্ব কাপড়ে সেলাই কার্টে যোগ করুন')}
+                </span>
+                <Plus className="w-4 h-4 text-[#2C3A52]" />
+              </button>
 
               {/* Confirm & Place Order CTA (Desktop) */}
               <button
@@ -1049,6 +1072,8 @@ export const CheckoutReview: React.FC = () => {
       <MobileBottomActionBar 
         step="checkout" 
         onNext={handlePlaceOrder}
+        onAddToCart={handleAddToCart}
+        addToCartLabel={editingCartItemId ? t('Save', 'সেভ') : t('Cart', 'কার্ট')}
         isProcessing={isProcessing}
       />
 
@@ -1070,12 +1095,14 @@ export const CheckoutReview: React.FC = () => {
 
             <div>
               <h3 className="text-lg font-bold text-[#1E2530] font-serif-title">
-                {t('Added to Shopping Cart!', 'কার্টে সফলভাবে যুক্ত হয়েছে!')}
+                {postAddUpdated
+                  ? t('Cart Item Updated!', 'কার্ট আইটেম আপডেট হয়েছে!')
+                  : t('Added to Shopping Cart!', 'কার্টে সফলভাবে যুক্ত হয়েছে!')}
               </h3>
               <p className="text-xs text-[#434C5E] mt-1">
                 {t(
-                  `Your custom tailored ${activeGarment.nameEn} has been added to your cart with all selected fabric and measurement specifications.`,
-                  `আপনার কাস্টমাইজড ${activeGarment.nameBn} সফলভাবে শপিং কার্টে যুক্ত হয়েছে।`
+                  `Your custom tailored ${activeGarment.nameEn} is saved in your cart (${cartCount} total items) so you can combine it with ready-made clothes or more tailoring pieces.`,
+                  `আপনার কাস্টমাইজড ${activeGarment.nameBn} শপিং কার্টে সংরক্ষিত হয়েছে — এখন রেডিমেড বা আরও সেলাই পোশাক একসাথে অর্ডার করতে পারবেন।`
                 )}
               </p>
             </div>
@@ -1083,12 +1110,14 @@ export const CheckoutReview: React.FC = () => {
             <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-left text-xs space-y-1">
               <div className="flex justify-between font-bold text-[#1E2530]">
                 <span>{t(activeGarment.nameEn, activeGarment.nameBn)}</span>
-                <span className="font-mono text-[#2C3A52]">{formatBDT(pricing.grandTotal)}</span>
+                <span className="font-mono tabular-nums text-[#2C3A52]">
+                  {formatBDT(pricing.basePrice + pricing.customizationTotal + pricing.fabricCost + pricing.liningFee)}
+                </span>
               </div>
               <p className="text-[#434C5E] text-[11px]">
                 {fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric 
                   ? `${t('Fabric:', 'কাপড়:')} ${selectedShopFabric.nameEn} (${fabricDetails.lengthGaz} Gaz)`
-                  : t('Fabric: Customer Provided', 'কাপড়: গ্রাহকের নিজস্ব')}
+                  : t('Fabric: Customer Own Fabric (Pickup scheduled at checkout)', 'কাপড়: আপনার নিজস্ব কাপড় (চেকআউটে পিকআপ ঠিক করবেন)')}
               </p>
             </div>
 
@@ -1097,6 +1126,7 @@ export const CheckoutReview: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setShowPostAddModal(false);
+                  clearActiveWizardDraft();
                   setIsCartOpen(true);
                 }}
                 className="w-full py-3 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
@@ -1110,12 +1140,27 @@ export const CheckoutReview: React.FC = () => {
                 type="button"
                 onClick={() => {
                   setShowPostAddModal(false);
+                  clearActiveWizardDraft();
                   setActiveStep('catalog');
+                  navigate('/catalog');
                 }}
                 className="w-full py-2.5 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>{t('Customize Another Garment / Browse More', 'অন্য পোশাক সেলাই করুন / আরও দেখুন')}</span>
+                <span>{t('Tailor Another Garment', 'অন্য আরেকটি পোশাক সেলাই করুন')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowPostAddModal(false);
+                  clearActiveWizardDraft();
+                  navigate('/ready-made');
+                }}
+                className="w-full py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Package className="w-4 h-4 text-[#2C3A52]" />
+                <span>{t('Browse Ready-Made Clothes', 'রেডিমেড পোশাক দেখুন')}</span>
               </button>
             </div>
           </div>

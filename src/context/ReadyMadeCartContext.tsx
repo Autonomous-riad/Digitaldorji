@@ -7,7 +7,16 @@ import {
   Coupon,
   TailoredCartDetails
 } from '../types/readyMade';
-import { GarmentItem, FabricProduct, FabricDetails, StitchingSpecifications, PickupAddress, DeliveryUrgency, MeasurementMethod } from '../types/tailor';
+import {
+  GarmentItem,
+  FabricProduct,
+  FabricDetails,
+  StitchingSpecifications,
+  PickupAddress,
+  DeliveryUrgency,
+  MeasurementMethod,
+  ReferenceClothDetails
+} from '../types/tailor';
 import { useTailor } from './TailorContext';
 
 export interface TailoredCartInput {
@@ -17,10 +26,11 @@ export interface TailoredCartInput {
   measurements: Record<string, number>;
   measurementMethod: MeasurementMethod;
   selectedSizePreset?: string;
+  referenceClothDetails?: ReferenceClothDetails;
   selectedCustomizations: Record<string, string>;
   stitchingSpecs: StitchingSpecifications;
-  pickupAddress: PickupAddress;
-  deliveryUrgency: DeliveryUrgency;
+  pickupAddress?: PickupAddress;
+  deliveryUrgency?: DeliveryUrgency;
   pricing: {
     basePrice: number;
     customizationTotal: number;
@@ -29,11 +39,16 @@ export interface TailoredCartInput {
     grandTotal: number;
   };
   fullTailorOrder?: any;
+  replaceCartItemId?: string | null;
+  openDrawer?: boolean;
 }
 
 interface ReadyMadeCartContextType {
   cart: ReadyMadeCartItem[];
   cartCount: number;
+  hasReadyMadeItems: boolean;
+  hasTailoredItems: boolean;
+  hasOwnFabricOrSampleInCart: boolean;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   isCheckoutOpen: boolean;
@@ -46,7 +61,7 @@ interface ReadyMadeCartContextType {
   ) => { success: boolean; message?: string };
   addTailoredGarmentToCart: (
     input: TailoredCartInput
-  ) => { success: boolean; message?: string };
+  ) => { success: boolean; message?: string; itemId?: string };
   removeFromCart: (cartItemId: string) => void;
   updateQuantity: (cartItemId: string, newQuantity: number) => { success: boolean; message?: string };
   clearCart: () => void;
@@ -67,7 +82,7 @@ const CART_STORAGE_KEY = 'digital_dorji_ready_made_cart';
 const COUPON_STORAGE_KEY = 'digital_dorji_ready_made_coupon';
 
 export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { shopSettings } = useTailor();
+  const { shopSettings, fabrics } = useTailor();
   const [cart, setCart] = useState<ReadyMadeCartItem[]>(() => {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
@@ -111,6 +126,34 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const cartCount = useMemo(
     () => cart.reduce((total, item) => total + item.quantity, 0),
+    [cart]
+  );
+
+  const hasReadyMadeItems = useMemo(
+    () => cart.some(item => item.item_type !== 'tailored' && !item.tailor_details),
+    [cart]
+  );
+
+  const hasTailoredItems = useMemo(
+    () => cart.some(item => item.item_type === 'tailored' || Boolean(item.tailor_details)),
+    [cart]
+  );
+
+  const hasOwnFabricOrSampleInCart = useMemo(
+    () =>
+      cart.some(item => {
+        if (item.item_type !== 'tailored' && !item.tailor_details) return false;
+        const td = item.tailor_details;
+        const isOwnFabric =
+          td?.fabricSource === 'customer_provided' ||
+          td?.fabricSource === 'customer_own' ||
+          (td as any)?.fabric_source === 'customer_provided';
+        const isSamplePickup =
+          td?.measurementMethod === 'reference_sample' &&
+          td?.referenceClothDetails?.pickupMode !== 'photo_only' &&
+          !td?.referenceClothDetails?.usePhotoAndDimensionsOnly;
+        return Boolean(isOwnFabric || isSamplePickup);
+      }),
     [cart]
   );
 
@@ -168,6 +211,18 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     return Math.max(0, total);
   };
 
+  const getCartUsedFabricGaz = (fabricId: string, excludeCartItemId?: string | null) => {
+    return cart.reduce((sum, item) => {
+      if (excludeCartItemId && item.id === excludeCartItemId) return sum;
+      const td = item.tailor_details;
+      const itemFabId = td?.selectedShopFabricId || td?.fabricId;
+      if (td?.fabricSource === 'shop_fabric' && itemFabId === fabricId) {
+        return sum + (Number(td.lengthGaz) || 2.5) * (Number(item.quantity) || 1);
+      }
+      return sum;
+    }, 0);
+  };
+
   const addToCart = (
     product: ReadyMadeProduct,
     variant: ProductVariant,
@@ -179,11 +234,25 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       return { success: false, message: 'This variant is currently out of stock.' };
     }
 
-    // Sort customizations to ensure unique hash comparison
+    // Check aggregate stock across all cart items sharing the same variant_id
+    const totalVariantQtyInCart = cart
+      .filter(i => i.item_type !== 'tailored' && i.variant_id === variant.id)
+      .reduce((acc, i) => acc + i.quantity, 0);
+
+    if (totalVariantQtyInCart + quantity > maxStock) {
+      return {
+        success: false,
+        message: 'Cannot add more. Maximum available quantity for this item is already in your cart.'
+      };
+    }
+
     const sortedCustomizations = [...selectedCustomizations].sort((a, b) => a.group_id.localeCompare(b.group_id));
     const customHash = sortedCustomizations.map(c => `${c.group_id}:${c.option_id}`).join('|');
-    const existingIndex = cart.findIndex(item => item.variant_id === variant.id && 
-      item.selected_options.map(c => `${c.group_id}:${c.option_id}`).join('|') === customHash
+    const existingIndex = cart.findIndex(
+      item =>
+        item.item_type !== 'tailored' &&
+        item.variant_id === variant.id &&
+        item.selected_options.map(c => `${c.group_id}:${c.option_id}`).join('|') === customHash
     );
 
     const unitPrice = (product.sale_price ?? product.base_price) + variant.price_adjustment;
@@ -192,12 +261,6 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     if (existingIndex >= 0) {
       const existing = cart[existingIndex];
       const newQty = existing.quantity + quantity;
-      if (newQty > maxStock) {
-        return {
-          success: false,
-          message: 'Cannot add more. Maximum available quantity for this item is already in your cart.'
-        };
-      }
       const updatedCart = [...cart];
       updatedCart[existingIndex] = {
         ...existing,
@@ -206,18 +269,15 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       };
       setCart(updatedCart);
     } else {
-      if (quantity > maxStock) {
-        return {
-          success: false,
-          message: 'Requested quantity exceeds current availability. Please choose a smaller quantity.'
-        };
-      }
-
-      const primaryImg = product.images?.find(i => i.is_primary)?.image_url || product.primary_image || '/images/ready-made/panjabi-front.jpg';
+      const primaryImg =
+        product.images?.find(i => i.is_primary)?.image_url ||
+        product.primary_image ||
+        '/images/ready-made/panjabi-front.jpg';
 
       const newItem: ReadyMadeCartItem = {
-        id: `rm-cart-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+        id: `rm-cart-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         cart_id: 'active_cart',
+        item_type: 'ready_made',
         product_id: product.id,
         variant_id: variant.id,
         sku: variant.sku,
@@ -246,7 +306,7 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const addTailoredGarmentToCart = (
     input: TailoredCartInput
-  ): { success: boolean; message?: string } => {
+  ): { success: boolean; message?: string; itemId?: string } => {
     const {
       garment,
       fabricDetails,
@@ -254,24 +314,53 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       measurements,
       measurementMethod,
       selectedSizePreset,
+      referenceClothDetails,
       selectedCustomizations,
       stitchingSpecs,
       pickupAddress,
       deliveryUrgency,
       pricing,
-      fullTailorOrder
+      fullTailorOrder,
+      replaceCartItemId,
+      openDrawer = false
     } = input;
 
-    const isShopFabric = fabricDetails.fabricSource === 'shop_fabric';
-    const fabricName = isShopFabric && shopFabric 
-      ? `${shopFabric.nameEn} (${fabricDetails.lengthGaz} Gaz)` 
+    const isShopFabric = fabricDetails.fabricSource === 'shop_fabric' && Boolean(shopFabric);
+    const lengthGaz = Number(fabricDetails.lengthGaz) || garment.recommendedFabricGaz || 2.5;
+
+    // Preserve existing quantity when editing in place
+    const existingItem = replaceCartItemId ? cart.find(i => i.id === replaceCartItemId) : null;
+    const itemQuantity = existingItem ? existingItem.quantity : 1;
+
+    // Validate aggregated fabric yardage for store fabric
+    if (isShopFabric && shopFabric) {
+      const liveFab = fabrics.find(f => f.id === shopFabric.id) || shopFabric;
+      const availableGaz = typeof liveFab.stockGaz === 'number' ? liveFab.stockGaz : 100;
+      const alreadyUsedGaz = getCartUsedFabricGaz(shopFabric.id, replaceCartItemId);
+      const neededGaz = lengthGaz * itemQuantity;
+      if (!liveFab.inStock || availableGaz < alreadyUsedGaz + neededGaz) {
+        return {
+          success: false,
+          message: `Insufficient stock for ${shopFabric.nameEn}. Available: ${Math.max(0, Number((availableGaz - alreadyUsedGaz).toFixed(1)))} Gaz.`
+        };
+      }
+    }
+
+    const fabricName = isShopFabric && shopFabric
+      ? `${shopFabric.nameEn} (${lengthGaz} Gaz)`
       : 'Customer-Provided Fabric';
-    const fabricNameBn = isShopFabric && shopFabric 
-      ? `${shopFabric.nameBn} (${fabricDetails.lengthGaz} গজ)` 
+    const fabricNameBn = isShopFabric && shopFabric
+      ? `${shopFabric.nameBn} (${lengthGaz} গজ)`
       : 'গ্রাহকের নিজস্ব কাপড়';
 
-    // Format customization labels
-    const customizationLabels: { group: string; option: string }[] = [];
+    const customizationLabels: {
+      group: string;
+      groupBn?: string;
+      option: string;
+      optionBn?: string;
+      priceDelta?: number;
+    }[] = [];
+
     garment.customizationGroups?.forEach(grp => {
       const selectedOptId = selectedCustomizations[grp.id];
       if (selectedOptId) {
@@ -279,85 +368,118 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
         if (opt) {
           customizationLabels.push({
             group: grp.titleEn,
-            option: opt.labelEn
+            groupBn: grp.titleBn,
+            option: opt.labelEn,
+            optionBn: opt.labelBn,
+            priceDelta: opt.priceDelta
           });
         }
       }
     });
 
-    let sizeLabel = 'Custom Measurements';
+    let sizeLabel = 'Custom Tape Fit';
     if (measurementMethod === 'preset_size' && selectedSizePreset) {
-      sizeLabel = `Size Preset: ${selectedSizePreset.toUpperCase()}`;
+      sizeLabel = `Standard ${selectedSizePreset.toUpperCase()}`;
+    } else if (measurementMethod === 'reference_sample') {
+      sizeLabel = referenceClothDetails?.pickupMode === 'photo_only'
+        ? 'Photo Reference Fit'
+        : 'Sample Garment Pickup';
     } else if (measurementMethod === 'home_technician') {
-      sizeLabel = 'Tailor Master Home Visit';
+      sizeLabel = 'Master Home Visit';
     }
+
+    const resolvedFabricCost = isShopFabric ? pricing.fabricCost : 0;
+    const resolvedLiningFee = fabricDetails.needLiningAstra ? (pricing.liningFee || 180) : 0;
 
     const tailorCartDetails: TailoredCartDetails = {
       garmentId: garment.id,
       garmentNameEn: garment.nameEn,
       garmentNameBn: garment.nameBn,
       garmentCategory: garment.categoryEn,
-      fabricSource: fabricDetails.fabricSource,
-      fabricId: shopFabric?.id,
+      garmentImage: garment.image,
+      gender: garment.gender,
+      fabricSource: isShopFabric ? 'shop_fabric' : 'customer_provided',
+      fabricId: isShopFabric ? shopFabric?.id : undefined,
+      selectedShopFabricId: isShopFabric ? shopFabric?.id : undefined,
+      fabricType: isShopFabric && shopFabric ? shopFabric.nameEn : (fabricDetails.fabricType || 'Own Fabric'),
+      colorName: isShopFabric && shopFabric ? shopFabric.colorName : (fabricDetails.colorName || 'Own Cloth'),
       fabricName,
       fabricNameBn,
-      fabricImage: shopFabric?.image,
-      fabricComposition: shopFabric?.materialComposition,
-      lengthGaz: fabricDetails.lengthGaz,
-      fabricPricePerGaz: shopFabric?.pricePerGaz,
-      fabricCost: pricing.fabricCost,
+      fabricImage: isShopFabric ? shopFabric?.image : undefined,
+      fabricComposition: isShopFabric ? shopFabric?.materialComposition : undefined,
+      lengthGaz,
+      fabricPricePerGaz: isShopFabric ? shopFabric?.pricePerGaz : 0,
+      fabricCost: resolvedFabricCost,
+      needLiningAstra: Boolean(fabricDetails.needLiningAstra),
+      specialInstructions: fabricDetails.specialInstructions || '',
       stitchingBasePrice: pricing.basePrice,
       customizationTotal: pricing.customizationTotal,
-      liningFee: pricing.liningFee,
+      liningFee: resolvedLiningFee,
       measurementMethod,
       sizePreset: selectedSizePreset,
-      measurements,
-      selectedCustomizations,
+      selectedSizePreset,
+      measurements: { ...measurements },
+      referenceClothDetails: referenceClothDetails ? { ...referenceClothDetails } : undefined,
+      selectedCustomizations: { ...selectedCustomizations },
       customizationLabels,
-      stitchingSpecs,
+      stitchingSpecs: { ...stitchingSpecs },
       pickupAddress,
       deliveryUrgency,
       fullTailorOrder
     };
 
-    const unitPrice = pricing.basePrice + pricing.fabricCost + pricing.liningFee;
+    const unitPrice = pricing.basePrice + resolvedFabricCost + resolvedLiningFee;
     const customTotal = pricing.customizationTotal;
+    const itemId = existingItem
+      ? existingItem.id
+      : `tailor-cart-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+
+    const maxTailorQty = isShopFabric && shopFabric
+      ? Math.max(1, Math.floor(((fabrics.find(f => f.id === shopFabric.id)?.stockGaz ?? shopFabric.stockGaz ?? 20)) / lengthGaz))
+      : 10;
 
     const newItem: ReadyMadeCartItem = {
-      id: `tailor-cart-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+      id: itemId,
       cart_id: 'active_cart',
       item_type: 'tailored',
       product_id: garment.id,
-      variant_id: `tailor-${garment.id}-${Date.now()}`,
+      variant_id: existingItem?.variant_id || `tailor-${garment.id}-${Date.now()}`,
       sku: `CUSTOM-${garment.id.toUpperCase()}`,
-      product_name_en: `Bespoke Tailored ${garment.nameEn}`,
-      product_name_bn: `কাস্টম সেলাই: ${garment.nameBn}`,
+      product_name_en: garment.nameEn,
+      product_name_bn: garment.nameBn,
       product_slug: `tailored-${garment.id}`,
-      product_image: shopFabric?.image || garment.image || '/images/garments/panjabi-kurta.jpg',
+      product_image: (isShopFabric && shopFabric?.image) ? shopFabric.image : (garment.image || '/images/garments/panjabi-kurta.jpg'),
       category: garment.categoryEn || 'Bespoke Tailoring',
       selected_size: sizeLabel,
-      selected_color: isShopFabric && shopFabric ? shopFabric.colorName : 'Bespoke',
-      selected_color_code: shopFabric?.colorHex || '#d97706',
+      selected_color: isShopFabric && shopFabric ? shopFabric.colorName : 'Own Fabric',
+      selected_color_code: isShopFabric && shopFabric ? (shopFabric.colorHex || '#2C3A52') : '#2C3A52',
       selected_options: customizationLabels.map(cl => ({
-        group_id: 'tailor_opt',
+        group_id: cl.group,
         group_name_en: cl.group,
-        group_name_bn: cl.group,
+        group_name_bn: cl.groupBn || cl.group,
         option_id: cl.option,
         label_en: `${cl.group}: ${cl.option}`,
-        label_bn: `${cl.group}: ${cl.option}`,
-        price_adjustment: 0
+        label_bn: `${cl.groupBn || cl.group}: ${cl.optionBn || cl.option}`,
+        price_adjustment: cl.priceDelta || 0
       })),
       unit_price: unitPrice,
       customization_total: customTotal,
-      total_price: unitPrice + customTotal,
-      quantity: 1,
-      stock_available: 20,
+      total_price: (unitPrice + customTotal) * itemQuantity,
+      quantity: itemQuantity,
+      stock_available: Math.min(20, maxTailorQty),
       tailor_details: tailorCartDetails
     };
 
-    setCart(prev => [newItem, ...prev]);
-    setIsCartOpen(true);
-    return { success: true };
+    if (existingItem) {
+      setCart(prev => prev.map(i => (i.id === existingItem.id ? newItem : i)));
+    } else {
+      setCart(prev => [newItem, ...prev]);
+    }
+
+    if (openDrawer) {
+      setIsCartOpen(true);
+    }
+    return { success: true, itemId };
   };
 
   const removeFromCart = (cartItemId: string) => {
@@ -372,6 +494,24 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const item = cart.find(i => i.id === cartItemId);
     if (!item) return { success: false, message: 'Item not found in cart.' };
+
+    // Aggregated stock check for store-fabric tailored items
+    if (item.item_type === 'tailored' && item.tailor_details?.fabricSource === 'shop_fabric') {
+      const fabId = item.tailor_details.selectedShopFabricId || item.tailor_details.fabricId;
+      if (fabId) {
+        const fab = fabrics.find(f => f.id === fabId);
+        if (fab && typeof fab.stockGaz === 'number') {
+          const otherUsed = getCartUsedFabricGaz(fabId, item.id);
+          const nextNeeded = (Number(item.tailor_details.lengthGaz) || 2.5) * newQuantity;
+          if (otherUsed + nextNeeded > fab.stockGaz) {
+            return {
+              success: false,
+              message: `Not enough ${fab.nameEn} fabric in stock for ${newQuantity} pieces.`
+            };
+          }
+        }
+      }
+    }
 
     if (newQuantity > item.stock_available) {
       return {
@@ -435,6 +575,9 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     () => ({
       cart,
       cartCount,
+      hasReadyMadeItems,
+      hasTailoredItems,
+      hasOwnFabricOrSampleInCart,
       isCartOpen,
       setIsCartOpen,
       isCheckoutOpen,
@@ -457,13 +600,17 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     [
       cart,
       cartCount,
+      hasReadyMadeItems,
+      hasTailoredItems,
+      hasOwnFabricOrSampleInCart,
       isCartOpen,
       isCheckoutOpen,
       appliedCoupon,
       couponDiscount,
       couponError,
       subtotal,
-      customizationSubtotal
+      customizationSubtotal,
+      fabrics
     ]
   );
 

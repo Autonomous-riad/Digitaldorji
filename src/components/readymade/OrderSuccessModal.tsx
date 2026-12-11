@@ -1,14 +1,17 @@
 import React from 'react';
-import { 
-  CheckCircle2, 
-  Package, 
-  MapPin, 
-  Phone, 
-  Printer, 
-  Copy, 
-  Check, 
+import {
+  CheckCircle2,
+  Package,
+  MapPin,
+  Phone,
+  Printer,
+  Copy,
+  Check,
   ArrowRight,
-  Truck
+  Truck,
+  Calendar,
+  Scissors,
+  Shirt
 } from 'lucide-react';
 import { ReadyMadeOrder } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
@@ -46,6 +49,17 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
     window.print();
   };
 
+  const hasReadyMade = order.items.some((i) => i.item_type !== 'tailored' && !i.tailor_details);
+  const hasTailored = order.items.some((i) => i.item_type === 'tailored' || !!i.tailor_details);
+  const isMixed = hasReadyMade && hasTailored;
+
+  const formatSlot = (slot?: string) => {
+    if (slot === 'morning') return t('Morning (10AM – 1PM)', 'সকাল (১০টা – ১টা)');
+    if (slot === 'afternoon') return t('Afternoon (2PM – 5PM)', 'দুপুর (২টা – ৫টা)');
+    if (slot === 'evening') return t('Evening (6PM – 9PM)', 'সন্ধ্যা (৬টা – ৯টা)');
+    return slot || '';
+  };
+
   return (
     <ViewportPortal>
       <div
@@ -54,175 +68,241 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <div 
-          className="bg-[#FCFBF8] rounded-2xl max-w-xl w-full max-h-[92dvh] overflow-y-auto shadow-2xl border border-[#C5CBD4]"
+        <div
+          className="bg-[#FCFBF8] text-[#1E2530] rounded-2xl max-w-xl w-full max-h-[92dvh] overflow-y-auto shadow-2xl border border-[#C5CBD4]"
           role="dialog"
           aria-modal="true"
         >
-        {/* Header confirmation badge */}
-        <div className="p-6 bg-gradient-to-b from-[#EDF7F0] to-[#FCFBF8] text-center border-b border-[#DCE0E6]">
-          <div className="w-16 h-16 rounded-full bg-[#EDF7F0] text-[#166534] border border-[#B8E1C6] flex items-center justify-center mx-auto mb-3 shadow-inner">
-            <CheckCircle2 className="w-9 h-9" />
-          </div>
-          <h3 className="text-xl sm:text-2xl font-bold text-slate-950 font-serif-title mb-1">
-            {t('Order Confirmed!', 'অর্ডার সফলভাবে সম্পন্ন হয়েছে!')}
-          </h3>
-          <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-            {t(
-              'Thank you for shopping at Digital Dorji. Your order items are reserved and being prepped for dispatch.',
-              'ডিজিটাল দরজিতে কেনাকাটা করার জন্য ধন্যবাদ। আপনার অর্ডারভুক্ত পণ্যগুলো বুকিং হয়েছে এবং দ্রুত ডেলিভারির প্রস্তুতি চলছে।'
-            )}
-          </p>
-
-          {/* Order Number pill */}
-          <div className="mt-4 inline-flex items-center gap-2 px-3 py-1.5 bg-slate-100 rounded-xl border border-slate-200 text-xs font-mono font-bold text-slate-900">
-            <span>{t('Order Number:', 'অর্ডার নম্বর:')}</span>
-            <span className="text-indigo-700">{order.order_number}</span>
-            <button
-              onClick={copyOrderNumber}
-              className="p-1 hover:bg-slate-200 rounded text-slate-500 hover:text-slate-800 transition-colors"
-              title={t('Copy Order Number', 'কপি করুন')}
-            >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Order Details Body */}
-        <div className="p-6 space-y-5 text-xs text-slate-700">
-          
-          {/* Customer & Delivery Summary */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
-            <div>
-              <p className="font-bold text-slate-900 mb-1 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-slate-500" />
-                <span>{t('Delivery Address', 'ডেলিভারি ঠিকানা')}</span>
-              </p>
-              <p className="font-medium text-slate-800">{order.customer_name}</p>
-              <p className="text-slate-600 line-clamp-2">{order.delivery_address}</p>
-              <p className="text-slate-500">{order.area ? `${order.area}, ` : ''}{order.district}</p>
+          {/* Header confirmation */}
+          <div className="p-6 bg-gradient-to-b from-[#EDF7F0] to-[#FCFBF8] text-center border-b border-[#DCE0E6]">
+            <div className="w-16 h-16 rounded-full bg-[#EDF7F0] text-[#166534] border border-[#B8E1C6] flex items-center justify-center mx-auto mb-3 shadow-inner">
+              <CheckCircle2 className="w-9 h-9" />
             </div>
-
-            <div>
-              <p className="font-bold text-slate-900 mb-1 flex items-center gap-1.5">
-                <Phone className="w-3.5 h-3.5 text-slate-500" />
-                <span>{t('Contact & Payment', 'যোগাযোগ ও পেমেন্ট')}</span>
-              </p>
-              <p className="text-slate-700">{order.customer_phone}</p>
-              <p className="mt-1">
-                <span className="text-slate-500">{t('Payment:', 'পেমেন্ট:')}</span>{' '}
-                <strong className="uppercase text-slate-900">{order.payment_method}</strong> ({order.payment_status})
-              </p>
-              <p>
-                <span className="text-slate-500">{t('Speed:', 'গতি:')}</span>{' '}
-                <span className="font-semibold text-indigo-700">
-                  {order.delivery_method === 'express' ? t('Express Delivery (24 hrs)', 'এক্সপ্রেস (২৪ ঘণ্টা)') : t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')}
-                </span>
-              </p>
-            </div>
-          </div>
-
-          {/* Itemized list */}
-          <div className="space-y-2">
-            <p className="font-bold text-slate-900 flex items-center gap-1.5">
-              <Package className="w-3.5 h-3.5 text-slate-500" />
-              <span>{t('Ordered Items', 'অর্ডারের পণ্যসমূহ')}</span>
+            <h3 className="text-xl sm:text-2xl font-bold text-[#1E2530] font-serif-title mb-1">
+              {t('Order Confirmed!', 'অর্ডার সফলভাবে সম্পন্ন হয়েছে!')}
+            </h3>
+            <p className="text-xs sm:text-sm text-[#434C5E] max-w-md mx-auto">
+              {isMixed
+                ? t(
+                    'Thank you! Your ready-made clothes and custom tailoring items are confirmed under one unified order.',
+                    'ধন্যবাদ! আপনার রেডিমেড পোশাক এবং কাস্টম টেইলারিং আইটেমগুলো একই অর্ডারে নিশ্চিত করা হয়েছে।'
+                  )
+                : t(
+                    'Thank you for ordering with Digital Dorji. Your items are reserved and being prepared.',
+                    'ডিজিটাল দরজিতে অর্ডার করার জন্য ধন্যবাদ। আপনার পণ্যগুলো বুকিং হয়েছে এবং প্রস্তুতি শুরু হয়েছে।'
+                  )}
             </p>
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-              {order.items.map((item, idx) => (
-                <div key={idx} className="p-3 bg-white flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <img 
-                      src={item.product_image} 
-                      alt={item.product_name_en}
-                      className="w-10 h-12 object-cover rounded bg-slate-50 shrink-0 border border-slate-100"
-                    />
-                    <div className="min-w-0">
-                      <p className="font-bold text-slate-900 truncate">
-                        {lang === 'bn' ? item.product_name_bn : item.product_name_en}
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        {t('Size:', 'সাইজ:')} {item.selected_size} • {item.selected_color} • Qty: {item.quantity}
-                      </p>
-                      {item.selected_options?.length > 0 && (
-                        <p className="text-[10px] text-indigo-700">
-                          +{item.selected_options.length} {t('custom upgrade(s)', 'কাস্টম অপশন')}
-                        </p>
-                      )}
+
+            {/* Order Number */}
+            <div className="mt-4 inline-flex items-center gap-2 px-3.5 py-2 bg-[#EFECE6] rounded-xl border border-[#C5CBD4] text-xs font-mono font-bold text-[#1E2530]">
+              <span>{t('Order ID:', 'অর্ডার নম্বর:')}</span>
+              <span className="text-[#2C3A52]">{order.order_number}</span>
+              <button
+                type="button"
+                onClick={copyOrderNumber}
+                className="p-1 hover:bg-[#DCE0E6] rounded text-[#434C5E] hover:text-[#1E2530] transition-colors cursor-pointer"
+                title={t('Copy Order Number', 'কপি করুন')}
+              >
+                {copied ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          </div>
+
+          {/* Order Details Body */}
+          <div className="p-5 sm:p-6 space-y-4 text-xs text-[#434C5E]">
+            {/* Customer & Delivery Summary */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]">
+              <div>
+                <p className="font-bold text-[#1E2530] mb-1 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>{t('Delivery Address', 'ডেলিভারি ঠিকানা')}</span>
+                </p>
+                <p className="font-semibold text-[#1E2530]">{order.customer_name}</p>
+                <p className="text-[#434C5E] line-clamp-2">{order.delivery_address}</p>
+                <p className="text-[#434C5E]">
+                  {order.area ? `${order.area}, ` : ''}
+                  {order.district}
+                </p>
+              </div>
+
+              <div>
+                <p className="font-bold text-[#1E2530] mb-1 flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>{t('Contact & Fulfillment', 'যোগাযোগ ও ডেলিভারি')}</span>
+                </p>
+                <p className="text-[#1E2530] font-mono">{order.customer_phone}</p>
+                <p className="mt-1">
+                  <span>{t('Payment:', 'পেমেন্ট:')}</span>{' '}
+                  <strong className="uppercase text-[#1E2530]">{order.payment_method}</strong> · {order.payment_status}
+                </p>
+                <p>
+                  <span>{t('Speed:', 'গতি:')}</span>{' '}
+                  <span className="font-semibold text-[#2C3A52]">
+                    {order.delivery_method === 'express'
+                      ? t('Express (24–48 hrs)', 'এক্সপ্রেস (২৪–৪৮ ঘণ্টা)')
+                      : t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')}
+                  </span>
+                </p>
+                {isMixed && order.delivery_preference && (
+                  <p>
+                    <span>{t('Dispatch:', 'ডিসপ্যাচ:')}</span>{' '}
+                    <span className="font-semibold text-[#2C3A52]">
+                      {order.delivery_preference === 'split'
+                        ? t('Split (Ready-Made First)', 'আলাদা (রেডিমেড আগে)')
+                        : t('Combined (All Together)', 'একসাথে ডেলিভারি')}
+                    </span>
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Pickup Schedule Summary (if present) */}
+            {order.pickup_schedule && (
+              <div className="p-3.5 rounded-xl bg-[#EFECE6]/70 border border-[#C5CBD4] space-y-1">
+                <p className="font-bold text-[#1E2530] flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>{t('Own Fabric / Sample Home Pickup Scheduled', 'নিজস্ব কাপড় / স্যাম্পল হোম পিকআপ নির্ধারিত')}</span>
+                </p>
+                <p className="text-[#434C5E] tabular-nums">
+                  {order.pickup_schedule.pickupDate} · {formatSlot(order.pickup_schedule.pickupSlot)}
+                </p>
+                {order.pickup_schedule.pickupAddress && (
+                  <p className="text-[11px] text-[#434C5E]">
+                    {t('Pickup from:', 'পিকআপ ঠিকানা:')} {order.pickup_schedule.pickupAddress}
+                    {order.pickup_schedule.pickupArea ? `, ${order.pickup_schedule.pickupArea}` : ''}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Itemized list */}
+            <div className="space-y-2">
+              <p className="font-bold text-[#1E2530] flex items-center gap-1.5">
+                <Package className="w-3.5 h-3.5 text-[#2C3A52]" />
+                <span>{t('Ordered Items', 'অর্ডারের আইটেমসমূহ')}</span>
+              </p>
+              <div className="divide-y divide-[#EFECE6] border border-[#DCE0E6] rounded-xl overflow-hidden">
+                {order.items.map((item, idx) => {
+                  const isTailored = item.item_type === 'tailored' || !!item.tailor_details;
+                  const isOwnFabric = isTailored && item.tailor_details?.fabricSource === 'customer_provided';
+                  return (
+                    <div key={idx} className="p-3 bg-white flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={item.product_image}
+                          alt={item.product_name_en}
+                          className="w-10 h-12 object-cover rounded-lg bg-[#EFECE6] shrink-0 border border-[#DCE0E6]"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-semibold text-[#2C3A52] flex items-center gap-1">
+                            {isTailored ? (
+                              <>
+                                <Scissors className="w-2.5 h-2.5" />
+                                <span>
+                                  {isOwnFabric
+                                    ? t('Own Fabric Stitching', 'নিজস্ব কাপড়ে সেলাই')
+                                    : t('Store Fabric Stitching', 'স্টোর কাপড়ে সেলাই')}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Shirt className="w-2.5 h-2.5" />
+                                <span>{t('Ready-Made', 'রেডিমেড পোশাক')}</span>
+                              </>
+                            )}
+                          </p>
+                          <p className="font-bold text-[#1E2530] truncate">
+                            {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
+                          </p>
+                          <p className="text-[11px] text-[#434C5E] tabular-nums">
+                            {item.selected_size}
+                            {item.selected_color ? ` · ${item.selected_color}` : ''} · {t('Qty:', 'পরিমাণ:')} {item.quantity}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 font-bold text-[#1E2530] text-xs tabular-nums">
+                        ৳{item.total_price.toLocaleString()}
+                      </div>
                     </div>
-                  </div>
-                  <div className="text-right shrink-0 font-bold text-slate-900 text-xs">
-                    ৳{item.total_price.toLocaleString()}
-                  </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Cost Summary */}
+            <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1.5 text-xs tabular-nums">
+              <div className="flex justify-between text-[#434C5E]">
+                <span>{t('Items Subtotal', 'পণ্যের মূল্য')}</span>
+                <span>৳{order.subtotal.toLocaleString()}</span>
+              </div>
+              {order.customization_total > 0 && (
+                <div className="flex justify-between text-[#2C3A52]">
+                  <span>{t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}</span>
+                  <span>+৳{order.customization_total.toLocaleString()}</span>
                 </div>
-              ))}
+              )}
+              <div className="flex justify-between text-[#434C5E]">
+                <span>{t('Single Delivery Fee', 'একক ডেলিভারি ফি')}</span>
+                <span>{order.delivery_fee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${order.delivery_fee.toLocaleString()}`}</span>
+              </div>
+              {order.discount > 0 && (
+                <div className="flex justify-between text-[#166534] font-semibold">
+                  <span>
+                    {t('Discount', 'ছাড়')} ({order.coupon_code})
+                  </span>
+                  <span>-৳{order.discount.toLocaleString()}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-sm font-extrabold text-[#1E2530] pt-2 border-t border-[#DCE0E6]">
+                <span>{t('Grand Total', 'সর্বমোট বিল')}</span>
+                <span className="text-base font-serif-title">৳{order.total.toLocaleString()}</span>
+              </div>
             </div>
           </div>
 
-          {/* Cost Summary */}
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 text-xs">
-            <div className="flex justify-between text-slate-600">
-              <span>{t('Items Subtotal', 'পণ্যের মূল্য')}</span>
-              <span>৳{order.subtotal.toLocaleString()}</span>
-            </div>
-            {order.customization_total > 0 && (
-              <div className="flex justify-between text-indigo-700">
-                <span>{t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}</span>
-                <span>+৳{order.customization_total.toLocaleString()}</span>
-              </div>
-            )}
-            <div className="flex justify-between text-slate-600">
-              <span>{t('Delivery Fee', 'ডেলিভারি ফি')}</span>
-              <span>৳{order.delivery_fee.toLocaleString()}</span>
-            </div>
-            {order.discount > 0 && (
-              <div className="flex justify-between text-emerald-700 font-semibold">
-                <span>{t('Discount', 'ছাড়')} ({order.coupon_code})</span>
-                <span>-৳{order.discount.toLocaleString()}</span>
-              </div>
-            )}
-            <div className="flex justify-between text-sm font-extrabold text-slate-950 pt-2 border-t border-slate-200">
-              <span>{t('Grand Total Paid/Due', 'মোট প্রদেয় বিল')}</span>
-              <span className="text-base text-indigo-950 font-serif-title">৳{order.total.toLocaleString()}</span>
+          {/* Footer actions */}
+          <div className="p-4 sm:p-5 bg-[#EFECE6] border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1E2530] hover:bg-[#DCE0E6]/60 rounded-xl transition-colors cursor-pointer"
+            >
+              <Printer className="w-4 h-4" />
+              <span>{t('Print Receipt', 'রিসিট প্রিন্ট')}</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigate(
+                    `/track-orders?orderId=${encodeURIComponent(order.order_number)}&phone=${encodeURIComponent(
+                      order.customer_phone
+                    )}`
+                  );
+                }}
+                className="flex items-center gap-1.5 px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+              >
+                <Truck className="w-3.5 h-3.5" />
+                <span>{t('Live Tracking', 'লাইভ ট্র্যাকিং')}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  navigate('/ready-made');
+                }}
+                className="flex items-center gap-1 px-4 py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
+                <span>{t('Continue Shopping', 'আরও দেখুন')}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         </div>
-
-        {/* Footer actions */}
-        <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={handlePrint}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 hover:bg-slate-200/60 rounded-xl transition-colors"
-          >
-            <Printer className="w-4 h-4" />
-            <span>{t('Print Invoice Receipt', 'ইনভয়েস প্রিন্ট')}</span>
-          </button>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => {
-                onClose();
-                navigate(`/track-orders?order=${order.order_number}`);
-              }}
-              className="flex items-center gap-1 px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition-colors shadow-2xs"
-            >
-              <Truck className="w-3.5 h-3.5" />
-              <span>{t('Live Tracking', 'লাইভ ট্র্যাকিং')}</span>
-            </button>
-
-            <button
-              onClick={() => {
-                onClose();
-                navigate('/ready-made');
-              }}
-              className="flex items-center gap-1 px-4 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold transition-colors shadow-sm"
-            >
-              <span>{t('Continue Shopping', 'আরও কিনুন')}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-      </div>
       </div>
     </ViewportPortal>
   );

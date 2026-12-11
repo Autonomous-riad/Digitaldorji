@@ -4,7 +4,7 @@ import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
 import { customerApi } from '../../services/api';
 import { formatBDT } from '../../utils/currency';
-import { normalizeCanonicalStage } from '../../utils/orderStageMeta';
+import { normalizeCanonicalStage, getStageMeta } from '../../utils/orderStageMeta';
 import { OptimizedImage } from '../common/OptimizedImage';
 import { ModalShell } from '../common/ModalShell';
 import { NumericInput } from '../common/NumericInput';
@@ -49,7 +49,7 @@ export const AccountPage: React.FC = () => {
   };
 
   const [activeTab, setActiveTab] = useState<'orders' | 'measurements' | 'addresses' | 'profile'>(resolveTabFromUrl);
-  const [orderDivisionFilter, setOrderDivisionFilter] = useState<'all' | 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made'>('all');
+  const [orderDivisionFilter, setOrderDivisionFilter] = useState<'all' | 'combined_order' | 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made'>('all');
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState<any>(null);
 
@@ -463,6 +463,7 @@ export const AccountPage: React.FC = () => {
             <div className="flex items-center gap-1.5 bg-cream-100 p-1 rounded-xl border border-cream-300 text-xs overflow-x-auto no-scrollbar">
               {[
                 { id: 'all', labelEn: 'All Services', labelBn: 'সব সার্ভিস' },
+                { id: 'combined_order', labelEn: 'Combined', labelBn: 'একীভূত অর্ডার' },
                 { id: 'custom_own_fabric', labelEn: 'Own Fabric', labelBn: 'নিজের কাপড়' },
                 { id: 'fabric_and_tailoring', labelEn: 'Shop Fabric + Tailor', labelBn: 'দোকানের কাপড় + সেলাই' },
                 { id: 'ready_made', labelEn: 'Ready-Made', labelBn: 'রেডিমেড পোশাক' },
@@ -593,6 +594,68 @@ export const AccountPage: React.FC = () => {
                         </div>
                       </div>
                     </div>
+
+                    {/* Combined / Multi-item Breakdown & Child Workshop Stages */}
+                    {Array.isArray(ord.items) && ord.items.length > 0 && (
+                      <div className="p-3 bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#1E2530]">
+                          <span>
+                            {t('Items in this Order', 'এই অর্ডারের আইটেমসমূহ')} ({ord.items.length})
+                          </span>
+                          <span className="text-[#2C3A52] font-semibold">
+                            {ord.orderType === 'combined_order'
+                              ? ord.deliveryPreference === 'split'
+                                ? t('Split Delivery · Ready-Made First', 'আলাদা ডেলিভারি · রেডিমেড আগে')
+                                : t('Combined Delivery · All Together', 'একসাথে ডেলিভারি')
+                              : null}
+                            {ord.pickupSchedule?.pickupDate
+                              ? ` · ${t('Pickup:', 'পিকআপ:')} ${ord.pickupSchedule.pickupDate}`
+                              : ''}
+                          </span>
+                        </div>
+                        <div className="divide-y divide-[#EFECE6]">
+                          {ord.items.map((item: any, idx: number) => {
+                            const isTailored = item.item_type === 'tailored' || Boolean(item.tailor_details);
+                            const isOwnFab = isTailored && item.tailor_details?.fabricSource === 'customer_provided';
+                            const child = isTailored
+                              ? (ord.childTailoringOrders || []).find(
+                                  (c: any) => c.orderNumber === `${ord.orderNumber}-T${idx + 1}` || c.garmentNameEn === item.product_name_en
+                                )
+                              : null;
+                            const stageMeta = child ? getStageMeta(child.currentStage) : null;
+                            return (
+                              <div key={item.id || idx} className="py-1.5 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-[#1E2530] truncate">
+                                    {t(item.product_name_en, item.product_name_bn || item.product_name_en)}{' '}
+                                    <span className="text-[#434C5E] font-normal tabular-nums">×{item.quantity}</span>
+                                  </p>
+                                  <p className="text-[11px] text-[#434C5E]">
+                                    {isTailored
+                                      ? isOwnFab
+                                        ? t('Own Fabric Stitching', 'নিজস্ব কাপড়ে সেলাই')
+                                        : t('Store Fabric Stitching', 'স্টোর কাপড়ে সেলাই')
+                                      : t('Ready-Made', 'রেডিমেড পোশাক')}{' '}
+                                    · {item.selected_size}
+                                  </p>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  {stageMeta ? (
+                                    <span className="text-[11px] font-bold text-[#2C3A52]">
+                                      {t(stageMeta.stageTitleEn, stageMeta.stageTitleBn)}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] font-semibold text-[#434C5E] tabular-nums">
+                                      {formatBDT(item.total_price || 0)}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Live Order Status Stepper */}
                     <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5">

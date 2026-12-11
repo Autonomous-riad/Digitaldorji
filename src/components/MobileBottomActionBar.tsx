@@ -1,12 +1,14 @@
 import React from 'react';
 import { useTailor } from '../context/TailorContext';
-import { ArrowRight, Lock } from 'lucide-react';
+import { ArrowRight, Lock, ShoppingBag } from 'lucide-react';
 import { ViewportPortal } from './common/ViewportPortal';
 
 interface MobileBottomActionBarProps {
   step: 'customize' | 'measurements' | 'pickup_details' | 'checkout';
   onNext?: () => void;
   onOpenPreview?: () => void;
+  onAddToCart?: () => void;
+  addToCartLabel?: string;
   isProcessing?: boolean;
 }
 
@@ -14,6 +16,8 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
   step,
   onNext,
   onOpenPreview,
+  onAddToCart,
+  addToCartLabel,
   isProcessing = false,
 }) => {
   const {
@@ -64,68 +68,85 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
   return (
     <ViewportPortal lockScroll={false}>
       <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#FCFBF8]/96 backdrop-blur-md border-t border-[#DCE0E6] px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(30,37,48,0.06)]">
-        <div className="flex items-center justify-between gap-2.5 max-w-md mx-auto">
+        <div className="flex items-center justify-between gap-2 max-w-md mx-auto">
           {/* Left Side: Summary / Price */}
-          <div className="flex flex-col min-w-0 pr-1">
+          <div className="flex flex-col min-w-0 pr-0.5">
             <span className="text-[10px] text-[#434C5E] uppercase tracking-wider font-bold truncate">
-              {step === 'checkout' ? t('Total Payable', 'সর্বমোট বিল') : t('Tailoring Total', 'মোট চার্জ')}
+              {step === 'checkout' ? t('Total', 'মোট বিল') : t('Tailoring', 'মোট চার্জ')}
             </span>
-            <span className="text-xl font-black text-[#1E2530] font-mono tabular-nums leading-none mt-0.5">
+            <span className="text-lg font-black text-[#1E2530] font-mono tabular-nums leading-none mt-0.5">
               ৳{pricing.grandTotal}
             </span>
             <span className="text-[10px] text-[#2C3A52] font-semibold truncate font-mono tabular-nums">
-              {pricing.estimatedDays} {t('days delivery', 'দিনে ডেলিভারি')}
+              {pricing.estimatedDays} {t('days', 'দিন')}
             </span>
           </div>
 
-          {/* Optional Preview Button on Customize Step */}
-          {step === 'customize' && onOpenPreview && (
+          <div className="flex items-center gap-1.5 flex-1 justify-end min-w-0">
+            {/* Optional Preview Button on Customize Step */}
+            {step === 'customize' && onOpenPreview && (
+              <button
+                type="button"
+                onClick={onOpenPreview}
+                className="h-11 px-2.5 bg-[#EFECE6] hover:bg-[#E8ECF2] text-[#1E2530] rounded-xl text-xs font-bold flex items-center justify-center transition-all cursor-pointer shrink-0 border border-[#C5CBD4] whitespace-nowrap"
+                title={t('Live Preview', 'লাইভ প্রিভিউ')}
+              >
+                <span>{t('2D', '২ডি')}</span>
+              </button>
+            )}
+
+            {/* Optional Add to Cart button on Step 2 and Step 4 */}
+            {(step === 'customize' || step === 'checkout') && onAddToCart && (
+              <button
+                type="button"
+                disabled={isProcessing}
+                onClick={onAddToCart}
+                className="h-11 px-3 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0 border border-[#C5CBD4] whitespace-nowrap disabled:opacity-50"
+                title={addToCartLabel || t('Add to Cart', 'কার্টে যোগ করুন')}
+                aria-label={addToCartLabel || t('Add to Cart', 'কার্টে যোগ করুন')}
+              >
+                <ShoppingBag className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <span>{addToCartLabel || t('Cart', 'কার্ট')}</span>
+              </button>
+            )}
+
+            {/* Right Side: Big Primary Action Button */}
             <button
               type="button"
-              onClick={onOpenPreview}
-              className="h-11 px-3.5 bg-[#EFECE6] hover:bg-[#E8ECF2] text-[#1E2530] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0 border border-[#C5CBD4] whitespace-nowrap"
-              title={t('Live Preview', 'লাইভ প্রিভিউ')}
+              disabled={isProcessing}
+              onClick={handleNextClick}
+              className="flex-1 max-w-[185px] h-11 px-3 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#161F2E] text-[#FCFBF8] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs active:scale-[0.98] duration-100 ease-out cursor-pointer disabled:opacity-50 border border-[#243044] whitespace-nowrap"
             >
-              <span>{t('2D Live', 'প্রিভিউ')}</span>
+              {step === 'measurements' && (
+                <>
+                  <span>{t('Style Options', 'স্টাইল বাছাই')}</span>
+                  <ArrowRight className="w-4 h-4 text-white shrink-0" />
+                </>
+              )}
+              {step === 'customize' && (
+                <>
+                  <span>
+                    {hasPickupStep
+                      ? t('Pickup & Pay', 'পিকআপ ও ঠিকানা')
+                      : t('Fabric & Pay', 'কাপড় ও ঠিকানা')}
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-white shrink-0" />
+                </>
+              )}
+              {step === 'pickup_details' && (
+                <>
+                  <span>{t('Review & Pay', 'অর্ডার রিভিউ')}</span>
+                  <ArrowRight className="w-4 h-4 text-white shrink-0" />
+                </>
+              )}
+              {step === 'checkout' && (
+                <>
+                  <Lock className="w-3.5 h-3.5 text-white shrink-0" />
+                  <span>{isProcessing ? t('Placing...', 'অর্ডার হচ্ছে...') : t('Place Order', 'অর্ডার করুন')}</span>
+                </>
+              )}
             </button>
-          )}
-
-          {/* Right Side: Big Primary Action Button */}
-          <button
-            type="button"
-            disabled={isProcessing}
-            onClick={handleNextClick}
-            className="flex-1 max-w-[215px] h-11 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#161F2E] text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs active:scale-[0.98] duration-100 ease-out cursor-pointer disabled:opacity-50 border border-[#243044] whitespace-nowrap"
-          >
-            {step === 'measurements' && (
-              <>
-                <span>{t('Style Options', 'স্টাইল কাস্টমাইজেশন')}</span>
-                <ArrowRight className="w-4 h-4 text-white shrink-0" />
-              </>
-            )}
-            {step === 'customize' && (
-              <>
-                <span>
-                  {hasPickupStep
-                    ? t('Pickup & Delivery', 'পিকআপ ও ডেলিভারি')
-                    : t('Fabric & Delivery', 'কাপড় ও ডেলিভারি')}
-                </span>
-                <ArrowRight className="w-4 h-4 text-white shrink-0" />
-              </>
-            )}
-            {step === 'pickup_details' && (
-              <>
-                <span>{t('Review & Pay', 'অর্ডার রিভিউ')}</span>
-                <ArrowRight className="w-4 h-4 text-white shrink-0" />
-              </>
-            )}
-            {step === 'checkout' && (
-              <>
-                <Lock className="w-3.5 h-3.5 text-white shrink-0" />
-                <span>{isProcessing ? t('Placing Order...', 'অর্ডার হচ্ছে...') : t('Place Order', 'অর্ডার সম্পন্ন')}</span>
-              </>
-            )}
-          </button>
+          </div>
         </div>
       </div>
     </ViewportPortal>

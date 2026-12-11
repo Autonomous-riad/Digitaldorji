@@ -637,21 +637,31 @@ function handleTrackOrder(req: Request, res: Response) {
   const cleanPhone = normalizePhone(phoneQuery);
 
   const orders = db.getData().orders;
+  const readyMadeOrders = db.getReadyMadeOrders();
 
-  let matchedOrder: any = orders.find(o => {
-    const num = (o.orderNumber || '').toLowerCase();
-    const id = (o.id || '').toLowerCase();
-    return num === cleanOrderId || id === cleanOrderId || num.includes(cleanOrderId);
+  // Check exact match on master unified/ready-made orders first so RM-... does not match child RM-...-T1
+  const exactRM = readyMadeOrders.find(ro => {
+    const num = (ro.order_number || '').toLowerCase();
+    const id = (ro.id || '').toLowerCase();
+    return num === cleanOrderId || id === cleanOrderId;
   });
 
+  let matchedOrder: any = exactRM
+    ? null
+    : orders.find(o => {
+        const num = (o.orderNumber || '').toLowerCase();
+        const id = (o.id || '').toLowerCase();
+        return num === cleanOrderId || id === cleanOrderId || num.includes(cleanOrderId);
+      });
+
   if (!matchedOrder) {
-    // Check ready-made orders
-    const readyMadeOrders = db.getReadyMadeOrders();
-    const matchedRM = readyMadeOrders.find(ro => {
-      const num = (ro.order_number || '').toLowerCase();
-      const id = (ro.id || '').toLowerCase();
-      return num === cleanOrderId || id === cleanOrderId || num.includes(cleanOrderId);
-    });
+    const matchedRM =
+      exactRM ||
+      readyMadeOrders.find(ro => {
+        const num = (ro.order_number || '').toLowerCase();
+        const id = (ro.id || '').toLowerCase();
+        return num === cleanOrderId || id === cleanOrderId || num.includes(cleanOrderId);
+      });
 
     if (matchedRM) {
       const rmPhone = normalizePhone(matchedRM.customer_phone || '');
@@ -676,10 +686,34 @@ function handleTrackOrder(req: Request, res: Response) {
         'Cancelled': 'cancelled'
       };
 
+      const childWorkshopOrders = orders
+        .filter(o => o.parentCartOrderNumber === matchedRM.order_number)
+        .map(o => ({
+          id: o.id,
+          orderNumber: o.orderNumber,
+          orderType: o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
+          garmentNameEn: o.garment?.nameEn || 'Custom Garment',
+          garmentNameBn: o.garment?.nameBn || o.garment?.nameEn || 'কাস্টম পোশাক',
+          garmentImage: o.garment?.image || '/images/garments/panjabi-kurta.jpg',
+          fabricSource: (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'shop_fabric' : 'customer_provided') as 'shop_fabric' | 'customer_provided',
+          fabricName: o.fabricDetails?.fabricType,
+          currentStage: o.currentStage || 'fabric_received_at_shop',
+          estimatedDeliveryDate: o.estimatedDeliveryDate,
+          grandTotal: Number(o.grandTotal || 0)
+        }));
+
+      const hasRMItems = matchedRM.items.some(i => i.item_type !== 'tailored' && !i.tailor_details);
+      const hasTailorItems = matchedRM.items.some(i => i.item_type === 'tailored' || Boolean(i.tailor_details));
+      const resolvedOrderType = hasRMItems && hasTailorItems
+        ? 'combined_order'
+        : hasTailorItems
+        ? (matchedRM.items.some(i => i.tailor_details?.fabricSource === 'customer_provided') ? 'custom_own_fabric' : 'fabric_and_tailoring')
+        : 'ready_made';
+
       matchedOrder = {
         id: matchedRM.id,
         orderNumber: matchedRM.order_number,
-        orderType: 'ready_made',
+        orderType: resolvedOrderType,
         customerName: matchedRM.customer_name,
         customerPhone: matchedRM.customer_phone,
         customerEmail: matchedRM.customer_email,
@@ -693,6 +727,9 @@ function handleTrackOrder(req: Request, res: Response) {
           image: matchedRM.items[0]?.product_image || '/images/ready-made/panjabi-front.jpg'
         },
         items: matchedRM.items,
+        deliveryPreference: matchedRM.delivery_preference || 'combined',
+        pickupSchedule: matchedRM.pickup_schedule || null,
+        childTailoringOrders: childWorkshopOrders,
         pickupAddress: {
           fullName: matchedRM.customer_name,
           phone: matchedRM.customer_phone,
@@ -701,8 +738,8 @@ function handleTrackOrder(req: Request, res: Response) {
           streetAddress: matchedRM.delivery_address
         },
         deliveryUrgency: matchedRM.delivery_method,
-        deliveryMode: 'nationwide_courier',
-        estimatedDeliveryDate: new Date(new Date(matchedRM.created_at).getTime() + 3 * 86400000).toISOString(),
+        deliveryMode: (matchedRM.district || '').toLowerCase().includes('chattogram') ? 'local_rider' : 'nationwide_courier',
+        estimatedDeliveryDate: new Date(new Date(matchedRM.created_at).getTime() + (hasTailorItems ? 4 : 3) * 86400000).toISOString(),
         grandTotal: matchedRM.total,
         paymentMethod: matchedRM.payment_method,
         paymentStatus: matchedRM.payment_status,
@@ -717,8 +754,8 @@ function handleTrackOrder(req: Request, res: Response) {
           {
             stage: 'fabric_received_at_shop',
             timestamp: matchedRM.created_at,
-            noteEn: `Ready-made order confirmed (${matchedRM.order_status})`,
-            noteBn: `রেডিমেড অর্ডার কনফার্ম হয়েছে (${matchedRM.order_status})`
+            noteEn: `Order confirmed (${matchedRM.order_status})`,
+            noteBn: `অর্ডার কনফার্ম হয়েছে (${matchedRM.order_status})`
           }
         ]
       };

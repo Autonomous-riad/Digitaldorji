@@ -412,7 +412,7 @@ router.get('/coupons/validate', (req: Request, res: Response) => {
   }
 });
 
-// 7. POST /api/ready-made/orders (Place ready-made or unified cart order)
+// 7. POST /api/ready-made/orders (Place ready-made or unified mixed cart order)
 router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
   try {
     const {
@@ -427,141 +427,383 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       customer_lat,
       customer_lng,
       delivery_method,
+      delivery_preference,
+      pickup_schedule,
       payment_method,
       items,
       coupon_code,
       notes
     } = req.body;
 
-    if (!customer_name || !customer_phone || !delivery_address || !items || !items.length) {
+    if (!customer_name || !customer_phone || !delivery_address || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ success: false, message: 'Missing required customer or item information' });
     }
 
+    const cleanName = String(customer_name).trim();
+    const cleanPhone = String(customer_phone).trim();
+    const cleanDeliveryAddress = String(delivery_address).trim();
+    if (!cleanName || !cleanPhone || cleanDeliveryAddress.length < 4) {
+      return res.status(400).json({ success: false, message: 'Please provide valid customer name, phone, and delivery address.' });
+    }
+
     const settings = db.getData().settings;
+    const products = db.getReadyMadeProducts();
     const variants = db.getProductVariants();
+    const rmCustomGroups = db.getCustomizationGroups();
+    const garmentsCatalog = db.getGarmentsCatalog();
     const fabrics = db.getFabricsCatalog();
 
-    // 1. Verify stock availability & 3-km service radius for customer-owned fabric items
-    for (const item of items) {
+    // Build authoritative option lookup for ready-made customizations
+    const rmOptionDeltaById = new Map<string, number>();
+    rmCustomGroups.forEach(group => {
+      (group.options || []).forEach(opt => {
+        if (opt.id) rmOptionDeltaById.set(opt.id, Number(opt.price_adjustment) || 0);
+      });
+    });
+
+    const normalizedDeliveryPref: 'combined' | 'split' =
+      delivery_preference === 'split' ? 'split' : 'combined';
+
+    const sanitizedPickupSchedule =
+      pickup_schedule && typeof pickup_schedule === 'object'
+        ? {
+            pickupDate: String(pickup_schedule.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0]).slice(0, 20),
+            pickupSlot: (['morning', 'afternoon', 'evening'].includes(pickup_schedule.pickupSlot)
+              ? pickup_schedule.pickupSlot
+              : 'morning') as 'morning' | 'afternoon' | 'evening',
+            differentPickupAddress: Boolean(pickup_schedule.differentPickupAddress),
+            pickupDistrict: String(pickup_schedule.pickupDistrict || district || 'Chattogram').trim(),
+            pickupArea: String(pickup_schedule.pickupArea || area || 'Oxygen, Chattogram').trim(),
+            pickupZoneId: pickup_schedule.pickupZoneId ? String(pickup_schedule.pickupZoneId).trim() : oxygen_zone_id,
+            pickupAddress: String(pickup_schedule.pickupAddress || cleanDeliveryAddress).trim()
+          }
+        : null;
+
+    // 1. Aggregate stock checks, pickup zone eligibility, and authoritative server-side pricing
+    const requestedVariantQty = new Map<string, number>();
+    const requestedFabricGaz = new Map<string, number>();
+    let requiresHomePickup = false;
+
+    const computedItems: ReadyMadeOrderItem[] = [];
+    let subtotal = 0;
+    let customization_total = 0;
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const item = items[idx];
+      const qty = Math.floor(Number(item?.quantity) || 0);
+      if (qty < 1 || qty > 50) {
+        return res.status(400).json({
+          success: false,
+          message: 'Each item quantity must be between 1 and 50.'
+        });
+      }
+
       const isTailored =
         item.item_type === 'tailored' ||
+        Boolean(item.tailor_details) ||
         String(item.variant_id || '').startsWith('tailored-') ||
         String(item.variant_id || '').startsWith('tailor-');
       const isFabricOnly =
-        item.item_type === 'fabric' ||
-        item.category === 'fabric' ||
-        String(item.variant_id || '').startsWith('fabric-');
+        !isTailored &&
+        (item.item_type === 'fabric' ||
+          item.category === 'fabric' ||
+          String(item.variant_id || '').startsWith('fabric-'));
 
       if (isTailored) {
-        const fabSource = item.tailor_details?.fabricSource || item.fabric_details?.fabricSource || 'shop_fabric';
-        if (fabSource === 'customer_provided' || fabSource === 'customer_own') {
-          const eligibility = validatePickupEligibility({
-            division: district,
-            district,
-            thana,
-            customerLat: typeof customer_lat === 'number' ? customer_lat : undefined,
-            customerLng: typeof customer_lng === 'number' ? customer_lng : undefined,
-            zoneId: oxygen_zone_id,
-            shopLat: settings.shopLat,
-            shopLng: settings.shopLng,
-            maxRadiusKm: settings.pickupServiceRadiusKm
+        const tDetails: any = item.tailor_details || {};
+        const fDetails: any = item.fabric_details || {};
+        const fabSourceRaw = tDetails.fabricSource || fDetails.fabricSource || 'shop_fabric';
+        const isOwnFabric = fabSourceRaw === 'customer_provided' || fabSourceRaw === 'customer_own';
+        const isSamplePickup =
+          tDetails.measurementMethod === 'reference_sample' &&
+          tDetails.referenceClothDetails?.pickupMode !== 'photo_only';
+
+        if (isOwnFabric || isSamplePickup) {
+          requiresHomePickup = true;
+        }
+
+        const garmentId = tDetails.garmentId || item.product_id;
+        const garment = garmentsCatalog.find((g: any) => g.id === garmentId);
+        if (!garment) {
+          return res.status(400).json({
+            success: false,
+            message: `Tailoring garment "${item.product_name_en || garmentId}" is no longer available.`
           });
-          if (!eligibility.eligible) {
-            return res.status(400).json({
-              success: false,
-              message: eligibility.reasonEn,
-              code: 'OUTSIDE_SERVICE_RADIUS'
-            });
-          }
-        } else if (fabSource === 'shop_fabric') {
-          const shopFabId = item.tailor_details?.selectedShopFabricId || item.fabric_details?.fabricId;
-          const reqGaz = (Number(item.tailor_details?.lengthGaz || item.fabric_details?.yards || 2.5)) * (Number(item.quantity) || 1);
-          if (shopFabId) {
-            const fab = fabrics.find((f: any) => f.id === shopFabId);
-            if (fab && typeof fab.stockGaz === 'number' && fab.stockGaz < reqGaz) {
-              return res.status(400).json({
-                success: false,
-                message: `Insufficient fabric yardage available for ${fab.nameEn}. Please choose another fabric or adjust your order.`
-              });
+        }
+
+        const basePrice = Math.max(0, Number(garment.basePrice) || 0);
+        const needLining = Boolean(tDetails.needLiningAstra);
+        const liningFee = needLining ? 180 : 0;
+
+        // Authoritative garment customization deltas
+        let garmentCustomDelta = 0;
+        const selectedCustoms = tDetails.selectedCustomizations && typeof tDetails.selectedCustomizations === 'object'
+          ? tDetails.selectedCustomizations
+          : {};
+        (garment.customizationGroups || []).forEach((grp: any) => {
+          const chosenOptId = selectedCustoms[grp.id];
+          if (chosenOptId) {
+            const matchedOpt = (grp.options || []).find((o: any) => o.id === chosenOptId);
+            if (matchedOpt) {
+              garmentCustomDelta += Math.max(0, Number(matchedOpt.priceDelta) || 0);
             }
           }
+        });
+        const monogramFee = tDetails.stitchingSpecs?.hasMonogram ? 80 : 0;
+        const authoritativeCustomTotal = garmentCustomDelta + monogramFee;
+
+        // Authoritative store fabric pricing & aggregated stock tracking
+        const shopFabId = tDetails.selectedShopFabricId || tDetails.fabricId || fDetails.fabricId;
+        const rawGaz = Number(tDetails.lengthGaz || fDetails.gaz || fDetails.yards || garment.recommendedFabricGaz || 2.5);
+        const lengthGaz = Math.max(0.5, Math.min(20, isNaN(rawGaz) ? 2.5 : rawGaz));
+        let fabricCost = 0;
+        let matchedShopFab: any = null;
+
+        if (!isOwnFabric) {
+          if (!shopFabId) {
+            return res.status(400).json({
+              success: false,
+              message: `Please select a valid store fabric for ${garment.nameEn}.`
+            });
+          }
+          matchedShopFab = fabrics.find((f: any) => f.id === shopFabId);
+          if (!matchedShopFab) {
+            return res.status(400).json({
+              success: false,
+              message: `Selected fabric for ${garment.nameEn} was not found.`
+            });
+          }
+          const totalGazForItem = Number((lengthGaz * qty).toFixed(2));
+          requestedFabricGaz.set(
+            matchedShopFab.id,
+            Number(((requestedFabricGaz.get(matchedShopFab.id) || 0) + totalGazForItem).toFixed(2))
+          );
+          fabricCost = Math.round(lengthGaz * Math.max(0, Number(matchedShopFab.pricePerGaz) || 0));
         }
+
+        const authoritativeUnitPrice = basePrice + fabricCost + liningFee;
+        const lineTotal = (authoritativeUnitPrice + authoritativeCustomTotal) * qty;
+        subtotal += authoritativeUnitPrice * qty;
+        customization_total += authoritativeCustomTotal * qty;
+
+        computedItems.push({
+          id: `rm-item-${Date.now()}-${idx + 1}`,
+          order_id: '',
+          item_type: 'tailored',
+          product_id: garment.id,
+          variant_id: item.variant_id || `tailor-${garment.id}-${idx + 1}`,
+          sku: item.sku || `CUSTOM-${String(garment.id).toUpperCase()}`,
+          product_name_en: garment.nameEn || item.product_name_en,
+          product_name_bn: garment.nameBn || item.product_name_bn || garment.nameEn,
+          product_image: (matchedShopFab?.image || garment.image || item.product_image || '/images/garments/panjabi-kurta.jpg'),
+          selected_size: item.selected_size || 'Custom Fit',
+          selected_color: matchedShopFab?.colorName || tDetails.colorName || (isOwnFabric ? 'Own Fabric' : 'Atelier Fabric'),
+          selected_options: Array.isArray(item.selected_options) ? item.selected_options : [],
+          quantity: qty,
+          unit_price: authoritativeUnitPrice,
+          customization_total: authoritativeCustomTotal,
+          total_price: lineTotal,
+          fabric_details: item.fabric_details,
+          tailor_details: {
+            ...tDetails,
+            garmentId: garment.id,
+            garmentNameEn: garment.nameEn,
+            garmentNameBn: garment.nameBn,
+            gender: tDetails.gender || garment.gender || 'men',
+            fabricSource: isOwnFabric ? 'customer_provided' : 'shop_fabric',
+            fabricId: matchedShopFab?.id,
+            selectedShopFabricId: matchedShopFab?.id,
+            fabricName: matchedShopFab ? `${matchedShopFab.nameEn} (${lengthGaz} Gaz)` : 'Customer-Provided Fabric',
+            fabricNameBn: matchedShopFab ? `${matchedShopFab.nameBn} (${lengthGaz} গজ)` : 'গ্রাহকের নিজস্ব কাপড়',
+            fabricType: matchedShopFab?.nameEn || tDetails.fabricType || 'Own Fabric',
+            colorName: matchedShopFab?.colorName || tDetails.colorName || 'Own Cloth',
+            lengthGaz,
+            fabricPricePerGaz: matchedShopFab ? Number(matchedShopFab.pricePerGaz) || 0 : 0,
+            fabricCost,
+            stitchingBasePrice: basePrice,
+            customizationTotal: authoritativeCustomTotal,
+            liningFee,
+            needLiningAstra: needLining,
+            selectedSizePreset: tDetails.selectedSizePreset || tDetails.sizePreset
+          }
+        });
         continue;
       }
 
       if (isFabricOnly) {
         const fabId = item.fabric_details?.fabricId || item.product_id;
-        const reqGaz = (Number(item.fabric_details?.yards) || 2.5) * (Number(item.quantity) || 1);
         const fab = fabrics.find((f: any) => f.id === fabId);
-        if (fab && typeof fab.stockGaz === 'number' && fab.stockGaz < reqGaz) {
+        if (!fab) {
           return res.status(400).json({
             success: false,
-            message: `Insufficient fabric yardage available for ${fab.nameEn}. Please choose a smaller length or another fabric.`
+            message: `Selected fabric "${item.product_name_en || fabId}" was not found.`
           });
         }
+        const yards = Math.max(0.5, Math.min(30, Number(item.fabric_details?.gaz || item.fabric_details?.yards) || 2.5));
+        const reqGaz = Number((yards * qty).toFixed(2));
+        requestedFabricGaz.set(fab.id, Number(((requestedFabricGaz.get(fab.id) || 0) + reqGaz).toFixed(2)));
+
+        const unit = Math.round(yards * Math.max(0, Number(fab.pricePerGaz) || 0));
+        const lineTotal = unit * qty;
+        subtotal += lineTotal;
+
+        computedItems.push({
+          id: `rm-item-${Date.now()}-${idx + 1}`,
+          order_id: '',
+          item_type: 'fabric',
+          product_id: fab.id,
+          variant_id: item.variant_id || `fabric-${fab.id}`,
+          sku: item.sku || fab.sku || fab.id,
+          product_name_en: fab.nameEn,
+          product_name_bn: fab.nameBn || fab.nameEn,
+          product_image: fab.image || item.product_image || '/images/ready-made/panjabi-front.jpg',
+          selected_size: `${yards} Gaz`,
+          selected_color: fab.colorName || item.selected_color || 'Standard',
+          selected_options: [],
+          quantity: qty,
+          unit_price: unit,
+          customization_total: 0,
+          total_price: lineTotal,
+          fabric_details: {
+            ...item.fabric_details,
+            fabricId: fab.id,
+            gaz: yards,
+            yards
+          }
+        });
         continue;
       }
 
+      // Ready-Made Item: look up authoritative product & variant
       const variant = variants.find(v => v.id === item.variant_id);
-      if (!variant) {
+      if (!variant || !variant.active) {
         return res.status(400).json({
           success: false,
-          message: `Product variant ${item.sku || ''} not found`
+          message: `Product variant ${item.sku || item.product_name_en || ''} is unavailable.`
         });
       }
-      if (variant.stock_quantity < item.quantity) {
+      const product = products.find(p => p.id === variant.product_id);
+      if (!product || product.status !== 'published') {
         return res.status(400).json({
           success: false,
-          message: `Insufficient stock available for ${item.product_name_en} (${variant.size}, ${variant.color}). Please reduce quantity.`
+          message: `Product "${item.product_name_en || variant.product_id}" is no longer available.`
+        });
+      }
+
+      requestedVariantQty.set(variant.id, (requestedVariantQty.get(variant.id) || 0) + qty);
+
+      const unit = Math.max(0, (product.sale_price ?? product.base_price) + (variant.price_adjustment || 0));
+      let customTotal = 0;
+      const sanitizedOptions = Array.isArray(item.selected_options)
+        ? item.selected_options.map((opt: any) => {
+            const authDelta = opt?.option_id && rmOptionDeltaById.has(opt.option_id)
+              ? rmOptionDeltaById.get(opt.option_id)!
+              : 0;
+            customTotal += Math.max(0, authDelta);
+            return {
+              ...opt,
+              price_adjustment: Math.max(0, authDelta)
+            };
+          })
+        : [];
+
+      const lineTotal = (unit + customTotal) * qty;
+      subtotal += unit * qty;
+      customization_total += customTotal * qty;
+
+      computedItems.push({
+        id: `rm-item-${Date.now()}-${idx + 1}`,
+        order_id: '',
+        item_type: 'ready_made',
+        product_id: product.id,
+        variant_id: variant.id,
+        sku: variant.sku,
+        product_name_en: product.name_en,
+        product_name_bn: product.name_bn || product.name_en,
+        product_image: item.product_image || product.primary_image || '/images/ready-made/panjabi-front.jpg',
+        selected_size: variant.size,
+        selected_color: variant.color,
+        selected_options: sanitizedOptions,
+        quantity: qty,
+        unit_price: unit,
+        customization_total: customTotal,
+        total_price: lineTotal
+      });
+    }
+
+    // 2. Validate aggregated Ready-Made variant stock across all cart rows
+    for (const [variantId, totalQty] of requestedVariantQty.entries()) {
+      const variant = variants.find(v => v.id === variantId);
+      if (!variant || variant.stock_quantity < totalQty) {
+        const prod = variant ? products.find(p => p.id === variant.product_id) : null;
+        return res.status(400).json({
+          success: false,
+          message: `Insufficient stock available for ${prod?.name_en || 'selected item'} (${variant?.size || ''}, ${variant?.color || ''}). Available: ${variant?.stock_quantity ?? 0}.`
         });
       }
     }
 
-    // Calculate totals
-    let subtotal = 0;
-    let customization_total = 0;
+    // 3. Validate aggregated Store Fabric yardage across all tailored/fabric rows
+    for (const [fabId, totalGaz] of requestedFabricGaz.entries()) {
+      const fab = fabrics.find((f: any) => f.id === fabId);
+      if (!fab || !fab.inStock || (typeof fab.stockGaz === 'number' && fab.stockGaz < totalGaz)) {
+        return res.status(400).json({
+          success: false,
+          message: `Insufficient fabric yardage available for ${fab?.nameEn || 'selected fabric'}. Available: ${fab?.stockGaz ?? 0} Gaz, Requested: ${totalGaz} Gaz.`
+        });
+      }
+    }
 
-    const orderItems: ReadyMadeOrderItem[] = items.map((item: any, idx: number) => {
-      const unit = Number(item.unit_price) || 0;
-      const customTotal = Number(item.customization_total) || 0;
-      const qty = Number(item.quantity) || 1;
-      const lineTotal = (unit + customTotal) * qty;
+    // 4. Validate Home Pickup Eligibility against active pickup address (only when own fabric or sample pickup is required)
+    const activePickupDistrict = sanitizedPickupSchedule?.differentPickupAddress
+      ? sanitizedPickupSchedule.pickupDistrict
+      : district;
+    const activePickupArea = sanitizedPickupSchedule?.differentPickupAddress
+      ? sanitizedPickupSchedule.pickupArea
+      : area;
+    const activePickupStreet = sanitizedPickupSchedule?.differentPickupAddress
+      ? sanitizedPickupSchedule.pickupAddress
+      : cleanDeliveryAddress;
+    const activePickupZoneId = sanitizedPickupSchedule?.differentPickupAddress
+      ? sanitizedPickupSchedule.pickupZoneId
+      : oxygen_zone_id;
 
-      subtotal += unit * qty;
-      customization_total += customTotal * qty;
+    if (requiresHomePickup) {
+      const pickupEligibility = validatePickupEligibility({
+        division: activePickupDistrict,
+        district: activePickupDistrict,
+        thana,
+        area: activePickupArea,
+        streetAddress: activePickupStreet,
+        customerLat: sanitizedPickupSchedule?.differentPickupAddress ? undefined : (typeof customer_lat === 'number' ? customer_lat : undefined),
+        customerLng: sanitizedPickupSchedule?.differentPickupAddress ? undefined : (typeof customer_lng === 'number' ? customer_lng : undefined),
+        zoneId: activePickupZoneId,
+        shopLat: settings.shopLat,
+        shopLng: settings.shopLng,
+        maxRadiusKm: settings.pickupServiceRadiusKm
+      });
+      if (!pickupEligibility.eligible) {
+        return res.status(400).json({
+          success: false,
+          message: pickupEligibility.reasonEn,
+          code: 'OUTSIDE_SERVICE_RADIUS'
+        });
+      }
+    }
 
-      return {
-        id: `rm-item-${Date.now()}-${idx + 1}`,
-        order_id: '',
-        item_type: item.item_type || (item.category === 'fabric' ? 'fabric' : 'ready_made'),
-        product_id: item.product_id,
-        variant_id: item.variant_id,
-        sku: item.sku || '',
-        product_name_en: item.product_name_en,
-        product_name_bn: item.product_name_bn || item.product_name_en,
-        product_image: item.product_image || '/images/ready-made/panjabi-front.jpg',
-        selected_size: item.selected_size,
-        selected_color: item.selected_color,
-        selected_options: item.selected_options || [],
-        quantity: qty,
-        unit_price: unit,
-        customization_total: customTotal,
-        total_price: lineTotal,
-        fabric_details: item.fabric_details,
-        tailor_details: item.tailor_details
-      };
-    });
-
+    // 5. Calculate single delivery fee based on delivery address
     const isChattogram =
       (district || '').toLowerCase().includes('chattogram') ||
       (district || '').toLowerCase().includes('chittagong') ||
-      (delivery_address || '').toLowerCase().includes('chattogram') ||
-      (delivery_address || '').toLowerCase().includes('oxygen');
+      cleanDeliveryAddress.toLowerCase().includes('chattogram') ||
+      cleanDeliveryAddress.toLowerCase().includes('oxygen');
 
     const geoCheck = validatePickupEligibility({
       division: district,
       district,
       thana,
+      area,
+      streetAddress: cleanDeliveryAddress,
       customerLat: typeof customer_lat === 'number' ? customer_lat : undefined,
       customerLng: typeof customer_lng === 'number' ? customer_lng : undefined,
       zoneId: oxygen_zone_id,
@@ -589,17 +831,17 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       delivery_fee += Math.max(0, expressSurcharge);
     }
 
-    // Calculate coupon discount (validate active status, min order amount, usage limit, and expiry date)
+    // 6. Validate and apply coupon discount server-side
     let discount = 0;
     let appliedCouponCode = '';
-    if (coupon_code) {
+    if (coupon_code && typeof coupon_code === 'string') {
       const coupon = db.getCoupons().find(c => c.code.toUpperCase() === coupon_code.trim().toUpperCase() && c.active);
       const isNotExpired = !coupon?.expires_at || new Date(coupon.expires_at).getTime() >= Date.now();
       const underUsageLimit = !(coupon as any)?.usage_limit || ((coupon as any).used_count || 0) < (coupon as any).usage_limit;
-      if (coupon && isNotExpired && underUsageLimit && (subtotal + customization_total) >= coupon.min_order_amount) {
+      if (coupon && isNotExpired && underUsageLimit && itemsSubtotal >= coupon.min_order_amount) {
         appliedCouponCode = coupon.code;
         if (coupon.discount_type === 'percentage') {
-          discount = Math.round(((subtotal + customization_total) * coupon.discount_value) / 100);
+          discount = Math.round((itemsSubtotal * coupon.discount_value) / 100);
           if (coupon.max_discount && discount > coupon.max_discount) {
             discount = coupon.max_discount;
           }
@@ -609,7 +851,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       }
     }
 
-    const total = Math.max(0, subtotal + customization_total + delivery_fee - discount);
+    const total = Math.max(0, itemsSubtotal + delivery_fee - discount);
 
     const now = new Date();
     const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
@@ -617,36 +859,41 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
     const order_number = `RM-${dateStr}-${randomSuffix}`;
     const orderId = `rm-ord-${Date.now()}`;
 
-    // Update orderItems with orderId
-    orderItems.forEach(item => { item.order_id = orderId; });
+    computedItems.forEach(item => { item.order_id = orderId; });
+
+    const allowedPaymentMethod = ['cod', 'bkash', 'nagad', 'card', 'rocket', 'sslcommerz'].includes(payment_method)
+      ? payment_method
+      : 'cod';
 
     const newOrder: ReadyMadeOrder = {
       id: orderId,
       order_number,
       customer_id: req.user?.id || null,
-      customer_name,
-      customer_email: customer_email || '',
-      customer_phone,
-      delivery_address,
+      customer_name: cleanName,
+      customer_email: customer_email ? String(customer_email).trim() : '',
+      customer_phone: cleanPhone,
+      delivery_address: cleanDeliveryAddress,
       district: district || (isChattogram ? 'Chattogram' : 'Dhaka'),
-      area: area || '',
-      delivery_method: delivery_method || 'standard',
-      payment_method: payment_method || 'cod',
+      area: area ? String(area).trim() : '',
+      delivery_method: delivery_method === 'express' ? 'express' : 'standard',
+      delivery_preference: normalizedDeliveryPref,
+      pickup_schedule: requiresHomePickup ? sanitizedPickupSchedule : null,
+      payment_method: allowedPaymentMethod,
       payment_status: 'pending',
-      order_status: payment_method === 'cod' ? 'Confirmed' : 'Payment Pending',
-      items: orderItems,
+      order_status: allowedPaymentMethod === 'cod' ? 'Confirmed' : 'Payment Pending',
+      items: computedItems,
       subtotal,
       customization_total,
       delivery_fee,
       discount,
-      coupon_code: coupon_code || '',
+      coupon_code: appliedCouponCode,
       total,
-      notes: notes || '',
+      notes: notes ? String(notes).trim() : '',
       status_history: [
         {
-          status: payment_method === 'cod' ? 'Confirmed' : 'Payment Pending',
+          status: allowedPaymentMethod === 'cod' ? 'Confirmed' : 'Payment Pending',
           timestamp: now.toISOString(),
-          note: payment_method === 'cod'
+          note: allowedPaymentMethod === 'cod'
             ? 'Order confirmed (Cash on Delivery).'
             : 'Order placed. Awaiting online payment confirmation.'
         }
@@ -655,7 +902,15 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       updated_at: now.toISOString()
     };
 
-    // Deduct stock, record inventory transactions, and route tailored items to Workshop queue
+    const createdChildSummaries: NonNullable<ReadyMadeOrder['childTailoringOrders']> = [];
+
+    const slotLabelMap: Record<string, { time: string; label: string }> = {
+      morning: { time: '10:00 AM - 01:00 PM', label: 'Morning (10 AM - 1 PM)' },
+      afternoon: { time: '02:00 PM - 05:00 PM', label: 'Afternoon (2 PM - 5 PM)' },
+      evening: { time: '06:00 PM - 09:00 PM', label: 'Evening (6 PM - 9 PM)' }
+    };
+
+    // 7. Persist order, deduct inventory, and create linked workshop orders for tailored items
     db.mutate(data => {
       if (appliedCouponCode) {
         const usedCpn: any = data.coupons.find(c => c.code === appliedCouponCode);
@@ -663,19 +918,18 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
           usedCpn.used_count = (usedCpn.used_count || 0) + 1;
         }
       }
-      // 1. Save order and items
-      data.ready_made_orders.unshift(newOrder);
-      data.ready_made_order_items.push(...orderItems);
 
-      // 2. Adjust variant inventory, fabric yardage inventory, and workshop queue
-      orderItems.forEach((item, idx) => {
+      data.ready_made_orders.unshift(newOrder);
+      data.ready_made_order_items.push(...computedItems);
+
+      computedItems.forEach((item, idx) => {
         if (item.item_type === 'ready_made') {
           const variant = data.product_variants.find(v => v.id === item.variant_id);
           if (variant) {
             const prev = variant.stock_quantity;
             variant.stock_quantity = Math.max(0, variant.stock_quantity - item.quantity);
             const txn: InventoryTransaction = {
-              id: `inv-txn-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`,
+              id: `inv-txn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
               variant_id: variant.id,
               product_id: item.product_id,
               sku: variant.sku,
@@ -692,7 +946,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         } else if (item.item_type === 'fabric') {
           const fDetails: any = item.fabric_details || {};
           const fabId = fDetails.fabricId || item.product_id;
-          const usedGaz = (Number(fDetails.gaz || fDetails.yards) || 2.5) * item.quantity;
+          const usedGaz = Number(((Number(fDetails.gaz || fDetails.yards) || 2.5) * item.quantity).toFixed(2));
           const fab = data.fabrics_catalog?.find((f: any) => f.id === fabId);
           if (fab) {
             const prevGaz = typeof fab.stockGaz === 'number' ? fab.stockGaz : 85;
@@ -714,11 +968,14 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
             });
           }
         } else if (item.item_type === 'tailored') {
-          const tDetails: any = (item as any).tailor_details || {};
-          const fDetails: any = item.fabric_details || {};
+          const tDetails: any = item.tailor_details || {};
           const isShopFab = tDetails.fabricSource === 'shop_fabric';
-          const usedGaz = (Number(tDetails.lengthGaz || fDetails.gaz || fDetails.yards || 2.5)) * item.quantity;
-          const shopFabId = tDetails.selectedShopFabricId || fDetails.fabricId;
+          const isSamplePickup =
+            tDetails.measurementMethod === 'reference_sample' &&
+            tDetails.referenceClothDetails?.pickupMode !== 'photo_only';
+          const needsPickupForThisItem = !isShopFab || isSamplePickup;
+          const usedGaz = Number(((Number(tDetails.lengthGaz) || 2.5) * item.quantity).toFixed(2));
+          const shopFabId = tDetails.selectedShopFabricId || tDetails.fabricId;
 
           if (isShopFab && shopFabId) {
             const fab = data.fabrics_catalog?.find((f: any) => f.id === shopFabId);
@@ -743,31 +1000,40 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
             }
           }
 
-          // Create corresponding workshop order in data.orders so Master Tailors & Riders receive it
           const bespokeOrderId = `ord-cart-${Date.now()}-${idx + 1}`;
-          const bespokeOrderNumber = orderItems.length === 1 ? order_number : `${order_number}-T${idx + 1}`;
-          const workshopStage = isShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
+          const bespokeOrderNumber = `${order_number}-T${idx + 1}`;
+          const workshopStage = needsPickupForThisItem ? 'pickup_scheduled' : 'cutting_in_progress';
+          const pDate = sanitizedPickupSchedule?.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0];
+          const pSlot = sanitizedPickupSchedule?.pickupSlot || 'morning';
+          const pSlotMeta = slotLabelMap[pSlot] || slotLabelMap.morning;
+          const estDeliveryIso = new Date(
+            Date.now() + (delivery_method === 'express' ? 2 : 4) * 86400000
+          ).toISOString();
+
           const bespokeOrder = {
             id: bespokeOrderId,
             orderNumber: bespokeOrderNumber,
             parentCartOrderNumber: order_number,
+            deliveryPreference: normalizedDeliveryPref,
+            userId: req.user?.id || undefined,
             orderType: isShopFab ? 'fabric_and_tailoring' : 'custom_own_fabric',
-            customerName: customer_name,
-            customerPhone: customer_phone,
-            customerEmail: customer_email || '',
+            customerName: cleanName,
+            customerPhone: cleanPhone,
+            customerEmail: customer_email ? String(customer_email).trim() : '',
             createdAt: now.toISOString(),
             garment: {
               id: item.product_id,
               nameEn: tDetails.garmentNameEn || item.product_name_en,
               nameBn: tDetails.garmentNameBn || item.product_name_bn,
               gender: tDetails.gender || 'men',
-              basePrice: item.unit_price,
-              image: item.product_image
+              basePrice: Number(tDetails.stitchingBasePrice) || item.unit_price,
+              image: tDetails.garmentImage || item.product_image
             },
             gender: tDetails.gender || 'men',
             measurementMethod: tDetails.measurementMethod || 'custom_manual',
             measurements: tDetails.measurements || {},
-            selectedSizePreset: tDetails.selectedSizePreset,
+            selectedSizePreset: tDetails.selectedSizePreset || tDetails.sizePreset,
+            referenceClothDetails: tDetails.referenceClothDetails,
             selectedCustomizations: tDetails.selectedCustomizations || {},
             fabricDetails: {
               fabricSource: isShopFab ? 'shop_fabric' : 'customer_provided',
@@ -777,26 +1043,39 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               colorName: tDetails.colorName || item.selected_color,
               lengthGaz: usedGaz,
               needLiningAstra: Boolean(tDetails.needLiningAstra),
-              specialInstructions: tDetails.specialInstructions || notes || ''
+              specialInstructions: tDetails.specialInstructions || notes || '',
+              stitchingSpecs: tDetails.stitchingSpecs
             },
             pickupAddress: {
-              fullName: customer_name,
-              phone: customer_phone,
+              fullName: cleanName,
+              phone: cleanPhone,
+              division: activePickupDistrict || 'Chattogram',
+              district: activePickupDistrict || 'Chattogram',
+              thana: thana || '',
+              area: activePickupArea || activePickupDistrict || 'Oxygen, Chattogram',
+              streetAddress: activePickupStreet || cleanDeliveryAddress,
+              apartmentFloor: '',
+              pickupDate: pDate,
+              pickupSlot: pSlot,
+              oxygenZoneId: activePickupZoneId,
+              distanceFromShopKm: geoCheck.distanceKm ?? undefined
+            },
+            deliverySameAsPickup: !sanitizedPickupSchedule?.differentPickupAddress,
+            deliveryAddress: {
+              fullName: cleanName,
+              phone: cleanPhone,
               division: district || 'Chattogram',
               district: district || 'Chattogram',
               thana: thana || '',
               area: area || district || 'Oxygen, Chattogram',
-              streetAddress: delivery_address,
-              apartmentFloor: '',
-              pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
-              pickupSlot: 'morning',
-              distanceFromShopKm: geoCheck.distanceKm ?? undefined
+              streetAddress: cleanDeliveryAddress,
+              apartmentFloor: ''
             },
             distanceFromShopKm: geoCheck.distanceKm ?? undefined,
             deliveryMode: isChattogram ? 'local_rider' : 'nationwide_courier',
             deliveryUrgency: delivery_method === 'express' ? 'express' : 'standard',
-            estimatedDeliveryDate: new Date(Date.now() + 4 * 86400000).toISOString(),
-            basePrice: item.unit_price,
+            estimatedDeliveryDate: estDeliveryIso,
+            basePrice: Number(tDetails.stitchingBasePrice) || item.unit_price,
             customizationTotal: item.customization_total,
             fabricCost: Number(tDetails.fabricCost) || 0,
             liningFee: tDetails.needLiningAstra ? 180 : 0,
@@ -804,46 +1083,62 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
             doorstepPickupFee: 0,
             discountAmount: 0,
             grandTotal: item.total_price,
-            paymentMethod: payment_method || 'cod',
-            paymentStatus: payment_method === 'cod' ? 'pay_on_delivery' : 'pending',
+            quantity: item.quantity,
+            paymentMethod: allowedPaymentMethod,
+            paymentStatus: allowedPaymentMethod === 'cod' ? 'pay_on_delivery' : 'pending',
             currentStage: workshopStage,
             statusHistory: [
               {
                 stage: workshopStage,
                 timestamp: now.toISOString(),
-                noteEn: isShopFab
-                  ? `Website fabric (${usedGaz} Gaz) allocated & sent to Oxygen Cutting Table.`
-                  : `Fabric pickup scheduled within 3 km of Oxygen, Chattogram.`,
-                noteBn: isShopFab
-                  ? `ওয়েবসাইটের ফেব্রিক (${usedGaz} গজ) বরাদ্দ ও কাটিং টেবিলে প্রেরণ করা হয়েছে।`
-                  : `অক্সিজেন, চট্টগ্রামের ৩ কি.মি. এরিয়ায় কাপড় পিকআপ শিডিউল হয়েছে।`
+                noteEn: needsPickupForThisItem
+                  ? `Home pickup scheduled (${pDate}, ${pSlotMeta.label}) for combined order ${order_number}.`
+                  : `Store fabric (${usedGaz} Gaz) allocated & sent to Oxygen Cutting Table (Order ${order_number}).`,
+                noteBn: needsPickupForThisItem
+                  ? `একীভূত অর্ডার ${order_number}-এর জন্য হোম পিকআপ নির্ধারিত হয়েছে (${pDate})।`
+                  : `স্টোর কাপড় (${usedGaz} গজ) বরাদ্দ করে অক্সিজেন কাটিং টেবিলে পাঠানো হয়েছে (${order_number})।`
               }
             ],
             masterTailorName: 'Ustad Moinul Islam',
-            tailorNotes: tDetails.specialInstructions || notes || 'Unified cart custom tailoring order.'
+            tailorNotes: tDetails.specialInstructions || notes || `Unified cart tailoring order (${order_number}).`
           };
+
           data.orders.unshift(bespokeOrder);
 
-          if (!isShopFab) {
+          createdChildSummaries.push({
+            id: bespokeOrder.id,
+            orderNumber: bespokeOrder.orderNumber,
+            orderType: bespokeOrder.orderType,
+            garmentNameEn: bespokeOrder.garment.nameEn,
+            garmentNameBn: bespokeOrder.garment.nameBn,
+            garmentImage: bespokeOrder.garment.image,
+            fabricSource: isShopFab ? 'shop_fabric' : 'customer_provided',
+            fabricName: tDetails.fabricName,
+            currentStage: workshopStage,
+            estimatedDeliveryDate: estDeliveryIso,
+            grandTotal: item.total_price
+          });
+
+          if (needsPickupForThisItem) {
             data.pickups.unshift({
               id: `pic-cart-${Date.now()}-${idx + 1}`,
               orderId: bespokeOrder.id,
               order_id: bespokeOrder.id,
               orderNumber: bespokeOrder.orderNumber,
               order_number: bespokeOrder.orderNumber,
-              customerName: customer_name,
-              customer_name: customer_name,
-              customerPhone: customer_phone,
-              phone: customer_phone,
-              division: district || 'Chattogram',
-              area: area || 'Oxygen, Chattogram',
-              address: delivery_address,
-              pickup_address: delivery_address,
-              scheduledDate: bespokeOrder.pickupAddress.pickupDate,
-              preferred_date: bespokeOrder.pickupAddress.pickupDate,
-              timeSlot: '10:00 AM - 01:00 PM',
-              slot: 'Morning (10 AM - 1 PM)',
-              preferred_slot: 'morning',
+              customerName: cleanName,
+              customer_name: cleanName,
+              customerPhone: cleanPhone,
+              phone: cleanPhone,
+              division: activePickupDistrict || 'Chattogram',
+              area: activePickupArea || 'Oxygen, Chattogram',
+              address: activePickupStreet || cleanDeliveryAddress,
+              pickup_address: activePickupStreet || cleanDeliveryAddress,
+              scheduledDate: pDate,
+              preferred_date: pDate,
+              timeSlot: pSlotMeta.time,
+              slot: pSlotMeta.label,
+              preferred_slot: pSlot,
               status: 'scheduled',
               assignedRider: 'Rashedul Karim',
               fabricType: bespokeOrder.fabricDetails.fabricType,
@@ -860,7 +1155,10 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
     res.json({
       success: true,
       message: 'Order created successfully',
-      data: newOrder
+      data: {
+        ...newOrder,
+        childTailoringOrders: createdChildSummaries
+      }
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });

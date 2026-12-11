@@ -1,22 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  MapPin, 
-  Phone, 
-  User, 
-  CreditCard, 
-  Truck, 
-  AlertCircle, 
-  ShieldCheck, 
-  Check, 
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  X,
+  MapPin,
+  Phone,
+  User,
+  CreditCard,
+  Truck,
+  AlertCircle,
+  ShieldCheck,
   Lock,
   ArrowRight,
-  Sparkles
+  Sparkles,
+  Calendar,
+  Clock,
+  Package,
+  Scissors,
+  BookmarkCheck
 } from 'lucide-react';
 import { useReadyMadeCart } from '../../context/ReadyMadeCartContext';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
-import { ReadyMadeOrder } from '../../types/readyMade';
+import { DeliveryPreference, ReadyMadeOrder } from '../../types/readyMade';
 import { OrderSuccessModal } from './OrderSuccessModal';
 import { OXYGEN_CHATTOGRAM_ZONES, validatePickupEligibility } from '../../utils/geoDistance';
 import { getStoredToken } from '../../services/api';
@@ -36,7 +40,7 @@ const BD_DISTRICTS = [
   'Comilla',
   'Bogra',
   'Jessore',
-  'Cox\'s Bazar',
+  "Cox's Bazar",
   'Tangail',
   'Dinajpur',
   'Faridpur',
@@ -47,6 +51,25 @@ const BD_DISTRICTS = [
   'Brahmanbaria',
   'Narsingdi'
 ];
+
+interface SavedAddressItem {
+  id: string;
+  label: string;
+  district: string;
+  thana?: string | null;
+  area: string;
+  street: string;
+  landmark?: string | null;
+  is_default?: boolean;
+}
+
+const getTomorrowDateStr = () => {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return d.toISOString().split('T')[0];
+};
+
+const getTodayDateStr = () => new Date().toISOString().split('T')[0];
 
 export const CheckoutModal: React.FC = () => {
   const {
@@ -59,13 +82,16 @@ export const CheckoutModal: React.FC = () => {
     appliedCoupon,
     couponDiscount,
     getDeliveryFee,
-    getGrandTotal
+    getGrandTotal,
+    hasReadyMadeItems,
+    hasTailoredItems,
+    hasOwnFabricOrSampleInCart
   } = useReadyMadeCart();
 
   const { t, lang, shopSettings } = useTailor();
   const { user } = useAuth();
 
-  // Form State
+  // Contact & Delivery Address State
   const [customerName, setCustomerName] = useState(user?.name || '');
   const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
   const [customerEmail, setCustomerEmail] = useState(user?.email || '');
@@ -74,6 +100,23 @@ export const CheckoutModal: React.FC = () => {
   const [area, setArea] = useState('Oxygen Mor, Bayazid Bostami');
   const [oxygenZoneId, setOxygenZoneId] = useState('oxygen_mor');
   const [isExpress, setIsExpress] = useState(false);
+
+  // Mixed Order Delivery Coordination State
+  const [deliveryPreference, setDeliveryPreference] = useState<DeliveryPreference>('combined');
+
+  // Smart Own-Fabric / Sample Pickup State
+  const [pickupDate, setPickupDate] = useState<string>(getTomorrowDateStr);
+  const [pickupSlot, setPickupSlot] = useState<'morning' | 'afternoon' | 'evening'>('morning');
+  const [differentPickupAddress, setDifferentPickupAddress] = useState(false);
+  const [pickupZoneId, setPickupZoneId] = useState('oxygen_mor');
+  const [pickupArea, setPickupArea] = useState('Oxygen Mor, Bayazid Bostami');
+  const [pickupAddress, setPickupAddress] = useState('');
+
+  // Saved Addresses State (for logged-in users)
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddressItem[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+
+  // Payment & Notes
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'bkash' | 'nagad' | 'card'>('cod');
   const [notes, setNotes] = useState('');
 
@@ -82,21 +125,61 @@ export const CheckoutModal: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<ReadyMadeOrder | null>(null);
 
-  const hasCustomerOwnFabricInCart = cart.some(
-    item => item.item_type === 'tailored' && (
-      item.tailor_details?.fabricSource === 'customer_provided' ||
-      (item.tailor_details as any)?.fabric_source === 'customer_provided'
-    )
-  );
+  const isMixedOrder = hasReadyMadeItems && hasTailoredItems;
 
-  // Sync with user profile if logged in
+  const applySavedAddress = useCallback((addr: SavedAddressItem) => {
+    setSelectedAddressId(addr.id);
+    const matchedDistrict =
+      BD_DISTRICTS.find((d) => d.toLowerCase() === (addr.district || '').toLowerCase()) || 'Chattogram';
+    setDistrict(matchedDistrict);
+    setArea(addr.area || '');
+    const streetFull = [addr.street, addr.landmark].filter(Boolean).join(', ');
+    setDeliveryAddress(streetFull);
+    if (matchedDistrict === 'Chattogram') {
+      const areaLower = (addr.area || '').toLowerCase();
+      const matchedZone = OXYGEN_CHATTOGRAM_ZONES.find(
+        (z) =>
+          z.nameEn.toLowerCase().includes(areaLower) ||
+          areaLower.includes(z.nameEn.toLowerCase().split(',')[0])
+      );
+      if (matchedZone) {
+        setOxygenZoneId(matchedZone.id);
+      }
+    }
+  }, []);
+
+  // Sync user profile
   useEffect(() => {
     if (user) {
       if (!customerName) setCustomerName(user.name || '');
       if (!customerPhone) setCustomerPhone(user.phone || '');
       if (!customerEmail) setCustomerEmail(user.email || '');
     }
-  }, [user]);
+  }, [user, customerName, customerPhone, customerEmail]);
+
+  // Fetch saved addresses when modal opens for logged-in user
+  useEffect(() => {
+    if (!isCheckoutOpen || !user) return;
+    const token = getStoredToken();
+    if (!token) return;
+    let active = true;
+    fetch('/api/customer/addresses', {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data || !Array.isArray(data.addresses)) return;
+        setSavedAddresses(data.addresses);
+        if (!deliveryAddress && data.addresses.length > 0) {
+          const defaultAddr = data.addresses.find((a: SavedAddressItem) => a.is_default) || data.addresses[0];
+          if (defaultAddr) applySavedAddress(defaultAddr);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isCheckoutOpen, user, applySavedAddress, deliveryAddress]);
 
   useEffect(() => {
     if (!isCheckoutOpen || completedOrder) return;
@@ -111,17 +194,18 @@ export const CheckoutModal: React.FC = () => {
 
   if (completedOrder) {
     return (
-      <OrderSuccessModal 
-        order={completedOrder} 
+      <OrderSuccessModal
+        order={completedOrder}
         onClose={() => {
           setCompletedOrder(null);
           setIsCheckoutOpen(false);
-        }} 
+        }}
       />
     );
   }
 
-  const pickupCheck = validatePickupEligibility({
+  // Delivery zone check for delivery fee pricing
+  const deliveryZoneCheck = validatePickupEligibility({
     district,
     area,
     streetAddress: deliveryAddress,
@@ -131,16 +215,28 @@ export const CheckoutModal: React.FC = () => {
     maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0
   });
 
-  const standardDeliveryFee = getDeliveryFee(district, false, pickupCheck.eligible);
-  const expressDeliveryFee = getDeliveryFee(district, true, pickupCheck.eligible);
+  // Active pickup zone check (uses separate pickup address when enabled)
+  const pickupCheck = differentPickupAddress
+    ? validatePickupEligibility({
+        district: 'Chattogram',
+        area: pickupArea,
+        streetAddress: pickupAddress,
+        zoneId: pickupZoneId,
+        shopLat: shopSettings?.shopLat,
+        shopLng: shopSettings?.shopLng,
+        maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0
+      })
+    : deliveryZoneCheck;
+
+  const standardDeliveryFee = getDeliveryFee(district, false, deliveryZoneCheck.eligible);
+  const expressDeliveryFee = getDeliveryFee(district, true, deliveryZoneCheck.eligible);
   const deliveryFee = isExpress ? expressDeliveryFee : standardDeliveryFee;
-  const grandTotal = getGrandTotal(district, isExpress, pickupCheck.eligible);
+  const grandTotal = getGrandTotal(district, isExpress, deliveryZoneCheck.eligible);
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
-    // Validation
     if (!customerName.trim()) {
       setErrorMessage(t('Please enter your full name', 'দয়া করে আপনার পূর্ণ নাম লিখুন'));
       return;
@@ -150,8 +246,10 @@ export const CheckoutModal: React.FC = () => {
     const bdPhoneRegex = /^(?:\+88|88)?(01[3-9]\d{8})$/;
     if (!bdPhoneRegex.test(cleanPhone)) {
       setErrorMessage(
-        t('Please enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678)', 
-          'দয়া করে একটি সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)')
+        t(
+          'Please enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678)',
+          'দয়া করে একটি সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)'
+        )
       );
       return;
     }
@@ -161,9 +259,19 @@ export const CheckoutModal: React.FC = () => {
       return;
     }
 
-    if (hasCustomerOwnFabricInCart && !pickupCheck.eligible) {
-      setErrorMessage(t(pickupCheck.reasonEn, pickupCheck.reasonBn));
-      return;
+    if (hasOwnFabricOrSampleInCart) {
+      if (!pickupDate) {
+        setErrorMessage(t('Please select a pickup date for your fabric/sample', 'কাপড় বা স্যাম্পল পিকআপের তারিখ নির্বাচন করুন'));
+        return;
+      }
+      if (differentPickupAddress && (!pickupAddress.trim() || pickupAddress.trim().length < 6)) {
+        setErrorMessage(t('Please enter the detailed pickup address', 'দয়া করে পিকআপের বিস্তারিত ঠিকানা দিন'));
+        return;
+      }
+      if (!pickupCheck.eligible) {
+        setErrorMessage(t(pickupCheck.reasonEn, pickupCheck.reasonBn));
+        return;
+      }
     }
 
     if (cart.length === 0) {
@@ -183,8 +291,24 @@ export const CheckoutModal: React.FC = () => {
         area: area.trim(),
         oxygen_zone_id: district === 'Chattogram' ? oxygenZoneId : undefined,
         delivery_method: isExpress ? 'express' : 'standard',
+        delivery_preference: isMixedOrder ? deliveryPreference : 'combined',
+        pickup_schedule: hasOwnFabricOrSampleInCart
+          ? {
+              pickupDate,
+              pickupSlot,
+              differentPickupAddress,
+              pickupDistrict: differentPickupAddress ? 'Chattogram' : district,
+              pickupArea: differentPickupAddress ? pickupArea.trim() : area.trim(),
+              pickupZoneId: differentPickupAddress
+                ? pickupZoneId
+                : district === 'Chattogram'
+                ? oxygenZoneId
+                : undefined,
+              pickupAddress: differentPickupAddress ? pickupAddress.trim() : deliveryAddress.trim()
+            }
+          : null,
         payment_method: paymentMethod,
-        items: cart.map(item => ({
+        items: cart.map((item) => ({
           product_id: item.product_id,
           variant_id: item.variant_id,
           sku: item.sku,
@@ -222,10 +346,10 @@ export const CheckoutModal: React.FC = () => {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        throw new Error(data.message || 'Failed to place ready-made order');
+        throw new Error(data.message || t('Failed to place order', 'অর্ডার সম্পন্ন করতে সমস্যা হয়েছে'));
       }
 
-      // If online payment (bKash, Nagad, Rocket, Card, etc.), redirect through payment gateway
+      // 100% Online Payment via SSLCommerz
       if (paymentMethod !== 'cod') {
         const initRes = await fetch('/api/payment/initiate', {
           method: 'POST',
@@ -245,15 +369,27 @@ export const CheckoutModal: React.FC = () => {
           window.location.href = initData.GatewayPageURL;
           return;
         } else {
-          throw new Error(initData.error || t('Failed to connect to payment gateway. Please retry.', 'পেমেন্ট গেটওয়েতে সংযোগ করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'));
+          throw new Error(
+            initData.error ||
+              t(
+                'Failed to connect to payment gateway. Please retry.',
+                'পেমেন্ট গেটওয়েতে সংযোগ করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
+              )
+          );
         }
       }
 
-      // Cash on Delivery flow: Order created and confirmed
+      // Cash on Delivery flow
       clearCart();
       setCompletedOrder(data.data);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Something went wrong. Please check your details and retry.');
+      setErrorMessage(
+        err.message ||
+          t(
+            'Something went wrong. Please check your details and retry.',
+            'কিছু একটা সমস্যা হয়েছে। অনুগ্রহ করে তথ্যগুলো যাচাই করে আবার চেষ্টা করুন।'
+          )
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -267,393 +403,631 @@ export const CheckoutModal: React.FC = () => {
           if (e.target === e.currentTarget) setIsCheckoutOpen(false);
         }}
       >
-        <div 
-          className="bg-[#FCFBF8] rounded-2xl max-w-2xl w-full max-h-[calc(100dvh-78px)] sm:max-h-[90dvh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden animate-modalPop"
+        <div
+          className="bg-[#FCFBF8] text-[#1E2530] rounded-2xl max-w-2xl w-full max-h-[calc(100dvh-78px)] sm:max-h-[90dvh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden animate-modalPop"
           role="dialog"
           aria-modal="true"
         >
-        {/* Modal Header */}
-        <div className="p-4 sm:p-5 border-b border-[#DCE0E6] flex items-center justify-between bg-[#EFECE6] sticky top-0 z-10 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shadow-xs">
-              <Lock className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-[#1E2530] leading-tight">
-                {t('Secure Checkout', 'নিরাপদ চেকআউট')}
-              </h2>
-              <p className="text-xs text-[#434C5E] font-medium">
-                {cart.length} {cart.length === 1 ? t('item', 'টি পণ্য') : t('items', 'টি পণ্য')} • {t('Fast doorstep delivery in Bangladesh', 'সারাদেশে দ্রুত হোম ডেলিভারি')}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => setIsCheckoutOpen(false)}
-            className="p-2 text-[#434C5E] hover:text-[#1E2530] rounded-lg hover:bg-[#DCE0E6]/60 transition-colors cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Compact Item Preview Strip */}
-        <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200/80 overflow-x-auto shrink-0 flex items-center gap-3">
-          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider shrink-0">
-            {t('Items:', 'পণ্যসমূহ:')}
-          </span>
-          <div className="flex items-center gap-2">
-            {cart.map((item, idx) => (
-              <div 
-                key={`${item.variant_id}-${idx}`}
-                className="flex items-center gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs shrink-0 shadow-2xs"
-              >
-                <img
-                  src={item.product_image}
-                  alt={item.product_name_en}
-                  className="w-7 h-7 rounded-md object-cover border border-slate-200 shrink-0"
-                  referrerPolicy="no-referrer"
-                />
-                <div className="max-w-[130px] sm:max-w-[160px] truncate">
-                  <p className="font-bold text-slate-900 truncate text-[11px] leading-tight">
-                    {lang === 'bn' ? item.product_name_bn : item.product_name_en}
-                  </p>
-                  <p className="text-[10px] text-slate-500 truncate">
-                    {item.item_type === 'tailored' ? t('Bespoke Stitching', 'কাস্টম সেলাই') : `${item.selected_size || ''} ${item.selected_color ? `• ${item.selected_color}` : ''}`}
-                    <span className="font-mono font-bold text-slate-800 ml-1">×{item.quantity}</span>
-                  </p>
-                </div>
+          {/* Modal Header */}
+          <div className="p-4 sm:p-5 border-b border-[#DCE0E6] flex items-center justify-between bg-[#EFECE6] sticky top-0 z-10 shrink-0">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shadow-xs">
+                <Lock className="w-5 h-5" />
               </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Modal Body */}
-        <form onSubmit={handleSubmitOrder} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
-          
-          {/* Error Alert */}
-          {errorMessage && (
-            <div className="bg-rose-50 border border-rose-200 p-3.5 rounded-xl text-xs text-rose-800 flex items-start gap-2 animate-shake">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          {/* Section 1: Customer Info */}
-          <div className="space-y-3">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-              <User className="w-3.5 h-3.5 text-indigo-700" />
-              <span>{t('1. Customer Contact', '১. ক্রেতার যোগাযোগের তথ্য')}</span>
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t('Full Name *', 'পূর্ণ নাম *')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={customerName}
-                  onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="e.g. Tanvir Ahmed"
-                  className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t('Mobile Phone Number *', 'মোবাইল নম্বর *')}
-                </label>
-                <div className="relative">
-                  <Phone className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="tel"
-                    required
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="01XXXXXXXXX"
-                    className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t('Email Address (Optional)', 'ইমেইল অ্যাড্রেস (ঐচ্ছিক)')}
-              </label>
-              <input
-                type="email"
-                value={customerEmail}
-                onChange={(e) => setCustomerEmail(e.target.value)}
-                placeholder="tanvir@example.com"
-                className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-          </div>
-
-          {/* Section 2: Delivery Details */}
-          <div className="space-y-3 pt-3 border-t border-slate-100">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-indigo-700" />
-              <span>{t('2. Delivery Address in Bangladesh', '২. ডেলিভারি ঠিকানা')}</span>
-            </h3>
-
-            {hasCustomerOwnFabricInCart && (
-              <div className={`p-3 rounded-xl border text-xs ${
-                pickupCheck.eligible
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-rose-50 border-rose-200 text-rose-900'
-              }`}>
-                <p className="font-bold">
-                  {t(
-                    `Customer-Owned Fabric Pickup Zone (${shopSettings?.pickupServiceRadiusKm ?? 3.0} km around Oxygen, Chattogram)`,
-                    `নিজস্ব কাপড় পিকআপ জোন (অক্সিজেন, চট্টগ্রামের ${shopSettings?.pickupServiceRadiusKm ?? 3.0} কি.মি. এলাকা)`
-                  )}
+                <h2 className="text-base sm:text-lg font-bold text-[#1E2530] leading-tight">
+                  {isMixedOrder
+                    ? t('Unified Order Checkout', 'একীভূত অর্ডার চেকআউট')
+                    : t('Secure Checkout', 'নিরাপদ চেকআউট')}
+                </h2>
+                <p className="text-xs text-[#434C5E] font-medium tabular-nums">
+                  {cart.length} {cart.length === 1 ? t('item', 'টি আইটেম') : t('items', 'টি আইটেম')} ·{' '}
+                  {t('Single delivery charge', 'একক ডেলিভারি চার্জ')}
                 </p>
-                <p className="mt-0.5">{t(pickupCheck.reasonEn, pickupCheck.reasonBn)}</p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsCheckoutOpen(false)}
+              className="p-2 text-[#434C5E] hover:text-[#1E2530] rounded-lg hover:bg-[#DCE0E6]/60 transition-colors cursor-pointer"
+              aria-label={t('Close checkout', 'চেকআউট বন্ধ করুন')}
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Compact Item Preview Strip */}
+          <div className="bg-[#F6F4EF] px-4 py-2.5 border-b border-[#DCE0E6] overflow-x-auto shrink-0 flex items-center gap-3">
+            <span className="text-[11px] font-bold text-[#434C5E] uppercase tracking-wider shrink-0">
+              {t('Items:', 'আইটেম:')}
+            </span>
+            <div className="flex items-center gap-2">
+              {cart.map((item, idx) => {
+                const isTailored = item.item_type === 'tailored' || !!item.tailor_details;
+                const isOwnFabric = isTailored && item.tailor_details?.fabricSource === 'customer_provided';
+                return (
+                  <div
+                    key={`${item.id}-${idx}`}
+                    className="flex items-center gap-2 bg-[#FCFBF8] px-2.5 py-1.5 rounded-lg border border-[#DCE0E6] text-xs shrink-0"
+                  >
+                    <img
+                      src={item.product_image}
+                      alt={item.product_name_en}
+                      className="w-7 h-7 rounded-md object-cover border border-[#DCE0E6] shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="max-w-[140px] sm:max-w-[170px] truncate">
+                      <p className="font-bold text-[#1E2530] truncate text-[11px] leading-tight">
+                        {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
+                      </p>
+                      <p className="text-[10px] text-[#434C5E] truncate tabular-nums">
+                        {isTailored
+                          ? isOwnFabric
+                            ? t('Own Fabric', 'নিজস্ব কাপড়')
+                            : t('Store Fabric', 'স্টোর কাপড়')
+                          : `${item.selected_size || ''}${item.selected_color ? ` · ${item.selected_color}` : ''}`}
+                        <span className="font-bold text-[#1E2530] ml-1">×{item.quantity}</span>
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Modal Body */}
+          <form onSubmit={handleSubmitOrder} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+            {/* Error Alert */}
+            {errorMessage && (
+              <div className="bg-red-50 border border-red-200 p-3.5 rounded-xl text-xs text-[#991B1B] flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 text-[#991B1B] shrink-0 mt-0.5" />
+                <span>{errorMessage}</span>
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  {t('District *', 'জেলা *')}
-                </label>
-                <select
-                  value={district}
-                  onChange={(e) => {
-                    const nextDist = e.target.value;
-                    setDistrict(nextDist);
-                    if (nextDist === 'Chattogram') {
-                      setOxygenZoneId('oxygen_mor');
-                      setArea('Oxygen Mor, Bayazid Bostami');
-                    }
-                  }}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                >
-                  {BD_DISTRICTS.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
+            {/* Section 1: Customer Contact */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+                <User className="w-3.5 h-3.5 text-[#2C3A52]" />
+                <span>{t('1. Customer Contact', '১. ক্রেতার যোগাযোগের তথ্য')}</span>
+              </h3>
 
-              {district === 'Chattogram' ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {t('Chattogram / Oxygen Area *', 'চট্টগ্রাম / অক্সিজেন এলাকা *')}
-                  </label>
-                  <select
-                    value={oxygenZoneId}
-                    onChange={(e) => {
-                      const zId = e.target.value;
-                      setOxygenZoneId(zId);
-                      const zObj = OXYGEN_CHATTOGRAM_ZONES.find(z => z.id === zId);
-                      if (zObj) setArea(zObj.nameEn);
-                    }}
-                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  >
-                    {OXYGEN_CHATTOGRAM_ZONES.map(z => (
-                      <option key={z.id} value={z.id}>
-                        {t(z.nameEn, z.nameBn)} (~{z.approxDistanceKm} km)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    {t('Thana / Area *', 'থানা / এলাকা *')}
+                  <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                    {t('Full Name *', 'পূর্ণ নাম *')}
                   </label>
                   <input
                     type="text"
                     required
-                    value={area}
-                    onChange={(e) => setArea(e.target.value)}
-                    placeholder="e.g. Dhanmondi, Sylhet Sadar, Rajshahi"
-                    className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
+                    className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                    {t('Mobile Phone Number *', 'মোবাইল নম্বর *')}
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="tel"
+                      required
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      placeholder="01XXXXXXXXX"
+                      className="w-full h-10 pl-9 pr-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 font-mono"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                  {t('Email Address (Optional)', 'ইমেইল অ্যাড্রেস (ঐচ্ছিক)')}
+                </label>
+                <input
+                  type="email"
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                />
+              </div>
+            </div>
+
+            {/* Section 2: Delivery Address */}
+            <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>{t('2. Delivery Address', '২. ডেলিভারি ঠিকানা')}</span>
+                </h3>
+                {savedAddresses.length > 0 && (
+                  <span className="text-[11px] font-medium text-[#434C5E] flex items-center gap-1">
+                    <BookmarkCheck className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    {t('Quick fill saved address:', 'সংরক্ষিত ঠিকানা বেছে নিন:')}
+                  </span>
+                )}
+              </div>
+
+              {/* 1-Click Saved Addresses */}
+              {savedAddresses.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {savedAddresses.map((addr) => {
+                    const active = selectedAddressId === addr.id;
+                    return (
+                      <button
+                        type="button"
+                        key={addr.id}
+                        onClick={() => applySavedAddress(addr)}
+                        className={`px-3 py-2 rounded-xl border text-left text-xs transition-all cursor-pointer ${
+                          active
+                            ? 'border-[#2C3A52] bg-[#EFECE6] text-[#1E2530] font-bold'
+                            : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
+                        }`}
+                      >
+                        <span className="block font-bold text-[#1E2530]">{addr.label}</span>
+                        <span className="block text-[10px] text-[#434C5E] truncate max-w-[180px]">
+                          {addr.area}, {addr.district}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                    {t('District *', 'জেলা *')}
+                  </label>
+                  <select
+                    value={district}
+                    onChange={(e) => {
+                      const nextDist = e.target.value;
+                      setSelectedAddressId(null);
+                      setDistrict(nextDist);
+                      if (nextDist === 'Chattogram') {
+                        setOxygenZoneId('oxygen_mor');
+                        setArea('Oxygen Mor, Bayazid Bostami');
+                      } else {
+                        setArea('');
+                      }
+                    }}
+                    className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                  >
+                    {BD_DISTRICTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {district === 'Chattogram' ? (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                      {t('Chattogram / Oxygen Area *', 'চট্টগ্রাম / অক্সিজেন এলাকা *')}
+                    </label>
+                    <select
+                      value={oxygenZoneId}
+                      onChange={(e) => {
+                        const zId = e.target.value;
+                        setSelectedAddressId(null);
+                        setOxygenZoneId(zId);
+                        const zObj = OXYGEN_CHATTOGRAM_ZONES.find((z) => z.id === zId);
+                        if (zObj) setArea(zObj.nameEn);
+                      }}
+                      className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    >
+                      {OXYGEN_CHATTOGRAM_ZONES.map((z) => (
+                        <option key={z.id} value={z.id}>
+                          {t(z.nameEn, z.nameBn)} (~{z.approxDistanceKm} km)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                      {t('Thana / Area *', 'থানা / এলাকা *')}
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={area}
+                      onChange={(e) => {
+                        setSelectedAddressId(null);
+                        setArea(e.target.value);
+                      }}
+                      placeholder={t('e.g. Dhanmondi, Sylhet Sadar', 'যেমন: ধানমন্ডি, সিলেট সদর')}
+                      className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                  {t('House / Road / Detailed Address *', 'বাড়ি / রোড / বিস্তারিত ঠিকানা *')}
+                </label>
+                <textarea
+                  required
+                  rows={2}
+                  value={deliveryAddress}
+                  onChange={(e) => {
+                    setSelectedAddressId(null);
+                    setDeliveryAddress(e.target.value);
+                  }}
+                  placeholder={t('House #, Road #, Flat/Apartment, Landmark', 'বাড়ি নং, রোড নং, ফ্ল্যাট, পরিচিত এলাকা')}
+                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 resize-none"
+                />
+              </div>
+
+              {/* Delivery Speed */}
+              <div className="bg-[#F6F4EF] p-3.5 rounded-xl border border-[#DCE0E6] space-y-2">
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-[#1E2530]">
+                    {t('Delivery Speed (Single Order Charge)', 'ডেলিভারি গতি (একক ডেলিভারি চার্জ)')}
+                  </label>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsExpress(false)}
+                    className={`p-3 rounded-xl text-left border text-xs transition-all cursor-pointer ${
+                      !isExpress
+                        ? 'border-[#2C3A52] bg-[#FCFBF8] ring-1 ring-[#2C3A52] text-[#1E2530]'
+                        : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
+                    }`}
+                  >
+                    <div className="flex justify-between items-center mb-1">
+                      <span className="font-bold text-[#1E2530]">{t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')}</span>
+                      <span
+                        className={`font-mono text-xs tabular-nums ${
+                          standardDeliveryFee === 0 ? 'font-bold text-[#166534]' : 'font-bold text-[#1E2530]'
+                        }`}
+                      >
+                        {standardDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${standardDeliveryFee}`}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#434C5E]">
+                      {district.toLowerCase().includes('chattogram')
+                        ? t('1–2 Days (Chattogram)', '১–২ দিন (চট্টগ্রাম)')
+                        : t('3–5 Days (Nationwide Courier)', '৩–৫ দিন (সারাদেশে কুরিয়ার)')}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsExpress(true)}
+                    className={`p-3 rounded-xl text-left border text-xs transition-all cursor-pointer ${
+                      isExpress
+                        ? 'border-[#2C3A52] bg-[#FCFBF8] ring-1 ring-[#2C3A52] text-[#1E2530]'
+                        : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
+                    }`}
+                  >
+                    <div className="flex justify-between items-center mb-1">
+                      <span className="font-bold text-[#1E2530]">
+                        {t('Express Dispatch · 24H', 'এক্সপ্রেস ডিসপ্যাচ · ২৪ ঘণ্টা')}
+                      </span>
+                      <span
+                        className={`font-mono text-xs tabular-nums ${
+                          expressDeliveryFee === 0 ? 'font-bold text-[#166534]' : 'font-bold text-[#1E2530]'
+                        }`}
+                      >
+                        {expressDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${expressDeliveryFee}`}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#434C5E]">
+                      {t('Priority 24–48 hours dispatch', '২৪–৪৮ ঘণ্টার মধ্যে অগ্রাধিকার ডিসপ্যাচ')}
+                    </p>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* Section 2B: Smart Own-Fabric / Sample Pickup Schedule (Conditional) */}
+            {hasOwnFabricOrSampleInCart && (
+              <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
+                <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+                  <Scissors className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>{t('Own Fabric / Sample Home Pickup', 'নিজস্ব কাপড় / স্যাম্পল হোম পিকআপ')}</span>
+                </h3>
+
+                <div
+                  className={`p-3 rounded-xl border text-xs ${
+                    pickupCheck.eligible
+                      ? 'bg-[#EDF7F0] border-[#B8E1C6] text-[#166534]'
+                      : 'bg-red-50 border-red-200 text-[#991B1B]'
+                  }`}
+                >
+                  <p className="font-bold">
+                    {t(
+                      `Home Pickup Zone (${shopSettings?.pickupServiceRadiusKm ?? 3.0} km around Oxygen, Chattogram)`,
+                      `হোম পিকআপ জোন (অক্সিজেন, চট্টগ্রামের ${shopSettings?.pickupServiceRadiusKm ?? 3.0} কি.মি. এলাকা)`
+                    )}
+                  </p>
+                  <p className="mt-0.5">{t(pickupCheck.reasonEn, pickupCheck.reasonBn)}</p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1E2530] mb-1 flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-[#2C3A52]" />
+                      <span>{t('Pickup Date *', 'পিকআপের তারিখ *')}</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      min={getTodayDateStr()}
+                      value={pickupDate}
+                      onChange={(e) => setPickupDate(e.target.value)}
+                      className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#1E2530] mb-1 flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-[#2C3A52]" />
+                      <span>{t('Pickup Time Slot *', 'পিকআপের সময় *')}</span>
+                    </label>
+                    <select
+                      value={pickupSlot}
+                      onChange={(e) => setPickupSlot(e.target.value as 'morning' | 'afternoon' | 'evening')}
+                      className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    >
+                      <option value="morning">{t('Morning (10:00 AM – 1:00 PM)', 'সকাল (১০:০০ – দুপুর ১:০০)')}</option>
+                      <option value="afternoon">{t('Afternoon (2:00 PM – 5:00 PM)', 'দুপুর (২:০০ – বিকাল ৫:০০)')}</option>
+                      <option value="evening">{t('Evening (6:00 PM – 9:00 PM)', 'সন্ধ্যা (৬:০০ – রাত ৯:০০)')}</option>
+                    </select>
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2.5 text-xs font-semibold text-[#1E2530] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={differentPickupAddress}
+                    onChange={(e) => setDifferentPickupAddress(e.target.checked)}
+                    className="w-4 h-4 rounded border-[#C5CBD4] accent-[#2C3A52]"
+                  />
+                  <span>
+                    {t(
+                      'Pickup address is different from my delivery address',
+                      'পিকআপের ঠিকানা ডেলিভারি ঠিকানা থেকে আলাদা'
+                    )}
+                  </span>
+                </label>
+
+                {differentPickupAddress && (
+                  <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                        {t('Pickup Area (Oxygen, Chattogram Zone) *', 'পিকআপ এলাকা (অক্সিজেন, চট্টগ্রাম জোন) *')}
+                      </label>
+                      <select
+                        value={pickupZoneId}
+                        onChange={(e) => {
+                          const zId = e.target.value;
+                          setPickupZoneId(zId);
+                          const zObj = OXYGEN_CHATTOGRAM_ZONES.find((z) => z.id === zId);
+                          if (zObj) setPickupArea(zObj.nameEn);
+                        }}
+                        className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                      >
+                        {OXYGEN_CHATTOGRAM_ZONES.map((z) => (
+                          <option key={z.id} value={z.id}>
+                            {t(z.nameEn, z.nameBn)} (~{z.approxDistanceKm} km)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                        {t('Pickup Street / House Address *', 'পিকআপের বাড়ি / রোডের ঠিকানা *')}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={pickupAddress}
+                        onChange={(e) => setPickupAddress(e.target.value)}
+                        placeholder={t('House #, Road #, Floor, Landmark', 'বাড়ি নং, রোড নং, তলা, পরিচিত স্থান')}
+                        className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Section 2C: Mixed Order Delivery Coordination (Ready-Made + Tailoring) */}
+            {isMixedOrder && (
+              <div className="space-y-2.5 pt-4 border-t border-[#DCE0E6]">
+                <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+                  <Package className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>{t('Delivery Preference for Mixed Order', 'মিশ্র অর্ডারের ডেলিভারি পদ্ধতি')}</span>
+                </h3>
+                <p className="text-[11px] text-[#434C5E]">
+                  {t(
+                    'Your cart includes both Ready-Made clothes and Custom Tailoring. Choose how you want them delivered (single delivery fee applies to both):',
+                    'আপনার কার্টে রেডিমেড পোশাক এবং কাস্টম সেলাই—উভয়ই রয়েছে। কীভাবে ডেলিভারি নিতে চান বেছে নিন (উভয় ক্ষেত্রেই একক ডেলিভারি চার্জ):'
+                  )}
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryPreference('combined')}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      deliveryPreference === 'combined'
+                        ? 'border-[#2C3A52] bg-[#EFECE6]/70 ring-1 ring-[#2C3A52]'
+                        : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-[#1E2530]">
+                      {t('Deliver All Together · Recommended', 'সব একসাথে ডেলিভারি · প্রস্তাবিত')}
+                    </p>
+                    <p className="text-[11px] text-[#434C5E] mt-1 leading-snug">
+                      {t(
+                        'Receive ready-made items and freshly stitched garments together in one combined shipment.',
+                        'সেলাই সম্পন্ন হলে রেডিমেড ও সেলাই করা পোশাক একসাথে একই প্যাকেটে হাতে পাবেন।'
+                      )}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryPreference('split')}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      deliveryPreference === 'split'
+                        ? 'border-[#2C3A52] bg-[#EFECE6]/70 ring-1 ring-[#2C3A52]'
+                        : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50'
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-[#1E2530]">
+                      {t('Split Delivery · Ready-Made First', 'আলাদা ডেলিভারি · রেডিমেড আগে')}
+                    </p>
+                    <p className="text-[11px] text-[#434C5E] mt-1 leading-snug">
+                      {t(
+                        'Get ready-made items dispatched right away; custom tailored pieces follow once ready.',
+                        'রেডিমেড পোশাক দ্রুত আগে পাঠানো হবে, আর সেলাই করা পোশাক তৈরি হলে পরে পৌঁছানো হবে।'
+                      )}
+                    </p>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Section 3: Payment Method (COD or 100% Online Payment) */}
+            <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
+              <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+                <CreditCard className="w-3.5 h-3.5 text-[#2C3A52]" />
+                <span>{t('3. Payment Method', '৩. পেমেন্ট পদ্ধতি')}</span>
+              </h3>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { id: 'cod', label: t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি'), sub: t('Pay on delivery', 'হাতে পেয়ে পরিশোধ') },
+                  { id: 'bkash', label: 'bKash', sub: t('100% Online', '১০০% অনলাইন') },
+                  { id: 'nagad', label: 'Nagad', sub: t('100% Online', '১০০% অনলাইন') },
+                  { id: 'card', label: t('Debit / Credit', 'কার্ড পেমেন্ট'), sub: 'Visa · Master' }
+                ].map((m) => (
+                  <button
+                    type="button"
+                    key={m.id}
+                    onClick={() => setPaymentMethod(m.id as 'cod' | 'bkash' | 'nagad' | 'card')}
+                    className={`min-h-[56px] p-3 rounded-xl border text-center transition-all cursor-pointer ${
+                      paymentMethod === m.id
+                        ? 'border-[#2C3A52] bg-[#EFECE6] ring-1 ring-[#2C3A52] text-[#1E2530]'
+                        : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
+                    }`}
+                  >
+                    <p className="text-xs font-bold leading-tight text-[#1E2530]">{m.label}</p>
+                    <span className="text-[10px] text-[#434C5E] block mt-1">{m.sub}</span>
+                  </button>
+                ))}
+              </div>
+
+              {paymentMethod !== 'cod' && (
+                <div className="bg-[#F6F4EF] p-3 rounded-xl border border-[#DCE0E6] text-xs text-[#2C3A52] flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                  <span>
+                    {t(
+                      'You will be securely redirected to complete 100% online payment for this order.',
+                      'এই অর্ডারের ১০০% অনলাইন পেমেন্ট সম্পন্ন করতে আপনাকে নিরাপদ পেমেন্ট গেটওয়েতে নিয়ে যাওয়া হবে।'
+                    )}
+                  </span>
                 </div>
               )}
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                {t('House / Road / Detailed Address *', 'বাড়ি / রোড / বিস্তারিত ঠিকানা *')}
+            {/* Section 4: Special Notes */}
+            <div className="pt-4 border-t border-[#DCE0E6]">
+              <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                {t('Special Order Notes (Optional)', 'বিশেষ কোনো নির্দেশিকা (ঐচ্ছিক)')}
               </label>
-              <textarea
-                required
-                rows={2}
-                value={deliveryAddress}
-                onChange={(e) => setDeliveryAddress(e.target.value)}
-                placeholder="House #, Road #, Flat/Apartment, Landmark"
-                className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder={t('e.g. Call before pickup/delivery, gift wrap requested', 'যেমন: ডেলিভারির আগে কল করবেন')}
+                className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
               />
             </div>
 
-            {/* Delivery Method Option */}
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
-              <label className="block text-xs font-bold text-slate-900">
-                {t('Delivery Speed', 'ডেলিভারি অপশন')}
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsExpress(false)}
-                  className={`p-3 rounded-xl text-left border text-xs transition-all ${
-                    !isExpress
-                      ? 'border-indigo-600 bg-indigo-50/50 shadow-2xs font-semibold text-indigo-950'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="font-bold">{t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')}</span>
-                    <span className={`font-mono text-xs ${standardDeliveryFee === 0 ? 'font-bold text-emerald-700' : ''}`}>
-                      {standardDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${standardDeliveryFee}`}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 font-normal">
-                    {district.toLowerCase().includes('chattogram') ? '1-2 Days (Chattogram)' : '3-5 Days (Nationwide Courier)'}
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setIsExpress(true)}
-                  className={`p-3 rounded-xl text-left border text-xs transition-all ${
-                    isExpress
-                      ? 'border-indigo-600 bg-indigo-50/50 shadow-2xs font-semibold text-indigo-950'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
-                  }`}
-                >
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="font-bold flex items-center gap-1 text-indigo-800">
-                      <span>{t('Express Delivery', 'এক্সপ্রেস ডেলিভারি')}</span>
-                      <span className="text-[9px] bg-indigo-700 text-white px-1.5 py-0.2 rounded font-bold">24H</span>
-                    </span>
-                    <span className={`font-mono text-xs ${expressDeliveryFee === 0 ? 'font-bold text-emerald-700' : ''}`}>
-                      {expressDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${expressDeliveryFee}`}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 font-normal">
-                    {t('Priority 24-48 Hours Express Dispatch', '২৪ ঘণ্টার মধ্যে অগ্রাধিকার ডিসপ্যাচ')}
-                  </p>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Section 3: Payment Method */}
-          <div className="space-y-3 pt-3 border-t border-slate-100">
-            <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-              <CreditCard className="w-3.5 h-3.5 text-indigo-700" />
-              <span>{t('3. Payment Method', '৩. পেমেন্ট পদ্ধতি')}</span>
-            </h3>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { id: 'cod', label: t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি'), badge: t('Most Popular', 'জনপ্রিয়') },
-                { id: 'bkash', label: 'bKash', badge: t('Mobile Wallet', 'বিকাশ') },
-                { id: 'nagad', label: 'Nagad', badge: t('Mobile Wallet', 'নগদ') },
-                { id: 'card', label: t('Debit/Credit', 'কার্ড পেমেন্ট'), badge: 'Visa/Master' }
-              ].map((m) => (
-                <button
-                  type="button"
-                  key={m.id}
-                  onClick={() => setPaymentMethod(m.id as any)}
-                  className={`p-3 rounded-xl border text-center transition-all ${
-                    paymentMethod === m.id
-                      ? 'border-indigo-600 bg-indigo-50/70 shadow-2xs font-bold text-indigo-950'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                  }`}
-                >
-                  <p className="text-xs font-bold leading-tight">{m.label}</p>
-                  <span className="text-[10px] text-slate-500 block mt-1">{m.badge}</span>
-                </button>
-              ))}
-            </div>
-
-            {paymentMethod !== 'cod' && (
-              <div className="bg-indigo-50/60 p-3 rounded-xl border border-indigo-100 text-xs text-indigo-900 flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+            {/* Section 5: Order Review Breakdown */}
+            <div className="bg-[#F6F4EF] p-4 rounded-xl border border-[#DCE0E6] space-y-2 text-xs tabular-nums">
+              <div className="flex justify-between text-[#434C5E]">
                 <span>
-                  {t(
-                    'Seamless sandbox simulation enabled: You can confirm directly and our team will verify the transaction token.',
-                    'পেমেন্ট অপশনটি সিলেক্ট করে নিশ্চিন্তে অর্ডার সম্পন্ন করুন, আমাদের প্রতিনিধি আপনাকে কনফার্মেশন কল করবেন।'
-                  )}
+                  {t('Items Subtotal', 'পণ্যের মূল্য')} ({cart.length} {t('items', 'টি')})
                 </span>
+                <span className="font-semibold text-[#1E2530]">৳{subtotal.toLocaleString()}</span>
               </div>
-            )}
-          </div>
 
-          {/* Section 4: Special Instructions */}
-          <div className="pt-3 border-t border-slate-100">
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              {t('Special Order Notes (Optional)', 'বিশেষ কোনো নির্দেশিকা (ঐচ্ছিক)')}
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder={t('e.g. Please call before delivery, gift wrap requested', 'যেমন: ডেলিভারির আগে কল করবেন')}
-              className="w-full px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
+              {customizationSubtotal > 0 && (
+                <div className="flex justify-between text-[#2C3A52]">
+                  <span className="flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" />
+                    <span>{t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}</span>
+                  </span>
+                  <span className="font-semibold">+৳{customizationSubtotal.toLocaleString()}</span>
+                </div>
+              )}
 
-          {/* Section 5: Order Review Breakdown */}
-          <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2 text-xs">
-            <div className="flex justify-between text-slate-600">
-              <span>{t('Items Subtotal', 'পণ্যের মূল্য')} ({cart.length} {t('items', 'টি')})</span>
-              <span className="font-semibold text-slate-900">৳{subtotal.toLocaleString()}</span>
-            </div>
-
-            {customizationSubtotal > 0 && (
-              <div className="flex justify-between text-indigo-700">
+              <div className="flex justify-between text-[#434C5E]">
                 <span className="flex items-center gap-1">
-                  <Sparkles className="w-3 h-3" />
-                  <span>{t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}</span>
+                  <Truck className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>
+                    {t('Single Delivery Charge', 'একক ডেলিভারি চার্জ')} ({district})
+                  </span>
                 </span>
-                <span className="font-semibold">+৳{customizationSubtotal.toLocaleString()}</span>
+                <span className={`font-semibold ${deliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'}`}>
+                  {deliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${deliveryFee.toLocaleString()}`}
+                </span>
               </div>
-            )}
 
-            <div className="flex justify-between text-slate-600">
-              <span>{t('Delivery Charge', 'ডেলিভারি চার্জ')} ({district})</span>
-              <span className={`font-semibold ${deliveryFee === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
-                {deliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${deliveryFee.toLocaleString()}`}
-              </span>
+              {couponDiscount > 0 && (
+                <div className="flex justify-between text-[#166534] font-semibold">
+                  <span>
+                    {t('Coupon Discount', 'কুপন ছাড়')} ({appliedCoupon?.code})
+                  </span>
+                  <span>-৳{couponDiscount.toLocaleString()}</span>
+                </div>
+              )}
+
+              <div className="flex justify-between text-base font-extrabold text-[#1E2530] pt-2.5 border-t border-[#DCE0E6]">
+                <span>{t('Grand Total Payable', 'সর্বমোট প্রদেয়')}</span>
+                <span className="font-serif-title text-xl">৳{grandTotal.toLocaleString()}</span>
+              </div>
             </div>
 
-            {couponDiscount > 0 && (
-              <div className="flex justify-between text-emerald-700 font-semibold">
-                <span>{t('Coupon Discount', 'কুপন ছাড়')} ({appliedCoupon?.code})</span>
-                <span>-৳{couponDiscount.toLocaleString()}</span>
-              </div>
-            )}
-
-            <div className="flex justify-between text-base font-extrabold text-slate-950 pt-2 border-t border-slate-200">
-              <span>{t('Grand Total Payable', 'সর্বমোট প্রদেয়')}</span>
-              <span className="text-indigo-950 font-serif-title text-xl">৳{grandTotal.toLocaleString()}</span>
-            </div>
-          </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={isSubmitting || cart.length === 0}
-            className="w-full py-3.5 px-4 bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 text-white rounded-xl text-sm font-bold shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
-          >
-            {isSubmitting ? (
-              <span>{t('Confirming Order & Reserving Stock...', 'অর্ডার কনফার্ম হচ্ছে...')}</span>
-            ) : (
-              <>
-                <span>{t('Confirm & Place Order', 'অর্ডার নিশ্চিত করুন')} • ৳{grandTotal.toLocaleString()}</span>
-                <ArrowRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </form>
-      </div>
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={isSubmitting || cart.length === 0}
+              className="w-full min-h-[48px] py-3.5 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-sm font-bold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer tabular-nums"
+            >
+              {isSubmitting ? (
+                <span>{t('Confirming Order & Reserving Stock...', 'অর্ডার কনফার্ম হচ্ছে...')}</span>
+              ) : (
+                <>
+                  <span>
+                    {paymentMethod === 'cod'
+                      ? t('Confirm & Place Order', 'অর্ডার নিশ্চিত করুন')
+                      : t('Proceed to 100% Online Payment', '১০০% অনলাইন পেমেন্টে যান')}{' '}
+                    · ৳{grandTotal.toLocaleString()}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
+        </div>
       </div>
     </ViewportPortal>
   );

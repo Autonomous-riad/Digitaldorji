@@ -146,8 +146,13 @@ export interface TailoredCartDetails {
   garmentNameEn: string;
   garmentNameBn: string;
   garmentCategory: string;
+  garmentImage?: string;
+  gender?: 'men' | 'women' | 'kids' | string;
   fabricSource: 'customer_own' | 'shop_fabric' | 'customer_provided';
   fabricId?: string;
+  selectedShopFabricId?: string;
+  fabricType?: string;
+  colorName?: string;
   fabricName?: string;
   fabricNameBn?: string;
   fabricImage?: string;
@@ -155,14 +160,18 @@ export interface TailoredCartDetails {
   lengthGaz: number;
   fabricPricePerGaz?: number;
   fabricCost: number;
+  needLiningAstra?: boolean;
+  specialInstructions?: string;
   stitchingBasePrice: number;
   customizationTotal: number;
   liningFee: number;
   measurementMethod: string;
   sizePreset?: string;
+  selectedSizePreset?: string;
   measurements?: Record<string, number>;
+  referenceClothDetails?: any;
   selectedCustomizations?: Record<string, string>;
-  customizationLabels?: { group: string; option: string }[];
+  customizationLabels?: { group: string; groupBn?: string; option: string; optionBn?: string; priceDelta?: number }[];
   stitchingSpecs?: any;
   pickupAddress?: any;
   deliveryUrgency?: any;
@@ -219,6 +228,32 @@ export type ReadyMadeOrderStatus =
 export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'card';
 export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
 
+export type DeliveryPreference = 'combined' | 'split';
+
+export interface CombinedOrderPickupSchedule {
+  pickupDate: string;
+  pickupSlot: 'morning' | 'afternoon' | 'evening' | string;
+  differentPickupAddress?: boolean;
+  pickupAddress?: string;
+  pickupDistrict?: string;
+  pickupArea?: string;
+  pickupZoneId?: string;
+}
+
+export interface ChildTailoringOrderSummary {
+  id: string;
+  orderNumber: string;
+  orderType: string;
+  garmentNameEn: string;
+  garmentNameBn: string;
+  garmentImage?: string;
+  fabricSource: 'shop_fabric' | 'customer_provided' | string;
+  fabricName?: string;
+  currentStage: string;
+  estimatedDeliveryDate?: string;
+  grandTotal?: number;
+}
+
 export interface ReadyMadeOrderItem {
   id: string;
   order_id: string;
@@ -231,6 +266,7 @@ export interface ReadyMadeOrderItem {
   product_image: string;
   selected_size: string;
   selected_color: string;
+  selected_color_code?: string;
   selected_options: SelectedCustomization[];
   quantity: number;
   unit_price: number;
@@ -244,6 +280,7 @@ export interface ReadyMadeOrderItem {
     gaz?: number;
     pricePerGaz?: number;
   };
+  tailor_details?: TailoredCartDetails;
 }
 
 export interface ReadyMadeOrder {
@@ -257,10 +294,13 @@ export interface ReadyMadeOrder {
   district: string;
   area: string;
   delivery_method: 'standard' | 'express';
+  delivery_preference?: DeliveryPreference;
+  pickup_schedule?: CombinedOrderPickupSchedule;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
   order_status: ReadyMadeOrderStatus;
   items: ReadyMadeOrderItem[];
+  childTailoringOrders?: ChildTailoringOrderSummary[];
   subtotal: number;
   customization_total: number;
   delivery_fee: number;

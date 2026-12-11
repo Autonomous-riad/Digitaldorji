@@ -5,7 +5,7 @@ import { useNotifications } from '../context/NotificationContext';
 import { OrderStage, TailorOrder } from '../types/tailor';
 import { ordersApi } from '../services/api';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
-import { normalizeCanonicalStage } from '../utils/orderStageMeta';
+import { normalizeCanonicalStage, getStageMeta } from '../utils/orderStageMeta';
 import { TrackOrderValidationSchema } from '../utils/validation';
 import { Analytics } from '../utils/analytics';
 import { toast } from 'sonner';
@@ -32,7 +32,9 @@ import {
   ArrowRight,
   Lock,
   RotateCcw,
-  FlaskConical
+  FlaskConical,
+  Calendar,
+  Shirt
 } from 'lucide-react';
 
 export const OrderTracker: React.FC = () => {
@@ -324,7 +326,7 @@ export const OrderTracker: React.FC = () => {
     },
   ];
 
-  const stagesMeta = resolvedOrderType === 'ready_made'
+  const stagesMeta = (resolvedOrderType === 'ready_made' || resolvedOrderType === 'combined_order')
     ? allStagesMeta.filter(s => ['fabric_received_at_shop', 'quality_and_ironing', 'out_for_delivery', 'delivered'].includes(s.stage))
     : resolvedOrderType === 'fabric_and_tailoring'
       ? allStagesMeta.filter(s => ['cutting_in_progress', 'stitching_in_progress', 'quality_and_ironing', 'out_for_delivery', 'delivered'].includes(s.stage))
@@ -532,8 +534,116 @@ export const OrderTracker: React.FC = () => {
           </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left 2 Cols: Timeline Milestones */}
+        {/* Left 2 Cols: Combined Order Breakdown (if applicable) + Timeline Milestones */}
         <div className="lg:col-span-2 space-y-6">
+          {(Array.isArray(currentOrder.items) && currentOrder.items.length > 0) && (
+            <div className="bg-[#FCFBF8] rounded-2xl border border-[#C5CBD4] p-5 sm:p-6 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DCE0E6]">
+                <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2">
+                  <Package className="w-4 h-4 text-[#2C3A52]" />
+                  <span>
+                    {resolvedOrderType === 'combined_order'
+                      ? t('Combined Order Items & Live Workshop Status', 'একীভূত অর্ডারের আইটেম ও লাইভ ওয়ার্কশপ স্ট্যাটাস')
+                      : t('Order Items & Progress', 'অর্ডারের আইটেম ও অগ্রগতি')}
+                  </span>
+                </h3>
+                {resolvedOrderType === 'combined_order' && currentOrder.deliveryPreference && (
+                  <span className="text-xs font-semibold text-[#2C3A52]">
+                    {currentOrder.deliveryPreference === 'split'
+                      ? t('Split Delivery · Ready-Made First', 'আলাদা ডেলিভারি · রেডিমেড আগে')
+                      : t('Combined Delivery · All Together', 'একসাথে ডেলিভারি · সব এক প্যাকেটে')}
+                  </span>
+                )}
+              </div>
+
+              {currentOrder.pickupSchedule && (
+                <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs text-[#1E2530] flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    <span>{t('Home Pickup Scheduled:', 'হোম পিকআপ নির্ধারিত:')}</span>
+                  </span>
+                  <span className="text-[#434C5E] tabular-nums">
+                    {currentOrder.pickupSchedule.pickupDate} · {currentOrder.pickupSchedule.pickupSlot}
+                    {currentOrder.pickupSchedule.pickupArea ? ` · ${currentOrder.pickupSchedule.pickupArea}` : ''}
+                  </span>
+                </div>
+              )}
+
+              <div className="divide-y divide-[#EFECE6] border border-[#DCE0E6] rounded-xl overflow-hidden bg-white">
+                {currentOrder.items.map((item: any, idx: number) => {
+                  const isTailored = item.item_type === 'tailored' || Boolean(item.tailor_details);
+                  const isOwnFab = isTailored && item.tailor_details?.fabricSource === 'customer_provided';
+                  const matchedChild = isTailored
+                    ? (currentOrder.childTailoringOrders || []).find(
+                        (c) => c.orderNumber === `${currentOrder.orderNumber}-T${idx + 1}` || c.garmentNameEn === item.product_name_en
+                      )
+                    : null;
+                  const childStageMeta = matchedChild ? getStageMeta(matchedChild.currentStage) : null;
+
+                  return (
+                    <div key={item.id || idx} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <img
+                          src={item.product_image}
+                          alt={item.product_name_en}
+                          className="w-12 h-14 rounded-lg object-cover border border-[#DCE0E6] shrink-0 bg-[#EFECE6]"
+                          referrerPolicy="no-referrer"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-semibold text-[#2C3A52] flex items-center gap-1">
+                            {isTailored ? (
+                              <>
+                                <Scissors className="w-3 h-3" />
+                                <span>
+                                  {isOwnFab
+                                    ? t('Own Fabric Stitching', 'নিজস্ব কাপড়ে সেলাই')
+                                    : t('Store Fabric Stitching', 'স্টোর কাপড়ে সেলাই')}
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <Shirt className="w-3 h-3" />
+                                <span>{t('Ready-Made', 'রেডিমেড পোশাক')}</span>
+                              </>
+                            )}
+                          </p>
+                          <p className="text-xs sm:text-sm font-bold text-[#1E2530] truncate">
+                            {t(item.product_name_en, item.product_name_bn || item.product_name_en)}
+                          </p>
+                          <p className="text-[11px] text-[#434C5E] tabular-nums">
+                            {item.selected_size}
+                            {item.selected_color ? ` · ${item.selected_color}` : ''} · {t('Qty:', 'পরিমাণ:')} {item.quantity} · ৳
+                            {Number(item.total_price || 0).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="sm:text-right shrink-0">
+                        {isTailored && childStageMeta ? (
+                          <div className="space-y-0.5">
+                            <p className="text-xs font-bold text-[#2C3A52]">
+                              {t(childStageMeta.stageTitleEn, childStageMeta.stageTitleBn)}
+                            </p>
+                            {matchedChild?.orderNumber && (
+                              <p className="text-[10px] font-mono text-[#434C5E]">{matchedChild.orderNumber}</p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-xs font-semibold text-[#434C5E]">
+                            {t(
+                              getStageMeta(currentOrder.currentStage).stageTitleEn,
+                              getStageMeta(currentOrder.currentStage).stageTitleBn
+                            )}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="bg-cream-50 rounded-2xl border border-cream-300 p-6 sm:p-8 shadow-xs space-y-6">
             <div className="flex items-center justify-between pb-4 border-b border-cream-300">
               <h3 className="text-base font-bold text-purple-950 flex items-center gap-2">
@@ -796,13 +906,19 @@ export const OrderTracker: React.FC = () => {
               <span className="text-purple-950/60">{t('Item:', 'পোশাক:')}</span>
               <span className="font-bold text-purple-900">{t(currentOrder.garment.nameEn, currentOrder.garment.nameBn)}</span>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-purple-950/60">{t('Fabric Length:', 'কাপড়:')}</span>
-              <span className="font-bold text-purple-900">{currentOrder.fabricDetails.lengthGaz} Gaz ({currentOrder.fabricDetails.fabricType})</span>
-            </div>
+            {currentOrder.fabricDetails && (
+              <div className="flex items-center justify-between">
+                <span className="text-purple-950/60">{t('Fabric Length:', 'কাপড়:')}</span>
+                <span className="font-bold text-purple-900">
+                  {currentOrder.fabricDetails.lengthGaz} Gaz ({currentOrder.fabricDetails.fabricType})
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between">
               <span className="text-purple-950/60">{t('Payment:', 'পেমেন্ট:')}</span>
-              <span className="font-bold text-purple-900 uppercase">{currentOrder.paymentMethod} (৳{currentOrder.grandTotal})</span>
+              <span className="font-bold text-purple-900 uppercase tabular-nums">
+                {currentOrder.paymentMethod} (৳{Number(currentOrder.grandTotal || 0).toLocaleString()})
+              </span>
             </div>
             {currentOrder.deliverySameAsPickup === false && currentOrder.deliveryAddress ? (
               <div className="pt-2 border-t border-purple-100 space-y-2">

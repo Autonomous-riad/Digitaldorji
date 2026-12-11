@@ -67,12 +67,51 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
       : (pStatus === 'paid' ? grandTotal : pStatus === 'advance_paid' || pStatus === 'partial' ? Math.round(grandTotal * 0.5) : 0);
     const dueAmount = Math.max(0, grandTotal - paidAmount);
 
+    const childTailoringOrders = db.getData().orders
+      .filter(o => o.parentCartOrderNumber === ro.order_number)
+      .map(o => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        orderType: o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
+        garmentNameEn: o.garment?.nameEn || 'Custom Garment',
+        garmentNameBn: o.garment?.nameBn || o.garment?.nameEn || 'কাস্টম পোশাক',
+        garmentImage: o.garment?.image || '/images/garments/panjabi-kurta.jpg',
+        fabricSource: (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'shop_fabric' : 'customer_provided') as 'shop_fabric' | 'customer_provided',
+        fabricName: o.fabricDetails?.fabricType,
+        currentStage: o.currentStage || 'fabric_received_at_shop',
+        estimatedDeliveryDate: o.estimatedDeliveryDate,
+        grandTotal: Number(o.grandTotal || 0)
+      }));
+
+    const hasRM = ro.items.some(i => i.item_type !== 'tailored' && !i.tailor_details);
+    const hasTailored = ro.items.some(i => i.item_type === 'tailored' || Boolean(i.tailor_details));
+    const isMixed = hasRM && hasTailored;
+    const orderType = isMixed
+      ? 'combined_order'
+      : hasTailored
+      ? (ro.items.some(i => i.tailor_details?.fabricSource === 'customer_provided') ? 'custom_own_fabric' : 'fabric_and_tailoring')
+      : 'ready_made';
+    const orderTypeLabelEn = isMixed
+      ? 'Combined Order (Ready-Made + Tailoring)'
+      : orderType === 'fabric_and_tailoring'
+      ? 'Shop Fabric + Tailoring'
+      : orderType === 'custom_own_fabric'
+      ? 'Own Fabric Tailoring'
+      : 'Ready-Made Clothing';
+    const orderTypeLabelBn = isMixed
+      ? 'একীভূত অর্ডার (রেডিমেড + টেইলারিং)'
+      : orderType === 'fabric_and_tailoring'
+      ? 'দোকানের কাপড় + সেলাই'
+      : orderType === 'custom_own_fabric'
+      ? 'নিজস্ব কাপড়ে সেলাই'
+      : 'রেডিমেড পোশাক';
+
     return {
       id: ro.id,
       orderNumber: ro.order_number,
-      orderType: 'ready_made',
-      orderTypeLabelEn: 'Ready-Made Clothing',
-      orderTypeLabelBn: 'রেডিমেড পোশাক',
+      orderType,
+      orderTypeLabelEn,
+      orderTypeLabelBn,
       userId: ro.customer_id || userId,
       customerName: ro.customer_name,
       customerPhone: ro.customer_phone,
@@ -87,6 +126,9 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
         image: ro.items[0]?.product_image || '/images/ready-made/panjabi-front.jpg'
       },
       items: ro.items,
+      deliveryPreference: ro.delivery_preference || 'combined',
+      pickupSchedule: ro.pickup_schedule || null,
+      childTailoringOrders,
       pickupAddress: {
         fullName: ro.customer_name,
         phone: ro.customer_phone,
@@ -95,10 +137,10 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
         streetAddress: ro.delivery_address
       },
       deliveryUrgency: ro.delivery_method,
-      deliveryMode: (ro as any).deliveryMode || 'nationwide_courier',
+      deliveryMode: (ro as any).deliveryMode || ((ro.district || '').toLowerCase().includes('chattogram') ? 'local_rider' : 'nationwide_courier'),
       courierName: (ro as any).courierName || '',
       courierTrackingNumber: (ro as any).courierTrackingNumber || (ro as any).trackingNumber || '',
-      estimatedDeliveryDate: new Date(new Date(ro.created_at).getTime() + 3 * 86400000).toISOString().split('T')[0],
+      estimatedDeliveryDate: new Date(new Date(ro.created_at).getTime() + (hasTailored ? 4 : 3) * 86400000).toISOString().split('T')[0],
       grandTotal,
       paidAmount,
       dueAmount,
@@ -116,8 +158,8 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
         {
           stage: 'fabric_received_at_shop',
           timestamp: ro.created_at,
-          noteEn: `Ready-made order confirmed (${ro.order_status})`,
-          noteBn: `রেডিমেড অর্ডার কনফার্ম হয়েছে (${ro.order_status})`
+          noteEn: `Order confirmed (${ro.order_status})`,
+          noteBn: `অর্ডার কনফার্ম হয়েছে (${ro.order_status})`
         }
       ]
     };

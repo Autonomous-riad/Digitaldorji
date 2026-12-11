@@ -104,6 +104,10 @@ interface TailorContextType {
   openFabricCatalogForOrder: (returnStep?: AppStep) => void;
   attachFabricToCurrentOrder: (fabric: FabricProduct) => void;
   cancelFabricCatalogForOrder: () => void;
+  editingCartItemId: string | null;
+  setEditingCartItemId: (id: string | null) => void;
+  loadTailoredItemForEdit: (cartItemId: string, details: any) => boolean;
+  clearActiveWizardDraft: () => void;
   
   // Active Wizard draft
   activeGarment: GarmentItem | null;
@@ -261,6 +265,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     returnStep: 'pickup_details',
     previousSource: 'customer_provided',
   });
+  const [editingCartItemId, setEditingCartItemId] = useState<string | null>(null);
 
   // Helper to safely restore persisted draft state from sessionStorage
   const SESSION_DRAFT_KEY = 'digitaldorji_wizard_draft_v1';
@@ -826,10 +831,80 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       specialInstructions: ''
     });
 
+    setEditingCartItemId(null);
     setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
     setMaxReachedWizardStep(0);
     setLastWizardStep('measurements');
     setActiveStepRaw('measurements');
+  };
+
+  const loadTailoredItemForEdit = (cartItemId: string, details: any): boolean => {
+    if (!details?.garmentId) return false;
+    const garmentPool = garments.length > 0 ? garments : GARMENTS_DATA;
+    const rawGarment = garmentPool.find((g) => g.id === details.garmentId) || GARMENTS_DATA.find((g) => g.id === details.garmentId);
+    if (!rawGarment) return false;
+
+    const enriched = applyCustomOptionImages([rawGarment])[0] || rawGarment;
+    setActiveGarment(enriched);
+
+    const matchedFabricId = details.selectedShopFabricId || details.fabricId;
+    const matchedFabric =
+      details.fabricSource === 'shop_fabric' && matchedFabricId
+        ? fabrics.find((f) => f.id === matchedFabricId) || DIGITAL_FABRICS_DATA.find((f) => f.id === matchedFabricId) || null
+        : null;
+    setSelectedShopFabric(matchedFabric);
+
+    if (details.measurementMethod) {
+      setMeasurementMethod(details.measurementMethod as MeasurementMethod);
+    }
+    if (details.measurements && typeof details.measurements === 'object') {
+      setMeasurements({ ...details.measurements });
+    }
+    if (details.selectedSizePreset || details.sizePreset) {
+      setSelectedSizePreset(details.selectedSizePreset || details.sizePreset);
+    }
+    if (details.referenceClothDetails && typeof details.referenceClothDetails === 'object') {
+      setReferenceClothDetails((prev) => ({ ...prev, ...details.referenceClothDetails }));
+    }
+    if (details.selectedCustomizations && typeof details.selectedCustomizations === 'object') {
+      setSelectedCustomizations({ ...details.selectedCustomizations });
+    }
+    if (details.stitchingSpecs && typeof details.stitchingSpecs === 'object') {
+      setStitchingSpecs((prev) => ({ ...prev, ...details.stitchingSpecs }));
+    }
+
+    const isShopFab = details.fabricSource === 'shop_fabric' && Boolean(matchedFabric);
+    const lengthGaz = Number(details.lengthGaz) || enriched.recommendedFabricGaz || 2.5;
+    setFabricDetails({
+      fabricSource: isShopFab ? 'shop_fabric' : 'customer_provided',
+      hasFabricAtHome: !isShopFab,
+      fabricType: details.fabricType || (matchedFabric ? matchedFabric.nameEn : 'Customer Provided Fabric'),
+      colorName: details.colorName || (matchedFabric ? matchedFabric.colorName : ''),
+      lengthGaz,
+      needLiningAstra: Boolean(details.needLiningAstra || (details.liningFee && details.liningFee > 0)),
+      selectedShopFabricId: isShopFab ? matchedFabric?.id : undefined,
+      selectedShopFabric: isShopFab ? matchedFabric || undefined : undefined,
+      fabricCost: isShopFab && matchedFabric ? lengthGaz * matchedFabric.pricePerGaz : 0,
+      specialInstructions: details.specialInstructions || '',
+    });
+
+    setEditingCartItemId(cartItemId);
+    setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
+    setMaxReachedWizardStep(2);
+    setLastWizardStep('customize');
+    setActiveStepRaw('customize');
+    return true;
+  };
+
+  const clearActiveWizardDraft = () => {
+    setEditingCartItemId(null);
+    setActiveGarment(null);
+    setSelectedShopFabric(null);
+    setMaxReachedWizardStep(0);
+    setLastWizardStep('measurements');
+    try {
+      sessionStorage.removeItem(SESSION_DRAFT_KEY);
+    } catch {}
   };
 
   const openFabricCatalogForOrder = (returnStep: AppStep = 'pickup_details') => {
@@ -892,6 +967,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   // Start order with garment
   const startOrderWithGarment = (garment: GarmentItem) => {
+    setEditingCartItemId(null);
     const enriched = applyCustomOptionImages([garment])[0] || garment;
     setActiveGarment(enriched);
     
@@ -1626,6 +1702,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       openFabricCatalogForOrder,
       attachFabricToCurrentOrder,
       cancelFabricCatalogForOrder,
+      editingCartItemId,
+      setEditingCartItemId,
+      loadTailoredItemForEdit,
+      clearActiveWizardDraft,
 
       activeGarment,
       measurementMethod,
@@ -1693,6 +1773,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       lastWizardStep,
       homepageConfig,
       fabricPickerState,
+      editingCartItemId,
       fabrics,
       garments,
       libraries,
