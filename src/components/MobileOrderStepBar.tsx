@@ -22,8 +22,8 @@ export const MobileOrderStepBar: React.FC = () => {
   const isShopFabric = fabricDetails.fabricSource === 'shop_fabric';
   const hasPickupStep = !isShopFabric || measurementMethod === 'reference_sample';
   const steps: { id: WizardStep; shortEn: string; shortBn: string; labelEn: string; labelBn: string; num: number; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'measurements', shortEn: 'Fit', shortBn: 'মাপ', labelEn: 'Fit / Size', labelBn: 'মাপ ও সাইজ', num: 1, icon: Ruler },
-    { id: 'customize', shortEn: 'Style', shortBn: 'স্টাইল', labelEn: 'Style', labelBn: 'স্টাইল', num: 2, icon: Scissors },
+    { id: 'customize', shortEn: 'Style', shortBn: 'স্টাইল', labelEn: 'Style', labelBn: 'স্টাইল', num: 1, icon: Scissors },
+    { id: 'measurements', shortEn: 'Fit', shortBn: 'মাপ', labelEn: 'Fit / Size', labelBn: 'মাপ ও সাইজ', num: 2, icon: Ruler },
     {
       id: 'pickup_details',
       shortEn: hasPickupStep ? 'Pickup' : 'Delivery',
@@ -41,9 +41,9 @@ export const MobileOrderStepBar: React.FC = () => {
   const progressPercent = ((currentIdx + 1) / steps.length) * 100;
 
   const getPreviousStep = (): AppStep => {
-    if (activeStep === 'measurements') return 'catalog';
-    if (activeStep === 'customize') return 'measurements';
-    if (activeStep === 'pickup_details') return 'customize';
+    if (activeStep === 'customize') return 'catalog';
+    if (activeStep === 'measurements') return 'customize';
+    if (activeStep === 'pickup_details') return 'measurements';
     if (activeStep === 'checkout') return 'pickup_details';
     return 'catalog';
   };

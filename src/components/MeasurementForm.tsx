@@ -27,8 +27,11 @@ import {
   Tag,
   PackageCheck,
   Sparkles,
-  MapPin
+  MapPin,
+  ShoppingBag
 } from 'lucide-react';
+import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
+import { useRouter } from '../context/RouterContext';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { UseMyClothesReference } from './UseMyClothesReference';
 
@@ -52,7 +55,8 @@ import { toast } from 'sonner';
 
 export const MeasurementForm: React.FC = () => {
   const { 
-    t, 
+    t,
+    lang,
     activeGarment, 
     measurementMethod, 
     setMeasurementMethod,
@@ -62,15 +66,28 @@ export const MeasurementForm: React.FC = () => {
     applySizePreset,
     referenceClothDetails,
     updateReferenceClothDetails,
+    selectedCustomizations,
+    stitchingSpecs,
+    selectedShopFabric,
     shopSettings,
     pickupAddress,
+    deliveryUrgency,
     savedProfiles,
     saveCurrentAsProfile,
     loadSavedProfile,
     fabricDetails,
     updateFabricDetails,
+    calculatePricing,
+    buildOrderObject,
+    openFabricCatalogForOrder,
+    editingCartItemId,
+    setEditingCartItemId,
+    clearActiveWizardDraft,
     setActiveStep 
   } = useTailor();
+
+  const { addTailoredGarmentToCart, setIsCartOpen } = useReadyMadeCart();
+  const { navigate } = useRouter();
 
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [profileNameInput, setProfileNameInput] = useState('');
@@ -82,6 +99,16 @@ export const MeasurementForm: React.FC = () => {
   const [displayUnit, setDisplayUnit] = useState<'inch' | 'cm'>('inch');
   const [activeDiagramPreview, setActiveDiagramPreview] = useState<{ field: MeasurementSchemaField; diagramSrc: string } | null>(null);
   const [sampleValidationCount, setSampleValidationCount] = useState(0);
+  const [showQuickCartModal, setShowQuickCartModal] = useState(false);
+  const [quickCartNote, setQuickCartNote] = useState('');
+  const [postAddSummary, setPostAddSummary] = useState<{
+    garmentNameEn: string;
+    garmentNameBn: string;
+    fabricLabelEn: string;
+    fabricLabelBn: string;
+    totalPrice: number;
+    wasUpdated: boolean;
+  } | null>(null);
 
   // Interactive 'How to Measure' guide states triggered on hover & focus
   const [hoveredField, setHoveredField] = useState<MeasurementSchemaField | null>(null);
@@ -144,40 +171,6 @@ export const MeasurementForm: React.FC = () => {
     return schemaFields[0] || null;
   }, [isGuidePinned, pinnedField, hoveredField, focusedField, lastHoveredField, schemaFields]);
 
-  if (!activeGarment) {
-    return (
-      <div className="max-w-md mx-auto text-center py-12 px-4 bg-white rounded-2xl border border-purple-200 shadow-xs my-6">
-        <div className="w-14 h-14 bg-orange-100 text-orange-700 rounded-2xl flex items-center justify-center mx-auto mb-4">
-          <Ruler className="w-7 h-7" />
-        </div>
-        <h3 className="text-lg font-bold text-purple-950 font-serif-title mb-1">
-          {t('Select Garment to Measure', 'মাপ নিতে পোশাক নির্বাচন করুন')}
-        </h3>
-        <p className="text-xs text-purple-950/60 mb-6">
-          {t('Please choose a garment style first to enter or load bespoke measurement specifications.', 'কাস্টম সাইজ ও মাপ দেওয়ার জন্য অনুগ্রহ করে প্রথমে পোশাকের ডিজাইন নির্বাচন করুন।')}
-        </p>
-        <button
-          onClick={() => setActiveStep('catalog')}
-          className="w-full py-3 bg-orange-700 hover:bg-orange-800 active:bg-orange-900 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-orange-700/20 cursor-pointer"
-        >
-          {t('Browse Garment Catalog', 'পোশাক ক্যাটালগ দেখুন')}
-        </button>
-      </div>
-    );
-  }
-
-  const handleSaveProfile = () => {
-    if (!profileNameInput.trim() && !personNameInput.trim()) {
-      profileNameInputRef.current?.focus();
-      toast.error(t('Please enter a profile nickname or person name.', 'প্রোফাইলের নাম অথবা ব্যক্তির নাম লিখুন।'));
-      return;
-    }
-    saveCurrentAsProfile(profileNameInput.trim() || `${personNameInput.trim()}'s ${activeGarment.nameEn}`, personNameInput.trim() || 'Customer');
-    setShowSaveProfileModal(false);
-    setSaveSuccessMsg(true);
-    setTimeout(() => setSaveSuccessMsg(false), 3500);
-  };
-
   const selectedSampleFreeZone = useMemo(
     () =>
       findMatchingFreePickupZone(shopSettings?.freePickupZones, {
@@ -209,8 +202,6 @@ export const MeasurementForm: React.FC = () => {
     ]
   );
 
-  const isOwnFabric = fabricDetails.fabricSource === 'customer_provided';
-
   const ownFabricMapEval = useMemo(
     () =>
       evaluateStoreFreeZone(
@@ -229,15 +220,51 @@ export const MeasurementForm: React.FC = () => {
     ]
   );
 
-  const handleProceedToStyle = () => {
+  if (!activeGarment) {
+    return (
+      <div className="max-w-md mx-auto text-center py-12 px-4 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs my-6">
+        <div className="w-14 h-14 bg-[#EFECE6] text-[#2C3A52] rounded-2xl flex items-center justify-center mx-auto mb-4">
+          <Ruler className="w-7 h-7" />
+        </div>
+        <h3 className="text-lg font-bold text-[#1E2530] font-serif-title mb-1">
+          {t('Select Garment to Measure', 'মাপ নিতে পোশাক নির্বাচন করুন')}
+        </h3>
+        <p className="text-xs text-[#434C5E] mb-6">
+          {t('Please choose a garment style first to enter or load bespoke measurement specifications.', 'কাস্টম সাইজ ও মাপ দেওয়ার জন্য অনুগ্রহ করে প্রথমে পোশাকের ডিজাইন নির্বাচন করুন।')}
+        </p>
+        <button
+          onClick={() => setActiveStep('catalog')}
+          className="w-full py-3 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#161F2E] text-[#FCFBF8] rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+        >
+          {t('Browse Garment Catalog', 'পোশাক ক্যাটালগ দেখুন')}
+        </button>
+      </div>
+    );
+  }
+
+  const handleSaveProfile = () => {
+    if (!profileNameInput.trim() && !personNameInput.trim()) {
+      profileNameInputRef.current?.focus();
+      toast.error(t('Please enter a profile nickname or person name.', 'প্রোফাইলের নাম অথবা ব্যক্তির নাম লিখুন।'));
+      return;
+    }
+    saveCurrentAsProfile(profileNameInput.trim() || `${personNameInput.trim()}'s ${activeGarment.nameEn}`, personNameInput.trim() || 'Customer');
+    setShowSaveProfileModal(false);
+    setSaveSuccessMsg(true);
+    setTimeout(() => setSaveSuccessMsg(false), 3500);
+  };
+
+  const isOwnFabric = fabricDetails.fabricSource === 'customer_provided';
+
+  const validateMeasurementsBeforeContinue = (requireSamplePickupAddress: boolean = true): boolean => {
     if (measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') {
       const invalidFields = schemaFields.filter(f => f.required !== false && !validateMeasurementValue(getInchValue(f), f).valid);
       if (invalidFields.length > 0) {
         toast.error(t('Please ensure all required measurements are within valid range before continuing.', 'অনুগ্রহ করে পরবর্তী ধাপে যাওয়ার আগে সকল আবশ্যক মাপ সঠিক সীমার মধ্যে পূরণ করুন।'));
-        return;
+        return false;
       }
     }
-    if (measurementMethod === 'reference_sample') {
+    if (measurementMethod === 'reference_sample' && requireSamplePickupAddress) {
       if (sampleMapEval.hasCoordinates && !sampleMapEval.isInsideFreeZone) {
         setSampleValidationCount((c) => c + 1);
         toast.error(
@@ -248,7 +275,7 @@ export const MeasurementForm: React.FC = () => {
         );
         const el = document.getElementById('sample-pickup-zone-selector');
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return;
+        return false;
       }
 
       const isLocationInsideFreeZone = sampleMapEval.isInsideFreeZone || Boolean(selectedSampleFreeZone);
@@ -283,11 +310,101 @@ export const MeasurementForm: React.FC = () => {
         );
         const el = document.getElementById('sample-pickup-zone-selector');
         el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return;
+        return false;
       }
     }
-    setActiveStep('customize');
+    return true;
+  };
+
+  const handleProceedToPickup = () => {
+    if (!validateMeasurementsBeforeContinue(true)) return;
+    setActiveStep('pickup_details');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const pricing = calculatePricing();
+
+  const handleOpenQuickCartModal = () => {
+    // Validate manual/preset measurement ranges before adding to cart (sample pickup address is collected once at unified checkout)
+    if (!validateMeasurementsBeforeContinue(false)) return;
+    setQuickCartNote(fabricDetails.specialInstructions || '');
+    setShowQuickCartModal(true);
+  };
+
+  const handleConfirmQuickAddToCart = () => {
+    if (!activeGarment) return;
+    const isShopFab = fabricDetails.fabricSource === 'shop_fabric' && Boolean(selectedShopFabric);
+    if (fabricDetails.fabricSource === 'shop_fabric' && !selectedShopFabric) {
+      setShowQuickCartModal(false);
+      openFabricCatalogForOrder('measurements');
+      return;
+    }
+
+    const updatedFabDetails = {
+      ...fabricDetails,
+      fabricSource: (isShopFab ? 'shop_fabric' : 'customer_provided') as 'shop_fabric' | 'customer_provided',
+      hasFabricAtHome: !isShopFab,
+      specialInstructions: quickCartNote.trim() || fabricDetails.specialInstructions || '',
+    };
+
+    const fabricCost =
+      isShopFab && selectedShopFabric
+        ? (updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz
+        : 0;
+    const liningFee = updatedFabDetails.needLiningAstra ? 180 : 0;
+    const itemTotal = pricing.basePrice + pricing.customizationTotal + fabricCost + liningFee;
+
+    const wasUpdated = Boolean(editingCartItemId);
+    const res = addTailoredGarmentToCart({
+      garment: activeGarment,
+      fabricDetails: updatedFabDetails,
+      shopFabric: isShopFab ? selectedShopFabric : null,
+      measurements,
+      measurementMethod,
+      selectedSizePreset,
+      referenceClothDetails,
+      selectedCustomizations,
+      stitchingSpecs,
+      pickupAddress,
+      deliveryUrgency,
+      pricing: {
+        basePrice: pricing.basePrice,
+        customizationTotal: pricing.customizationTotal,
+        fabricCost,
+        liningFee,
+        grandTotal: itemTotal,
+      },
+      fullTailorOrder: buildOrderObject(),
+      replaceCartItemId: editingCartItemId,
+      openDrawer: false,
+    });
+
+    if (!res.success) {
+      toast.error(res.message || t('Could not add item to cart.', 'কার্টে যোগ করা যায়নি।'));
+      return;
+    }
+
+    setShowQuickCartModal(false);
+    setEditingCartItemId(null);
+    toast.success(
+      wasUpdated
+        ? t(`Updated "${activeGarment.nameEn}" in your cart.`, `কার্টে "${activeGarment.nameBn}" আপডেট হয়েছে।`)
+        : t(`Added "${activeGarment.nameEn}" to your cart.`, `"${activeGarment.nameBn}" কার্টে যোগ করা হয়েছে।`)
+    );
+    setPostAddSummary({
+      garmentNameEn: activeGarment.nameEn,
+      garmentNameBn: activeGarment.nameBn,
+      fabricLabelEn:
+        isShopFab && selectedShopFabric
+          ? `${selectedShopFabric.nameEn} (${updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz} Gaz)`
+          : 'Your Own Fabric (Pickup scheduled at checkout)',
+      fabricLabelBn:
+        isShopFab && selectedShopFabric
+          ? `${selectedShopFabric.nameBn} (${updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz} গজ)`
+          : 'আপনার নিজস্ব কাপড় (চেকআউটে পিকআপ ঠিক করবেন)',
+      totalPrice: itemTotal,
+      wasUpdated,
+    });
   };
 
   const matchingProfiles = savedProfiles.filter(p => p.garmentId === activeGarment.id);
@@ -323,24 +440,50 @@ export const MeasurementForm: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-32 sm:pb-12">
+    <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8 pb-32 sm:pb-12">
+      {editingCartItemId && (
+        <div className="bg-[#EFECE6] border border-[#C5CBD4] rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#1E2530]">
+          <span className="font-semibold">
+            {t(
+              'Editing an item from your cart — adjust measurements or style and save back to cart.',
+              'আপনি কার্টের একটি সেলাই আইটেম সম্পাদনা করছেন — পরিবর্তন শেষে কার্ট আপডেট করুন।'
+            )}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingCartItemId(null);
+              setIsCartOpen(true);
+            }}
+            className="text-xs font-bold text-[#2C3A52] hover:underline shrink-0 cursor-pointer"
+          >
+            {t('Cancel Edit', 'বাতিল')}
+          </button>
+        </div>
+      )}
+
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-cream-50 p-5 sm:p-6 rounded-2xl border border-cream-300 shadow-xs">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[#FCFBF8] p-5 sm:p-6 rounded-2xl border border-[#DCE0E6] shadow-xs">
         <div className="flex items-center gap-3 sm:gap-4">
-          <div className="w-12 h-12 rounded-xl bg-cream-200 border border-cream-300 flex items-center justify-center text-purple-950 shrink-0">
+          <div className="w-12 h-12 rounded-xl bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] shrink-0">
             <Ruler className="w-6 h-6" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-purple-950 bg-cream-200 px-2.5 py-0.5 rounded-full border border-cream-300">
-                {t('Step 1 of 4: Precision Sizing & Measurements', 'ধাপ ১/৪: মাপ ও সাইজ নির্ধারণ')}
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-[#2C3A52] bg-[#E8ECF2] px-2.5 py-0.5 rounded-full border border-[#C5CBD4]">
+                {t('Step 2 of 4: Precision Sizing & Measurements', 'ধাপ ২/৪: মাপ ও সাইজ নির্ধারণ')}
               </span>
-              <span className="text-xs text-purple-950/70 font-medium">{t(activeGarment.nameEn, activeGarment.nameBn)}</span>
+              <span className="text-xs text-[#434C5E] font-medium">
+                {t(activeGarment.nameEn, activeGarment.nameBn)} ·{' '}
+                <span className="font-mono tabular-nums font-bold text-[#1E2530]">
+                  ৳{(pricing.basePrice + pricing.customizationTotal).toLocaleString()}
+                </span>
+              </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-purple-950 mt-1 font-serif-title">
-              {t('Enter Body Measurements', 'পোশাকের নিখুঁত মাপ দিন')}
+            <h2 className="text-xl sm:text-2xl font-bold text-[#1E2530] mt-1 font-serif-title">
+              {t('Choose Your Fit & Measurements', 'পোশাকের নিখুঁত মাপ ও সাইজ দিন')}
             </h2>
-            <p className="text-xs text-purple-950/70">
+            <p className="text-xs text-[#434C5E]">
               {t('Choose manual tape measurements, standard size presets, or scheduling a sample pickup with photos.', 'ম্যানুয়াল ফিতার মাপ, স্ট্যান্ডার্ড সাইজ প্রিসেট বা ছবিসহ স্যাম্পল পিকআপ বেছে নিন।')}
             </p>
           </div>
@@ -979,7 +1122,7 @@ export const MeasurementForm: React.FC = () => {
       {/* 2. REFERENCE SAMPLE CLOTHING PANEL */}
       {measurementMethod === 'reference_sample' && (
         <UseMyClothesReference
-          onProceed={handleProceedToStyle}
+          onProceed={handleProceedToPickup}
           validationAttempt={sampleValidationCount}
         />
       )}
@@ -1167,26 +1310,362 @@ export const MeasurementForm: React.FC = () => {
       )}
 
       {/* Navigation Buttons (Desktop) */}
-      <div className="hidden sm:flex items-center justify-between pt-4 border-t border-stone-200">
+      <div className="hidden sm:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
         <button
-          onClick={() => setActiveStep('catalog')}
-          className="px-5 py-3 rounded-xl border border-stone-300 hover:bg-stone-100 text-stone-800 text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
+          type="button"
+          onClick={() => {
+            setActiveStep('customize');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="px-4 py-3 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          {t('Back to Garments', 'পোশাক তালিকায় ফিরুন')}
+          {t('Back to Style Options', 'স্টাইল অপশনে ফিরুন')}
         </button>
 
-        <button
-          onClick={handleProceedToStyle}
-          className="px-6 py-3 rounded-xl bg-amber-900 hover:bg-amber-950 text-white text-sm font-bold flex items-center gap-2 transition-all shadow-md shadow-amber-900/20 cursor-pointer"
-        >
-          <span>{t('Continue to Style Options', 'স্টাইল অপশন নির্বাচন করুন')}</span>
-          <ArrowRight className="w-4 h-4 text-white" />
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={handleOpenQuickCartModal}
+            className="px-4 py-3 rounded-xl border border-[#C5CBD4] bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+          >
+            <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
+            <span>
+              {editingCartItemId
+                ? t('Update Cart Item', 'কার্ট আপডেট করুন')
+                : t('Add to Cart', 'কার্টে যোগ করুন')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleProceedToPickup}
+            className="px-6 py-3 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer"
+          >
+            <span>{t('Continue to Fabric & Pickup Details', 'পরবর্তী ধাপ: কাপড় ও পিকআপ')}</span>
+            <ArrowRight className="w-4 h-4 text-[#FCFBF8]" />
+          </button>
+        </div>
       </div>
 
       {/* Sticky Bottom Action Bar for Mobile */}
-      <MobileBottomActionBar step="measurements" onNext={handleProceedToStyle} />
+      <MobileBottomActionBar
+        step="measurements"
+        onNext={handleProceedToPickup}
+        onAddToCart={handleOpenQuickCartModal}
+        addToCartLabel={editingCartItemId ? t('Save', 'সেভ') : t('Cart', 'কার্ট')}
+      />
+
+      {/* Quick Add-to-Cart Fabric Confirmation Modal (Step 2) */}
+      {showQuickCartModal && (
+        <ModalShell
+          onClose={() => setShowQuickCartModal(false)}
+          maxWidthClass="max-w-lg"
+          backdropClassName="modal-backdrop-dorji"
+          panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
+          headerClassName="border-[#DCE0E6] bg-[#EFECE6]"
+          footerClassName="border-[#DCE0E6] bg-[#F6F4EF]"
+          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#DCE0E6]/60"
+          icon={
+            <div className="w-9 h-9 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center">
+              <ShoppingBag className="w-4 h-4" />
+            </div>
+          }
+          title={
+            <span className="font-serif-title text-[#1E2530]">
+              {editingCartItemId
+                ? t('Update Tailoring Item in Cart', 'কার্টের সেলাই আইটেম আপডেট করুন')
+                : t('Add Tailoring Item to Cart', 'সেলাই আইটেম কার্টে যোগ করুন')}
+            </span>
+          }
+          subtitle={t(
+            'Confirm fabric source now — address and pickup schedule will be collected once at checkout.',
+            'কাপড়ের ধরন নিশ্চিত করুন — ঠিকানা ও পিকআপের সময় চেকআউটে একবারেই দিতে পারবেন।'
+          )}
+          bodyClassName="p-4 sm:p-5 space-y-4 text-xs"
+          footer={
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowQuickCartModal(false)}
+                className="px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-semibold cursor-pointer"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmQuickAddToCart}
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                <span>
+                  {fabricDetails.fabricSource === 'shop_fabric' && !selectedShopFabric
+                    ? t('Choose Store Fabric First', 'স্টোরের কাপড় বেছে নিন')
+                    : editingCartItemId
+                    ? t('Save Changes to Cart', 'কার্টে সেভ করুন')
+                    : t('Add to Cart', 'কার্টে যোগ করুন')}
+                </span>
+              </button>
+            </div>
+          }
+        >
+          {/* Fabric Source Selector */}
+          <div className="space-y-2">
+            <label className="block font-bold text-[#1E2530]">
+              {t('Select Fabric Option', 'কাপড়ের উৎস নির্বাচন করুন')}
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() =>
+                  updateFabricDetails({
+                    fabricSource: 'customer_provided',
+                    hasFabricAtHome: true,
+                    fabricCost: 0,
+                  })
+                }
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  fabricDetails.fabricSource !== 'shop_fabric'
+                    ? 'border-[#2C3A52] bg-[#E8ECF2]/60 ring-1 ring-[#2C3A52]/25'
+                    : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#1E2530] flex items-center gap-1.5">
+                    <Scissors className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    {t('Use Own Fabric', 'নিজস্ব কাপড়')}
+                  </span>
+                  {fabricDetails.fabricSource !== 'shop_fabric' && (
+                    <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                  )}
+                </div>
+                <p className="text-[11px] text-[#434C5E] mt-1">
+                  {t('Rider picks up your cloth from home at checkout.', 'চেকআউটে পিকআপ স্লট দিলে রাইডার বাসা থেকে কাপড় নেবেন।')}
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedShopFabric) {
+                    const gaz = fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5;
+                    updateFabricDetails({
+                      fabricSource: 'shop_fabric',
+                      hasFabricAtHome: false,
+                      selectedShopFabricId: selectedShopFabric.id,
+                      selectedShopFabric,
+                      fabricCost: gaz * selectedShopFabric.pricePerGaz,
+                    });
+                  } else {
+                    setShowQuickCartModal(false);
+                    openFabricCatalogForOrder('measurements');
+                  }
+                }}
+                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  fabricDetails.fabricSource === 'shop_fabric'
+                    ? 'border-[#2C3A52] bg-[#E8ECF2]/60 ring-1 ring-[#2C3A52]/25'
+                    : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-[#1E2530] flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    {t('Store Catalog Fabric', 'স্টোরের কাপড়')}
+                  </span>
+                  {fabricDetails.fabricSource === 'shop_fabric' && (
+                    <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                  )}
+                </div>
+                <p className="text-[11px] text-[#434C5E] mt-1">
+                  {selectedShopFabric
+                    ? `${lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn} (${fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} ${t('Gaz', 'গজ')})`
+                    : t('Pick cloth from our catalog and return here.', 'ক্যাটালগ থেকে কাপড় বেছে আবার এখানে ফিরুন।')}
+                </p>
+              </button>
+            </div>
+          </div>
+
+          {fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric && (
+            <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={selectedShopFabric.image}
+                  alt={selectedShopFabric.nameEn}
+                  className="w-11 h-11 rounded-lg object-cover border border-[#C5CBD4] shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+                <div className="min-w-0">
+                  <p className="font-bold text-[#1E2530] truncate">
+                    {lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn}
+                  </p>
+                  <p className="text-[11px] text-[#434C5E] font-mono tabular-nums">
+                    {fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} {t('Gaz', 'গজ')} × ৳{selectedShopFabric.pricePerGaz}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickCartModal(false);
+                  openFabricCatalogForOrder('measurements');
+                }}
+                className="text-xs font-bold text-[#2C3A52] hover:underline shrink-0 cursor-pointer"
+              >
+                {t('Change', 'পরিবর্তন')}
+              </button>
+            </div>
+          )}
+
+          {/* Optional Lining Toggle */}
+          <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] cursor-pointer">
+            <div>
+              <span className="font-bold text-[#1E2530] block">
+                {t('Add Soft Cotton Lining (Astra)', 'ভিতরে সুতি এস্টার/লাইনিং যোগ করুন')}
+              </span>
+              <span className="text-[11px] text-[#434C5E]">
+                {t('Recommended for sheer fabrics (+৳180)', 'পাতলা কাপড়ের জন্য আরামদায়ক (+৳১৮০)')}
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={Boolean(fabricDetails.needLiningAstra)}
+              onChange={(e) => updateFabricDetails({ needLiningAstra: e.target.checked })}
+              className="w-4 h-4 accent-[#2C3A52] cursor-pointer"
+            />
+          </label>
+
+          {/* Optional Short Note */}
+          <div>
+            <label className="block font-bold text-[#1E2530] mb-1">
+              {t('Tailoring Note (Optional)', 'দর্জির জন্য নোট (ঐচ্ছিক)')}
+            </label>
+            <input
+              type="text"
+              value={quickCartNote}
+              onChange={(e) => setQuickCartNote(e.target.value)}
+              placeholder={t('e.g. Keep sleeves slightly loose, matching buttons', 'যেমন: হাতা একটু ঢিলা রাখবেন')}
+              className="w-full px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-xs text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+            />
+          </div>
+
+          {/* Item Cost Summary */}
+          <div className="p-3 rounded-xl bg-[#EFECE6]/70 border border-[#DCE0E6] space-y-1">
+            <div className="flex justify-between text-[#434C5E]">
+              <span>{t('Stitching & Custom Styling', 'সেলাই ও কাস্টম ডিজাইন')}</span>
+              <span className="font-mono tabular-nums font-semibold text-[#1E2530]">
+                ৳{(pricing.basePrice + pricing.customizationTotal).toLocaleString()}
+              </span>
+            </div>
+            {fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric && (
+              <div className="flex justify-between text-[#434C5E]">
+                <span>{t('Store Fabric', 'স্টোরের কাপড়')}</span>
+                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">
+                  +৳{((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz).toLocaleString()}
+                </span>
+              </div>
+            )}
+            {fabricDetails.needLiningAstra && (
+              <div className="flex justify-between text-[#434C5E]">
+                <span>{t('Cotton Lining (Astra)', 'এস্টার লাইনিং')}</span>
+                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">+৳180</span>
+              </div>
+            )}
+            <div className="flex justify-between pt-1.5 border-t border-[#C5CBD4] font-bold text-[#1E2530] text-sm">
+              <span>{t('Item Total', 'আইটেম মোট')}</span>
+              <span className="font-mono tabular-nums">
+                ৳{(
+                  pricing.basePrice +
+                  pricing.customizationTotal +
+                  (fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric
+                    ? (fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz
+                    : 0) +
+                  (fabricDetails.needLiningAstra ? 180 : 0)
+                ).toLocaleString()}
+              </span>
+            </div>
+          </div>
+        </ModalShell>
+      )}
+
+      {/* Post Add to Cart Choice Modal (Step 2) */}
+      {postAddSummary && (
+        <ModalShell
+          onClose={() => setPostAddSummary(null)}
+          maxWidthClass="max-w-md"
+          backdropClassName="modal-backdrop-dorji"
+          panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
+          headerClassName="border-[#DCE0E6] bg-[#EDF7F0]"
+          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#DCE0E6]/60"
+          icon={
+            <div className="w-9 h-9 rounded-full bg-[#166534] text-[#FCFBF8] flex items-center justify-center">
+              <Check className="w-5 h-5" />
+            </div>
+          }
+          title={
+            <span className="font-serif-title text-[#1E2530]">
+              {postAddSummary.wasUpdated
+                ? t('Cart Item Updated!', 'কার্ট আইটেম আপডেট হয়েছে!')
+                : t('Added to Shopping Cart!', 'কার্টে সফলভাবে যুক্ত হয়েছে!')}
+            </span>
+          }
+          bodyClassName="p-5 space-y-4 text-xs"
+        >
+          <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1">
+            <div className="flex items-center justify-between gap-2 font-bold text-[#1E2530] text-sm">
+              <span>{t(postAddSummary.garmentNameEn, postAddSummary.garmentNameBn)}</span>
+              <span className="font-mono tabular-nums text-[#2C3A52]">
+                ৳{postAddSummary.totalPrice.toLocaleString()}
+              </span>
+            </div>
+            <p className="text-[11px] text-[#434C5E]">
+              {t(postAddSummary.fabricLabelEn, postAddSummary.fabricLabelBn)}
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                setPostAddSummary(null);
+                clearActiveWizardDraft();
+                setIsCartOpen(true);
+              }}
+              className="w-full py-3 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>{t('View Cart & Checkout All Items', 'কার্ট দেখুন ও একসাথে অর্ডার করুন')}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPostAddSummary(null);
+                clearActiveWizardDraft();
+                setActiveStep('catalog');
+                navigate('/catalog');
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-[#2C3A52]" />
+              <span>{t('Tailor Another Garment', 'আরও একটি পোশাক সেলাই করুন')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPostAddSummary(null);
+                clearActiveWizardDraft();
+                navigate('/ready-made');
+              }}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Shirt className="w-4 h-4 text-[#2C3A52]" />
+              <span>{t('Browse Ready-Made Clothes', 'রেডিমেড পোশাক দেখুন')}</span>
+            </button>
+          </div>
+        </ModalShell>
+      )}
 
       {isGuideOpen && (
         <Suspense fallback={null}>

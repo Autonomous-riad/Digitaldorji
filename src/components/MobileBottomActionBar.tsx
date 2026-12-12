@@ -42,10 +42,10 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
       return;
     }
 
-    if (step === 'measurements') {
-      setActiveStep('customize');
+    if (step === 'customize') {
+      setActiveStep('measurements');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (step === 'customize') {
+    } else if (step === 'measurements') {
       setActiveStep('pickup_details');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (step === 'pickup_details') {
@@ -95,8 +95,8 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
               </button>
             )}
 
-            {/* Optional Add to Cart button on Step 2 and Step 4 */}
-            {(step === 'customize' || step === 'checkout') && onAddToCart && (
+            {/* Optional Add to Cart button on Step 2, Step 4, or Step 1 when editing */}
+            {(step === 'customize' || step === 'measurements' || step === 'checkout') && onAddToCart && (
               <button
                 type="button"
                 disabled={isProcessing}
@@ -117,13 +117,13 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
               onClick={handleNextClick}
               className="flex-1 max-w-[185px] h-11 px-3 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#161F2E] text-[#FCFBF8] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs active:scale-[0.98] duration-100 ease-out cursor-pointer disabled:opacity-50 border border-[#243044] whitespace-nowrap"
             >
-              {step === 'measurements' && (
+              {step === 'customize' && (
                 <>
-                  <span>{t('Style Options', 'স্টাইল বাছাই')}</span>
+                  <span>{t('Fit & Size', 'মাপ ও সাইজ')}</span>
                   <ArrowRight className="w-4 h-4 text-white shrink-0" />
                 </>
               )}
-              {step === 'customize' && (
+              {step === 'measurements' && (
                 <>
                   <span>
                     {hasPickupStep

@@ -692,16 +692,16 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
             type="button"
             onClick={onProceed}
             disabled={isOutOfZone}
-            className={`px-6 py-3 text-xs font-bold rounded-xl shadow-md transition-all flex items-center gap-2 whitespace-nowrap ${
+            className={`px-6 py-3 text-xs font-bold rounded-xl shadow-xs transition-all flex items-center gap-2 whitespace-nowrap ${
               isOutOfZone
-                ? 'bg-stone-300 text-stone-600 cursor-not-allowed'
-                : 'bg-purple-950 hover:bg-purple-900 text-cream-50 cursor-pointer'
+                ? 'bg-[#E5E2DB] text-[#5C6677] cursor-not-allowed'
+                : 'bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] cursor-pointer'
             }`}
           >
             <span>
               {isOutOfZone
                 ? t('Out of Pickup Zone — Move Pin Inside Circle', 'পিকআপ জোনের বাইরে — সবুজ বৃত্তের ভেতরে পিন করুন')
-                : t('Confirm & Continue to Style Options', 'কনফার্ম করে স্টাইল অপশনে যান')}
+                : t('Confirm & Continue to Fabric & Pickup', 'কনফার্ম করে কাপড় ও পিকআপে যান')}
             </span>
             {!isOutOfZone && <Check className="w-4 h-4" />}
           </button>

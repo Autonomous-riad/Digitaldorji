@@ -233,7 +233,7 @@ export const CustomizerForm: React.FC = () => {
           <div>
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs font-bold text-[#2C3A52] bg-[#E8ECF2] px-2.5 py-0.5 rounded-full border border-[#C5CBD4]">
-                {t('Step 2 of 4: Custom Styling', 'ধাপ ২/৪: স্টাইল নির্বাচন')}
+                {t('Step 1 of 4: Custom Styling', 'ধাপ ১/৪: স্টাইল নির্বাচন')}
               </span>
               <span className="text-xs text-[#434C5E] font-semibold">{t(activeGarment.categoryEn, activeGarment.categoryBn)}</span>
               <SizeGuideTooltip categoryKey={activeGarment?.id || 'panjabi'} label={t('Interactive Size Guide', 'সাইজ ও ফিটিং গাইড')} />
@@ -939,36 +939,37 @@ export const CustomizerForm: React.FC = () => {
             <div className="hidden sm:flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#DCE0E6]">
               <button
                 type="button"
-                onClick={() => setActiveStep('measurements')}
+                onClick={() => {
+                  setActiveStep('catalog');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 className="px-4 py-3 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                {t('Back to Fit & Size', 'পরিমাপ ও সাইজে ফিরে যান')}
+                {t('Back to Garments', 'পোশাক তালিকায় ফিরুন')}
               </button>
 
               <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleOpenQuickCartModal}
-                  className="px-4 py-3 rounded-xl border border-[#C5CBD4] bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
-                >
-                  <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
-                  <span>
-                    {editingCartItemId
-                      ? t('Update Cart Item', 'কার্ট আপডেট করুন')
-                      : t('Add to Cart', 'কার্টে যোগ করুন')}
-                  </span>
-                </button>
+                {editingCartItemId && (
+                  <button
+                    type="button"
+                    onClick={handleOpenQuickCartModal}
+                    className="px-4 py-3 rounded-xl border border-[#C5CBD4] bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer shadow-2xs"
+                  >
+                    <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
+                    <span>{t('Update Cart Item', 'কার্ট আপডেট করুন')}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveStep('pickup_details');
+                    setActiveStep('measurements');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
                   className="px-6 py-3 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer"
                 >
-                  <span>{t('Continue to Fabric & Pickup Details', 'পিকআপ ও কাপড়ের তথ্য')}</span>
+                  <span>{t('Continue to Fit & Size', 'পরবর্তী ধাপ: মাপ ও সাইজ')}</span>
                   <ArrowRight className="w-4 h-4 text-[#FCFBF8]" />
                 </button>
               </div>
@@ -998,27 +999,25 @@ export const CustomizerForm: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                setActiveStep('pickup_details');
+                setActiveStep('measurements');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
               className="w-full py-3 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer"
             >
-              <span>{t('Continue to Fabric & Pickup', 'পরবর্তী ধাপ: কাপড় ও পিকআপ')}</span>
+              <span>{t('Continue to Fit & Size', 'পরবর্তী ধাপ: মাপ ও সাইজ')}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
-            <button
-              type="button"
-              onClick={handleOpenQuickCartModal}
-              className="w-full py-2.5 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-            >
-              <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
-              <span>
-                {editingCartItemId
-                  ? t('Save Changes to Cart', 'কার্ট পরিবর্তন সেভ করুন')
-                  : t('Add to Cart & Order Multiple Items', 'কার্টে যোগ করুন (একসাথে একাধিক অর্ডার)')}
-              </span>
-            </button>
+            {editingCartItemId && (
+              <button
+                type="button"
+                onClick={handleOpenQuickCartModal}
+                className="w-full py-2.5 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
+                <span>{t('Save Changes to Cart', 'কার্ট পরিবর্তন সেভ করুন')}</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -1027,8 +1026,8 @@ export const CustomizerForm: React.FC = () => {
       <MobileBottomActionBar 
         step="customize" 
         onOpenPreview={() => setShowFloatingPreviewModal(true)}
-        onAddToCart={handleOpenQuickCartModal}
-        addToCartLabel={editingCartItemId ? t('Save', 'সেভ') : t('Cart', 'কার্ট')}
+        onAddToCart={editingCartItemId ? handleOpenQuickCartModal : undefined}
+        addToCartLabel={editingCartItemId ? t('Save', 'সেভ') : undefined}
       />
 
       {/* Floating Preview Modal for Mobile */}

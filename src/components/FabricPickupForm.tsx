@@ -1297,7 +1297,7 @@ export const FabricPickupForm: React.FC = () => {
                   onClick={() => setActiveStep('measurements')}
                   className="text-xs font-semibold text-[#2C3A52] hover:underline cursor-pointer self-start sm:self-auto whitespace-nowrap"
                 >
-                  {t('Edit Sample Details in Step 1', 'ধাপ ১-এ স্যাম্পল তথ্য পরিবর্তন')}
+                  {t('Edit Sample Details in Step 2', 'ধাপ ২-এ স্যাম্পল তথ্য পরিবর্তন')}
                 </button>
               )}
             </div>
@@ -1911,13 +1911,13 @@ export const FabricPickupForm: React.FC = () => {
       <div className="flex items-center justify-between pt-4">
         <button
           onClick={() => {
-            setActiveStep('customize');
+            setActiveStep('measurements');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className="px-5 py-3 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>{t('Back to Customize Style', 'স্টাইলিংয়ে ফিরে যান')}</span>
+          <span>{t('Back to Fit & Size', 'মাপ ও সাইজে ফিরে যান')}</span>
         </button>
 
         <button

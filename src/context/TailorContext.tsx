@@ -36,10 +36,10 @@ import { ProductLibraries } from '../types/productStudio';
 
 export type AppLanguage = 'en' | 'bn';
 export type AppRole = 'customer' | 'tailor_master';
-export type WizardStep = 'measurements' | 'customize' | 'pickup_details' | 'checkout';
+export type WizardStep = 'customize' | 'measurements' | 'pickup_details' | 'checkout';
 export const WIZARD_STEP_ORDER: readonly WizardStep[] = [
-  'measurements',
   'customize',
+  'measurements',
   'pickup_details',
   'checkout',
 ] as const;
@@ -834,8 +834,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setEditingCartItemId(null);
     setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
     setMaxReachedWizardStep(0);
-    setLastWizardStep('measurements');
-    setActiveStepRaw('measurements');
+    setLastWizardStep('customize');
+    setActiveStepRaw('customize');
   };
 
   const loadTailoredItemForEdit = (cartItemId: string, details: any): boolean => {
@@ -901,7 +901,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setActiveGarment(null);
     setSelectedShopFabric(null);
     setMaxReachedWizardStep(0);
-    setLastWizardStep('measurements');
+    setLastWizardStep('customize');
     try {
       sessionStorage.removeItem(SESSION_DRAFT_KEY);
     } catch {}
@@ -1009,8 +1009,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }));
 
     setMaxReachedWizardStep(0);
-    setLastWizardStep('measurements');
-    setActiveStep('measurements');
+    setLastWizardStep('customize');
+    setActiveStep('customize');
   };
 
   const updateMeasurement = (fieldId: string, val: number) => {
