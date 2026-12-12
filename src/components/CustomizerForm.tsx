@@ -192,7 +192,7 @@ export const CustomizerForm: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-5 sm:space-y-6 pb-32 sm:pb-16">
+    <div className="max-w-7xl mx-auto space-y-3.5 sm:space-y-4 pb-32 sm:pb-16">
       {editingCartItemId && (
         <div className="bg-[#EFECE6] border border-[#C5CBD4] rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#1E2530]">
           <span className="font-semibold">
@@ -215,75 +215,64 @@ export const CustomizerForm: React.FC = () => {
         </div>
       )}
       {/* Step Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[#FCFBF8] p-4 sm:p-5 rounded-2xl border border-[#DCE0E6] shadow-xs">
-        <div className="flex items-center gap-3 sm:gap-4">
-          <img
-            src={activeGarment.image}
-            alt={activeGarment.nameEn}
-            loading="lazy"
-            className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-[#C5CBD4] shadow-2xs shrink-0"
-            referrerPolicy="no-referrer"
-          />
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-bold text-[#2C3A52] bg-[#E8ECF2] px-2.5 py-0.5 rounded-full border border-[#C5CBD4]">
+      <div className="flex items-center gap-2.5 sm:gap-3 bg-[#FCFBF8] px-3 py-2 sm:px-4 sm:py-2 rounded-xl border border-[#DCE0E6] shadow-xs overflow-hidden">
+        <img
+          src={activeGarment.image}
+          alt={activeGarment.nameEn}
+          loading="lazy"
+          className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg object-cover border border-[#C5CBD4] shadow-2xs shrink-0"
+          referrerPolicy="no-referrer"
+        />
+        <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-3">
+          <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[11px] font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
                 {t('Step 1 of 4: Custom Styling', 'ধাপ ১/৪: স্টাইল নির্বাচন')}
               </span>
-              <span className="text-xs text-[#434C5E] font-semibold">{t(activeGarment.categoryEn, activeGarment.categoryBn)}</span>
             </div>
-            <h2 className="text-lg sm:text-2xl font-bold text-[#1E2530] mt-1 font-serif-title">
+            <span aria-hidden="true" className="hidden sm:inline text-[#C5CBD4]">·</span>
+            <h2 className="text-sm sm:text-base font-bold text-[#1E2530] font-serif-title whitespace-normal break-words leading-snug">
               {t(activeGarment.nameEn, activeGarment.nameBn)}
             </h2>
-            <p className="text-xs text-[#434C5E] hidden sm:block">
-              {t(
-                'Configure necklines, sleeve cuts, pockets, fit silhouette & bespoke monogramming — your real-time 2D garment preview updates below.',
-                'কলার/গলার ডিজাইন, হাতা, পকেট, ফিটিং ও মনোগ্রাম বেছে নিন — নিচে আপনার লাইভ ২ডি পোশাক প্রিভিউ সাথে সাথে আপডেট হবে।'
-              )}
-            </p>
           </div>
-        </div>
-
-        {/* Live Running Total Card */}
-        <div className="bg-[#F6F4EF] p-3 sm:p-3.5 rounded-xl border border-[#C5CBD4] w-full sm:w-auto text-right flex sm:flex-col justify-between items-center sm:items-end shrink-0">
-          <span className="text-xs text-[#434C5E] font-medium">{t('Tailoring Fee', 'সেলাই চার্জ')}</span>
-          <span className="text-xl sm:text-2xl font-black text-[#1E2530] font-mono">
-            ৳{pricing.basePrice + pricing.customizationTotal}
-          </span>
-          {fabricDetails.fabricSource === 'shop_fabric' && pricing.fabricCost > 0 && (
-            <span className="text-[11px] text-[#2C3A52] font-bold mt-0.5">
-              + ৳{pricing.fabricCost} {t('Fabric Cost', 'কাপড়ের মূল্য')}
-            </span>
-          )}
+          <p className="text-[11px] text-[#434C5E] hidden lg:block shrink-0 text-right">
+            {t(
+              'Choose necklines, sleeves, pockets, fit & monogramming.',
+              'কলার, হাতা, পকেট, ফিটিং ও মনোগ্রাম বেছে নিন।'
+            )}
+          </p>
         </div>
       </div>
 
       {/* Selected Shop Fabric Bar (if shop fabric was selected) */}
       {fabricDetails.fabricSource === 'shop_fabric' && fabricDetails.selectedShopFabric && (
-        <div className="bg-[#EFECE6] border border-[#C5CBD4] rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+        <div className="bg-[#EFECE6] border border-[#C5CBD4] rounded-xl px-3 py-2 sm:px-3.5 sm:py-2 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 overflow-hidden">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
             <img
               src={fabricDetails.selectedShopFabric.image}
               alt={fabricDetails.selectedShopFabric.nameEn}
               loading="lazy"
-              className="w-12 h-12 rounded-lg object-cover border border-[#9BA3B0]"
+              className="w-9 h-9 rounded-lg object-cover border border-[#9BA3B0] shrink-0"
               referrerPolicy="no-referrer"
             />
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#FCFBF8] px-2 py-0.5 rounded border border-[#C5CBD4]">
-                  {t('Shop Sourced Fabric', 'শপের বাছাইকৃত কাপড়')}
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#FCFBF8] px-1.5 py-0.5 rounded border border-[#C5CBD4] whitespace-nowrap">
+                  {t('Shop Fabric', 'শপের কাপড়')}
                 </span>
-                <span className="text-xs font-bold text-[#1E2530]">{fabricDetails.selectedShopFabric.nameEn}</span>
+                <span className="text-xs font-bold text-[#1E2530] whitespace-normal break-words leading-snug">
+                  {fabricDetails.selectedShopFabric.nameEn}
+                </span>
               </div>
-              <p className="text-xs text-[#434C5E]">
-                {fabricDetails.selectedShopFabric.materialComposition} • {activeGarment.recommendedFabricGaz} {t('Gaz allocated', 'গজ বরাদ্দ')} (৳{fabricDetails.selectedShopFabric.pricePerGaz}/Gaz)
+              <p className="text-[11px] text-[#434C5E] whitespace-normal break-words leading-snug mt-0.5">
+                {fabricDetails.selectedShopFabric.materialComposition} · {activeGarment.recommendedFabricGaz} {t('Gaz', 'গজ')} (৳{fabricDetails.selectedShopFabric.pricePerGaz}/{t('Gaz', 'গজ')})
               </p>
             </div>
           </div>
 
           <button
             onClick={() => openFabricCatalogForOrder('customize')}
-            className="text-xs text-[#2C3A52] hover:text-[#1E2530] font-bold bg-[#FCFBF8] hover:bg-[#E8ECF2] px-3 py-1.5 rounded-lg border border-[#C5CBD4] cursor-pointer self-end sm:self-auto shadow-2xs transition-colors"
+            className="text-xs text-[#2C3A52] hover:text-[#1E2530] font-bold bg-[#FCFBF8] hover:bg-[#E8ECF2] px-2.5 py-1.5 rounded-lg border border-[#C5CBD4] cursor-pointer shrink-0 shadow-2xs transition-colors whitespace-nowrap"
           >
             {t('Change Fabric', 'কাপড় পরিবর্তন')}
           </button>
@@ -291,10 +280,10 @@ export const CustomizerForm: React.FC = () => {
       )}
 
       {/* =====================================================================
-          MAIN FULL-WIDTH CUSTOMIZER WORKSPACE (Options -> Monogram -> Bottom Live Preview)
+          MAIN FULL-WIDTH CUSTOMIZER WORKSPACE
          ===================================================================== */}
-      <div className="space-y-5">
-        <div className="space-y-5 min-w-0">
+      <div className="space-y-3.5 sm:space-y-4">
+        <div className="space-y-3.5 sm:space-y-4 min-w-0">
           {/* 1-CLICK MASTER TAILOR CURATED STYLE PRESETS (Light Cream & Brushed Silver Card) */}
           {(() => {
             const presets = getPresetsForGarment(activeGarment.id);
@@ -318,86 +307,76 @@ export const CustomizerForm: React.FC = () => {
             };
 
             return (
-              <div className="bg-[#FCFBF8] text-[#1E2530] rounded-2xl p-4 sm:p-5 border border-[#DCE0E6] shadow-xs space-y-3.5">
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-[#DCE0E6] pb-3">
-                  <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="w-6 h-6 rounded-lg bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center font-bold">
-                        <Star className="w-3.5 h-3.5 fill-current" />
+              <div className="bg-[#FCFBF8] text-[#1E2530] rounded-xl p-3 sm:p-3.5 border border-[#DCE0E6] shadow-xs space-y-2.5 overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE0E6] pb-2">
+                  <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                      <span className="w-5 h-5 rounded-md bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center font-bold shrink-0">
+                        <Star className="w-3 h-3 fill-current" />
                       </span>
-                      <h3 className="text-sm sm:text-base font-bold text-[#1E2530] font-serif-title">
+                      <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] font-serif-title whitespace-normal break-words leading-snug">
                         {t('1-Click Master Tailor Style Presets', 'স্মার্ট ১-ক্লিক মাস্টার স্টাইল প্যাকেজ')}
                       </h3>
-                      <span className="text-[10px] bg-[#E8ECF2] text-[#2C3A52] font-bold px-2 py-0.5 rounded-full border border-[#C5CBD4]">
+                      <span className="text-[10px] bg-[#E8ECF2] text-[#2C3A52] font-bold px-1.5 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal leading-tight">
                         {t('Quick Setup', 'সহজ নির্বাচন')}
                       </span>
                     </div>
-                    <p className="text-xs text-[#434C5E] mt-1">
+                    <p className="text-[11px] text-[#434C5E] hidden lg:block whitespace-normal break-words leading-snug">
                       {t(
-                        'Tap a complete artisan look below to pre-select matching collar, cuff & hem cuts, then fine-tune any detail.',
-                        'এক ক্লিকে সম্পূর্ণ স্টাইল প্যাকেজ সেট করুন এবং প্রয়োজনমত যেকোনো অংশ পরিবর্তন করুন।'
+                        'Tap a look to pre-select matching cuts, then fine-tune any detail.',
+                        'এক ক্লিকে স্টাইল প্যাকেজ সেট করে প্রয়োজনমত পরিবর্তন করুন।'
                       )}
                     </p>
                   </div>
 
                   {appliedPresetToast && (
-                    <div className="px-3 py-1.5 rounded-xl bg-[#2C3A52] text-[#FCFBF8] font-bold text-xs flex items-center gap-1.5 shadow-xs shrink-0">
-                      <CheckCheck className="w-4 h-4 text-[#E8ECF2]" />
+                    <div className="px-2.5 py-1 rounded-lg bg-[#2C3A52] text-[#FCFBF8] font-bold text-[11px] flex items-center gap-1 shadow-xs max-w-full whitespace-normal leading-snug">
+                      <CheckCheck className="w-3.5 h-3.5 text-[#E8ECF2] shrink-0" />
                       <span>{appliedPresetToast}</span>
                     </div>
                   )}
                 </div>
 
                 {/* Presets Grid - Horizontal Swipe Strip on Mobile, 3-Column Grid on Tablet/Desktop */}
-                <div className="flex sm:grid sm:grid-cols-3 gap-2.5 sm:gap-3 overflow-x-auto no-scrollbar pb-1 snap-x">
+                <div className="flex sm:grid sm:grid-cols-3 gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar snap-x">
                   {presets.map((preset) => {
                     const active = isPresetActive(preset);
 
                     return (
                       <div
                         key={preset.id}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => applyPreset(preset)}
-                        className={`min-w-[235px] sm:min-w-0 snap-start p-3 sm:p-3.5 rounded-xl border text-left transition-all relative flex flex-col justify-between cursor-pointer group shrink-0 ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            applyPreset(preset);
+                          }
+                        }}
+                        className={`w-[205px] max-w-[78vw] sm:w-auto sm:max-w-none sm:min-w-0 snap-start p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer group shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
                           active
-                            ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-2 ring-[#2C3A52]/20 shadow-xs'
+                            ? 'border-[#2C3A52] bg-[#E8ECF2]/75 ring-1 ring-[#2C3A52]/25 shadow-xs'
                             : 'border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] hover:border-[#9BA3B0]'
                         }`}
                       >
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#FCFBF8] px-2 py-0.5 rounded border border-[#C5CBD4]">
-                              {t(preset.badgeEn, preset.badgeBn)}
-                            </span>
-                            <div className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors ${
-                              active ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8]' : 'border-[#9BA3B0] bg-[#FCFBF8]'
-                            }`}>
-                              {active && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                            </div>
-                          </div>
-
-                          <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] group-hover:text-[#2C3A52] transition-colors">
-                            {t(preset.titleEn, preset.titleBn)}
-                          </h4>
-                          <p className="text-[11px] text-[#434C5E] mt-0.5 leading-snug">
-                            {t(preset.subtitleEn, preset.subtitleBn)}
-                          </p>
-                        </div>
-
-                        <div className="pt-2.5 mt-2.5 border-t border-[#DCE0E6] flex items-center justify-between text-xs">
-                          <span className="text-[10px] text-[#5C6677] font-medium">
-                            {active ? t('Currently Active', 'বর্তমান স্টাইল') : t('Full look', 'সম্পূর্ণ স্টাইল')}
+                        <div className="flex items-center justify-between gap-2 mb-1 min-w-0">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#FCFBF8] px-1.5 py-0.5 rounded border border-[#C5CBD4] whitespace-normal break-words leading-tight">
+                            {t(preset.badgeEn, preset.badgeBn)}
                           </span>
-                          <button
-                            type="button"
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
-                              active
-                                ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
-                                : 'bg-[#FCFBF8] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#2C3A52] hover:text-[#FCFBF8]'
-                            }`}
-                          >
-                            {active ? t('Active ✓', 'এক্টিভ ✓') : t('Apply', 'প্রয়োগ করুন')}
-                          </button>
+                          <div className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors shrink-0 ${
+                            active ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8]' : 'border-[#9BA3B0] bg-[#FCFBF8]'
+                          }`}>
+                            {active && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          </div>
                         </div>
+
+                        <h4 className="text-xs sm:text-[13px] font-bold text-[#1E2530] group-hover:text-[#2C3A52] transition-colors leading-snug whitespace-normal break-words">
+                          {t(preset.titleEn, preset.titleBn)}
+                        </h4>
+                        <p className="text-[11px] text-[#434C5E] mt-0.5 leading-snug line-clamp-2 whitespace-normal break-words">
+                          {t(preset.subtitleEn, preset.subtitleBn)}
+                        </p>
                       </div>
                     );
                   })}
@@ -407,52 +386,75 @@ export const CustomizerForm: React.FC = () => {
           })()}
 
           {/* Category Navigation Tabs (Filter & Jump to Component) */}
-          <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-3 sm:p-4 shadow-xs space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5">
-                <SlidersHorizontal className="w-3.5 h-3.5 text-[#2C3A52]" />
-                <span className="text-xs font-bold text-[#1E2530] uppercase tracking-wider">
+          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-2 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                <span className="text-xs font-bold text-[#1E2530] uppercase tracking-wider whitespace-normal break-words leading-snug">
                   {t('Customize Garment Parts', 'পোশাকের অংশ নির্বাচন')}
                 </span>
               </div>
 
-              {/* View mode toggle */}
-              <div className="flex items-center bg-[#EFECE6] p-0.5 rounded-lg border border-[#C5CBD4]">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                    viewMode === 'grid'
-                      ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs font-bold'
-                      : 'text-[#434C5E] hover:text-[#1E2530]'
-                  }`}
-                  title={t('Compact Grid', 'কম্প্যাক্ট গ্রিড ভিউ')}
-                >
-                  <LayoutGrid className="w-3.5 h-3.5" />
-                  <span className="text-[11px]">{t('Compact', 'কমপ্যাক্ট')}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('detailed')}
-                  className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
-                    viewMode === 'detailed'
-                      ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs font-bold'
-                      : 'text-[#434C5E] hover:text-[#1E2530]'
-                  }`}
-                  title={t('Detailed Specification Cards', 'বিস্তারিত বিবরণী')}
-                >
-                  <ListFilter className="w-3.5 h-3.5" />
-                  <span className="text-[11px]">{t('Details', 'বিস্তারিত')}</span>
-                </button>
+              {/* Inline Search + Compact/Details Toggle */}
+              <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
+                <div className="relative flex-1 sm:flex-none sm:w-48">
+                  <Search className="w-3.5 h-3.5 text-[#5C6677] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={optionSearch}
+                    onChange={(e) => setOptionSearch(e.target.value)}
+                    placeholder={t('Filter style options...', 'স্টাইল অপশন খুঁজুন...')}
+                    className="w-full h-7.5 pl-8 pr-7 text-xs rounded-lg border border-[#C5CBD4] bg-[#F6F4EF]/70 text-[#1E2530] focus:bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                  />
+                  {optionSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setOptionSearch('')}
+                      aria-label={t('Clear filter', 'ফিল্টার মুছুন')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center bg-[#EFECE6] p-0.5 rounded-lg border border-[#C5CBD4] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('grid')}
+                    className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                      viewMode === 'grid'
+                        ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs font-bold'
+                        : 'text-[#434C5E] hover:text-[#1E2530]'
+                    }`}
+                    title={t('Compact Grid', 'কম্প্যাক্ট গ্রিড ভিউ')}
+                  >
+                    <LayoutGrid className="w-3 h-3" />
+                    <span className="text-[11px]">{t('Compact', 'কমপ্যাক্ট')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('detailed')}
+                    className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                      viewMode === 'detailed'
+                        ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs font-bold'
+                        : 'text-[#434C5E] hover:text-[#1E2530]'
+                    }`}
+                    title={t('Detailed Specification Cards', 'বিস্তারিত বিবরণী')}
+                  >
+                    <ListFilter className="w-3 h-3" />
+                    <span className="text-[11px]">{t('Details', 'বিস্তারিত')}</span>
+                  </button>
+                </div>
               </div>
             </div>
 
             {/* Tab buttons */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
               <button
                 type="button"
                 onClick={() => setSelectedGroupTab('all')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold shrink-0 transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 transition-all cursor-pointer whitespace-nowrap ${
                   selectedGroupTab === 'all'
                     ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
                     : 'bg-[#EFECE6] text-[#1E2530] hover:bg-[#E8ECF2] border border-[#C5CBD4]'
@@ -474,7 +476,7 @@ export const CustomizerForm: React.FC = () => {
                       setSelectedGroupTab(group.id);
                       scrollToGroup(group.id);
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                       isTabActive
                         ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
                         : 'bg-[#EFECE6] text-[#1E2530] hover:bg-[#E8ECF2] border border-[#C5CBD4]'
@@ -482,7 +484,7 @@ export const CustomizerForm: React.FC = () => {
                   >
                     <span>{t(group.titleEn, group.titleBn)}</span>
                     {currentOpt && (
-                      <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
+                      <span className={`text-[10px] px-1 rounded font-mono ${
                         isTabActive ? 'bg-[#FCFBF8] text-[#2C3A52] font-bold' : 'bg-[#FCFBF8] text-[#434C5E] border border-[#C5CBD4]'
                       }`}>
                         ✓
@@ -492,33 +494,10 @@ export const CustomizerForm: React.FC = () => {
                 );
               })}
             </div>
-
-            {/* Quick Option Search */}
-            <div className="flex justify-end pt-2 border-t border-[#DCE0E6]">
-              <div className="relative w-full sm:w-56">
-                <Search className="w-3.5 h-3.5 text-[#5C6677] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={optionSearch}
-                  onChange={(e) => setOptionSearch(e.target.value)}
-                  placeholder={t('Filter style options...', 'স্টাইল অপশন খুঁজুন...')}
-                  className="w-full h-8 pl-8 pr-7 text-xs rounded-lg border border-[#C5CBD4] bg-[#F6F4EF]/70 text-[#1E2530] focus:bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
-                />
-                {optionSearch && (
-                  <button
-                    type="button"
-                    onClick={() => setOptionSearch('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
-            </div>
           </div>
 
           {/* Main Garment Customization Groups (Collar, Sleeve, Pocket, etc.) */}
-          <div className="space-y-5">
+          <div className="space-y-3.5 sm:space-y-4">
             {(() => {
               const q = optionSearch.trim().toLowerCase();
               const visibleGroups = (
@@ -571,18 +550,18 @@ export const CustomizerForm: React.FC = () => {
                 <div 
                   key={group.id} 
                   id={`customization-group-${group.id}`}
-                  className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 shadow-xs scroll-mt-24 transition-all"
+                  className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3 sm:p-4 shadow-xs scroll-mt-24 transition-all"
                 >
-                  {/* Group Header with "Compare Specs" and "Admin Picture Customizer" buttons */}
-                  <div className="flex items-start sm:items-center justify-between gap-3 mb-3.5 pb-2.5 border-b border-[#DCE0E6]">
-                    <div>
-                      <h3 className="text-[15px] sm:text-lg font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
-                        <span className="w-2.5 h-2.5 rounded-full bg-[#2C3A52]"></span>
-                        {t(group.titleEn, group.titleBn)}
+                  {/* Group Header */}
+                  <div className="flex items-center justify-between gap-2.5 mb-2.5 pb-2 border-b border-[#DCE0E6]">
+                    <div className="flex items-center gap-2 flex-1 min-w-0 flex-wrap">
+                      <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title whitespace-normal break-words leading-snug">
+                        <span className="w-2 h-2 rounded-full bg-[#2C3A52] shrink-0"></span>
+                        <span>{t(group.titleEn, group.titleBn)}</span>
                       </h3>
-                      <p className="text-xs text-[#434C5E] mt-0.5">
-                        {t('Choose how the master tailor should cut and assemble this component', 'টেইলার কীভাবে এই অংশটি নিখুঁতভাবে তৈরি করবে নির্বাচন করুন')}
-                      </p>
+                      <span className="text-[11px] text-[#434C5E] hidden md:inline whitespace-normal leading-snug">
+                        · {t('Choose cut and finish', 'কাট ও ফিনিশিং নির্বাচন করুন')}
+                      </span>
                     </div>
 
                     <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
@@ -613,7 +592,7 @@ export const CustomizerForm: React.FC = () => {
                         <div
                           key={option.id}
                           onClick={() => updateCustomization(group.id, option.id)}
-                          className={`p-2.5 sm:p-3.5 rounded-xl text-left border transition-all flex flex-col justify-between gap-2.5 relative cursor-pointer group active:scale-[0.98] duration-100 ease-out ${
+                          className={`p-2.5 sm:p-3.5 rounded-xl text-left border transition-all flex flex-col justify-between gap-2.5 relative cursor-pointer group active:scale-[0.98] duration-100 ease-out min-w-0 overflow-hidden ${
                             isSelected
                               ? 'border-[#2C3A52] bg-[#E8ECF2]/55 ring-2 ring-[#2C3A52]/20 shadow-xs'
                               : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF] hover:border-[#9BA3B0] shadow-2xs'
@@ -673,14 +652,14 @@ export const CustomizerForm: React.FC = () => {
                           </div>
 
                           {/* Title & User-Friendly Explanation */}
-                          <div className="space-y-1">
-                            <div className="flex items-start justify-between gap-1.5">
-                              <div>
-                                <span className={`text-[13px] sm:text-[14px] font-bold block leading-snug ${isSelected ? 'text-[#1E2530] font-extrabold' : 'text-[#1E2530]'}`}>
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-start justify-between gap-1.5 min-w-0">
+                              <div className="min-w-0 flex-1">
+                                <span className={`text-[13px] sm:text-[14px] font-bold block leading-snug whitespace-normal break-words ${isSelected ? 'text-[#1E2530] font-extrabold' : 'text-[#1E2530]'}`}>
                                   {t(option.labelEn, option.labelBn)}
                                 </span>
                                 {option.id === group.defaultOptionId && (
-                                  <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#2C3A52] bg-[#EFECE6] px-1.5 py-0.2 rounded mt-0.5 border border-[#C5CBD4]">
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#2C3A52] bg-[#EFECE6] px-1.5 py-0.2 rounded mt-0.5 border border-[#C5CBD4] whitespace-normal leading-tight">
                                     ★ {t('Tailor Pick', 'টেইলার্স চয়েস')}
                                   </span>
                                 )}
@@ -694,7 +673,7 @@ export const CustomizerForm: React.FC = () => {
 
                             {/* Non-Technical Clear Explanation */}
                             {guide && (
-                              <p className={`text-xs text-[#434C5E] leading-relaxed ${viewMode === 'grid' ? 'line-clamp-2' : 'line-clamp-3'}`}>
+                              <p className={`text-xs text-[#434C5E] leading-relaxed whitespace-normal break-words ${viewMode === 'grid' ? 'line-clamp-2' : 'line-clamp-3'}`}>
                                 {t(guide.simpleExplanation, guide.simpleExplanationBn)}
                               </p>
                             )}
@@ -703,9 +682,9 @@ export const CustomizerForm: React.FC = () => {
                             {viewMode === 'detailed' && guide && guide.visualHighlights && (
                               <div className="pt-1 space-y-1">
                                 {guide.visualHighlights.slice(0, 2).map((highlight, hIdx) => (
-                                  <div key={hIdx} className="flex items-center gap-1 text-xs text-[#434C5E]">
-                                    <Check className="w-3 h-3 text-[#2C3A52] shrink-0" />
-                                    <span className="truncate">{highlight}</span>
+                                  <div key={hIdx} className="flex items-start gap-1 text-xs text-[#434C5E] min-w-0">
+                                    <Check className="w-3 h-3 text-[#2C3A52] shrink-0 mt-0.5" />
+                                    <span className="whitespace-normal break-words leading-snug">{highlight}</span>
                                   </div>
                                 ))}
                               </div>
@@ -713,8 +692,8 @@ export const CustomizerForm: React.FC = () => {
 
                             {/* Best For Tag */}
                             {guide && (
-                              <div className="pt-0.5 flex items-center gap-1 flex-wrap">
-                                <span className="text-[11px] font-semibold text-[#434C5E] bg-[#EFECE6] px-2 py-0.5 rounded-md truncate max-w-full border border-[#DCE0E6]">
+                              <div className="pt-0.5 flex items-center gap-1 flex-wrap min-w-0">
+                                <span className="text-[11px] font-semibold text-[#434C5E] bg-[#EFECE6] px-2 py-0.5 rounded-md whitespace-normal break-words leading-snug max-w-full border border-[#DCE0E6]">
                                   {t(`${guide.bestFor}`, `${guide.bestFor}`)}
                                 </span>
                               </div>
@@ -740,17 +719,17 @@ export const CustomizerForm: React.FC = () => {
             })()}
 
             {/* Assurance banner (Fixed Light Cream & Brushed Silver high-legibility contrast) */}
-            <div className="p-4 bg-[#EFECE6] text-[#1E2530] rounded-2xl flex items-center justify-between flex-wrap gap-4 border border-[#C5CBD4]">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#2C3A52] flex items-center justify-center text-[#FCFBF8] shrink-0 shadow-2xs">
-                  <ShieldCheck className="w-5 h-5" />
+            <div className="px-3 py-2.5 sm:px-4 sm:py-3 bg-[#EFECE6] text-[#1E2530] rounded-xl flex items-center justify-between gap-3 border border-[#C5CBD4]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-[#2C3A52] flex items-center justify-center text-[#FCFBF8] shrink-0 shadow-2xs">
+                  <ShieldCheck className="w-4 h-4" />
                 </div>
-                <div>
-                  <h4 className="text-sm font-bold text-[#1E2530]">
+                <div className="min-w-0">
+                  <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
                     {t('Have a photo reference of your favorite cut?', 'পছন্দের কোনো ডিজাইনের ছবি বা রেফারেন্স আছে?')}
                   </h4>
-                  <p className="text-xs text-[#434C5E]">
-                    {t('You can upload a reference photo in the next step or hand over a sample garment when our rider collects your fabric.', 'পরবর্তী ধাপে রেফারেন্স ছবি আপলোড করতে পারবেন অথবা রাইডার কাপড় নিতে এলে মাপের পোশাক বুঝিয়ে দিতে পারবেন।')}
+                  <p className="text-[11px] text-[#434C5E] leading-snug">
+                    {t('Upload a reference photo in the next step or hand over a sample garment on pickup.', 'পরবর্তী ধাপে রেফারেন্স ছবি আপলোড করুন অথবা পিকআপের সময় মাপের পোশাক দিন।')}
                   </p>
                 </div>
               </div>

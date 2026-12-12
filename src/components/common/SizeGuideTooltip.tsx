@@ -407,11 +407,11 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#E8ECF2] text-[#2C3A52] text-xs font-bold transition-colors cursor-pointer border border-[#C5CBD4] shadow-2xs whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${className}`}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#FCFBF8] hover:bg-[#E8ECF2] text-[#2C3A52] text-[10px] sm:text-[11px] font-bold leading-tight transition-colors cursor-pointer border border-[#C5CBD4] shadow-2xs whitespace-nowrap min-w-0 max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${className}`}
           title={t('Interactive Size Guide & Measurement Calculator', 'ইন্টারেক্টিভ সাইজ গাইড ও মাপ ক্যালকুলেটর')}
         >
-          <Sliders className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
-          <span>{label || t('Size Guide & Calculator', 'সাইজ গাইড ও ক্যালকুলেটর')}</span>
+          <Sliders className="w-3 h-3 text-[#2C3A52] shrink-0" />
+          <span className="truncate">{label || t('Size Guide & Calculator', 'সাইজ গাইড ও ক্যালকুলেটর')}</span>
         </button>
       )}
 

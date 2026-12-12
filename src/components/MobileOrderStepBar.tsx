@@ -102,19 +102,19 @@ export const MobileOrderStepBar: React.FC = () => {
                 }}
                 aria-current={isActive ? 'step' : undefined}
                 aria-label={`${step.num}. ${t(step.labelEn, step.labelBn)}`}
-                className={`min-h-[34px] rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+                className={`min-h-[34px] rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
                   isActive
-                    ? 'bg-[#2C3A52] text-[#FCFBF8] px-2.5 shadow-2xs shrink-0'
+                    ? 'bg-[#2C3A52] text-[#FCFBF8] px-2.5 shadow-2xs max-w-full overflow-hidden'
                     : isUnlocked
                     ? 'bg-[#E8ECF2] text-[#1E2530] border border-[#C5CBD4] w-[34px] cursor-pointer hover:bg-[#DCE0E6] shrink-0'
                     : 'bg-[#F6F4EF] text-[#6E7787] border border-[#DCE0E6] w-[30px] cursor-not-allowed shrink-0'
                 }`}
               >
-                <span className="font-mono tabular-nums font-bold text-[11px] leading-none flex items-center justify-center">
+                <span className="font-mono tabular-nums font-bold text-[11px] leading-none flex items-center justify-center shrink-0">
                   {isCompleted ? <Check className="w-3 h-3" /> : step.num}
                 </span>
                 {isActive && (
-                  <span className="text-[11px] font-bold truncate max-w-[92px]">
+                  <span className="text-[11px] font-bold leading-tight whitespace-normal break-words text-left max-w-[110px]">
                     {t(step.shortEn, step.shortBn)}
                   </span>
                 )}
@@ -170,7 +170,7 @@ export const MobileOrderStepBar: React.FC = () => {
 
         <nav
           aria-label={t('Order steps', 'অর্ডার ধাপসমূহ')}
-          className="grid grid-cols-4 gap-2 flex-1 max-w-2xl"
+          className="grid grid-cols-4 gap-2 flex-1 min-w-0 max-w-2xl"
         >
           {steps.map((step, idx) => {
             const isActive = step.id === activeStep;
@@ -186,7 +186,7 @@ export const MobileOrderStepBar: React.FC = () => {
                 }}
                 disabled={!isUnlocked}
                 aria-current={isActive ? 'step' : undefined}
-                className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all min-h-[36px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all min-h-[36px] min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
                   isActive
                     ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs border border-[#243044]'
                     : isUnlocked
@@ -207,7 +207,9 @@ export const MobileOrderStepBar: React.FC = () => {
                 >
                   {isCompleted ? '✓' : step.num}
                 </span>
-                <span className="truncate">{t(step.labelEn, step.labelBn)}</span>
+                <span className="min-w-0 whitespace-normal break-words leading-tight text-left">
+                  {t(step.labelEn, step.labelBn)}
+                </span>
               </button>
             );
           })}

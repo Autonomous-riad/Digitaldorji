@@ -263,88 +263,86 @@ export const CheckoutReview: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-32 sm:pb-12">
+    <div className="max-w-5xl mx-auto space-y-4 sm:space-y-5 pb-32 sm:pb-12">
       {/* Header */}
-      <div className="bg-white p-6 rounded-xl border border-stone-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-amber-900 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+      <div className="bg-white px-3 py-2.5 sm:px-4 sm:py-3 rounded-xl border border-stone-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 overflow-hidden">
+        <div className="w-full sm:w-auto sm:flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <span className="text-[11px] font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 whitespace-normal break-words leading-snug max-w-full">
               {t('Step 4 of 4: Review & Payment', 'ধাপ ৪/৪: অর্ডার পর্যালোচনা ও পেমেন্ট')}
             </span>
+            <span className="text-[11px] text-stone-500 hidden md:inline whitespace-normal break-words leading-snug">
+              · {t('Confirm specs, measurements & payment', 'বিবরণ, মাপ ও পেমেন্ট নিশ্চিত করুন')}
+            </span>
           </div>
-          <h2 className="text-2xl font-bold text-stone-950 mt-1 font-serif-title">
+          <h2 className="text-base sm:text-xl font-bold text-stone-950 mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
             {t('Review Your Bespoke Tailoring Order', 'আপনার টেইলারিং অর্ডারের পূর্ণ বিবরণ')}
           </h2>
-          <p className="text-xs text-stone-600">
-            {t('Confirm garment specs, custom cuts, finishes, measurements, and payment method.', 'পোশাকের কাস্টমাইজেশন, মাপ, কাপড়ের উৎস ও পেমেন্ট মাধ্যম নিশ্চিত করুন।')}
-          </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end shrink-0">
           <button
             type="button"
             onClick={() => {
               setActiveStep('pickup_details');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            className="px-4 py-2 rounded-xl border border-stone-300 hover:bg-stone-50 text-stone-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            className="px-3 py-1.5 rounded-lg border border-stone-300 hover:bg-stone-50 text-stone-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5" />
             <span>{t('Back to Pickup', 'পিকআপে ফিরুন')}</span>
           </button>
-          <div className="bg-amber-50/70 border border-amber-200 p-3 rounded-xl hidden sm:flex items-center gap-2 text-xs text-stone-900">
-            <ShieldCheck className="w-5 h-5 text-amber-800 shrink-0" />
-            <span>{t('7-Day Free Alteration Guarantee Included', '৭ দিনের ফ্রি অলটারেশন গ্যারান্টি')}</span>
+          <div className="bg-amber-50/70 border border-amber-200 px-2.5 py-1.5 rounded-lg hidden sm:flex items-center gap-1.5 text-[11px] font-semibold text-stone-900 whitespace-nowrap">
+            <ShieldCheck className="w-4 h-4 text-amber-800 shrink-0" />
+            <span>{t('7-Day Free Alteration', '৭ দিনের ফ্রি অলটারেশন')}</span>
           </div>
         </div>
       </div>
 
       {/* Guest Checkout Status vs Logged-in Customer Status */}
       {isLoggedInCustomer ? (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-emerald-800 shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
-              <UserCheck className="w-4 h-4" />
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2.5 text-xs text-emerald-800 shadow-xs overflow-hidden">
+          <div className="flex items-center gap-2.5 w-full flex-1 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0">
+              <UserCheck className="w-3.5 h-3.5" />
             </div>
-            <div>
-              <span className="font-bold block text-stone-950">
-                {t('Ordering as Authenticated Customer: ', 'গ্রাহক হিসেবে অর্ডার করা হচ্ছে: ')}{user?.name}
+            <div className="flex-1 min-w-0">
+              <span className="font-bold block text-stone-950 whitespace-normal break-words leading-snug">
+                {t('Ordering as: ', 'গ্রাহক: ')}{user?.name}
               </span>
-              <span className="text-[11px] text-emerald-700 font-semibold">
-                {user?.phone || user?.email} • {t('This order will be automatically synced to your dashboard and measurement profile.', 'এই অর্ডারটি সরাসরি আপনার কাস্টমার ড্যাশবোর্ডে যুক্ত হবে।')}
+              <span className="text-[11px] text-emerald-700 font-semibold block whitespace-normal break-words leading-snug mt-0.5">
+                {user?.phone || user?.email} · {t('Auto-synced to your dashboard & saved sizes.', 'স্বয়ংক্রিয়ভাবে আপনার ড্যাশবোর্ডে যুক্ত হবে।')}
               </span>
             </div>
           </div>
         </div>
       ) : (
-        <div className="bg-amber-50/80 border border-amber-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs shadow-xs">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className="font-bold text-amber-950 text-sm flex items-center gap-1.5 font-serif-title">
-                <Sparkles className="w-4 h-4 text-amber-800" />
-                {t('Guest Checkout Active — No Account Required', 'গেস্ট চেকআউট সক্রিয় — একাউন্ট বা লগইন আবশ্যক নয়')}
+        <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs shadow-xs overflow-hidden">
+          <div className="w-full sm:w-auto sm:flex-1 min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              <span className="font-bold text-amber-950 text-xs sm:text-sm flex items-start sm:items-center gap-1.5 font-serif-title whitespace-normal break-words leading-snug min-w-0">
+                <Sparkles className="w-3.5 h-3.5 text-amber-800 shrink-0 mt-0.5 sm:mt-0" />
+                <span>{t('Guest Checkout Active — No Account Required', 'গেস্ট চেকআউট সক্রিয় — লগইন আবশ্যক নয়')}</span>
               </span>
-              <span className="text-[10px] uppercase font-bold bg-amber-200/70 text-amber-950 px-2 py-0.5 rounded-full border border-amber-300">
+              <span className="text-[10px] uppercase font-bold bg-amber-200/70 text-amber-950 px-1.5 py-0.5 rounded-md border border-amber-300 whitespace-normal leading-tight max-w-full">
                 {t('Optional Login', 'ঐচ্ছিক লগইন')}
               </span>
             </div>
-            <p className="text-stone-700 text-xs max-w-2xl leading-relaxed">
+            <p className="text-stone-700 text-[11px] mt-0.5 leading-snug max-w-2xl whitespace-normal break-words">
               {t(
-                'You can place this tailoring order right now as a guest without creating an account or logging in. You will receive a unique Order ID to track your order anytime using your phone number.',
-                'একাউন্ট তৈরি বা লগইন ছাড়াই তাৎক্ষণিকভাবে অতিথি হিসেবে এই অর্ডারটি নিশ্চিত করতে পারেন। অর্ডার কনফার্মেশনের পর আপনার অর্ডার নম্বর ও ফোন নম্বর দিয়ে যেকোনো সময় লাইভ ট্র্যাকিং করতে পারবেন।'
+                'Order as a guest now and track anytime using your Order ID & phone number.',
+                'অ্যাকাউন্ট ছাড়াই অর্ডার করুন এবং অর্ডার আইডি ও ফোন দিয়ে লাইভ ট্র্যাকিং দেখুন।'
               )}
             </p>
           </div>
 
-          <div className="shrink-0 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAuthModalOpen(true)}
-              className="px-3.5 py-2 bg-white hover:bg-slate-50 border border-amber-300 text-amber-900 rounded-xl font-bold text-xs transition-all shadow-xs cursor-pointer hover:border-amber-400"
-            >
-              {t('Sign in / Save Measurements (Optional)', 'লগইন বা মাপ সেভ করুন (ঐচ্ছিক)')}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-amber-300 text-amber-900 rounded-lg font-bold text-xs transition-all shadow-xs cursor-pointer hover:border-amber-400 shrink-0 whitespace-nowrap"
+          >
+            {t('Sign in / Save Sizes', 'লগইন বা মাপ সেভ করুন')}
+          </button>
         </div>
       )}
 
