@@ -109,6 +109,17 @@ export const VisualizerDefs: React.FC<VisualizerDefsProps> = ({
         <stop offset="100%" stopColor="#475569" />
       </radialGradient>
 
+      <radialGradient id="brassButtonGrad" cx="35%" cy="35%" r="65%">
+        <stop offset="0%" stopColor="#FDE68A" />
+        <stop offset="48%" stopColor="#B45309" />
+        <stop offset="100%" stopColor="#451A03" />
+      </radialGradient>
+
+      <pattern id="sheerOrganzaPattern" width="6" height="6" patternUnits="userSpaceOnUse">
+        <rect width="6" height="6" fill="rgba(255,255,255,0.22)" />
+        <path d="M 0 3 L 6 3 M 3 0 L 3 6" stroke="rgba(255,255,255,0.45)" strokeWidth="0.5" />
+      </pattern>
+
       {/* Soft Drop Shadow Filter for Layered Floating Parts */}
       <filter id="softLayerShadow" x="-20%" y="-20%" width="140%" height="140%">
         <feDropShadow dx="0" dy="3" stdDeviation="3.5" floodColor="#000000" floodOpacity="0.38" />

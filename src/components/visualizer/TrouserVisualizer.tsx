@@ -166,10 +166,16 @@ export const TrouserVisualizer: React.FC<TrouserVisualizerProps> = ({
         <line x1="247" y1="228" x2="253" y2="228" stroke="#D97706" strokeWidth="2.5" />
       </g>
 
-      {/* 5. Side Pockets (Cross Slant vs Vertical Seam) */}
+      {/* 5. Side Pockets (Cross Slant, Straight Side, or + Mini Coin Pocket) */}
       <g id="trouser-side-pockets">
-        {pocket.includes('slant') || pocket.includes('cross') ? (
-          // Classic Slanted Cross Pockets
+        {pocket.includes('straight') ? (
+          // Vertical Side Seam Pockets
+          <>
+            <line x1="136" y1="140" x2="134" y2="210" stroke="#0F172A" strokeWidth="1.5" />
+            <line x1="364" y1="140" x2="366" y2="210" stroke="#0F172A" strokeWidth="1.5" />
+          </>
+        ) : (
+          // Classic Slanted Cross Pockets (default + coin_pocket_extra)
           <>
             <line x1="148" y1="130" x2="134" y2="200" stroke="#0F172A" strokeWidth="1.5" />
             <line x1="146" y1="130" x2="132" y2="200" stroke={stitchColor} strokeWidth="0.8" strokeDasharray="2 1" />
@@ -179,12 +185,16 @@ export const TrouserVisualizer: React.FC<TrouserVisualizerProps> = ({
             <line x1="354" y1="130" x2="368" y2="200" stroke={stitchColor} strokeWidth="0.8" strokeDasharray="2 1" />
             <line x1="349" y1="132" x2="355" y2="132" stroke="#D97706" strokeWidth="2" />
           </>
-        ) : (
-          // Vertical Side Seam Pockets
-          <>
-            <line x1="136" y1="140" x2="134" y2="210" stroke="#0F172A" strokeWidth="1.5" />
-            <line x1="364" y1="140" x2="366" y2="210" stroke="#0F172A" strokeWidth="1.5" />
-          </>
+        )}
+
+        {/* Extra Mini Coin / Watch Pocket below Right Waistband */}
+        {pocket.includes('coin') && (
+          <g id="trouser-coin-pocket" filter="url(#softLayerShadow)">
+            <rect x="292" y="136" width="38" height="7" rx="1.5" fill="url(#fabTextureSuiting)" stroke="#0F172A" strokeWidth="1" />
+            <line x1="294" y1="139.5" x2="328" y2="139.5" stroke="#0F172A" strokeWidth="1.1" />
+            <line x1="292" y1="135" x2="292" y2="144" stroke="#D97706" strokeWidth="1.6" />
+            <line x1="330" y1="135" x2="330" y2="144" stroke="#D97706" strokeWidth="1.6" />
+          </g>
         )}
       </g>
 

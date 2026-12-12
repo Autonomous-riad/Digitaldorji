@@ -21,8 +21,6 @@ import {
   Info,
   X,
   Award,
-  Eye,
-  EyeOff,
   LayoutGrid,
   ListFilter,
   CheckCircle2,
@@ -80,8 +78,6 @@ export const CustomizerForm: React.FC = () => {
 
   const [activeCompareGroup, setActiveCompareGroup] = useState<GarmentCustomizationGroup | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'detailed'>('grid');
-  const [showMobileVisualizer, setShowMobileVisualizer] = useState(false);
-  const [showFloatingPreviewModal, setShowFloatingPreviewModal] = useState(false);
   const [selectedGroupTab, setSelectedGroupTab] = useState<string>('all');
   const [optionPriceFilter, setOptionPriceFilter] = useState<'all' | 'free' | 'premium'>('all');
   const [optionSearch, setOptionSearch] = useState<string>('');
@@ -198,6 +194,13 @@ export const CustomizerForm: React.FC = () => {
     }
   };
 
+  const scrollToPreview = () => {
+    const el = document.getElementById('live-garment-preview-stage');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto space-y-5 sm:space-y-6 pb-32 sm:pb-16">
       {editingCartItemId && (
@@ -243,8 +246,8 @@ export const CustomizerForm: React.FC = () => {
             </h2>
             <p className="text-xs text-[#434C5E] hidden sm:block">
               {t(
-                'Configure neck designs, sleeve cuts, collar or bottom styles, lining & bespoke monogramming with live 2D side-by-side preview.',
-                'পাশাপাশি লাইভ ২ডি প্রিভিউ দেখে কলার/গলার ডিজাইন, হাতা, কাটিং ও কাস্টম বিবরণী বেছে নিন।'
+                'Configure necklines, sleeve cuts, pockets, fit silhouette & bespoke monogramming — your real-time 2D garment preview updates below.',
+                'কলার/গলার ডিজাইন, হাতা, পকেট, ফিটিং ও মনোগ্রাম বেছে নিন — নিচে আপনার লাইভ ২ডি পোশাক প্রিভিউ সাথে সাথে আপডেট হবে।'
               )}
             </p>
           </div>
@@ -297,40 +300,11 @@ export const CustomizerForm: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile / Tablet Visualizer Toggle (< lg) */}
-      <div className="lg:hidden space-y-3">
-        <div className="flex items-center justify-between bg-[#EFECE6] text-[#1E2530] p-3 rounded-xl border border-[#C5CBD4]">
-          <span className="text-xs font-bold flex items-center gap-1.5 text-[#1E2530]">
-            <Sparkles className="w-4 h-4 text-[#2C3A52]" />
-            {t('Live 2D Garment Visualizer', 'লাইভ ২ডি পোশাক প্রিভিউ')}
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowMobileVisualizer(!showMobileVisualizer)}
-            className="text-xs bg-[#FCFBF8] hover:bg-[#E8ECF2] text-[#2C3A52] font-bold px-3 py-1 rounded-lg border border-[#C5CBD4] flex items-center gap-1 cursor-pointer active:scale-95 transition-all"
-          >
-            {showMobileVisualizer ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            {showMobileVisualizer ? t('Hide Preview', 'প্রিভিউ লুকান') : t('Show Preview', 'প্রিভিউ দেখুন')}
-          </button>
-        </div>
-
-        {showMobileVisualizer && (
-          <GarmentLiveVisualizer
-            garment={activeGarment}
-            selectedCustomizations={selectedCustomizations}
-            stitchingSpecs={stitchingSpecs}
-            fabricDetails={fabricDetails}
-            t={t}
-          />
-        )}
-      </div>
-
       {/* =====================================================================
-          MAIN 2-COLUMN WORKSPACE (Options on Left, Sticky Live Preview on Right)
+          MAIN FULL-WIDTH CUSTOMIZER WORKSPACE (Options -> Monogram -> Bottom Live Preview)
          ===================================================================== */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT COLUMN: Presets, Component Tabs, Option Grids, Monogram */}
-        <div className="lg:col-span-7 xl:col-span-8 space-y-5 min-w-0">
+      <div className="space-y-5">
+        <div className="space-y-5 min-w-0">
           {/* 1-CLICK MASTER TAILOR CURATED STYLE PRESETS (Light Cream & Brushed Silver Card) */}
           {(() => {
             const presets = getPresetsForGarment(activeGarment.id);
@@ -691,8 +665,8 @@ export const CustomizerForm: React.FC = () => {
                   {/* Options Grid */}
                   <div className={
                     viewMode === 'grid'
-                      ? "grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 sm:gap-3.5"
-                      : "grid grid-cols-1 sm:grid-cols-2 gap-3.5"
+                      ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5"
+                      : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
                   }>
                     {filteredOptions.map((option) => {
                       const isSelected = currentSelected === option.id;
@@ -905,15 +879,47 @@ export const CustomizerForm: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Monogram Visual Live Preview */}
-                  {stitchingSpecs.monogramText && (
-                    <div className="p-3 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] flex items-center justify-between">
-                      <span className="text-xs text-[#434C5E] font-medium">{t('Live Monogram Embroidery Preview:', 'মনোগ্রাম প্রিভিউ:')}</span>
-                      <div className="px-4 py-1.5 rounded bg-[#2C3A52] text-[#FCFBF8] font-mono tracking-widest font-bold text-sm shadow-inner border border-[#9BA3B0]">
+                  {/* Monogram Thread Color & Live Preview Row */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#DCE0E6]">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs font-bold text-[#1E2530]">
+                        {t('Thread Color:', 'সুতার রঙ:')}
+                      </span>
+                      {[
+                        { hex: '#1E3A8A', label: t('Navy', 'নেভি') },
+                        { hex: '#D97706', label: t('Gold', 'সোনালি') },
+                        { hex: '#475569', label: t('Slate', 'স্লেট') },
+                        { hex: '#881337', label: t('Maroon', 'মেরুন') },
+                        { hex: '#FFFFFF', label: t('Ivory', 'আইভরি') },
+                      ].map((swatch) => {
+                        const activeColor = (stitchingSpecs.monogramColor || '#1E3A8A').toLowerCase() === swatch.hex.toLowerCase();
+                        return (
+                          <button
+                            key={swatch.hex}
+                            type="button"
+                            onClick={() => updateStitchingSpecs({ monogramColor: swatch.hex })}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                              activeColor
+                                ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
+                                : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
+                            }`}
+                          >
+                            <span
+                              className="w-3 h-3 rounded-full border border-[#9BA3B0] shrink-0"
+                              style={{ backgroundColor: swatch.hex }}
+                            />
+                            <span>{swatch.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {stitchingSpecs.monogramText && (
+                      <div className="px-3.5 py-1.5 rounded-lg bg-[#2C3A52] text-[#FCFBF8] font-mono tracking-widest font-bold text-xs shadow-inner border border-[#9BA3B0] self-start sm:self-auto">
                         {stitchingSpecs.monogramText}
                       </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -935,8 +941,24 @@ export const CustomizerForm: React.FC = () => {
               </div>
             </div>
 
-            {/* Navigation Buttons (Desktop Left Column Bottom) */}
-            <div className="hidden sm:flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#DCE0E6]">
+            {/* Relocated Full-Width Bottom Live 2D Garment Preview Stage */}
+            <GarmentLiveVisualizer
+              garment={activeGarment}
+              selectedCustomizations={selectedCustomizations}
+              stitchingSpecs={stitchingSpecs}
+              fabricDetails={fabricDetails}
+              t={t}
+              layout="bottom-stage"
+              onSelectGroup={(groupId) => {
+                setSelectedGroupTab('all');
+                setOptionPriceFilter('all');
+                setOptionSearch('');
+                setTimeout(() => scrollToGroup(groupId), 50);
+              }}
+            />
+
+            {/* Primary Step 1 Navigation Bar (Directly beneath Live Preview) */}
+            <div className="hidden sm:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
               <button
                 type="button"
                 onClick={() => {
@@ -976,100 +998,15 @@ export const CustomizerForm: React.FC = () => {
             </div>
           </div>
         </div>
-
-        {/* RIGHT STICKY COLUMN (Desktop): Live 2D Garment Visualizer + Quick Action */}
-        <div className="hidden lg:block lg:col-span-5 xl:col-span-4 lg:sticky lg:top-20 space-y-4">
-          <GarmentLiveVisualizer
-            garment={activeGarment}
-            selectedCustomizations={selectedCustomizations}
-            stitchingSpecs={stitchingSpecs}
-            fabricDetails={fabricDetails}
-            t={t}
-          />
-
-          {/* Quick Jump & Continue Card */}
-          <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 shadow-xs space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#434C5E] font-semibold">{t('Base Stitching + Custom Cuts', 'সেলাই + কাস্টম ডিজাইন')}</span>
-              <span className="text-base font-black text-[#1E2530] font-mono tabular-nums">
-                ৳{pricing.basePrice + pricing.customizationTotal}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                setActiveStep('measurements');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-              className="w-full py-3 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer"
-            >
-              <span>{t('Continue to Fit & Size', 'পরবর্তী ধাপ: মাপ ও সাইজ')}</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-
-            {editingCartItemId && (
-              <button
-                type="button"
-                onClick={handleOpenQuickCartModal}
-                className="w-full py-2.5 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
-                <span>{t('Save Changes to Cart', 'কার্ট পরিবর্তন সেভ করুন')}</span>
-              </button>
-            )}
-          </div>
-        </div>
       </div>
 
-      {/* Sticky Bottom Action Bar for Mobile */}
+      {/* Sticky Bottom Action Bar for Mobile (2D button jumps straight to bottom preview stage) */}
       <MobileBottomActionBar 
         step="customize" 
-        onOpenPreview={() => setShowFloatingPreviewModal(true)}
+        onOpenPreview={scrollToPreview}
         onAddToCart={editingCartItemId ? handleOpenQuickCartModal : undefined}
         addToCartLabel={editingCartItemId ? t('Save', 'সেভ') : undefined}
       />
-
-      {/* Floating Preview Modal for Mobile */}
-      {showFloatingPreviewModal && (
-        <ModalShell
-          onClose={() => setShowFloatingPreviewModal(false)}
-          maxWidthClass="max-w-lg"
-          backdropClassName="modal-backdrop-dorji"
-          panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
-          headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
-          footerClassName="border-[#DCE0E6] bg-[#F6F4EF]"
-          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#EFECE6]"
-          icon={
-            <div className="w-8 h-8 rounded-lg bg-[#E8ECF2] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52]">
-              <Sparkles className="w-4 h-4" />
-            </div>
-          }
-          title={
-            <span className="font-serif-title text-[#1E2530]">
-              {t('Live 2D Interactive Preview', 'লাইভ ২ডি পোশাক প্রিভিউ')}
-            </span>
-          }
-          bodyClassName="p-4 sm:p-5"
-          footer={
-            <button
-              type="button"
-              onClick={() => setShowFloatingPreviewModal(false)}
-              className="w-full py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors cursor-pointer shadow-xs"
-            >
-              {t('Continue Selecting Options', 'অপশন নির্বাচন চালিয়ে যান')}
-            </button>
-          }
-        >
-          <GarmentLiveVisualizer
-            garment={activeGarment}
-            selectedCustomizations={selectedCustomizations}
-            stitchingSpecs={stitchingSpecs}
-            fabricDetails={fabricDetails}
-            t={t}
-          />
-        </ModalShell>
-      )}
 
       {/* Category Side-by-Side Comparison Modal */}
       {activeCompareGroup && (

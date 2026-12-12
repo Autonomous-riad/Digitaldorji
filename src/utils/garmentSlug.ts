@@ -6,11 +6,15 @@ export type GarmentSlug =
   | 'three-piece'
   | 'saree-blouse'
   | 'kurti'
-  | 'burkha';
+  | 'burkha'
+  | 'kids-frock';
 
 export function getGarmentSlug(idOrSlugOrName: string): GarmentSlug {
   const str = (idOrSlugOrName || '').toLowerCase();
   
+  if (str.includes('frock') || str.includes('kids-festive')) {
+    return 'kids-frock';
+  }
   if (str.includes('burkha') || str.includes('abaya') || str.includes('hijab')) {
     return 'burkha';
   }
