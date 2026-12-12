@@ -643,13 +643,6 @@ export const CustomizerForm: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Non-Technical Clear Explanation */}
-                      {guide && (
-                        <p className={`text-xs text-[#434C5E] leading-relaxed whitespace-normal break-words ${viewMode === 'grid' ? 'line-clamp-2' : 'line-clamp-3'}`}>
-                          {t(guide.simpleExplanation, guide.simpleExplanationBn)}
-                        </p>
-                      )}
-
                       {/* Visual Highlights */}
                       {viewMode === 'detailed' && guide && guide.visualHighlights && (
                         <div className="pt-1 space-y-1">
@@ -1070,12 +1063,6 @@ export const CustomizerForm: React.FC = () => {
                               </div>
                             </div>
 
-                            {guide && (
-                              <p className={`text-xs text-[#434C5E] leading-relaxed whitespace-normal break-words ${viewMode === 'grid' ? 'line-clamp-2' : 'line-clamp-3'}`}>
-                                {t(guide.simpleExplanation, guide.simpleExplanationBn)}
-                              </p>
-                            )}
-
                             {viewMode === 'detailed' && guide && guide.visualHighlights && (
                               <div className="pt-1 space-y-1">
                                 {guide.visualHighlights.slice(0, 2).map((highlight, hIdx) => (
@@ -1189,21 +1176,6 @@ export const CustomizerForm: React.FC = () => {
                 <p className="text-xs text-[#1E2530] leading-relaxed bg-[#F6F4EF] p-3 rounded-lg border border-[#DCE0E6]">
                   {t(activeGuideModal.guide.simpleExplanation, activeGuideModal.guide.simpleExplanationBn)}
                 </p>
-              </div>
-
-              {/* Key Visual Highlights */}
-              <div className="space-y-1.5">
-                <h4 className="text-xs font-bold text-[#2C3A52] uppercase tracking-wider">
-                  {t('Visual Highlights', 'প্রধান হাইলাইটস')}
-                </h4>
-                <ul className="grid grid-cols-1 gap-1.5">
-                  {activeGuideModal.guide.visualHighlights.map((highlight, idx) => (
-                    <li key={idx} className="flex items-center gap-2 text-xs text-[#434C5E]">
-                      <Check className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
-                      <span>{highlight}</span>
-                    </li>
-                  ))}
-                </ul>
               </div>
             </>
           ) : (

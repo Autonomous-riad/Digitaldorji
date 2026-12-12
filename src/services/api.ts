@@ -166,6 +166,28 @@ export const ordersApi = {
     })
 };
 
+// Optional Server-Side Google Routes API Proxy (gracefully signals fallback to Maps JS SDK when no server key is set)
+export const mapsApi = {
+  computeServerRoute: (origin: { lat: number; lng: number }, destination: { lat: number; lng: number }) =>
+    apiRequest<{
+      available: boolean;
+      fallbackToClientSdk?: boolean;
+      cached?: boolean;
+      route?: {
+        distanceMeters: number;
+        distanceKm: number;
+        durationSeconds: number;
+        durationMinutes: number;
+        encodedPolyline: string;
+        calculatedAt: string;
+        travelMode: 'DRIVING';
+      };
+    }>('/api/maps/route', {
+      method: 'POST',
+      body: JSON.stringify({ origin, destination }),
+    }),
+};
+
 // Customer API
 export const customerApi = {
   getDashboard: () => apiRequest('/api/customer/dashboard'),
@@ -260,7 +282,7 @@ export const adminApi = {
     }),
   getCustomers: () => apiRequest<{ customers: any[] }>('/api/admin/customers'),
   getMeasurements: () => apiRequest<{ measurements: any[]; ordersMeasurements: any[] }>('/api/admin/measurements'),
-  getPickups: () => apiRequest<{ pickups: any[] }>('/api/admin/pickups'),
+  getPickups: () => apiRequest<{ pickups: any[]; shopLocation?: { lat: number; lng: number; radiusKm: number; name?: string } }>('/api/admin/pickups'),
   updatePickup: (id: string, status?: string, assignedRider?: string, followUpNote?: string) =>
     apiRequest(`/api/admin/pickups/${id}/status`, {
       method: 'PUT',
@@ -272,7 +294,7 @@ export const adminApi = {
       method: 'PUT',
       body: JSON.stringify({ assignedTailor, currentStage, tailorNotes })
     }),
-  getDelivery: () => apiRequest('/api/admin/delivery'),
+  getDelivery: () => apiRequest<any>('/api/admin/delivery'),
   dispatchDelivery: (
     id: string,
     currentStage?: string,
@@ -283,6 +305,30 @@ export const adminApi = {
     apiRequest(`/api/admin/delivery/${id}/dispatch`, {
       method: 'PUT',
       body: JSON.stringify({ currentStage, assignedRider, trackingNumber, ...(extra || {}) })
+    }),
+  updateLogisticsStatus: (
+    id: string,
+    payload: {
+      logisticsStatus: 'assigned' | 'picked_up' | 'on_the_way' | 'delivered';
+      note?: string;
+      leg?: 'pickup' | 'delivery';
+      assignedRider?: string;
+    }
+  ) =>
+    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${encodeURIComponent(id)}/logistics-status`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }),
+  saveOrderRouteMetrics: (
+    id: string,
+    payload: {
+      pickupRouteSummary?: { distanceMeters: number; durationSeconds: number };
+      deliveryRouteSummary?: { distanceMeters: number; durationSeconds: number };
+    }
+  ) =>
+    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${encodeURIComponent(id)}/route-metrics`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
     }),
   getPayments: () => apiRequest<{ payments: any[] }>('/api/admin/payments'),
   verifyPayment: (id: string, status: string, trxId?: string) =>

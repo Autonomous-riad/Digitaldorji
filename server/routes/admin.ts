@@ -1365,6 +1365,23 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
         ? order.pickupAddress.distanceFromShopKm
         : undefined;
 
+    const formattedAddress =
+      p.formattedAddress ||
+      sampleAddr?.formattedAddress ||
+      order?.pickupAddress?.formattedAddress ||
+      address;
+
+    const derivedLogisticsStatus =
+      order?.logisticsStatus ||
+      p.logisticsStatus ||
+      (order?.currentStage === 'delivered'
+        ? 'delivered'
+        : order?.currentStage === 'out_for_delivery' || p.status === 'in_transit'
+        ? 'on_the_way'
+        : p.status === 'collected' || p.status === 'completed'
+        ? 'picked_up'
+        : 'assigned');
+
     return {
       ...p,
       pickupKind,
@@ -1378,11 +1395,17 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
       customerPhone: phone,
       phone,
       address,
+      formattedAddress,
       pickup_address: address,
       area,
       customerLat,
       customerLng,
       distanceFromShopKm,
+      pickupRouteSummary: p.pickupRouteSummary || sampleAddr?.routeSummary || order?.pickupRouteSummary || order?.pickupAddress?.routeSummary,
+      deliveryAddress: order?.deliveryAddress,
+      deliveryRouteSummary: order?.deliveryRouteSummary || order?.deliveryAddress?.routeSummary,
+      logisticsStatus: derivedLogisticsStatus,
+      logisticsStatusHistory: order?.logisticsStatusHistory || [],
       slot,
       slotKey,
       preferredSlot: slot,
@@ -1394,7 +1417,16 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
     };
   });
 
-  res.json({ pickups });
+  const shopSettings: Record<string, any> = data.settings || {};
+  res.json({
+    pickups,
+    shopLocation: {
+      lat: typeof shopSettings.shopLat === 'number' && Number.isFinite(shopSettings.shopLat) ? shopSettings.shopLat : DEFAULT_SHOP_LAT,
+      lng: typeof shopSettings.shopLng === 'number' && Number.isFinite(shopSettings.shopLng) ? shopSettings.shopLng : DEFAULT_SHOP_LNG,
+      radiusKm: typeof shopSettings.pickupServiceRadiusKm === 'number' && Number.isFinite(shopSettings.pickupServiceRadiusKm) ? shopSettings.pickupServiceRadiusKm : 3,
+      name: shopSettings.shopName || 'Digital Dorji Workshop',
+    }
+  });
 });
 
 // PUT /api/admin/pickups/:id/status - Update pickup status / rider & trigger alert
@@ -1442,9 +1474,16 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
         if (status === 'completed' || status === 'collected') {
           order.currentStage = 'fabric_received_at_shop';
           order.status = 'fabric_received_at_shop';
+          order.logisticsStatus = 'picked_up';
+          pickup.logisticsStatus = 'picked_up';
         } else if (status === 'in_transit') {
           order.currentStage = 'deliveryman_enroute_pickup';
           order.status = 'deliveryman_enroute_pickup';
+          order.logisticsStatus = 'on_the_way';
+          pickup.logisticsStatus = 'on_the_way';
+        } else if (status === 'assigned' || status === 'scheduled') {
+          order.logisticsStatus = 'assigned';
+          pickup.logisticsStatus = 'assigned';
         }
         if (assignedRider !== undefined) {
           order.assignedRider = assignedRider;
@@ -1622,6 +1661,7 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
   });
 
   const riders = (data.staff || []).filter(s => s.role === 'Delivery Rider');
+  const shopSettings: Record<string, any> = data.settings || {};
 
   res.json({
     enrouteDelivery: outForDelivery,
@@ -1630,7 +1670,13 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
     pendingDelivery,
     outForDelivery,
     deliveredToday,
-    riders
+    riders,
+    shopLocation: {
+      lat: typeof shopSettings.shopLat === 'number' && Number.isFinite(shopSettings.shopLat) ? shopSettings.shopLat : DEFAULT_SHOP_LAT,
+      lng: typeof shopSettings.shopLng === 'number' && Number.isFinite(shopSettings.shopLng) ? shopSettings.shopLng : DEFAULT_SHOP_LNG,
+      radiusKm: typeof shopSettings.pickupServiceRadiusKm === 'number' && Number.isFinite(shopSettings.pickupServiceRadiusKm) ? shopSettings.pickupServiceRadiusKm : 3,
+      name: shopSettings.shopName || 'Digital Dorji Workshop',
+    }
   });
 });
 
@@ -1750,6 +1796,231 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
   }
 
   res.json({ message: 'Delivery dispatched and customer notified', order: updatedOrder });
+});
+
+const ALLOWED_LOGISTICS_STATUSES = ['assigned', 'picked_up', 'on_the_way', 'delivered'] as const;
+type AllowedLogisticsStatus = (typeof ALLOWED_LOGISTICS_STATUSES)[number];
+
+const LOGISTICS_STATUS_LABELS: Record<AllowedLogisticsStatus, { en: string; bn: string }> = {
+  assigned: { en: 'Assigned', bn: 'রাইডার নির্ধারিত' },
+  picked_up: { en: 'Picked Up', bn: 'সংগ্রহ সম্পন্ন' },
+  on_the_way: { en: 'On the Way', bn: 'পথে রয়েছে' },
+  delivered: { en: 'Delivered', bn: 'ডেলিভারি সম্পন্ন' },
+};
+
+// PUT /api/admin/orders/:id/logistics-status - Manual logistics status updates (Assigned, Picked Up, On the Way, Delivered)
+adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const { logisticsStatus, note, leg, assignedRider } = req.body || {};
+
+  if (!ALLOWED_LOGISTICS_STATUSES.includes(logisticsStatus)) {
+    return res.status(400).json({
+      error: 'Invalid logisticsStatus. Allowed values: assigned, picked_up, on_the_way, delivered.',
+      code: 'INVALID_LOGISTICS_STATUS',
+    });
+  }
+
+  const resolvedStatus = logisticsStatus as AllowedLogisticsStatus;
+  const resolvedLeg: 'pickup' | 'delivery' = leg === 'pickup' ? 'pickup' : 'delivery';
+  const cleanNote = typeof note === 'string' && note.trim() ? note.trim().slice(0, 300) : undefined;
+  const actorName = req.user?.name || 'Logistics Staff';
+  const nowIso = new Date().toISOString();
+
+  let updatedOrder: any = null;
+  let createdNotif: any = null;
+
+  db.mutate(data => {
+    const order: any = (data.orders || []).find(o => o.id === id || o.orderNumber === id);
+    if (order) {
+      order.logisticsStatus = resolvedStatus;
+      if (!Array.isArray(order.logisticsStatusHistory)) order.logisticsStatusHistory = [];
+      order.logisticsStatusHistory.unshift({
+        status: resolvedStatus,
+        timestamp: nowIso,
+        updatedBy: actorName,
+        note: cleanNote,
+        leg: resolvedLeg,
+      });
+
+      if (typeof assignedRider === 'string' && assignedRider.trim()) {
+        order.assignedRider = assignedRider.trim();
+        order.assignedDeliveryMan = {
+          ...(order.assignedDeliveryMan || { phone: '01799-112233', vehicleNumber: 'CHATTOGRAM METRO' }),
+          name: assignedRider.trim(),
+        };
+      }
+
+      // Synchronize linked pickup record if one exists
+      const linkedPickup: any = (data.pickups || []).find(
+        p => p.orderId === order.id || p.order_id === order.id || p.orderNumber === order.orderNumber || p.order_number === order.orderNumber
+      );
+
+      let nextStage: string | undefined;
+      if (resolvedStatus === 'assigned') {
+        if (linkedPickup && (linkedPickup.status === 'scheduled' || !linkedPickup.status)) {
+          linkedPickup.status = 'assigned';
+          linkedPickup.logisticsStatus = 'assigned';
+        }
+      } else if (resolvedStatus === 'picked_up') {
+        if (linkedPickup) {
+          linkedPickup.status = 'collected';
+          linkedPickup.logisticsStatus = 'picked_up';
+        }
+        if (
+          order.currentStage === 'pickup_scheduled' ||
+          order.currentStage === 'deliveryman_enroute_pickup'
+        ) {
+          nextStage = 'fabric_received_at_shop';
+        }
+      } else if (resolvedStatus === 'on_the_way') {
+        if (
+          resolvedLeg === 'pickup' &&
+          (order.currentStage === 'pickup_scheduled' || order.currentStage === 'deliveryman_enroute_pickup')
+        ) {
+          nextStage = 'deliveryman_enroute_pickup';
+          if (linkedPickup) {
+            linkedPickup.status = 'in_transit';
+            linkedPickup.logisticsStatus = 'on_the_way';
+          }
+        } else {
+          nextStage = 'out_for_delivery';
+        }
+      } else if (resolvedStatus === 'delivered') {
+        nextStage = 'delivered';
+        if (linkedPickup && linkedPickup.status !== 'collected' && linkedPickup.status !== 'completed') {
+          linkedPickup.status = 'completed';
+        }
+        if (linkedPickup) {
+          linkedPickup.logisticsStatus = 'delivered';
+        }
+      }
+
+      if (linkedPickup && typeof assignedRider === 'string' && assignedRider.trim()) {
+        linkedPickup.assignedRider = assignedRider.trim();
+        linkedPickup.assigned_rider = assignedRider.trim();
+      }
+
+      if (nextStage) {
+        order.currentStage = nextStage;
+        order.status = nextStage;
+      }
+
+      if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
+      const statusLabel = LOGISTICS_STATUS_LABELS[resolvedStatus];
+      order.statusHistory.push({
+        id: 'his-' + Date.now().toString(36),
+        stage: order.currentStage,
+        timestamp: nowIso,
+        changedBy: actorName,
+        noteEn: cleanNote || `Logistics status updated to ${statusLabel.en} by ${actorName}.`,
+        noteBn: cleanNote || `${actorName} লজিস্টিকস স্ট্যাটাস "${statusLabel.bn}" হিসেবে আপডেট করেছেন।`,
+      });
+
+      if (nextStage) {
+        createdNotif = createAdminOrderNotification(order, nextStage, cleanNote || `Logistics status: ${statusLabel.en}`);
+      }
+
+      updatedOrder = order;
+      return;
+    }
+
+    // Also support manual logistics status updates on Ready-Made orders
+    const rmOrder: any = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
+    if (rmOrder) {
+      rmOrder.logisticsStatus = resolvedStatus;
+      if (!Array.isArray(rmOrder.logisticsStatusHistory)) rmOrder.logisticsStatusHistory = [];
+      rmOrder.logisticsStatusHistory.unshift({
+        status: resolvedStatus,
+        timestamp: nowIso,
+        updatedBy: actorName,
+        note: cleanNote,
+        leg: 'delivery',
+      });
+      if (typeof assignedRider === 'string' && assignedRider.trim()) {
+        rmOrder.assignedRider = assignedRider.trim();
+      }
+      if (resolvedStatus === 'on_the_way') {
+        rmOrder.order_status = 'shipped';
+      } else if (resolvedStatus === 'delivered') {
+        rmOrder.order_status = 'delivered';
+      }
+      rmOrder.updated_at = nowIso;
+      if (!Array.isArray(rmOrder.status_history)) rmOrder.status_history = [];
+      rmOrder.status_history.push({
+        status: rmOrder.order_status,
+        timestamp: nowIso,
+        note: cleanNote || `Logistics status updated to ${LOGISTICS_STATUS_LABELS[resolvedStatus].en}`,
+      });
+      updatedOrder = rmOrder;
+    }
+  });
+
+  if (!updatedOrder) {
+    return res.status(404).json({ error: 'Order not found' });
+  }
+
+  if (createdNotif) {
+    broadcastServerNotification(createdNotif, updatedOrder);
+  }
+
+  res.json({
+    message: `Logistics status updated to ${LOGISTICS_STATUS_LABELS[resolvedStatus].en}`,
+    order: updatedOrder,
+  });
+});
+
+// PUT /api/admin/orders/:id/route-metrics - Persist operational route distance/ETA summary on an order
+adminRouter.put('/orders/:id/route-metrics', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const { pickupRouteSummary, deliveryRouteSummary } = req.body || {};
+
+  const normalizeMetric = (raw: any) => {
+    if (!raw || typeof raw !== 'object') return undefined;
+    const distanceMeters = Number(raw.distanceMeters);
+    const durationSeconds = Number(raw.durationSeconds);
+    if (!Number.isFinite(distanceMeters) || distanceMeters < 0 || !Number.isFinite(durationSeconds) || durationSeconds < 0) {
+      return undefined;
+    }
+    return {
+      distanceMeters: Math.round(distanceMeters),
+      distanceKm: Number((distanceMeters / 1000).toFixed(2)),
+      durationSeconds: Math.round(durationSeconds),
+      durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
+      calculatedAt: new Date().toISOString(),
+      travelMode: 'DRIVING' as const,
+    };
+  };
+
+  const validPickup = normalizeMetric(pickupRouteSummary);
+  const validDelivery = normalizeMetric(deliveryRouteSummary);
+  if (!validPickup && !validDelivery) {
+    return res.status(400).json({ error: 'Valid numeric route summary is required.' });
+  }
+
+  let updatedOrder: any = null;
+  db.mutate(data => {
+    const order: any = (data.orders || []).find(o => o.id === id || o.orderNumber === id);
+    if (!order) return;
+    if (validPickup) {
+      order.pickupRouteSummary = validPickup;
+      if (order.pickupAddress) order.pickupAddress.routeSummary = validPickup;
+      const linkedPickup: any = (data.pickups || []).find(
+        p => p.orderId === order.id || p.order_id === order.id || p.orderNumber === order.orderNumber
+      );
+      if (linkedPickup) linkedPickup.pickupRouteSummary = validPickup;
+    }
+    if (validDelivery) {
+      order.deliveryRouteSummary = validDelivery;
+      if (order.deliveryAddress) order.deliveryAddress.routeSummary = validDelivery;
+    }
+    updatedOrder = order;
+  });
+
+  if (!updatedOrder) {
+    return res.status(404).json({ error: 'Order not found' });
+  }
+
+  res.json({ message: 'Order route metrics updated', order: updatedOrder });
 });
 
 // GET /api/admin/payments - Payment reconciliation (Bespoke + Ready-Made orders)

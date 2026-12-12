@@ -125,8 +125,13 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
     freeRadiusKm
   );
 
+  const sampleDetailsRef = React.useRef<HTMLDivElement | null>(null);
+  const sampleNameInputRef = React.useRef<HTMLInputElement | null>(null);
+  const sampleStreetInputRef = React.useRef<HTMLInputElement | null>(null);
+
   const phoneClean = normalizeBDPhone(sampleAddr.phone).replace(/\s|-/g, '');
   const isPhoneValid = bdPhoneRegex.test(phoneClean);
+  const showSampleDetails = zoneEval.hasCoordinates && zoneEval.isInsideFreeZone;
 
   const updateSamplePickupFields = useCallback(
     (
@@ -162,7 +167,9 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
         pickupSlot: nextSampleAddr.pickupSlot,
         customerLat: nextSampleAddr.customerLat,
         customerLng: nextSampleAddr.customerLng,
+        formattedAddress: nextSampleAddr.formattedAddress,
         distanceFromShopKm: nextSampleAddr.distanceFromShopKm,
+        routeSummary: nextSampleAddr.routeSummary,
       });
     },
     [sampleAddr, updateReferenceClothDetails, updatePickupAddress]
@@ -176,6 +183,15 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
         customerLat: sel.lat,
         customerLng: sel.lng,
         distanceFromShopKm: sel.distanceKm,
+        formattedAddress:
+          sel.formattedAddress ||
+          sel.displayName ||
+          (sel.routeSummary ? sampleAddr.formattedAddress : undefined),
+        routeSummary:
+          sel.routeSummary ??
+          (sel.lat === sampleAddr.customerLat && sel.lng === sampleAddr.customerLng
+            ? sampleAddr.routeSummary
+            : undefined),
         freePickupZoneId: undefined,
       };
 
@@ -190,8 +206,18 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
       updateSamplePickupFields(patch, {
         selectedPickupZoneId: undefined,
       });
+
+      if (!sel.routeSummary && sel.isInsideFreeZone) {
+        window.setTimeout(() => {
+          sampleDetailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          const nextFocus = sampleAddr.fullName.trim()
+            ? sampleStreetInputRef.current
+            : sampleNameInputRef.current;
+          nextFocus?.focus({ preventScroll: true });
+        }, 100);
+      }
     },
-    [sampleAddr.streetAddress, sampleAddr.area, updateSamplePickupFields]
+    [sampleAddr.fullName, sampleAddr.streetAddress, sampleAddr.area, sampleAddr.formattedAddress, sampleAddr.customerLat, sampleAddr.customerLng, sampleAddr.routeSummary, updateSamplePickupFields]
   );
 
   const handleToggleDefaultDelivery = (checked: boolean) => {
@@ -400,8 +426,8 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
               </h5>
               <p className="text-[11px] text-purple-950/75 mt-0.5">
                 {t(
-                  'Search your address, tap "Use My GPS", or drag the pin on the map. The green circle shows our store free pickup & delivery coverage.',
-                  'ঠিকানা সার্চ করুন, "আমার জিপিএস" চাপুন অথবা ম্যাপে পিন সরিয়ে আপনার বাসা নির্ধারণ করুন। সবুজ বৃত্তটি আমাদের ফ্রি পিকআপ ও ডেলিভারি এরিয়া।'
+                  'Tap "Pin Location on Map" to search or position your pin inside the green free circle, then enter your house & pickup schedule below.',
+                  '"ম্যাপে পিন করুন" চেপে সবুজ ফ্রি বৃত্তের ভেতরে আপনার অবস্থান খুঁজুন বা পিন করুন, এরপর নিচে বাসার বিবরণ ও পিকআপ সময় দিন।'
                 )}
               </p>
             </div>
@@ -420,8 +446,16 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
           radiusKm={freeRadiusKm}
           selectedLat={sampleAddr.customerLat}
           selectedLng={sampleAddr.customerLng}
+          selectedFormattedAddress={sampleAddr.formattedAddress}
+          selectedRouteSummary={sampleAddr.routeSummary}
           onSelectLocation={handleMapLocationSelect}
           t={t}
+          locationTitleEn="Sample Pickup Area & Location"
+          locationTitleBn="স্যাম্পল পিকআপ এলাকা ও অবস্থান"
+          pinTooltipEn="Your sample will be picked up here"
+          pinTooltipBn="এখান থেকে আপনার স্যাম্পল সংগ্রহ করা হবে"
+          confirmButtonLabelEn="Confirm Location & Enter Pickup Details"
+          confirmButtonLabelBn="অবস্থান নিশ্চিত করে পিকআপ বিবরণ দিন"
           legendCircleLabelEn={`Free Sample Pickup (${freeRadiusKm.toFixed(1)} km)`}
           legendCircleLabelBn={`ফ্রি স্যাম্পল পিকআপ (${freeRadiusKm.toFixed(1)} কি.মি.)`}
           inZoneLabelEn="Inside Store Free Sample Pickup Zone"
@@ -462,8 +496,12 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
           </div>
         )}
 
-        {/* Doorstep Pickup Details Form */}
-        <div className="pt-3 border-t border-stone-200 space-y-3">
+        {/* Doorstep Pickup Details Form — Revealed once pinned inside free zone */}
+        {showSampleDetails ? (
+        <div
+          ref={sampleDetailsRef}
+          className="pt-3 border-t border-stone-200 space-y-3 animate-fadeIn"
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-bold text-purple-950 flex items-center gap-1.5">
               <Home className="w-3.5 h-3.5 text-purple-800" />
@@ -489,6 +527,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
               <div className="relative">
                 <User className="w-3.5 h-3.5 text-purple-800/70 absolute left-3 top-3" />
                 <input
+                  ref={sampleNameInputRef}
                   type="text"
                   value={sampleAddr.fullName}
                   onChange={(e) => updateSamplePickupFields({ fullName: e.target.value })}
@@ -546,6 +585,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
                 <span className="text-rose-700">*</span>
               </label>
               <input
+                ref={sampleStreetInputRef}
                 type="text"
                 value={sampleAddr.streetAddress}
                 onChange={(e) => updateSamplePickupFields({ streetAddress: e.target.value })}
@@ -648,42 +688,54 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = ({
               </div>
             </div>
           </div>
+          {/* Make This Delivery Location as Default */}
+          <label
+            className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors min-h-[44px] ${
+              useAsDefaultDelivery
+                ? 'bg-white border-emerald-400 shadow-2xs'
+                : 'bg-white/80 border-cream-300 hover:border-purple-400'
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={useAsDefaultDelivery}
+              onChange={(e) => handleToggleDefaultDelivery(e.target.checked)}
+              className="mt-0.5 w-4 h-4 rounded border-purple-900 text-emerald-700 focus:ring-emerald-600 cursor-pointer shrink-0 accent-emerald-700"
+            />
+            <div className="text-xs leading-snug">
+              <span className="font-bold text-purple-950 block">
+                {t(
+                  'Make this pickup location my default delivery location',
+                  'এই পিকআপ ঠিকানাটি আমার ডিফল্ট ডেলিভারি ঠিকানা হিসেবে সেট করুন'
+                )}
+              </span>
+              <span className="text-[11px] text-purple-950/75 block mt-0.5">
+                {useAsDefaultDelivery
+                  ? t(
+                      'Your finished garment will be delivered free (৳0) to this same pinned location — no re-entry needed in Step 3.',
+                      'সেলাই শেষে পোশাক এই একই পিন করা ঠিকানায় ফ্রি (৳০) ডেলিভারি করা হবে — ধাপ ৩-এ আলাদা ঠিকানা দিতে হবে না।'
+                    )
+                  : t(
+                      'Sample pickup stays free here. You will pin or enter your final delivery address separately in Step 3.',
+                      'স্যাম্পল পিকআপ এখান থেকে ফ্রি নেওয়া হবে। ধাপ ৩-এ আলাদা ডেলিভারি ঠিকানা দিতে হবে।'
+                    )}
+              </span>
+            </div>
+          </label>
         </div>
-
-        {/* Make This Delivery Location as Default */}
-        <label
-          className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors min-h-[44px] ${
-            useAsDefaultDelivery
-              ? 'bg-white border-emerald-400 shadow-2xs'
-              : 'bg-white/80 border-cream-300 hover:border-purple-400'
-          }`}
-        >
-          <input
-            type="checkbox"
-            checked={useAsDefaultDelivery}
-            onChange={(e) => handleToggleDefaultDelivery(e.target.checked)}
-            className="mt-0.5 w-4 h-4 rounded border-purple-900 text-emerald-700 focus:ring-emerald-600 cursor-pointer shrink-0 accent-emerald-700"
-          />
-          <div className="text-xs leading-snug">
-            <span className="font-bold text-purple-950 block">
-              {t(
-                'Make this pickup location my default delivery location',
-                'এই পিকআপ ঠিকানাটি আমার ডিফল্ট ডেলিভারি ঠিকানা হিসেবে সেট করুন'
-              )}
-            </span>
-            <span className="text-[11px] text-purple-950/75 block mt-0.5">
-              {useAsDefaultDelivery
-                ? t(
-                    'Your finished garment will be delivered free (৳0) to this same pinned location — no re-entry needed in Step 3.',
-                    'সেলাই শেষে পোশাক এই একই পিন করা ঠিকানায় ফ্রি (৳০) ডেলিভারি করা হবে — ধাপ ৩-এ আলাদা ঠিকানা দিতে হবে না।'
-                  )
-                : t(
-                    'Sample pickup stays free here. You will pin or enter your final delivery address separately in Step 3.',
-                    'স্যাম্পল পিকআপ এখান থেকে ফ্রি নেওয়া হবে। ধাপ ৩-এ আলাদা ডেলিভারি ঠিকানা দিতে হবে।'
-                  )}
-            </span>
-          </div>
-        </label>
+        ) : (
+          !isOutOfZone && (
+            <div className="p-3.5 rounded-xl bg-stone-50 border border-dashed border-stone-300 flex items-center gap-2.5 text-xs text-stone-600">
+              <MapPin className="w-4 h-4 text-purple-900 shrink-0" />
+              <span>
+                {t(
+                  'Pin your sample pickup location inside the green circle above first — your contact, house address, and pickup schedule will open right here.',
+                  'প্রথমে উপরের ম্যাপে সবুজ ফ্রি বৃত্তের ভেতরে আপনার স্যাম্পল পিকআপ লোকেশন পিন করুন — এরপর নাম, বাসার ঠিকানা ও পিকআপ সময় এখানে খুলবে।'
+                )}
+              </span>
+            </div>
+          )
+        )}
       </div>
 
       {onProceed && (

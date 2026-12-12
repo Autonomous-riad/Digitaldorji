@@ -14,8 +14,20 @@ import {
   RefreshCw,
   Bike,
   RotateCcw,
+  Navigation,
+  Map as MapIcon,
+  Route as RouteIcon,
 } from 'lucide-react';
 import { ModalShell } from '../common/ModalShell';
+import { OrderRouteMap } from '../maps/OrderRouteMap';
+import {
+  buildGoogleMapsNavigationUrl,
+  formatRouteDuration,
+  LOGISTICS_STATUS_STEPS,
+  deriveLogisticsStatus,
+  getLogisticsStatusMeta,
+} from '../../utils/googleMapsLinks';
+import type { LogisticsStatus } from '../../types/tailor';
 
 export const AdminDelivery: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { user } = useAuth();
@@ -39,6 +51,7 @@ export const AdminDelivery: React.FC<{ embedded?: boolean }> = ({ embedded = fal
   const [riderName, setRiderName] = useState('');
   const [courierName, setCourierName] = useState('Steadfast Courier');
   const [courierTrackingNumber, setCourierTrackingNumber] = useState('');
+  const [routeModalOrder, setRouteModalOrder] = useState<any | null>(null);
 
   const fetchDelivery = async () => {
     setLoading(true);
@@ -83,6 +96,30 @@ export const AdminDelivery: React.FC<{ embedded?: boolean }> = ({ embedded = fal
     } catch (err) {
       console.error('Failed to update delivery:', err);
       toast.error(t('Failed to mark order as delivered.', 'অর্ডার ডেলিভার্ড হিসেবে আপডেট করা যায়নি।'));
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  };
+
+  const handleManualLogisticsStatus = async (order: any, nextStatus: LogisticsStatus) => {
+    if (!canEditOrders) return;
+    setUpdatingOrderId(order.id);
+    try {
+      await adminApi.updateLogisticsStatus(order.id, {
+        logisticsStatus: nextStatus,
+        leg: 'delivery',
+      });
+      const meta = getLogisticsStatusMeta(nextStatus);
+      toast.success(
+        t(
+          `Order ${order.orderNumber} updated to ${meta.labelEn}.`,
+          `অর্ডার ${order.orderNumber} "${meta.labelBn}" হয়েছে।`
+        )
+      );
+      await fetchDelivery();
+    } catch (err) {
+      console.error('Failed to update logistics status:', err);
+      toast.error(t('Could not update logistics status.', 'লজিস্টিকস স্ট্যাটাস আপডেট করা যায়নি।'));
     } finally {
       setUpdatingOrderId(null);
     }
@@ -300,13 +337,48 @@ export const AdminDelivery: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                     <p className="text-[11px] text-slate-600 flex items-center gap-1.5">
                       <MapPin className="w-3 h-3 text-slate-500 shrink-0" />
                       <span className="truncate">
-                        {[deliv?.streetAddress, deliv?.area, deliv?.division].filter(Boolean).join(', ')}
+                        {deliv?.formattedAddress ||
+                          [deliv?.streetAddress, deliv?.area, deliv?.division].filter(Boolean).join(', ')}
                       </span>
                     </p>
                     <p className="text-[11px] text-slate-600 flex items-center gap-1.5">
                       <Phone className="w-3 h-3 text-slate-500 shrink-0" />
                       <span className="font-mono tabular-nums">{deliv?.phone || order.customerPhone}</span>
                     </p>
+
+                    {(order.deliveryRouteSummary || deliv?.routeSummary) && (
+                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-slate-700 tabular-nums">
+                        <RouteIcon className="w-3 h-3 text-[#2C3A52]" />
+                        <span>
+                          {(order.deliveryRouteSummary || deliv?.routeSummary).distanceKm.toFixed(1)} km · ~
+                          {formatRouteDuration((order.deliveryRouteSummary || deliv?.routeSummary).durationMinutes)}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setRouteModalOrder(order)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        <MapIcon className="w-3 h-3 text-[#2C3A52]" />
+                        <span>{t('Route Map', 'রুট ম্যাপ')}</span>
+                      </button>
+                      <a
+                        href={buildGoogleMapsNavigationUrl({
+                          lat: deliv?.customerLat,
+                          lng: deliv?.customerLng,
+                          address: deliv?.formattedAddress || [deliv?.streetAddress, deliv?.area, deliv?.division].filter(Boolean).join(', '),
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2C3A52] hover:bg-slate-900 text-white text-[11px] font-bold"
+                      >
+                        <Navigation className="w-3 h-3" />
+                        <span>{t('Navigate', 'নেভিগেট')}</span>
+                      </a>
+                    </div>
 
                     {order.courierName && (
                       <div className="text-[11px] font-mono text-slate-700 flex items-center gap-1.5 pt-0.5">
@@ -315,6 +387,29 @@ export const AdminDelivery: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                           {order.courierName}
                           {order.courierTrackingNumber ? ` · #${order.courierTrackingNumber}` : ''}
                         </span>
+                      </div>
+                    )}
+
+                    {canEditOrders && (
+                      <div className="grid grid-cols-4 gap-1 pt-1">
+                        {LOGISTICS_STATUS_STEPS.map((step) => {
+                          const active = deriveLogisticsStatus(order) === step.value;
+                          return (
+                            <button
+                              key={step.value}
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleManualLogisticsStatus(order, step.value)}
+                              className={`px-1 py-1 rounded border text-[9px] font-bold cursor-pointer truncate disabled:opacity-50 ${
+                                active
+                                  ? step.activeBtnClass
+                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {step.labelEn}
+                            </button>
+                          );
+                        })}
                       </div>
                     )}
 
@@ -376,8 +471,31 @@ export const AdminDelivery: React.FC<{ embedded?: boolean }> = ({ embedded = fal
                       )}
                     </p>
                     <p className="text-slate-600 font-medium truncate">
-                      {order.garment?.nameEn} · {[deliv?.area, deliv?.division].filter(Boolean).join(', ')}
+                      {order.garment?.nameEn} · {deliv?.formattedAddress || [deliv?.area, deliv?.division].filter(Boolean).join(', ')}
                     </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setRouteModalOrder(order)}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        <MapIcon className="w-3 h-3 text-[#2C3A52]" />
+                        <span>{t('Route Map', 'রুট ম্যাপ')}</span>
+                      </button>
+                      <a
+                        href={buildGoogleMapsNavigationUrl({
+                          lat: deliv?.customerLat,
+                          lng: deliv?.customerLng,
+                          address: deliv?.formattedAddress || [deliv?.streetAddress, deliv?.area, deliv?.division].filter(Boolean).join(', '),
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#2C3A52] hover:bg-slate-900 text-white text-[11px] font-bold"
+                      >
+                        <Navigation className="w-3 h-3" />
+                        <span>{t('Navigate', 'নেভিগেট')}</span>
+                      </a>
+                    </div>
                     {canEditOrders && (
                       <button
                         type="button"
@@ -552,6 +670,61 @@ export const AdminDelivery: React.FC<{ embedded?: boolean }> = ({ embedded = fal
               </div>
             </div>
           )}
+        </ModalShell>
+      )}
+
+      {/* Interactive Delivery Route Map Modal */}
+      {routeModalOrder && (
+        <ModalShell
+          onClose={() => setRouteModalOrder(null)}
+          maxWidthClass="max-w-2xl"
+          title={`${t('Delivery Route:', 'ডেলিভারি রুট:')} ${routeModalOrder.orderNumber} · ${routeModalOrder.customerName}`}
+          bodyClassName="p-4 space-y-3"
+        >
+          {(() => {
+            const pickupSrc = routeModalOrder.pickupAddress;
+            const deliverySrc = routeModalOrder.deliveryAddress || routeModalOrder.pickupAddress;
+            return (
+              <OrderRouteMap
+                workshop={{
+                  lat: data?.shopLocation?.lat ?? shopSettings?.shopLat,
+                  lng: data?.shopLocation?.lng ?? shopSettings?.shopLng,
+                  radiusKm: data?.shopLocation?.radiusKm ?? shopSettings?.pickupServiceRadiusKm,
+                  name: data?.shopLocation?.name ?? shopSettings?.shopName,
+                }}
+                pickup={
+                  pickupSrc
+                    ? {
+                        lat: pickupSrc.customerLat,
+                        lng: pickupSrc.customerLng,
+                        label: pickupSrc.fullName || routeModalOrder.customerName,
+                        formattedAddress:
+                          pickupSrc.formattedAddress ||
+                          [pickupSrc.streetAddress, pickupSrc.area, pickupSrc.division].filter(Boolean).join(', '),
+                        streetAddress: pickupSrc.streetAddress,
+                        routeSummary: routeModalOrder.pickupRouteSummary || pickupSrc.routeSummary,
+                      }
+                    : undefined
+                }
+                delivery={
+                  deliverySrc
+                    ? {
+                        lat: deliverySrc.customerLat,
+                        lng: deliverySrc.customerLng,
+                        label: deliverySrc.fullName || routeModalOrder.customerName,
+                        formattedAddress:
+                          deliverySrc.formattedAddress ||
+                          [deliverySrc.streetAddress, deliverySrc.area, deliverySrc.division].filter(Boolean).join(', '),
+                        streetAddress: deliverySrc.streetAddress,
+                        routeSummary: routeModalOrder.deliveryRouteSummary || deliverySrc.routeSummary,
+                      }
+                    : undefined
+                }
+                defaultLeg="delivery"
+                heightClass="h-[300px]"
+              />
+            );
+          })()}
         </ModalShell>
       )}
     </div>

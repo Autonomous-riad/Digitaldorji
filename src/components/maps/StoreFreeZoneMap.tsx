@@ -16,15 +16,29 @@ import {
   AlertTriangle,
   Store,
   Crosshair,
+  X,
+  Check,
+  ChevronLeft,
+  Route as RouteIcon,
+  Clock,
 } from 'lucide-react';
+import { ViewportPortal } from '../common/ViewportPortal';
 import {
   DEFAULT_SHOP_LAT,
   DEFAULT_SHOP_LNG,
   DEFAULT_SERVICE_RADIUS_KM,
   evaluateStoreFreeZone,
 } from '../../utils/geoDistance';
+import type { RouteMetricsSummary } from '../../types/tailor';
+import { computeDrivingRouteOnce, formatRouteDuration } from '../../utils/googleMapsLinks';
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
+const STORE_MAP_LIBRARIES: ('places' | 'routes' | 'geometry' | 'marker')[] = [
+  'places',
+  'routes',
+  'geometry',
+  'marker',
+];
 
 export type LocationSelectionSource =
   | 'place_autocomplete'
@@ -52,6 +66,8 @@ export interface StoreFreeZoneSelection {
   /** Populated only from Places API Autocomplete search; never via Reverse Geocoding */
   formattedAddress?: string;
   displayName?: string;
+  /** Operational driving distance & travel time computed via Google Routes API on confirm */
+  routeSummary?: RouteMetricsSummary;
 }
 
 export interface MapFocusTarget {
@@ -69,6 +85,8 @@ export interface StoreFreeZoneMapProps {
   radiusKm: number;
   selectedLat?: number;
   selectedLng?: number;
+  selectedFormattedAddress?: string;
+  selectedRouteSummary?: RouteMetricsSummary;
   onSelectLocation: (selection: StoreFreeZoneSelection) => void;
   t?: (en: string, bn: string) => string;
   heightClassName?: string;
@@ -87,6 +105,12 @@ export interface StoreFreeZoneMapProps {
   inZoneFeeLabelBn?: string;
   emptyHintEn?: string;
   emptyHintBn?: string;
+  locationTitleEn?: string;
+  locationTitleBn?: string;
+  pinTooltipEn?: string;
+  pinTooltipBn?: string;
+  confirmButtonLabelEn?: string;
+  confirmButtonLabelBn?: string;
   legendCircleLabelEn?: string;
   legendCircleLabelBn?: string;
   /** Whether to show the built-in status banner under the map */
@@ -144,7 +168,7 @@ const FreeZoneCircleOverlay: React.FC<{
 
 /**
  * Pans the map smoothly only when an explicit camera action occurs (search, GPS,
- * "Center on Store", or selecting a saved zone), never fighting manual user pan/zoom gestures.
+ * "Center on Store", map tap, or selecting a saved zone), never fighting manual user pan/zoom gestures.
  */
 const CameraActionController: React.FC<{
   panRequest: MapFocusTarget | null;
@@ -160,6 +184,66 @@ const CameraActionController: React.FC<{
       map.setZoom(panRequest.zoom);
     }
   }, [map, panRequest?.seq, panRequest?.lat, panRequest?.lng, panRequest?.zoom]);
+
+  return null;
+};
+
+/**
+ * Keeps the locked inline mini-map preview centered whenever coordinates change
+ * (via Confirm Location, quick GPS, or a saved address preset).
+ */
+const PreviewCameraSync: React.FC<{
+  lat: number;
+  lng: number;
+  zoom: number;
+}> = ({ lat, lng, zoom }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map) return;
+    map.setCenter({ lat, lng });
+    map.setZoom(zoom);
+  }, [map, lat, lng, zoom]);
+
+  return null;
+};
+
+/**
+ * Tracks map panning and center settlement for the fixed center-pin picker mode.
+ * Reads map.getCenter() locally with zero external API requests.
+ */
+const CustomerCenterTracker: React.FC<{
+  pendingSourceRef: React.MutableRefObject<LocationSelectionSource>;
+  onPanStateChange: (panning: boolean) => void;
+  onCenterSettled: (lat: number, lng: number, source: LocationSelectionSource) => void;
+}> = ({ pendingSourceRef, onPanStateChange, onCenterSettled }) => {
+  const map = useMap();
+  const onPanRef = useRef(onPanStateChange);
+  const onSettledRef = useRef(onCenterSettled);
+  onPanRef.current = onPanStateChange;
+  onSettledRef.current = onCenterSettled;
+
+  useEffect(() => {
+    if (!map || typeof google === 'undefined' || !google.maps?.event) return;
+
+    const dragStartListener = map.addListener('dragstart', () => {
+      pendingSourceRef.current = 'marker_drag';
+      onPanRef.current(true);
+    });
+
+    const idleListener = map.addListener('idle', () => {
+      onPanRef.current(false);
+      const center = map.getCenter();
+      if (!center) return;
+      onSettledRef.current(center.lat(), center.lng(), pendingSourceRef.current);
+      pendingSourceRef.current = 'marker_drag';
+    });
+
+    return () => {
+      google.maps.event.removeListener(dragStartListener);
+      google.maps.event.removeListener(idleListener);
+    };
+  }, [map, pendingSourceRef]);
 
   return null;
 };
@@ -265,7 +349,7 @@ const PlacesAutocompleteControl: React.FC<{
     <div className="relative z-30 flex-1 min-w-0">
       <div
         ref={containerRef}
-        className="relative w-full min-h-[42px] rounded-xl border border-stone-300 bg-white shadow-2xs focus-within:border-purple-800 focus-within:ring-2 focus-within:ring-purple-900/15 [&>gmp-place-autocomplete]:w-full [&>gmp-place-autocomplete]:rounded-xl"
+        className="relative w-full min-h-[44px] rounded-xl border border-[#C5CBD4] bg-white shadow-2xs focus-within:border-[#2C3A52] focus-within:ring-2 focus-within:ring-[#2C3A52]/20 [&>gmp-place-autocomplete]:w-full [&>gmp-place-autocomplete]:rounded-xl"
       />
       {!placesLib && (
         <div className="absolute inset-0 flex items-center gap-2 px-3 bg-stone-50 text-xs text-stone-600 rounded-xl pointer-events-none">
@@ -274,8 +358,8 @@ const PlacesAutocompleteControl: React.FC<{
               <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               <span className="truncate">
                 {t(
-                  'Search unavailable — tap map directly or use GPS',
-                  'সার্চ লোড হয়নি — সরাসরি ম্যাপে ক্লিক বা জিপিএস ব্যবহার করুন'
+                  'Search unavailable — drag or tap map, or use GPS',
+                  'সার্চ লোড হয়নি — ম্যাপ সরান, ট্যাপ করুন বা জিপিএস ব্যবহার করুন'
                 )}
               </span>
             </>
@@ -291,7 +375,885 @@ const PlacesAutocompleteControl: React.FC<{
   );
 };
 
-const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
+interface DraftLocationState {
+  lat: number;
+  lng: number;
+  source: LocationSelectionSource;
+  formattedAddress?: string;
+  displayName?: string;
+}
+
+const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
+  shopLat,
+  shopLng,
+  shopName = 'Digital Dorji Workshop',
+  radiusKm,
+  selectedLat,
+  selectedLng,
+  selectedFormattedAddress,
+  selectedRouteSummary,
+  onSelectLocation,
+  t = defaultTranslate,
+  outOfZoneMessageEn,
+  outOfZoneMessageBn,
+  inZoneLabelEn,
+  inZoneLabelBn,
+  inZoneFeeLabelEn,
+  inZoneFeeLabelBn,
+  emptyHintEn,
+  emptyHintBn,
+  locationTitleEn,
+  locationTitleBn,
+  pinTooltipEn,
+  pinTooltipBn,
+  confirmButtonLabelEn,
+  confirmButtonLabelBn,
+}) => {
+  const safeShopLat = Number.isFinite(shopLat) ? shopLat : DEFAULT_SHOP_LAT;
+  const safeShopLng = Number.isFinite(shopLng) ? shopLng : DEFAULT_SHOP_LNG;
+  const safeRadiusKm =
+    Number.isFinite(radiusKm) && radiusKm > 0 ? radiusKm : DEFAULT_SERVICE_RADIUS_KM;
+
+  const routesLib = useMapsLibrary('routes');
+  const geometryLib = useMapsLibrary('geometry');
+
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
+  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [confirmedPlaceLabel, setConfirmedPlaceLabel] = useState<string>(selectedFormattedAddress || '');
+  const [confirmedRouteSummary, setConfirmedRouteSummary] = useState<RouteMetricsSummary | null>(
+    selectedRouteSummary || null
+  );
+  const [isComputingRoute, setIsComputingRoute] = useState(false);
+  const [isPanning, setIsPanning] = useState(false);
+  const [panRequest, setPanRequest] = useState<MapFocusTarget | null>(null);
+
+  const defaultOverviewZoom =
+    safeRadiusKm <= 2 ? 14 : safeRadiusKm <= 5 ? 13 : safeRadiusKm <= 10 ? 12 : 11;
+
+  const [draftLocation, setDraftLocation] = useState<DraftLocationState>(() => ({
+    lat: typeof selectedLat === 'number' && Number.isFinite(selectedLat) ? selectedLat : safeShopLat,
+    lng: typeof selectedLng === 'number' && Number.isFinite(selectedLng) ? selectedLng : safeShopLng,
+    source: 'map_click',
+  }));
+
+  const pendingSourceRef = useRef<LocationSelectionSource>('marker_drag');
+  const onSelectRef = useRef(onSelectLocation);
+  onSelectRef.current = onSelectLocation;
+  const lastEmittedCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
+  const routeRequestSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (selectedFormattedAddress && !confirmedPlaceLabel) {
+      setConfirmedPlaceLabel(selectedFormattedAddress);
+    }
+  }, [selectedFormattedAddress]);
+
+  useEffect(() => {
+    if (selectedRouteSummary) {
+      setConfirmedRouteSummary(selectedRouteSummary);
+    }
+  }, [selectedRouteSummary?.distanceMeters, selectedRouteSummary?.durationSeconds]);
+
+  useEffect(() => {
+    if (typeof selectedLat !== 'number' || typeof selectedLng !== 'number') {
+      setConfirmedPlaceLabel('');
+      setConfirmedRouteSummary(null);
+      return;
+    }
+    if (lastEmittedCoordsRef.current) {
+      const matchesLast =
+        Math.abs(lastEmittedCoordsRef.current.lat - selectedLat) < 1e-5 &&
+        Math.abs(lastEmittedCoordsRef.current.lng - selectedLng) < 1e-5;
+      if (!matchesLast) {
+        setConfirmedPlaceLabel(selectedFormattedAddress || '');
+        setConfirmedRouteSummary(selectedRouteSummary || null);
+      }
+    }
+  }, [selectedLat, selectedLng]);
+
+  const computeAndAttachRoute = useCallback(
+    (baseSelection: StoreFreeZoneSelection) => {
+      const seq = ++routeRequestSeqRef.current;
+      setIsComputingRoute(true);
+      computeDrivingRouteOnce(
+        { lat: safeShopLat, lng: safeShopLng },
+        { lat: baseSelection.lat, lng: baseSelection.lng },
+        routesLib,
+        geometryLib
+      )
+        .then((res) => {
+          if (routeRequestSeqRef.current !== seq) return;
+          setIsComputingRoute(false);
+          if (!res?.summary) return;
+          setConfirmedRouteSummary(res.summary);
+          onSelectRef.current({
+            ...baseSelection,
+            routeSummary: res.summary,
+          });
+        })
+        .catch(() => {
+          if (routeRequestSeqRef.current === seq) {
+            setIsComputingRoute(false);
+          }
+        });
+    },
+    [safeShopLat, safeShopLng, routesLib, geometryLib]
+  );
+
+  const evaluation = evaluateStoreFreeZone(
+    selectedLat,
+    selectedLng,
+    safeShopLat,
+    safeShopLng,
+    safeRadiusKm
+  );
+
+  const draftEvaluation = evaluateStoreFreeZone(
+    draftLocation.lat,
+    draftLocation.lng,
+    safeShopLat,
+    safeShopLng,
+    safeRadiusKm
+  );
+
+  const openPickerModal = () => {
+    setGpsError(null);
+    const hasExisting =
+      evaluation.hasCoordinates &&
+      typeof selectedLat === 'number' &&
+      typeof selectedLng === 'number';
+
+    setDraftLocation({
+      lat: hasExisting ? selectedLat : safeShopLat,
+      lng: hasExisting ? selectedLng : safeShopLng,
+      source: 'map_click',
+      formattedAddress: confirmedPlaceLabel || undefined,
+    });
+    pendingSourceRef.current = 'marker_drag';
+    setIsPanning(false);
+    setIsPickerOpen(true);
+  };
+
+  useEffect(() => {
+    if (!isPickerOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsPickerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isPickerOpen]);
+
+  const handleUseMyGps = (commitImmediately: boolean) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsError(
+        t(
+          'GPS location is not supported in this browser. Tap "Pin Location on Map" to choose your spot.',
+          'এই ব্রাউজারে জিপিএস সাপোর্ট করে না। "ম্যাপে পিন করুন" চেপে আপনার অবস্থান বেছে নিন।'
+        )
+      );
+      return;
+    }
+
+    setGpsError(null);
+    setIsLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setIsLocatingGps(false);
+        const cleanLat = Number(pos.coords.latitude.toFixed(6));
+        const cleanLng = Number(pos.coords.longitude.toFixed(6));
+
+        if (commitImmediately) {
+          const evalNow = evaluateStoreFreeZone(
+            cleanLat,
+            cleanLng,
+            safeShopLat,
+            safeShopLng,
+            safeRadiusKm
+          );
+          setConfirmedPlaceLabel('');
+          setConfirmedRouteSummary(null);
+          lastEmittedCoordsRef.current = { lat: cleanLat, lng: cleanLng };
+          const selection: StoreFreeZoneSelection = {
+            lat: cleanLat,
+            lng: cleanLng,
+            distanceKm: evalNow.distanceKm ?? 0,
+            isInsideFreeZone: evalNow.isInsideFreeZone,
+            source: 'gps',
+          };
+          onSelectRef.current(selection);
+          computeAndAttachRoute(selection);
+          return;
+        }
+
+        pendingSourceRef.current = 'gps';
+        setDraftLocation({
+          lat: cleanLat,
+          lng: cleanLng,
+          source: 'gps',
+        });
+        setPanRequest((prev) => ({
+          lat: cleanLat,
+          lng: cleanLng,
+          zoom: 16,
+          seq: (prev?.seq || 0) + 1,
+        }));
+      },
+      (err) => {
+        setIsLocatingGps(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setGpsError(
+            t(
+              'Location permission was denied. Tap "Pin Location on Map" to search or place your pin.',
+              'লোকেশন পারমিশন দেওয়া হয়নি। ঠিকানা খুঁজতে বা পিন করতে "ম্যাপে পিন করুন" চাপুন।'
+            )
+          );
+        } else {
+          setGpsError(
+            t(
+              'Could not read your GPS position. Tap "Pin Location on Map" to mark your spot.',
+              'জিপিএস লোকেশন পাওয়া যায়নি। "ম্যাপে পিন করুন" দিয়ে আপনার অবস্থান চিহ্নিত করুন।'
+            )
+          );
+        }
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    );
+  };
+
+  const handlePlaceChosen = useCallback(
+    (lat: number, lng: number, formattedAddress?: string, displayName?: string) => {
+      setGpsError(null);
+      const cleanLat = Number(lat.toFixed(6));
+      const cleanLng = Number(lng.toFixed(6));
+      pendingSourceRef.current = 'place_autocomplete';
+      setDraftLocation({
+        lat: cleanLat,
+        lng: cleanLng,
+        source: 'place_autocomplete',
+        formattedAddress,
+        displayName,
+      });
+      setPanRequest((prev) => ({
+        lat: cleanLat,
+        lng: cleanLng,
+        zoom: 16,
+        seq: (prev?.seq || 0) + 1,
+      }));
+    },
+    []
+  );
+
+  const handleMapTap = useCallback((event: MapMouseEvent) => {
+    const latLng = event.detail.latLng;
+    if (!latLng) return;
+    setGpsError(null);
+    const cleanLat = Number(latLng.lat.toFixed(6));
+    const cleanLng = Number(latLng.lng.toFixed(6));
+    pendingSourceRef.current = 'map_click';
+    setDraftLocation({
+      lat: cleanLat,
+      lng: cleanLng,
+      source: 'map_click',
+    });
+    setPanRequest((prev) => ({
+      lat: cleanLat,
+      lng: cleanLng,
+      seq: (prev?.seq || 0) + 1,
+    }));
+  }, []);
+
+  const handleCenterSettled = useCallback(
+    (lat: number, lng: number, source: LocationSelectionSource) => {
+      const cleanLat = Number(lat.toFixed(6));
+      const cleanLng = Number(lng.toFixed(6));
+      setDraftLocation((prev) => {
+        if (source === 'place_autocomplete') {
+          return {
+            ...prev,
+            lat: cleanLat,
+            lng: cleanLng,
+            source: 'place_autocomplete',
+          };
+        }
+        return {
+          lat: cleanLat,
+          lng: cleanLng,
+          source,
+        };
+      });
+    },
+    []
+  );
+
+  const handleCenterOnStore = () => {
+    pendingSourceRef.current = 'map_click';
+    setDraftLocation({
+      lat: safeShopLat,
+      lng: safeShopLng,
+      source: 'map_click',
+    });
+    setPanRequest((prev) => ({
+      lat: safeShopLat,
+      lng: safeShopLng,
+      zoom: defaultOverviewZoom,
+      seq: (prev?.seq || 0) + 1,
+    }));
+  };
+
+  const handleConfirmLocation = () => {
+    const cleanLat = Number(draftLocation.lat.toFixed(6));
+    const cleanLng = Number(draftLocation.lng.toFixed(6));
+    const evalNow = evaluateStoreFreeZone(
+      cleanLat,
+      cleanLng,
+      safeShopLat,
+      safeShopLng,
+      safeRadiusKm
+    );
+
+    const nextLabel = draftLocation.formattedAddress || draftLocation.displayName || '';
+    setConfirmedPlaceLabel(nextLabel);
+    setConfirmedRouteSummary(null);
+    lastEmittedCoordsRef.current = { lat: cleanLat, lng: cleanLng };
+
+    const selection: StoreFreeZoneSelection = {
+      lat: cleanLat,
+      lng: cleanLng,
+      distanceKm: evalNow.distanceKm ?? 0,
+      isInsideFreeZone: evalNow.isInsideFreeZone,
+      source: draftLocation.source,
+      formattedAddress: draftLocation.formattedAddress,
+      displayName: draftLocation.displayName,
+    };
+    onSelectRef.current(selection);
+    computeAndAttachRoute(selection);
+    setIsPickerOpen(false);
+  };
+
+  const previewCenter =
+    evaluation.hasCoordinates &&
+    typeof selectedLat === 'number' &&
+    typeof selectedLng === 'number'
+      ? { lat: selectedLat, lng: selectedLng }
+      : { lat: safeShopLat, lng: safeShopLng };
+
+  const previewZoom = evaluation.hasCoordinates ? 15 : defaultOverviewZoom;
+
+  const modalInitialCenter = previewCenter;
+  const modalInitialZoom = evaluation.hasCoordinates ? 16 : defaultOverviewZoom;
+
+  const centerTooltipText = isPanning
+    ? t('Release to set pin', 'পিন বসাতে ছেড়ে দিন')
+    : t(
+        pinTooltipEn || 'Your order will be delivered here',
+        pinTooltipBn || 'আপনার অর্ডারটি এখানে ডেলিভারি হবে'
+      );
+
+  return (
+    <div className="space-y-2.5">
+      {/* Compact Inline Mini-Map Preview + Location Action Bar (Search Bar Moves Inside Picker) */}
+      <div className="rounded-2xl border border-[#DCE0E6] bg-[#FCFBF8] p-2.5 space-y-2.5">
+        {/* Non-Scroll-Blocking Mini-Map Snapshot */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={openPickerModal}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              openPickerModal();
+            }
+          }}
+          aria-label={t(
+            evaluation.hasCoordinates
+              ? 'Open full-screen map to change your location pin'
+              : 'Open full-screen map to pin your location',
+            evaluation.hasCoordinates
+              ? 'অবস্থান পরিবর্তন করতে ফুল-স্ক্রিন ম্যাপ খুলুন'
+              : 'অবস্থান পিন করতে ফুল-স্ক্রিন ম্যাপ খুলুন'
+          )}
+          className="group relative w-full h-[132px] sm:h-[148px] rounded-xl overflow-hidden border border-[#DCE0E6] bg-stone-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]"
+        >
+          <GoogleMap
+            mapId="DEMO_MAP_ID"
+            internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+            defaultCenter={previewCenter}
+            defaultZoom={previewZoom}
+            gestureHandling="none"
+            disableDefaultUI={true}
+            clickableIcons={false}
+            className="w-full h-full pointer-events-none"
+          >
+            <PreviewCameraSync
+              lat={previewCenter.lat}
+              lng={previewCenter.lng}
+              zoom={previewZoom}
+            />
+            <FreeZoneCircleOverlay
+              shopLat={safeShopLat}
+              shopLng={safeShopLng}
+              radiusKm={safeRadiusKm}
+            />
+            <AdvancedMarker
+              position={{ lat: safeShopLat, lng: safeShopLng }}
+              title={shopName}
+              zIndex={10}
+            >
+              <div className="flex flex-col items-center pointer-events-none select-none">
+                <div className="px-2 py-0.5 rounded-md bg-[#2C3A52] text-[#FCFBF8] text-[10px] font-bold shadow-sm border border-white/85 flex items-center gap-1 whitespace-nowrap">
+                  <Store className="w-2.5 h-2.5 text-amber-300 shrink-0" />
+                  <span>{t('Store', 'স্টোর')}</span>
+                </div>
+                <div className="w-2 h-2 rounded-full bg-[#2C3A52] border-[1.5px] border-white -mt-0.5" />
+              </div>
+            </AdvancedMarker>
+          </GoogleMap>
+
+          {/* Transparent Tap Overlay so vertical form scrolling is never hijacked */}
+          <div className="absolute inset-0 z-10 bg-transparent group-hover:bg-[#1E2530]/5 transition-colors" />
+
+          {/* Centered Teardrop Pin & Anchor Dot */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+          >
+            <div className="relative flex items-center justify-center">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#1E2530] border-[1.5px] border-white shadow-xs" />
+              <div className="absolute bottom-1/2 left-1/2 -translate-x-1/2 mb-1.5 flex flex-col items-center">
+                <div
+                  className={`w-8 h-8 rounded-full rounded-bl-none -rotate-45 border-2 border-white shadow-md flex items-center justify-center ${
+                    !evaluation.hasCoordinates
+                      ? 'bg-[#EA580C]'
+                      : evaluation.isInsideFreeZone
+                      ? 'bg-[#059669]'
+                      : 'bg-[#DC2626]'
+                  }`}
+                >
+                  <span className="w-2.5 h-2.5 rounded-full bg-white rotate-45" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="pointer-events-none absolute top-2.5 right-2.5 z-20 px-2.5 py-1 rounded-lg bg-[#FCFBF8]/95 border border-[#DCE0E6] shadow-xs text-[11px] font-semibold text-[#1E2530]">
+            {evaluation.hasCoordinates
+              ? t('Tap map to adjust', 'সরাতে ম্যাপে ট্যাপ করুন')
+              : t('Tap map to pin', 'পিন করতে ম্যাপে ট্যাপ করুন')}
+          </div>
+        </div>
+
+        {/* Attached Location Summary & Pin Action Row */}
+        <div
+          className={`rounded-xl border px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors ${
+            !evaluation.hasCoordinates
+              ? 'bg-white border-[#DCE0E6] text-[#1E2530]'
+              : evaluation.isInsideFreeZone
+              ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950'
+              : 'bg-red-50/80 border-red-300 text-red-950'
+          }`}
+        >
+          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+            {!evaluation.hasCoordinates ? (
+              <MapPin className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
+            ) : evaluation.isInsideFreeZone ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+            )}
+
+            <div className="min-w-0 flex-1 space-y-0.5">
+              {!evaluation.hasCoordinates ? (
+                <>
+                  <p className="text-xs sm:text-[13px] font-bold text-[#1E2530] truncate">
+                    {t(
+                      locationTitleEn || 'Area & Map Location',
+                      locationTitleBn || 'এলাকা ও ম্যাপ অবস্থান'
+                    )}
+                  </p>
+                  <p className="text-[11px] text-[#5C6677] leading-snug line-clamp-2">
+                    {t(
+                      emptyHintEn ||
+                        `Pin your location on the map (green ${safeRadiusKm.toFixed(1)} km local zone around store).`,
+                      emptyHintBn ||
+                        `ম্যাপে আপনার অবস্থান পিন করুন (স্টোরের ${safeRadiusKm.toFixed(1)} কি.মি. সবুজ লোকাল জোন)।`
+                    )}
+                  </p>
+                </>
+              ) : evaluation.isInsideFreeZone ? (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-bold text-emerald-950">
+                    <span>{t('Location Confirmed', 'অবস্থান নিশ্চিত হয়েছে')}</span>
+                    <span className="text-emerald-700/50" aria-hidden="true">·</span>
+                    <span>
+                      {t(
+                        inZoneLabelEn || 'Inside Local Service Zone',
+                        inZoneLabelBn || 'লোকাল সার্ভিস জোনের ভেতরে'
+                      )}
+                    </span>
+                    <span className="text-emerald-700/50" aria-hidden="true">·</span>
+                    <span className="text-emerald-800 tabular-nums">
+                      {t(inZoneFeeLabelEn || '৳0 FREE', inZoneFeeLabelBn || '৳০ ফ্রি')}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-emerald-900/85 truncate tabular-nums">
+                    {confirmedPlaceLabel
+                      ? `${confirmedPlaceLabel} · ${evaluation.distanceKm?.toFixed(2)} km ${t('from store', 'দূরে')}`
+                      : t(
+                          `Pinned ${evaluation.distanceKm?.toFixed(2)} km from store (within ${safeRadiusKm.toFixed(1)} km zone)`,
+                          `স্টোর থেকে ${evaluation.distanceKm?.toFixed(2)} কি.মি. দূরে পিন করা হয়েছে (${safeRadiusKm.toFixed(1)} কি.মি. জোন)`
+                        )}
+                  </p>
+                  {(confirmedRouteSummary || isComputingRoute) && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-900/90 tabular-nums pt-0.5">
+                      {isComputingRoute ? (
+                        <>
+                          <Loader2 className="w-3 h-3 animate-spin text-emerald-700 shrink-0" />
+                          <span>{t('Estimating road drive time...', 'সড়ক দূরত্ব ও সময় হিসাব হচ্ছে...')}</span>
+                        </>
+                      ) : confirmedRouteSummary ? (
+                        <>
+                          <RouteIcon className="w-3 h-3 text-emerald-700 shrink-0" />
+                          <span>
+                            {t('Road Route:', 'সড়ক দূরত্ব:')} {confirmedRouteSummary.distanceKm.toFixed(1)} km
+                          </span>
+                          <span className="opacity-50">·</span>
+                          <Clock className="w-3 h-3 text-emerald-700 shrink-0" />
+                          <span>~{formatRouteDuration(confirmedRouteSummary.durationMinutes)}</span>
+                        </>
+                      ) : null}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-bold text-red-950">
+                    <span>{t('Pinned Outside Local Zone', 'লোকাল জোনের বাইরে পিন করা হয়েছে')}</span>
+                    <span className="text-red-700/50" aria-hidden="true">·</span>
+                    <span className="tabular-nums">
+                      {evaluation.distanceKm?.toFixed(2)} km {t('from store', 'দূরে')} ({t('Limit', 'সীমা')}:{' '}
+                      {safeRadiusKm.toFixed(1)} km)
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-red-900/85 leading-snug line-clamp-2">
+                    {confirmedPlaceLabel ? `${confirmedPlaceLabel} · ` : ''}
+                    {t(
+                      outOfZoneMessageEn ||
+                        `Outside our ${safeRadiusKm.toFixed(1)} km local zone.`,
+                      outOfZoneMessageBn ||
+                        `আমাদের ${safeRadiusKm.toFixed(1)} কি.মি. লোকাল জোনের বাইরে।`
+                    )}
+                  </p>
+                  {confirmedRouteSummary && (
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-red-900/90 tabular-nums pt-0.5">
+                      <RouteIcon className="w-3 h-3 text-red-700 shrink-0" />
+                      <span>
+                        {t('Road Route:', 'সড়ক দূরত্ব:')} {confirmedRouteSummary.distanceKm.toFixed(1)} km
+                      </span>
+                      <span className="opacity-50">·</span>
+                      <Clock className="w-3 h-3 text-red-700 shrink-0" />
+                      <span>~{formatRouteDuration(confirmedRouteSummary.durationMinutes)}</span>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleUseMyGps(true)}
+              disabled={isLocatingGps}
+              title={t('Use current GPS location', 'বর্তমান জিপিএস অবস্থান ব্যবহার করুন')}
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#DCE0E6] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              {isLocatingGps ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2C3A52] shrink-0" />
+              ) : (
+                <Navigation className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+              )}
+              <span>{t('GPS', 'জিপিএস')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={openPickerModal}
+              className={
+                evaluation.hasCoordinates
+                  ? 'min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EFECE6] text-[#2C3A52] border border-[#C5CBD4] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap'
+                  : 'min-h-[40px] px-4 py-2 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs'
+              }
+            >
+              {!evaluation.hasCoordinates && <MapPin className="w-3.5 h-3.5 shrink-0" />}
+              <span>
+                {evaluation.hasCoordinates
+                  ? t('Change', 'পরিবর্তন')
+                  : t('Pin Location on Map', 'ম্যাপে পিন করুন')}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {gpsError && !isPickerOpen && (
+        <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+          <span>{gpsError}</span>
+        </div>
+      )}
+
+      {/* Full-Screen Confirm Location Map Picker (With Search Bar Inside) */}
+      {isPickerOpen && (
+        <ViewportPortal>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('Confirm location', 'অবস্থান নিশ্চিত করুন')}
+            className="fixed inset-0 z-50 h-[100dvh] w-full bg-[#F6F4EF] text-[#1E2530] flex flex-col overflow-hidden animate-fadeIn"
+          >
+            {/* Top Header (< Confirm location + Embedded Places Search; no overflow-hidden) */}
+            <div className="relative z-30 shrink-0 bg-[#FCFBF8] border-b border-[#DCE0E6] px-3.5 pt-3 pb-2.5 space-y-2.5 shadow-2xs">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setIsPickerOpen(false)}
+                  aria-label={t('Back', 'পিছনে যান')}
+                  className="w-10 h-10 rounded-full bg-white hover:bg-[#EFECE6] text-[#1E2530] border border-[#DCE0E6] flex items-center justify-center shrink-0 cursor-pointer shadow-2xs transition-colors"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-base font-bold text-[#1E2530] tracking-tight truncate">
+                    {t('Confirm location', 'অবস্থান নিশ্চিত করুন')}
+                  </h2>
+                  <p className="text-[11px] text-[#5C6677] truncate">
+                    {t(
+                      'Search an area or move the map to place the pin',
+                      'এলাকা সার্চ করুন অথবা পিন বসাতে ম্যাপ সরান'
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <PlacesAutocompleteControl
+                placeholder={t(
+                  'Search area, road, or landmark on Google Maps...',
+                  'গুগল ম্যাপে এলাকা, রোড বা ল্যান্ডমার্ক খুঁজুন...'
+                )}
+                t={t}
+                onPlaceChosen={handlePlaceChosen}
+              />
+            </div>
+
+            {gpsError && (
+              <div className="relative z-20 shrink-0 px-3.5 py-2 bg-amber-50 border-b border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                <span className="flex-1">{gpsError}</span>
+                <button
+                  type="button"
+                  onClick={() => setGpsError(null)}
+                  className="text-amber-800 hover:text-amber-950 p-1 cursor-pointer"
+                  aria-label="Dismiss error"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Full-Viewport Interactive Map Canvas */}
+            <div className="relative flex-1 min-h-0 w-full bg-stone-100">
+              <GoogleMap
+                mapId="DEMO_MAP_ID"
+                internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+                defaultCenter={modalInitialCenter}
+                defaultZoom={modalInitialZoom}
+                gestureHandling="greedy"
+                disableDefaultUI={true}
+                onClick={handleMapTap}
+                className="w-full h-full"
+              >
+                <FreeZoneCircleOverlay
+                  shopLat={safeShopLat}
+                  shopLng={safeShopLng}
+                  radiusKm={safeRadiusKm}
+                />
+                <CameraActionController panRequest={panRequest} />
+                <CustomerCenterTracker
+                  pendingSourceRef={pendingSourceRef}
+                  onPanStateChange={setIsPanning}
+                  onCenterSettled={handleCenterSettled}
+                />
+
+                {/* Clearly Labeled Workshop / Store Marker */}
+                <AdvancedMarker
+                  position={{ lat: safeShopLat, lng: safeShopLng }}
+                  title={shopName}
+                  zIndex={10}
+                >
+                  <div className="flex flex-col items-center pointer-events-none select-none">
+                    <div className="px-2 py-0.5 rounded-md bg-[#2C3A52] text-[#FCFBF8] text-[10px] font-bold shadow-md border border-white/85 flex items-center gap-1 whitespace-nowrap">
+                      <Store className="w-3 h-3 text-amber-300 shrink-0" />
+                      <span>{t('Our Store', 'আমাদের স্টোর')}</span>
+                    </div>
+                    <div className="w-2.5 h-2.5 rounded-full bg-[#2C3A52] border-2 border-white shadow-sm -mt-0.5" />
+                  </div>
+                </AdvancedMarker>
+              </GoogleMap>
+
+              {/* Fixed Center Teardrop Pin + Dark Tooltip Callout + Anchor Dot */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+              >
+                <div className="relative flex items-center justify-center">
+                  <span
+                    className={`w-3 h-3 rounded-full bg-[#1E2530] border-2 border-white shadow-sm transition-all duration-150 ${
+                      isPanning ? 'scale-75 opacity-60' : 'scale-100 opacity-95'
+                    }`}
+                  />
+
+                  <div className="absolute bottom-1/2 left-1/2 -translate-x-1/2 mb-1.5 flex flex-col items-center">
+                    <div
+                      className={`relative mb-2.5 px-3.5 py-2 rounded-xl bg-[#1E2530] text-[#FCFBF8] text-xs font-semibold shadow-[0_8px_20px_rgba(30,37,48,0.28)] whitespace-nowrap transition-transform duration-150 ${
+                        isPanning ? '-translate-y-1.5' : 'translate-y-0'
+                      }`}
+                    >
+                      <span>{centerTooltipText}</span>
+                      <span className="absolute left-1/2 -bottom-1 -translate-x-1/2 w-2.5 h-2.5 bg-[#1E2530] rotate-45" />
+                    </div>
+
+                    <div
+                      className={`w-9 h-9 rounded-full rounded-bl-none -rotate-45 border-2 border-white shadow-[0_6px_14px_rgba(30,37,48,0.28)] flex items-center justify-center transition-transform duration-150 ease-out ${
+                        isPanning ? '-translate-y-1.5 scale-105' : 'translate-y-0 scale-100'
+                      } ${
+                        draftEvaluation.isInsideFreeZone ? 'bg-[#059669]' : 'bg-[#EA580C]'
+                      }`}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full bg-white rotate-45" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Floating Bottom-Right Circular Controls (Store Recenter + GPS) */}
+              <div className="absolute bottom-4 right-3.5 z-20 flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleCenterOnStore}
+                  aria-label={t('Center map on store', 'স্টোরের লোকেশনে ফিরুন')}
+                  title={t('Center map on store', 'স্টোরের লোকেশনে ফিরুন')}
+                  className="w-11 h-11 rounded-full bg-white hover:bg-[#EFECE6] text-[#1E2530] border border-[#DCE0E6] shadow-md flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <Store className="w-4 h-4 text-[#2C3A52]" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleUseMyGps(false)}
+                  disabled={isLocatingGps}
+                  aria-label={t('Use My GPS', 'আমার জিপিএস')}
+                  title={t('Use My GPS', 'আমার জিপিএস')}
+                  className="w-11 h-11 rounded-full bg-white hover:bg-[#EFECE6] text-[#1E2530] border border-[#DCE0E6] shadow-md flex items-center justify-center cursor-pointer transition-colors disabled:opacity-60"
+                >
+                  {isLocatingGps ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-[#2C3A52]" />
+                  ) : (
+                    <Navigation className="w-4 h-4 text-[#1E2530]" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Sticky Bottom Sheet: Compact Zone Status Badge + Confirm Location CTA */}
+            <div className="shrink-0 bg-[#FCFBF8] border-t border-[#DCE0E6] px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] space-y-2.5 shadow-[0_-6px_20px_rgba(30,37,48,0.08)]">
+              <div
+                className={`rounded-xl border px-3 py-2 flex items-start gap-2 ${
+                  draftEvaluation.isInsideFreeZone
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                    : 'bg-red-50 border-red-300 text-red-950'
+                }`}
+              >
+                {draftEvaluation.isInsideFreeZone ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                )}
+
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-bold">
+                    <span>
+                      {draftEvaluation.isInsideFreeZone
+                        ? t(
+                            inZoneLabelEn || 'Inside Local Service Zone',
+                            inZoneLabelBn || 'লোকাল সার্ভিস জোনের ভেতরে'
+                          )
+                        : t('Outside Local Service Zone', 'লোকাল সার্ভিস জোনের বাইরে')}
+                    </span>
+                    <span className="opacity-50" aria-hidden="true">·</span>
+                    <span className="tabular-nums">
+                      {(draftEvaluation.distanceKm ?? 0).toFixed(2)} km / {safeRadiusKm.toFixed(1)} km
+                    </span>
+                    {draftEvaluation.isInsideFreeZone && (
+                      <>
+                        <span className="opacity-50" aria-hidden="true">·</span>
+                        <span className="text-emerald-800 tabular-nums">
+                          {t(inZoneFeeLabelEn || '৳0 FREE', inZoneFeeLabelBn || '৳০ ফ্রি')}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {(draftLocation.formattedAddress || draftLocation.displayName) && (
+                    <p className="text-[11px] opacity-85 truncate">
+                      {draftLocation.formattedAddress || draftLocation.displayName}
+                    </p>
+                  )}
+
+                  {!draftEvaluation.isInsideFreeZone && (
+                    <p className="text-[11px] text-red-900 leading-snug line-clamp-2">
+                      {t(
+                        outOfZoneMessageEn ||
+                          `Outside the green ${safeRadiusKm.toFixed(1)} km circle around our store.`,
+                        outOfZoneMessageBn ||
+                          `আমাদের স্টোরের সবুজ ${safeRadiusKm.toFixed(1)} কি.মি. বৃত্তের বাইরে।`
+                      )}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleConfirmLocation}
+                className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+              >
+                <Check className="w-4 h-4 shrink-0" />
+                <span>
+                  {t(
+                    confirmButtonLabelEn || 'Confirm Location & Enter Details',
+                    confirmButtonLabelBn || 'অবস্থান নিশ্চিত করে বিস্তারিত লিখুন'
+                  )}
+                </span>
+              </button>
+            </div>
+          </div>
+        </ViewportPortal>
+      )}
+    </div>
+  );
+};
+
+const StoreFreeZoneMapAdminInner: React.FC<StoreFreeZoneMapProps> = ({
   mode,
   shopLat,
   shopLng,
@@ -306,14 +1268,6 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
   selectedZoneId,
   onSelectZone,
   focusTarget,
-  outOfZoneMessageEn,
-  outOfZoneMessageBn,
-  inZoneLabelEn,
-  inZoneLabelBn,
-  inZoneFeeLabelEn,
-  inZoneFeeLabelBn,
-  emptyHintEn,
-  emptyHintBn,
   legendCircleLabelEn,
   legendCircleLabelBn,
   showStatusBanner = true,
@@ -325,13 +1279,11 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
 
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
-  const [searchedPlaceLabel, setSearchedPlaceLabel] = useState<string>('');
   const [panRequest, setPanRequest] = useState<MapFocusTarget | null>(null);
 
   const onSelectRef = useRef(onSelectLocation);
   onSelectRef.current = onSelectLocation;
 
-  // Sync external focus requests (e.g. selecting a saved zone card in admin)
   const lastExternalFocusSeqRef = useRef<number>(0);
   useEffect(() => {
     if (!focusTarget || focusTarget.seq === lastExternalFocusSeqRef.current) return;
@@ -344,22 +1296,14 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
     }));
   }, [focusTarget?.seq, focusTarget?.lat, focusTarget?.lng, focusTarget?.zoom]);
 
-  const evaluation = evaluateStoreFreeZone(
-    selectedLat,
-    selectedLng,
-    safeShopLat,
-    safeShopLng,
-    safeRadiusKm
-  );
-
   const mappedZones = zones.filter(
-    (z) => typeof z.lat === 'number' && Number.isFinite(z.lat) && typeof z.lng === 'number' && Number.isFinite(z.lng)
+    (z) =>
+      typeof z.lat === 'number' &&
+      Number.isFinite(z.lat) &&
+      typeof z.lng === 'number' &&
+      Number.isFinite(z.lng)
   );
 
-  /**
-   * Purely local synchronous coordinate emitter:
-   * Zero Google Geocoding / Reverse Geocoding requests on map click, marker drag, or GPS fix.
-   */
   const emitLocation = useCallback(
     (
       lat: number,
@@ -384,28 +1328,17 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
         }));
       }
 
-      const evalNow =
-        mode === 'admin'
-          ? { distanceKm: 0, isInsideFreeZone: true }
-          : evaluateStoreFreeZone(cleanLat, cleanLng, safeShopLat, safeShopLng, safeRadiusKm);
-
-      if (source === 'place_autocomplete') {
-        setSearchedPlaceLabel(options?.formattedAddress || options?.displayName || '');
-      } else {
-        setSearchedPlaceLabel('');
-      }
-
       onSelectRef.current({
         lat: cleanLat,
         lng: cleanLng,
-        distanceKm: evalNow.distanceKm ?? 0,
-        isInsideFreeZone: evalNow.isInsideFreeZone,
+        distanceKm: 0,
+        isInsideFreeZone: true,
         source,
         formattedAddress: options?.formattedAddress,
         displayName: options?.displayName,
       });
     },
-    [mode, safeShopLat, safeShopLng, safeRadiusKm]
+    []
   );
 
   const handleMapClick = useCallback(
@@ -473,7 +1406,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
         } else {
           setGpsError(
             t(
-              'Could not read your GPS position. Please tap your exact house on the map.',
+              'Could not read your GPS position. Please tap your exact location on the map.',
               'জিপিএস লোকেশন পাওয়া যায়নি। অনুগ্রহ করে ম্যাপে আপনার অবস্থান ট্যাপ করুন।'
             )
           );
@@ -493,35 +1426,24 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
   };
 
   const defaultCenter =
-    mode === 'customer' &&
-    evaluation.hasCoordinates &&
-    typeof selectedLat === 'number' &&
-    typeof selectedLng === 'number'
+    typeof selectedLat === 'number' && typeof selectedLng === 'number'
       ? { lat: selectedLat, lng: selectedLng }
       : { lat: safeShopLat, lng: safeShopLng };
 
   const defaultZoom =
     safeRadiusKm <= 2 ? 14 : safeRadiusKm <= 5 ? 13 : safeRadiusKm <= 10 ? 12 : 11;
 
-  const mapHeight =
-    heightClassName || (mode === 'admin' ? 'h-[380px] sm:h-[420px]' : 'h-[310px] sm:h-[360px]');
+  const mapHeight = heightClassName || 'h-[380px] sm:h-[420px]';
 
   return (
     <div className="space-y-2.5">
       {/* Search & GPS Controls */}
       <div className="relative z-30 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
         <PlacesAutocompleteControl
-          placeholder={
-            mode === 'admin'
-              ? t(
-                  'Search workshop or store address on Google Maps...',
-                  'গুগল ম্যাপে ওয়ার্কশপ বা স্টোরের ঠিকানা খুঁজুন...'
-                )
-              : t(
-                  'Search your street, area, or landmark on Google Maps...',
-                  'গুগল ম্যাপে আপনার এলাকা, রোড বা ল্যান্ডমার্ক খুঁজুন...'
-                )
-          }
+          placeholder={t(
+            'Search workshop or store address on Google Maps...',
+            'গুগল ম্যাপে ওয়ার্কশপ বা স্টোরের ঠিকানা খুঁজুন...'
+          )}
           t={t}
           onPlaceChosen={handlePlaceChosen}
         />
@@ -583,13 +1505,13 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
           />
           <CameraActionController panRequest={panRequest} />
 
-          {/* Store Pin (Fixed in customer mode, draggable in admin mode) */}
+          {/* Store Pin (Draggable in admin mode) */}
           <AdvancedMarker
             position={{ lat: safeShopLat, lng: safeShopLng }}
             draggable={mode === 'admin'}
             onDragEnd={mode === 'admin' ? handleMarkerDragEnd : undefined}
             title={shopName}
-            zIndex={mode === 'admin' ? 30 : 10}
+            zIndex={30}
           >
             <Pin
               background="#3B0764"
@@ -599,7 +1521,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
             />
           </AdvancedMarker>
 
-          {/* Clickable Saved Zone Markers (Admin mode / whenever zones are provided) */}
+          {/* Clickable Saved Zone Markers */}
           {mappedZones.map((zone) => {
             const isSelected = selectedZoneId === zone.id;
             const isPaused = zone.enabled === false;
@@ -629,27 +1551,6 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
               </AdvancedMarker>
             );
           })}
-
-          {/* Customer Pin (Draggable in customer mode) */}
-          {mode === 'customer' &&
-            evaluation.hasCoordinates &&
-            typeof selectedLat === 'number' &&
-            typeof selectedLng === 'number' && (
-              <AdvancedMarker
-                position={{ lat: selectedLat, lng: selectedLng }}
-                draggable={true}
-                onDragEnd={handleMarkerDragEnd}
-                title={t('Your selected pickup/delivery location', 'আপনার নির্বাচিত লোকেশন')}
-                zIndex={35}
-              >
-                <Pin
-                  background={evaluation.isInsideFreeZone ? '#059669' : '#DC2626'}
-                  borderColor="#FFFFFF"
-                  glyphColor="#FFFFFF"
-                  scale={1.15}
-                />
-              </AdvancedMarker>
-            )}
         </GoogleMap>
 
         {/* Compact Top-Left Map Legend */}
@@ -665,7 +1566,7 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
               legendCircleLabelBn || `সার্ভিস জোন (${safeRadiusKm.toFixed(1)} কি.মি.)`
             )}
           </span>
-          {mode === 'admin' && mappedZones.length > 0 && (
+          {mappedZones.length > 0 && (
             <>
               <span className="inline-flex items-center gap-1 font-medium text-emerald-800">
                 <span className="w-2 h-2 rounded-full bg-[#059669] inline-block shrink-0" />
@@ -677,110 +1578,13 @@ const StoreFreeZoneMapInner: React.FC<StoreFreeZoneMapProps> = ({
               </span>
             </>
           )}
-          {mode === 'customer' && (
-            <span className="text-stone-500 hidden sm:inline">
-              · {t('Tap map or drag pin', 'ম্যাপে ক্লিক বা পিন ড্র্যাগ করুন')}
-            </span>
-          )}
-          {mode === 'admin' && (
-            <span className="text-stone-500 hidden sm:inline">
-              · {t('Drag store pin or click zone markers', 'স্টোর পিন সরান বা জোন পিনে ক্লিক করুন')}
-            </span>
-          )}
+          <span className="text-stone-500 hidden sm:inline">
+            · {t('Drag store pin or click zone markers', 'স্টোর পিন সরান বা জোন পিনে ক্লিক করুন')}
+          </span>
         </div>
       </div>
 
-      {/* Unboxed Live Status & Distance Strip */}
-      {showStatusBanner && mode === 'customer' && (
-        <div
-          className={`rounded-xl border px-3.5 py-3 flex items-start gap-2.5 ${
-            !evaluation.hasCoordinates
-              ? 'bg-stone-50 border-stone-200 text-stone-800'
-              : evaluation.isInsideFreeZone
-              ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-              : 'bg-red-50 border-red-300 text-red-950'
-          }`}
-        >
-          {!evaluation.hasCoordinates ? (
-            <MapPin className="w-4 h-4 text-purple-900 shrink-0 mt-0.5" />
-          ) : evaluation.isInsideFreeZone ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-          )}
-
-          <div className="min-w-0 flex-1 space-y-0.5">
-            {!evaluation.hasCoordinates ? (
-              <>
-                <p className="text-xs font-bold text-stone-900">
-                  {t(
-                    'Pin your exact house location on the map above',
-                    'উপরের ম্যাপে আপনার বাসার সঠিক অবস্থান পিন করুন'
-                  )}
-                </p>
-                <p className="text-[11px] text-stone-600 tabular-nums">
-                  {t(
-                    emptyHintEn ||
-                      `Locations inside the green ${safeRadiusKm.toFixed(1)} km circle around our store qualify for ৳0 Free Sample Pickup and local rider service.`,
-                    emptyHintBn ||
-                      `আমাদের স্টোরের চারপাশে সবুজ ${safeRadiusKm.toFixed(1)} কি.মি. বৃত্তের ভেতরে ৳০ ফ্রি স্যাম্পল পিকআপ ও লোকাল রাইডার সার্ভিস পাওয়া যায়।`
-                  )}
-                </p>
-              </>
-            ) : evaluation.isInsideFreeZone ? (
-              <>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-bold text-emerald-900">
-                  <span>
-                    {t(
-                      inZoneLabelEn || 'Inside Store Free Sample Pickup Zone',
-                      inZoneLabelBn || 'স্টোরের ফ্রি স্যাম্পল পিকআপ জোনের ভেতরে'
-                    )}
-                  </span>
-                  <span className="text-emerald-700/60">·</span>
-                  <span className="tabular-nums">
-                    {evaluation.distanceKm?.toFixed(2)} km / {safeRadiusKm.toFixed(1)} km
-                  </span>
-                  <span className="text-emerald-700/60">·</span>
-                  <span className="text-emerald-800 tabular-nums">
-                    {t(inZoneFeeLabelEn || '৳0 FREE', inZoneFeeLabelBn || '৳০ ফ্রি')}
-                  </span>
-                </div>
-                <p className="text-[11px] text-emerald-900/75 truncate font-mono tabular-nums">
-                  {searchedPlaceLabel
-                    ? `${searchedPlaceLabel} · ${selectedLat?.toFixed(5)}, ${selectedLng?.toFixed(5)}`
-                    : `${t('Pinned GPS:', 'পিন করা অবস্থান:')} ${selectedLat?.toFixed(5)}, ${selectedLng?.toFixed(5)}`}
-                </p>
-              </>
-            ) : (
-              <>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-bold text-red-900">
-                  <span>{t('Out of Local Service Zone', 'লোকাল সার্ভিস জোনের বাইরে')}</span>
-                  <span className="text-red-700/60">·</span>
-                  <span className="tabular-nums">
-                    {evaluation.distanceKm?.toFixed(2)} km {t('away', 'দূরে')} ({t('Limit', 'সীমা')}:{' '}
-                    {safeRadiusKm.toFixed(1)} km)
-                  </span>
-                </div>
-                <p className="text-[11px] text-red-800 leading-relaxed">
-                  {t(
-                    outOfZoneMessageEn ||
-                      `This pin is outside our ${safeRadiusKm.toFixed(1)} km free sample pickup radius around the store. Move the pin inside the green circle or choose Manual / Standard Size measurements.`,
-                    outOfZoneMessageBn ||
-                      `এই অবস্থানটি স্টোরের ${safeRadiusKm.toFixed(1)} কি.মি. ফ্রি স্যাম্পল পিকআপ এরিয়ার বাইরে। অনুগ্রহ করে সবুজ বৃত্তের ভেতরে পিন করুন অথবা ম্যানুয়াল/রেডি সাইজ মাপ নির্বাচন করুন।`
-                  )}
-                </p>
-                <p className="text-[11px] text-red-900/70 truncate font-mono tabular-nums">
-                  {searchedPlaceLabel
-                    ? `${searchedPlaceLabel} · ${selectedLat?.toFixed(5)}, ${selectedLng?.toFixed(5)}`
-                    : `${t('Pinned GPS:', 'পিন করা অবস্থান:')} ${selectedLat?.toFixed(5)}, ${selectedLng?.toFixed(5)}`}
-                </p>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {showStatusBanner && mode === 'admin' && (
+      {showStatusBanner && (
         <div className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-700">
           <div className="flex items-center gap-2 min-w-0">
             <Store className="w-4 h-4 text-purple-900 shrink-0" />
@@ -818,8 +1622,17 @@ export const StoreFreeZoneMap: React.FC<StoreFreeZoneMapProps> = (props) => {
   }
 
   return (
-    <APIProvider apiKey={GOOGLE_MAPS_API_KEY} region="BD" language="en">
-      <StoreFreeZoneMapInner {...props} />
+    <APIProvider
+      apiKey={GOOGLE_MAPS_API_KEY}
+      libraries={STORE_MAP_LIBRARIES}
+      region="BD"
+      language="en"
+    >
+      {props.mode === 'customer' ? (
+        <CustomerMobileMapPicker {...props} />
+      ) : (
+        <StoreFreeZoneMapAdminInner {...props} />
+      )}
     </APIProvider>
   );
 };

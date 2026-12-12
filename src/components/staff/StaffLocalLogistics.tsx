@@ -4,6 +4,16 @@ import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { hasPermission } from '../../utils/permissions';
 import { ModalShell } from '../common/ModalShell';
+import { ViewportPortal } from '../common/ViewportPortal';
+import { OrderRouteMap } from '../maps/OrderRouteMap';
+import {
+  buildGoogleMapsNavigationUrl,
+  formatRouteDuration,
+  LOGISTICS_STATUS_STEPS,
+  deriveLogisticsStatus,
+  getLogisticsStatusMeta,
+} from '../../utils/googleMapsLinks';
+import type { LogisticsStatus } from '../../types/tailor';
 import { toast } from 'sonner';
 import {
   Truck,
@@ -18,7 +28,11 @@ import {
   MessageSquarePlus,
   Send,
   Banknote,
-  UserCheck
+  UserCheck,
+  Map as MapIcon,
+  Route as RouteIcon,
+  X,
+  ExternalLink,
 } from 'lucide-react';
 
 const QUICK_FOLLOWUP_PRESETS = [
@@ -30,7 +44,7 @@ const QUICK_FOLLOWUP_PRESETS = [
 
 export const StaffLocalLogistics: React.FC = () => {
   const { user } = useAuth();
-  const { t } = useTailor();
+  const { t, shopSettings } = useTailor();
   const canEditOrders = hasPermission(user, 'orders', 'edit');
 
   const [activeTab, setActiveTab] = useState<'pickups' | 'deliveries'>('pickups');
@@ -42,6 +56,8 @@ export const StaffLocalLogistics: React.FC = () => {
 
   const [pickups, setPickups] = useState<any[]>([]);
   const [deliveries, setDeliveries] = useState<any[]>([]);
+  const [shopLocation, setShopLocation] = useState<{ lat: number; lng: number; radiusKm: number; name?: string } | null>(null);
+  const [activeRouteStop, setActiveRouteStop] = useState<{ leg: 'pickup' | 'delivery'; item: any } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   // Follow-up Note Modal State
@@ -63,9 +79,16 @@ export const StaffLocalLogistics: React.FC = () => {
         adminApi.getDelivery().catch(() => ({}))
       ]);
 
-      setPickups(pickupsRes.pickups || []);
+      const loadedPickups = pickupsRes.pickups || [];
+      setPickups(loadedPickups);
+      if ((pickupsRes as any)?.shopLocation) {
+        setShopLocation((pickupsRes as any).shopLocation);
+      }
 
       const d: any = deliveryRes || {};
+      if (d.shopLocation) {
+        setShopLocation(d.shopLocation);
+      }
       const ready = d.readyForDelivery || d.pendingDelivery || [];
       const enroute = d.enrouteDelivery || d.outForDelivery || [];
       const done = d.deliveredOrders || d.deliveredToday || [];
@@ -81,6 +104,17 @@ export const StaffLocalLogistics: React.FC = () => {
         }
       }
       setDeliveries(merged);
+
+      // Keep open drawer synchronized with freshly loaded record
+      setActiveRouteStop((prev) => {
+        if (!prev) return null;
+        if (prev.leg === 'pickup') {
+          const updated = loadedPickups.find((p: any) => p.id === prev.item.id);
+          return updated ? { leg: 'pickup', item: updated } : prev;
+        }
+        const updated = merged.find((o: any) => o.id === prev.item.id);
+        return updated ? { leg: 'delivery', item: updated } : prev;
+      });
     } catch (err) {
       console.error('Failed to fetch local logistics:', err);
       toast.error(t('Could not load local logistics queue', 'লোকাল লজিস্টিকস লোড করা যায়নি'));
@@ -198,6 +232,37 @@ export const StaffLocalLogistics: React.FC = () => {
       await fetchLogistics();
     } catch (err: any) {
       toast.error(err?.message || 'Failed to update delivery');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleManualLogisticsStatus = async (
+    item: any,
+    leg: 'pickup' | 'delivery',
+    nextStatus: LogisticsStatus
+  ) => {
+    if (!canEditOrders) {
+      toast.error(t('View-only access: cannot update order status', 'আপনার আপডেট করার অনুমতি নেই'));
+      return;
+    }
+    const targetOrderId = leg === 'pickup' ? (item.orderId || item.order_id || item.orderNumber) : (item.id || item.orderNumber);
+    if (!targetOrderId) return;
+
+    setBusyId(item.id);
+    try {
+      await adminApi.updateLogisticsStatus(targetOrderId, {
+        logisticsStatus: nextStatus,
+        leg,
+        assignedRider: item.assignedRider || item.assigned_rider || user?.name || 'Local Delivery Staff',
+      });
+      const meta = getLogisticsStatusMeta(nextStatus);
+      toast.success(
+        t(`Status updated to ${meta.labelEn}`, `অর্ডার স্ট্যাটাস "${meta.labelBn}" হয়েছে`)
+      );
+      await fetchLogistics();
+    } catch (err: any) {
+      toast.error(err?.message || t('Failed to update logistics status', 'স্ট্যাটাস আপডেট করা যায়নি'));
     } finally {
       setBusyId(null);
     }
@@ -426,10 +491,30 @@ export const StaffLocalLogistics: React.FC = () => {
                       </div>
 
                       <h3 className="text-sm font-bold text-slate-950">{p.customerName}</h3>
-                      <p className="text-xs text-slate-600 flex items-start gap-1.5">
+                      <div className="text-xs text-slate-600 flex items-start gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-[#115E59] shrink-0 mt-0.5" />
-                        <span>{p.address || p.area}</span>
-                      </p>
+                        <div className="min-w-0">
+                          <span>{p.address || p.area}</span>
+                          {p.formattedAddress && p.formattedAddress !== p.address && (
+                            <p className="text-[11px] text-slate-500 mt-0.5">{p.formattedAddress}</p>
+                          )}
+                        </div>
+                      </div>
+                      {(p.pickupRouteSummary || typeof p.distanceFromShopKm === 'number') && (
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-emerald-800">
+                          {p.pickupRouteSummary ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 tabular-nums">
+                              <RouteIcon className="w-3 h-3 text-emerald-700" />
+                              {p.pickupRouteSummary.distanceKm.toFixed(1)} km · ~{formatRouteDuration(p.pickupRouteSummary.durationMinutes)}
+                            </span>
+                          ) : typeof p.distanceFromShopKm === 'number' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 tabular-nums">
+                              <Navigation className="w-3 h-3 text-emerald-700" />
+                              {p.distanceFromShopKm.toFixed(2)} km
+                            </span>
+                          ) : null}
+                        </div>
+                      )}
                       {p.fabricNotes && (
                         <p className="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-100">
                           <strong className="text-slate-700">{t('Fabric Note:', 'কাপড়ের নোট:')}</strong>{' '}
@@ -440,6 +525,29 @@ export const StaffLocalLogistics: React.FC = () => {
 
                     {/* Action Controls */}
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveRouteStop({ leg: 'pickup', item: p })}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-200 text-xs font-bold cursor-pointer"
+                      >
+                        <MapIcon className="w-3.5 h-3.5 text-[#115E59]" />
+                        <span>{t('View Route', 'রুট দেখুন')}</span>
+                      </button>
+
+                      <a
+                        href={buildGoogleMapsNavigationUrl({
+                          lat: p.customerLat,
+                          lng: p.customerLng,
+                          address: p.formattedAddress || p.address || p.area,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                      >
+                        <Navigation className="w-3.5 h-3.5" />
+                        <span>{t('Navigate', 'নেভিগেট')}</span>
+                      </a>
+
                       {p.customerPhone && (
                         <a
                           href={`tel:${p.customerPhone}`}
@@ -494,6 +602,35 @@ export const StaffLocalLogistics: React.FC = () => {
                       )}
                     </div>
                   </div>
+
+                  {/* Manual 4-Step Logistics Status Bar */}
+                  {canEditOrders && (
+                    <div className="pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        {t('Manual Logistics Status:', 'লজিস্টিকস স্ট্যাটাস:')}
+                      </span>
+                      <div className="grid grid-cols-4 gap-1.5 w-full sm:w-auto">
+                        {LOGISTICS_STATUS_STEPS.map((step) => {
+                          const active = deriveLogisticsStatus(p) === step.value;
+                          return (
+                            <button
+                              key={step.value}
+                              type="button"
+                              disabled={busyId === p.id}
+                              onClick={() => handleManualLogisticsStatus(p, 'pickup', step.value)}
+                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                                active
+                                  ? step.activeBtnClass
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {step.labelEn}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Follow-up History Strip */}
                   {logs.length > 0 && (
@@ -599,18 +736,35 @@ export const StaffLocalLogistics: React.FC = () => {
                           — {o.garment?.nameEn || t('Order Item', 'পোশাক')}
                         </span>
                       </h3>
-                      <p className="text-xs text-slate-600 flex items-start gap-1.5">
+                      <div className="text-xs text-slate-600 flex items-start gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-[#115E59] shrink-0 mt-0.5" />
-                        <span>
-                          {[
-                            deliveryDest?.streetAddress,
-                            deliveryDest?.area,
-                            deliveryDest?.district
-                          ]
-                            .filter(Boolean)
-                            .join(', ') || 'Chattogram'}
-                        </span>
-                      </p>
+                        <div className="min-w-0">
+                          <span>
+                            {[
+                              deliveryDest?.streetAddress,
+                              deliveryDest?.area,
+                              deliveryDest?.district
+                            ]
+                              .filter(Boolean)
+                              .join(', ') || 'Chattogram'}
+                          </span>
+                          {deliveryDest?.formattedAddress &&
+                            deliveryDest.formattedAddress !== deliveryDest.streetAddress && (
+                              <p className="text-[11px] text-slate-500 mt-0.5">
+                                {deliveryDest.formattedAddress}
+                              </p>
+                            )}
+                        </div>
+                      </div>
+                      {(o.deliveryRouteSummary || deliveryDest?.routeSummary) && (
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-700">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 border border-slate-200 tabular-nums">
+                            <RouteIcon className="w-3 h-3 text-[#2C3A52]" />
+                            {(o.deliveryRouteSummary || deliveryDest.routeSummary).distanceKm.toFixed(1)} km · ~
+                            {formatRouteDuration((o.deliveryRouteSummary || deliveryDest.routeSummary).durationMinutes)}
+                          </span>
+                        </div>
+                      )}
                       {o.assignedRider && (
                         <p className="text-[11px] text-slate-500 inline-flex items-center gap-1">
                           <UserCheck className="w-3 h-3 text-teal-700" />
@@ -623,6 +777,33 @@ export const StaffLocalLogistics: React.FC = () => {
 
                     {/* Action Controls */}
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveRouteStop({ leg: 'delivery', item: o })}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-200 text-xs font-bold cursor-pointer"
+                      >
+                        <MapIcon className="w-3.5 h-3.5 text-[#2C3A52]" />
+                        <span>{t('View Route', 'রুট দেখুন')}</span>
+                      </button>
+
+                      <a
+                        href={buildGoogleMapsNavigationUrl({
+                          lat: deliveryDest?.customerLat,
+                          lng: deliveryDest?.customerLng,
+                          address:
+                            deliveryDest?.formattedAddress ||
+                            [deliveryDest?.streetAddress, deliveryDest?.area, deliveryDest?.district]
+                              .filter(Boolean)
+                              .join(', '),
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#2C3A52] hover:bg-slate-900 text-white text-xs font-bold"
+                      >
+                        <Navigation className="w-3.5 h-3.5" />
+                        <span>{t('Navigate', 'নেভিগেট')}</span>
+                      </a>
+
                       {phone && (
                         <a
                           href={`tel:${phone}`}
@@ -677,6 +858,35 @@ export const StaffLocalLogistics: React.FC = () => {
                       )}
                     </div>
                   </div>
+
+                  {/* Manual 4-Step Logistics Status Bar */}
+                  {canEditOrders && (
+                    <div className="pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                        {t('Manual Logistics Status:', 'লজিস্টিকস স্ট্যাটাস:')}
+                      </span>
+                      <div className="grid grid-cols-4 gap-1.5 w-full sm:w-auto">
+                        {LOGISTICS_STATUS_STEPS.map((step) => {
+                          const active = deriveLogisticsStatus(o) === step.value;
+                          return (
+                            <button
+                              key={step.value}
+                              type="button"
+                              disabled={busyId === o.id}
+                              onClick={() => handleManualLogisticsStatus(o, 'delivery', step.value)}
+                              className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                                active
+                                  ? step.activeBtnClass
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {step.labelEn}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Follow-up History Strip */}
                   {logs.length > 0 && (
@@ -774,6 +984,259 @@ export const StaffLocalLogistics: React.FC = () => {
           />
         </ModalShell>
       )}
+
+      {/* Driver Slide-Over Route & Navigation Drawer */}
+      {activeRouteStop && (() => {
+        const { leg, item } = activeRouteStop;
+        const isPickupStop = leg === 'pickup';
+        const workshopInfo = {
+          lat: shopLocation?.lat ?? shopSettings?.shopLat,
+          lng: shopLocation?.lng ?? shopSettings?.shopLng,
+          radiusKm: shopLocation?.radiusKm ?? shopSettings?.pickupServiceRadiusKm,
+          name: shopLocation?.name ?? shopSettings?.shopName,
+        };
+        const deliveryDest = isPickupStop
+          ? item.deliveryAddress
+          : item.deliveryAddress || item.pickupAddress;
+        const pickupStop = isPickupStop
+          ? {
+              lat: item.customerLat,
+              lng: item.customerLng,
+              label: item.customerName,
+              formattedAddress: item.formattedAddress || item.address || item.area,
+              streetAddress: item.address || item.area,
+              routeSummary: item.pickupRouteSummary,
+            }
+          : item.pickupAddress
+          ? {
+              lat: item.pickupAddress.customerLat,
+              lng: item.pickupAddress.customerLng,
+              label: item.pickupAddress.fullName || item.customerName,
+              formattedAddress:
+                item.pickupAddress.formattedAddress ||
+                [item.pickupAddress.streetAddress, item.pickupAddress.area].filter(Boolean).join(', '),
+              streetAddress: item.pickupAddress.streetAddress,
+              routeSummary: item.pickupRouteSummary || item.pickupAddress.routeSummary,
+            }
+          : undefined;
+
+        const deliveryStop = deliveryDest
+          ? {
+              lat: deliveryDest.customerLat,
+              lng: deliveryDest.customerLng,
+              label: deliveryDest.fullName || item.customerName,
+              formattedAddress:
+                deliveryDest.formattedAddress ||
+                [deliveryDest.streetAddress, deliveryDest.area, deliveryDest.district].filter(Boolean).join(', '),
+              streetAddress: deliveryDest.streetAddress,
+              routeSummary: item.deliveryRouteSummary || deliveryDest.routeSummary,
+            }
+          : undefined;
+
+        const activeTarget = isPickupStop ? pickupStop : deliveryStop;
+        const directNavUrl = buildGoogleMapsNavigationUrl({
+          lat: activeTarget?.lat,
+          lng: activeTarget?.lng,
+          address: activeTarget?.formattedAddress || activeTarget?.streetAddress,
+        });
+        const workshopRouteUrl = buildGoogleMapsNavigationUrl(
+          {
+            lat: activeTarget?.lat,
+            lng: activeTarget?.lng,
+            address: activeTarget?.formattedAddress || activeTarget?.streetAddress,
+          },
+          workshopInfo.lat && workshopInfo.lng
+            ? { lat: workshopInfo.lat, lng: workshopInfo.lng }
+            : undefined
+        );
+        const stopPhone = isPickupStop
+          ? item.customerPhone || item.phone
+          : deliveryDest?.phone || item.customerPhone || item.pickupAddress?.phone;
+        const stopOrderNumber = item.orderNumber || item.order_number || item.id;
+        const stopOrderId = isPickupStop ? item.orderId || item.order_id || item.orderNumber : item.id;
+        const currentLogistics = deriveLogisticsStatus(item);
+        const currentMeta = getLogisticsStatusMeta(currentLogistics);
+
+        return (
+          <ViewportPortal>
+            <div
+              className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-[1px] flex justify-end"
+              onClick={() => setActiveRouteStop(null)}
+            >
+              <div
+                className="w-full max-w-lg h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Drawer Header */}
+                <div className="px-5 py-4 border-b border-slate-200 bg-slate-50 flex items-start justify-between gap-3 shrink-0">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                          isPickupStop
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-[#2C3A52] text-white'
+                        }`}
+                      >
+                        {isPickupStop ? t('Pickup Stop', 'পিকআপ স্টপ') : t('Delivery Stop', 'ডেলিভারি স্টপ')}
+                      </span>
+                      <span className="font-mono text-xs font-bold text-slate-800">{stopOrderNumber}</span>
+                      <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${currentMeta.badgeClass}`}>
+                        {currentMeta.labelEn}
+                      </span>
+                    </div>
+                    <h2 className="text-base font-bold text-slate-950 mt-1 truncate">
+                      {deliveryDest?.fullName && !isPickupStop ? deliveryDest.fullName : item.customerName}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveRouteStop(null)}
+                    aria-label="Close route drawer"
+                    className="p-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {/* Drawer Body */}
+                <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                  <OrderRouteMap
+                    workshop={workshopInfo}
+                    pickup={pickupStop}
+                    delivery={deliveryStop}
+                    defaultLeg={leg}
+                    heightClass="h-[260px]"
+                    onRoutesComputed={(res) => {
+                      if (!stopOrderId) return;
+                      const payload: {
+                        pickupRouteSummary?: { distanceMeters: number; durationSeconds: number };
+                        deliveryRouteSummary?: { distanceMeters: number; durationSeconds: number };
+                      } = {};
+                      if (res.pickupRoute) {
+                        payload.pickupRouteSummary = {
+                          distanceMeters: res.pickupRoute.distanceMeters,
+                          durationSeconds: res.pickupRoute.durationSeconds,
+                        };
+                      }
+                      if (res.deliveryRoute) {
+                        payload.deliveryRouteSummary = {
+                          distanceMeters: res.deliveryRoute.distanceMeters,
+                          durationSeconds: res.deliveryRoute.durationSeconds,
+                        };
+                      }
+                      if (payload.pickupRouteSummary || payload.deliveryRouteSummary) {
+                        adminApi.saveOrderRouteMetrics(stopOrderId, payload).catch(() => {});
+                      }
+                    }}
+                  />
+
+                  {/* Address & Contact Summary */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5 text-xs">
+                    <div className="flex items-start gap-2">
+                      <MapPin className="w-4 h-4 text-[#115E59] shrink-0 mt-0.5" />
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                          {isPickupStop ? t('Pickup Address', 'পিকআপ ঠিকানা') : t('Delivery Address', 'ডেলিভারি ঠিকানা')}
+                        </p>
+                        <p className="font-bold text-slate-900 break-words">
+                          {activeTarget?.streetAddress || activeTarget?.formattedAddress || 'Chattogram'}
+                        </p>
+                        {activeTarget?.formattedAddress &&
+                          activeTarget.formattedAddress !== activeTarget.streetAddress && (
+                            <p className="text-[11px] text-slate-600 break-words">
+                              {activeTarget.formattedAddress}
+                            </p>
+                          )}
+                      </div>
+                    </div>
+
+                    {isPickupStop && item.fabricNotes && (
+                      <p className="text-[11px] text-slate-700 bg-white px-3 py-2 rounded-lg border border-slate-200">
+                        <strong>{t('Fabric / Sample Note:', 'নোট:')}</strong> {item.fabricNotes}
+                      </p>
+                    )}
+
+                    {stopPhone && (
+                      <a
+                        href={`tel:${stopPhone}`}
+                        className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 font-bold text-xs transition-colors"
+                      >
+                        <PhoneCall className="w-4 h-4" />
+                        <span>
+                          {t('Call Customer:', 'কাস্টমারকে কল করুন:')} {stopPhone}
+                        </span>
+                      </a>
+                    )}
+                  </div>
+
+                  {/* Direct Google Maps Turn-by-Turn Navigation CTA */}
+                  <div className="space-y-2">
+                    <a
+                      href={directNavUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-white font-bold text-sm shadow-xs transition-colors ${
+                        isPickupStop
+                          ? 'bg-emerald-600 hover:bg-emerald-700'
+                          : 'bg-[#2C3A52] hover:bg-slate-900'
+                      }`}
+                    >
+                      <Navigation className="w-4 h-4" />
+                      <span>{t('Open in Google Maps Navigation', 'গুগল ম্যাপস নেভিগেশন চালু করুন')}</span>
+                    </a>
+
+                    <a
+                      href={workshopRouteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{t('Preview Full Route from Workshop', 'ওয়ার্কশপ থেকে সম্পূর্ণ রুট দেখুন')}</span>
+                    </a>
+                  </div>
+
+                  {/* Manual 4-Step Order Status Progression */}
+                  {canEditOrders && (
+                    <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                          {t('Update Order Status Manually', 'ম্যানুয়াল অর্ডার স্ট্যাটাস আপডেট')}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${currentMeta.badgeClass}`}>
+                          {currentMeta.labelEn}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {LOGISTICS_STATUS_STEPS.map((step) => {
+                          const active = currentLogistics === step.value;
+                          return (
+                            <button
+                              key={step.value}
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() => handleManualLogisticsStatus(item, leg, step.value)}
+                              className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                                active
+                                  ? step.activeBtnClass
+                                  : 'bg-slate-50 text-slate-800 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {step.labelEn}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </ViewportPortal>
+        );
+      })()}
     </div>
   );
 };

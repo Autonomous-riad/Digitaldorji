@@ -16,6 +16,25 @@ export interface FreePickupZone {
   zoneRadiusKm?: number;
 }
 
+export type LogisticsStatus = 'assigned' | 'picked_up' | 'on_the_way' | 'delivered';
+
+export interface LogisticsStatusHistoryItem {
+  status: LogisticsStatus;
+  timestamp: string;
+  updatedBy?: string;
+  note?: string;
+  leg?: 'pickup' | 'delivery';
+}
+
+export interface RouteMetricsSummary {
+  distanceMeters: number;
+  distanceKm: number;
+  durationSeconds: number;
+  durationMinutes: number;
+  calculatedAt: string;
+  travelMode?: 'DRIVING';
+}
+
 export interface SamplePickupAddress {
   fullName: string;
   phone: string;
@@ -30,7 +49,9 @@ export interface SamplePickupAddress {
   pickupSlot: 'morning' | 'afternoon' | 'evening';
   customerLat?: number;
   customerLng?: number;
+  formattedAddress?: string;
   distanceFromShopKm?: number;
+  routeSummary?: RouteMetricsSummary;
 }
 
 export interface ReferenceClothDetails {
@@ -225,7 +246,9 @@ export interface PickupAddress {
   freePickupZoneId?: string;
   customerLat?: number;
   customerLng?: number;
+  formattedAddress?: string;
   distanceFromShopKm?: number;
+  routeSummary?: RouteMetricsSummary;
 }
 
 export interface DeliveryAddress {
@@ -242,7 +265,9 @@ export interface DeliveryAddress {
   freePickupZoneId?: string;
   customerLat?: number;
   customerLng?: number;
+  formattedAddress?: string;
   distanceFromShopKm?: number;
+  routeSummary?: RouteMetricsSummary;
 }
 
 export type DeliveryUrgency = 'standard' | 'express' | 'urgent';
@@ -330,6 +355,10 @@ export interface TailorOrder {
   
   currentStage: OrderStage;
   statusHistory: OrderStatusHistory[];
+  logisticsStatus?: LogisticsStatus;
+  logisticsStatusHistory?: LogisticsStatusHistoryItem[];
+  pickupRouteSummary?: RouteMetricsSummary;
+  deliveryRouteSummary?: RouteMetricsSummary;
   
   assignedDeliveryMan?: {
     name: string;

@@ -14,6 +14,7 @@ import { seoRouter } from './server/routes/seo';
 import { realtimeRouter } from './server/routes/realtime';
 import readyMadeRouter from './server/routes/readyMade';
 import { productLibrariesRouter } from './server/routes/productLibraries';
+import { mapsRouter } from './server/routes/maps';
 import { db } from './server/db';
 import {
   securityHeadersMiddleware,
@@ -97,6 +98,7 @@ async function startServer() {
   app.use('/api/upload', uploadRouter);
   app.use('/api/realtime', realtimeRouter);
   app.use('/api/ready-made', readyMadeRouter);
+  app.use('/api/maps', mapsRouter);
 
   // 404 Handler for undefined API routes - MUST return JSON 404, never index.html!
   app.all('/api/*', (req, res) => {

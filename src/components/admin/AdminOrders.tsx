@@ -25,11 +25,20 @@ import {
   Upload,
   UserCheck,
   Truck,
-  Shirt
+  Shirt,
+  Navigation,
+  Route as RouteIcon
 } from 'lucide-react';
+import { OrderRouteMap } from '../maps/OrderRouteMap';
+import {
+  LOGISTICS_STATUS_STEPS,
+  deriveLogisticsStatus,
+  getLogisticsStatusMeta,
+} from '../../utils/googleMapsLinks';
+import type { LogisticsStatus, RouteMetricsSummary } from '../../types/tailor';
 
 export const AdminOrders: React.FC = () => {
-  const { t } = useTailor();
+  const { t, shopSettings } = useTailor();
   const { user } = useAuth();
   const { currentPath } = useRouter();
   const canFollowUp = user?.role === 'admin' || user?.permissions?.canFollowUpOrders !== false;
@@ -133,6 +142,67 @@ export const AdminOrders: React.FC = () => {
     } catch (err) {
       console.error('Failed to update order status:', err);
     }
+  };
+
+  const [updatingLogistics, setUpdatingLogistics] = useState(false);
+
+  const handleLogisticsStatusChange = async (orderId: string, nextStatus: LogisticsStatus) => {
+    if (!canFollowUp) {
+      toast.error(t('Permission denied: You do not have access to update logistics status.', 'অনুমতি নেই।'));
+      return;
+    }
+    setUpdatingLogistics(true);
+    try {
+      const res = await adminApi.updateLogisticsStatus(orderId, { logisticsStatus: nextStatus });
+      const updated = res.order;
+      setOrders(prev =>
+        prev.map(o =>
+          o.id === orderId
+            ? {
+                ...o,
+                logisticsStatus: nextStatus,
+                currentStage: updated?.currentStage || o.currentStage,
+                status: updated?.status || o.status,
+                logisticsStatusHistory: updated?.logisticsStatusHistory || o.logisticsStatusHistory,
+              }
+            : o
+        )
+      );
+      if (selectedOrder?.id === orderId) {
+        setSelectedOrder(updated || { ...selectedOrder, logisticsStatus: nextStatus });
+      }
+      const meta = getLogisticsStatusMeta(nextStatus);
+      toast.success(t(`Logistics status updated to ${meta.labelEn}`, `লজিস্টিকস স্ট্যাটাস "${meta.labelBn}" হয়েছে`));
+    } catch (err) {
+      console.error('Failed to update logistics status:', err);
+      toast.error(t('Could not update logistics status.', 'লজিস্টিকস স্ট্যাটাস আপডেট করা যায়নি।'));
+    } finally {
+      setUpdatingLogistics(false);
+    }
+  };
+
+  const savedRouteOrderIdsRef = useRef<Set<string>>(new Set());
+  const handlePersistOrderRoutes = (
+    orderId: string,
+    result: { pickupRoute?: RouteMetricsSummary; deliveryRoute?: RouteMetricsSummary }
+  ) => {
+    if (!canFollowUp) return;
+    const key = `${orderId}:${result.pickupRoute?.distanceMeters || 0}:${result.deliveryRoute?.distanceMeters || 0}`;
+    if (savedRouteOrderIdsRef.current.has(key)) return;
+    if (!result.pickupRoute && !result.deliveryRoute) return;
+    savedRouteOrderIdsRef.current.add(key);
+    adminApi
+      .saveOrderRouteMetrics(orderId, {
+        pickupRouteSummary: result.pickupRoute
+          ? { distanceMeters: result.pickupRoute.distanceMeters, durationSeconds: result.pickupRoute.durationSeconds }
+          : undefined,
+        deliveryRouteSummary: result.deliveryRoute
+          ? { distanceMeters: result.deliveryRoute.distanceMeters, durationSeconds: result.deliveryRoute.durationSeconds }
+          : undefined,
+      })
+      .catch(() => {
+        // Non-blocking operational metric sync
+      });
   };
 
   const handleAssignStaff = async (orderId: string, assignedTailor?: string, assignedRider?: string) => {
@@ -559,10 +629,116 @@ export const AdminOrders: React.FC = () => {
                         {deliv.fullName} · {deliv.phone}
                       </p>
                     )}
+                    {deliv?.formattedAddress && (
+                      <p className="text-[11px] text-slate-500">
+                        <span className="font-semibold text-slate-600">Google Place:</span> {deliv.formattedAddress}
+                      </p>
+                    )}
                   </div>
                 );
               })()}
+
+              {/* Inline Interactive Workshop -> Pickup & Workshop -> Delivery Route Map */}
+              {(() => {
+                const sampleAddr = selectedOrder.referenceClothDetails?.samplePickupAddress;
+                const pickupSource =
+                  typeof sampleAddr?.customerLat === 'number' && typeof sampleAddr?.customerLng === 'number'
+                    ? sampleAddr
+                    : selectedOrder.pickupAddress;
+                const deliverySource = selectedOrder.deliveryAddress || selectedOrder.pickupAddress;
+
+                return (
+                  <OrderRouteMap
+                    key={`admin-route-${selectedOrder.id}`}
+                    workshop={{
+                      lat: shopSettings?.shopLat,
+                      lng: shopSettings?.shopLng,
+                      radiusKm: shopSettings?.pickupServiceRadiusKm,
+                      name: shopSettings?.shopName || 'Digital Dorji Workshop',
+                    }}
+                    pickup={{
+                      lat: pickupSource?.customerLat,
+                      lng: pickupSource?.customerLng,
+                      label: 'Pickup Location',
+                      formattedAddress:
+                        pickupSource?.formattedAddress ||
+                        [pickupSource?.streetAddress, pickupSource?.area, pickupSource?.division]
+                          .filter(Boolean)
+                          .join(', '),
+                      streetAddress: pickupSource?.streetAddress,
+                      routeSummary: selectedOrder.pickupRouteSummary || pickupSource?.routeSummary,
+                    }}
+                    delivery={{
+                      lat: deliverySource?.customerLat,
+                      lng: deliverySource?.customerLng,
+                      label: 'Delivery Location',
+                      formattedAddress:
+                        deliverySource?.formattedAddress ||
+                        [deliverySource?.streetAddress, deliverySource?.area, deliverySource?.division]
+                          .filter(Boolean)
+                          .join(', '),
+                      streetAddress: deliverySource?.streetAddress,
+                      routeSummary: selectedOrder.deliveryRouteSummary || deliverySource?.routeSummary,
+                    }}
+                    heightClass="h-[240px]"
+                    onRoutesComputed={(metrics) => handlePersistOrderRoutes(selectedOrder.id, metrics)}
+                  />
+                );
+              })()}
             </div>
+
+            {/* Manual Logistics Status Control (Assigned · Picked Up · On the Way · Delivered) */}
+            {(() => {
+              const currentLogistics = deriveLogisticsStatus(selectedOrder);
+              const latestLog = Array.isArray(selectedOrder.logisticsStatusHistory)
+                ? selectedOrder.logisticsStatusHistory[0]
+                : null;
+              return (
+                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900 flex items-center gap-1.5">
+                      <Navigation className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Manual Logistics Status</span>
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md border text-[10px] font-bold uppercase ${
+                        getLogisticsStatusMeta(currentLogistics).badgeClass
+                      }`}
+                    >
+                      {getLogisticsStatusMeta(currentLogistics).labelEn}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {LOGISTICS_STATUS_STEPS.map((step) => {
+                      const isActive = currentLogistics === step.value;
+                      return (
+                        <button
+                          key={step.value}
+                          type="button"
+                          disabled={updatingLogistics || !canFollowUp}
+                          onClick={() => handleLogisticsStatusChange(selectedOrder.id, step.value)}
+                          className={`px-2.5 py-2 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
+                            isActive
+                              ? step.activeBtnClass
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {step.labelEn}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {latestLog && (
+                    <p className="text-[11px] text-slate-500">
+                      Last updated by <strong className="text-slate-700">{latestLog.updatedBy || 'Staff'}</strong> ·{' '}
+                      {new Date(latestLog.timestamp).toLocaleString()}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Sample Pickup Details & Uploaded Photos */}
             {(selectedOrder.measurementMethod === 'reference_sample' || selectedOrder.referenceClothDetails) && (

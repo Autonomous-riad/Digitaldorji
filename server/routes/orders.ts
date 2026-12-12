@@ -23,6 +23,40 @@ function normalizePhone(phone: string): string {
   return digits;
 }
 
+function sanitizeFormattedAddress(value: unknown, fallbackParts: Array<string | undefined>): string {
+  if (typeof value === 'string' && value.trim().length > 0) {
+    return value.trim().slice(0, 400);
+  }
+  return fallbackParts
+    .map(p => (typeof p === 'string' ? p.trim() : ''))
+    .filter(Boolean)
+    .join(', ')
+    .slice(0, 400);
+}
+
+function sanitizeRouteSummary(raw: any) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const distanceMeters = Number(raw.distanceMeters);
+  const durationSeconds = Number(raw.durationSeconds);
+  if (!Number.isFinite(distanceMeters) || distanceMeters < 0 || !Number.isFinite(durationSeconds) || durationSeconds < 0) {
+    return undefined;
+  }
+  return {
+    distanceMeters: Math.round(distanceMeters),
+    distanceKm: Number((distanceMeters / 1000).toFixed(2)),
+    durationSeconds: Math.round(durationSeconds),
+    durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
+    calculatedAt: typeof raw.calculatedAt === 'string' ? raw.calculatedAt : new Date().toISOString(),
+    travelMode: 'DRIVING' as const,
+  };
+}
+
+function sanitizeCoordinate(value: unknown, min: number, max: number): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  if (value < min || value > max) return undefined;
+  return Number(value.toFixed(6));
+}
+
 /**
  * POST /api/orders (and shared handler for POST /api/customer/orders)
  * Allows guest checkout OR authenticated customer order placement with full
@@ -273,6 +307,17 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     (delivDistrict || '').toLowerCase().includes('chittagong') ||
     (delivDivision || '').toLowerCase().includes('chattogram');
 
+  const pickupFormattedAddress = sanitizeFormattedAddress(orderData.pickupAddress?.formattedAddress, [
+    streetAddress,
+    orderData.pickupAddress?.apartmentFloor,
+    area,
+    thana,
+    orderData.pickupAddress?.district || division,
+  ]);
+  const pickupRouteSummary = sanitizeRouteSummary(
+    orderData.pickupRouteSummary || orderData.pickupAddress?.routeSummary
+  );
+
   const normalizedPickupAddress = (() => {
     const rawSlot = orderData.pickupAddress?.pickupSlot || orderData.pickupAddress?.pickupTimeSlot || 'morning';
     const normalizedSlot = rawSlot === 'morning_10_1' || rawSlot === 'morning'
@@ -295,11 +340,24 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       pickupTimeSlot: normalizedSlot,
       oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
       freePickupZoneId: matchedConfiguredPickupZone?.id || orderData.pickupAddress?.freePickupZoneId,
-      customerLat: orderData.pickupAddress?.customerLat,
-      customerLng: orderData.pickupAddress?.customerLng,
-      distanceFromShopKm: calculatedDistanceKm
+      customerLat: sanitizeCoordinate(orderData.pickupAddress?.customerLat, -90, 90),
+      customerLng: sanitizeCoordinate(orderData.pickupAddress?.customerLng, -180, 180),
+      formattedAddress: pickupFormattedAddress,
+      distanceFromShopKm: calculatedDistanceKm,
+      routeSummary: pickupRouteSummary,
     };
   })();
+
+  const separateDeliveryFormattedAddress = sanitizeFormattedAddress(effectiveDeliveryInput?.formattedAddress, [
+    effectiveDeliveryInput?.streetAddress,
+    effectiveDeliveryInput?.apartmentFloor,
+    effectiveDeliveryInput?.area,
+    effectiveDeliveryInput?.thana,
+    delivDistrict,
+  ]);
+  const separateDeliveryRouteSummary = sanitizeRouteSummary(
+    orderData.deliveryRouteSummary || effectiveDeliveryInput?.routeSummary
+  );
 
   const normalizedDeliveryAddress = deliverySameAsPickup
     ? {
@@ -316,7 +374,9 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
         freePickupZoneId: normalizedPickupAddress.freePickupZoneId,
         customerLat: normalizedPickupAddress.customerLat,
         customerLng: normalizedPickupAddress.customerLng,
+        formattedAddress: normalizedPickupAddress.formattedAddress,
         distanceFromShopKm: normalizedPickupAddress.distanceFromShopKm,
+        routeSummary: normalizedPickupAddress.routeSummary,
       }
     : {
         fullName: effectiveDeliveryInput?.fullName || fullName,
@@ -330,9 +390,11 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
         landmark: effectiveDeliveryInput?.landmark || '',
         oxygenZoneId: effectiveDeliveryInput?.oxygenZoneId,
         freePickupZoneId: matchedConfiguredDeliveryZone?.id || effectiveDeliveryInput?.freePickupZoneId,
-        customerLat: effectiveDeliveryInput?.customerLat,
-        customerLng: effectiveDeliveryInput?.customerLng,
+        customerLat: sanitizeCoordinate(effectiveDeliveryInput?.customerLat, -90, 90),
+        customerLng: sanitizeCoordinate(effectiveDeliveryInput?.customerLng, -180, 180),
+        formattedAddress: separateDeliveryFormattedAddress,
         distanceFromShopKm: deliveryMapEval.distanceKm ?? effectiveDeliveryInput?.distanceFromShopKm,
+        routeSummary: separateDeliveryRouteSummary,
       };
 
   // Create unified order record
@@ -410,8 +472,21 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     paymentStatus: orderData.paymentStatus || (orderData.paymentMethod === 'cod' || orderData.paymentMethod === 'pay_after_pickup' ? 'pay_on_delivery' : 'paid'),
     paymentTrxId: orderData.paymentTrxId,
 
-    // Workshop status
+    // Workshop & manual logistics status
     currentStage: isShopFabric ? 'cutting_in_progress' : 'pickup_scheduled',
+    logisticsStatus: 'assigned' as const,
+    logisticsStatusHistory: [
+      {
+        status: 'assigned' as const,
+        timestamp: new Date().toISOString(),
+        updatedBy: 'System',
+        note: isShopFabric
+          ? 'Order scheduled for delivery dispatch upon tailoring completion.'
+          : 'Pickup assigned to local logistics team.',
+      },
+    ],
+    pickupRouteSummary: normalizedPickupAddress.routeSummary,
+    deliveryRouteSummary: normalizedDeliveryAddress.routeSummary,
     statusHistory: orderData.statusHistory || [
       {
         stage: isShopFabric ? 'cutting_in_progress' : 'pickup_scheduled',
@@ -487,11 +562,17 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       ? (matchedSamplePickupFreeZone?.approxDistanceKm ?? samplePickupAddr?.distanceFromShopKm ?? calculatedDistanceKm)
       : calculatedDistanceKm,
     customerLat: useSamplePickupSource
-      ? (samplePickupAddr?.customerLat ?? newOrder.pickupAddress.customerLat)
+      ? (sanitizeCoordinate(samplePickupAddr?.customerLat, -90, 90) ?? newOrder.pickupAddress.customerLat)
       : newOrder.pickupAddress.customerLat,
     customerLng: useSamplePickupSource
-      ? (samplePickupAddr?.customerLng ?? newOrder.pickupAddress.customerLng)
+      ? (sanitizeCoordinate(samplePickupAddr?.customerLng, -180, 180) ?? newOrder.pickupAddress.customerLng)
       : newOrder.pickupAddress.customerLng,
+    formattedAddress: useSamplePickupSource
+      ? sanitizeFormattedAddress(samplePickupAddr?.formattedAddress, [pickupStreet, pickupFlat, pickupArea, pickupDivision])
+      : newOrder.pickupAddress.formattedAddress,
+    pickupRouteSummary: useSamplePickupSource
+      ? sanitizeRouteSummary(samplePickupAddr?.routeSummary) ?? newOrder.pickupRouteSummary
+      : newOrder.pickupRouteSummary,
     address: `${pickupStreet}${pickupFlat ? `, ${pickupFlat}` : ''}`,
     pickup_address: `${pickupStreet}${pickupFlat ? `, ${pickupFlat}` : ''}`,
     scheduledDate: pickupDateVal,
@@ -500,6 +581,7 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     slot: resolvedSlot.slotLabel,
     preferred_slot: slotKey,
     status: 'scheduled',
+    logisticsStatus: 'assigned',
     assignedRider: 'Rashedul Karim',
     fabricType: newOrder.fabricDetails.fabricType,
     colorName: newOrder.fabricDetails.colorName,

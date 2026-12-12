@@ -6,6 +6,7 @@ import { OrderStage, TailorOrder } from '../types/tailor';
 import { ordersApi } from '../services/api';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { normalizeCanonicalStage, getStageMeta } from '../utils/orderStageMeta';
+import { getLogisticsStatusMeta } from '../utils/googleMapsLinks';
 import { TrackOrderValidationSchema } from '../utils/validation';
 import { Analytics } from '../utils/analytics';
 import { toast } from 'sonner';
@@ -497,6 +498,18 @@ export const OrderTracker: React.FC = () => {
                 {isDemoOrder && (
                   <span className="text-[10px] bg-amber-200 text-amber-950 font-bold px-2 py-0.5 rounded-full border border-amber-300">
                     {t('Fictional Demo Order', 'কাল্পনিক ডেমো অর্ডার')}
+                  </span>
+                )}
+                {currentOrder.logisticsStatus && (
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      getLogisticsStatusMeta(currentOrder.logisticsStatus).badgeClass
+                    }`}
+                  >
+                    {t(
+                      `Logistics: ${getLogisticsStatusMeta(currentOrder.logisticsStatus).labelEn}`,
+                      `ডেলিভারি: ${getLogisticsStatusMeta(currentOrder.logisticsStatus).labelBn}`
+                    )}
                   </span>
                 )}
               </div>

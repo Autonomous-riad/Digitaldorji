@@ -17,7 +17,19 @@ import {
   Play,
   Tag,
   Navigation,
+  Route as RouteIcon,
+  Map as MapIcon,
 } from 'lucide-react';
+import { ModalShell } from '../common/ModalShell';
+import { OrderRouteMap } from '../maps/OrderRouteMap';
+import {
+  buildGoogleMapsNavigationUrl,
+  formatRouteDuration,
+  LOGISTICS_STATUS_STEPS,
+  deriveLogisticsStatus,
+  getLogisticsStatusMeta,
+} from '../../utils/googleMapsLinks';
+import type { LogisticsStatus } from '../../types/tailor';
 
 type StatusFilter = 'all' | 'scheduled' | 'in_transit' | 'collected';
 type KindFilter = 'all' | 'sample_garment' | 'fabric_and_sample' | 'own_fabric';
@@ -52,6 +64,8 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
 
   const [pickups, setPickups] = useState<any[]>([]);
   const [staffList, setStaffList] = useState<any[]>([]);
+  const [shopLocation, setShopLocation] = useState<{ lat: number; lng: number; radiusKm: number; name?: string } | null>(null);
+  const [routeModalPickup, setRouteModalPickup] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
@@ -76,6 +90,7 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
       ]);
       const loadedPickups = pickupsRes.pickups || [];
       setPickups(loadedPickups);
+      if (pickupsRes.shopLocation) setShopLocation(pickupsRes.shopLocation);
       setStaffList((staffRes.staff || []).filter((s: any) => s.active !== false && s.name));
 
       const initialDrafts: Record<string, string> = {};
@@ -212,6 +227,39 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
     } catch (err) {
       console.error('Failed to update pickup status:', err);
       toast.error(t('Failed to update pickup status.', 'পিকআপ স্ট্যাটাস আপডেট করা যায়নি।'));
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleManualLogisticsStatus = async (pickup: any, nextStatus: LogisticsStatus) => {
+    if (!canEditOrders) return;
+    const targetOrderId = pickup.orderId || pickup.order_id || pickup.orderNumber;
+    if (!targetOrderId) return;
+    setUpdatingId(pickup.id);
+    try {
+      await adminApi.updateLogisticsStatus(targetOrderId, {
+        logisticsStatus: nextStatus,
+        leg: 'pickup',
+      });
+      const mappedPickupStatus =
+        nextStatus === 'picked_up' || nextStatus === 'delivered'
+          ? 'collected'
+          : nextStatus === 'on_the_way'
+          ? 'in_transit'
+          : 'scheduled';
+      setPickups((prev) =>
+        prev.map((item) =>
+          item.id === pickup.id
+            ? { ...item, logisticsStatus: nextStatus, status: mappedPickupStatus }
+            : item
+        )
+      );
+      const meta = getLogisticsStatusMeta(nextStatus);
+      toast.success(t(`Updated to ${meta.labelEn}`, `স্ট্যাটাস "${meta.labelBn}" হয়েছে`));
+    } catch (err) {
+      console.error('Failed to update logistics status:', err);
+      toast.error(t('Failed to update status.', 'স্ট্যাটাস আপডেট করা যায়নি।'));
     } finally {
       setUpdatingId(null);
     }
@@ -511,23 +559,58 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
                     </div>
                     <div className="flex items-start gap-2">
                       <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
-                      <span>
-                        <strong className="text-slate-900 font-semibold">{p.zoneName || p.area || shopSettings?.shopArea || 'Oxygen, Chattogram'}</strong>
-                        {' · '}
-                        {p.address}
-                      </span>
+                      <div className="min-w-0">
+                        <span>
+                          <strong className="text-slate-900 font-semibold">{p.zoneName || p.area || shopSettings?.shopArea || 'Oxygen, Chattogram'}</strong>
+                          {' · '}
+                          {p.address}
+                        </span>
+                        {p.formattedAddress && p.formattedAddress !== p.address && (
+                          <p className="text-[11px] text-slate-500 mt-0.5">{p.formattedAddress}</p>
+                        )}
+                      </div>
                     </div>
                     {(typeof p.customerLat === 'number' && typeof p.customerLng === 'number') && (
-                      <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-emerald-800">
-                        <Navigation className="w-3 h-3 text-emerald-700 shrink-0" />
-                        <span>
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-emerald-800">
+                        {p.pickupRouteSummary ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 tabular-nums">
+                            <RouteIcon className="w-3 h-3 text-emerald-700" />
+                            {p.pickupRouteSummary.distanceKm.toFixed(1)} km · ~{formatRouteDuration(p.pickupRouteSummary.durationMinutes)}
+                          </span>
+                        ) : typeof p.distanceFromShopKm === 'number' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 tabular-nums">
+                            <Navigation className="w-3 h-3 text-emerald-700" />
+                            {p.distanceFromShopKm.toFixed(2)} km
+                          </span>
+                        ) : null}
+                        <span className="font-mono text-[10px] text-slate-500 tabular-nums">
                           {p.customerLat.toFixed(5)}, {p.customerLng.toFixed(5)}
-                          {typeof p.distanceFromShopKm === 'number'
-                            ? ` · ${p.distanceFromShopKm.toFixed(2)} km`
-                            : ''}
                         </span>
                       </div>
                     )}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setRouteModalPickup(p)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        <MapIcon className="w-3 h-3 text-emerald-700" />
+                        <span>{t('View Route Map', 'রুট ম্যাপ দেখুন')}</span>
+                      </button>
+                      <a
+                        href={buildGoogleMapsNavigationUrl({
+                          lat: p.customerLat,
+                          lng: p.customerLng,
+                          address: p.formattedAddress || p.address,
+                        })}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                      >
+                        <Navigation className="w-3 h-3" />
+                        <span>{t('Navigate', 'নেভিগেট')}</span>
+                      </a>
+                    </div>
                     <div className="flex items-center gap-2">
                       <Calendar className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                       <span className="tabular-nums">
@@ -668,6 +751,38 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
                     )}
                   </div>
 
+                  {/* Manual 4-Step Logistics Status Bar */}
+                  {canEditOrders && (
+                    <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px] font-bold uppercase text-slate-500">
+                        <span>{t('Manual Logistics Status', 'লজিস্টিকস স্ট্যাটাস')}</span>
+                        <span className={`px-1.5 py-0.5 rounded border ${getLogisticsStatusMeta(deriveLogisticsStatus(p)).badgeClass}`}>
+                          {getLogisticsStatusMeta(deriveLogisticsStatus(p)).labelEn}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {LOGISTICS_STATUS_STEPS.map((step) => {
+                          const active = deriveLogisticsStatus(p) === step.value;
+                          return (
+                            <button
+                              key={step.value}
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleManualLogisticsStatus(p, step.value)}
+                              className={`px-1.5 py-1.5 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50 truncate ${
+                                active
+                                  ? step.activeBtnClass
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              {step.labelEn}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Status Actions */}
                   <div className="flex items-center justify-end gap-2 pt-1">
                     {st === 'collected' ? (
@@ -707,6 +822,54 @@ export const AdminPickups: React.FC<{ embedded?: boolean }> = ({ embedded = fals
             );
           })}
         </div>
+      )}
+
+      {/* Interactive Pickup & Delivery Route Map Modal */}
+      {routeModalPickup && (
+        <ModalShell
+          onClose={() => setRouteModalPickup(null)}
+          maxWidthClass="max-w-2xl"
+          title={`${t('Pickup Route:', 'পিকআপ রুট:')} ${routeModalPickup.orderNumber} · ${routeModalPickup.customerName}`}
+          bodyClassName="p-4 space-y-3"
+        >
+          <OrderRouteMap
+            workshop={{
+              lat: shopLocation?.lat ?? shopSettings?.shopLat,
+              lng: shopLocation?.lng ?? shopSettings?.shopLng,
+              radiusKm: shopLocation?.radiusKm ?? shopSettings?.pickupServiceRadiusKm,
+              name: shopLocation?.name ?? shopSettings?.shopName,
+            }}
+            pickup={{
+              lat: routeModalPickup.customerLat,
+              lng: routeModalPickup.customerLng,
+              label: routeModalPickup.customerName,
+              formattedAddress: routeModalPickup.formattedAddress || routeModalPickup.address,
+              streetAddress: routeModalPickup.address,
+              routeSummary: routeModalPickup.pickupRouteSummary,
+            }}
+            delivery={
+              routeModalPickup.deliveryAddress
+                ? {
+                    lat: routeModalPickup.deliveryAddress.customerLat,
+                    lng: routeModalPickup.deliveryAddress.customerLng,
+                    label: routeModalPickup.deliveryAddress.fullName || routeModalPickup.customerName,
+                    formattedAddress:
+                      routeModalPickup.deliveryAddress.formattedAddress ||
+                      [
+                        routeModalPickup.deliveryAddress.streetAddress,
+                        routeModalPickup.deliveryAddress.area,
+                      ]
+                        .filter(Boolean)
+                        .join(', '),
+                    streetAddress: routeModalPickup.deliveryAddress.streetAddress,
+                    routeSummary: routeModalPickup.deliveryRouteSummary,
+                  }
+                : undefined
+            }
+            defaultLeg="pickup"
+            heightClass="h-[300px]"
+          />
+        </ModalShell>
       )}
     </div>
   );
