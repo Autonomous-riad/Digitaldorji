@@ -12,7 +12,6 @@ import {
   ArrowRight, 
   Check, 
   Info, 
-  BookmarkCheck, 
   Layers, 
   HelpCircle, 
   Plus, 
@@ -73,9 +72,7 @@ export const MeasurementForm: React.FC = () => {
     shopSettings,
     pickupAddress,
     deliveryUrgency,
-    savedProfiles,
     saveCurrentAsProfile,
-    loadSavedProfile,
     fabricDetails,
     updateFabricDetails,
     calculatePricing,
@@ -407,8 +404,6 @@ export const MeasurementForm: React.FC = () => {
       wasUpdated,
     });
   };
-
-  const matchingProfiles = savedProfiles.filter(p => p.garmentId === activeGarment.id);
 
   // Helper to get raw inch value from measurements state (supporting both key or id)
   const getInchValue = (field: MeasurementSchemaField): number => {
@@ -770,27 +765,6 @@ export const MeasurementForm: React.FC = () => {
           </span>
         </button>
       </div>
-
-      {/* Profile quick load bar if matching profiles exist */}
-      {matchingProfiles.length > 0 && (
-        <div className="bg-orange-50/40 p-3.5 sm:p-4 rounded-xl border border-orange-200/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3">
-          <div className="flex items-center gap-2 text-xs text-purple-900">
-            <BookmarkCheck className="w-4 h-4 text-orange-600 shrink-0" />
-            <span className="font-bold">{t('Saved Profiles available for this garment:', 'এই পোশাকের জন্য সেভ করা প্রোফাইল আছে:')}</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {matchingProfiles.map(p => (
-              <button
-                key={p.id}
-                onClick={() => loadSavedProfile(p)}
-                className="px-3 py-1.5 bg-white hover:bg-orange-50 text-purple-900 hover:text-orange-900 text-xs font-semibold rounded-lg border border-orange-200 shadow-xs transition-colors cursor-pointer"
-              >
-                ⚡ {p.profileName} ({p.personName})
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {saveSuccessMsg && (
         <div className="p-3 bg-orange-50 border border-orange-200 rounded-xl text-xs text-orange-900 font-semibold flex items-center gap-2 animate-fadeIn">
