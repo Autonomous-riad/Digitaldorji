@@ -4,7 +4,6 @@ import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { useRouter } from '../context/RouterContext';
 import { CustomizationOptionArt } from './CustomizationArt';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
-import { SizeGuideTooltip } from './common/SizeGuideTooltip';
 import { ModalShell } from './common/ModalShell';
 import { CUSTOMIZATION_GUIDES, CustomizationOptionGuide } from '../data/customizationGuides';
 import { getPresetsForGarment, StylePreset } from '../data/stylePresets';
@@ -16,7 +15,6 @@ import {
   Sparkles, 
   Check, 
   ShieldCheck, 
-  Type, 
   Info,
   X,
   Award,
@@ -47,7 +45,6 @@ export const CustomizerForm: React.FC = () => {
     selectedCustomizations, 
     updateCustomization, 
     stitchingSpecs,
-    updateStitchingSpecs,
     fabricDetails,
     updateFabricDetails,
     selectedShopFabric,
@@ -78,7 +75,6 @@ export const CustomizerForm: React.FC = () => {
   const [activeCompareGroup, setActiveCompareGroup] = useState<GarmentCustomizationGroup | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'detailed'>('grid');
   const [selectedGroupTab, setSelectedGroupTab] = useState<string>('all');
-  const [optionPriceFilter, setOptionPriceFilter] = useState<'all' | 'free' | 'premium'>('all');
   const [optionSearch, setOptionSearch] = useState<string>('');
   const [appliedPresetToast, setAppliedPresetToast] = useState<string | null>(null);
   const [showQuickCartModal, setShowQuickCartModal] = useState(false);
@@ -231,7 +227,6 @@ export const CustomizerForm: React.FC = () => {
                 {t('Step 1 of 4: Custom Styling', 'ধাপ ১/৪: স্টাইল নির্বাচন')}
               </span>
               <span className="text-xs text-[#434C5E] font-semibold">{t(activeGarment.categoryEn, activeGarment.categoryBn)}</span>
-              <SizeGuideTooltip categoryKey={activeGarment?.id || 'panjabi'} label={t('Interactive Size Guide', 'সাইজ ও ফিটিং গাইড')} />
             </div>
             <h2 className="text-lg sm:text-2xl font-bold text-[#1E2530] mt-1 font-serif-title">
               {t(activeGarment.nameEn, activeGarment.nameBn)}
@@ -495,78 +490,28 @@ export const CustomizerForm: React.FC = () => {
               })}
             </div>
 
-            {/* Option Pricing Facet & Quick Option Search */}
-            {(() => {
-              const visibleGroups =
-                selectedGroupTab === 'all'
-                  ? activeGarment.customizationGroups
-                  : activeGarment.customizationGroups.filter((g) => g.id === selectedGroupTab);
-              const allVisibleOpts = visibleGroups.flatMap((g) => g.options);
-              const freeCount = allVisibleOpts.filter((o) => o.priceDelta === 0).length;
-              const premiumCount = allVisibleOpts.filter((o) => o.priceDelta > 0).length;
-
-              return (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-[#DCE0E6]">
-                  <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setOptionPriceFilter('all')}
-                      className={`px-2.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
-                        optionPriceFilter === 'all'
-                          ? 'bg-[#2C3A52] text-[#FCFBF8]'
-                          : 'bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#E8ECF2]'
-                      }`}
-                    >
-                      {t('All Options', 'সব অপশন')} ({allVisibleOpts.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setOptionPriceFilter('free')}
-                      className={`px-2.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
-                        optionPriceFilter === 'free'
-                          ? 'bg-[#2C3A52] text-[#FCFBF8]'
-                          : 'bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#E8ECF2]'
-                      }`}
-                    >
-                      {t('Included (৳0)', 'ফ্রি (৳০)')} ({freeCount})
-                    </button>
-                    {premiumCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setOptionPriceFilter('premium')}
-                        className={`px-2.5 py-1 rounded-full font-semibold transition-colors cursor-pointer ${
-                          optionPriceFilter === 'premium'
-                            ? 'bg-[#2C3A52] text-[#FCFBF8]'
-                            : 'bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#E8ECF2]'
-                        }`}
-                      >
-                        {t('Premium (+৳)', 'প্রিমিয়াম (+৳)')} ({premiumCount})
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="relative sm:w-56">
-                    <Search className="w-3.5 h-3.5 text-[#5C6677] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={optionSearch}
-                      onChange={(e) => setOptionSearch(e.target.value)}
-                      placeholder={t('Filter style options...', 'স্টাইল অপশন খুঁজুন...')}
-                      className="w-full h-8 pl-8 pr-7 text-xs rounded-lg border border-[#C5CBD4] bg-[#F6F4EF]/70 text-[#1E2530] focus:bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
-                    />
-                    {optionSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setOptionSearch('')}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
+            {/* Quick Option Search */}
+            <div className="flex justify-end pt-2 border-t border-[#DCE0E6]">
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 text-[#5C6677] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={optionSearch}
+                  onChange={(e) => setOptionSearch(e.target.value)}
+                  placeholder={t('Filter style options...', 'স্টাইল অপশন খুঁজুন...')}
+                  className="w-full h-8 pl-8 pr-7 text-xs rounded-lg border border-[#C5CBD4] bg-[#F6F4EF]/70 text-[#1E2530] focus:bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                />
+                {optionSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setOptionSearch('')}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           {/* Main Garment Customization Groups (Collar, Sleeve, Pocket, etc.) */}
@@ -580,8 +525,6 @@ export const CustomizerForm: React.FC = () => {
               )
                 .map((group) => {
                   const filteredOptions = group.options.filter((opt) => {
-                    if (optionPriceFilter === 'free' && opt.priceDelta > 0) return false;
-                    if (optionPriceFilter === 'premium' && opt.priceDelta === 0) return false;
                     if (q) {
                       const guide = CUSTOMIZATION_GUIDES[opt.id];
                       const hit =
@@ -607,7 +550,6 @@ export const CustomizerForm: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        setOptionPriceFilter('all');
                         setOptionSearch('');
                         setSelectedGroupTab('all');
                       }}
@@ -793,128 +735,6 @@ export const CustomizerForm: React.FC = () => {
               );
             });
             })()}
-
-            {/* Monogramming & Bespoke Initials Section */}
-            <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 shadow-xs space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
-                    <Type className="w-4 h-4 text-[#2C3A52]" />
-                    {t('Custom Name / Initials Monogram Embroidery', 'কাস্টম মনোগ্রাম / নাম সেলাই')}
-                  </h3>
-                  <p className="text-xs text-[#434C5E] mt-0.5">
-                    {t('Get your initials or name embroidered cleanly by master artisans (+৳80)', 'হাতার কাফে বা কলারের কাছে আপনার নাম বা আদ্যক্ষর সুঁই-সুতা দিয়ে সেলাই করে নিন (+৳৮০)')}
-                  </p>
-                </div>
-
-                <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                  <input
-                    type="checkbox"
-                    checked={stitchingSpecs.hasMonogram}
-                    onChange={(e) => updateStitchingSpecs({ hasMonogram: e.target.checked })}
-                    className="sr-only peer"
-                  />
-                  <div className="w-11 h-6 bg-[#DCE0E6] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-[#FCFBF8] after:border-[#9BA3B0] after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#2C3A52]"></div>
-                </label>
-              </div>
-
-              {stitchingSpecs.hasMonogram && (
-                <div className="p-4 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-4 animate-fadeIn">
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-                    {/* Monogram Text Input */}
-                    <div>
-                      <label className="block text-xs font-bold text-[#1E2530] mb-1">
-                        {t('Initials or Name (Up to 8 chars)', 'মনোগ্রাম টেক্সট (সর্বোচ্চ ৮ অক্ষর)')}
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={8}
-                        value={stitchingSpecs.monogramText || ''}
-                        onChange={(e) => updateStitchingSpecs({ monogramText: e.target.value.toUpperCase() })}
-                        placeholder="e.g. TA or TANVIR"
-                        className="w-full px-3 py-2 text-xs font-mono font-bold tracking-widest rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 uppercase"
-                      />
-                    </div>
-
-                    {/* Monogram Placement */}
-                    <div>
-                      <label className="block text-xs font-bold text-[#1E2530] mb-1">
-                        {t('Placement Position', 'সেলাইয়ের স্থান')}
-                      </label>
-                      <select
-                        value={stitchingSpecs.monogramPlacement}
-                        onChange={(e) => updateStitchingSpecs({ monogramPlacement: e.target.value as any })}
-                        className="w-full px-3 py-2 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none font-semibold text-[#1E2530]"
-                      >
-                        <option value="left_cuff">{t('Sleeve Cuff Edge', 'হাতার কাফে বা কিনারায়')}</option>
-                        <option value="chest_pocket">{t('Chest / Neckline Corner', 'গলা বা বুকের পাশে')}</option>
-                        <option value="collar_inner">{t('Inner Neck Facing', 'গলার ভেতরের অংশে')}</option>
-                        <option value="shirt_tail">{t('Lower Bottom Hem Corner', 'নিচের কিনারায়')}</option>
-                      </select>
-                    </div>
-
-                    {/* Monogram Font Style */}
-                    <div>
-                      <label className="block text-xs font-bold text-[#1E2530] mb-1">
-                        {t('Font Typography Style', 'ফন্ট স্টাইল')}
-                      </label>
-                      <select
-                        value={stitchingSpecs.monogramFont}
-                        onChange={(e) => updateStitchingSpecs({ monogramFont: e.target.value as any })}
-                        className="w-full px-3 py-2 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none font-semibold text-[#1E2530]"
-                      >
-                        <option value="classic_serif">{t('Classic Serif (Roman)', 'ক্লাসিক সেরিফ')}</option>
-                        <option value="modern_sans">{t('Modern Clean Sans', 'মডার্ন সান্স')}</option>
-                        <option value="script_cursive">{t('Royal Script Cursive', 'রয়্যাল স্ক্রিপ্ট কার্সিভ')}</option>
-                        <option value="block_bold">{t('Bold Block Capitals', 'বোল্ড ব্লক ক্যাপিটাল')}</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  {/* Monogram Thread Color & Live Preview Row */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[#DCE0E6]">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold text-[#1E2530]">
-                        {t('Thread Color:', 'সুতার রঙ:')}
-                      </span>
-                      {[
-                        { hex: '#1E3A8A', label: t('Navy', 'নেভি') },
-                        { hex: '#D97706', label: t('Gold', 'সোনালি') },
-                        { hex: '#475569', label: t('Slate', 'স্লেট') },
-                        { hex: '#881337', label: t('Maroon', 'মেরুন') },
-                        { hex: '#FFFFFF', label: t('Ivory', 'আইভরি') },
-                      ].map((swatch) => {
-                        const activeColor = (stitchingSpecs.monogramColor || '#1E3A8A').toLowerCase() === swatch.hex.toLowerCase();
-                        return (
-                          <button
-                            key={swatch.hex}
-                            type="button"
-                            onClick={() => updateStitchingSpecs({ monogramColor: swatch.hex })}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                              activeColor
-                                ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
-                                : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
-                            }`}
-                          >
-                            <span
-                              className="w-3 h-3 rounded-full border border-[#9BA3B0] shrink-0"
-                              style={{ backgroundColor: swatch.hex }}
-                            />
-                            <span>{swatch.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {stitchingSpecs.monogramText && (
-                      <div className="px-3.5 py-1.5 rounded-lg bg-[#2C3A52] text-[#FCFBF8] font-mono tracking-widest font-bold text-xs shadow-inner border border-[#9BA3B0] self-start sm:self-auto">
-                        {stitchingSpecs.monogramText}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
 
             {/* Assurance banner (Fixed Light Cream & Brushed Silver high-legibility contrast) */}
             <div className="p-4 bg-[#EFECE6] text-[#1E2530] rounded-2xl flex items-center justify-between flex-wrap gap-4 border border-[#C5CBD4]">

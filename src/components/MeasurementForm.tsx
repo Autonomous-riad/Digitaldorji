@@ -34,6 +34,7 @@ import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { useRouter } from '../context/RouterContext';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { UseMyClothesReference } from './UseMyClothesReference';
+import { SizeGuideTooltip } from './common/SizeGuideTooltip';
 
 const MeasurementGuideModal = lazyNamed(
   () => import('./MeasurementGuideModal'),
@@ -439,6 +440,38 @@ export const MeasurementForm: React.FC = () => {
     setInchMeasurement(field, newInch);
   };
 
+  // Apply selected or recommended size directly from Interactive Size Guide and notify
+  const handleApplySizeFromGuide = (
+    sizeLabel: string,
+    guideMeasurements: Record<string, number>,
+    presetKey?: string
+  ) => {
+    if (presetKey && activeGarment.sizePresets?.[presetKey]) {
+      applySizePreset(presetKey);
+    } else {
+      schemaFields.forEach((field) => {
+        const direct = guideMeasurements[field.key];
+        if (typeof direct === 'number' && direct > 0) {
+          setInchMeasurement(field, direct);
+          return;
+        }
+        if (field.key === 'chest_loose' && typeof guideMeasurements.chest === 'number') {
+          setInchMeasurement(field, guideMeasurements.chest);
+        } else if (field.key === 'salwar_length' && typeof guideMeasurements.length === 'number') {
+          setInchMeasurement(field, guideMeasurements.length);
+        } else if (field.key === 'blouse_length' && typeof guideMeasurements.length === 'number') {
+          setInchMeasurement(field, guideMeasurements.length);
+        }
+      });
+    }
+    toast.success(
+      t(
+        `Applied ${sizeLabel} measurements to your ${activeGarment.nameEn}.`,
+        `${activeGarment.nameBn}-এর জন্য ${sizeLabel} সাইজের মাপ যুক্ত করা হয়েছে।`
+      )
+    );
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-6 sm:space-y-8 pb-32 sm:pb-12">
       {editingCartItemId && (
@@ -771,17 +804,30 @@ export const MeasurementForm: React.FC = () => {
       {/* 1. CUSTOM MANUAL INCH/CM FIELDS & PRESET SIZES */}
       {(measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') && (
         <div className="bg-white rounded-2xl border border-stone-200 p-3.5 sm:p-6 shadow-xs space-y-5 sm:space-y-6">
-          {/* Preset size quick toggle row */}
+          {/* Preset size quick toggle row with Interactive Size Guide */}
           {activeGarment.sizePresets && Object.keys(activeGarment.sizePresets).length > 0 && (
-            <div className="p-3.5 sm:p-4 bg-stone-50 rounded-xl border border-stone-200 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-amber-700" />
-                  {t('Quick Base Size Preset:', 'স্ট্যান্ডার্ড রেডি সাইজ:')}
-                </span>
-                <span className="text-[10px] sm:text-[11px] text-amber-900 font-semibold bg-amber-50 px-2 py-0.5 rounded border border-amber-200 shrink-0">
-                  {t('Auto-fills all', 'সব মাপ পূরণ হবে')}
-                </span>
+            <div className="p-3.5 sm:p-4 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    {t('Quick Base Size Preset:', 'স্ট্যান্ডার্ড রেডি সাইজ:')}
+                  </span>
+                  <span className="text-[11px] text-[#5C6677] hidden sm:inline">
+                    · {t('Auto-fills all', 'সব মাপ পূরণ হবে')}
+                  </span>
+                </div>
+                <SizeGuideTooltip
+                  activeGarment={activeGarment}
+                  categoryKey={activeGarment.id}
+                  label={t('Size Guide & Calculator', 'সাইজ গাইড ও ক্যালকুলেটর')}
+                  unit={displayUnit}
+                  onUnitChange={setDisplayUnit}
+                  fitEase={fitSilhouette}
+                  onFitEaseChange={setFitSilhouette}
+                  selectedPresetKey={selectedSizePreset}
+                  onSelectSize={handleApplySizeFromGuide}
+                />
               </div>
               <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
                 {Object.keys(activeGarment.sizePresets).map(presetKey => {
@@ -862,7 +908,20 @@ export const MeasurementForm: React.FC = () => {
               </p>
             </div>
 
-            <div className="flex items-center gap-2 self-start sm:self-auto">
+            <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+              {(!activeGarment.sizePresets || Object.keys(activeGarment.sizePresets).length === 0) && (
+                <SizeGuideTooltip
+                  activeGarment={activeGarment}
+                  categoryKey={activeGarment.id}
+                  label={t('Size Guide & Calculator', 'সাইজ গাইড ও ক্যালকুলেটর')}
+                  unit={displayUnit}
+                  onUnitChange={setDisplayUnit}
+                  fitEase={fitSilhouette}
+                  onFitEaseChange={setFitSilhouette}
+                  selectedPresetKey={selectedSizePreset}
+                  onSelectSize={handleApplySizeFromGuide}
+                />
+              )}
               <button
                 type="button"
                 onClick={() => setShowLiveGuidePanel(!showLiveGuidePanel)}
