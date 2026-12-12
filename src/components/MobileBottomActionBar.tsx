@@ -89,9 +89,9 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
                 type="button"
                 onClick={onOpenPreview}
                 className="h-11 px-2.5 bg-[#EFECE6] hover:bg-[#E8ECF2] text-[#1E2530] rounded-xl text-xs font-bold flex items-center justify-center transition-all cursor-pointer shrink-0 border border-[#C5CBD4] whitespace-nowrap"
-                title={t('Live Preview', 'লাইভ প্রিভিউ')}
+                title={t('Live 3D Preview', 'লাইভ ৩ডি প্রিভিউ')}
               >
-                <span>{t('2D', '২ডি')}</span>
+                <span>{t('3D', '৩ডি')}</span>
               </button>
             )}
 
