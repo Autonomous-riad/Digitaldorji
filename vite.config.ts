@@ -34,7 +34,6 @@ export default defineConfig((): UserConfig => {
         'sonner',
         'zod',
         'canvas-confetti',
-        'three',
       ],
       esbuildOptions: {
         target: 'es2022',
@@ -56,9 +55,6 @@ export default defineConfig((): UserConfig => {
               id.includes('/node_modules/scheduler/')
             ) {
               return 'vendor-react';
-            }
-            if (id.includes('/node_modules/three/')) {
-              return 'vendor-three';
             }
             if (id.includes('/node_modules/lucide-react/')) {
               return 'vendor-icons';

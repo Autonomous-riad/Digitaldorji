@@ -3,7 +3,6 @@ import { useTailor } from '../context/TailorContext';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { useRouter } from '../context/RouterContext';
 import { CustomizationOptionArt } from './CustomizationArt';
-import { GarmentLiveVisualizer } from './GarmentLiveVisualizer';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { SizeGuideTooltip } from './common/SizeGuideTooltip';
 import { ModalShell } from './common/ModalShell';
@@ -189,13 +188,6 @@ export const CustomizerForm: React.FC = () => {
 
   const scrollToGroup = (groupId: string) => {
     const el = document.getElementById(`customization-group-${groupId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-
-  const scrollToPreview = () => {
-    const el = document.getElementById('live-garment-preview-stage');
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -941,23 +933,7 @@ export const CustomizerForm: React.FC = () => {
               </div>
             </div>
 
-            {/* Relocated Full-Width Bottom Live 2D Garment Preview Stage */}
-            <GarmentLiveVisualizer
-              garment={activeGarment}
-              selectedCustomizations={selectedCustomizations}
-              stitchingSpecs={stitchingSpecs}
-              fabricDetails={fabricDetails}
-              t={t}
-              layout="bottom-stage"
-              onSelectGroup={(groupId) => {
-                setSelectedGroupTab('all');
-                setOptionPriceFilter('all');
-                setOptionSearch('');
-                setTimeout(() => scrollToGroup(groupId), 50);
-              }}
-            />
-
-            {/* Primary Step 1 Navigation Bar (Directly beneath Live Preview) */}
+            {/* Primary Step 1 Navigation Bar */}
             <div className="hidden sm:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
               <button
                 type="button"
@@ -1000,10 +976,9 @@ export const CustomizerForm: React.FC = () => {
         </div>
       </div>
 
-      {/* Sticky Bottom Action Bar for Mobile (2D button jumps straight to bottom preview stage) */}
+      {/* Sticky Bottom Action Bar for Mobile */}
       <MobileBottomActionBar 
         step="customize" 
-        onOpenPreview={scrollToPreview}
         onAddToCart={editingCartItemId ? handleOpenQuickCartModal : undefined}
         addToCartLabel={editingCartItemId ? t('Save', 'সেভ') : undefined}
       />

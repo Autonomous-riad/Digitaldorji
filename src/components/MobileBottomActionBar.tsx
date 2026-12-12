@@ -6,7 +6,6 @@ import { ViewportPortal } from './common/ViewportPortal';
 interface MobileBottomActionBarProps {
   step: 'customize' | 'measurements' | 'pickup_details' | 'checkout';
   onNext?: () => void;
-  onOpenPreview?: () => void;
   onAddToCart?: () => void;
   addToCartLabel?: string;
   isProcessing?: boolean;
@@ -15,7 +14,6 @@ interface MobileBottomActionBarProps {
 export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
   step,
   onNext,
-  onOpenPreview,
   onAddToCart,
   addToCartLabel,
   isProcessing = false,
@@ -83,18 +81,6 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 flex-1 justify-end min-w-0">
-            {/* Optional Preview Button on Customize Step */}
-            {step === 'customize' && onOpenPreview && (
-              <button
-                type="button"
-                onClick={onOpenPreview}
-                className="h-11 px-2.5 bg-[#EFECE6] hover:bg-[#E8ECF2] text-[#1E2530] rounded-xl text-xs font-bold flex items-center justify-center transition-all cursor-pointer shrink-0 border border-[#C5CBD4] whitespace-nowrap"
-                title={t('Live 3D Preview', 'লাইভ ৩ডি প্রিভিউ')}
-              >
-                <span>{t('3D', '৩ডি')}</span>
-              </button>
-            )}
-
             {/* Optional Add to Cart button on Step 2, Step 4, or Step 1 when editing */}
             {(step === 'customize' || step === 'measurements' || step === 'checkout') && onAddToCart && (
               <button
