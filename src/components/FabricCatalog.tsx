@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
+import { useRouter } from '../context/RouterContext';
 import { FabricProduct, GarmentItem, GenderCategory } from '../types/tailor';
 import { formatBDT } from '../utils/currency';
 import { getFabricAvailabilityStatus } from '../utils/stockAvailability';
@@ -53,10 +54,12 @@ export const FabricCatalog: React.FC = () => {
     selectedSizePreset,
     selectedShopFabric,
     isPickingFabricForOrder,
+    fabricPickerReturnStep,
     startOrderWithFabric,
     attachFabricToCurrentOrder,
     cancelFabricCatalogForOrder,
   } = useTailor();
+  const { replaceUrl } = useRouter();
 
   const orderPickerActive = Boolean(isPickingFabricForOrder && activeGarment);
   const [pickerMatchOnly, setPickerMatchOnly] = useState<boolean>(false);
@@ -195,6 +198,10 @@ export const FabricCatalog: React.FC = () => {
 
     syncTimerRef.current = setTimeout(() => {
       const params = new URLSearchParams();
+      if (isPickingFabricForOrder) {
+        params.set('mode', 'picker');
+        params.set('returnStep', fabricPickerReturnStep);
+      }
       if (selectedGender !== 'all') params.set('gender', selectedGender);
       if (selectedMaterials.length > 0) params.set('materials', selectedMaterials.join(','));
       if (selectedPatterns.length > 0) params.set('patterns', selectedPatterns.join(','));
@@ -210,7 +217,7 @@ export const FabricCatalog: React.FC = () => {
       const targetUrl = qs ? `/fabric-catalog?${qs}` : '/fabric-catalog';
       const currentFullUrl = `${window.location.pathname}${window.location.search}`;
       if (targetUrl !== currentFullUrl) {
-        window.history.replaceState({}, '', targetUrl);
+        replaceUrl(targetUrl);
       }
     }, 200);
 
@@ -218,6 +225,8 @@ export const FabricCatalog: React.FC = () => {
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     };
   }, [
+    isPickingFabricForOrder,
+    fabricPickerReturnStep,
     selectedGender,
     selectedMaterials,
     selectedPatterns,
@@ -228,6 +237,7 @@ export const FabricCatalog: React.FC = () => {
     onlyInStock,
     searchQuery,
     sortBy,
+    replaceUrl,
   ]);
 
   const allFabrics = fabrics || [];

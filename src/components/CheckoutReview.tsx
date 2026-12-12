@@ -226,7 +226,7 @@ export const CheckoutReview: React.FC = () => {
         }
 
         toast.success(t('Order placed successfully!', 'অর্ডার সফলভাবে সম্পন্ন হয়েছে!'));
-        navigate(`/order/${order.orderNumber}/success?method=cod`);
+        navigate(`/order/${order.orderNumber}/success?method=cod`, { replace: true });
         return;
       }
 
@@ -1142,7 +1142,6 @@ export const CheckoutReview: React.FC = () => {
                   setShowPostAddModal(false);
                   clearActiveWizardDraft();
                   setActiveStep('catalog');
-                  navigate('/catalog');
                 }}
                 className="w-full py-2.5 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >

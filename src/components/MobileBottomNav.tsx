@@ -17,7 +17,7 @@ export const MobileBottomNav: React.FC = () => {
     activeGarment,
     homepageConfig
   } = useTailor();
-  const { currentPath, navigate } = useRouter();
+  const { currentPath, search, navigate, getCatalogUrl } = useRouter();
   const { setIsCartOpen } = useReadyMadeCart();
   const { user } = useAuth();
   const [dismissedGarmentId, setDismissedGarmentId] = useState<string | null>(null);
@@ -49,35 +49,66 @@ export const MobileBottomNav: React.FC = () => {
 
   const handleNavClick = (targetType: NavTargetType, customUrl?: string) => {
     setIsCartOpen(false);
+    const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
     switch (targetType) {
       case 'home':
-        setActiveStep('home');
-        navigate('/');
+        if (currentPath === '/' && activeStep === 'home') {
+          scrollToTop();
+        } else {
+          setActiveStep('home');
+        }
         break;
       case 'tailoring':
-        setActiveStep('catalog');
-        navigate('/catalog');
+        if (currentPath === '/catalog') {
+          scrollToTop();
+        } else {
+          setActiveStep('catalog');
+        }
         break;
       case 'fabrics':
-        setActiveStep('fabric_catalog');
-        navigate('/fabric-catalog');
+        if (currentPath === '/fabric-catalog' && !search.includes('mode=picker')) {
+          scrollToTop();
+        } else {
+          setActiveStep('fabric_catalog');
+        }
         break;
       case 'clothes':
-        navigate('/ready-made');
+        if (currentPath === '/ready-made') {
+          scrollToTop();
+        } else {
+          navigate(getCatalogUrl('/ready-made'));
+        }
         break;
       case 'track':
-        setActiveStep('track_orders');
-        navigate('/track-orders');
+        if (currentPath === '/track-orders') {
+          scrollToTop();
+        } else {
+          setActiveStep('track_orders');
+        }
         break;
       case 'account':
-      case 'login':
-        navigate(user ? '/account' : '/login');
+      case 'login': {
+        const dest = user ? '/account' : '/login';
+        if (currentPath === dest) {
+          scrollToTop();
+        } else {
+          navigate(dest);
+        }
         break;
+      }
       case 'about':
-        navigate('/about');
+        if (currentPath === '/about') {
+          scrollToTop();
+        } else {
+          navigate('/about');
+        }
         break;
       case 'contact':
-        navigate('/contact');
+        if (currentPath === '/contact') {
+          scrollToTop();
+        } else {
+          navigate('/contact');
+        }
         break;
       case 'custom_url':
         if (customUrl) {
@@ -116,9 +147,6 @@ export const MobileBottomNav: React.FC = () => {
                 setIsCartOpen(false);
                 const resumeStep = lastWizardStep || 'measurements';
                 setActiveStep(resumeStep);
-                if (currentPath !== '/order') {
-                  navigate('/order');
-                }
               }}
               className="flex items-center gap-1 text-xs font-bold text-[#1E2530] bg-[#FCFBF8] hover:bg-[#EFECE6] px-2.5 py-1 rounded-lg active:scale-95 transition-transform shrink-0 cursor-pointer min-h-[32px] shadow-xs whitespace-nowrap"
             >

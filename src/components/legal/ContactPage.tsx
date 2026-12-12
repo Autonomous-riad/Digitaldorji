@@ -15,7 +15,7 @@ import {
 
 export const ContactPage: React.FC = () => {
   const { t } = useTailor();
-  const { navigate } = useRouter();
+  const { goBack, canGoBack } = useRouter();
 
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [formData, setFormData] = useState({
@@ -34,11 +34,11 @@ export const ContactPage: React.FC = () => {
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 sm:py-12">
       <button
-        onClick={() => navigate('/')}
+        onClick={() => goBack('/')}
         className="inline-flex items-center gap-2 text-xs font-semibold text-purple-900/70 hover:text-purple-950 mb-6 cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
-        <span>{t('Back to Storefront', 'হোমপেজে ফিরে যান')}</span>
+        <span>{canGoBack ? t('Back', 'ফিরে যান') : t('Back to Storefront', 'হোমপেজে ফিরে যান')}</span>
       </button>
 
       <div className="text-center max-w-2xl mx-auto mb-10">

@@ -5,16 +5,16 @@ import { ShieldCheck, Lock, Eye, FileText, Phone, Mail, ArrowLeft } from 'lucide
 
 export const PrivacyPolicy: React.FC = () => {
   const { t } = useTailor();
-  const { navigate } = useRouter();
+  const { goBack, canGoBack } = useRouter();
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12">
       <button
-        onClick={() => navigate('/')}
+        onClick={() => goBack('/')}
         className="inline-flex items-center gap-2 text-xs font-semibold text-purple-900/70 hover:text-purple-950 mb-6 cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
-        <span>{t('Back to Storefront', 'হোমপেজে ফিরে যান')}</span>
+        <span>{canGoBack ? t('Back', 'ফিরে যান') : t('Back to Storefront', 'হোমপেজে ফিরে যান')}</span>
       </button>
 
       <div className="bg-white rounded-3xl border border-purple-100 shadow-sm p-6 sm:p-10">

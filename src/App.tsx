@@ -1,5 +1,5 @@
 import React, { useEffect, useState, Suspense } from 'react';
-import { TailorProvider, useTailor } from './context/TailorContext';
+import { TailorProvider, useTailor, STEP_TO_PATH, resolveStepFromPath } from './context/TailorContext';
 import { resolveFontFamilyCss, resolveSurfaceStyle } from './utils/surfaceStyles';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RouterProvider, useRouter, Navigate } from './context/RouterContext';
@@ -112,11 +112,11 @@ const StorefrontLoadingFallback = () => (
 );
 
 const AppRouterContent: React.FC = () => {
-  const { currentPath } = useRouter();
+  const { currentPath, navigate } = useRouter();
   const { user, isLoading } = useAuth();
   const {
     activeStep,
-    setActiveStep,
+    syncActiveStepFromRoute,
     activeGarment,
     lastWizardStep,
     homepageConfig: hpConfig,
@@ -136,23 +136,26 @@ const AppRouterContent: React.FC = () => {
   const wizardResumeRef = React.useRef({ activeGarment, lastWizardStep });
   wizardResumeRef.current = { activeGarment, lastWizardStep };
 
-  // Sync route changes with activeStep for storefront
+  // Sync route changes with activeStep for storefront without creating history loops
   useEffect(() => {
-    if (currentPath === '/' || currentPath === '/home') {
-      setActiveStep('home');
-    } else if (currentPath === '/catalog') {
-      setActiveStep('catalog');
-    } else if (currentPath === '/fabric-catalog') {
-      setActiveStep('fabric_catalog');
-    } else if (currentPath === '/customize') {
-      setActiveStep('customize');
-    } else if (currentPath === '/order') {
+    if (currentPath === '/order' || currentPath === '/order/') {
       const { activeGarment: currentGarment, lastWizardStep: resumeStep } = wizardResumeRef.current;
-      setActiveStep(currentGarment ? resumeStep : 'catalog');
-    } else if (currentPath === '/track-orders' || currentPath === '/track') {
-      setActiveStep('track_orders');
+      const targetStep = currentGarment ? resumeStep : 'catalog';
+      const targetPath = currentGarment ? (STEP_TO_PATH[resumeStep] || '/order/style') : '/catalog';
+      syncActiveStepFromRoute(targetStep);
+      navigate(targetPath, { replace: true, scroll: false });
+      return;
     }
-  }, [currentPath, setActiveStep]);
+    if (currentPath === '/customize' || currentPath === '/customize/') {
+      syncActiveStepFromRoute('customize');
+      navigate('/order/style', { replace: true, scroll: false });
+      return;
+    }
+    const mappedStep = resolveStepFromPath(currentPath);
+    if (mappedStep) {
+      syncActiveStepFromRoute(mappedStep);
+    }
+  }, [currentPath, navigate, syncActiveStepFromRoute]);
 
   // Scroll to top on route or step change
   useEffect(() => {

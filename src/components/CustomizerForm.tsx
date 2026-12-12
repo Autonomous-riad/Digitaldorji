@@ -53,6 +53,8 @@ export const CustomizerForm: React.FC = () => {
     deliveryUrgency,
     editingCartItemId,
     setEditingCartItemId,
+    wizardEntryOrigin,
+    exitWizardToEntry,
     clearActiveWizardDraft,
     buildOrderObject,
     setActiveStep, 
@@ -203,6 +205,7 @@ export const CustomizerForm: React.FC = () => {
             type="button"
             onClick={() => {
               setEditingCartItemId(null);
+              exitWizardToEntry();
               setIsCartOpen(true);
             }}
             className="text-xs font-bold text-[#2C3A52] hover:underline shrink-0 cursor-pointer"
@@ -279,7 +282,7 @@ export const CustomizerForm: React.FC = () => {
           </div>
 
           <button
-            onClick={() => setActiveStep('fabric_catalog')}
+            onClick={() => openFabricCatalogForOrder('customize')}
             className="text-xs text-[#2C3A52] hover:text-[#1E2530] font-bold bg-[#FCFBF8] hover:bg-[#E8ECF2] px-3 py-1.5 rounded-lg border border-[#C5CBD4] cursor-pointer self-end sm:self-auto shadow-2xs transition-colors"
           >
             {t('Change Fabric', 'কাপড় পরিবর্তন')}
@@ -758,13 +761,25 @@ export const CustomizerForm: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  setActiveStep('catalog');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  const shouldReopenCart = Boolean(editingCartItemId) || wizardEntryOrigin === 'cart_edit';
+                  if (editingCartItemId) {
+                    setEditingCartItemId(null);
+                  }
+                  exitWizardToEntry();
+                  if (shouldReopenCart) {
+                    setIsCartOpen(true);
+                  }
                 }}
                 className="px-4 py-3 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                {t('Back to Garments', 'পোশাক তালিকায় ফিরুন')}
+                {editingCartItemId || wizardEntryOrigin === 'cart_edit'
+                  ? t('Back to Cart', 'কার্টে ফিরুন')
+                  : wizardEntryOrigin === 'fabric_catalog'
+                  ? t('Back to Fabrics', 'কাপড় তালিকায় ফিরুন')
+                  : wizardEntryOrigin === 'saved_measurements'
+                  ? t('Back to Saved Sizes', 'সংরক্ষিত মাপে ফিরুন')
+                  : t('Back to Garments', 'পোশাক তালিকায় ফিরুন')}
               </button>
 
               <div className="flex items-center gap-2.5">
@@ -1320,7 +1335,6 @@ export const CustomizerForm: React.FC = () => {
                 setPostAddSummary(null);
                 clearActiveWizardDraft();
                 setActiveStep('catalog');
-                navigate('/catalog');
               }}
               className="w-full py-2.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
             >

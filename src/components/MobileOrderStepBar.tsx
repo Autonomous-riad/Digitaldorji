@@ -1,5 +1,6 @@
 import React from 'react';
-import { useTailor, AppStep, WizardStep } from '../context/TailorContext';
+import { useTailor, WizardStep } from '../context/TailorContext';
+import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { ArrowLeft, Scissors, Ruler, Truck, CheckCircle2, Home, Check } from 'lucide-react';
 
 export const MobileOrderStepBar: React.FC = () => {
@@ -10,8 +11,13 @@ export const MobileOrderStepBar: React.FC = () => {
     fabricDetails,
     measurementMethod,
     maxReachedWizardStep,
+    wizardEntryOrigin,
+    editingCartItemId,
+    setEditingCartItemId,
+    exitWizardToEntry,
     t,
   } = useTailor();
+  const { setIsCartOpen } = useReadyMadeCart();
 
   const isOrderingStep = ['customize', 'measurements', 'pickup_details', 'checkout'].includes(activeStep);
 
@@ -40,12 +46,27 @@ export const MobileOrderStepBar: React.FC = () => {
   const maxUnlockedIdx = Math.max(currentIdx, maxReachedWizardStep);
   const progressPercent = ((currentIdx + 1) / steps.length) * 100;
 
-  const getPreviousStep = (): AppStep => {
-    if (activeStep === 'customize') return 'catalog';
-    if (activeStep === 'measurements') return 'customize';
-    if (activeStep === 'pickup_details') return 'measurements';
-    if (activeStep === 'checkout') return 'pickup_details';
-    return 'catalog';
+  const handleBackClick = () => {
+    if (activeStep === 'customize') {
+      const shouldReopenCart = Boolean(editingCartItemId) || wizardEntryOrigin === 'cart_edit';
+      if (editingCartItemId) {
+        setEditingCartItemId(null);
+      }
+      exitWizardToEntry();
+      if (shouldReopenCart) {
+        setIsCartOpen(true);
+      }
+      return;
+    }
+    if (activeStep === 'measurements') {
+      setActiveStep('customize');
+    } else if (activeStep === 'pickup_details') {
+      setActiveStep('measurements');
+    } else if (activeStep === 'checkout') {
+      setActiveStep('pickup_details');
+    } else {
+      exitWizardToEntry();
+    }
   };
 
   return (
@@ -54,7 +75,7 @@ export const MobileOrderStepBar: React.FC = () => {
       <div className="sm:hidden flex items-center justify-between gap-1.5 px-2 py-1.5">
         <button
           type="button"
-          onClick={() => setActiveStep(getPreviousStep())}
+          onClick={handleBackClick}
           aria-label={t('Previous step', 'আগের ধাপ')}
           className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg bg-[#EFECE6] hover:bg-[#E8ECF2] text-[#1E2530] border border-[#C5CBD4] shrink-0 cursor-pointer active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
         >
@@ -77,7 +98,7 @@ export const MobileOrderStepBar: React.FC = () => {
                 type="button"
                 disabled={!isUnlocked}
                 onClick={() => {
-                  if (isUnlocked) setActiveStep(step.id);
+                  if (isUnlocked && step.id !== activeStep) setActiveStep(step.id);
                 }}
                 aria-current={isActive ? 'step' : undefined}
                 aria-label={`${step.num}. ${t(step.labelEn, step.labelBn)}`}
@@ -121,7 +142,7 @@ export const MobileOrderStepBar: React.FC = () => {
         <div className="flex items-center gap-3 min-w-0 shrink-0">
           <button
             type="button"
-            onClick={() => setActiveStep(getPreviousStep())}
+            onClick={handleBackClick}
             className="min-h-[36px] flex items-center gap-1.5 text-xs font-bold text-[#1E2530] hover:text-[#2C3A52] active:scale-95 transition-all cursor-pointer py-1.5 px-3 rounded-lg bg-[#EFECE6] hover:bg-[#E8ECF2] shrink-0 border border-[#C5CBD4] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -161,7 +182,7 @@ export const MobileOrderStepBar: React.FC = () => {
                 key={step.id}
                 type="button"
                 onClick={() => {
-                  if (isUnlocked) setActiveStep(step.id);
+                  if (isUnlocked && step.id !== activeStep) setActiveStep(step.id);
                 }}
                 disabled={!isUnlocked}
                 aria-current={isActive ? 'step' : undefined}

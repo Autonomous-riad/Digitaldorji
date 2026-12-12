@@ -101,9 +101,8 @@ export const CartDrawer: React.FC = () => {
 
   const handleEditTailoredItem = (item: (typeof cart)[number]) => {
     if (!item.tailor_details) return;
-    loadTailoredItemForEdit(item.id, item.tailor_details);
     setIsCartOpen(false);
-    navigate('/order');
+    loadTailoredItemForEdit(item.id, item.tailor_details);
   };
 
   const rawTotal = subtotal + customizationSubtotal;

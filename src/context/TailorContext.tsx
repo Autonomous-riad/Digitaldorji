@@ -33,16 +33,60 @@ import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { createNotificationFromOrder } from '../utils/orderStageMeta';
 import { HomepageCustomizationConfig, mergeHomepageConfig } from '../data/defaultHomepageConfig';
 import { ProductLibraries } from '../types/productStudio';
+import { useRouter } from './RouterContext';
 
 export type AppLanguage = 'en' | 'bn';
 export type AppRole = 'customer' | 'tailor_master';
 export type WizardStep = 'customize' | 'measurements' | 'pickup_details' | 'checkout';
+export type WizardEntryOrigin =
+  | 'catalog'
+  | 'fabric_catalog'
+  | 'cart_edit'
+  | 'saved_measurements'
+  | 'other';
+
 export const WIZARD_STEP_ORDER: readonly WizardStep[] = [
   'customize',
   'measurements',
   'pickup_details',
   'checkout',
 ] as const;
+
+export const STEP_TO_PATH: Partial<Record<AppStep, string>> = {
+  home: '/',
+  catalog: '/catalog',
+  fabric_catalog: '/fabric-catalog',
+  customize: '/order/style',
+  measurements: '/order/fit',
+  pickup_details: '/order/pickup',
+  checkout: '/order/review',
+  order_success: '/order/confirmed',
+  track_orders: '/track-orders',
+  saved_measurements: '/saved-measurements',
+};
+
+export function resolveStepFromPath(pathname: string): AppStep | null {
+  const clean = (pathname || '/').split('?')[0].split('#')[0] || '/';
+  if (clean === '/' || clean === '/home') return 'home';
+  if (clean === '/catalog') return 'catalog';
+  if (clean === '/fabric-catalog') return 'fabric_catalog';
+  if (clean === '/order/style' || clean === '/customize') return 'customize';
+  if (clean === '/order/fit') return 'measurements';
+  if (clean === '/order/pickup') return 'pickup_details';
+  if (clean === '/order/review') return 'checkout';
+  if (clean === '/order/confirmed') return 'order_success';
+  if (clean === '/track-orders' || clean === '/track') return 'track_orders';
+  if (clean === '/saved-measurements') return 'saved_measurements';
+  return null;
+}
+
+function resolveEntryOrigin(pathname: string): WizardEntryOrigin {
+  const clean = (pathname || '/').split('?')[0];
+  if (clean === '/fabric-catalog') return 'fabric_catalog';
+  if (clean === '/catalog') return 'catalog';
+  if (clean === '/saved-measurements') return 'saved_measurements';
+  return 'other';
+}
 
 export type AppStep = 
   | 'home'
@@ -65,8 +109,12 @@ interface TailorContextType {
   setRole: (role: AppRole) => void;
   activeStep: AppStep;
   setActiveStep: (step: AppStep) => void;
+  syncActiveStepFromRoute: (step: AppStep) => void;
   maxReachedWizardStep: number;
   lastWizardStep: WizardStep;
+  wizardEntryUrl: string;
+  wizardEntryOrigin: WizardEntryOrigin;
+  exitWizardToEntry: () => void;
   homepageConfig: HomepageCustomizationConfig;
   
   // Fabric Catalog Data & Selection
@@ -101,6 +149,7 @@ interface TailorContextType {
   selectShopFabric: (fabric: FabricProduct | null) => void;
   startOrderWithFabric: (fabric: FabricProduct, targetGarment?: GarmentItem) => void;
   isPickingFabricForOrder: boolean;
+  fabricPickerReturnStep: AppStep;
   openFabricCatalogForOrder: (returnStep?: AppStep) => void;
   attachFabricToCurrentOrder: (fabric: FabricProduct) => void;
   cancelFabricCatalogForOrder: () => void;
@@ -254,16 +303,39 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       console.error(e);
     }
   }, []);
+  const { currentPath, search, previousUrl, canGoBack, navigate, goBack, getCatalogUrl } = useRouter();
   const [role, setRole] = useState<AppRole>('customer');
-  const [activeStep, setActiveStepRaw] = useState<AppStep>('home');
+  const [activeStep, setActiveStepRaw] = useState<AppStep>(() => {
+    if (typeof window !== 'undefined') {
+      return resolveStepFromPath(window.location.pathname) || 'home';
+    }
+    return 'home';
+  });
   const [fabricPickerState, setFabricPickerState] = useState<{
     active: boolean;
     returnStep: AppStep;
     previousSource: 'shop_fabric' | 'customer_provided';
-  }>({
-    active: false,
-    returnStep: 'pickup_details',
-    previousSource: 'customer_provided',
+  }>(() => {
+    if (typeof window !== 'undefined' && window.location.pathname === '/fabric-catalog') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('mode') === 'picker') {
+        const ret = params.get('returnStep') as AppStep | null;
+        const validRet: AppStep =
+          ret && ['customize', 'measurements', 'pickup_details', 'checkout'].includes(ret)
+            ? ret
+            : 'pickup_details';
+        return {
+          active: true,
+          returnStep: validRet,
+          previousSource: 'customer_provided',
+        };
+      }
+    }
+    return {
+      active: false,
+      returnStep: 'pickup_details',
+      previousSource: 'customer_provided',
+    };
   });
   const [editingCartItemId, setEditingCartItemId] = useState<string | null>(null);
 
@@ -280,6 +352,22 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   // Read draft once on initial mount instead of JSON.parsing sessionStorage on every render
   const [initialDraft] = useState<Record<string, any> | null>(() => loadDraftFromSession());
 
+  const [wizardEntryUrl, setWizardEntryUrl] = useState<string>(
+    () =>
+      typeof initialDraft?.wizardEntryUrl === 'string' && initialDraft.wizardEntryUrl.startsWith('/')
+        ? initialDraft.wizardEntryUrl
+        : '/catalog'
+  );
+  const [wizardEntryOrigin, setWizardEntryOrigin] = useState<WizardEntryOrigin>(
+    () =>
+      initialDraft?.wizardEntryOrigin &&
+      ['catalog', 'fabric_catalog', 'cart_edit', 'saved_measurements', 'other'].includes(
+        initialDraft.wizardEntryOrigin
+      )
+        ? initialDraft.wizardEntryOrigin
+        : 'catalog'
+  );
+
   const [maxReachedWizardStep, setMaxReachedWizardStep] = useState<number>(() =>
     typeof initialDraft?.maxReachedWizardStep === 'number' && initialDraft.maxReachedWizardStep >= 0
       ? Math.min(WIZARD_STEP_ORDER.length - 1, initialDraft.maxReachedWizardStep)
@@ -291,6 +379,29 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       : 'measurements'
   );
 
+  // Keep mid-order fabric picker state synced with URL changes (including Browser Back/Forward)
+  useEffect(() => {
+    if (currentPath === '/fabric-catalog') {
+      const params = new URLSearchParams(search);
+      if (params.get('mode') === 'picker') {
+        const ret = params.get('returnStep') as AppStep | null;
+        const validRet: AppStep =
+          ret && ['customize', 'measurements', 'pickup_details', 'checkout'].includes(ret)
+            ? ret
+            : 'pickup_details';
+        setFabricPickerState((prev) =>
+          prev.active && prev.returnStep === validRet
+            ? prev
+            : { ...prev, active: true, returnStep: validRet }
+        );
+      } else {
+        setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
+      }
+    } else {
+      setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
+    }
+  }, [currentPath, search]);
+
   const recordWizardProgress = useCallback((step: AppStep) => {
     const wizardIdx = WIZARD_STEP_ORDER.indexOf(step as WizardStep);
     if (wizardIdx >= 0) {
@@ -299,13 +410,47 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }
   }, []);
 
-  const setActiveStep = useCallback((step: AppStep) => {
-    setActiveStepRaw(step);
-    recordWizardProgress(step);
-    if (step !== 'fabric_catalog') {
-      setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
+  const syncActiveStepFromRoute = useCallback(
+    (step: AppStep) => {
+      setActiveStepRaw(step);
+      recordWizardProgress(step);
+      if (step !== 'fabric_catalog') {
+        setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
+      }
+    },
+    [recordWizardProgress]
+  );
+
+  const setActiveStep = useCallback(
+    (step: AppStep) => {
+      setActiveStepRaw(step);
+      recordWizardProgress(step);
+      if (step !== 'fabric_catalog') {
+        setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
+      }
+
+      if (step === 'catalog') {
+        navigate(getCatalogUrl('/catalog'));
+      } else if (step === 'fabric_catalog') {
+        navigate(getCatalogUrl('/fabric-catalog'));
+      } else {
+        const mappedPath = STEP_TO_PATH[step];
+        if (mappedPath) {
+          navigate(mappedPath);
+        }
+      }
+    },
+    [recordWizardProgress, navigate, getCatalogUrl]
+  );
+
+  const exitWizardToEntry = useCallback(() => {
+    const targetUrl = wizardEntryUrl || getCatalogUrl('/catalog');
+    if (canGoBack && previousUrl === targetUrl) {
+      goBack(targetUrl);
+    } else {
+      navigate(targetUrl);
     }
-  }, [recordWizardProgress]);
+  }, [wizardEntryUrl, getCatalogUrl, canGoBack, previousUrl, goBack, navigate]);
   
   // Fabrics data & active selection (Dynamically synchronized with the database)
   const [fabrics, setFabrics] = useState<FabricProduct[]>(DIGITAL_FABRICS_DATA);
@@ -673,7 +818,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             deliveryUrgency,
             paymentMethod,
             maxReachedWizardStep,
-            lastWizardStep
+            lastWizardStep,
+            wizardEntryUrl,
+            wizardEntryOrigin
           })
         );
       } catch {}
@@ -695,7 +842,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     deliveryUrgency,
     paymentMethod,
     maxReachedWizardStep,
-    lastWizardStep
+    lastWizardStep,
+    wizardEntryUrl,
+    wizardEntryOrigin
   ]);
   
   // Orders & Saved Profiles
@@ -831,11 +980,18 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       specialInstructions: ''
     });
 
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/order')) {
+      const liveEntry = `${window.location.pathname || '/fabric-catalog'}${window.location.search || ''}`;
+      setWizardEntryUrl(liveEntry);
+      setWizardEntryOrigin(resolveEntryOrigin(window.location.pathname));
+    }
+
     setEditingCartItemId(null);
     setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
     setMaxReachedWizardStep(0);
     setLastWizardStep('customize');
     setActiveStepRaw('customize');
+    navigate('/order/style');
   };
 
   const loadTailoredItemForEdit = (cartItemId: string, details: any): boolean => {
@@ -888,11 +1044,20 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       specialInstructions: details.specialInstructions || '',
     });
 
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/order')) {
+      const liveEntry = `${window.location.pathname || '/'}${window.location.search || ''}`;
+      setWizardEntryUrl(liveEntry);
+      setWizardEntryOrigin('cart_edit');
+    } else {
+      setWizardEntryOrigin('cart_edit');
+    }
+
     setEditingCartItemId(cartItemId);
     setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
     setMaxReachedWizardStep(2);
     setLastWizardStep('customize');
     setActiveStepRaw('customize');
+    navigate('/order/style');
     return true;
   };
 
@@ -902,6 +1067,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setSelectedShopFabric(null);
     setMaxReachedWizardStep(0);
     setLastWizardStep('customize');
+    setWizardEntryUrl('/catalog');
+    setWizardEntryOrigin('catalog');
     try {
       sessionStorage.removeItem(SESSION_DRAFT_KEY);
     } catch {}
@@ -914,6 +1081,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       previousSource: fabricDetails.fabricSource,
     });
     setActiveStepRaw('fabric_catalog');
+    navigate(`/fabric-catalog?mode=picker&returnStep=${encodeURIComponent(returnStep)}`);
   };
 
   const attachFabricToCurrentOrder = (fabric: FabricProduct) => {
@@ -943,12 +1111,19 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     }));
 
     const targetStep = fabricPickerState.returnStep || 'pickup_details';
+    const targetPath = STEP_TO_PATH[targetStep] || '/order/pickup';
     setFabricPickerState((prev) => ({ ...prev, active: false }));
     setActiveStepRaw(targetStep);
+    if (canGoBack && previousUrl === targetPath) {
+      goBack(targetPath);
+    } else {
+      navigate(targetPath, { replace: true });
+    }
   };
 
   const cancelFabricCatalogForOrder = () => {
     const targetStep = fabricPickerState.returnStep || 'pickup_details';
+    const targetPath = STEP_TO_PATH[targetStep] || '/order/pickup';
     const shouldRevertToOwn =
       fabricPickerState.previousSource === 'customer_provided' || !selectedShopFabric;
 
@@ -963,6 +1138,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     setFabricPickerState((prev) => ({ ...prev, active: false }));
     setActiveStepRaw(targetStep);
+    if (canGoBack && previousUrl === targetPath) {
+      goBack(targetPath);
+    } else {
+      navigate(targetPath, { replace: true });
+    }
   };
 
   // Start order with garment
@@ -1008,9 +1188,16 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       fabricCost: 0
     }));
 
+    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/order')) {
+      const liveEntry = `${window.location.pathname || '/catalog'}${window.location.search || ''}`;
+      setWizardEntryUrl(liveEntry);
+      setWizardEntryOrigin(resolveEntryOrigin(window.location.pathname));
+    }
+
     setMaxReachedWizardStep(0);
     setLastWizardStep('customize');
-    setActiveStep('customize');
+    setActiveStepRaw('customize');
+    navigate('/order/style');
   };
 
   const updateMeasurement = (fieldId: string, val: number) => {
@@ -1556,7 +1743,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setActiveTrackingId(finalOrder.id || finalOrder.orderNumber);
     setMaxReachedWizardStep(0);
     setLastWizardStep('measurements');
-    setActiveStep('order_success');
+    setActiveStepRaw('order_success');
 
     return finalOrder;
   };
@@ -1685,8 +1872,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setRole,
       activeStep,
       setActiveStep,
+      syncActiveStepFromRoute,
       maxReachedWizardStep,
       lastWizardStep,
+      wizardEntryUrl,
+      wizardEntryOrigin,
+      exitWizardToEntry,
       homepageConfig,
 
       fabrics,
@@ -1699,6 +1890,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       selectShopFabric,
       startOrderWithFabric,
       isPickingFabricForOrder: fabricPickerState.active,
+      fabricPickerReturnStep: fabricPickerState.returnStep,
       openFabricCatalogForOrder,
       attachFabricToCurrentOrder,
       cancelFabricCatalogForOrder,
@@ -1769,8 +1961,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       role,
       activeStep,
       setActiveStep,
+      syncActiveStepFromRoute,
       maxReachedWizardStep,
       lastWizardStep,
+      wizardEntryUrl,
+      wizardEntryOrigin,
+      exitWizardToEntry,
       homepageConfig,
       fabricPickerState,
       editingCartItemId,

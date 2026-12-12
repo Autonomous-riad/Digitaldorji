@@ -75,7 +75,6 @@ export const SavedMeasurementsManager: React.FC = () => {
     const garment = activeGarments.find(g => g.id === profile.garmentId) || activeGarments[0];
     startOrderWithGarment(garment);
     loadSavedProfile(profile);
-    setActiveStep('customize');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

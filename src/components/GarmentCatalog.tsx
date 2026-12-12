@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
+import { useRouter } from '../context/RouterContext';
 import { GarmentItem, GenderCategory } from '../types/tailor';
 import {
   buildDynamicPriceBrackets,
@@ -45,6 +46,7 @@ function normalizeCategoryKey(categoryEn?: string, categoryBn?: string): string 
 
 export const GarmentCatalog: React.FC = () => {
   const { t, lang, startOrderWithGarment, garments } = useTailor();
+  const { replaceUrl } = useRouter();
 
   const getInitialParams = () => {
     if (typeof window === 'undefined') return new URLSearchParams();
@@ -117,7 +119,7 @@ export const GarmentCatalog: React.FC = () => {
       const targetUrl = qs ? `/catalog?${qs}` : '/catalog';
       const currentFullUrl = `${window.location.pathname}${window.location.search}`;
       if (targetUrl !== currentFullUrl) {
-        window.history.replaceState({}, '', targetUrl);
+        replaceUrl(targetUrl);
       }
     }, 200);
 
@@ -132,6 +134,7 @@ export const GarmentCatalog: React.FC = () => {
     onlyPopular,
     searchQuery,
     sortBy,
+    replaceUrl,
   ]);
 
   const allGarments = garments || [];

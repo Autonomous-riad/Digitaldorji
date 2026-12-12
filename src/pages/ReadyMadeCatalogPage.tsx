@@ -186,7 +186,7 @@ const CANDIDATE_SIZES = ['32', '34', '36', '38', '40', '42', '44', 'S', 'M', 'L'
 
 export const ReadyMadeCatalogPage: React.FC = () => {
   const { t, lang } = useTailor();
-  const { navigate } = useRouter();
+  const { navigate, replaceUrl } = useRouter();
 
   // Data states
   const [products, setProducts] = useState<ReadyMadeProduct[]>([]);
@@ -351,7 +351,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
       const currentFullUrl = `${window.location.pathname}${window.location.search}`;
 
       if (targetUrl !== currentFullUrl) {
-        window.history.replaceState({}, '', targetUrl);
+        replaceUrl(targetUrl);
       }
     }, 250);
 
@@ -370,6 +370,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
     onlyInStock,
     onlyOnSale,
     sortBy,
+    replaceUrl,
   ]);
 
   // Gender counts for primary tabs
@@ -574,7 +575,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
     setOnlyInStock(false);
     setOnlyOnSale(false);
     setSortBy('featured');
-    window.history.replaceState({}, '', '/ready-made');
+    replaceUrl('/ready-made');
   };
 
   const drawerActiveCount =

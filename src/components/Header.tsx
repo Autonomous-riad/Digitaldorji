@@ -87,7 +87,7 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { lang, setLang, t, activeStep, setActiveStep, homepageConfig } = useTailor();
   const { user, logout } = useAuth();
-  const { currentPath, navigate } = useRouter();
+  const { currentPath, search, navigate, getCatalogUrl } = useRouter();
   const { cartCount, setIsCartOpen } = useReadyMadeCart();
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -124,37 +124,66 @@ export const Header: React.FC<HeaderProps> = ({
   const activeNav = getActiveNav();
 
   const handleNavClick = (targetType: NavTargetType, customUrl?: string) => {
+    const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
     switch (targetType) {
       case 'home':
-        setActiveStep('home');
-        navigate('/');
+        if (currentPath === '/' && activeStep === 'home') {
+          scrollToTop();
+        } else {
+          setActiveStep('home');
+        }
         break;
       case 'tailoring':
-        setActiveStep('catalog');
-        navigate('/catalog');
+        if (currentPath === '/catalog') {
+          scrollToTop();
+        } else {
+          setActiveStep('catalog');
+        }
         break;
       case 'fabrics':
-        setActiveStep('fabric_catalog');
-        navigate('/fabric-catalog');
+        if (currentPath === '/fabric-catalog' && !search.includes('mode=picker')) {
+          scrollToTop();
+        } else {
+          setActiveStep('fabric_catalog');
+        }
         break;
       case 'clothes':
-        navigate('/ready-made');
+        if (currentPath === '/ready-made') {
+          scrollToTop();
+        } else {
+          navigate(getCatalogUrl('/ready-made'));
+        }
         break;
       case 'track':
-        setActiveStep('track_orders');
-        navigate('/track-orders');
+        if (currentPath === '/track-orders') {
+          scrollToTop();
+        } else {
+          setActiveStep('track_orders');
+        }
         break;
       case 'account':
-        navigate(user ? '/account' : '/login');
+      case 'login': {
+        const dest = user ? '/account' : '/login';
+        if (currentPath === dest) {
+          scrollToTop();
+        } else {
+          navigate(dest);
+        }
         break;
-      case 'login':
-        navigate(user ? '/account' : '/login');
-        break;
+      }
       case 'about':
-        navigate('/about');
+        if (currentPath === '/about') {
+          scrollToTop();
+        } else {
+          navigate('/about');
+        }
         break;
       case 'contact':
-        navigate('/contact');
+        if (currentPath === '/contact') {
+          scrollToTop();
+        } else {
+          navigate('/contact');
+        }
         break;
       case 'custom_url':
         if (customUrl) {
@@ -278,8 +307,11 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => {
                 if (previewMode) return;
-                setActiveStep('home');
-                navigate('/');
+                if (currentPath === '/' && activeStep === 'home') {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else {
+                  setActiveStep('home');
+                }
               }}
               className="flex items-center gap-1.5 sm:gap-3 text-left focus:outline-none group cursor-pointer shrink-0"
             >

@@ -28,7 +28,7 @@ interface LoginPageProps {
 
 export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) => {
   const { login, register, sendPhoneOtp, verifyPhoneOtp, isLoading: authLoading } = useAuth();
-  const { navigate } = useRouter();
+  const { navigate, goBack, canGoBack } = useRouter();
   const { t } = useTailor();
 
   // Primary Mode: Customer Sign In vs Create Customer Account
@@ -778,13 +778,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
           )}
         </div>
 
-        {/* Back to Home Link */}
+        {/* Back Link */}
         <div className="mt-4 text-center">
           <button
-            onClick={() => navigate('/')}
+            onClick={() => goBack('/')}
             className="text-xs font-semibold text-[#434C5E] hover:text-[#1E2530] cursor-pointer"
           >
-            ← {t('Back to Digital Dorji Storefront', 'স্টোরফ্রন্টে ফিরে যান')}
+            ← {canGoBack
+              ? t('Back to Previous Page', 'আগের পেজে ফিরে যান')
+              : t('Back to Digital Dorji Storefront', 'স্টোরফ্রন্টে ফিরে যান')}
           </button>
         </div>
       </div>

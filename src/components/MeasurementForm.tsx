@@ -80,6 +80,7 @@ export const MeasurementForm: React.FC = () => {
     openFabricCatalogForOrder,
     editingCartItemId,
     setEditingCartItemId,
+    exitWizardToEntry,
     clearActiveWizardDraft,
     setActiveStep 
   } = useTailor();
@@ -481,6 +482,7 @@ export const MeasurementForm: React.FC = () => {
             type="button"
             onClick={() => {
               setEditingCartItemId(null);
+              exitWizardToEntry();
               setIsCartOpen(true);
             }}
             className="text-xs font-bold text-[#2C3A52] hover:underline shrink-0 cursor-pointer"
@@ -1676,7 +1678,6 @@ export const MeasurementForm: React.FC = () => {
                 setPostAddSummary(null);
                 clearActiveWizardDraft();
                 setActiveStep('catalog');
-                navigate('/catalog');
               }}
               className="w-full py-2.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
