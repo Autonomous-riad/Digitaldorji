@@ -1022,8 +1022,6 @@ export const FabricPickupForm: React.FC = () => {
     return true;
   };
 
-  const pricing = calculatePricing();
-
   return (
     <div className="max-w-5xl mx-auto space-y-4 sm:space-y-5 pb-32 sm:pb-12">
       {/* Step Header */}
@@ -1049,12 +1047,6 @@ export const FabricPickupForm: React.FC = () => {
                 : t('Fabric Selection & Doorstep Delivery', 'কাপড়ের উৎস ও ডেলিভারি ঠিকানা')}
             </h2>
           </div>
-        </div>
-
-        {/* Total Chip */}
-        <div className="bg-[#EFECE6] px-3 py-1.5 rounded-lg border border-[#C5CBD4] flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto shrink-0">
-          <span className="text-[11px] text-[#434C5E] font-medium">{t('Order Total', 'সর্বমোট')}</span>
-          <span className="text-base sm:text-lg font-black text-[#1E2530] font-mono tabular-nums">৳{pricing.grandTotal}</span>
         </div>
       </div>
 

@@ -44,8 +44,6 @@ import {
   formatMeasurementWithUnit, 
   validateMeasurementValue 
 } from '../utils/measurementConverter';
-import { evaluateStoreFreeZone, findMatchingFreePickupZone } from '../utils/geoDistance';
-import { normalizeBDPhone, bdPhoneRegex } from '../utils/validation';
 import { toast } from 'sonner';
 
 export const MeasurementForm: React.FC = () => {
@@ -64,7 +62,6 @@ export const MeasurementForm: React.FC = () => {
     selectedCustomizations,
     stitchingSpecs,
     selectedShopFabric,
-    shopSettings,
     pickupAddress,
     deliveryUrgency,
     saveCurrentAsProfile,
@@ -91,7 +88,6 @@ export const MeasurementForm: React.FC = () => {
   const [fitSilhouette, setFitSilhouette] = useState<'slim' | 'regular' | 'comfort'>('regular');
   const [displayUnit, setDisplayUnit] = useState<'inch' | 'cm'>('inch');
   const [activeDiagramPreview, setActiveDiagramPreview] = useState<{ field: MeasurementSchemaField; diagramSrc: string } | null>(null);
-  const [sampleValidationCount, setSampleValidationCount] = useState(0);
   const [showQuickCartModal, setShowQuickCartModal] = useState(false);
   const [quickCartNote, setQuickCartNote] = useState('');
   const [postAddSummary, setPostAddSummary] = useState<{
@@ -163,55 +159,6 @@ export const MeasurementForm: React.FC = () => {
     return schemaFields[0] || null;
   }, [isGuidePinned, pinnedField, hoveredField, focusedField, lastHoveredField, schemaFields]);
 
-  const selectedSampleFreeZone = useMemo(
-    () =>
-      findMatchingFreePickupZone(shopSettings?.freePickupZones, {
-        selectedPickupZoneId: referenceClothDetails.selectedPickupZoneId,
-        freePickupZoneId: referenceClothDetails.samplePickupAddress?.freePickupZoneId,
-      }),
-    [
-      shopSettings?.freePickupZones,
-      referenceClothDetails.selectedPickupZoneId,
-      referenceClothDetails.samplePickupAddress?.freePickupZoneId,
-    ]
-  );
-
-  const sampleMapEval = useMemo(
-    () =>
-      evaluateStoreFreeZone(
-        referenceClothDetails.samplePickupAddress?.customerLat,
-        referenceClothDetails.samplePickupAddress?.customerLng,
-        shopSettings?.shopLat,
-        shopSettings?.shopLng,
-        shopSettings?.pickupServiceRadiusKm
-      ),
-    [
-      referenceClothDetails.samplePickupAddress?.customerLat,
-      referenceClothDetails.samplePickupAddress?.customerLng,
-      shopSettings?.shopLat,
-      shopSettings?.shopLng,
-      shopSettings?.pickupServiceRadiusKm,
-    ]
-  );
-
-  const ownFabricMapEval = useMemo(
-    () =>
-      evaluateStoreFreeZone(
-        pickupAddress.customerLat,
-        pickupAddress.customerLng,
-        shopSettings?.shopLat,
-        shopSettings?.shopLng,
-        shopSettings?.pickupServiceRadiusKm
-      ),
-    [
-      pickupAddress.customerLat,
-      pickupAddress.customerLng,
-      shopSettings?.shopLat,
-      shopSettings?.shopLng,
-      shopSettings?.pickupServiceRadiusKm,
-    ]
-  );
-
   if (!activeGarment) {
     return (
       <div className="max-w-md mx-auto text-center py-12 px-4 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs my-6">
@@ -248,7 +195,7 @@ export const MeasurementForm: React.FC = () => {
 
   const isOwnFabric = fabricDetails.fabricSource === 'customer_provided';
 
-  const validateMeasurementsBeforeContinue = (requireSamplePickupAddress: boolean = true): boolean => {
+  const validateMeasurementsBeforeContinue = (): boolean => {
     if (measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') {
       const invalidFields = schemaFields.filter(f => f.required !== false && !validateMeasurementValue(getInchValue(f), f).valid);
       if (invalidFields.length > 0) {
@@ -256,60 +203,11 @@ export const MeasurementForm: React.FC = () => {
         return false;
       }
     }
-    if (measurementMethod === 'reference_sample' && requireSamplePickupAddress) {
-      if (sampleMapEval.hasCoordinates && !sampleMapEval.isInsideFreeZone) {
-        setSampleValidationCount((c) => c + 1);
-        toast.error(
-          t(
-            `Out of Pickup Zone: your pin is ${sampleMapEval.distanceKm?.toFixed(2)} km away (limit: ${sampleMapEval.radiusKm.toFixed(1)} km from our store). Move the pin inside the green circle or choose Manual / Standard Size.`,
-            `পিকআপ জোনের বাইরে: আপনার অবস্থান স্টোর থেকে ${sampleMapEval.distanceKm?.toFixed(2)} কি.মি. দূরে (সীমা: ${sampleMapEval.radiusKm.toFixed(1)} কি.মি.)। সবুজ বৃত্তের ভেতরে পিন করুন অথবা ম্যানুয়াল/রেডি সাইজ মাপ বেছে নিন।`
-          )
-        );
-        const el = document.getElementById('sample-pickup-zone-selector');
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return false;
-      }
-
-      const isLocationInsideFreeZone = sampleMapEval.isInsideFreeZone || Boolean(selectedSampleFreeZone);
-
-      const useDefaultDeliv = referenceClothDetails.useAsDefaultDelivery !== false;
-      const sampleFullName =
-        referenceClothDetails.samplePickupAddress?.fullName ??
-        (useDefaultDeliv ? pickupAddress.fullName : '');
-      const samplePhone =
-        referenceClothDetails.samplePickupAddress?.phone ??
-        (useDefaultDeliv ? pickupAddress.phone : '');
-      const sampleStreet =
-        referenceClothDetails.samplePickupAddress?.streetAddress ??
-        (useDefaultDeliv ? pickupAddress.streetAddress : '');
-      const sampleDate =
-        referenceClothDetails.samplePickupAddress?.pickupDate || pickupAddress.pickupDate;
-      const cleanPhone = normalizeBDPhone(samplePhone || '').replace(/\s|-/g, '');
-      const detailsInvalid =
-        !isLocationInsideFreeZone ||
-        (sampleFullName || '').trim().length < 2 ||
-        !bdPhoneRegex.test(cleanPhone) ||
-        (sampleStreet || '').trim().length < 3 ||
-        !sampleDate;
-
-      if (detailsInvalid) {
-        setSampleValidationCount((c) => c + 1);
-        toast.error(
-          t(
-            'Please pin your exact location inside the green free zone on Google Maps and complete your name, valid phone, house/road address, and pickup date.',
-            'অনুগ্রহ করে গুগল ম্যাপের সবুজ ফ্রি জোনে আপনার অবস্থান পিন করুন এবং নাম, সঠিক মোবাইল নম্বর, বাড়ি/রোডের ঠিকানা ও তারিখ পূরণ করুন।'
-          )
-        );
-        const el = document.getElementById('sample-pickup-zone-selector');
-        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        return false;
-      }
-    }
     return true;
   };
 
   const handleProceedToPickup = () => {
-    if (!validateMeasurementsBeforeContinue(true)) return;
+    if (!validateMeasurementsBeforeContinue()) return;
     setActiveStep('pickup_details');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -317,8 +215,7 @@ export const MeasurementForm: React.FC = () => {
   const pricing = calculatePricing();
 
   const handleOpenQuickCartModal = () => {
-    // Validate manual/preset measurement ranges before adding to cart (sample pickup address is collected once at unified checkout)
-    if (!validateMeasurementsBeforeContinue(false)) return;
+    if (!validateMeasurementsBeforeContinue()) return;
     setQuickCartNote(fabricDetails.specialInstructions || '');
     setShowQuickCartModal(true);
   };
@@ -636,15 +533,10 @@ export const MeasurementForm: React.FC = () => {
               <span className="hidden sm:inline">{t('Sample Pickup', 'স্যাম্পল পিকআপ')}</span>
             </h3>
             <p className="text-[11px] sm:text-xs text-purple-950/70 leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
-              {isOwnFabric
-                ? t(
-                    'Upload sample pictures and pin your pickup location here—auto-fills Step 3 fabric pickup & delivery.',
-                    'স্যাম্পলের ছবি দিন ও এখানে লোকেশন পিন করুন—ধাপ ৩ কাপড় পিকআপ ও ডেলিভারিতে স্বয়ংক্রিয়ভাবে যুক্ত হবে।'
-                  )
-                : t(
-                    'Upload pictures of your sample for the pickup person and pin your location inside the free zone.',
-                    'রাইডারকে দেওয়ার জন্য স্যাম্পলের ছবি আপলোড করুন এবং ফ্রি জোনের ভেতরে আপনার অবস্থান পিন করুন।'
-                  )}
+              {t(
+                'Upload pictures of your sample for the pickup person; pickup address is confirmed in the next step.',
+                'রাইডারকে দেওয়ার জন্য স্যাম্পলের ছবি আপলোড করুন; পিকআপের ঠিকানা পরবর্তী ধাপে দিতে পারবেন।'
+              )}
             </p>
           </div>
         </button>
@@ -1010,7 +902,6 @@ export const MeasurementForm: React.FC = () => {
       {measurementMethod === 'reference_sample' && (
         <UseMyClothesReference
           onProceed={handleProceedToPickup}
-          validationAttempt={sampleValidationCount}
         />
       )}
 
