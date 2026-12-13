@@ -196,16 +196,6 @@ export const Footer: React.FC<FooterProps> = ({
                     {t('Track Live Order', 'লাইভ অর্ডার ট্র্যাকিং')}
                   </button>
                 </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => !previewMode && navigate('/account')}
-                    style={{ color: mutedColor }}
-                    className="opacity-85 hover:opacity-100 hover:underline transition-opacity cursor-pointer text-left"
-                  >
-                    {t('Customer Account', 'গ্রাহক অ্যাকাউন্ট')}
-                  </button>
-                </li>
               </ul>
             </div>
           )}

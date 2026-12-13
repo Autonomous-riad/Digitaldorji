@@ -20,7 +20,6 @@ import {
   ShieldCheck,
   CheckCircle2,
   ArrowRight,
-  Sparkles,
   Building2,
 } from 'lucide-react';
 
@@ -124,36 +123,16 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const renderHeroSection = (key: string) => {
-    const visibleButtons = hero.buttons.filter((b) => b.visible);
-    const visibleInfoRows = hero.shopCard.infoRows.filter((r) => r.visible);
+    const visibleButtons = hero.buttons.filter((b) => b.visible && b.id !== 'hero_btn_login');
     const primaryBtn = visibleButtons[0];
     const secondaryBtns = visibleButtons.slice(1);
     const heroMutedColor = hero.mutedTextColor || hero.textColor || '#E8ECF2';
 
     const textColumn = (
-      <div
-        className={`${
-          !hero.shopCard.visible || hero.layoutOrder === 'stacked'
-            ? 'lg:col-span-12'
-            : 'lg:col-span-7'
-        } space-y-3.5 sm:space-y-5`}
-      >
-        {hero.showTopBadge && (
-          <div
-            style={{
-              backgroundColor: hero.topBadgeBgColor,
-              color: hero.topBadgeTextColor,
-            }}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] sm:text-sm font-bold border border-white/25 backdrop-blur-xs"
-          >
-            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
-            <span className="line-clamp-1">{t(hero.topBadgeEn, hero.topBadgeBn)}</span>
-          </div>
-        )}
-
+      <div className="lg:col-span-12 space-y-3.5 sm:space-y-5">
         <h1
           style={{ ...headingFontStyle, color: hero.textColor }}
-          className={`${heroHeadingSizeClass} font-extrabold tracking-tight leading-snug sm:leading-tight [text-wrap:balance]`}
+          className={`${heroHeadingSizeClass} font-extrabold tracking-tight leading-snug sm:leading-tight [text-wrap:balance] text-center`}
         >
           {t(hero.headingEn, hero.headingBn)}
         </h1>
@@ -161,14 +140,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         {hero.showSubtitle && (
           <p
             style={{ color: heroMutedColor, opacity: 0.94 }}
-            className="text-xs sm:text-base leading-relaxed max-w-2xl font-medium"
+            className="text-xs sm:text-base leading-relaxed max-w-2xl font-medium text-center mx-auto"
           >
             {t(hero.subtitleEn, hero.subtitleBn)}
           </p>
         )}
 
         {visibleButtons.length > 0 && (
-          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 pt-1 sm:pt-2">
+          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center sm:justify-center gap-2.5 sm:gap-3 pt-1 sm:pt-2">
             {primaryBtn && (
               <button
                 key={primaryBtn.id}
@@ -187,7 +166,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             )}
 
             {secondaryBtns.length > 0 && (
-              <div className="grid grid-cols-2 sm:flex items-center gap-2 sm:gap-3">
+              <div className={`${secondaryBtns.length === 1 ? 'grid grid-cols-1' : 'grid grid-cols-2'} sm:flex items-center gap-2 sm:gap-3`}>
                 {secondaryBtns.map((btn) => {
                   const isLoginTarget = btn.targetType === 'login' || btn.targetType === 'account';
                   const displayLabel =
@@ -218,12 +197,41 @@ export const HomePage: React.FC<HomePageProps> = ({
       </div>
     );
 
+    const sectionEl = (
+      <section
+        key={key}
+        style={heroBackgroundStyle}
+        className={`relative overflow-hidden ${radiusClass} sm:rounded-3xl ${heroPaddingClass} border shadow-md`}
+      >
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
+          {textColumn}
+        </div>
+      </section>
+    );
+
+    return (
+      <PreviewSelectableZone
+        key={key}
+        zoneId="hero"
+        label="Hero Banner"
+        previewMode={previewMode}
+        selectedZone={selectedZone}
+        onSelectZone={onSelectZone}
+      >
+        {sectionEl}
+      </PreviewSelectableZone>
+    );
+  };
+
+  const renderBottomShopCardSection = () => {
+    if (!hero.shopCard.visible) return null;
+
+    const visibleInfoRows = hero.shopCard.infoRows.filter((r) => r.visible);
     const shopCardSurfaceStyle = resolveSurfaceStyle(
       hero.shopCard.surfaceBackground,
       hero.shopCard.bgColor
     );
     const shopCardText = hero.shopCard.textColor || '#0F172A';
-    const shopCardMuted = hero.shopCard.mutedTextColor || shopCardText;
     const shopCardBorder = hero.shopCard.borderColor || '#C5CBD4';
 
     const shopCardInner = (
@@ -351,8 +359,8 @@ export const HomePage: React.FC<HomePageProps> = ({
       </div>
     );
 
-    const shopCardColumn = hero.shopCard.visible ? (
-      <div className={hero.layoutOrder === 'stacked' ? 'lg:col-span-12' : 'lg:col-span-5'}>
+    return (
+      <section>
         <PreviewSelectableZone
           zoneId="hero_card"
           label="Hero Shop Card"
@@ -362,42 +370,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         >
           {shopCardInner}
         </PreviewSelectableZone>
-      </div>
-    ) : null;
-
-    const sectionEl = (
-      <section
-        key={key}
-        style={heroBackgroundStyle}
-        className={`relative overflow-hidden ${radiusClass} sm:rounded-3xl ${heroPaddingClass} border shadow-md`}
-      >
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
-          {hero.layoutOrder === 'card_left_text_right' ? (
-            <>
-              {shopCardColumn}
-              {textColumn}
-            </>
-          ) : (
-            <>
-              {textColumn}
-              {shopCardColumn}
-            </>
-          )}
-        </div>
       </section>
-    );
-
-    return (
-      <PreviewSelectableZone
-        key={key}
-        zoneId="hero"
-        label="Hero Banner"
-        previewMode={previewMode}
-        selectedZone={selectedZone}
-        onSelectZone={onSelectZone}
-      >
-        {sectionEl}
-      </PreviewSelectableZone>
     );
   };
 
@@ -435,23 +408,17 @@ export const HomePage: React.FC<HomePageProps> = ({
         {divisions.showSectionHeader && (
           <div
             style={{ borderColor: divBorderColor }}
-            className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b pb-4"
+            className="flex flex-col items-center text-center gap-1.5 border-b pb-4"
           >
             <div>
-              <span
-                style={{ color: divMutedColor }}
-                className="text-xs font-extrabold uppercase tracking-wider block mb-1"
-              >
-                {t(divisions.badgeEn, divisions.badgeBn)}
-              </span>
               <h2
                 style={{ ...headingFontStyle, color: divTextColor }}
-                className="text-2xl sm:text-3xl font-extrabold"
+                className="text-2xl sm:text-3xl font-extrabold text-center"
               >
                 {t(divisions.titleEn, divisions.titleBn)}
               </h2>
             </div>
-            <p style={{ color: divMutedColor }} className="text-xs sm:text-sm font-semibold">
+            <p style={{ color: divMutedColor }} className="text-xs sm:text-sm font-semibold text-center">
               {t(divisions.subtitleEn, divisions.subtitleBn)}
             </p>
           </div>
@@ -489,35 +456,24 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-2">
-                    <div
-                      style={{ backgroundColor: card.iconBgColor }}
-                      className="w-12 h-12 rounded-2xl text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
-                    >
-                      {renderCustomIcon(card.icon, 'w-6 h-6')}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center gap-3">
+                      <div
+                        style={{ backgroundColor: card.iconBgColor }}
+                        className="w-12 h-12 rounded-2xl text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
+                      >
+                        {renderCustomIcon(card.icon, 'w-6 h-6')}
+                      </div>
+                      <h3
+                        style={{ ...headingFontStyle, color: cardText }}
+                        className="text-lg sm:text-xl font-extrabold leading-snug min-w-0"
+                      >
+                        {t(card.titleEn, card.titleBn)}
+                      </h3>
                     </div>
-                    <span
-                      style={{
-                        backgroundColor: card.badgeBgColor,
-                        color: card.badgeTextColor,
-                        borderColor: cardBorder,
-                      }}
-                      className="px-3 py-1 rounded-full text-xs font-extrabold border"
-                    >
-                      {t(card.badgeEn, card.badgeBn)}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3
-                      style={{ ...headingFontStyle, color: cardText }}
-                      className="text-xl font-extrabold"
-                    >
-                      {t(card.titleEn, card.titleBn)}
-                    </h3>
                     <p
                       style={{ color: cardMuted }}
-                      className="text-sm font-medium mt-1.5 leading-relaxed opacity-90"
+                      className="text-sm font-medium leading-relaxed opacity-90"
                     >
                       {t(card.descriptionEn, card.descriptionBn)}
                     </p>
@@ -832,6 +788,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           if (sec.type === 'custom_block') return renderCustomBlockSection(sec);
           return null;
         })}
+      {renderBottomShopCardSection()}
     </div>
   );
 };
