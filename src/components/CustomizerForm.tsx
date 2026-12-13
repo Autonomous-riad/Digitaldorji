@@ -272,9 +272,9 @@ export const CustomizerForm: React.FC = () => {
     };
 
     const fabricCost = isShopFab && selectedShopFabric
-      ? (updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz
+      ? Math.round((updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz)
       : 0;
-    const liningFee = updatedFabDetails.needLiningAstra ? 180 : 0;
+    const liningFee = updatedFabDetails.needLiningAstra ? 150 : 0;
     const itemTotal = pricing.basePrice + pricing.customizationTotal + fabricCost + liningFee;
 
     const wasUpdated = Boolean(editingCartItemId);
@@ -409,7 +409,7 @@ export const CustomizerForm: React.FC = () => {
                 </span>
               </div>
               <p className="text-[11px] text-[#434C5E] whitespace-normal break-words leading-snug mt-0.5">
-                {fabricDetails.selectedShopFabric.materialComposition} · {activeGarment.recommendedFabricGaz} {t('Gaz', 'গজ')} (৳{fabricDetails.selectedShopFabric.pricePerGaz}/{t('Gaz', 'গজ')})
+                {fabricDetails.selectedShopFabric.materialComposition} · {fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} {t('Gaz', 'গজ')} (৳{fabricDetails.selectedShopFabric.pricePerGaz}/{t('Gaz', 'গজ')})
               </p>
             </div>
           </div>
@@ -570,20 +570,18 @@ export const CustomizerForm: React.FC = () => {
                       </span>
                     </div>
 
-                    {group.id !== 'collar_style' && (
-                      <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
-                        {/* Compare Button */}
-                        <button
-                          type="button"
-                          onClick={() => setActiveCompareGroup(group)}
-                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C3A52] bg-[#EFECE6] hover:bg-[#E8ECF2] border border-[#C5CBD4] transition-all cursor-pointer"
-                          title={t('Compare all options in this category side-by-side', 'এক নজরে সব অপশন তুলনা করুন')}
-                        >
-                          <Sparkles className="w-3 h-3 text-[#2C3A52]" />
-                          <span className="text-[11px]">{t('Compare', 'তুলনা')}</span>
-                        </button>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
+                      {/* Compare Button */}
+                      <button
+                        type="button"
+                        onClick={() => setActiveCompareGroup(group)}
+                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C3A52] bg-[#EFECE6] hover:bg-[#E8ECF2] border border-[#C5CBD4] transition-all cursor-pointer"
+                        title={t('Compare all options in this category side-by-side', 'এক নজরে সব অপশন তুলনা করুন')}
+                      >
+                        <Sparkles className="w-3 h-3 text-[#2C3A52]" />
+                        <span className="text-[11px]">{t('Compare', 'তুলনা')}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Options Grid (Capped at 4 boxes inline) */}
@@ -627,7 +625,7 @@ export const CustomizerForm: React.FC = () => {
             })()}
 
             {/* Primary Step 1 Navigation Bar */}
-            <div className="hidden sm:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
+            <div className="hidden md:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
               <button
                 type="button"
                 onClick={() => {
@@ -985,7 +983,7 @@ export const CustomizerForm: React.FC = () => {
                       hasFabricAtHome: false,
                       selectedShopFabricId: selectedShopFabric.id,
                       selectedShopFabric,
-                      fabricCost: gaz * selectedShopFabric.pricePerGaz,
+                      fabricCost: Math.round(gaz * selectedShopFabric.pricePerGaz),
                     });
                   } else {
                     setShowQuickCartModal(false);
@@ -1054,7 +1052,7 @@ export const CustomizerForm: React.FC = () => {
                 {t('Add Soft Cotton Lining (Astra)', 'ভিতরে সুতি এস্টার/লাইনিং যোগ করুন')}
               </span>
               <span className="text-[11px] text-[#434C5E]">
-                {t('Recommended for sheer fabrics (+৳180)', 'পাতলা কাপড়ের জন্য আরামদায়ক (+৳১৮০)')}
+                {t('Recommended for sheer fabrics (+৳150)', 'পাতলা কাপড়ের জন্য আরামদায়ক (+৳১৫০)')}
               </span>
             </div>
             <input
@@ -1091,14 +1089,14 @@ export const CustomizerForm: React.FC = () => {
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Store Fabric', 'স্টোরের কাপড়')}</span>
                 <span className="font-mono tabular-nums font-semibold text-[#1E2530]">
-                  +৳{((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz).toLocaleString()}
+                  +৳{Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz).toLocaleString()}
                 </span>
               </div>
             )}
             {fabricDetails.needLiningAstra && (
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Cotton Lining (Astra)', 'এস্টার লাইনিং')}</span>
-                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">+৳180</span>
+                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">+৳150</span>
               </div>
             )}
             <div className="flex justify-between pt-1.5 border-t border-[#C5CBD4] font-bold text-[#1E2530] text-sm">
@@ -1108,9 +1106,9 @@ export const CustomizerForm: React.FC = () => {
                   pricing.basePrice +
                   pricing.customizationTotal +
                   (fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric
-                    ? (fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz
+                    ? Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz)
                     : 0) +
-                  (fabricDetails.needLiningAstra ? 180 : 0)
+                  (fabricDetails.needLiningAstra ? 150 : 0)
                 ).toLocaleString()}
               </span>
             </div>

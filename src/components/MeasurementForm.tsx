@@ -61,6 +61,7 @@ export const MeasurementForm: React.FC = () => {
     updateReferenceClothDetails,
     selectedCustomizations,
     stitchingSpecs,
+    updateStitchingSpecs,
     selectedShopFabric,
     pickupAddress,
     deliveryUrgency,
@@ -74,6 +75,7 @@ export const MeasurementForm: React.FC = () => {
     setEditingCartItemId,
     exitWizardToEntry,
     clearActiveWizardDraft,
+    registerStepValidator,
     setActiveStep 
   } = useTailor();
 
@@ -85,7 +87,10 @@ export const MeasurementForm: React.FC = () => {
   const [showSaveProfileModal, setShowSaveProfileModal] = useState(false);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState(false);
-  const [fitSilhouette, setFitSilhouette] = useState<'slim' | 'regular' | 'comfort'>('regular');
+  const fitSilhouette: 'slim' | 'regular' | 'comfort' = stitchingSpecs.fitSilhouette || 'regular';
+  const setFitSilhouette = (fit: 'slim' | 'regular' | 'comfort') => {
+    updateStitchingSpecs({ fitSilhouette: fit });
+  };
   const [displayUnit, setDisplayUnit] = useState<'inch' | 'cm'>('inch');
   const [activeDiagramPreview, setActiveDiagramPreview] = useState<{ field: MeasurementSchemaField; diagramSrc: string } | null>(null);
   const [showQuickCartModal, setShowQuickCartModal] = useState(false);
@@ -105,8 +110,16 @@ export const MeasurementForm: React.FC = () => {
   const [lastHoveredField, setLastHoveredField] = useState<MeasurementSchemaField | null>(null);
   const [pinnedField, setPinnedField] = useState<MeasurementSchemaField | null>(null);
   const [isGuidePinned, setIsGuidePinned] = useState<boolean>(false);
-  const [showLiveGuidePanel, setShowLiveGuidePanel] = useState<boolean>(true);
+  const [showLiveGuidePanel, setShowLiveGuidePanel] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
   const [activeInteractiveModalField, setActiveInteractiveModalField] = useState<MeasurementSchemaField | null>(null);
+  const validateStepRef = useRef<() => boolean>(() => true);
+
+  useEffect(() => {
+    registerStepValidator('measurements', () => validateStepRef.current());
+    return () => registerStepValidator('measurements', null);
+  }, [registerStepValidator]);
 
   useEffect(() => {
     if (!activeInteractiveModalField && !activeDiagramPreview) return;
@@ -205,6 +218,7 @@ export const MeasurementForm: React.FC = () => {
     }
     return true;
   };
+  validateStepRef.current = validateMeasurementsBeforeContinue;
 
   const handleProceedToPickup = () => {
     if (!validateMeasurementsBeforeContinue()) return;
@@ -238,9 +252,9 @@ export const MeasurementForm: React.FC = () => {
 
     const fabricCost =
       isShopFab && selectedShopFabric
-        ? (updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz
+        ? Math.round((updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz)
         : 0;
-    const liningFee = updatedFabDetails.needLiningAstra ? 180 : 0;
+    const liningFee = updatedFabDetails.needLiningAstra ? 150 : 0;
     const itemTotal = pricing.basePrice + pricing.customizationTotal + fabricCost + liningFee;
 
     const wasUpdated = Boolean(editingCartItemId);
@@ -714,7 +728,9 @@ export const MeasurementForm: React.FC = () => {
                   onMouseEnter={() => {
                     setHoveredField(field);
                     setLastHoveredField(field);
-                    if (!showLiveGuidePanel) setShowLiveGuidePanel(true);
+                    if (!showLiveGuidePanel && (typeof window === 'undefined' || window.innerWidth >= 768)) {
+                      setShowLiveGuidePanel(true);
+                    }
                   }}
                   onMouseLeave={() => {
                     setHoveredField(null);
@@ -722,7 +738,9 @@ export const MeasurementForm: React.FC = () => {
                   onFocus={() => {
                     setFocusedField(field);
                     setLastHoveredField(field);
-                    if (!showLiveGuidePanel) setShowLiveGuidePanel(true);
+                    if (!showLiveGuidePanel && (typeof window === 'undefined' || window.innerWidth >= 768)) {
+                      setShowLiveGuidePanel(true);
+                    }
                   }}
                   className={`p-3.5 sm:p-4 rounded-xl border transition-all duration-200 flex flex-col justify-between gap-3 shadow-xs cursor-pointer ${
                     isHoveredOrActive
@@ -1026,7 +1044,7 @@ export const MeasurementForm: React.FC = () => {
       )}
 
       {/* Navigation Buttons (Desktop) */}
-      <div className="hidden sm:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
+      <div className="hidden md:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
         <button
           type="button"
           onClick={() => {
@@ -1170,7 +1188,7 @@ export const MeasurementForm: React.FC = () => {
                       hasFabricAtHome: false,
                       selectedShopFabricId: selectedShopFabric.id,
                       selectedShopFabric,
-                      fabricCost: gaz * selectedShopFabric.pricePerGaz,
+                      fabricCost: Math.round(gaz * selectedShopFabric.pricePerGaz),
                     });
                   } else {
                     setShowQuickCartModal(false);
@@ -1239,7 +1257,7 @@ export const MeasurementForm: React.FC = () => {
                 {t('Add Soft Cotton Lining (Astra)', 'ভিতরে সুতি এস্টার/লাইনিং যোগ করুন')}
               </span>
               <span className="text-[11px] text-[#434C5E]">
-                {t('Recommended for sheer fabrics (+৳180)', 'পাতলা কাপড়ের জন্য আরামদায়ক (+৳১৮০)')}
+                {t('Recommended for sheer fabrics (+৳150)', 'পাতলা কাপড়ের জন্য আরামদায়ক (+৳১৫০)')}
               </span>
             </div>
             <input
@@ -1276,14 +1294,14 @@ export const MeasurementForm: React.FC = () => {
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Store Fabric', 'স্টোরের কাপড়')}</span>
                 <span className="font-mono tabular-nums font-semibold text-[#1E2530]">
-                  +৳{((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz).toLocaleString()}
+                  +৳{Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz).toLocaleString()}
                 </span>
               </div>
             )}
             {fabricDetails.needLiningAstra && (
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Cotton Lining (Astra)', 'এস্টার লাইনিং')}</span>
-                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">+৳180</span>
+                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">+৳150</span>
               </div>
             )}
             <div className="flex justify-between pt-1.5 border-t border-[#C5CBD4] font-bold text-[#1E2530] text-sm">
@@ -1293,9 +1311,9 @@ export const MeasurementForm: React.FC = () => {
                   pricing.basePrice +
                   pricing.customizationTotal +
                   (fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric
-                    ? (fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz
+                    ? Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz)
                     : 0) +
-                  (fabricDetails.needLiningAstra ? 180 : 0)
+                  (fabricDetails.needLiningAstra ? 150 : 0)
                 ).toLocaleString()}
               </span>
             </div>

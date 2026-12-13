@@ -63,6 +63,7 @@ export const FabricPickupForm: React.FC = () => {
     measurementMethod,
     referenceClothDetails,
     updateReferenceClothDetails,
+    registerStepValidator,
     setActiveStep, 
     calculatePricing 
   } = useTailor();
@@ -104,6 +105,12 @@ export const FabricPickupForm: React.FC = () => {
       cancelled = true;
     };
   }, [authUserId, authUserRole]);
+
+  const validateStepRef = useRef<() => boolean>(() => true);
+  useEffect(() => {
+    registerStepValidator('pickup_details', () => validateStepRef.current());
+    return () => registerStepValidator('pickup_details', null);
+  }, [registerStepValidator]);
 
   if (!activeGarment) {
     return (
@@ -835,7 +842,7 @@ export const FabricPickupForm: React.FC = () => {
     }
   };
 
-  const validateAndProceed = () => {
+  const validatePickupStep = (): boolean => {
     setFieldErrors({});
 
     if (!showPartADetails) {
@@ -1017,6 +1024,12 @@ export const FabricPickupForm: React.FC = () => {
     if (isSeparateDelivery && typeof separateDeliveryMapEval.distanceKm === 'number') {
       updateDeliveryAddress({ distanceFromShopKm: separateDeliveryMapEval.distanceKm });
     }
+    return true;
+  };
+  validateStepRef.current = validatePickupStep;
+
+  const validateAndProceed = () => {
+    if (!validatePickupStep()) return false;
     setActiveStep('checkout');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return true;
@@ -1176,10 +1189,10 @@ export const FabricPickupForm: React.FC = () => {
 
                 <div className="text-right sm:border-l sm:border-[#DCE0E6] sm:pl-4">
                   <span className="text-[11px] text-[#434C5E] block font-mono tabular-nums">
-                    {activeGarment.recommendedFabricGaz} {t('Gaz × ৳', 'গজ × ৳')}{selectedShopFabric.pricePerGaz}
+                    {fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} {t('Gaz × ৳', 'গজ × ৳')}{selectedShopFabric.pricePerGaz}
                   </span>
                   <span className="text-lg font-black text-[#1E2530] font-mono tabular-nums">
-                    ৳{Math.round(activeGarment.recommendedFabricGaz * selectedShopFabric.pricePerGaz)}
+                    ৳{Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz) * selectedShopFabric.pricePerGaz)}
                   </span>
                 </div>
               </div>
@@ -2103,8 +2116,8 @@ export const FabricPickupForm: React.FC = () => {
         )}
       </div>
 
-      {/* Navigation Footer */}
-      <div className="flex items-center justify-between pt-4">
+      {/* Navigation Footer (Desktop) */}
+      <div className="hidden md:flex items-center justify-between pt-4">
         <button
           onClick={() => {
             setActiveStep('measurements');

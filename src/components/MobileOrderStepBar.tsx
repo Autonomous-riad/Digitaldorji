@@ -15,6 +15,7 @@ export const MobileOrderStepBar: React.FC = () => {
     editingCartItemId,
     setEditingCartItemId,
     exitWizardToEntry,
+    validateWizardStep,
     t,
   } = useTailor();
   const { setIsCartOpen } = useReadyMadeCart();
@@ -69,6 +70,17 @@ export const MobileOrderStepBar: React.FC = () => {
     }
   };
 
+  const handleStepJump = (targetStep: WizardStep, targetIdx: number) => {
+    if (targetStep === activeStep) return;
+    if (targetIdx > currentIdx) {
+      const currentWizard = activeStep as WizardStep;
+      if (!validateWizardStep(currentWizard)) {
+        return;
+      }
+    }
+    setActiveStep(targetStep);
+  };
+
   return (
     <div className="sticky top-14 sm:top-16 z-30 bg-[#FCFBF8]/95 backdrop-blur-md border border-[#DCE0E6] shadow-xs mb-3 sm:mb-4 rounded-xl sm:rounded-2xl overflow-hidden transition-all">
       {/* MOBILE: Slim single-row compact step bar (~44px total height) */}
@@ -98,7 +110,7 @@ export const MobileOrderStepBar: React.FC = () => {
                 type="button"
                 disabled={!isUnlocked}
                 onClick={() => {
-                  if (isUnlocked && step.id !== activeStep) setActiveStep(step.id);
+                  if (isUnlocked) handleStepJump(step.id, idx);
                 }}
                 aria-current={isActive ? 'step' : undefined}
                 aria-label={`${step.num}. ${t(step.labelEn, step.labelBn)}`}
@@ -182,7 +194,7 @@ export const MobileOrderStepBar: React.FC = () => {
                 key={step.id}
                 type="button"
                 onClick={() => {
-                  if (isUnlocked && step.id !== activeStep) setActiveStep(step.id);
+                  if (isUnlocked) handleStepJump(step.id, idx);
                 }}
                 disabled={!isUnlocked}
                 aria-current={isActive ? 'step' : undefined}

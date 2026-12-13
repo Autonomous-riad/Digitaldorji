@@ -40,8 +40,6 @@ import {
   AlertCircle,
   HelpCircle,
   Smartphone,
-  ChevronDown,
-  ChevronUp,
   ShoppingBag,
   Shirt,
   Plus
@@ -91,7 +89,6 @@ export const CheckoutReview: React.FC = () => {
   const [promoFeedback, setPromoFeedback] = useState<{ success: boolean; message: string } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [advanceOption, setAdvanceOption] = useState<'full' | 'advance_50'>('full');
-  const [showSandboxGuide, setShowSandboxGuide] = useState(true);
 
   useEffect(() => {
     if (!showPostAddModal) return;
@@ -280,7 +277,7 @@ export const CheckoutReview: React.FC = () => {
           </h2>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end shrink-0">
+        <div className="hidden sm:flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -442,7 +439,7 @@ export const CheckoutReview: React.FC = () => {
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 mt-0.5">
-                    {fabricDetails.selectedShopFabric.materialComposition} • {activeGarment.recommendedFabricGaz} Gaz @ ৳{fabricDetails.selectedShopFabric.pricePerGaz}/Gaz
+                    {fabricDetails.selectedShopFabric.materialComposition} • {fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} Gaz @ ৳{fabricDetails.selectedShopFabric.pricePerGaz}/Gaz
                   </p>
                   <span className="inline-block mt-1 text-[10px] text-indigo-700 font-bold bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
                     ✔ Ready in atelier - Direct cutting
@@ -572,10 +569,23 @@ export const CheckoutReview: React.FC = () => {
               </div>
             ) : measurementMethod === 'custom_manual' || measurementMethod === 'preset_size' ? (
               <div>
-                <div className="flex items-center justify-between mb-3 text-xs text-slate-600">
-                  <span className="font-bold text-orange-900 bg-orange-50 px-2 py-0.5 rounded border border-orange-200">
-                    {measurementMethod === 'preset_size' ? `Preset: ${selectedSizePreset}` : 'Custom Manual Tape Measurements'}
-                  </span>
+                <div className="flex items-center justify-between flex-wrap gap-2 mb-3 text-xs text-slate-600">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-orange-900 bg-orange-50 px-2 py-0.5 rounded border border-orange-200">
+                      {measurementMethod === 'preset_size'
+                        ? t(`Preset: ${selectedSizePreset}`, `প্রিসেট: ${selectedSizePreset}`)
+                        : t('Custom Manual Tape Measurements', 'কাস্টম ফিতার মাপ')}
+                    </span>
+                    {stitchingSpecs.fitSilhouette && (
+                      <span className="font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded border border-[#C5CBD4]">
+                        {stitchingSpecs.fitSilhouette === 'slim'
+                          ? t('Slim Fit', 'স্লিম ফিট')
+                          : stitchingSpecs.fitSilhouette === 'comfort'
+                          ? t('Comfort Fit', 'লুজ / কমফোর্ট ফিট')
+                          : t('Regular Fit', 'রেগুলার ফিট')}
+                      </span>
+                    )}
+                  </div>
                   <span className="text-slate-600">{t('All dimensions in inches', 'সব মাপ ইঞ্চিতে')}</span>
                 </div>
 
@@ -860,44 +870,6 @@ export const CheckoutReview: React.FC = () => {
                   </p>
                 </div>
               </button>
-            </div>
-
-            {/* Sandbox Test Credentials Banner for Testing */}
-            <div className="mt-2 bg-[#EFECE6] text-[#1E2530] rounded-xl p-4 text-xs space-y-2.5 shadow-2xs border border-[#C5CBD4]">
-              <div 
-                className="flex items-center justify-between cursor-pointer"
-                onClick={() => setShowSandboxGuide(!showSandboxGuide)}
-              >
-                <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#2C3A52]" />
-                  <span className="font-bold text-[#1E2530]">
-                    SSLCommerz Sandbox Test Credentials (টেস্টিং কার্ড ও বিকাশ তথ্য)
-                  </span>
-                </div>
-                <button type="button" className="text-[#434C5E] hover:text-[#1E2530]">
-                  {showSandboxGuide ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </button>
-              </div>
-
-              {showSandboxGuide && (
-                <div className="pt-2 border-t border-[#C5CBD4] space-y-2 text-[11px] text-[#434C5E] font-mono">
-                  <p className="text-[#434C5E]">
-                    Use these official SSLCommerz sandbox credentials to test live payment processing:
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                    <div className="p-2.5 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6]">
-                      <span className="text-[#2C3A52] font-bold block">VISA / Mastercard:</span>
-                      <div>Card: <span className="text-[#1E2530] font-bold">4111 1111 1111 1111</span></div>
-                      <div>Expiry: <span className="text-[#1E2530]">12/28</span> • CVV: <span className="text-[#1E2530]">123</span> • OTP: <span className="text-[#1E2530]">1234</span></div>
-                    </div>
-                    <div className="p-2.5 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6]">
-                      <span className="text-[#2C3A52] font-bold block">bKash / Nagad Wallet:</span>
-                      <div>Wallet: <span className="text-[#1E2530] font-bold">01711111111</span></div>
-                      <div>bKash PIN: <span className="text-[#1E2530]">12345</span> • Nagad PIN: <span className="text-[#1E2530]">1234</span></div>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
           </div>
         </div>

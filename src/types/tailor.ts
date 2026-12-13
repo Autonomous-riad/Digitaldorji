@@ -207,6 +207,7 @@ export interface StitchingSpecifications {
   monogramPlacement?: 'left_cuff' | 'chest_pocket' | 'waistband' | 'collar_back' | 'collar_inner' | 'shirt_tail' | 'kameez_slit' | string;
   monogramFont?: 'classic_serif' | 'modern_sans' | 'modern_script' | 'script_cursive' | 'bold_block' | 'block_bold' | string;
   monogramColor?: string;
+  fitSilhouette?: 'slim' | 'regular' | 'comfort';
 }
 
 export interface FabricDetails {

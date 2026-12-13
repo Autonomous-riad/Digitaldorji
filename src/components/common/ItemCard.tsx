@@ -22,8 +22,10 @@ export type ItemCardProps =
       onInspect?: (fabric: FabricProduct) => void;
       onAction: (fabric: FabricProduct) => void;
       actionLabel?: string;
+      actionDisabled?: boolean;
       matchNote?: string;
       estimatedTotalLabel?: string;
+      stockWarningLabel?: string;
       isSelected?: boolean;
     };
 
@@ -92,8 +94,11 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
               <span>{t(garment.categoryEn, garment.categoryBn)}</span>
             )}
             {!isGarment && fabric && (
-              <span className="inline-flex items-center gap-1.5 flex-wrap">
-                <span>{fabric.sku} • {fabric.pattern}</span>
+              <span className="inline-flex items-center gap-1 flex-wrap">
+                <span className="hidden sm:inline">{fabric.sku} •</span>
+                <span className="normal-case tracking-normal sm:uppercase sm:tracking-wider">
+                  {t(fabric.pattern, fabric.patternBn || fabric.pattern)}
+                </span>
                 {props.matchNote && (
                   <span className="text-[#2C3A52] font-bold normal-case tracking-normal">
                     · {props.matchNote}
@@ -225,6 +230,11 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                     {props.estimatedTotalLabel}
                   </span>
                 )}
+                {props.stockWarningLabel && (
+                  <span className="text-[10px] font-bold text-amber-800 block mt-0.5">
+                    {props.stockWarningLabel}
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-1.5 w-full sm:w-auto">
@@ -232,7 +242,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                   <button
                     type="button"
                     onClick={() => props.onInspect!(fabric)}
-                    aria-label={`${fabric.nameEn} কাপড়ের বিবরণ দেখুন`}
+                    aria-label={`${t(fabric.nameEn, fabric.nameBn)} ${t('fabric details', 'কাপড়ের বিবরণ দেখুন')}`}
                     className="hidden sm:flex p-2 rounded-xl bg-cream-200 hover:bg-cream-300 text-purple-950 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 min-h-[40px] items-center justify-center"
                     title={t('Inspect Fabric Specs', 'কাপড়ের বিস্তারিত দেখুন')}
                   >
@@ -242,14 +252,21 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
 
                 <button
                   type="button"
-                  disabled={fabricOutOfStock}
+                  disabled={fabricOutOfStock || Boolean(props.actionDisabled)}
                   onClick={() => props.onAction(fabric)}
-                  aria-label={props.actionLabel || `${fabric.nameEn} কাপড় দিয়ে সেলাই শুরু করুন`}
-                  className="w-full sm:w-auto px-3 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 active:bg-purple-950 disabled:opacity-45 disabled:cursor-not-allowed text-cream-50 text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950 min-h-[38px] sm:min-h-[40px] whitespace-nowrap"
+                  aria-label={props.actionLabel || `${t(fabric.nameEn, fabric.nameBn)} ${t('Tailor with Fabric', 'কাপড় দিয়ে সেলাই শুরু করুন')}`}
+                  className="w-full sm:w-auto px-2.5 sm:px-3 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 active:bg-purple-950 disabled:opacity-45 disabled:cursor-not-allowed text-cream-50 text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950 min-h-[38px] sm:min-h-[40px] whitespace-nowrap"
                   title={props.actionLabel || t('Select Garment to Tailor', 'পোশাক বেছে নিয়ে সেলাই করুন')}
                 >
                   <Scissors className="w-3.5 h-3.5 text-cream-50 shrink-0" />
-                  <span>{props.actionLabel || t('Tailor with Fabric', 'সেলাই করুন')}</span>
+                  {props.actionLabel ? (
+                    <span className="truncate">{props.actionLabel}</span>
+                  ) : (
+                    <>
+                      <span className="sm:hidden">{t('Tailor', 'সেলাই করুন')}</span>
+                      <span className="hidden sm:inline">{t('Tailor with Fabric', 'সেলাই করুন')}</span>
+                    </>
+                  )}
                 </button>
               </div>
             </>

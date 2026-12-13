@@ -47,29 +47,47 @@ export const HomePage: React.FC<HomePageProps> = ({
   const bodyFontStyle = { fontFamily: resolveFontFamilyCss(pageTheme.bodyFont) };
   const radiusClass = resolveCardRadiusClass(pageTheme.cardRadius);
 
+  const liveRadiusKm =
+    typeof shopSettings?.pickupServiceRadiusKm === 'number' &&
+    shopSettings.pickupServiceRadiusKm > 0
+      ? shopSettings.pickupServiceRadiusKm
+      : 3;
+  const liveHotline = shopSettings?.hotline?.trim() || '';
+  const liveAddress = shopSettings?.address?.trim() || '';
+
+  const toBanglaDigits = (value: number | string) =>
+    String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
+
+  const formatRadiusEn = (text: string) =>
+    text.replace(/(~?\s*)3(\s*km)/gi, `$1${liveRadiusKm}$2`);
+
+  const formatRadiusBn = (text: string) =>
+    text.replace(/৩(\s*কি\.মি\.)/g, `${toBanglaDigits(liveRadiusKm)}$1`);
+
+  const sanitizeTelHref = (phone: string) => {
+    const cleaned = phone.replace(/[^+\d]/g, '');
+    return cleaned ? `tel:${cleaned}` : '';
+  };
+
   const handleNavigateTarget = (targetType: NavTargetType, customUrl?: string) => {
     if (previewMode) return;
     switch (targetType) {
       case 'home':
         setActiveStep('home');
-        navigate('/');
         break;
       case 'tailoring':
         updateFabricDetails({ fabricSource: 'customer_provided' });
         setActiveStep('catalog');
-        navigate('/catalog');
         break;
       case 'fabrics':
         updateFabricDetails({ fabricSource: 'shop_fabric' });
         setActiveStep('fabric_catalog');
-        navigate('/fabric-catalog');
         break;
       case 'clothes':
         navigate('/ready-made');
         break;
       case 'track':
         setActiveStep('track_orders');
-        navigate('/track-orders');
         break;
       case 'account':
       case 'login':
@@ -286,56 +304,118 @@ export const HomePage: React.FC<HomePageProps> = ({
         </div>
 
         <div className="space-y-3 text-sm">
-          {visibleInfoRows.length > 0 && (
-            <>
-              {visibleInfoRows[0] && (
-                <div
-                  style={{
-                    backgroundColor: visibleInfoRows[0].bgColor,
-                    borderColor: shopCardBorder,
-                    color: '#0F172A',
-                  }}
-                  className="flex items-start gap-3 p-3 rounded-xl border"
-                >
-                  {renderCustomIcon(visibleInfoRows[0].icon, 'w-4 h-4 shrink-0 mt-0.5')}
-                  <div>
-                    <p className="font-extrabold">
-                      {t(visibleInfoRows[0].titleEn, visibleInfoRows[0].titleBn)}
-                    </p>
-                    <p className="text-xs font-medium mt-0.5 opacity-80">
-                      {t(visibleInfoRows[0].subtitleEn, visibleInfoRows[0].subtitleBn)}
-                    </p>
-                  </div>
-                </div>
-              )}
+          {visibleInfoRows.length > 0 &&
+            (() => {
+              const resolveRowDisplay = (row: (typeof visibleInfoRows)[number]) => {
+                const isLocationRow = row.id === 'row_location' || row.icon === 'map_pin';
+                const isPhoneRow = row.id === 'row_phone' || row.icon === 'phone';
 
-              {visibleInfoRows.length > 1 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {visibleInfoRows.slice(1).map((row) => (
+                let titleText = t(row.titleEn, row.titleBn);
+                let subtitleText = t(
+                  formatRadiusEn(row.subtitleEn),
+                  formatRadiusBn(row.subtitleBn)
+                );
+                let telHref = '';
+
+                if (
+                  isLocationRow &&
+                  liveAddress &&
+                  row.titleEn.trim() === 'Oxygen, Chattogram, Bangladesh'
+                ) {
+                  titleText = liveAddress;
+                }
+
+                if (isPhoneRow) {
+                  const isPlaceholder =
+                    !row.subtitleEn?.trim() ||
+                    row.subtitleEn.trim() === '+880 1800-000000';
+                  subtitleText =
+                    isPlaceholder && liveHotline
+                      ? liveHotline
+                      : t(row.subtitleEn, row.subtitleBn);
+                  telHref = sanitizeTelHref(subtitleText);
+                }
+
+                return { titleText, subtitleText, telHref };
+              };
+
+              const firstRow = visibleInfoRows[0];
+              const firstDisplay = firstRow ? resolveRowDisplay(firstRow) : null;
+
+              return (
+                <>
+                  {firstRow && firstDisplay && (
                     <div
-                      key={row.id}
                       style={{
-                        backgroundColor: row.bgColor,
+                        backgroundColor: firstRow.bgColor,
                         borderColor: shopCardBorder,
                         color: '#0F172A',
                       }}
-                      className="flex items-start gap-2.5 p-3 rounded-xl border"
+                      className="flex items-start gap-3 p-3 rounded-xl border"
                     >
-                      {renderCustomIcon(row.icon, 'w-4 h-4 shrink-0 mt-0.5')}
+                      {renderCustomIcon(firstRow.icon, 'w-4 h-4 shrink-0 mt-0.5')}
                       <div>
-                        <p className="text-xs font-extrabold">
-                          {t(row.titleEn, row.titleBn)}
-                        </p>
-                        <p className="text-xs font-semibold mt-0.5 opacity-80">
-                          {t(row.subtitleEn, row.subtitleBn)}
-                        </p>
+                        <p className="font-extrabold">{firstDisplay.titleText}</p>
+                        {firstDisplay.telHref ? (
+                          <a
+                            href={firstDisplay.telHref}
+                            onClick={(e) => {
+                              if (previewMode) e.preventDefault();
+                            }}
+                            className="text-xs font-semibold mt-0.5 opacity-90 hover:underline inline-block font-mono tabular-nums"
+                          >
+                            {firstDisplay.subtitleText}
+                          </a>
+                        ) : (
+                          <p className="text-xs font-medium mt-0.5 opacity-80">
+                            {firstDisplay.subtitleText}
+                          </p>
+                        )}
                       </div>
                     </div>
-                  ))}
-                </div>
-              )}
-            </>
-          )}
+                  )}
+
+                  {visibleInfoRows.length > 1 && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {visibleInfoRows.slice(1).map((row) => {
+                        const display = resolveRowDisplay(row);
+                        return (
+                          <div
+                            key={row.id}
+                            style={{
+                              backgroundColor: row.bgColor,
+                              borderColor: shopCardBorder,
+                              color: '#0F172A',
+                            }}
+                            className="flex items-start gap-2.5 p-3 rounded-xl border"
+                          >
+                            {renderCustomIcon(row.icon, 'w-4 h-4 shrink-0 mt-0.5')}
+                            <div>
+                              <p className="text-xs font-extrabold">{display.titleText}</p>
+                              {display.telHref ? (
+                                <a
+                                  href={display.telHref}
+                                  onClick={(e) => {
+                                    if (previewMode) e.preventDefault();
+                                  }}
+                                  className="text-xs font-semibold mt-0.5 opacity-90 hover:underline inline-block font-mono tabular-nums"
+                                >
+                                  {display.subtitleText}
+                                </a>
+                              ) : (
+                                <p className="text-xs font-semibold mt-0.5 opacity-80">
+                                  {display.subtitleText}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
           {hero.shopCard.showGuaranteeBar && (
             <div
@@ -598,7 +678,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 style={{ color: stepText }}
                 className="text-xs font-medium leading-relaxed opacity-85"
               >
-                {t(step.descriptionEn, step.descriptionBn)}
+                {t(formatRadiusEn(step.descriptionEn), formatRadiusBn(step.descriptionBn))}
               </p>
             </div>
           ))}
@@ -673,7 +753,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold flex items-center gap-1.5">
                   {renderCustomIcon(zone.icon, 'w-4 h-4 shrink-0')}
-                  {t(zone.titleEn, zone.titleBn)}
+                  {t(formatRadiusEn(zone.titleEn), formatRadiusBn(zone.titleBn))}
                 </span>
                 <span
                   style={{
@@ -686,7 +766,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 </span>
               </div>
               <p className="text-xs font-medium leading-relaxed opacity-90">
-                {t(zone.descriptionEn, zone.descriptionBn)}
+                {t(formatRadiusEn(zone.descriptionEn), formatRadiusBn(zone.descriptionBn))}
               </p>
             </div>
           ))}

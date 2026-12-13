@@ -15,6 +15,7 @@ export const MobileBottomNav: React.FC = () => {
     lastWizardStep,
     t, 
     activeGarment,
+    isPickingFabricForOrder,
     homepageConfig
   } = useTailor();
   const { currentPath, search, navigate, getCatalogUrl } = useRouter();
@@ -25,23 +26,34 @@ export const MobileBottomNav: React.FC = () => {
   const hCfg = homepageConfig.header;
   const visibleTabs = hCfg.navTabs.filter((tab) => tab.visible);
 
-  // If in admin dashboard or active ordering customizer flow, hide bottom nav
-  const isOrderingFlow = ['customize', 'measurements', 'pickup_details', 'checkout'].includes(activeStep);
-  if (currentPath.startsWith('/admin') || isOrderingFlow || visibleTabs.length === 0) {
+  const cleanPath = currentPath.split('?')[0];
+
+  // Hide bottom nav only inside admin/staff portals or active 4-step tailoring wizard routes
+  const isOrderingFlow =
+    cleanPath === '/order/style' ||
+    cleanPath === '/order/fit' ||
+    cleanPath === '/order/pickup' ||
+    cleanPath === '/order/review';
+  if (
+    cleanPath.startsWith('/admin') ||
+    cleanPath.startsWith('/staff') ||
+    isOrderingFlow ||
+    visibleTabs.length === 0
+  ) {
     return null;
   }
 
   // Authoritative single active tab resolution (guarantees mutual exclusion)
   const getActiveTab = (): NavTargetType | null => {
-    if (currentPath.startsWith('/ready-made')) return 'clothes';
-    if (currentPath === '/fabric-catalog' || activeStep === 'fabric_catalog') return 'fabrics';
-    if (currentPath === '/catalog' || (currentPath === '/' && activeStep === 'catalog')) return 'tailoring';
-    if (currentPath === '/track-orders' || activeStep === 'track_orders') return 'track';
-    if (currentPath === '/about') return 'about';
-    if (currentPath === '/contact') return 'contact';
-    if (currentPath === '/account') return 'account';
-    if (currentPath === '/login') return 'login';
-    if (currentPath === '/' && activeStep === 'home') return 'home';
+    if (cleanPath.startsWith('/ready-made')) return 'clothes';
+    if (cleanPath === '/fabric-catalog' || (cleanPath === '/' && activeStep === 'fabric_catalog')) return 'fabrics';
+    if (cleanPath === '/catalog' || (cleanPath === '/' && activeStep === 'catalog')) return 'tailoring';
+    if (cleanPath === '/track-orders' || (cleanPath === '/' && activeStep === 'track_orders')) return 'track';
+    if (cleanPath === '/about') return 'about';
+    if (cleanPath === '/contact') return 'contact';
+    if (cleanPath === '/account') return 'account';
+    if (cleanPath === '/login') return 'login';
+    if (cleanPath === '/' && activeStep === 'home') return 'home';
     return null;
   };
 
@@ -52,35 +64,35 @@ export const MobileBottomNav: React.FC = () => {
     const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
     switch (targetType) {
       case 'home':
-        if (currentPath === '/' && activeStep === 'home') {
+        if (cleanPath === '/' && activeStep === 'home') {
           scrollToTop();
         } else {
           setActiveStep('home');
         }
         break;
       case 'tailoring':
-        if (currentPath === '/catalog') {
+        if (cleanPath === '/catalog') {
           scrollToTop();
         } else {
           setActiveStep('catalog');
         }
         break;
       case 'fabrics':
-        if (currentPath === '/fabric-catalog' && !search.includes('mode=picker')) {
+        if (cleanPath === '/fabric-catalog' && !search.includes('mode=picker')) {
           scrollToTop();
         } else {
           setActiveStep('fabric_catalog');
         }
         break;
       case 'clothes':
-        if (currentPath === '/ready-made') {
+        if (cleanPath === '/ready-made') {
           scrollToTop();
         } else {
           navigate(getCatalogUrl('/ready-made'));
         }
         break;
       case 'track':
-        if (currentPath === '/track-orders') {
+        if (cleanPath === '/track-orders') {
           scrollToTop();
         } else {
           setActiveStep('track_orders');
@@ -89,7 +101,7 @@ export const MobileBottomNav: React.FC = () => {
       case 'account':
       case 'login': {
         const dest = user ? '/account' : '/login';
-        if (currentPath === dest) {
+        if (cleanPath === dest) {
           scrollToTop();
         } else {
           navigate(dest);
@@ -97,14 +109,14 @@ export const MobileBottomNav: React.FC = () => {
         break;
       }
       case 'about':
-        if (currentPath === '/about') {
+        if (cleanPath === '/about') {
           scrollToTop();
         } else {
           navigate('/about');
         }
         break;
       case 'contact':
-        if (currentPath === '/contact') {
+        if (cleanPath === '/contact') {
           scrollToTop();
         } else {
           navigate('/contact');
@@ -122,6 +134,14 @@ export const MobileBottomNav: React.FC = () => {
     }
   };
 
+  const showResumeBanner =
+    Boolean(activeGarment) &&
+    !isPickingFabricForOrder &&
+    activeStep !== 'catalog' &&
+    activeStep !== 'order_success' &&
+    !cleanPath.startsWith('/order/') &&
+    dismissedGarmentId !== activeGarment?.id;
+
   return (
     <ViewportPortal lockScroll={false}>
       <div
@@ -132,7 +152,7 @@ export const MobileBottomNav: React.FC = () => {
       className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#FCFBF8]/96 backdrop-blur-lg border-t border-[#DCE0E6] px-2 py-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(30,37,48,0.06)]"
     >
       {/* If customer has an active garment in progress but navigated away to fabrics or ready-made */}
-      {activeGarment && activeStep !== 'catalog' && dismissedGarmentId !== activeGarment.id && (
+      {showResumeBanner && activeGarment && (
         <div className="mb-1.5 -mx-1 px-3 py-1.5 bg-[#2C3A52] text-[#FCFBF8] rounded-xl flex items-center justify-between shadow-xs border border-[#9BA3B0] animate-fadeIn">
           <div className="flex items-center gap-2 min-w-0 pr-2">
             <span className="text-xs font-semibold text-[#E8ECF2] truncate">
@@ -145,7 +165,7 @@ export const MobileBottomNav: React.FC = () => {
               type="button"
               onClick={() => {
                 setIsCartOpen(false);
-                const resumeStep = lastWizardStep || 'measurements';
+                const resumeStep = lastWizardStep || 'customize';
                 setActiveStep(resumeStep);
               }}
               className="flex items-center gap-1 text-xs font-bold text-[#1E2530] bg-[#FCFBF8] hover:bg-[#EFECE6] px-2.5 py-1 rounded-lg active:scale-95 transition-transform shrink-0 cursor-pointer min-h-[32px] shadow-xs whitespace-nowrap"

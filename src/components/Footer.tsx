@@ -22,7 +22,7 @@ export const Footer: React.FC<FooterProps> = ({
   selectedZone,
   onSelectZone,
 }) => {
-  const { t, homepageConfig } = useTailor();
+  const { t, homepageConfig, shopSettings } = useTailor();
   const { navigate } = useRouter();
 
   const hpConfig = configOverride || homepageConfig;
@@ -31,6 +31,25 @@ export const Footer: React.FC<FooterProps> = ({
   if (!fCfg.visible && !previewMode) {
     return null;
   }
+
+  const liveHotline = shopSettings?.hotline?.trim() || '';
+  const liveAddress = shopSettings?.address?.trim() || '';
+  const liveEmail = shopSettings?.email?.trim() || '';
+
+  const resolvedPhone =
+    (!fCfg.phone?.trim() || fCfg.phone.trim() === '+880 1800-000000') && liveHotline
+      ? liveHotline
+      : fCfg.phone;
+  const resolvedAddress =
+    liveAddress &&
+    fCfg.addressEn.trim() === 'Oxygen Moor, Bayazid Bostami, Chattogram, Bangladesh'
+      ? liveAddress
+      : t(fCfg.addressEn, fCfg.addressBn);
+  const resolvedEmail =
+    (!fCfg.email?.trim() || fCfg.email.trim() === 'contact@digitaldorji.com') && liveEmail
+      ? liveEmail
+      : fCfg.email;
+  const cleanTelDigits = (resolvedPhone || '').replace(/[^+\d]/g, '');
 
   const footerSurfaceStyle = resolveSurfaceStyle(fCfg.surfaceBackground, fCfg.bgColor);
   const textColor = fCfg.textColor || '#1E2530';
@@ -212,23 +231,36 @@ export const Footer: React.FC<FooterProps> = ({
               <div style={{ color: mutedColor }} className="space-y-2 text-xs">
                 <p className="flex items-start gap-2">
                   <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-80" />
-                  <span>{t(fCfg.addressEn, fCfg.addressBn)}</span>
+                  <span>{resolvedAddress}</span>
                 </p>
                 <p style={{ color: textColor }} className="flex items-center gap-2 font-bold font-mono tabular-nums">
                   <Phone className="w-3.5 h-3.5 shrink-0 opacity-85" />
-                  <span>{fCfg.phone}</span>
+                  {cleanTelDigits ? (
+                    <a
+                      href={`tel:${cleanTelDigits}`}
+                      onClick={(e) => {
+                        if (previewMode) e.preventDefault();
+                      }}
+                      style={{ color: textColor }}
+                      className="hover:underline"
+                    >
+                      {resolvedPhone}
+                    </a>
+                  ) : (
+                    <span>{resolvedPhone}</span>
+                  )}
                 </p>
                 <p className="flex items-center gap-2">
                   <Mail className="w-3.5 h-3.5 shrink-0 opacity-80" />
                   <a
-                    href={`mailto:${fCfg.email}`}
+                    href={`mailto:${resolvedEmail}`}
                     onClick={(e) => {
                       if (previewMode) e.preventDefault();
                     }}
                     style={{ color: textColor }}
                     className="hover:underline"
                   >
-                    {fCfg.email}
+                    {resolvedEmail}
                   </a>
                 </p>
                 <p className="flex items-center gap-2 text-[11px] opacity-85">

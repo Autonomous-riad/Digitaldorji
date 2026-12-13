@@ -579,9 +579,9 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     headingSize: 'lg',
     showSubtitle: true,
     subtitleEn:
-      'Welcome to Digital Dorji at Oxygen, Chattogram. Whether you want custom tailoring with your own fabric, premium fabric by the yard with stitching, or ready-to-wear clothing delivered anywhere in Bangladesh — choose your service below.',
+      'Custom tailoring with your own fabric, premium shop fabrics by the yard, or ready-made clothing — pick your service below.',
     subtitleBn:
-      'চট্টগ্রামের অক্সিজেনে অবস্থিত ডিজিটাল দর্জিতে স্বাগতম। আপনার নিজের কাপড় দিয়ে সেলাই, আমাদের দোকান থেকে গজ কাপড় কিনে সেলাই, অথবা সারাদেশে রেডিমেড পোশাক হোম ডেলিভারি—আপনার প্রয়োজনীয় সেবাটি নিচ থেকে বেছে নিন।',
+      'নিজের কাপড়ে সেলাই, দোকানের গজ কাপড় ও সেলাই, অথবা রেডিমেড পোশাক — নিচ থেকে আপনার সেবাটি বেছে নিন।',
     buttons: [
       {
         id: 'hero_btn_tailoring',
@@ -694,9 +694,9 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
         titleEn: '1. Custom Tailoring (Own Fabric)',
         titleBn: '১. নিজের কাপড় দিয়ে কাস্টম সেলাই',
         descriptionEn:
-          'Have your own fabric at home? Choose your garment style, custom collar/cuff design, and measurements. Our rider collects your fabric from home.',
+          'Send your own fabric and customize every collar, cuff, and fit detail with doorstep pickup.',
         descriptionBn:
-          'আপনার নিজের কেনা কাপড় ঘরে আছে? পছন্দের পোশাকের ডিজাইন ও মাপ দিন। আমাদের কর্মী আপনার বাসা থেকে কাপড় সংগ্রহ করে সেলাই শেষে পৌঁছে দেবে।',
+          'আপনার নিজের কাপড় দিয়ে পছন্দের ডিজাইন ও নিখুঁত মাপে পোশাক সেলাই করিয়ে নিন।',
         bullets: [
           {
             id: 'b1_1',
@@ -707,11 +707,6 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
             id: 'b1_2',
             textEn: 'Custom Collar, Neck, Cuff, Placket & Stitching Options',
             textBn: 'পছন্দের কলার, গলা, হাতা, বোতাম ও ডিজাইন কাস্টমাইজেশন',
-          },
-          {
-            id: 'b1_3',
-            textEn: 'Doorstep Pickup & Delivery within 3 km of Oxygen',
-            textBn: 'অক্সিজেন ৩ কি.মি. এরিয়ায় হোম পিকআপ ও ডেলিভারি',
           },
         ],
         buttonLabelEn: 'Open Tailoring Designs',
@@ -734,9 +729,9 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
         titleEn: '2. Shop Fabric + Custom Tailoring',
         titleBn: '২. দোকানের থান কাপড় ও সেলাই সেবা',
         descriptionEn:
-          'Buy premium fabrics by the Gaz (yard) directly from our store and pair them with bespoke tailoring — no fabric pickup needed.',
+          'Pick premium fabric by the yard from our store and pair it with custom stitching.',
         descriptionBn:
-          'আমাদের ওয়েবসাইট থেকে সরাসরি গজ হিসেবে উন্নতমানের কাপড় পছন্দ করুন এবং সাথে ডিজাইন ও মাপ দিয়ে সেলাইয়ের অর্ডার দিন—পিকআপের ঝামেলা ছাড়াই।',
+          'আমাদের স্টোর থেকে গজ হিসেবে প্রিমিয়াম কাপড় পছন্দ করে সাথে সেলাই অর্ডার করুন।',
         bullets: [
           {
             id: 'b2_1',
@@ -747,11 +742,6 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
             id: 'b2_2',
             textEn: 'Transparent Per-Gaz Pricing + Custom Tailoring',
             textBn: 'গজ অনুযায়ী স্বচ্ছ দাম + কাস্টম ডিজাইনে সেলাই সুবিধা',
-          },
-          {
-            id: 'b2_3',
-            textEn: 'Direct Workshop Tailoring & Nationwide Delivery',
-            textBn: 'সরাসরি কারখানায় সেলাই ও সারাদেশে হোম ডেলিভারি',
           },
         ],
         buttonLabelEn: 'Browse Fabric Store',
@@ -774,9 +764,9 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
         titleEn: '3. Ready-Made Clothing Store',
         titleBn: '৩. রেডিমেড পোশাক ই-কমার্স',
         descriptionEn:
-          'Need clothing immediately without waiting for stitching? Shop our ready-made Panjabis, Shirts, Trousers, and Festive collections in standard sizes.',
+          'Shop ready-to-wear Panjabis, Shirts, and Trousers in standard sizes for fast dispatch.',
         descriptionBn:
-          'সেলাইয়ের অপেক্ষা ছাড়াই তৈরি পোশাক কিনতে চান? আমাদের রেডিমেড পাঞ্জাবি, শার্ট, প্যান্ট ও উৎসবের পোশাক থেকে আপনার সাইজ বেছে সরাসরি অর্ডার করুন।',
+          'সেলাইয়ের অপেক্ষা ছাড়াই স্ট্যান্ডার্ড সাইজের রেডিমেড পাঞ্জাবি, শার্ট ও প্যান্ট অর্ডার করুন।',
         bullets: [
           {
             id: 'b3_1',
@@ -787,11 +777,6 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
             id: 'b3_2',
             textEn: 'Instant Add-to-Cart & Fast Dispatch (No Tailoring Wait)',
             textBn: 'সরাসরি কার্টে যোগ ও দ্রুত ডিসপ্যাচ (সেলাইয়ের সময় লাগে না)',
-          },
-          {
-            id: 'b3_3',
-            textEn: 'Courier Delivery Across All 64 Districts in Bangladesh',
-            textBn: 'বাংলাদেশের যেকোনো জেলায় দ্রুত কুরিয়ার ডেলিভারি',
           },
         ],
         buttonLabelEn: 'Shop Ready-Made Clothes',
@@ -945,9 +930,9 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     brandSubtitleEn: 'Doorstep Bespoke Tailoring Platform',
     brandSubtitleBn: 'ডোরস্টেপ কাস্টম সেলাই ও টেইলারিং',
     descriptionEn:
-      "Bangladesh's complete online tailoring and clothing platform based in Oxygen, Chattogram. Offering custom tailoring with 3km doorstep fabric pickup, premium fabric by the yard with tailoring, and ready-made clothing delivered nationwide.",
+      "Bangladesh's online tailoring and clothing platform — custom stitching, premium fabrics by the yard, and ready-made wear.",
     descriptionBn:
-      'চট্টগ্রামের অক্সিজেনে অবস্থিত পূর্ণাঙ্গ অনলাইন টেইলারিং ও ক্লোদিং প্ল্যাটফর্ম। ৩ কি.মি. এলাকায় বাসা থেকে কাপড় সংগ্রহ করে কাস্টম সেলাই, দোকানের গজ কাপড় ও সেলাই, এবং সারাদেশে রেডিমেড পোশাক ডেলিভারি।',
+      'চট্টগ্রামের অক্সিজেনে অবস্থিত অনলাইন টেইলারিং ও ক্লোদিং প্ল্যাটফর্ম — কাস্টম সেলাই, গজ কাপড় ও রেডিমেড পোশাক।',
     showLegalCol: true,
     legalTitleEn: 'Legal & Policies',
     legalTitleBn: 'নীতিমালা ও শর্তাবলী',

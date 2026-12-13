@@ -115,6 +115,8 @@ interface TailorContextType {
   wizardEntryUrl: string;
   wizardEntryOrigin: WizardEntryOrigin;
   exitWizardToEntry: () => void;
+  registerStepValidator: (step: WizardStep, validator: (() => boolean) | null) => void;
+  validateWizardStep: (step: WizardStep) => boolean;
   homepageConfig: HomepageCustomizationConfig;
   
   // Fabric Catalog Data & Selection
@@ -250,7 +252,8 @@ const DEFAULT_STITCHING_SPECS: StitchingSpecifications = {
   monogramText: '',
   monogramPlacement: 'left_cuff',
   monogramFont: 'classic_serif',
-  monogramColor: '#1E3A8A'
+  monogramColor: '#1E3A8A',
+  fitSilhouette: 'regular'
 };
 
 const DEFAULT_EMPTY_LIBRARIES: ProductLibraries = {
@@ -442,6 +445,24 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     },
     [recordWizardProgress, navigate, getCatalogUrl]
   );
+
+  const stepValidatorsRef = useRef<Partial<Record<WizardStep, () => boolean>>>({});
+
+  const registerStepValidator = useCallback(
+    (step: WizardStep, validator: (() => boolean) | null) => {
+      if (validator) {
+        stepValidatorsRef.current[step] = validator;
+      } else {
+        delete stepValidatorsRef.current[step];
+      }
+    },
+    []
+  );
+
+  const validateWizardStep = useCallback((step: WizardStep): boolean => {
+    const fn = stepValidatorsRef.current[step];
+    return fn ? fn() : true;
+  }, []);
 
   const exitWizardToEntry = useCallback(() => {
     const targetUrl = wizardEntryUrl || getCatalogUrl('/catalog');
@@ -653,11 +674,19 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       refreshCatalog();
     }
   }, [activeStep, refreshCatalog]);
-  const [measurementMethod, setMeasurementMethod] = useState<MeasurementMethod>(() => {
+  const [measurementMethod, setMeasurementMethodState] = useState<MeasurementMethod>(() => {
     const saved = initialDraft?.measurementMethod as string | undefined;
     if (!saved || saved === 'use_my_clothes') return 'custom_manual';
     return saved as MeasurementMethod;
   });
+  const setMeasurementMethod = useCallback((method: MeasurementMethod) => {
+    setMeasurementMethodState(prev => {
+      if (prev !== method && (prev === 'reference_sample' || method === 'reference_sample')) {
+        setMaxReachedWizardStep(maxPrev => Math.min(maxPrev, 2));
+      }
+      return method;
+    });
+  }, []);
   const [measurements, setMeasurements] = useState<Record<string, number>>(
     () => initialDraft?.measurements ?? {}
   );
@@ -939,6 +968,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       initialCustoms[g.id] = g.defaultOptionId;
     });
     setSelectedCustomizations(initialCustoms);
+    setStitchingSpecs(DEFAULT_STITCHING_SPECS);
 
     // Init measurements based on first preset or default values
     const firstPresetKey = Object.keys(enriched.sizePresets || {})[0];
@@ -976,7 +1006,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       needLiningAstra,
       selectedShopFabricId: fabric.id,
       selectedShopFabric: fabric,
-      fabricCost: enriched.recommendedFabricGaz * fabric.pricePerGaz,
+      fabricCost: Math.round(enriched.recommendedFabricGaz * fabric.pricePerGaz),
       specialInstructions: ''
     });
 
@@ -1040,7 +1070,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       needLiningAstra: Boolean(details.needLiningAstra || (details.liningFee && details.liningFee > 0)),
       selectedShopFabricId: isShopFab ? matchedFabric?.id : undefined,
       selectedShopFabric: isShopFab ? matchedFabric || undefined : undefined,
-      fabricCost: isShopFab && matchedFabric ? lengthGaz * matchedFabric.pricePerGaz : 0,
+      fabricCost: isShopFab && matchedFabric ? Math.round(lengthGaz * matchedFabric.pricePerGaz) : 0,
       specialInstructions: details.specialInstructions || '',
     });
 
@@ -1065,6 +1095,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setEditingCartItemId(null);
     setActiveGarment(null);
     setSelectedShopFabric(null);
+    setStitchingSpecs(DEFAULT_STITCHING_SPECS);
     setMaxReachedWizardStep(0);
     setLastWizardStep('customize');
     setWizardEntryUrl('/catalog');
@@ -1157,6 +1188,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       initialCustoms[g.id] = g.defaultOptionId;
     });
     setSelectedCustomizations(initialCustoms);
+    setStitchingSpecs(DEFAULT_STITCHING_SPECS);
 
     // Init measurements based on first preset or default values
     const firstPresetKey = Object.keys(enriched.sizePresets || {})[0];
@@ -1403,9 +1435,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   const updateFabricDetails = (details: Partial<FabricDetails>) => {
     setFabricDetails(prev => {
+      if (details.fabricSource && details.fabricSource !== prev.fabricSource) {
+        setMaxReachedWizardStep(maxPrev => Math.min(maxPrev, 2));
+      }
       const updated = { ...prev, ...details };
       if (updated.fabricSource === 'shop_fabric' && updated.selectedShopFabric) {
-        updated.fabricCost = (updated.lengthGaz || 2.5) * updated.selectedShopFabric.pricePerGaz;
+        updated.fabricCost = Math.round((updated.lengthGaz || 2.5) * updated.selectedShopFabric.pricePerGaz);
       }
       return updated;
     });
@@ -1741,8 +1776,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     setLatestCreatedOrder(finalOrder);
     setActiveTrackingId(finalOrder.id || finalOrder.orderNumber);
-    setMaxReachedWizardStep(0);
-    setLastWizardStep('measurements');
+    clearActiveWizardDraft();
     setActiveStepRaw('order_success');
 
     return finalOrder;
@@ -1878,6 +1912,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       wizardEntryUrl,
       wizardEntryOrigin,
       exitWizardToEntry,
+      registerStepValidator,
+      validateWizardStep,
       homepageConfig,
 
       fabrics,
@@ -1967,6 +2003,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       wizardEntryUrl,
       wizardEntryOrigin,
       exitWizardToEntry,
+      registerStepValidator,
+      validateWizardStep,
       homepageConfig,
       fabricPickerState,
       editingCartItemId,
