@@ -19,12 +19,10 @@ import {
   Info,
   X,
   LayoutGrid,
-  ListFilter,
   CheckCircle2,
   SlidersHorizontal,
   Star,
   CheckCheck,
-  Search,
   ZoomIn,
   ShoppingBag,
   Layers,
@@ -409,67 +407,14 @@ export const CustomizerForm: React.FC = () => {
                   {t('Customize Garment Parts', 'পোশাকের অংশ নির্বাচন')}
                 </span>
               </div>
-
-              {/* Inline Search + Compact/Details Toggle */}
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-end">
-                <div className="relative flex-1 sm:flex-none sm:w-48">
-                  <Search className="w-3.5 h-3.5 text-[#5C6677] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={optionSearch}
-                    onChange={(e) => setOptionSearch(e.target.value)}
-                    placeholder={t('Filter style options...', 'স্টাইল অপশন খুঁজুন...')}
-                    className="w-full h-7.5 pl-8 pr-7 text-xs rounded-lg border border-[#C5CBD4] bg-[#F6F4EF]/70 text-[#1E2530] focus:bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
-                  />
-                  {optionSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setOptionSearch('')}
-                      aria-label={t('Clear filter', 'ফিল্টার মুছুন')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center bg-[#EFECE6] p-0.5 rounded-lg border border-[#C5CBD4] shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('grid')}
-                    className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                      viewMode === 'grid'
-                        ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs font-bold'
-                        : 'text-[#434C5E] hover:text-[#1E2530]'
-                    }`}
-                    title={t('Compact Grid', 'কম্প্যাক্ট গ্রিড ভিউ')}
-                  >
-                    <LayoutGrid className="w-3 h-3" />
-                    <span className="text-[11px]">{t('Compact', 'কমপ্যাক্ট')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('detailed')}
-                    className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
-                      viewMode === 'detailed'
-                        ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs font-bold'
-                        : 'text-[#434C5E] hover:text-[#1E2530]'
-                    }`}
-                    title={t('Detailed Specification Cards', 'বিস্তারিত বিবরণী')}
-                  >
-                    <ListFilter className="w-3 h-3" />
-                    <span className="text-[11px]">{t('Details', 'বিস্তারিত')}</span>
-                  </button>
-                </div>
-              </div>
             </div>
 
             {/* Tab buttons */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
               <button
                 type="button"
                 onClick={() => setSelectedGroupTab('all')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                   selectedGroupTab === 'all'
                     ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
                     : 'bg-[#EFECE6] text-[#1E2530] hover:bg-[#E8ECF2] border border-[#C5CBD4]'
@@ -491,7 +436,7 @@ export const CustomizerForm: React.FC = () => {
                       setSelectedGroupTab(group.id);
                       scrollToGroup(group.id);
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                    className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                       isTabActive
                         ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
                         : 'bg-[#EFECE6] text-[#1E2530] hover:bg-[#E8ECF2] border border-[#C5CBD4]'
@@ -704,18 +649,20 @@ export const CustomizerForm: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
-                      {/* Compare Button */}
-                      <button
-                        type="button"
-                        onClick={() => setActiveCompareGroup(group)}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C3A52] bg-[#EFECE6] hover:bg-[#E8ECF2] border border-[#C5CBD4] transition-all cursor-pointer"
-                        title={t('Compare all options in this category side-by-side', 'এক নজরে সব অপশন তুলনা করুন')}
-                      >
-                        <Sparkles className="w-3 h-3 text-[#2C3A52]" />
-                        <span className="text-[11px]">{t('Compare', 'তুলনা')}</span>
-                      </button>
-                    </div>
+                    {group.id !== 'collar_style' && (
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
+                        {/* Compare Button */}
+                        <button
+                          type="button"
+                          onClick={() => setActiveCompareGroup(group)}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C3A52] bg-[#EFECE6] hover:bg-[#E8ECF2] border border-[#C5CBD4] transition-all cursor-pointer"
+                          title={t('Compare all options in this category side-by-side', 'এক নজরে সব অপশন তুলনা করুন')}
+                        >
+                          <Sparkles className="w-3 h-3 text-[#2C3A52]" />
+                          <span className="text-[11px]">{t('Compare', 'তুলনা')}</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Options Grid (Capped at 4 boxes inline) */}
