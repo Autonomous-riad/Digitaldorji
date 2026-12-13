@@ -8,7 +8,6 @@ import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { ModalShell } from './common/ModalShell';
 import { ViewportPortal } from './common/ViewportPortal';
 import { CUSTOMIZATION_GUIDES } from '../data/customizationGuides';
-import { getPresetsForGarment, StylePreset } from '../data/stylePresets';
 import { GarmentCustomizationGroup } from '../types/tailor';
 import { toast } from 'sonner';
 import { 
@@ -16,13 +15,10 @@ import {
   ArrowRight, 
   Sparkles, 
   Check, 
-  ShieldCheck, 
   X,
   LayoutGrid,
   CheckCircle2,
   SlidersHorizontal,
-  Star,
-  CheckCheck,
   ZoomIn,
   ShoppingBag,
   Layers,
@@ -69,7 +65,6 @@ export const CustomizerForm: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'detailed'>('grid');
   const [selectedGroupTab, setSelectedGroupTab] = useState<string>('all');
   const [optionSearch, setOptionSearch] = useState<string>('');
-  const [appliedPresetToast, setAppliedPresetToast] = useState<string | null>(null);
   const [showQuickCartModal, setShowQuickCartModal] = useState(false);
   const [quickCartNote, setQuickCartNote] = useState('');
   const [postAddSummary, setPostAddSummary] = useState<{
@@ -433,107 +428,6 @@ export const CustomizerForm: React.FC = () => {
          ===================================================================== */}
       <div className="space-y-3.5 sm:space-y-4">
         <div className="space-y-3.5 sm:space-y-4 min-w-0">
-          {/* 1-CLICK MASTER TAILOR CURATED STYLE PRESETS (Light Cream & Brushed Silver Card) */}
-          {(() => {
-            const presets = getPresetsForGarment(activeGarment.id);
-            if (presets.length === 0) return null;
-
-            const applyPreset = (preset: StylePreset) => {
-              Object.entries(preset.options).forEach(([groupId, optionId]) => {
-                updateCustomization(groupId, optionId);
-              });
-              setAppliedPresetToast(
-                t(`Applied "${preset.titleEn}" style package!`, `"${preset.titleBn}" স্টাইল প্যাকেজ সফলভাবে সেট হয়েছে!`)
-              );
-              setTimeout(() => setAppliedPresetToast(null), 3500);
-            };
-
-            const isPresetActive = (preset: StylePreset) => {
-              return Object.entries(preset.options).every(([groupId, optionId]) => {
-                const cur = selectedCustomizations[groupId] || activeGarment.customizationGroups.find(g => g.id === groupId)?.defaultOptionId;
-                return cur === optionId;
-              });
-            };
-
-            return (
-              <div className="bg-[#FCFBF8] text-[#1E2530] rounded-xl p-3 sm:p-3.5 border border-[#DCE0E6] shadow-xs space-y-2.5 overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCE0E6] pb-2">
-                  <div className="flex items-center gap-2 min-w-0 flex-1 flex-wrap">
-                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-                      <span className="w-5 h-5 rounded-md bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center font-bold shrink-0">
-                        <Star className="w-3 h-3 fill-current" />
-                      </span>
-                      <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] font-serif-title whitespace-normal break-words leading-snug">
-                        {t('1-Click Master Tailor Style Presets', 'স্মার্ট ১-ক্লিক মাস্টার স্টাইল প্যাকেজ')}
-                      </h3>
-                      <span className="text-[10px] bg-[#E8ECF2] text-[#2C3A52] font-bold px-1.5 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal leading-tight">
-                        {t('Quick Setup', 'সহজ নির্বাচন')}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#434C5E] hidden lg:block whitespace-normal break-words leading-snug">
-                      {t(
-                        'Tap a look to pre-select matching cuts, then fine-tune any detail.',
-                        'এক ক্লিকে স্টাইল প্যাকেজ সেট করে প্রয়োজনমত পরিবর্তন করুন।'
-                      )}
-                    </p>
-                  </div>
-
-                  {appliedPresetToast && (
-                    <div className="px-2.5 py-1 rounded-lg bg-[#2C3A52] text-[#FCFBF8] font-bold text-[11px] flex items-center gap-1 shadow-xs max-w-full whitespace-normal leading-snug">
-                      <CheckCheck className="w-3.5 h-3.5 text-[#E8ECF2] shrink-0" />
-                      <span>{appliedPresetToast}</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Presets Grid - Horizontal Swipe Strip on Mobile, 3-Column Grid on Tablet/Desktop */}
-                <div className="flex sm:grid sm:grid-cols-3 gap-2 sm:gap-2.5 overflow-x-auto no-scrollbar snap-x">
-                  {presets.map((preset) => {
-                    const active = isPresetActive(preset);
-
-                    return (
-                      <div
-                        key={preset.id}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => applyPreset(preset)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            applyPreset(preset);
-                          }
-                        }}
-                        className={`w-[205px] max-w-[78vw] sm:w-auto sm:max-w-none sm:min-w-0 snap-start p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer group shrink-0 overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
-                          active
-                            ? 'border-[#2C3A52] bg-[#E8ECF2]/75 ring-1 ring-[#2C3A52]/25 shadow-xs'
-                            : 'border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] hover:border-[#9BA3B0]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-1 min-w-0">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#FCFBF8] px-1.5 py-0.5 rounded border border-[#C5CBD4] whitespace-normal break-words leading-tight">
-                            {t(preset.badgeEn, preset.badgeBn)}
-                          </span>
-                          <div className={`w-4 h-4 rounded-full border flex items-center justify-center transition-colors shrink-0 ${
-                            active ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8]' : 'border-[#9BA3B0] bg-[#FCFBF8]'
-                          }`}>
-                            {active && <Check className="w-2.5 h-2.5 stroke-[3]" />}
-                          </div>
-                        </div>
-
-                        <h4 className="text-xs sm:text-[13px] font-bold text-[#1E2530] group-hover:text-[#2C3A52] transition-colors leading-snug whitespace-normal break-words">
-                          {t(preset.titleEn, preset.titleBn)}
-                        </h4>
-                        <p className="text-[11px] text-[#434C5E] mt-0.5 leading-snug line-clamp-2 whitespace-normal break-words">
-                          {t(preset.subtitleEn, preset.subtitleBn)}
-                        </p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })()}
-
           {/* Category Navigation Tabs (Filter & Jump to Component) */}
           <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-2 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -731,23 +625,6 @@ export const CustomizerForm: React.FC = () => {
               );
             });
             })()}
-
-            {/* Assurance banner (Fixed Light Cream & Brushed Silver high-legibility contrast) */}
-            <div className="px-3 py-2.5 sm:px-4 sm:py-3 bg-[#EFECE6] text-[#1E2530] rounded-xl flex items-center justify-between gap-3 border border-[#C5CBD4]">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-[#2C3A52] flex items-center justify-center text-[#FCFBF8] shrink-0 shadow-2xs">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
-                    {t('Have a photo reference of your favorite cut?', 'পছন্দের কোনো ডিজাইনের ছবি বা রেফারেন্স আছে?')}
-                  </h4>
-                  <p className="text-[11px] text-[#434C5E] leading-snug">
-                    {t('Upload a reference photo in the next step or hand over a sample garment on pickup.', 'পরবর্তী ধাপে রেফারেন্স ছবি আপলোড করুন অথবা পিকআপের সময় মাপের পোশাক দিন।')}
-                  </p>
-                </div>
-              </div>
-            </div>
 
             {/* Primary Step 1 Navigation Bar */}
             <div className="hidden sm:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">

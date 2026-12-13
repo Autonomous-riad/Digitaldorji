@@ -496,12 +496,6 @@ export const MeasurementForm: React.FC = () => {
               <span className="text-[11px] font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
                 {t('Step 2 of 4: Fit & Sizing', 'ধাপ ২/৪: মাপ ও সাইজ')}
               </span>
-              <span className="text-[11px] text-[#434C5E] font-medium whitespace-normal break-words leading-snug min-w-0">
-                {t(activeGarment.nameEn, activeGarment.nameBn)} ·{' '}
-                <span className="font-mono tabular-nums font-bold text-[#1E2530]">
-                  ৳{(pricing.basePrice + pricing.customizationTotal).toLocaleString()}
-                </span>
-              </span>
             </div>
             <h2 className="text-base sm:text-lg font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
               {t('Choose Your Fit & Measurements', 'পোশাকের নিখুঁত মাপ ও সাইজ দিন')}
