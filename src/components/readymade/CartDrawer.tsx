@@ -23,6 +23,7 @@ import { useReadyMadeCart } from '../../context/ReadyMadeCartContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { ViewportPortal } from '../common/ViewportPortal';
+import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -53,16 +54,39 @@ export const CartDrawer: React.FC = () => {
   const [isApplying, setIsApplying] = useState(false);
   const [stockNotice, setStockNotice] = useState<string | null>(null);
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
+  const [confirmClear, setConfirmClear] = useState(false);
   const couponInputRef = useRef<HTMLInputElement>(null);
+  const clearTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (!isCartOpen) return;
+    if (!isCartOpen) {
+      setConfirmClear(false);
+      if (clearTimerRef.current) {
+        window.clearTimeout(clearTimerRef.current);
+        clearTimerRef.current = null;
+      }
+      return;
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsCartOpen(false);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isCartOpen, setIsCartOpen]);
+
+  useEffect(() => {
+    if (cart.length === 0) {
+      setConfirmClear(false);
+    }
+  }, [cart.length]);
+
+  useEffect(() => {
+    return () => {
+      if (clearTimerRef.current) {
+        window.clearTimeout(clearTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!isCartOpen) return null;
 
@@ -105,8 +129,45 @@ export const CartDrawer: React.FC = () => {
     loadTailoredItemForEdit(item.id, item.tailor_details);
   };
 
+  const handleClearClick = () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      if (clearTimerRef.current) window.clearTimeout(clearTimerRef.current);
+      clearTimerRef.current = window.setTimeout(() => {
+        setConfirmClear(false);
+        clearTimerRef.current = null;
+      }, 4000);
+      return;
+    }
+    if (clearTimerRef.current) {
+      window.clearTimeout(clearTimerRef.current);
+      clearTimerRef.current = null;
+    }
+    setConfirmClear(false);
+    clearCart();
+    toast.success(t('Cart cleared', 'কার্ট খালি করা হয়েছে'));
+  };
+
+  const handleOpenReadyMadeProduct = (slug?: string) => {
+    if (!slug) return;
+    setIsCartOpen(false);
+    navigate(`/ready-made/${slug}`);
+  };
+
   const rawTotal = subtotal + customizationSubtotal;
   const finalTotal = Math.max(0, rawTotal - couponDiscount);
+  const formatPrice = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
+  const fmtNum = (val: number | string) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
+  const couponBelowMin = Boolean(
+    appliedCoupon && appliedCoupon.min_order_amount > 0 && rawTotal < appliedCoupon.min_order_amount
+  );
+  const freeMinAmount = shopSettings.freePickupMinAmount;
+  const hasFreeDeliveryThreshold =
+    typeof freeMinAmount === 'number' && freeMinAmount > 0 && shopSettings.standardPickupFee !== 0;
+  const freeDeliveryRemaining = hasFreeDeliveryThreshold ? Math.max(0, Math.ceil(freeMinAmount - rawTotal)) : 0;
+  const freeDeliveryProgress = hasFreeDeliveryThreshold
+    ? Math.min(100, Math.round((rawTotal / freeMinAmount) * 100))
+    : 0;
 
   const getMeasurementLabel = (method?: string, preset?: string) => {
     if (method === 'preset_size' || method === 'standard_size') {
@@ -123,15 +184,15 @@ export const CartDrawer: React.FC = () => {
 
   return (
     <ViewportPortal>
-      <div className="fixed inset-0 z-40 overflow-hidden overscroll-contain">
+      <div className="fixed inset-0 z-[60] overflow-hidden overscroll-contain">
         {/* Backdrop */}
         <div
           className="absolute inset-0 modal-backdrop-dorji transition-opacity animate-fadeIn"
           onClick={() => setIsCartOpen(false)}
         />
 
-        {/* Mobile: full width above bottom nav; Desktop: right sliding drawer */}
-        <div className="fixed inset-y-0 inset-x-0 md:left-auto md:right-0 max-w-full flex bottom-[56px] md:bottom-0 pb-1 md:pb-0">
+        {/* Mobile: full-screen overlay above bottom nav; Desktop: right sliding drawer */}
+        <div className="fixed inset-0 md:left-auto md:right-0 max-w-full flex">
           <div className="w-full md:w-screen md:max-w-md bg-[#FCFBF8] text-[#1E2530] shadow-2xl flex flex-col animate-slideLeft border-l border-[#C5CBD4]">
             {/* Header */}
             <div className="p-4 sm:p-5 border-b border-[#DCE0E6] flex items-center justify-between bg-[#EFECE6]">
@@ -144,14 +205,16 @@ export const CartDrawer: React.FC = () => {
                     {t('Shopping Cart', 'শপিং কার্ট')}
                   </h2>
                   <p className="text-xs text-[#434C5E] font-medium truncate tabular-nums">
-                    {hasReadyMadeItems && hasTailoredItems ? (
+                    {cart.length === 0 ? (
+                      t('Empty cart', 'কার্ট খালি')
+                    ) : hasReadyMadeItems && hasTailoredItems ? (
                       <>
-                        {readyMadeCount} {t('Ready-Made', 'রেডিমেড')} · {tailoredCount}{' '}
+                        {fmtNum(readyMadeCount)} {t('Ready-Made', 'রেডিমেড')} · {fmtNum(tailoredCount)}{' '}
                         {t('Tailoring', 'টেইলারিং')}
                       </>
                     ) : (
                       <>
-                        {cartCount} {cartCount === 1 ? t('item', 'টি আইটেম') : t('items', 'টি আইটেম')} ·{' '}
+                        {fmtNum(cartCount)} {cartCount === 1 ? t('item', 'টি আইটেম') : t('items', 'টি আইটেম')} ·{' '}
                         {hasTailoredItems
                           ? t('Custom Tailoring', 'কাস্টম টেইলারিং')
                           : t('Ready-Made Clothes', 'রেডিমেড পোশাক')}
@@ -165,10 +228,14 @@ export const CartDrawer: React.FC = () => {
                 {cart.length > 0 && (
                   <button
                     type="button"
-                    onClick={clearCart}
-                    className="text-xs text-[#991B1B] hover:text-red-800 font-semibold px-2.5 py-1.5 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+                    onClick={handleClearClick}
+                    className={`text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                      confirmClear
+                        ? 'bg-[#991B1B] text-[#FCFBF8] hover:bg-red-800 shadow-xs'
+                        : 'text-[#991B1B] hover:text-red-800 hover:bg-red-50'
+                    }`}
                   >
-                    {t('Clear', 'খালি করুন')}
+                    {confirmClear ? t('Confirm Clear?', 'নিশ্চিত মুছুন?') : t('Clear', 'খালি করুন')}
                   </button>
                 )}
                 <button
@@ -275,17 +342,39 @@ export const CartDrawer: React.FC = () => {
                       className="p-3.5 rounded-2xl border border-[#DCE0E6] bg-[#FFFFFF] shadow-2xs hover:border-[#C5CBD4] transition-all space-y-3 text-[#1E2530]"
                     >
                       <div className="flex gap-3">
-                        <img
-                          src={item.product_image}
-                          alt={item.product_name_en}
-                          className="w-16 h-20 object-cover rounded-xl border border-[#DCE0E6] shrink-0 bg-[#EFECE6]"
-                          referrerPolicy="no-referrer"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src = isTailored
-                              ? '/images/garments/panjabi-kurta.jpg'
-                              : '/images/ready-made/panjabi-front.jpg';
-                          }}
-                        />
+                        {!isTailored && item.product_slug ? (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReadyMadeProduct(item.product_slug)}
+                            className="shrink-0 rounded-xl overflow-hidden focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/30 cursor-pointer"
+                            aria-label={t(
+                              `View ${item.product_name_en} details`,
+                              `${item.product_name_bn || item.product_name_en} বিস্তারিত দেখুন`
+                            )}
+                          >
+                            <img
+                              src={item.product_image}
+                              alt={item.product_name_en}
+                              className="w-16 h-20 object-cover rounded-xl border border-[#DCE0E6] bg-[#EFECE6] hover:opacity-90 transition-opacity"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => {
+                                (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg';
+                              }}
+                            />
+                          </button>
+                        ) : (
+                          <img
+                            src={item.product_image}
+                            alt={item.product_name_en}
+                            className="w-16 h-20 object-cover rounded-xl border border-[#DCE0E6] shrink-0 bg-[#EFECE6]"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              (e.target as HTMLImageElement).src = isTailored
+                                ? '/images/garments/panjabi-kurta.jpg'
+                                : '/images/ready-made/panjabi-front.jpg';
+                            }}
+                          />
+                        )}
 
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between gap-2">
@@ -308,9 +397,19 @@ export const CartDrawer: React.FC = () => {
                                   </>
                                 )}
                               </p>
-                              <h4 className="text-sm font-bold text-[#1E2530] leading-snug line-clamp-1 mt-0.5">
-                                {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
-                              </h4>
+                              {!isTailored && item.product_slug ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenReadyMadeProduct(item.product_slug)}
+                                  className="text-left text-sm font-bold text-[#1E2530] hover:text-[#2C3A52] hover:underline underline-offset-2 leading-snug line-clamp-1 mt-0.5 cursor-pointer block max-w-full"
+                                >
+                                  {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
+                                </button>
+                              ) : (
+                                <h4 className="text-sm font-bold text-[#1E2530] leading-snug line-clamp-1 mt-0.5">
+                                  {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
+                                </h4>
+                              )}
                             </div>
 
                             <button
@@ -337,19 +436,40 @@ export const CartDrawer: React.FC = () => {
                                     {getMeasurementLabel(tailor.measurementMethod, tailor.selectedSizePreset || tailor.sizePreset)}
                                   </>
                                 ) : (
-                                  <>
-                                    {lang === 'bn' && tailor.fabricNameBn ? tailor.fabricNameBn : tailor.fabricName || t('Atelier Fabric', 'স্টোর কাপড়')}{' '}
-                                    · <span className="tabular-nums">{tailor.lengthGaz || 2.5} {t('Gaz', 'গজ')}</span> ·{' '}
-                                    {getMeasurementLabel(tailor.measurementMethod, tailor.selectedSizePreset || tailor.sizePreset)}
-                                  </>
+                                  (() => {
+                                    const rawFabricLabel =
+                                      lang === 'bn' && tailor.fabricNameBn
+                                        ? tailor.fabricNameBn
+                                        : tailor.fabricName || t('Atelier Fabric', 'স্টোর কাপড়');
+                                    const cleanFabricLabel = rawFabricLabel
+                                      .replace(/\s*\([^)]*(?:Gaz|গজ)[^)]*\)\s*$/i, '')
+                                      .trim();
+                                    return (
+                                      <>
+                                        {cleanFabricLabel} ·{' '}
+                                        <span className="tabular-nums">
+                                          {fmtNum(tailor.lengthGaz || 2.5)} {t('Gaz', 'গজ')}
+                                        </span>{' '}
+                                        ·{' '}
+                                        {getMeasurementLabel(
+                                          tailor.measurementMethod,
+                                          tailor.selectedSizePreset || tailor.sizePreset
+                                        )}
+                                      </>
+                                    );
+                                  })()
                                 )}
                               </p>
                               {(tailor.needLiningAstra || tailor.stitchingSpecs?.hasMonogram) && (
                                 <p className="text-[11px] text-[#2C3A52]">
                                   {[
-                                    tailor.needLiningAstra ? t('Cotton Lining (+৳180)', 'কটন আস্তর (+৳১৮০)') : null,
+                                    tailor.needLiningAstra
+                                      ? `${t('Cotton Lining', 'কটন আস্তর')} (+${formatPrice(tailor.liningFee || 180)})`
+                                      : null,
                                     tailor.stitchingSpecs?.hasMonogram
-                                      ? `${t('Monogram', 'মনোগ্রাম')}${tailor.stitchingSpecs.monogramText ? `: ${tailor.stitchingSpecs.monogramText}` : ''} (+৳80)`
+                                      ? `${t('Monogram', 'মনোগ্রাম')}${
+                                          tailor.stitchingSpecs.monogramText ? `: ${tailor.stitchingSpecs.monogramText}` : ''
+                                        } (+${formatPrice(80)})`
                                       : null
                                   ]
                                     .filter(Boolean)
@@ -471,7 +591,7 @@ export const CartDrawer: React.FC = () => {
                             )}
                           </button>
                           <span className="px-2.5 text-xs font-bold text-[#1E2530] min-w-[28px] text-center tabular-nums">
-                            {item.quantity}
+                            {fmtNum(item.quantity)}
                           </span>
                           <button
                             type="button"
@@ -485,17 +605,32 @@ export const CartDrawer: React.FC = () => {
 
                         <div className="text-right tabular-nums">
                           <div className="text-sm font-extrabold text-[#1E2530]">
-                            ৳{item.total_price.toLocaleString()}
+                            {formatPrice(item.total_price)}
                           </div>
-                          {isTailored && tailor && tailor.fabricCost > 0 && (
-                            <div className="text-[10px] text-[#434C5E]">
-                              {t('Stitching', 'সেলাই')} ৳{tailor.stitchingBasePrice.toLocaleString()} + {t('Fabric', 'কাপড়')} ৳
-                              {tailor.fabricCost.toLocaleString()}
-                            </div>
-                          )}
+                          {isTailored &&
+                            tailor &&
+                            (() => {
+                              const extrasPerUnit = (tailor.liningFee || 0) + (item.customization_total || 0);
+                              if (tailor.fabricCost <= 0 && extrasPerUnit <= 0) return null;
+                              const parts = [
+                                `${t('Stitching', 'সেলাই')} ${formatPrice(tailor.stitchingBasePrice)}`
+                              ];
+                              if (tailor.fabricCost > 0) {
+                                parts.push(`${t('Fabric', 'কাপড়')} ${formatPrice(tailor.fabricCost)}`);
+                              }
+                              if (extrasPerUnit > 0) {
+                                parts.push(`${t('Extras', 'অতিরিক্ত')} ${formatPrice(extrasPerUnit)}`);
+                              }
+                              return (
+                                <div className="text-[10px] text-[#434C5E]">
+                                  {parts.join(' + ')}
+                                  {item.quantity > 1 ? ` ${t('/pc', '/পিস')}` : ''}
+                                </div>
+                              );
+                            })()}
                           {!isTailored && item.customization_total > 0 && (
                             <div className="text-[10px] text-[#2C3A52] font-medium">
-                              +৳{item.customization_total.toLocaleString()} {t('custom/unit', 'কাস্টম/পিস')}
+                              +{formatPrice(item.customization_total)} {t('custom/unit', 'কাস্টম/পিস')}
                             </div>
                           )}
                         </div>
@@ -508,26 +643,84 @@ export const CartDrawer: React.FC = () => {
 
             {/* Footer & Order Summary */}
             {cart.length > 0 && (
-              <div className="p-4 sm:p-5 border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-3">
+              <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-3">
+                {/* Free Delivery Progress Hint */}
+                {hasFreeDeliveryThreshold && (
+                  <div
+                    className={`px-3 py-2 rounded-xl border text-[11px] tabular-nums ${
+                      freeDeliveryRemaining === 0
+                        ? 'bg-[#EDF7F0] border-[#B8E1C6] text-[#166534]'
+                        : 'bg-[#FCFBF8] border-[#DCE0E6] text-[#2C3A52]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      {freeDeliveryRemaining === 0 ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#166534] shrink-0" />
+                          <span>
+                            {t(
+                              'You unlocked FREE standard delivery!',
+                              'আপনি ফ্রি স্ট্যান্ডার্ড ডেলিভারি অর্জন করেছেন!'
+                            )}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Truck className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                          <span>
+                            {t(
+                              `Add ${formatPrice(freeDeliveryRemaining)} more for FREE standard delivery`,
+                              `ফ্রি স্ট্যান্ডার্ড ডেলিভারির জন্য আরও ${formatPrice(freeDeliveryRemaining)} যোগ করুন`
+                            )}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    {freeDeliveryRemaining > 0 && (
+                      <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#DCE0E6] overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-[#2C3A52] transition-all duration-300"
+                          style={{ width: `${freeDeliveryProgress}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Coupon Form */}
                 <div className="space-y-1.5">
                   {appliedCoupon ? (
-                    <div className="flex items-center justify-between bg-[#EDF7F0] border border-[#B8E1C6] px-3 py-2 rounded-xl text-xs text-[#166534]">
-                      <div className="flex items-center gap-1.5 font-bold">
-                        <Check className="w-4 h-4 text-[#166534]" />
-                        <span>{appliedCoupon.code}</span>
-                        <span className="text-[11px] font-normal tabular-nums">
-                          (
-                          {appliedCoupon.discount_type === 'percentage'
-                            ? `${appliedCoupon.discount_value}% off`
-                            : `৳${appliedCoupon.discount_value} off`}
-                          )
+                    <div
+                      className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs border ${
+                        couponBelowMin
+                          ? 'bg-[#FDF8EE] border-[#E9D5A1] text-[#92400E]'
+                          : 'bg-[#EDF7F0] border-[#B8E1C6] text-[#166534]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 font-bold min-w-0">
+                        {couponBelowMin ? (
+                          <AlertCircle className="w-4 h-4 shrink-0" />
+                        ) : (
+                          <Check className="w-4 h-4 text-[#166534] shrink-0" />
+                        )}
+                        <span className="truncate">
+                          {appliedCoupon.code}{' '}
+                          <span className="text-[11px] font-normal tabular-nums">
+                            {couponBelowMin
+                              ? t(
+                                  `(Min ${formatPrice(appliedCoupon.min_order_amount)} required)`,
+                                  `(ন্যূনতম ${formatPrice(appliedCoupon.min_order_amount)} প্রয়োজন)`
+                                )
+                              : appliedCoupon.discount_type === 'percentage'
+                              ? `(${fmtNum(appliedCoupon.discount_value)}% ${t('off', 'ছাড়')})`
+                              : `(${formatPrice(appliedCoupon.discount_value)} ${t('off', 'ছাড়')})`}
+                          </span>
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={removeCoupon}
-                        className="text-xs font-semibold text-[#991B1B] hover:underline cursor-pointer"
+                        className="text-xs font-semibold text-[#991B1B] hover:underline cursor-pointer shrink-0 ml-2"
                       >
                         {t('Remove', 'মুছুন')}
                       </button>
@@ -561,7 +754,7 @@ export const CartDrawer: React.FC = () => {
                 <div className="space-y-1.5 text-xs text-[#434C5E] pt-2 border-t border-[#DCE0E6] tabular-nums">
                   <div className="flex justify-between">
                     <span>{t('Items Subtotal', 'পণ্যের মূল্য')}</span>
-                    <span className="font-semibold text-[#1E2530]">৳{subtotal.toLocaleString()}</span>
+                    <span className="font-semibold text-[#1E2530]">{formatPrice(subtotal)}</span>
                   </div>
 
                   {customizationSubtotal > 0 && (
@@ -570,14 +763,14 @@ export const CartDrawer: React.FC = () => {
                         <Sparkles className="w-3 h-3" />
                         <span>{t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}</span>
                       </span>
-                      <span>+৳{customizationSubtotal.toLocaleString()}</span>
+                      <span>+{formatPrice(customizationSubtotal)}</span>
                     </div>
                   )}
 
                   {couponDiscount > 0 && (
                     <div className="flex justify-between text-[#166534] font-semibold">
                       <span>{t('Coupon Discount', 'কুপন ছাড়')}</span>
-                      <span>-৳{couponDiscount.toLocaleString()}</span>
+                      <span>-{formatPrice(couponDiscount)}</span>
                     </div>
                   )}
 
@@ -598,14 +791,16 @@ export const CartDrawer: React.FC = () => {
                       return isFree ? (
                         <span className="font-bold text-[#166534]">{t('FREE standard (৳0)', 'ফ্রি স্ট্যান্ডার্ড (৳০)')}</span>
                       ) : (
-                        <span>{t(`From ৳${minFee} at checkout`, `চেকআউটে ৳${minFee} থেকে`)}</span>
+                        <span>
+                          {t(`From ${formatPrice(minFee)} at checkout`, `চেকআউটে ${formatPrice(minFee)} থেকে`)}
+                        </span>
                       );
                     })()}
                   </div>
 
                   <div className="flex justify-between text-base font-extrabold text-[#1E2530] pt-2 border-t border-[#DCE0E6]">
                     <span>{t('Total (excl. delivery)', 'সর্বমোট (ডেলিভারি ছাড়া)')}</span>
-                    <span className="font-serif-title text-lg">৳{finalTotal.toLocaleString()}</span>
+                    <span className="font-serif-title text-lg">{formatPrice(finalTotal)}</span>
                   </div>
                 </div>
 

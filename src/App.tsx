@@ -7,6 +7,7 @@ import { NotificationProvider } from './context/NotificationContext';
 import { Toaster } from 'sonner';
 import { RealtimeToastBanner } from './components/notifications/RealtimeToastBanner';
 import { lazyNamed } from './utils/lazyWithRetry';
+import { resolveSafeAuthRedirect } from './utils/validation';
 
 // Core UI & Layout Components (Eager for immediate homepage paint)
 import { Header } from './components/Header';
@@ -112,7 +113,7 @@ const StorefrontLoadingFallback = () => (
 );
 
 const AppRouterContent: React.FC = () => {
-  const { currentPath, navigate } = useRouter();
+  const { currentPath, search, previousUrl, navigate } = useRouter();
   const { user, isLoading } = useAuth();
   const {
     activeStep,
@@ -213,7 +214,8 @@ const AppRouterContent: React.FC = () => {
   // ==========================================
   if (currentPath === '/login') {
     if (!isLoading && user && user.role === 'customer') {
-      return <Navigate to="/account" replace />;
+      const target = resolveSafeAuthRedirect(search, previousUrl, '/account');
+      return <Navigate to={target} replace />;
     }
     return (
       <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -225,7 +227,8 @@ const AppRouterContent: React.FC = () => {
 
   if (currentPath === '/signup') {
     if (!isLoading && user && user.role === 'customer') {
-      return <Navigate to="/account" replace />;
+      const target = resolveSafeAuthRedirect(search, previousUrl, '/account');
+      return <Navigate to={target} replace />;
     }
     return (
       <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -368,10 +371,27 @@ const AppRouterContent: React.FC = () => {
   }
 
   // ==========================================
-  // 3. UNIFIED CUSTOMER ACCOUNT (/account + legacy redirects)
+  // 3. PAYMENT GATEWAY SANDBOX (Standalone, no Header/Cart)
+  // ==========================================
+  if (currentPath === '/sandbox/sslcommerz' || currentPath === '/payment/sandbox') {
+    return (
+      <Suspense fallback={<StorefrontLoadingFallback />}>
+        <SEOHead title="SSLCommerz Sandbox Gateway | Digital Dorji" />
+        <SSLCommerzSandboxGateway />
+      </Suspense>
+    );
+  }
+
+  // ==========================================
+  // 4. UNIFIED CUSTOMER ACCOUNT REDIRECTS & GUARDS (/account + legacy)
   // ==========================================
   const cleanCustomerPath = currentPath.split('?')[0];
-  if (cleanCustomerPath === '/account' || cleanCustomerPath === '/dashboard' || cleanCustomerPath.startsWith('/customer')) {
+  const isCustomerAccountRoute =
+    cleanCustomerPath === '/account' ||
+    cleanCustomerPath === '/dashboard' ||
+    cleanCustomerPath.startsWith('/customer');
+
+  if (isCustomerAccountRoute) {
     if (isLoading) {
       return (
         <div className="min-h-screen bg-[#FCFBF8] flex flex-col items-center justify-center p-4">
@@ -394,196 +414,175 @@ const AppRouterContent: React.FC = () => {
           : 'orders';
       return <Navigate to={`/account?tab=${tabTarget}`} replace />;
     }
-
-    return (
-      <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-        <SEOHead title="আমার একাউন্ট (Customer Portal) | Digital Dorji" />
-        <Header />
-        <main className="flex-1 w-full pb-20 md:pb-12">
-          <Suspense fallback={<StorefrontLoadingFallback />}>
-            <AccountPage />
-          </Suspense>
-        </main>
-        <MobileBottomNav />
-      </div>
-    );
   }
 
   // ==========================================
-  // 4. PAYMENT GATEWAY SANDBOX & ORDER CONFIRMATION
+  // 5. ALL CUSTOMER & PUBLIC STOREFRONT ROUTES (with persistent global Cart & Checkout)
   // ==========================================
-  if (currentPath === '/sandbox/sslcommerz' || currentPath === '/payment/sandbox') {
-    return (
-      <Suspense fallback={<StorefrontLoadingFallback />}>
-        <SEOHead title="SSLCommerz Sandbox Gateway | Digital Dorji" />
-        <SSLCommerzSandboxGateway />
-      </Suspense>
-    );
-  }
+  const renderCustomerPage = () => {
+    if (isCustomerAccountRoute) {
+      return (
+        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead title="আমার একাউন্ট (Customer Portal) | Digital Dorji" />
+          <Header />
+          <main className="flex-1 w-full pb-20 md:pb-12">
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <AccountPage />
+            </Suspense>
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
 
-  if (currentPath.startsWith('/order/') && currentPath.includes('/success')) {
-    const pathParts = currentPath.split('/');
-    const orderNum = pathParts[2] || 'success';
-    return (
-      <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-        <SEOHead title="অর্ডার কনফার্মেশন (Order Confirmed) | Digital Dorji" />
-        <Header />
-        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
-          <Suspense fallback={<StorefrontLoadingFallback />}>
-            <OrderPaymentSuccess orderNumber={orderNum} />
-          </Suspense>
-        </main>
-        <MobileBottomNav />
-      </div>
-    );
-  }
+    if (currentPath.startsWith('/order/') && currentPath.includes('/success')) {
+      const pathParts = currentPath.split('/');
+      const orderNum = pathParts[2] || 'success';
+      return (
+        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead title="অর্ডার কনফার্মেশন (Order Confirmed) | Digital Dorji" />
+          <Header />
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <OrderPaymentSuccess orderNumber={orderNum} />
+            </Suspense>
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
 
-  if (currentPath.startsWith('/order/') && currentPath.includes('/failed')) {
-    const pathParts = currentPath.split('/');
-    const orderNum = pathParts[2] || '';
-    return (
-      <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-        <SEOHead title="পেমেন্ট ব্যর্থ হয়েছে (Payment Failed) | Digital Dorji" />
-        <Header />
-        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
-          <Suspense fallback={<StorefrontLoadingFallback />}>
-            <OrderPaymentFailed orderNumber={orderNum} />
-          </Suspense>
-        </main>
-        <MobileBottomNav />
-      </div>
-    );
-  }
+    if (currentPath.startsWith('/order/') && currentPath.includes('/failed')) {
+      const pathParts = currentPath.split('/');
+      const orderNum = pathParts[2] || '';
+      return (
+        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead title="পেমেন্ট ব্যর্থ হয়েছে (Payment Failed) | Digital Dorji" />
+          <Header />
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <OrderPaymentFailed orderNumber={orderNum} />
+            </Suspense>
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
 
-  // ==========================================
-  // 5. LEGAL & INFORMATIONAL PAGES
-  // ==========================================
-  if (
-    currentPath === '/privacy-policy' ||
-    currentPath === '/terms' ||
-    currentPath === '/refund-policy' ||
-    currentPath === '/shipping-policy' ||
-    currentPath === '/legal/privacy' ||
-    currentPath === '/legal/terms' ||
-    currentPath === '/legal/refund' ||
-    currentPath === '/legal/shipping' ||
-    currentPath === '/about' ||
-    currentPath === '/contact'
-  ) {
+    if (
+      currentPath === '/privacy-policy' ||
+      currentPath === '/terms' ||
+      currentPath === '/refund-policy' ||
+      currentPath === '/shipping-policy' ||
+      currentPath === '/legal/privacy' ||
+      currentPath === '/legal/terms' ||
+      currentPath === '/legal/refund' ||
+      currentPath === '/legal/shipping' ||
+      currentPath === '/about' ||
+      currentPath === '/contact'
+    ) {
+      return (
+        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead {...seo} />
+          <Header />
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              {(currentPath === '/privacy-policy' || currentPath === '/legal/privacy') && <PrivacyPolicy />}
+              {(currentPath === '/terms' || currentPath === '/legal/terms') && <TermsOfService />}
+              {(currentPath === '/refund-policy' || currentPath === '/legal/refund') && <RefundPolicy />}
+              {(currentPath === '/shipping-policy' || currentPath === '/legal/shipping') && <ShippingPolicy />}
+              {currentPath === '/about' && <AboutPage />}
+              {currentPath === '/contact' && <ContactPage />}
+            </Suspense>
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
+
+    if (currentPath === '/ready-made' || currentPath === '/ready-made/') {
+      return (
+        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead {...seo} />
+          <Header />
+          <main className="flex-1 w-full">
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <ReadyMadeCatalogPage />
+            </Suspense>
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
+
+    if (currentPath.startsWith('/ready-made/') && currentPath !== '/ready-made/') {
+      return (
+        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead {...seo} />
+          <Header />
+          <main className="flex-1 w-full">
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <ReadyMadeDetailPage />
+            </Suspense>
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
+
+    // PUBLIC STOREFRONT & BESPOKE ORDERING FLOW
+    const pageSurfaceStyle = resolveSurfaceStyle(
+      hpConfig.pageTheme.surfaceBackground,
+      hpConfig.pageTheme.pageBgColor
+    );
+    const pageBodyFont = resolveFontFamilyCss(hpConfig.pageTheme.bodyFont);
+
     return (
-      <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+      <div
+        style={{
+          ...pageSurfaceStyle,
+          color: hpConfig.pageTheme.primaryTextColor,
+          fontFamily: pageBodyFont,
+        }}
+        className="min-h-screen flex flex-col selection:bg-[#DCE0E6] selection:text-[#1E2530]"
+      >
         <SEOHead {...seo} />
         <Header />
-        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
-          <Suspense fallback={<StorefrontLoadingFallback />}>
-            {(currentPath === '/privacy-policy' || currentPath === '/legal/privacy') && <PrivacyPolicy />}
-            {(currentPath === '/terms' || currentPath === '/legal/terms') && <TermsOfService />}
-            {(currentPath === '/refund-policy' || currentPath === '/legal/refund') && <RefundPolicy />}
-            {(currentPath === '/shipping-policy' || currentPath === '/legal/shipping') && <ShippingPolicy />}
-            {currentPath === '/about' && <AboutPage />}
-            {currentPath === '/contact' && <ContactPage />}
-          </Suspense>
+
+        <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-28 md:pb-12`}>
+          <MobileOrderStepBar />
+          <div key={activeStep} className="animate-stepFadeIn">
+            {activeStep === 'home' && <HomePage />}
+            {activeStep !== 'home' && (
+              <Suspense fallback={<StorefrontLoadingFallback />}>
+                {activeStep === 'catalog' && <GarmentCatalog />}
+                {activeStep === 'fabric_catalog' && <FabricCatalog />}
+                {activeStep === 'customize' && <CustomizerForm />}
+                {activeStep === 'measurements' && <MeasurementForm />}
+                {activeStep === 'pickup_details' && <FabricPickupForm />}
+                {activeStep === 'checkout' && <CheckoutReview />}
+                {activeStep === 'order_success' && <OrderSuccessModal />}
+                {activeStep === 'track_orders' && <OrderTracker />}
+                {activeStep === 'saved_measurements' && <SavedMeasurementsManager />}
+              </Suspense>
+            )}
+          </div>
         </main>
+
+        {/* Persistent Mobile Bottom Navigation Bar */}
         <MobileBottomNav />
+
+        {/* Storefront Footer — Shown on Homepage ONLY */}
+        {activeStep === 'home' && hpConfig.footer.visible && <Footer />}
       </div>
     );
-  }
-
-  // ==========================================
-  // 6. READY-MADE PRODUCTS COMMERCE (/ready-made, /ready-made/:slug)
-  // ==========================================
-  if (currentPath === '/ready-made' || currentPath === '/ready-made/') {
-    return (
-      <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-        <SEOHead {...seo} />
-        <Header />
-        <main className="flex-1 w-full">
-          <Suspense fallback={<StorefrontLoadingFallback />}>
-            <ReadyMadeCatalogPage />
-          </Suspense>
-        </main>
-        {hasLoadedCart && (
-          <Suspense fallback={null}>
-            <CartDrawer />
-          </Suspense>
-        )}
-        {hasLoadedCheckout && (
-          <Suspense fallback={null}>
-            <CheckoutModal />
-          </Suspense>
-        )}
-        <MobileBottomNav />
-      </div>
-    );
-  }
-
-  if (currentPath.startsWith('/ready-made/') && currentPath !== '/ready-made/') {
-    return (
-      <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-        <SEOHead {...seo} />
-        <Header />
-        <main className="flex-1 w-full">
-          <Suspense fallback={<StorefrontLoadingFallback />}>
-            <ReadyMadeDetailPage />
-          </Suspense>
-        </main>
-        {hasLoadedCart && (
-          <Suspense fallback={null}>
-            <CartDrawer />
-          </Suspense>
-        )}
-        {hasLoadedCheckout && (
-          <Suspense fallback={null}>
-            <CheckoutModal />
-          </Suspense>
-        )}
-        <MobileBottomNav />
-      </div>
-    );
-  }
-
-  // ==========================================
-  // 6. PUBLIC STOREFRONT & BESPOKE ORDERING FLOW
-  // ==========================================
-  const pageSurfaceStyle = resolveSurfaceStyle(
-    hpConfig.pageTheme.surfaceBackground,
-    hpConfig.pageTheme.pageBgColor
-  );
-  const pageBodyFont = resolveFontFamilyCss(hpConfig.pageTheme.bodyFont);
+  };
 
   return (
-    <div
-      style={{
-        ...pageSurfaceStyle,
-        color: hpConfig.pageTheme.primaryTextColor,
-        fontFamily: pageBodyFont,
-      }}
-      className="min-h-screen flex flex-col selection:bg-[#DCE0E6] selection:text-[#1E2530]"
-    >
-      <SEOHead {...seo} />
-      <Header />
+    <>
+      {renderCustomerPage()}
 
-      <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-28 md:pb-12`}>
-        <MobileOrderStepBar />
-        <div key={activeStep} className="animate-stepFadeIn">
-          {activeStep === 'home' && <HomePage />}
-          {activeStep !== 'home' && (
-            <Suspense fallback={<StorefrontLoadingFallback />}>
-              {activeStep === 'catalog' && <GarmentCatalog />}
-              {activeStep === 'fabric_catalog' && <FabricCatalog />}
-              {activeStep === 'customize' && <CustomizerForm />}
-              {activeStep === 'measurements' && <MeasurementForm />}
-              {activeStep === 'pickup_details' && <FabricPickupForm />}
-              {activeStep === 'checkout' && <CheckoutReview />}
-              {activeStep === 'order_success' && <OrderSuccessModal />}
-              {activeStep === 'track_orders' && <OrderTracker />}
-              {activeStep === 'saved_measurements' && <SavedMeasurementsManager />}
-            </Suspense>
-          )}
-        </div>
-      </main>
-
-      {/* Global Ready-Made Cart Drawer and Checkout Modal (loaded on demand) */}
+      {/* Global Unified Cart Drawer & Checkout Modal across all public & customer pages */}
       {hasLoadedCart && (
         <Suspense fallback={null}>
           <CartDrawer />
@@ -594,13 +593,7 @@ const AppRouterContent: React.FC = () => {
           <CheckoutModal />
         </Suspense>
       )}
-
-      {/* Persistent Mobile Bottom Navigation Bar */}
-      <MobileBottomNav />
-
-      {/* Storefront Footer — Shown on Homepage ONLY */}
-      {activeStep === 'home' && hpConfig.footer.visible && <Footer />}
-    </div>
+    </>
   );
 };
 

@@ -404,7 +404,9 @@ router.get('/coupons/validate', (req: Request, res: Response) => {
         code: coupon.code,
         discount_type: coupon.discount_type,
         discount_value: coupon.discount_value,
-        discount_amount: discount
+        discount_amount: discount,
+        min_order_amount: coupon.min_order_amount || 0,
+        max_discount: coupon.max_discount
       }
     });
   } catch (error: any) {
@@ -731,14 +733,17 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       });
     }
 
-    // 2. Validate aggregated Ready-Made variant stock across all cart rows
+    // 2. Validate aggregated Ready-Made variant stock across all cart rows (accounting for reserved stock)
     for (const [variantId, totalQty] of requestedVariantQty.entries()) {
       const variant = variants.find(v => v.id === variantId);
-      if (!variant || variant.stock_quantity < totalQty) {
+      const availableStock = variant
+        ? Math.max(0, variant.stock_quantity - (variant.reserved_quantity || 0))
+        : 0;
+      if (!variant || availableStock < totalQty) {
         const prod = variant ? products.find(p => p.id === variant.product_id) : null;
         return res.status(400).json({
           success: false,
-          message: `Insufficient stock available for ${prod?.name_en || 'selected item'} (${variant?.size || ''}, ${variant?.color || ''}). Available: ${variant?.stock_quantity ?? 0}.`
+          message: `Insufficient stock available for ${prod?.name_en || 'selected item'} (${variant?.size || ''}, ${variant?.color || ''}). Available: ${availableStock}.`
         });
       }
     }

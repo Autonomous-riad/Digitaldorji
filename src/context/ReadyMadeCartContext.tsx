@@ -57,7 +57,8 @@ interface ReadyMadeCartContextType {
     product: ReadyMadeProduct,
     variant: ProductVariant,
     selectedCustomizations: SelectedCustomization[],
-    quantity?: number
+    quantity?: number,
+    openDrawer?: boolean
   ) => { success: boolean; message?: string };
   addTailoredGarmentToCart: (
     input: TailoredCartInput
@@ -227,9 +228,10 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     product: ReadyMadeProduct,
     variant: ProductVariant,
     selectedCustomizations: SelectedCustomization[],
-    quantity: number = 1
+    quantity: number = 1,
+    openDrawer: boolean = true
   ): { success: boolean; message?: string } => {
-    const maxStock = variant.stock_quantity;
+    const maxStock = Math.max(0, variant.stock_quantity - (variant.reserved_quantity || 0));
     if (maxStock <= 0) {
       return { success: false, message: 'This variant is currently out of stock.' };
     }
@@ -300,7 +302,9 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       setCart(prev => [newItem, ...prev]);
     }
 
-    setIsCartOpen(true);
+    if (openDrawer) {
+      setIsCartOpen(true);
+    }
     return { success: true };
   };
 
@@ -513,7 +517,26 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }
 
-    if (newQuantity > item.stock_available) {
+    // Aggregated stock check across all ready-made cart rows sharing the same variant_id
+    if (item.item_type !== 'tailored' && !item.tailor_details) {
+      const otherSameVariantQty = cart.reduce((sum, i) => {
+        if (i.id !== item.id && i.item_type !== 'tailored' && !i.tailor_details && i.variant_id === item.variant_id) {
+          return sum + i.quantity;
+        }
+        return sum;
+      }, 0);
+
+      if (otherSameVariantQty + newQuantity > item.stock_available) {
+        const remainingForRow = Math.max(0, item.stock_available - otherSameVariantQty);
+        return {
+          success: false,
+          message:
+            otherSameVariantQty > 0
+              ? `Only ${remainingForRow} more available for this size/color (counting other customized items in your cart).`
+              : 'Requested quantity exceeds current availability.'
+        };
+      }
+    } else if (newQuantity > item.stock_available) {
       return {
         success: false,
         message: 'Requested quantity exceeds current availability.'
@@ -555,7 +578,8 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
         code: data.data.code,
         discount_type: data.data.discount_type,
         discount_value: data.data.discount_value,
-        min_order_amount: 0,
+        min_order_amount: Number(data.data.min_order_amount) || 0,
+        max_discount: typeof data.data.max_discount === 'number' ? data.data.max_discount : undefined,
         active: true,
         expires_at: ''
       });

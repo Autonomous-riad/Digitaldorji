@@ -182,3 +182,54 @@ export function formatZodErrors<T>(error: z.ZodError<T>): Record<string, string>
   }
   return errors;
 }
+
+const DISALLOWED_POST_LOGIN_PREFIXES = [
+  '/login',
+  '/signup',
+  '/admin',
+  '/staff',
+  '/autonomous',
+  '/sandbox',
+  '/payment/sandbox',
+];
+
+function isSafeCustomerRedirectTarget(candidate: string | null | undefined): candidate is string {
+  if (!candidate || typeof candidate !== 'string') return false;
+  const trimmed = candidate.trim();
+  // Must be a strictly relative single-slash internal path (no protocol, no //, no backslash)
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('://') || trimmed.includes('\\')) {
+    return false;
+  }
+  const pathname = trimmed.split('?')[0].split('#')[0].toLowerCase();
+  if (DISALLOWED_POST_LOGIN_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Resolves a safe internal storefront path to return the customer to after sign-in/sign-up.
+ * Prefers a validated `?redirect=` query param, then a validated previous internal URL, else `/account`.
+ */
+export function resolveSafeAuthRedirect(
+  search: string,
+  previousUrl: string | null,
+  fallback: string = '/account'
+): string {
+  try {
+    const params = new URLSearchParams(search || '');
+    const fromQuery = params.get('redirect');
+    if (isSafeCustomerRedirectTarget(fromQuery)) {
+      return fromQuery.trim();
+    }
+  } catch {
+    // ignore malformed query string
+  }
+
+  if (isSafeCustomerRedirectTarget(previousUrl)) {
+    return previousUrl.trim();
+  }
+
+  return fallback;
+}
+

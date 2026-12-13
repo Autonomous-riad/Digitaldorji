@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   X,
   MapPin,
@@ -25,6 +25,7 @@ import { OrderSuccessModal } from './OrderSuccessModal';
 import { OXYGEN_CHATTOGRAM_ZONES, validatePickupEligibility } from '../../utils/geoDistance';
 import { getStoredToken } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
+import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 
 const BD_DISTRICTS = [
   'Chattogram',
@@ -74,6 +75,7 @@ const getTodayDateStr = () => new Date().toISOString().split('T')[0];
 export const CheckoutModal: React.FC = () => {
   const {
     cart,
+    cartCount,
     isCheckoutOpen,
     setIsCheckoutOpen,
     clearCart,
@@ -124,6 +126,7 @@ export const CheckoutModal: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<ReadyMadeOrder | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const isMixedOrder = hasReadyMadeItems && hasTailoredItems;
 
@@ -232,20 +235,27 @@ export const CheckoutModal: React.FC = () => {
   const expressDeliveryFee = getDeliveryFee(district, true, deliveryZoneCheck.eligible);
   const deliveryFee = isExpress ? expressDeliveryFee : standardDeliveryFee;
   const grandTotal = getGrandTotal(district, isExpress, deliveryZoneCheck.eligible);
+  const formatPrice = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
+  const fmtNum = (val: number | string) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
+
+  const showFormError = (msg: string) => {
+    setErrorMessage(msg);
+    formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
     if (!customerName.trim()) {
-      setErrorMessage(t('Please enter your full name', 'দয়া করে আপনার পূর্ণ নাম লিখুন'));
+      showFormError(t('Please enter your full name', 'দয়া করে আপনার পূর্ণ নাম লিখুন'));
       return;
     }
 
     const cleanPhone = customerPhone.replace(/\s+/g, '');
     const bdPhoneRegex = /^(?:\+88|88)?(01[3-9]\d{8})$/;
     if (!bdPhoneRegex.test(cleanPhone)) {
-      setErrorMessage(
+      showFormError(
         t(
           'Please enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678)',
           'দয়া করে একটি সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)'
@@ -255,27 +265,27 @@ export const CheckoutModal: React.FC = () => {
     }
 
     if (!deliveryAddress.trim() || deliveryAddress.trim().length < 8) {
-      setErrorMessage(t('Please enter a detailed delivery address', 'দয়া করে বিস্তারিত ডেলিভারি ঠিকানা দিন'));
+      showFormError(t('Please enter a detailed delivery address', 'দয়া করে বিস্তারিত ডেলিভারি ঠিকানা দিন'));
       return;
     }
 
     if (hasOwnFabricOrSampleInCart) {
       if (!pickupDate) {
-        setErrorMessage(t('Please select a pickup date for your fabric/sample', 'কাপড় বা স্যাম্পল পিকআপের তারিখ নির্বাচন করুন'));
+        showFormError(t('Please select a pickup date for your fabric/sample', 'কাপড় বা স্যাম্পল পিকআপের তারিখ নির্বাচন করুন'));
         return;
       }
       if (differentPickupAddress && (!pickupAddress.trim() || pickupAddress.trim().length < 6)) {
-        setErrorMessage(t('Please enter the detailed pickup address', 'দয়া করে পিকআপের বিস্তারিত ঠিকানা দিন'));
+        showFormError(t('Please enter the detailed pickup address', 'দয়া করে পিকআপের বিস্তারিত ঠিকানা দিন'));
         return;
       }
       if (!pickupCheck.eligible) {
-        setErrorMessage(t(pickupCheck.reasonEn, pickupCheck.reasonBn));
+        showFormError(t(pickupCheck.reasonEn, pickupCheck.reasonBn));
         return;
       }
     }
 
     if (cart.length === 0) {
-      setErrorMessage(t('Your cart is empty', 'আপনার কার্ট খালি রয়েছে'));
+      showFormError(t('Your cart is empty', 'আপনার কার্ট খালি রয়েছে'));
       return;
     }
 
@@ -383,7 +393,7 @@ export const CheckoutModal: React.FC = () => {
       clearCart();
       setCompletedOrder(data.data);
     } catch (err: any) {
-      setErrorMessage(
+      showFormError(
         err.message ||
           t(
             'Something went wrong. Please check your details and retry.',
@@ -398,13 +408,13 @@ export const CheckoutModal: React.FC = () => {
   return (
     <ViewportPortal>
       <div
-        className="fixed inset-0 bottom-[56px] sm:bottom-0 z-40 flex items-center justify-center p-2.5 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
+        className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
         onClick={(e) => {
           if (e.target === e.currentTarget) setIsCheckoutOpen(false);
         }}
       >
         <div
-          className="bg-[#FCFBF8] text-[#1E2530] rounded-2xl max-w-2xl w-full max-h-[calc(100dvh-78px)] sm:max-h-[90dvh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden animate-modalPop"
+          className="bg-[#FCFBF8] text-[#1E2530] rounded-2xl max-w-2xl w-full max-h-[94dvh] sm:max-h-[90dvh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden animate-modalPop"
           role="dialog"
           aria-modal="true"
         >
@@ -421,7 +431,7 @@ export const CheckoutModal: React.FC = () => {
                     : t('Secure Checkout', 'নিরাপদ চেকআউট')}
                 </h2>
                 <p className="text-xs text-[#434C5E] font-medium tabular-nums">
-                  {cart.length} {cart.length === 1 ? t('item', 'টি আইটেম') : t('items', 'টি আইটেম')} ·{' '}
+                  {fmtNum(cartCount)} {cartCount === 1 ? t('item', 'টি আইটেম') : t('items', 'টি আইটেম')} ·{' '}
                   {t('Single delivery charge', 'একক ডেলিভারি চার্জ')}
                 </p>
               </div>
@@ -467,7 +477,7 @@ export const CheckoutModal: React.FC = () => {
                             ? t('Own Fabric', 'নিজস্ব কাপড়')
                             : t('Store Fabric', 'স্টোর কাপড়')
                           : `${item.selected_size || ''}${item.selected_color ? ` · ${item.selected_color}` : ''}`}
-                        <span className="font-bold text-[#1E2530] ml-1">×{item.quantity}</span>
+                        <span className="font-bold text-[#1E2530] ml-1">×{fmtNum(item.quantity)}</span>
                       </p>
                     </div>
                   </div>
@@ -477,7 +487,7 @@ export const CheckoutModal: React.FC = () => {
           </div>
 
           {/* Modal Body */}
-          <form onSubmit={handleSubmitOrder} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+          <form ref={formRef} onSubmit={handleSubmitOrder} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
             {/* Error Alert */}
             {errorMessage && (
               <div className="bg-red-50 border border-red-200 p-3.5 rounded-xl text-xs text-[#991B1B] flex items-start gap-2">
@@ -693,7 +703,7 @@ export const CheckoutModal: React.FC = () => {
                           standardDeliveryFee === 0 ? 'font-bold text-[#166534]' : 'font-bold text-[#1E2530]'
                         }`}
                       >
-                        {standardDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${standardDeliveryFee}`}
+                        {standardDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(standardDeliveryFee)}
                       </span>
                     </div>
                     <p className="text-[11px] text-[#434C5E]">
@@ -721,7 +731,7 @@ export const CheckoutModal: React.FC = () => {
                           expressDeliveryFee === 0 ? 'font-bold text-[#166534]' : 'font-bold text-[#1E2530]'
                         }`}
                       >
-                        {expressDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${expressDeliveryFee}`}
+                        {expressDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(expressDeliveryFee)}
                       </span>
                     </div>
                     <p className="text-[11px] text-[#434C5E]">
@@ -964,9 +974,10 @@ export const CheckoutModal: React.FC = () => {
             <div className="bg-[#F6F4EF] p-4 rounded-xl border border-[#DCE0E6] space-y-2 text-xs tabular-nums">
               <div className="flex justify-between text-[#434C5E]">
                 <span>
-                  {t('Items Subtotal', 'পণ্যের মূল্য')} ({cart.length} {t('items', 'টি')})
+                  {t('Items Subtotal', 'পণ্যের মূল্য')} ({fmtNum(cartCount)}{' '}
+                  {cartCount === 1 ? t('item', 'টি') : t('items', 'টি')})
                 </span>
-                <span className="font-semibold text-[#1E2530]">৳{subtotal.toLocaleString()}</span>
+                <span className="font-semibold text-[#1E2530]">{formatPrice(subtotal)}</span>
               </div>
 
               {customizationSubtotal > 0 && (
@@ -975,7 +986,7 @@ export const CheckoutModal: React.FC = () => {
                     <Sparkles className="w-3 h-3" />
                     <span>{t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}</span>
                   </span>
-                  <span className="font-semibold">+৳{customizationSubtotal.toLocaleString()}</span>
+                  <span className="font-semibold">+{formatPrice(customizationSubtotal)}</span>
                 </div>
               )}
 
@@ -987,7 +998,7 @@ export const CheckoutModal: React.FC = () => {
                   </span>
                 </span>
                 <span className={`font-semibold ${deliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'}`}>
-                  {deliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${deliveryFee.toLocaleString()}`}
+                  {deliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(deliveryFee)}
                 </span>
               </div>
 
@@ -996,13 +1007,13 @@ export const CheckoutModal: React.FC = () => {
                   <span>
                     {t('Coupon Discount', 'কুপন ছাড়')} ({appliedCoupon?.code})
                   </span>
-                  <span>-৳{couponDiscount.toLocaleString()}</span>
+                  <span>-{formatPrice(couponDiscount)}</span>
                 </div>
               )}
 
               <div className="flex justify-between text-base font-extrabold text-[#1E2530] pt-2.5 border-t border-[#DCE0E6]">
                 <span>{t('Grand Total Payable', 'সর্বমোট প্রদেয়')}</span>
-                <span className="font-serif-title text-xl">৳{grandTotal.toLocaleString()}</span>
+                <span className="font-serif-title text-xl">{formatPrice(grandTotal)}</span>
               </div>
             </div>
 
@@ -1020,7 +1031,7 @@ export const CheckoutModal: React.FC = () => {
                     {paymentMethod === 'cod'
                       ? t('Confirm & Place Order', 'অর্ডার নিশ্চিত করুন')
                       : t('Proceed to 100% Online Payment', '১০০% অনলাইন পেমেন্টে যান')}{' '}
-                    · ৳{grandTotal.toLocaleString()}
+                    · {formatPrice(grandTotal)}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </>

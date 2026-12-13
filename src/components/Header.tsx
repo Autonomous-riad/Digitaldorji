@@ -1,9 +1,8 @@
-import React, { Suspense, useState } from 'react';
+import React from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
-import { lazyNamed } from '../utils/lazyWithRetry';
 import {
   CustomIconName,
   NavTargetType,
@@ -11,12 +10,8 @@ import {
   StudioZoneId,
 } from '../data/defaultHomepageConfig';
 import { resolveFontFamilyCss, resolveSurfaceStyle } from '../utils/surfaceStyles';
+import { toBengaliNumerals } from '../utils/currency';
 import { PreviewSelectableZone } from './homepage/PreviewSelectableZone';
-
-const CustomerAuthModal = lazyNamed(
-  () => import('./customer/CustomerAuthModal'),
-  'CustomerAuthModal'
-);
 import { 
   Scissors, 
   Layers,
@@ -87,10 +82,16 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const { lang, setLang, t, activeStep, setActiveStep, homepageConfig } = useTailor();
   const { user, logout } = useAuth();
-  const { currentPath, search, navigate, getCatalogUrl } = useRouter();
+  const { currentPath, fullUrl, search, navigate, getCatalogUrl } = useRouter();
   const { cartCount, setIsCartOpen } = useReadyMadeCart();
 
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const buildLoginUrl = () => {
+    const clean = currentPath.split('?')[0];
+    if (clean && clean !== '/login' && clean !== '/signup' && clean !== '/account') {
+      return `/login?redirect=${encodeURIComponent(fullUrl)}`;
+    }
+    return '/login';
+  };
 
   const hpConfig = configOverride || homepageConfig;
   const hCfg = hpConfig.header;
@@ -163,8 +164,9 @@ export const Header: React.FC<HeaderProps> = ({
         break;
       case 'account':
       case 'login': {
-        const dest = user ? '/account' : '/login';
-        if (currentPath === dest) {
+        const dest = user ? '/account' : buildLoginUrl();
+        const destPath = dest.split('?')[0];
+        if (currentPath === destPath) {
           scrollToTop();
         } else {
           navigate(dest);
@@ -391,9 +393,9 @@ export const Header: React.FC<HeaderProps> = ({
                       backgroundColor: hCfg.activeTabBgColor,
                       color: hCfg.activeTabTextColor,
                     }}
-                    className="px-1 sm:px-1.5 py-0.2 text-[10px] sm:text-[11px] font-bold rounded-full flex items-center justify-center min-w-[16px] sm:min-w-[18px] h-[16px] sm:h-[18px] shadow-xs"
+                    className="px-1 sm:px-1.5 py-0.2 text-[10px] sm:text-[11px] font-bold rounded-full flex items-center justify-center min-w-[16px] sm:min-w-[18px] h-[16px] sm:h-[18px] shadow-xs tabular-nums"
                   >
-                    {cartCount}
+                    {lang === 'bn' ? toBengaliNumerals(cartCount) : cartCount}
                   </span>
                 )}
               </button>
@@ -440,7 +442,7 @@ export const Header: React.FC<HeaderProps> = ({
               ) : (
                 <button
                   type="button"
-                  onClick={() => !previewMode && navigate('/login')}
+                  onClick={() => !previewMode && navigate(buildLoginUrl())}
                   id={previewMode ? undefined : 'header-login-button'}
                   title={t('Customer Login or Create Account', 'গ্রাহক লগইন বা নতুন অ্যাকাউন্ট খুলুন')}
                   style={{
@@ -460,26 +462,15 @@ export const Header: React.FC<HeaderProps> = ({
   );
 
   return (
-    <>
-      <PreviewSelectableZone
-        zoneId="header"
-        label="Site Header"
-        previewMode={previewMode}
-        selectedZone={selectedZone}
-        onSelectZone={onSelectZone}
-      >
-        {headerElement}
-      </PreviewSelectableZone>
-
-      {!previewMode && authModalOpen && (
-        <Suspense fallback={null}>
-          <CustomerAuthModal
-            isOpen={authModalOpen}
-            onClose={() => setAuthModalOpen(false)}
-          />
-        </Suspense>
-      )}
-    </>
+    <PreviewSelectableZone
+      zoneId="header"
+      label="Site Header"
+      previewMode={previewMode}
+      selectedZone={selectedZone}
+      onSelectZone={onSelectZone}
+    >
+      {headerElement}
+    </PreviewSelectableZone>
   );
 };
 

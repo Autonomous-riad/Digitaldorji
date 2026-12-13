@@ -203,26 +203,68 @@ authRouter.post('/staff-login', handleStaffLogin);
 authRouter.all('/staff-login', handleStaffLogin);
 
 // Customer Registration
+const SERVER_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SERVER_BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
+
+function isReservedStaffOrAdminEmail(normalizedEmail: string): boolean {
+  return (
+    normalizedEmail === 'admin@digitaldorji.com' ||
+    normalizedEmail.startsWith('admin@') ||
+    normalizedEmail.startsWith('master@') ||
+    normalizedEmail.startsWith('staff@') ||
+    normalizedEmail.endsWith('@digitaldorji.com')
+  );
+}
+
 authRouter.post('/register', (req: Request, res: Response) => {
   const { name, email, password, phone, address, gender } = req.body;
-  if (!name || !email || !password) {
-    return res.status(400).json({ error: 'Name, email, and password are required' });
+  const trimmedName = String(name || '').trim();
+  const normalizedEmail = String(email || '').trim().toLowerCase();
+  const rawPassword = String(password || '');
+
+  if (trimmedName.length < 2) {
+    return res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
+  }
+  if (!normalizedEmail || !SERVER_EMAIL_REGEX.test(normalizedEmail)) {
+    return res.status(400).json({ error: 'Please enter a valid email address.' });
+  }
+  if (isReservedStaffOrAdminEmail(normalizedEmail)) {
+    return res.status(400).json({ error: 'Please use a personal customer email address.' });
+  }
+  if (rawPassword.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
   }
 
-  const normalizedEmail = String(email).trim().toLowerCase();
-  const existing = db.getData().users.find(u => u.email.toLowerCase() === normalizedEmail);
-  if (existing) {
-    return res.status(409).json({ error: 'An account with this email already exists' });
+  let formattedPhone = '';
+  let phoneDigits = '';
+  if (phone && String(phone).trim()) {
+    formattedPhone = formatBdPhone(String(phone));
+    phoneDigits = normalizePhoneDigits(formattedPhone);
+    if (!SERVER_BD_MOBILE_REGEX.test(phoneDigits)) {
+      return res.status(400).json({ error: 'Please enter a valid 11-digit Bangladeshi mobile number (013–019).' });
+    }
+  }
+
+  const allUsers = db.getData().users;
+  const existingEmail = allUsers.find(u => u.email.toLowerCase() === normalizedEmail);
+  if (existingEmail) {
+    return res.status(409).json({ error: 'An account with this email already exists.' });
+  }
+  if (phoneDigits) {
+    const existingPhone = allUsers.find(u => normalizePhoneDigits(u.phone || '') === phoneDigits);
+    if (existingPhone) {
+      return res.status(409).json({ error: 'An account with this mobile number already exists. Please sign in instead.' });
+    }
   }
 
   const newUser: User = {
     id: 'usr-cust-' + Date.now().toString(36),
-    name: String(name).trim(),
+    name: trimmedName,
     email: normalizedEmail,
-    password: hashPassword(String(password)),
+    password: hashPassword(rawPassword),
     role: 'customer', // Always customer on public registration
-    phone: phone || '',
-    address: address || '',
+    phone: formattedPhone,
+    address: String(address || '').trim(),
     city: 'Chattogram',
     gender: gender === 'women' ? 'women' : 'men',
     avatar: '',
@@ -297,8 +339,9 @@ authRouter.get('/verify-staff', requireAuth, (req: AuthenticatedRequest, res: Re
 // ==============================================================================
 // Customer Phone OTP Authentication (Real Server-Side Sessions)
 // ==============================================================================
-const otpStore = new Map<string, { code: string; expiresAt: number; attempts: number }>();
+const otpStore = new Map<string, { code: string; expiresAt: number; attempts: number; sentAt: number }>();
 const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 
 function formatBdPhone(rawPhone: string): string {
@@ -318,7 +361,8 @@ function formatBdPhone(rawPhone: string): string {
 
 function normalizePhoneDigits(phone: string): string {
   const digits = String(phone || '').replace(/\D/g, '');
-  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2);
+  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2, 13);
+  if (digits.startsWith('1') && digits.length === 10) return '0' + digits;
   return digits;
 }
 
@@ -326,8 +370,8 @@ authRouter.post('/phone-otp/send', (req: Request, res: Response) => {
   const formattedPhone = formatBdPhone(req.body?.phone);
   const digits = normalizePhoneDigits(formattedPhone);
 
-  if (!digits || digits.length < 10) {
-    return res.status(400).json({ error: 'Please enter a valid Bangladeshi mobile number.' });
+  if (!SERVER_BD_MOBILE_REGEX.test(digits)) {
+    return res.status(400).json({ error: 'Please enter a valid 11-digit Bangladeshi mobile number (013–019).' });
   }
 
   // Prevent OTP login for admin/staff accounts
@@ -347,10 +391,19 @@ authRouter.post('/phone-otp/send', (req: Request, res: Response) => {
     if (v.expiresAt <= now) otpStore.delete(k);
   }
 
+  // Enforce per-phone resend cooldown
+  const existingOtp = otpStore.get(digits);
+  if (existingOtp && now - existingOtp.sentAt < OTP_RESEND_COOLDOWN_MS) {
+    const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - existingOtp.sentAt)) / 1000);
+    return res.status(429).json({
+      error: `Please wait ${waitSec} seconds before requesting another verification code.`
+    });
+  }
+
   // Cryptographically random 6-digit OTP in production; predictable sandbox code only in non-production
   const isProd = process.env.NODE_ENV === 'production';
   const code = isProd ? String(crypto.randomInt(100000, 1000000)) : '123456';
-  otpStore.set(digits, { code, expiresAt: now + OTP_TTL_MS, attempts: 0 });
+  otpStore.set(digits, { code, expiresAt: now + OTP_TTL_MS, attempts: 0, sentAt: now });
 
   res.json({
     success: true,
@@ -367,8 +420,8 @@ authRouter.post('/phone-otp/verify', (req: Request, res: Response) => {
   const customerName = req.body?.name ? String(req.body.name).trim() : '';
   const digits = normalizePhoneDigits(formattedPhone);
 
-  if (!digits || digits.length < 10 || !otpToken) {
-    return res.status(400).json({ error: 'Phone number and OTP verification code are required.' });
+  if (!SERVER_BD_MOBILE_REGEX.test(digits) || !/^\d{6}$/.test(otpToken)) {
+    return res.status(400).json({ error: 'Valid mobile number and 6-digit verification code are required.' });
   }
 
   const record = otpStore.get(digits);

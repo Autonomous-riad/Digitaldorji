@@ -17,6 +17,7 @@ import { ReadyMadeOrder } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { ViewportPortal } from '../common/ViewportPortal';
+import { formatBDT } from '../../utils/currency';
 
 interface OrderSuccessModalProps {
   order: ReadyMadeOrder | null;
@@ -60,10 +61,12 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
     return slot || '';
   };
 
+  const formatPrice = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
+
   return (
     <ViewportPortal>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
+        className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
@@ -222,7 +225,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                         </div>
                       </div>
                       <div className="text-right shrink-0 font-bold text-[#1E2530] text-xs tabular-nums">
-                        ৳{item.total_price.toLocaleString()}
+                        {formatPrice(item.total_price)}
                       </div>
                     </div>
                   );
@@ -234,29 +237,29 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
             <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1.5 text-xs tabular-nums">
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Items Subtotal', 'পণ্যের মূল্য')}</span>
-                <span>৳{order.subtotal.toLocaleString()}</span>
+                <span>{formatPrice(order.subtotal)}</span>
               </div>
               {order.customization_total > 0 && (
                 <div className="flex justify-between text-[#2C3A52]">
                   <span>{t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}</span>
-                  <span>+৳{order.customization_total.toLocaleString()}</span>
+                  <span>+{formatPrice(order.customization_total)}</span>
                 </div>
               )}
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Single Delivery Fee', 'একক ডেলিভারি ফি')}</span>
-                <span>{order.delivery_fee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : `৳${order.delivery_fee.toLocaleString()}`}</span>
+                <span>{order.delivery_fee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(order.delivery_fee)}</span>
               </div>
               {order.discount > 0 && (
                 <div className="flex justify-between text-[#166534] font-semibold">
                   <span>
                     {t('Discount', 'ছাড়')} ({order.coupon_code})
                   </span>
-                  <span>-৳{order.discount.toLocaleString()}</span>
+                  <span>-{formatPrice(order.discount)}</span>
                 </div>
               )}
               <div className="flex justify-between text-sm font-extrabold text-[#1E2530] pt-2 border-t border-[#DCE0E6]">
                 <span>{t('Grand Total', 'সর্বমোট বিল')}</span>
-                <span className="text-base font-serif-title">৳{order.total.toLocaleString()}</span>
+                <span className="text-base font-serif-title">{formatPrice(order.total)}</span>
               </div>
             </div>
           </div>

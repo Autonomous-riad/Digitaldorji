@@ -18,9 +18,25 @@ import { getReadyMadeAvailabilityStatus } from '../../utils/stockAvailability';
 interface ProductCardProps {
   product: ReadyMadeProduct;
   priority?: boolean;
+  categoryNameBn?: string;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false }) => {
+const CATEGORY_BN_MAP: Record<string, string> = {
+  'panjabi-kurta': 'পাঞ্জাবি / কুর্তা',
+  'three-piece': 'থ্রি-পিস / সালোয়ার কামিজ',
+  kurti: 'কুর্তি / সিঙ্গেল কামিজ',
+  'saree-blouse': 'শাড়ির ব্লাউজ',
+  'formal-shirt': 'ফরমাল শার্ট',
+  'casual-shirt': 'ক্যাজুয়াল শার্ট',
+  'formal-trousers': 'ফরমাল ট্রাউজার্স',
+  pajama: 'পায়জামা',
+  waistcoat: 'ওয়েস্টকোট / মুজিব কোট',
+  saree: 'শাড়ি',
+  'hijab-dupatta': 'হিজাব / ওড়না',
+  'kids-wear': 'ছোটদের পোশাক',
+};
+
+export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false, categoryNameBn }) => {
   const { t, lang } = useTailor();
   const { navigate } = useRouter();
 
@@ -35,6 +51,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
 
   const primaryImage = product.primary_image || product.images?.[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
 
+  const localizedCategory =
+    lang === 'bn'
+      ? categoryNameBn || CATEGORY_BN_MAP[(product.category_slug || '').toLowerCase()] || product.category
+      : product.category;
+
+  const sizes = product.available_sizes || [];
+  const sizeSummary =
+    sizes.length > 3
+      ? `${sizes.slice(0, 3).join(', ')} +${sizes.length - 3}`
+      : sizes.length > 0
+      ? sizes.join(', ')
+      : 'S-XL';
+
   return (
     <div 
       className="chrome-optimize-render group bg-cream-50 rounded-xl sm:rounded-2xl border border-cream-300 overflow-hidden hover:shadow-lg hover:border-purple-950 transition-all duration-300 flex flex-col h-full active:scale-[0.99] text-left shadow-2xs"
@@ -46,10 +75,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       >
         <img
           src={primaryImage}
-          alt={product.name_en}
+          alt={lang === 'bn' ? product.name_bn || product.name_en : product.name_en}
           loading={priority ? 'eager' : 'lazy'}
           decoding={priority ? 'sync' : 'async'}
           fetchPriority={priority ? 'high' : 'auto'}
+          referrerPolicy="no-referrer"
           className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
           onError={(e) => {
             (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg';
@@ -59,7 +89,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
         {/* Top Badges */}
         <div className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 flex flex-col gap-1 z-10">
           {isSale && (
-            <span className="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-extrabold rounded-md shadow-sm tracking-wide">
+            <span className="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-extrabold rounded-md shadow-sm tracking-wide tabular-nums">
               {discountPercent}% {t('OFF', 'ছাড়')}
             </span>
           )}
@@ -96,9 +126,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2 sm:space-y-2.5">
         <div className="space-y-1 sm:space-y-1.5">
           {/* Category & Rating Subheader */}
-          <div className="flex items-center justify-between text-[10px] sm:text-xs font-mono font-semibold text-[#3B4454] uppercase tracking-wider line-clamp-1">
-            <span className="truncate">{product.category}</span>
-            <div className="flex items-center gap-0.5 sm:gap-1 text-purple-950 font-sans font-bold shrink-0 ml-1">
+          <div className="flex items-center justify-between text-[10px] sm:text-xs font-semibold text-[#3B4454] tracking-wide line-clamp-1">
+            <span className="truncate">{localizedCategory}</span>
+            <div className="flex items-center gap-0.5 sm:gap-1 text-purple-950 font-sans font-bold shrink-0 ml-1 tabular-nums">
               <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-500 fill-amber-500" />
               <span>{product.rating.toFixed(1)}</span>
               <span className="text-[10px] sm:text-[11px] text-[#4B5565] hidden xs:inline">({product.review_count})</span>
@@ -130,37 +160,37 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
             {lang === 'bn' ? product.description_bn : product.description_en}
           </p>
 
-          {/* Specs / Meta Pill Container */}
-          {/* Compact single-line pill on mobile */}
+          {/* Specs / Meta Container */}
+          {/* Compact single-line summary on mobile */}
           <div className="sm:hidden flex items-center justify-between px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-[11px] font-semibold text-purple-950">
-            <span className="truncate">{product.available_sizes?.slice(0, 3).join(', ') || 'S-XL'}</span>
-            <span className="text-cream-400">•</span>
-            <span className="shrink-0">{lang === 'bn' ? '২৪-৪৮ঘ' : '24-48h'}</span>
+            <span className="truncate">{sizeSummary}</span>
+            <span className="text-cream-400 mx-1">·</span>
+            <span className="shrink-0">{t('1–2d', '১–২ দিন')}</span>
           </div>
           {/* 2-box grid on tablet/desktop */}
           <div className="hidden sm:grid sm:grid-cols-2 sm:gap-2 text-xs">
             <div className="flex items-center justify-between p-2 rounded-lg bg-cream-200/90 border border-cream-300">
               <span className="text-[#3B4454] font-medium truncate">{t('Sizes:', 'সাইজ:')}</span>
               <span className="font-bold text-purple-950 truncate ml-1">
-                {product.available_sizes?.slice(0, 3).join(', ') || 'S-XL'}
+                {sizeSummary}
               </span>
             </div>
             <div className="flex items-center justify-between p-2 rounded-lg bg-cream-200/90 border border-cream-300">
               <span className="text-[#3B4454] font-medium truncate">{t('Dispatch:', 'ডেলিভারি:')}</span>
               <span className="font-bold text-purple-950 shrink-0 ml-1">
-                {lang === 'bn' ? '২৪-৪৮ঘ' : '24-48h'}
+                {t('1–2 days', '১–২ দিন')}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Pricing and Actions: bottom aligned with mt-auto */}
+        {/* Pricing and Action: bottom aligned with mt-auto */}
         <div className="mt-auto pt-2 sm:pt-2.5 border-t border-cream-300 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
           <div className="flex items-baseline justify-between sm:block">
             <span className="text-[10px] sm:text-[11px] font-medium text-[#3B4454] block leading-none mb-0.5">
               {isSale ? t('Offer', 'অফার মূল্য') : t('Price', 'মূল্য')}
             </span>
-            <div className="flex items-baseline gap-1">
+            <div className="flex items-baseline gap-1 tabular-nums">
               <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono leading-tight">
                 {formatBDT(product.sale_price ?? product.base_price, { useBanglaNumerals: lang === 'bn' })}
               </span>
@@ -172,30 +202,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => navigate(`/ready-made/${product.slug}`)}
-              className="hidden sm:flex px-3 py-2 rounded-xl bg-cream-200 hover:bg-cream-300 text-purple-950 text-xs font-semibold transition-colors cursor-pointer min-h-[40px] items-center justify-center whitespace-nowrap"
-              title={t('View Details', 'বিস্তারিত')}
-            >
-              <span>{t('Details', 'বিস্তারিত')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => navigate(`/ready-made/${product.slug}`)}
-              disabled={isOutOfStock}
-              className={`w-full sm:w-auto px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
-                isOutOfStock
-                  ? 'bg-cream-300 text-purple-950/40 cursor-not-allowed'
-                  : 'bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50'
-              }`}
-            >
-              <ShoppingBag className="w-3.5 h-3.5 text-cream-50 shrink-0" />
-              <span>{isOutOfStock ? t('Sold Out', 'স্টক শেষ') : t('Buy / Cart', 'কিনুন')}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => navigate(`/ready-made/${product.slug}`)}
+            disabled={isOutOfStock}
+            className={`w-full sm:w-auto px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
+              isOutOfStock
+                ? 'bg-cream-300 text-purple-950/40 cursor-not-allowed'
+                : 'bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5 text-cream-50 shrink-0" />
+            <span>{isOutOfStock ? t('Sold Out', 'স্টক শেষ') : t('View & Buy', 'দেখুন ও কিনুন')}</span>
+          </button>
         </div>
       </div>
     </div>

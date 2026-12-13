@@ -387,6 +387,21 @@ export const ReadyMadeCatalogPage: React.FC = () => {
     return { all: products.length, men, women, kids };
   }, [products]);
 
+  // Auto-reset gender tab if selected tab has 0 products once loaded
+  useEffect(() => {
+    if (!loading && products.length > 0 && selectedGender !== 'all' && genderCounts[selectedGender] === 0) {
+      setSelectedGender('all');
+    }
+  }, [loading, products.length, selectedGender, genderCounts]);
+
+  const categoryBnBySlug = useMemo(() => {
+    const map = new Map<string, string>();
+    categories.forEach((c) => {
+      if (c.slug && c.name_bn) map.set(c.slug.toLowerCase(), c.name_bn);
+    });
+    return map;
+  }, [categories]);
+
   const productMatchesCategories = useCallback((product: ReadyMadeProduct, cats: string[]) => {
     if (cats.length === 0) return true;
     const pCatSlug = (product.category_slug || '').toLowerCase();
@@ -579,7 +594,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
   };
 
   const drawerActiveCount =
-    selectedColors.length + selectedPriceBrackets.length + (onlyOnSale ? 1 : 0);
+    (selectedSize ? 1 : 0) + selectedColors.length + selectedPriceBrackets.length + (onlyOnSale ? 1 : 0);
 
   // Build unified removable pills for ActiveFilterBar
   const activeFilterPills = useMemo<ActiveFilterPill[]>(() => {
@@ -711,71 +726,77 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               </span>
             </button>
 
-            <button
-              onClick={() => handleSelectGender('men')}
-              role="tab"
-              aria-selected={selectedGender === 'men'}
-              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedGender === 'men'
-                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
-                  : 'text-purple-950 hover:text-purple-900'
-              }`}
-            >
-              <Shirt className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
-              <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
-              <span
-                className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
-                  selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+            {genderCounts.men > 0 && (
+              <button
+                onClick={() => handleSelectGender('men')}
+                role="tab"
+                aria-selected={selectedGender === 'men'}
+                className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                  selectedGender === 'men'
+                    ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                    : 'text-purple-950 hover:text-purple-900'
                 }`}
               >
-                {genderCounts.men}
-              </span>
-            </button>
+                <Shirt className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
+                <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
+                <span
+                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                    selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                  }`}
+                >
+                  {genderCounts.men}
+                </span>
+              </button>
+            )}
 
-            <button
-              onClick={() => handleSelectGender('women')}
-              role="tab"
-              aria-selected={selectedGender === 'women'}
-              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedGender === 'women'
-                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
-                  : 'text-purple-950 hover:text-purple-900'
-              }`}
-            >
-              <Sparkles className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'women' ? 'text-cream-50' : 'text-purple-950'}`} />
-              <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
-              <span
-                className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
-                  selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+            {genderCounts.women > 0 && (
+              <button
+                onClick={() => handleSelectGender('women')}
+                role="tab"
+                aria-selected={selectedGender === 'women'}
+                className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                  selectedGender === 'women'
+                    ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                    : 'text-purple-950 hover:text-purple-900'
                 }`}
               >
-                {genderCounts.women}
-              </span>
-            </button>
+                <Sparkles className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'women' ? 'text-cream-50' : 'text-purple-950'}`} />
+                <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
+                <span
+                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                    selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                  }`}
+                >
+                  {genderCounts.women}
+                </span>
+              </button>
+            )}
 
-            <button
-              onClick={() => handleSelectGender('kids')}
-              role="tab"
-              aria-selected={selectedGender === 'kids'}
-              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedGender === 'kids'
-                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
-                  : 'text-purple-950 hover:text-purple-900'
-              }`}
-            >
-              <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
-              <span
-                className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
-                  selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+            {genderCounts.kids > 0 && (
+              <button
+                onClick={() => handleSelectGender('kids')}
+                role="tab"
+                aria-selected={selectedGender === 'kids'}
+                className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                  selectedGender === 'kids'
+                    ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                    : 'text-purple-950 hover:text-purple-900'
                 }`}
               >
-                {genderCounts.kids}
-              </span>
-            </button>
+                <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
+                <span
+                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                    selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                  }`}
+                >
+                  {genderCounts.kids}
+                </span>
+              </button>
+            )}
           </div>
 
           {/* Search Input, Sort, Stock & More Filters Controls */}
-          <div className="grid grid-cols-3 gap-1 sm:flex sm:flex-nowrap sm:items-center sm:gap-1.5 flex-1 lg:justify-end">
+          <div className="grid grid-cols-[minmax(0,1.4fr)_auto_auto] gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-1.5 flex-1 lg:justify-end">
             <div className="relative col-span-3 sm:col-span-1 sm:flex-1 sm:min-w-[150px] lg:max-w-xs">
               <Search className="w-3.5 h-3.5 text-purple-950/50 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -915,60 +936,19 @@ export const ReadyMadeCatalogPage: React.FC = () => {
           })}
         </div>
 
-        {/* Secondary Filter Bar: Dynamic Cross-Filtered Size Chips */}
-        {visibleSizeFacets.length > 0 && (
-          <div className="bg-cream-50 p-2.5 sm:p-3.5 rounded-xl border border-cream-300 flex items-center justify-between gap-2 text-xs shadow-2xs overflow-x-auto no-scrollbar">
-            <div className="flex items-center gap-1.5 shrink-0 sm:flex-wrap">
-              <span className="font-semibold text-purple-950/70 mr-1 text-[11px] uppercase tracking-wider shrink-0">
-                {t('Size:', 'সাইজ:')}
-              </span>
-              {visibleSizeFacets.map(({ size, count }) => {
-                const isSelected = selectedSize === size;
-                return (
-                  <button
-                    key={size}
-                    type="button"
-                    onClick={() => setSelectedSize(isSelected ? '' : size)}
-                    aria-pressed={isSelected}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer min-h-[32px] min-w-[34px] shrink-0 flex items-center gap-1 ${
-                      isSelected
-                        ? 'bg-purple-950 text-cream-50 shadow-2xs'
-                        : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
-                    }`}
-                  >
-                    <span>
-                      {size === 'Free / Standard'
-                        ? t('Free / Standard', 'ফ্রি / স্ট্যান্ডার্ড')
-                        : size === 'Kids'
-                        ? t('Kids (2-9 Yrs)', 'ছোটদের (২-৯ বছর)')
-                        : size}
-                    </span>
-                    <span
-                      className={`text-[10px] px-1 rounded-full font-bold ${
-                        isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Collapsible More Filters Panel (Color Swatches, Price Range, On Sale Only) */}
+        {/* Collapsible More Filters Panel (Size, Color Swatches, Price Range, On Sale Only) */}
         {isFilterPanelOpen && (
           <div className="bg-cream-50 rounded-2xl border border-cream-300 p-3.5 sm:p-4 space-y-4 text-xs shadow-xs animate-fadeIn">
             <div className="flex items-center justify-between border-b border-cream-200 pb-2">
               <span className="font-bold text-purple-950 text-xs uppercase tracking-wider flex items-center gap-1.5">
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                {t('Color, Price & Offers (Multi-Select)', 'রঙ, দাম এবং অফার ফিল্টার')}
+                {t('Size, Color, Price & Offers', 'সাইজ, রঙ, দাম ও অফার ফিল্টার')}
               </span>
               {drawerActiveCount > 0 && (
                 <button
                   type="button"
                   onClick={() => {
+                    setSelectedSize('');
                     setSelectedColors([]);
                     setSelectedPriceBrackets([]);
                     setOnlyOnSale(false);
@@ -980,6 +960,48 @@ export const ReadyMadeCatalogPage: React.FC = () => {
                 </button>
               )}
             </div>
+
+            {/* Dynamic Cross-Filtered Size Chips inside Filter Panel */}
+            {visibleSizeFacets.length > 0 && (
+              <div>
+                <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                  {t('Available Sizes:', 'সাইজ নির্বাচন করুন:')}
+                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {visibleSizeFacets.map(({ size, count }) => {
+                    const isSelected = selectedSize === size;
+                    return (
+                      <button
+                        key={size}
+                        type="button"
+                        onClick={() => setSelectedSize(isSelected ? '' : size)}
+                        aria-pressed={isSelected}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer min-h-[32px] min-w-[34px] shrink-0 flex items-center gap-1 ${
+                          isSelected
+                            ? 'bg-purple-950 text-cream-50 shadow-2xs'
+                            : 'bg-cream-100 text-purple-950 border border-cream-300 hover:bg-cream-200'
+                        }`}
+                      >
+                        <span>
+                          {size === 'Free / Standard'
+                            ? t('Free / Standard', 'ফ্রি / স্ট্যান্ডার্ড')
+                            : size === 'Kids'
+                            ? t('Kids (2-9 Yrs)', 'ছোটদের (২-৯ বছর)')
+                            : size}
+                        </span>
+                        <span
+                          className={`text-[10px] px-1 rounded-full font-bold tabular-nums ${
+                            isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Dynamic Color Swatches */}
@@ -1103,39 +1125,34 @@ export const ReadyMadeCatalogPage: React.FC = () => {
           </div>
         )}
 
-        {/* Unified Active Filters & Live Result Counter Bar */}
-        {!loading && !error && products.length > 0 && (
-          <ActiveFilterBar
-            shownCount={filteredProducts.length}
-            totalCount={products.length}
-            itemLabelEn="ready-made garments"
-            itemLabelBn="টি রেডিমেড পোশাক"
-            pills={activeFilterPills}
-            onResetAll={clearAllFilters}
-            t={t}
-          />
-        )}
-
-        {/* ========================================================= */}
-        {/* FOUR DISTINCT UI STATES                                    */}
-        {/* 1. Loading Skeletons                                      */}
-        {/* 2. Server/API Error State                                 */}
-        {/* 3. Genuine Empty Catalog State (0 products in database)  */}
-        {/* 4. No Search/Filter Results State                         */}
-        {/* ========================================================= */}
+        {/* Unified Active Filters & Live Result Counter Bar (Shown only when filtered) */}
+        {!loading &&
+          !error &&
+          products.length > 0 &&
+          (activeFilterPills.length > 0 || filteredProducts.length !== products.length) && (
+            <ActiveFilterBar
+              shownCount={filteredProducts.length}
+              totalCount={products.length}
+              itemLabelEn="ready-made garments"
+              itemLabelBn="টি রেডিমেড পোশাক"
+              pills={activeFilterPills}
+              onResetAll={clearAllFilters}
+              t={t}
+            />
+          )}
 
         {/* STATE 1: Loading Skeleton */}
         {loading && (
           <div className="space-y-4">
-            <div className="h-4 bg-slate-200 rounded w-48 animate-pulse" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
+            <div className="h-4 bg-cream-300 rounded w-48 animate-pulse" />
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                <div key={n} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 animate-pulse">
-                  <div className="aspect-3/4 bg-slate-200 rounded-xl" />
-                  <div className="h-4 bg-slate-200 rounded w-3/4" />
-                  <div className="h-3 bg-slate-200 rounded w-1/2" />
-                  <div className="h-6 bg-slate-200 rounded w-1/3" />
-                  <div className="h-9 bg-slate-200 rounded-xl w-full pt-2" />
+                <div key={n} className="bg-cream-50 rounded-2xl border border-cream-300 p-3 sm:p-4 space-y-3 animate-pulse">
+                  <div className="aspect-[4/3] bg-cream-200 rounded-xl" />
+                  <div className="h-4 bg-cream-200 rounded w-3/4" />
+                  <div className="h-3 bg-cream-200 rounded w-1/2" />
+                  <div className="h-6 bg-cream-200 rounded w-1/3" />
+                  <div className="h-9 bg-cream-200 rounded-xl w-full pt-2" />
                 </div>
               ))}
             </div>
@@ -1144,17 +1161,17 @@ export const ReadyMadeCatalogPage: React.FC = () => {
 
         {/* STATE 2: API / Server Error State */}
         {!loading && error && (
-          <div className="bg-white rounded-2xl border border-rose-200 p-8 sm:p-12 text-center max-w-lg mx-auto my-8 space-y-4 shadow-sm">
-            <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+          <div className="bg-cream-50 rounded-2xl border border-rose-200 p-8 sm:p-12 text-center max-w-lg mx-auto my-8 space-y-4 shadow-sm">
+            <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-8 h-8" />
             </div>
 
             <div className="space-y-1.5">
-              <h3 className="text-lg font-bold text-slate-900">
+              <h3 className="text-lg font-bold text-purple-950">
                 {t('Ready-Made Catalog Unavailable', 'রেডিমেড ক্যাটালগ লোড করা যায়নি')}
               </h3>
-              <p className="text-xs text-rose-600 font-medium">{error}</p>
-              <p className="text-xs text-slate-500 leading-relaxed max-w-md mx-auto pt-1">
+              <p className="text-xs text-rose-700 font-medium">{error}</p>
+              <p className="text-xs text-[#434C5E] leading-relaxed max-w-md mx-auto pt-1">
                 {t(
                   'We are unable to connect to the Ready-Made product inventory service right now. Please verify your connection or retry.',
                   'এই মুহূর্তে আমাদের পণ্য সার্ভারের সাথে সংযোগ স্থাপন করা সম্ভব হয়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন।'
@@ -1165,15 +1182,15 @@ export const ReadyMadeCatalogPage: React.FC = () => {
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
                 onClick={() => loadCatalogData(true)}
-                className="w-full sm:w-auto px-5 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer min-h-[42px]"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>{t('Retry Loading Catalog', 'পুনরায় লোড করুন')}</span>
               </button>
 
               <button
-                onClick={() => navigate('/')}
-                className="w-full sm:w-auto px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                onClick={() => navigate('/catalog')}
+                className="w-full sm:w-auto px-5 py-2.5 bg-cream-200 hover:bg-cream-300 text-purple-950 rounded-xl text-xs font-bold transition-colors cursor-pointer min-h-[42px]"
               >
                 {t('Go to Bespoke Tailoring', 'কাস্টম টেইলারিংয়ে যান')}
               </button>
@@ -1183,16 +1200,16 @@ export const ReadyMadeCatalogPage: React.FC = () => {
 
         {/* STATE 3: Genuine Empty Catalog State */}
         {!loading && !error && products.length === 0 && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-lg mx-auto my-8 space-y-4 shadow-sm">
-            <div className="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-700 flex items-center justify-center mx-auto">
+          <div className="bg-cream-50 rounded-2xl border border-cream-300 p-10 sm:p-12 text-center max-w-lg mx-auto my-8 space-y-4 shadow-sm">
+            <div className="w-16 h-16 rounded-2xl bg-cream-200 text-purple-950 flex items-center justify-center mx-auto">
               <Scissors className="w-8 h-8" />
             </div>
 
             <div className="space-y-2">
-              <h3 className="text-xl font-bold text-slate-900 font-serif-title">
+              <h3 className="text-xl font-bold text-purple-950 font-serif-title">
                 {t('Ready-Made Catalog Empty', 'বর্তমানে কোনো রেডিমেড পণ্য নেই')}
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed max-w-md mx-auto">
+              <p className="text-xs text-[#434C5E] leading-relaxed max-w-md mx-auto">
                 {t(
                   'Our artisan tailors are currently crafting and restocking the upcoming seasonal ready-to-wear collection. In the meantime, you can order bespoke tailoring made exactly to your measurements.',
                   'আমাদের কারিগরেরা বর্তমানে পরবর্তী কালেকশনের রেডিমেড পোশাক তৈরিতে ব্যস্ত। আপনি এখনই নিজস্ব মাপে কাস্টম পোশাক তৈরি করে নিতে পারেন।'
@@ -1202,8 +1219,8 @@ export const ReadyMadeCatalogPage: React.FC = () => {
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
-                onClick={() => navigate('/')}
-                className="w-full sm:w-auto px-6 py-2.5 bg-indigo-700 hover:bg-indigo-800 text-white rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer"
+                onClick={() => navigate('/catalog')}
+                className="w-full sm:w-auto px-6 py-2.5 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer min-h-[42px]"
               >
                 {t('Order Custom Tailored Clothing', 'কাস্টম পোশাকের অর্ডার দিন')}
               </button>
@@ -1213,14 +1230,14 @@ export const ReadyMadeCatalogPage: React.FC = () => {
 
         {/* STATE 4: No Search / Filter Results State */}
         {!loading && !error && products.length > 0 && filteredProducts.length === 0 && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center max-w-md mx-auto my-8 space-y-3">
-            <div className="w-16 h-16 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-2">
+          <div className="bg-cream-50 rounded-2xl border border-cream-300 p-10 sm:p-12 text-center max-w-md mx-auto my-8 space-y-3">
+            <div className="w-16 h-16 rounded-2xl bg-cream-200 text-purple-950 flex items-center justify-center mx-auto mb-2">
               <ShoppingBag className="w-8 h-8" />
             </div>
-            <h3 className="text-lg font-bold text-slate-800">
+            <h3 className="text-lg font-bold text-purple-950">
               {t('No Products Match Your Criteria', 'কোনো পণ্য পাওয়া যায়নি')}
             </h3>
-            <p className="text-xs text-slate-500 leading-relaxed">
+            <p className="text-xs text-[#434C5E] leading-relaxed">
               {t(
                 'Try adjusting your search keyword, category, color, price, or size filters to view more items.',
                 'অন্য কোনো কি-ওয়ার্ড অথবা ফিল্টার নির্বাচন করে আবার চেষ্টা করুন।'
@@ -1228,7 +1245,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
             </p>
             <button
               onClick={clearAllFilters}
-              className="mt-2 px-4 py-2 bg-indigo-700 text-white rounded-xl text-xs font-bold hover:bg-indigo-800 transition-colors shadow-sm cursor-pointer"
+              className="mt-2 px-4 py-2.5 bg-purple-950 text-cream-50 rounded-xl text-xs font-bold hover:bg-purple-900 transition-colors shadow-sm cursor-pointer min-h-[40px]"
             >
               {t('Reset Filters & View All', 'সকল পণ্য দেখুন')}
             </button>
@@ -1239,7 +1256,12 @@ export const ReadyMadeCatalogPage: React.FC = () => {
         {!loading && !error && filteredProducts.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-6 pt-1">
             {filteredProducts.map((product, index) => (
-              <ProductCard key={product.id} product={product} priority={index < 4} />
+              <ProductCard
+                key={product.id}
+                product={product}
+                priority={index < 4}
+                categoryNameBn={categoryBnBySlug.get((product.category_slug || '').toLowerCase())}
+              />
             ))}
           </div>
         )}
