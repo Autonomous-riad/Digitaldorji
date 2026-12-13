@@ -14,6 +14,7 @@ interface CustomizationArtProps {
   className?: string;
   isSelected?: boolean;
   customImage?: string | null;
+  imageFit?: 'cover' | 'contain';
 }
 
 /**
@@ -27,6 +28,7 @@ export const CustomizationOptionArt: React.FC<CustomizationArtProps> = ({
   className = 'w-full h-32',
   isSelected = false,
   customImage,
+  imageFit = 'cover',
 }) => {
   const guide = CUSTOMIZATION_GUIDES[optionId];
 
@@ -1453,20 +1455,30 @@ export const CustomizationOptionArt: React.FC<CustomizationArtProps> = ({
   };
 
   if (customImage && typeof customImage === 'string' && customImage.trim()) {
+    const isContain = imageFit === 'contain';
     return (
-      <div className={`relative ${className} w-full h-full flex items-center justify-center overflow-hidden rounded-lg bg-stone-100`}>
+      <div
+        className={`relative ${className} w-full h-full flex items-center justify-center overflow-hidden rounded-lg ${
+          isContain ? 'bg-transparent' : 'bg-stone-100'
+        }`}
+      >
         <img
           src={customImage}
           alt={labelEn || optionId}
-          className="w-full h-full object-cover object-center rounded-lg transition-transform duration-300 group-hover:scale-105"
+          draggable={false}
+          className={
+            isContain
+              ? 'w-full h-full max-w-full max-h-full object-contain object-center select-none'
+              : 'w-full h-full object-cover object-center rounded-lg transition-transform duration-300 group-hover:scale-105'
+          }
           onError={(e) => {
             const target = e.currentTarget as HTMLElement;
             target.style.display = 'none';
             const fallbackEl = target.parentElement?.querySelector('.custom-art-fallback') as HTMLElement;
-            if (fallbackEl) fallbackEl.style.display = 'block';
+            if (fallbackEl) fallbackEl.style.display = 'flex';
           }}
         />
-        <div className="custom-art-fallback hidden w-full h-full">
+        <div className="custom-art-fallback hidden w-full h-full items-center justify-center">
           {renderComponent()}
         </div>
       </div>
