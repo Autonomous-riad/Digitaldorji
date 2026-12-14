@@ -71,6 +71,16 @@ export const CustomizerForm: React.FC = () => {
 
   const fmtMoney = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
   const fmtNum = (val: string | number) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
+  const formatDelta = (delta?: number, zeroMode: 'amount' | 'included' = 'amount') => {
+    const val = Number(delta || 0);
+    if (val === 0) {
+      return zeroMode === 'included' ? t('Included', 'অন্তর্ভুক্ত') : t('৳0', '৳০');
+    }
+    if (val < 0) {
+      return `-${fmtMoney(Math.abs(val))}`;
+    }
+    return `+${fmtMoney(val)}`;
+  };
 
   const [activeGuideModal, setActiveGuideModal] = useState<StylePreviewOptionData | null>(null);
   const [activeCompareGroup, setActiveCompareGroup] = useState<GarmentCustomizationGroup | null>(null);
@@ -200,18 +210,22 @@ export const CustomizerForm: React.FC = () => {
           </div>
         </div>
 
-        {/* Compact Single-Row Bottom Bar: Tight Charge + Amount + Inline Select/Selected Button */}
-        <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-[#DCE0E6] min-w-0">
-          <div className="flex items-baseline gap-1 min-w-0 truncate">
-            <span className="text-[#5C6677] font-medium text-[10px] sm:text-[11px] leading-none shrink-0">
+        {/* Compact Single-Row Bottom Bar: Always-Visible Stacked Charge + Compact Icon (<md) / Full Text (md+) Button */}
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#DCE0E6] min-w-0">
+          <div className="flex flex-col items-start min-w-0">
+            <span className="text-[#5C6677] font-medium text-[10.5px] leading-tight shrink-0">
               {t('Charge', 'চার্জ')}
             </span>
             <span
-              className={`text-[10px] sm:text-[11px] font-bold font-mono tabular-nums leading-none truncate ${
-                option.priceDelta > 0 ? 'text-[#2C3A52] font-extrabold' : 'text-[#434C5E] font-semibold'
+              className={`text-[13px] font-bold font-mono tabular-nums leading-tight whitespace-nowrap shrink-0 ${
+                (option.priceDelta || 0) > 0
+                  ? 'text-[#2C3A52] font-extrabold'
+                  : (option.priceDelta || 0) < 0
+                  ? 'text-emerald-700 font-extrabold'
+                  : 'text-[#434C5E] font-semibold'
               }`}
             >
-              {option.priceDelta === 0 ? t('৳0', '৳০') : `+${fmtMoney(option.priceDelta)}`}
+              {formatDelta(option.priceDelta, 'amount')}
             </span>
           </div>
 
@@ -222,14 +236,19 @@ export const CustomizerForm: React.FC = () => {
               onSelect();
             }}
             aria-pressed={isSelected}
-            className={`px-1.5 sm:px-2 py-0.5 rounded-md text-[10px] sm:text-[11px] font-bold leading-tight inline-flex items-center gap-0.5 whitespace-nowrap shrink-0 border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+            aria-label={isSelected ? t(`Selected: ${option.labelEn}`, `নির্বাচিত: ${option.labelBn}`) : t(`Select ${option.labelEn}`, `${option.labelBn} বাছাই করুন`)}
+            className={`w-9 h-9 md:w-auto md:h-auto p-0 md:px-2.5 md:py-1 rounded-lg md:rounded-md text-[11px] font-bold leading-tight inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
               isSelected
-                ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
+                ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs'
                 : 'bg-[#EFECE6] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border-[#C5CBD4]'
             }`}
           >
-            {isSelected && <Check className="w-2.5 h-2.5 shrink-0" />}
-            <span>{isSelected ? t('Selected', 'নির্বাচিত') : t('Select', 'বাছাই')}</span>
+            {isSelected ? (
+              <Check className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
+            ) : (
+              <Plus className="w-4 h-4 md:hidden shrink-0" />
+            )}
+            <span className="hidden md:inline">{isSelected ? t('Selected', 'নির্বাচিত') : t('Select', 'বাছাই')}</span>
           </button>
         </div>
       </div>
@@ -468,10 +487,8 @@ export const CustomizerForm: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[11px] font-mono tabular-nums font-semibold text-[#434C5E]">
-                  {pricing.customizationTotal > 0
-                    ? `${t('Style Extra:', 'অতিরিক্ত চার্জ:')} +${fmtMoney(pricing.customizationTotal)}`
-                    : t('Style Extra: ৳0', 'অতিরিক্ত চার্জ: ৳০')}
+                <span className="text-[11px] font-mono tabular-nums font-semibold text-[#434C5E] whitespace-nowrap">
+                  {t('Style Extra:', 'অতিরিক্ত চার্জ:')} {formatDelta(pricing.customizationTotal, 'amount')}
                 </span>
                 {totalCustomChanges > 0 && (
                   <button
@@ -641,27 +658,36 @@ export const CustomizerForm: React.FC = () => {
                   <div className="w-8 h-8 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] shrink-0">
                     <Type className="w-4 h-4" />
                   </div>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <span className="text-xs sm:text-sm font-bold text-[#1E2530] block leading-snug">
                       {t('Personal Monogram Embroidery (Optional)', 'ব্যক্তিগত মনোগ্রাম এমব্রয়ডারি (ঐচ্ছিক)')}
                     </span>
-                    <span className="text-[11px] text-[#5C6677] block truncate tabular-nums">
+                    <span className="text-[11px] text-[#5C6677] block line-clamp-1 sm:line-clamp-none">
                       {isMonogramCharged
                         ? t(
-                            `Added: "${stitchingSpecs.monogramText}" (+${fmtMoney(80)})`,
-                            `যুক্ত আছে: "${stitchingSpecs.monogramText}" (+${fmtMoney(80)})`
+                            `Added: "${stitchingSpecs.monogramText}"`,
+                            `যুক্ত আছে: "${stitchingSpecs.monogramText}"`
                           )
                         : t(
-                            `Stitch your initials on cuff, pocket, or collar (+${fmtMoney(80)})`,
-                            `কফ, পকেট বা কলারে আপনার নামের অক্ষর এমব্রয়ডারি করুন (+${fmtMoney(80)})`
+                            'Stitch your initials on cuff, pocket, or collar',
+                            'কফ, পকেট বা কলারে আপনার নামের অক্ষর এমব্রয়ডারি করুন'
                           )}
                     </span>
                   </div>
                 </div>
-                <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#2C3A52] shrink-0">
-                  <span>{isMonogramOpen ? t('Hide', 'বন্ধ') : t('Add', 'যোগ করুন')}</span>
-                  {isMonogramOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span
+                    className={`text-xs font-extrabold font-mono tabular-nums whitespace-nowrap ${
+                      isMonogramCharged ? 'text-[#2C3A52]' : 'text-[#434C5E]'
+                    }`}
+                  >
+                    +{fmtMoney(80)}
+                  </span>
+                  <span className="flex items-center gap-1 text-[11px] font-bold text-[#2C3A52] whitespace-nowrap">
+                    <span className="hidden sm:inline">{isMonogramOpen ? t('Hide', 'বন্ধ') : t('Add', 'যোগ করুন')}</span>
+                    {isMonogramOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </span>
+                </div>
               </button>
 
               {isMonogramOpen && (
@@ -844,19 +870,26 @@ export const CustomizerForm: React.FC = () => {
                       : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#1E2530]">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <span className="text-xs font-bold text-[#1E2530] min-w-0 break-words leading-snug">
                       {t(opt.labelEn, opt.labelBn)}
                     </span>
-                    {isSelected ? (
-                      <span className="text-[10px] font-bold bg-[#2C3A52] text-[#FCFBF8] px-2 py-0.5 rounded-full">
-                        {t('Selected', 'নির্বাচিত')}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className={`text-[11px] font-bold font-mono tabular-nums whitespace-nowrap ${
+                        (opt.priceDelta || 0) > 0
+                          ? 'text-[#2C3A52]'
+                          : (opt.priceDelta || 0) < 0
+                          ? 'text-emerald-700'
+                          : 'text-[#5C6677]'
+                      }`}>
+                        {formatDelta(opt.priceDelta, 'included')}
                       </span>
-                    ) : (
-                      <span className="text-[10px] font-semibold text-[#5C6677] font-mono tabular-nums">
-                        {opt.priceDelta === 0 ? t('Included', 'অন্তর্ভুক্ত') : `+${fmtMoney(opt.priceDelta)}`}
-                      </span>
-                    )}
+                      {isSelected && (
+                        <span className="text-[10px] font-bold bg-[#2C3A52] text-[#FCFBF8] px-1.5 py-0.5 rounded-md whitespace-nowrap">
+                          {t('Selected', 'নির্বাচিত')}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="w-full h-24 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] flex items-center justify-center overflow-hidden relative group/art">

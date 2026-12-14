@@ -1,7 +1,7 @@
 import React, { Suspense, useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { lazyNamed } from '../utils/lazyWithRetry';
-import { MeasurementMethod, MeasurementSchemaField } from '../types/tailor';
+import { MeasurementSchemaField, SavedMeasurementProfile } from '../types/tailor';
 import { syncMeasurementPromptsToFields } from '../utils/measurementPromptSync';
 import { ModalShell } from './common/ModalShell';
 import { NumericInput } from './common/NumericInput';
@@ -11,7 +11,6 @@ import {
   ArrowLeft, 
   ArrowRight, 
   Check, 
-  Info, 
   Layers, 
   Plus, 
   Minus, 
@@ -19,20 +18,21 @@ import {
   Shirt,
   AlertCircle,
   Eye,
-  X,
   Truck,
   Scissors,
-  Tag,
-  PackageCheck,
   Sparkles,
-  MapPin,
-  ShoppingBag
+  ShoppingBag,
+  ChevronDown,
+  ChevronUp,
+  UserCheck,
+  SlidersHorizontal
 } from 'lucide-react';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { useRouter } from '../context/RouterContext';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { UseMyClothesReference } from './UseMyClothesReference';
 import { SizeGuideTooltip } from './common/SizeGuideTooltip';
+import { formatBDT, toBengaliNumerals } from '../utils/currency';
 
 const HowToMeasureInteractiveGuide = lazyNamed(
   () => import('./measurement/HowToMeasureInteractiveGuide'),
@@ -41,7 +41,6 @@ const HowToMeasureInteractiveGuide = lazyNamed(
 import { 
   inchToCm, 
   cmToInch, 
-  formatMeasurementWithUnit, 
   validateMeasurementValue 
 } from '../utils/measurementConverter';
 import { toast } from 'sonner';
@@ -65,6 +64,7 @@ export const MeasurementForm: React.FC = () => {
     selectedShopFabric,
     pickupAddress,
     deliveryUrgency,
+    savedProfiles,
     saveCurrentAsProfile,
     fabricDetails,
     updateFabricDetails,
@@ -87,12 +87,13 @@ export const MeasurementForm: React.FC = () => {
   const [showSaveProfileModal, setShowSaveProfileModal] = useState(false);
   const profileNameInputRef = useRef<HTMLInputElement>(null);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState(false);
+  const [appliedProfileId, setAppliedProfileId] = useState<string | null>(null);
+  const [showPresetFineTune, setShowPresetFineTune] = useState(false);
   const fitSilhouette: 'slim' | 'regular' | 'comfort' = stitchingSpecs.fitSilhouette || 'regular';
   const setFitSilhouette = (fit: 'slim' | 'regular' | 'comfort') => {
     updateStitchingSpecs({ fitSilhouette: fit });
   };
   const [displayUnit, setDisplayUnit] = useState<'inch' | 'cm'>('inch');
-  const [activeDiagramPreview, setActiveDiagramPreview] = useState<{ field: MeasurementSchemaField; diagramSrc: string } | null>(null);
   const [showQuickCartModal, setShowQuickCartModal] = useState(false);
   const [quickCartNote, setQuickCartNote] = useState('');
   const [postAddSummary, setPostAddSummary] = useState<{
@@ -116,22 +117,50 @@ export const MeasurementForm: React.FC = () => {
   const [activeInteractiveModalField, setActiveInteractiveModalField] = useState<MeasurementSchemaField | null>(null);
   const validateStepRef = useRef<() => boolean>(() => true);
 
+  const fmtNum = (val: number | string) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
+  const fmtCurrency = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
+  const unitShort = displayUnit === 'cm' ? t('cm', 'সেমি') : t('in', 'ইঞ্চি');
+
+  // Reset stale guide, modal, and local state whenever active garment changes
+  useEffect(() => {
+    setHoveredField(null);
+    setFocusedField(null);
+    setLastHoveredField(null);
+    setPinnedField(null);
+    setIsGuidePinned(false);
+    setActiveInteractiveModalField(null);
+    setShowQuickCartModal(false);
+    setPostAddSummary(null);
+    setShowPresetFineTune(false);
+    setAppliedProfileId(null);
+  }, [activeGarment?.id]);
+
+  // Ensure a valid preset key is selected when viewing Standard Size mode
+  useEffect(() => {
+    if (measurementMethod !== 'preset_size' || !activeGarment?.sizePresets) return;
+    const presetKeys = Object.keys(activeGarment.sizePresets);
+    if (presetKeys.length === 0) return;
+    if (!selectedSizePreset || !activeGarment.sizePresets[selectedSizePreset]) {
+      const defaultIdx = Math.min(1, presetKeys.length - 1);
+      applySizePreset(presetKeys[defaultIdx]);
+    }
+  }, [measurementMethod, activeGarment?.id]);
+
   useEffect(() => {
     registerStepValidator('measurements', () => validateStepRef.current());
     return () => registerStepValidator('measurements', null);
   }, [registerStepValidator]);
 
   useEffect(() => {
-    if (!activeInteractiveModalField && !activeDiagramPreview) return;
+    if (!activeInteractiveModalField) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setActiveInteractiveModalField(null);
-        setActiveDiagramPreview(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeInteractiveModalField, activeDiagramPreview]);
+  }, [activeInteractiveModalField]);
 
   // Normalized schema fields: use synced measurement_schema.fields or measurementFields (or raw measurementSchema prompts)
   const schemaFields: MeasurementSchemaField[] = useMemo(() => {
@@ -146,7 +175,6 @@ export const MeasurementForm: React.FC = () => {
         activeGarment.measurementFields
       ).measurement_schema.fields;
     }
-    // Fallback adapter for legacy measurementFields
     return (activeGarment.measurementFields || []).map((f) => ({
       key: f.key || f.id,
       label_en: f.nameEn,
@@ -162,6 +190,16 @@ export const MeasurementForm: React.FC = () => {
       hint_bn: f.hintBn
     }));
   }, [activeGarment]);
+
+  // Prioritize saved profiles matching the active garment, then gender, then others
+  const sortedSavedProfiles = useMemo(() => {
+    if (!activeGarment || !Array.isArray(savedProfiles) || savedProfiles.length === 0) return [];
+    return [...savedProfiles].sort((a, b) => {
+      const aMatch = a.garmentId === activeGarment.id ? 2 : a.gender === activeGarment.gender ? 1 : 0;
+      const bMatch = b.garmentId === activeGarment.id ? 2 : b.gender === activeGarment.gender ? 1 : 0;
+      return bMatch - aMatch;
+    });
+  }, [savedProfiles, activeGarment]);
 
   // Active guide field resolution: pinned > hovered > focused > last hovered > first field
   const activeHoveredGuideField = useMemo(() => {
@@ -194,24 +232,142 @@ export const MeasurementForm: React.FC = () => {
     );
   }
 
+  // Helper to get raw inch value from measurements state (supporting both key or legacy aliases)
+  const getInchValue = (field: MeasurementSchemaField): number => {
+    if (measurements[field.key] !== undefined) return measurements[field.key];
+    if (field.key === 'shirt_length' && measurements['length'] !== undefined) return measurements['length'];
+    if (field.key === 'kameez_length' && measurements['length'] !== undefined) return measurements['length'];
+    if (field.key === 'length' && measurements['shirt_length'] !== undefined) return measurements['shirt_length'];
+    return field.default ?? field.min;
+  };
+
+  // Helper to set raw inch value directly
+  const setInchMeasurement = (field: MeasurementSchemaField, inchVal: number) => {
+    const clean = Number(inchVal.toFixed(2));
+    updateMeasurement(field.key, clean);
+    if (field.key === 'shirt_length' || field.key === 'kameez_length') {
+      updateMeasurement('length', clean);
+    }
+    setAppliedProfileId(null);
+  };
+
+  // Helper to handle manual typed input based on current display unit
+  const handleValueChange = (field: MeasurementSchemaField, rawValue: number) => {
+    if (isNaN(rawValue)) return;
+    const inchVal = displayUnit === 'cm' ? cmToInch(rawValue, 2) : rawValue;
+    setInchMeasurement(field, inchVal);
+  };
+
+  // Exact unit-aware increment / decrement handler (zero rounding drift in CM mode)
+  const handleStepChange = (field: MeasurementSchemaField, direction: -1 | 1, mode: 'small' | 'large') => {
+    const currentInch = getInchValue(field);
+    let nextInch: number;
+    if (displayUnit === 'cm') {
+      const currentCm = inchToCm(currentInch, 1);
+      const deltaCm = (mode === 'large' ? 1.0 : 0.5) * direction;
+      const targetCm = Number((Math.round((currentCm + deltaCm) * 2) / 2).toFixed(1));
+      nextInch = cmToInch(targetCm, 2);
+    } else {
+      const deltaInch = (mode === 'large' ? 0.5 : (field.step || 0.25)) * direction;
+      nextInch = Number((currentInch + deltaInch).toFixed(2));
+    }
+    const clampedInch = Math.max(field.min, Math.min(field.max, nextInch));
+    setInchMeasurement(field, clampedInch);
+  };
+
   const handleSaveProfile = () => {
     if (!profileNameInput.trim() && !personNameInput.trim()) {
       profileNameInputRef.current?.focus();
       toast.error(t('Please enter a profile nickname or person name.', 'প্রোফাইলের নাম অথবা ব্যক্তির নাম লিখুন।'));
       return;
     }
-    saveCurrentAsProfile(profileNameInput.trim() || `${personNameInput.trim()}'s ${activeGarment.nameEn}`, personNameInput.trim() || 'Customer');
+
+    // Build complete measurement map including defaults for untouched fields
+    const completeSnapshot: Record<string, number> = { ...measurements };
+    schemaFields.forEach((field) => {
+      completeSnapshot[field.key] = getInchValue(field);
+    });
+
+    saveCurrentAsProfile(
+      profileNameInput.trim() || `${personNameInput.trim()}'s ${activeGarment.nameEn}`,
+      personNameInput.trim() || t('Customer', 'গ্রাহক'),
+      completeSnapshot
+    );
     setShowSaveProfileModal(false);
+    setProfileNameInput('');
+    setPersonNameInput('');
     setSaveSuccessMsg(true);
     setTimeout(() => setSaveSuccessMsg(false), 3500);
   };
 
-  const isOwnFabric = fabricDetails.fabricSource === 'customer_provided';
+  const handleApplySavedProfile = (profile: SavedMeasurementProfile) => {
+    const src = profile.measurements || {};
+    let appliedCount = 0;
+
+    schemaFields.forEach((field) => {
+      let val: number | undefined = src[field.key];
+      if (val === undefined) {
+        if ((field.key === 'shirt_length' || field.key === 'kameez_length' || field.key === 'blouse_length') && typeof src.length === 'number') {
+          val = src.length;
+        } else if (field.key === 'length' && typeof src.shirt_length === 'number') {
+          val = src.shirt_length;
+        } else if (field.key === 'length' && typeof src.kameez_length === 'number') {
+          val = src.kameez_length;
+        } else if ((field.key === 'chest_loose' || field.key === 'bust') && typeof src.chest === 'number') {
+          val = src.chest;
+        } else if (field.key === 'chest' && typeof src.bust === 'number') {
+          val = src.bust;
+        } else if (field.key === 'sleeve_length' && typeof src.sleeve === 'number') {
+          val = src.sleeve;
+        } else if (field.key === 'sleeve' && typeof src.sleeve_length === 'number') {
+          val = src.sleeve_length;
+        }
+      }
+
+      if (typeof val === 'number' && Number.isFinite(val) && val > 0) {
+        const clamped = Math.max(field.min, Math.min(field.max, Number(val.toFixed(2))));
+        updateMeasurement(field.key, clamped);
+        if (field.key === 'shirt_length' || field.key === 'kameez_length') {
+          updateMeasurement('length', clamped);
+        }
+        appliedCount += 1;
+      }
+    });
+
+    if (appliedCount === 0) {
+      toast.info(
+        t(
+          'This saved profile has no matching dimensions for the selected garment.',
+          'এই প্রোফাইলে বর্তমান পোশাকের উপযোগী মাপ পাওয়া যায়নি।'
+        )
+      );
+      return;
+    }
+
+    setMeasurementMethod('custom_manual');
+    setAppliedProfileId(profile.id);
+    toast.success(
+      t(
+        `Applied "${profile.profileName}" (${appliedCount} measurements loaded).`,
+        `"${profile.profileName}" প্রোফাইল থেকে ${fmtNum(appliedCount)}টি মাপ যুক্ত হয়েছে।`
+      )
+    );
+  };
+
+  const isShopFabric = fabricDetails.fabricSource === 'shop_fabric';
+  const isSampleRunnerActive =
+    measurementMethod === 'reference_sample' &&
+    referenceClothDetails.pickupMode !== 'photo_only' &&
+    !referenceClothDetails.usePhotoAndDimensionsOnly;
+  const hasPickupStep = !isShopFabric || isSampleRunnerActive;
 
   const validateMeasurementsBeforeContinue = (): boolean => {
     if (measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') {
       const invalidFields = schemaFields.filter(f => f.required !== false && !validateMeasurementValue(getInchValue(f), f).valid);
       if (invalidFields.length > 0) {
+        if (measurementMethod === 'preset_size') {
+          setShowPresetFineTune(true);
+        }
         toast.error(t('Please ensure all required measurements are within valid range before continuing.', 'অনুগ্রহ করে পরবর্তী ধাপে যাওয়ার আগে সকল আবশ্যক মাপ সঠিক সীমার মধ্যে পূরণ করুন।'));
         return false;
       }
@@ -243,16 +399,21 @@ export const MeasurementForm: React.FC = () => {
       return;
     }
 
+    const finalNote = quickCartNote.trim();
     const updatedFabDetails = {
       ...fabricDetails,
       fabricSource: (isShopFab ? 'shop_fabric' : 'customer_provided') as 'shop_fabric' | 'customer_provided',
       hasFabricAtHome: !isShopFab,
-      specialInstructions: quickCartNote.trim() || fabricDetails.specialInstructions || '',
+      specialInstructions: finalNote,
     };
 
+    // Persist note into wizard fabricDetails so it is never lost
+    updateFabricDetails({ specialInstructions: finalNote });
+
+    const fabricGaz = updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5;
     const fabricCost =
       isShopFab && selectedShopFabric
-        ? Math.round((updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz)
+        ? Math.round(fabricGaz * selectedShopFabric.pricePerGaz)
         : 0;
     const liningFee = updatedFabDetails.needLiningAstra ? 150 : 0;
     const itemTotal = pricing.basePrice + pricing.customizationTotal + fabricCost + liningFee;
@@ -277,7 +438,7 @@ export const MeasurementForm: React.FC = () => {
         liningFee,
         grandTotal: itemTotal,
       },
-      fullTailorOrder: buildOrderObject(),
+      fullTailorOrder: buildOrderObject({ fabricDetails: updatedFabDetails }),
       replaceCartItemId: editingCartItemId,
       openDrawer: false,
     });
@@ -299,45 +460,15 @@ export const MeasurementForm: React.FC = () => {
       garmentNameBn: activeGarment.nameBn,
       fabricLabelEn:
         isShopFab && selectedShopFabric
-          ? `${selectedShopFabric.nameEn} (${updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz} Gaz)`
+          ? `${selectedShopFabric.nameEn} (${fabricGaz} Gaz)`
           : 'Your Own Fabric (Pickup scheduled at checkout)',
       fabricLabelBn:
         isShopFab && selectedShopFabric
-          ? `${selectedShopFabric.nameBn} (${updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz} গজ)`
+          ? `${selectedShopFabric.nameBn} (${toBengaliNumerals(fabricGaz)} গজ)`
           : 'আপনার নিজস্ব কাপড় (চেকআউটে পিকআপ ঠিক করবেন)',
       totalPrice: itemTotal,
       wasUpdated,
     });
-  };
-
-  // Helper to get raw inch value from measurements state (supporting both key or id)
-  const getInchValue = (field: MeasurementSchemaField): number => {
-    if (measurements[field.key] !== undefined) return measurements[field.key];
-    // Check legacy aliases if key has length/shirt_length etc.
-    if (field.key === 'shirt_length' && measurements['length'] !== undefined) return measurements['length'];
-    if (field.key === 'length' && measurements['shirt_length'] !== undefined) return measurements['shirt_length'];
-    return field.default ?? field.min;
-  };
-
-  // Helper to set raw inch value directly
-  const setInchMeasurement = (field: MeasurementSchemaField, inchVal: number) => {
-    updateMeasurement(field.key, inchVal);
-    if (field.key === 'shirt_length') updateMeasurement('length', inchVal);
-    if (field.key === 'kameez_length') updateMeasurement('length', inchVal);
-  };
-
-  // Helper to handle value change based on current display unit
-  const handleValueChange = (field: MeasurementSchemaField, rawValue: number) => {
-    if (isNaN(rawValue)) return;
-    const inchVal = displayUnit === 'cm' ? cmToInch(rawValue) : rawValue;
-    setInchMeasurement(field, inchVal);
-  };
-
-  // Increment / decrement handlers (deltaInch is already in inches)
-  const handleStepChange = (field: MeasurementSchemaField, deltaInch: number) => {
-    const currentInch = getInchValue(field);
-    const newInch = Math.max(field.min, Math.min(field.max, parseFloat((currentInch + deltaInch).toFixed(2))));
-    setInchMeasurement(field, newInch);
   };
 
   // Apply selected or recommended size directly from Interactive Size Guide and notify
@@ -372,6 +503,9 @@ export const MeasurementForm: React.FC = () => {
     );
   };
 
+  const showDetailedFields = measurementMethod === 'custom_manual' || (measurementMethod === 'preset_size' && showPresetFineTune);
+  const presetKeys = activeGarment.sizePresets ? Object.keys(activeGarment.sizePresets) : [];
+
   return (
     <div className="max-w-5xl mx-auto space-y-4 sm:space-y-5 pb-32 sm:pb-12">
       {editingCartItemId && (
@@ -397,49 +531,45 @@ export const MeasurementForm: React.FC = () => {
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 bg-[#FCFBF8] px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl border border-[#DCE0E6] shadow-xs overflow-hidden">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 bg-[#FCFBF8] px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl border border-[#DCE0E6] shadow-xs overflow-hidden">
         <div className="flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto sm:flex-1 min-w-0">
           <div className="w-9 h-9 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] shrink-0">
             <Ruler className="w-4.5 h-4.5" />
           </div>
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-              <span className="text-[11px] font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
-                {t('Step 2 of 4: Fit & Sizing', 'ধাপ ২/৪: মাপ ও সাইজ')}
-              </span>
-            </div>
-            <h2 className="text-base sm:text-lg font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
+            <p className="text-[11px] font-semibold text-[#434C5E] leading-none">
+              {t('Step 2 of 4 · Fit & Sizing', 'ধাপ ২/৪ · মাপ ও সাইজ')}
+            </p>
+            <h2 className="text-base sm:text-lg font-bold text-[#1E2530] mt-1 font-serif-title whitespace-normal break-words leading-snug">
               {t('Choose Your Fit & Measurements', 'পোশাকের নিখুঁত মাপ ও সাইজ দিন')}
             </h2>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-nowrap w-full sm:w-auto justify-between sm:justify-end shrink-0 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-between sm:justify-end shrink-0 min-w-0">
           {/* Live Unit Switcher (Inch vs CM) */}
-          <div className="flex items-center bg-stone-100 p-0.5 rounded-md border border-stone-200 shrink-0">
+          <div className="flex items-center bg-[#EFECE6] p-0.5 rounded-lg border border-[#C5CBD4] shrink-0">
             <button
               type="button"
               onClick={() => setDisplayUnit('inch')}
-              className={`px-2 py-0.5 rounded text-[10px] sm:text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight ${
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight min-h-[30px] ${
                 displayUnit === 'inch'
-                  ? 'bg-amber-900 text-white shadow-xs font-bold'
-                  : 'text-stone-700 hover:text-stone-900'
+                  ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
+                  : 'text-[#434C5E] hover:text-[#1E2530]'
               }`}
             >
-              <span className="sm:hidden">{t('Inch', 'ইঞ্চি')}</span>
-              <span className="hidden sm:inline">{t('Inch (ইঞ্চি)', 'ইঞ্চি')}</span>
+              {t('Inch', 'ইঞ্চি')}
             </button>
             <button
               type="button"
               onClick={() => setDisplayUnit('cm')}
-              className={`px-2 py-0.5 rounded text-[10px] sm:text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight ${
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight min-h-[30px] ${
                 displayUnit === 'cm'
-                  ? 'bg-amber-900 text-white shadow-xs font-bold'
-                  : 'text-stone-700 hover:text-stone-900'
+                  ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
+                  : 'text-[#434C5E] hover:text-[#1E2530]'
               }`}
             >
-              <span className="sm:hidden">{t('CM', 'সেমি')}</span>
-              <span className="hidden sm:inline">{t('CM (সেমি)', 'সেমি')}</span>
+              {t('CM', 'সেমি')}
             </button>
           </div>
 
@@ -458,98 +588,115 @@ export const MeasurementForm: React.FC = () => {
       </div>
 
       {/* Sizing Method Selection Cards - Single-Row 3-Box Mobile Bar / 3-Column Desktop Grid */}
-      <div className="grid grid-cols-3 gap-1.5 sm:gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3.5">
         {/* Option 1: Custom Manual Tape Input */}
         <button
+          type="button"
           onClick={() => setMeasurementMethod('custom_manual')}
-          className={`p-2 sm:p-4 rounded-xl border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between min-h-[76px] sm:min-h-0 cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
+          className={`p-2.5 sm:p-4 rounded-xl border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between min-h-[78px] sm:min-h-0 cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
             measurementMethod === 'custom_manual'
-              ? 'border-purple-950 bg-cream-100 ring-2 ring-purple-950/20 shadow-xs'
-              : 'border-cream-300 bg-cream-50 hover:border-purple-800'
+              ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-1 ring-[#2C3A52]/25 shadow-xs'
+              : 'border-[#DCE0E6] bg-[#FCFBF8] hover:border-[#2C3A52]/60 hover:bg-[#F6F4EF]'
           }`}
         >
           <div className="w-full min-w-0 flex flex-col items-center sm:block">
-            <div className="flex items-center justify-center sm:justify-between mb-1 sm:mb-2 w-full">
-              <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-cream-200 text-[#0F172A] border border-cream-300 flex items-center justify-center font-bold text-xs shrink-0">
-                <Ruler className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#0F172A] stroke-[2.25]" />
-              </span>
-              <div className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border flex items-center justify-center shrink-0 absolute top-1.5 right-1.5 sm:static ${
-                measurementMethod === 'custom_manual' ? 'bg-purple-950 border-purple-950 text-cream-50' : 'border-cream-300'
+            <div className="flex items-center justify-center sm:justify-between mb-1.5 sm:mb-2 w-full">
+              <span className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                measurementMethod === 'custom_manual'
+                  ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
+                  : 'bg-[#EFECE6] text-[#2C3A52] border-[#C5CBD4]'
               }`}>
-                {measurementMethod === 'custom_manual' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 animate-checkmarkPop" />}
+                <Ruler className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
+              </span>
+              <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 absolute top-1.5 right-1.5 sm:static ${
+                measurementMethod === 'custom_manual' ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8]' : 'border-[#C5CBD4] bg-[#FCFBF8]'
+              }`}>
+                {measurementMethod === 'custom_manual' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
               </div>
             </div>
-            <h3 className="text-[11px] sm:text-sm font-bold text-purple-950 mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
+            <h3 className="text-[11px] sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
               <span className="sm:hidden">{t('Tape Fit', 'ফিতার মাপ')}</span>
               <span className="hidden sm:inline">{t('Manual Tape Fit', 'কাস্টম ফিতার মাপ')}</span>
             </h3>
-            <p className="text-[11px] sm:text-xs text-purple-950/70 leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
-              {t('Input exact body measurements for shoulder, chest, length, sleeves with fine steps.', 'ঝুল, বুক, হাতা, কলারের সরাসরি পরিমাপ ফিতা দিয়ে মেপে বসান।')}
+            <p className="text-[11px] sm:text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
+              {t('Input exact body measurements for shoulder, chest, length, and sleeves.', 'ঝুল, বুক, হাতা ও কলারের সরাসরি পরিমাপ ফিতা দিয়ে মেপে বসান।')}
             </p>
           </div>
         </button>
 
         {/* Option 2: Standard Size Presets */}
         <button
-          onClick={() => setMeasurementMethod('preset_size')}
-          className={`p-2 sm:p-4 rounded-xl border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between min-h-[76px] sm:min-h-0 cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
+          type="button"
+          onClick={() => {
+            setMeasurementMethod('preset_size');
+            setShowPresetFineTune(false);
+          }}
+          className={`p-2.5 sm:p-4 rounded-xl border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between min-h-[78px] sm:min-h-0 cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
             measurementMethod === 'preset_size'
-              ? 'border-purple-950 bg-cream-100 ring-2 ring-purple-950/20 shadow-xs'
-              : 'border-cream-300 bg-cream-50 hover:border-purple-800'
+              ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-1 ring-[#2C3A52]/25 shadow-xs'
+              : 'border-[#DCE0E6] bg-[#FCFBF8] hover:border-[#2C3A52]/60 hover:bg-[#F6F4EF]'
           }`}
         >
           <div className="w-full min-w-0 flex flex-col items-center sm:block">
-            <div className="flex items-center justify-center sm:justify-between mb-1 sm:mb-2 w-full">
-              <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-cream-200 text-[#0F172A] border border-cream-300 flex items-center justify-center font-bold text-xs shrink-0">
-                <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#0F172A] stroke-[2.25]" />
-              </span>
-              <div className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border flex items-center justify-center shrink-0 absolute top-1.5 right-1.5 sm:static ${
-                measurementMethod === 'preset_size' ? 'bg-purple-950 border-purple-950 text-cream-50' : 'border-cream-300'
+            <div className="flex items-center justify-center sm:justify-between mb-1.5 sm:mb-2 w-full">
+              <span className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                measurementMethod === 'preset_size'
+                  ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
+                  : 'bg-[#EFECE6] text-[#2C3A52] border-[#C5CBD4]'
               }`}>
-                {measurementMethod === 'preset_size' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 animate-checkmarkPop" />}
+                <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
+              </span>
+              <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 absolute top-1.5 right-1.5 sm:static ${
+                measurementMethod === 'preset_size' ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8]' : 'border-[#C5CBD4] bg-[#FCFBF8]'
+              }`}>
+                {measurementMethod === 'preset_size' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
               </div>
             </div>
-            <h3 className="text-[11px] sm:text-sm font-bold text-purple-950 mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
+            <h3 className="text-[11px] sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
               <span className="sm:hidden">{t('Size S–XXL', 'রেডি সাইজ')}</span>
               <span className="hidden sm:inline">{t('Standard Size (S–XXL)', 'রেডি সাইজ প্রিসেট')}</span>
             </h3>
-            <p className="text-[11px] sm:text-xs text-purple-950/70 leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
-              {t('Pick standard S, M, L, XL or XXL and fine-tune individual numbers.', 'স্ট্যান্ডার্ড সাইজ বেছে নিন এবং চাইলে নির্দিষ্ট মাপ বদলান।')}
+            <p className="text-[11px] sm:text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
+              {t('Pick S, M, L, XL or XXL in 1 tap and optionally fine-tune any number.', 'স্ট্যান্ডার্ড সাইজ বাছাই করুন এবং চাইলে নির্দিষ্ট মাপ পরিবর্তন করুন।')}
             </p>
           </div>
         </button>
 
         {/* Option 3: Sample Pickup */}
         <button
+          type="button"
           onClick={() => {
             setMeasurementMethod('reference_sample');
             updateReferenceClothDetails({ pickupMode: 'runner_pickup', usePhotoAndDimensionsOnly: false });
           }}
-          className={`p-2 sm:p-4 rounded-xl border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between min-h-[76px] sm:min-h-0 cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
+          className={`p-2.5 sm:p-4 rounded-xl border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between min-h-[78px] sm:min-h-0 cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
             measurementMethod === 'reference_sample'
-              ? 'border-purple-950 bg-cream-100 ring-2 ring-purple-950/20 shadow-xs'
-              : 'border-cream-300 bg-cream-50 hover:border-purple-800'
+              ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-1 ring-[#2C3A52]/25 shadow-xs'
+              : 'border-[#DCE0E6] bg-[#FCFBF8] hover:border-[#2C3A52]/60 hover:bg-[#F6F4EF]'
           }`}
         >
           <div className="w-full min-w-0 flex flex-col items-center sm:block">
-            <div className="flex items-center justify-center sm:justify-between mb-1 sm:mb-2 w-full">
-              <span className="w-6 h-6 sm:w-8 sm:h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center font-bold text-xs shrink-0">
-                <Truck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-800" />
-              </span>
-              <div className={`w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full border flex items-center justify-center shrink-0 absolute top-1.5 right-1.5 sm:static ${
-                measurementMethod === 'reference_sample' ? 'bg-purple-950 border-purple-950 text-cream-50' : 'border-cream-300'
+            <div className="flex items-center justify-center sm:justify-between mb-1.5 sm:mb-2 w-full">
+              <span className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                measurementMethod === 'reference_sample'
+                  ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
+                  : 'bg-[#EDF7F0] text-[#166534] border-[#BBDFC5]'
               }`}>
-                {measurementMethod === 'reference_sample' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3 animate-checkmarkPop" />}
+                <Truck className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
+              </span>
+              <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 absolute top-1.5 right-1.5 sm:static ${
+                measurementMethod === 'reference_sample' ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8]' : 'border-[#C5CBD4] bg-[#FCFBF8]'
+              }`}>
+                {measurementMethod === 'reference_sample' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
               </div>
             </div>
-            <h3 className="text-[11px] sm:text-sm font-bold text-purple-950 mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
-              <span className="sm:hidden">{t('Sample Pickup', 'স্যাম্পল পিকআপ')}</span>
-              <span className="hidden sm:inline">{t('Sample Pickup', 'স্যাম্পল পিকআপ')}</span>
+            <h3 className="text-[11px] sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
+              {t('Sample Pickup', 'স্যাম্পল পিকআপ')}
             </h3>
-            <p className="text-[11px] sm:text-xs text-purple-950/70 leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
+            <p className="text-[11px] sm:text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
               {t(
-                'Upload pictures of your sample for the pickup person; pickup address is confirmed in the next step.',
-                'রাইডারকে দেওয়ার জন্য স্যাম্পলের ছবি আপলোড করুন; পিকআপের ঠিকানা পরবর্তী ধাপে দিতে পারবেন।'
+                'Hand over a well-fitting sample garment to our rider with optional photos & fit notes.',
+                'রাইডারের হাতে আপনার পছন্দের স্যাম্পল পোশাক দিন, সাথে ছবি ও ফিট নোট যুক্ত করুন।'
               )}
             </p>
           </div>
@@ -557,9 +704,9 @@ export const MeasurementForm: React.FC = () => {
       </div>
 
       {saveSuccessMsg && (
-        <div className="p-3 bg-orange-50 border border-orange-200 rounded-xl text-xs text-orange-900 font-semibold flex items-center gap-2 animate-fadeIn">
-          <Check className="w-4 h-4 text-orange-600" />
-          {t('Measurements profile successfully saved for future orders!', 'ভবিষ্যতের অর্ডারের জন্য মাপের প্রোফাইল সেভ হয়েছে!')}
+        <div className="p-3 bg-[#EDF7F0] border border-[#BBDFC5] rounded-xl text-xs text-[#14532D] font-semibold flex items-center gap-2 animate-fadeIn">
+          <Check className="w-4 h-4 text-[#166534] shrink-0" />
+          <span>{t('Measurements profile saved for future orders!', 'ভবিষ্যতের অর্ডারের জন্য মাপের প্রোফাইল সংরক্ষিত হয়েছে!')}</span>
         </div>
       )}
 
@@ -567,33 +714,82 @@ export const MeasurementForm: React.FC = () => {
 
       {/* 1. CUSTOM MANUAL INCH/CM FIELDS & PRESET SIZES */}
       {(measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') && (
-        <div className="bg-white rounded-xl border border-stone-200 p-3 sm:p-4 shadow-xs space-y-3.5 sm:space-y-4">
-          {/* Preset size quick toggle row with Interactive Size Guide */}
-          {activeGarment.sizePresets && Object.keys(activeGarment.sizePresets).length > 0 && (
-            <div className="p-2.5 sm:p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2">
+        <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-4">
+          {/* 1-Tap Saved Measurement Profiles Loader */}
+          {sortedSavedProfiles.length > 0 && (
+            <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
+                  <UserCheck className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>{t('Load Saved Measurements (1-Tap):', 'সংরক্ষিত মাপ লোড করুন (১-ট্যাপ):')}</span>
+                </span>
+                <span className="text-[11px] text-[#5C6677] font-mono tabular-nums">
+                  {fmtNum(sortedSavedProfiles.length)} {t('saved', 'টি সেভকৃত')}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                {sortedSavedProfiles.map((prof) => {
+                  const isApplied = appliedProfileId === prof.id;
+                  const isExactGarment = prof.garmentId === activeGarment.id;
+                  return (
+                    <button
+                      key={prof.id}
+                      type="button"
+                      onClick={() => handleApplySavedProfile(prof)}
+                      className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 flex items-center gap-1.5 min-h-[38px] border whitespace-nowrap ${
+                        isApplied
+                          ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs'
+                          : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
+                      }`}
+                    >
+                      {isApplied && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      <span className="font-bold">{prof.profileName}</span>
+                      <span className={`text-[11px] ${isApplied ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
+                        · {prof.personName}
+                      </span>
+                      {isExactGarment && !isApplied && (
+                        <span className="text-[10px] font-bold text-[#2C3A52]">
+                          ({t('Match', 'মিল')})
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Preset Size Selector */}
+          {presetKeys.length > 0 && (
+            <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-[#2C3A52]" />
-                    {t('Quick Base Size:', 'স্ট্যান্ডার্ড সাইজ:')}
-                  </span>
-                  <span className="text-[11px] text-[#5C6677] hidden sm:inline">
-                    · {t('Auto-fills proportional specs below', 'আনুপাতিক মাপ স্বয়ংক্রিয়ভাবে পূরণ হবে')}
+                <div className="flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span className="text-xs font-bold text-[#1E2530]">
+                    {measurementMethod === 'preset_size'
+                      ? t('Select Standard Size:', 'আপনার স্ট্যান্ডার্ড সাইজ বাছাই করুন:')
+                      : t('Quick Starting Size:', 'দ্রুত শুরুর সাইজ (ঐচ্ছিক):')}
                   </span>
                 </div>
+                <span className="text-[11px] text-[#5C6677] hidden sm:inline">
+                  {t('Auto-fills proportional measurements', 'আনুপাতিক মাপ স্বয়ংক্রিয়ভাবে পূরণ হবে')}
+                </span>
               </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                {Object.keys(activeGarment.sizePresets).map(presetKey => {
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                {presetKeys.map(presetKey => {
                   const isSelected = selectedSizePreset === presetKey;
                   return (
                     <button
                       key={presetKey}
                       type="button"
-                      onClick={() => applySizePreset(presetKey)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 min-h-[34px] ${
+                      onClick={() => {
+                        applySizePreset(presetKey);
+                        setAppliedProfileId(null);
+                      }}
+                      className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 min-h-[38px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
                         isSelected
-                          ? 'bg-amber-900 text-white shadow-xs ring-1 ring-amber-700/40'
-                          : 'bg-white text-stone-800 border border-stone-200 hover:bg-amber-50 hover:border-amber-300'
+                          ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs border border-[#2C3A52]'
+                          : 'bg-[#FCFBF8] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#EFECE6]'
                       }`}
                     >
                       {presetKey}
@@ -605,13 +801,13 @@ export const MeasurementForm: React.FC = () => {
           )}
 
           {/* Fit Silhouette Profile (Slim / Regular / Comfort) */}
-          <div className="p-2.5 sm:p-3 bg-stone-50/70 rounded-xl border border-stone-200 space-y-2">
+          <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="text-xs font-bold text-stone-900 flex items-center gap-1.5">
-                <Shirt className="w-3.5 h-3.5 text-amber-800" />
+              <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
+                <Shirt className="w-3.5 h-3.5 text-[#2C3A52]" />
                 {t('Wearing Comfort & Fit:', 'ফিটিং স্বাচ্ছন্দ্য:')}
               </span>
-              <span className="text-[11px] text-amber-900 font-semibold">
+              <span className="text-[11px] text-[#2C3A52] font-semibold">
                 {fitSilhouette === 'slim' && t('Body Contoured (-0.5" ease)', 'বডি ফিট (-০.৫" লুজ)')}
                 {fitSilhouette === 'regular' && t('Standard Tailor Drape (+0" ease)', 'স্ট্যান্ডার্ড ফিট (+০" লুজ)')}
                 {fitSilhouette === 'comfort' && t('Relaxed & Breezy (+1" ease)', 'আরামদায়ক ঢিলেঢালা (+১" লুজ)')}
@@ -620,297 +816,353 @@ export const MeasurementForm: React.FC = () => {
 
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'slim', labelEn: 'Slim Fit', labelBn: 'স্লিম ফিট', desc: 'Sharp cut' },
-                { id: 'regular', labelEn: 'Regular', labelBn: 'রেগুলার ফিট', desc: 'Classic drape' },
-                { id: 'comfort', labelEn: 'Comfort', labelBn: 'লুজ / কমফোর্ট', desc: 'Relaxed fit' },
-              ].map((fit) => (
+                { id: 'slim', labelEn: 'Slim Fit', labelBn: 'স্লিম ফিট', descEn: 'Sharp cut', descBn: 'বডি-ফিট কাট' },
+                { id: 'regular', labelEn: 'Regular', labelBn: 'রেগুলার ফিট', descEn: 'Classic drape', descBn: 'ক্লাসিক ফিট' },
+                { id: 'comfort', labelEn: 'Comfort', labelBn: 'আরামদায়ক', descEn: 'Relaxed fit', descBn: 'ঢিলেঢালা ফিট' },
+              ].map((fit) => {
+                const isSelected = fitSilhouette === fit.id;
+                return (
+                  <button
+                    key={fit.id}
+                    type="button"
+                    onClick={() => setFitSilhouette(fit.id as 'slim' | 'regular' | 'comfort')}
+                    className={`px-2 py-2 rounded-lg border text-center transition-all cursor-pointer min-h-[42px] flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+                      isSelected
+                        ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs font-bold'
+                        : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
+                    }`}
+                  >
+                    <span className="block text-xs font-bold leading-tight">{t(fit.labelEn, fit.labelBn)}</span>
+                    <span className={`text-[10px] hidden sm:block mt-0.5 ${isSelected ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
+                      {t(fit.descEn, fit.descBn)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* PRESET SIZE COMPACT SUMMARY + FOLDABLE FINE-TUNE TOGGLE */}
+          {measurementMethod === 'preset_size' && schemaFields.length > 0 && (
+            <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h3 className="text-xs sm:text-sm font-bold text-[#1E2530]">
+                    {t('Selected Size Summary', 'নির্বাচিত সাইজের মাপের সারসংক্ষেপ')}
+                  </h3>
+                  <p className="text-[11px] text-[#434C5E]">
+                    {selectedSizePreset
+                      ? t(
+                          `Size ${selectedSizePreset} · ${schemaFields.length} tailor points ready`,
+                          `সাইজ ${selectedSizePreset} · ${fmtNum(schemaFields.length)}টি মাপ প্রস্তুত`
+                        )
+                      : t('Proportional measurements applied', 'আনুপাতিক মাপ যুক্ত হয়েছে')}
+                  </p>
+                </div>
+
                 <button
-                  key={fit.id}
                   type="button"
-                  onClick={() => setFitSilhouette(fit.id as any)}
-                  className={`px-2 py-1.5 rounded-lg border text-center transition-all cursor-pointer min-h-[38px] flex flex-col items-center justify-center ${
-                    fitSilhouette === fit.id
-                      ? 'bg-amber-900 text-white border-amber-900 shadow-xs font-bold'
-                      : 'bg-white text-stone-800 border-stone-200 hover:bg-stone-100/60'
-                  }`}
+                  onClick={() => setShowPresetFineTune((prev) => !prev)}
+                  className="px-3 py-2 rounded-lg text-xs font-bold border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#2C3A52] flex items-center gap-1.5 cursor-pointer min-h-[38px] whitespace-nowrap"
                 >
-                  <span className="block text-xs font-bold leading-tight">{t(fit.labelEn, fit.labelBn)}</span>
-                  <span className={`text-[10px] hidden sm:block ${fitSilhouette === fit.id ? 'text-cream-100' : 'text-stone-600'}`}>
-                    {fit.desc}
+                  <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {showPresetFineTune
+                      ? t('Hide Fine-Tune', 'সূক্ষ্ম পরিবর্তন লুকান')
+                      : t('Fine-Tune Measurements (Optional)', 'সূক্ষ্ম মাপ পরিবর্তন করুন (ঐচ্ছিক)')}
                   </span>
+                  {showPresetFineTune ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 </button>
-              ))}
-            </div>
-          </div>
+              </div>
 
-          {/* Header Bar with Points count and Guide Toggle */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-0.5">
-            <div>
-              <h3 className="text-sm sm:text-base font-bold text-stone-900 flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-amber-800"></span>
-                {t(`Garment Measurement Specifications (${displayUnit.toUpperCase()})`, `পোশাকের প্রতিটি অংশের সুনির্দিষ্ট মাপ (${displayUnit === 'inch' ? 'ইঞ্চিতে' : 'সেমিতে'})`)}
-              </h3>
-              <p className="text-[11px] text-stone-500">
-                {t('Tap or hover any field below to view step-by-step visual measuring guidance.', 'যেকোনো মাপের বক্সে ট্যাপ বা মাউস ধরুন চিত্রসহ মাপার নিয়ম দেখার জন্য।')}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-              <button
-                type="button"
-                onClick={() => setShowLiveGuidePanel(!showLiveGuidePanel)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer ${
-                  showLiveGuidePanel 
-                    ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs' 
-                    : 'bg-cream-100 text-purple-950 border-cream-300 hover:bg-cream-200'
-                }`}
-                title={t('Toggle live hover measurement guide', 'লাইভ ইন্টারেক্টিভ গাইড চালু বা বন্ধ করুন')}
-              >
-                <Sparkles className={`w-3.5 h-3.5 ${showLiveGuidePanel ? 'text-amber-300' : 'text-amber-700'}`} />
-                <span>{showLiveGuidePanel ? t('Live Guide Active', 'লাইভ গাইড চালু') : t('Show Live Guide', 'লাইভ গাইড দেখুন')}</span>
-              </button>
-
-              <span className="text-xs text-amber-900 font-semibold bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200">
-                {schemaFields.length} {t('Points', 'পয়েন্ট')}
-              </span>
-            </div>
-          </div>
-
-          {/* Interactive 'How to Measure' Live Guide Triggered by Hover / Focus */}
-          {showLiveGuidePanel && activeHoveredGuideField && (
-            <div className="animate-fadeIn">
-              <Suspense
-                fallback={
-                  <div className="h-44 w-full rounded-2xl bg-[#EFECE6]/70 border border-[#DCE0E6]" aria-hidden="true" />
-                }
-              >
-                <HowToMeasureInteractiveGuide
-                  field={activeHoveredGuideField}
-                  garment={activeGarment}
-                  displayUnit={displayUnit}
-                  currentValue={getInchValue(activeHoveredGuideField)}
-                  onApplyValue={(val) => handleValueChange(activeHoveredGuideField, val)}
-                  isPinned={isGuidePinned}
-                  onTogglePin={() => {
-                    if (isGuidePinned) {
-                      setIsGuidePinned(false);
-                      setPinnedField(null);
-                    } else {
-                      setIsGuidePinned(true);
-                      setPinnedField(activeHoveredGuideField);
-                    }
-                  }}
-                  onClose={() => setShowLiveGuidePanel(false)}
-                  variant="docked"
-                />
-              </Suspense>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {schemaFields.map((field) => {
+                  const inchVal = getInchValue(field);
+                  const displayVal = displayUnit === 'cm' ? inchToCm(inchVal) : Number(inchVal.toFixed(2));
+                  const validation = validateMeasurementValue(inchVal, field);
+                  return (
+                    <div
+                      key={field.key}
+                      className={`px-2.5 py-2 rounded-lg border flex items-center justify-between gap-1.5 text-xs ${
+                        validation.valid
+                          ? 'bg-[#FCFBF8] border-[#DCE0E6] text-[#1E2530]'
+                          : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                      }`}
+                    >
+                      <span className="text-[11px] text-[#434C5E] truncate">{t(field.label_en, field.label_bn)}</span>
+                      <span className="font-mono tabular-nums font-bold shrink-0">
+                        {fmtNum(displayVal)}{displayUnit === 'inch' ? '"' : ` ${unitShort}`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
 
-          {/* Interactive Measurement Input Grid with Hover Triggers */}
-          {schemaFields.length === 0 ? (
-            <div className="p-6 text-center rounded-xl border border-dashed border-stone-300 bg-stone-50 text-xs text-stone-600">
-              {t('No manual measurement points are configured for this garment. You may continue to style options.', 'এই পোশাকের জন্য আলাদা মাপের ঘর নির্ধারিত নেই। আপনি পরবর্তী ধাপে যেতে পারেন।')}
-            </div>
-          ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-6">
-            {schemaFields.map((field) => {
-              const inchVal = getInchValue(field);
-              const displayVal = displayUnit === 'cm' ? inchToCm(inchVal) : inchVal;
-              const minDisplay = displayUnit === 'cm' ? inchToCm(field.min) : field.min;
-              const maxDisplay = displayUnit === 'cm' ? inchToCm(field.max) : field.max;
-              const validation = validateMeasurementValue(inchVal, field);
-              const isHoveredOrActive = activeHoveredGuideField?.key === field.key;
-
-              return (
-                <div 
-                  key={field.key}
-                  onMouseEnter={() => {
-                    setHoveredField(field);
-                    setLastHoveredField(field);
-                    if (!showLiveGuidePanel && (typeof window === 'undefined' || window.innerWidth >= 768)) {
-                      setShowLiveGuidePanel(true);
-                    }
-                  }}
-                  onMouseLeave={() => {
-                    setHoveredField(null);
-                  }}
-                  onFocus={() => {
-                    setFocusedField(field);
-                    setLastHoveredField(field);
-                    if (!showLiveGuidePanel && (typeof window === 'undefined' || window.innerWidth >= 768)) {
-                      setShowLiveGuidePanel(true);
-                    }
-                  }}
-                  className={`p-3.5 sm:p-4 rounded-xl border transition-all duration-200 flex flex-col justify-between gap-3 shadow-xs cursor-pointer ${
-                    isHoveredOrActive
-                      ? 'border-purple-900 ring-2 ring-purple-900/30 bg-purple-50/40 shadow-md'
-                      : validation.valid
-                        ? 'border-stone-200 bg-stone-50/50 hover:bg-white hover:border-amber-400'
-                        : 'border-rose-300 bg-rose-50/40'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveInteractiveModalField(field);
-                        }}
-                        className={`relative p-1 rounded-lg border transition-all cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 ${
-                          isHoveredOrActive 
-                            ? 'bg-amber-100/90 border-amber-400 shadow-xs ring-2 ring-amber-400/30' 
-                            : 'bg-cream-100 border-cream-300 hover:bg-cream-200'
-                        }`}
-                        title={t('Click to open 3-step interactive diagram guide', 'অ্যানিমেটেড নির্দেশিকা দেখতে ক্লিক করুন')}
-                      >
-                        <img 
-                          src={field.image || `/diagrams/${field.diagram || (field.key.includes('shoulder') ? 'shoulder' : field.key.includes('chest') ? 'chest' : field.key.includes('waist') ? 'waist' : field.key.includes('sleeve') ? 'sleeve' : field.key.includes('neck') ? 'neck' : 'length')}.svg`} 
-                          alt="" 
-                          className={`w-7 h-7 ${field.image ? 'object-cover rounded' : 'object-contain'}`} 
-                          onError={(e) => { (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg'; }}
-                        />
-                        {isHoveredOrActive && (
-                          <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                        )}
-                      </button>
-
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="text-sm sm:text-[15px] font-bold text-[#18202C]">
-                            {t(field.label_en, field.label_bn)}
-                          </h4>
-                          {field.required !== false ? (
-                            <span className="text-[11px] font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.2 rounded border border-rose-200">
-                              {t('Required *', 'আবশ্যক *')}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] font-medium text-[#364050] bg-stone-100 px-1.5 py-0.2 rounded">
-                              {t('Optional', 'ঐচ্ছিক')}
-                            </span>
-                          )}
-
-                          {isHoveredOrActive && (
-                            <span className="text-[11px] font-bold text-amber-900 bg-amber-100/90 px-1.5 py-0.2 rounded border border-amber-300 flex items-center gap-1">
-                              <Sparkles className="w-2.5 h-2.5 text-amber-700" />
-                              {t('Live Guide', 'গাইড চালু')}
-                            </span>
-                          )}
-
-                          {/* Interactive Step-by-Step Guide Modal Trigger Button */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setActiveInteractiveModalField(field);
-                            }}
-                            className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded cursor-pointer transition-colors font-medium shadow-2xs ${
-                              isHoveredOrActive
-                                ? 'bg-purple-950 text-cream-50 hover:bg-purple-900'
-                                : 'text-amber-800 hover:text-amber-950 bg-amber-100/70 hover:bg-amber-200/80'
-                            }`}
-                            title={t('Open step-by-step interactive measurement guide', 'স্টেপ-বাই-স্টেপ মাপার নির্দেশিকা খুলুন')}
-                          >
-                            <Eye className="w-3 h-3" />
-                            <span>{t('Guide', 'গাইড')}</span>
-                          </button>
-                        </div>
-                        <p className="text-xs text-[#364050] line-clamp-1">
-                          {t(field.hint_en || '', field.hint_bn || '')}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="text-right shrink-0">
-                      <span className="text-xs font-mono text-[#364050] bg-stone-100 px-2 py-0.5 rounded border border-stone-200 inline-block">
-                        {minDisplay} - {maxDisplay} {displayUnit}
-                      </span>
-                      {displayUnit === 'cm' && (
-                        <div className="text-[11px] text-[#4B5565] mt-0.5 font-mono">
-                          ≈ {inchVal.toFixed(1)}" in
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {!validation.valid && (
-                    <div className="flex items-center gap-1 text-xs font-semibold text-rose-700">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{t(validation.errorEn || 'Out of range', validation.errorBn || 'নির্ধারিত সীমার বাইরে')}</span>
-                    </div>
-                  )}
-
-                  {/* Number Control with ± and Fraction Buttons */}
-                  <div className="flex items-center justify-between gap-1 sm:gap-2 pt-2 border-t border-stone-200">
-                    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleStepChange(field, displayUnit === 'cm' ? -0.4 : -0.5)}
-                        className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-white border border-stone-300 hover:bg-amber-50 text-stone-800 flex items-center justify-center transition-colors active:scale-95 shadow-xs cursor-pointer"
-                        title={displayUnit === 'cm' ? '-1 cm' : '-0.5 inch'}
-                      >
-                        <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleStepChange(field, displayUnit === 'cm' ? -0.2 : -(field.step || 0.25))}
-                        className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-white border border-stone-300 hover:bg-amber-50 text-stone-800 text-xs font-bold flex items-center justify-center transition-colors active:scale-95 shadow-xs cursor-pointer"
-                        title={displayUnit === 'cm' ? '-0.5 cm' : `-${field.step || 0.25} inch`}
-                      >
-                        {displayUnit === 'cm' ? '-.5' : field.step && field.step !== 0.25 ? `-${field.step}` : '-¼"'}
-                      </button>
-                    </div>
-
-                    {/* Central Display / Direct Input */}
-                    <div className="flex items-baseline justify-center gap-0.5 sm:gap-1 bg-white px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border-2 border-amber-600 shadow-xs min-w-[75px] sm:min-w-[95px]">
-                      <NumericInput
-                        inputMode="decimal"
-                        step={displayUnit === 'cm' ? '0.5' : String(field.step || 0.25)}
-                        min={Number(minDisplay)}
-                        max={Number(maxDisplay)}
-                        value={displayVal}
-                        fallbackOnBlur={Number(displayVal)}
-                        commitEmptyAs={undefined}
-                        onValueChange={(val) => handleValueChange(field, val)}
-                        className="w-12 sm:w-16 text-center font-bold text-base sm:text-lg text-[#18202C] bg-transparent focus:outline-none font-mono"
-                      />
-                      <span className="text-xs font-bold text-amber-800">{displayUnit}</span>
-                    </div>
-
-                    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleStepChange(field, displayUnit === 'cm' ? 0.2 : (field.step || 0.25))}
-                        className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-white border border-stone-300 hover:bg-amber-50 text-stone-800 text-xs font-bold flex items-center justify-center transition-colors active:scale-95 shadow-xs cursor-pointer"
-                        title={displayUnit === 'cm' ? '+0.5 cm' : `+${field.step || 0.25} inch`}
-                      >
-                        {displayUnit === 'cm' ? '+.5' : field.step && field.step !== 0.25 ? `+${field.step}` : '+¼"'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleStepChange(field, displayUnit === 'cm' ? 0.4 : 0.5)}
-                        className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-white border border-stone-300 hover:bg-amber-50 text-stone-800 flex items-center justify-center transition-colors active:scale-95 shadow-xs cursor-pointer"
-                        title={displayUnit === 'cm' ? '+1 cm' : '+0.5 inch'}
-                      >
-                        <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                      </button>
-                    </div>
-                  </div>
+          {/* DETAILED MEASUREMENT INPUTS & LIVE GUIDE (Always open in Manual mode; foldable in Preset mode) */}
+          {showDetailedFields && (
+            <div className="space-y-3.5 pt-1">
+              {/* Header Bar with Points count and Guide Toggle */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1E2530]">
+                    {t(
+                      `Garment Measurements (${displayUnit === 'inch' ? 'Inches' : 'CM'})`,
+                      `পোশাকের প্রতিটি অংশের মাপ (${displayUnit === 'inch' ? 'ইঞ্চিতে' : 'সেমিতে'})`
+                    )}
+                  </h3>
+                  <p className="text-[11px] text-[#5C6677]">
+                    {t('Tap Guide on any field for step-by-step measuring instructions.', 'যেকোনো মাপের পাশে থাকা "গাইড" বাটনে ট্যাপ করে চিত্রসহ মাপার নিয়ম দেখুন।')}
+                  </p>
                 </div>
-              );
-            })}
-          </div>
+
+                <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => setShowLiveGuidePanel(!showLiveGuidePanel)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 transition-colors cursor-pointer min-h-[34px] ${
+                      showLiveGuidePanel 
+                        ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]' 
+                        : 'bg-[#EFECE6] text-[#1E2530] border-[#C5CBD4] hover:bg-[#E2DDD4]'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>{showLiveGuidePanel ? t('Hide Live Guide', 'লাইভ গাইড লুকান') : t('Show Live Guide', 'লাইভ গাইড দেখুন')}</span>
+                  </button>
+
+                  <span className="text-xs text-[#434C5E] font-mono tabular-nums font-semibold">
+                    {fmtNum(schemaFields.length)} {t('points', 'পয়েন্ট')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Interactive 'How to Measure' Live Guide Triggered by Hover / Focus */}
+              {showLiveGuidePanel && activeHoveredGuideField && (
+                <div className="animate-fadeIn">
+                  <Suspense
+                    fallback={
+                      <div className="h-44 w-full rounded-2xl bg-[#EFECE6]/70 border border-[#DCE0E6]" aria-hidden="true" />
+                    }
+                  >
+                    <HowToMeasureInteractiveGuide
+                      field={activeHoveredGuideField}
+                      garment={activeGarment}
+                      displayUnit={displayUnit}
+                      onUnitChange={setDisplayUnit}
+                      currentValue={getInchValue(activeHoveredGuideField)}
+                      onApplyValue={(valInInch) => setInchMeasurement(activeHoveredGuideField, valInInch)}
+                      isPinned={isGuidePinned}
+                      onTogglePin={() => {
+                        if (isGuidePinned) {
+                          setIsGuidePinned(false);
+                          setPinnedField(null);
+                        } else {
+                          setIsGuidePinned(true);
+                          setPinnedField(activeHoveredGuideField);
+                        }
+                      }}
+                      onClose={() => setShowLiveGuidePanel(false)}
+                      variant="docked"
+                    />
+                  </Suspense>
+                </div>
+              )}
+
+              {/* Interactive Measurement Input Grid */}
+              {schemaFields.length === 0 ? (
+                <div className="p-6 text-center rounded-xl border border-dashed border-[#C5CBD4] bg-[#F6F4EF] text-xs text-[#434C5E]">
+                  {t('No manual measurement points are configured for this garment. You may continue to the next step.', 'এই পোশাকের জন্য আলাদা মাপের ঘর নির্ধারিত নেই। আপনি পরবর্তী ধাপে যেতে পারেন।')}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+                  {schemaFields.map((field) => {
+                    const inchVal = getInchValue(field);
+                    const displayVal = displayUnit === 'cm' ? inchToCm(inchVal) : Number(inchVal.toFixed(2));
+                    const minDisplay = displayUnit === 'cm' ? inchToCm(field.min) : field.min;
+                    const maxDisplay = displayUnit === 'cm' ? inchToCm(field.max) : field.max;
+                    const validation = validateMeasurementValue(inchVal, field);
+                    const isGuideFocused = showLiveGuidePanel && activeHoveredGuideField?.key === field.key;
+                    const smallStepLabelNeg =
+                      displayUnit === 'cm'
+                        ? t('-0.5', '-০.৫')
+                        : field.step && field.step !== 0.25
+                        ? `-${fmtNum(field.step)}`
+                        : t('-¼"', '-¼"');
+                    const smallStepLabelPos =
+                      displayUnit === 'cm'
+                        ? t('+0.5', '+০.৫')
+                        : field.step && field.step !== 0.25
+                        ? `+${fmtNum(field.step)}`
+                        : t('+¼"', '+¼"');
+
+                    return (
+                      <div 
+                        key={field.key}
+                        onMouseEnter={() => {
+                          setHoveredField(field);
+                          setLastHoveredField(field);
+                        }}
+                        onMouseLeave={() => {
+                          setHoveredField(null);
+                        }}
+                        onFocus={() => {
+                          setFocusedField(field);
+                          setLastHoveredField(field);
+                        }}
+                        className={`p-3.5 sm:p-4 rounded-xl border transition-all duration-150 flex flex-col justify-between gap-3 ${
+                          !validation.valid
+                            ? 'border-[#F87171] bg-[#FEF2F2]/60'
+                            : isGuideFocused
+                            ? 'border-[#2C3A52] ring-1 ring-[#2C3A52]/25 bg-[#E8ECF2]/45'
+                            : 'border-[#DCE0E6] bg-[#F6F4EF]/75 hover:bg-[#FCFBF8] hover:border-[#2C3A52]/50'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveInteractiveModalField(field);
+                              }}
+                              className="p-1.5 rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
+                              title={t('Open 3-step measuring guide', 'চিত্রসহ মাপার নির্দেশিকা খুলুন')}
+                              aria-label={t(`Open measuring guide for ${field.label_en}`, `${field.label_bn} মাপার গাইড খুলুন`)}
+                            >
+                              <img 
+                                src={field.image || `/diagrams/${field.diagram || (field.key.includes('shoulder') ? 'shoulder' : field.key.includes('chest') ? 'chest' : field.key.includes('waist') ? 'waist' : field.key.includes('sleeve') ? 'sleeve' : field.key.includes('neck') ? 'neck' : 'length')}.svg`} 
+                                alt="" 
+                                referrerPolicy="no-referrer"
+                                className={`w-7 h-7 ${field.image ? 'object-cover rounded' : 'object-contain'}`} 
+                                onError={(e) => { (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg'; }}
+                              />
+                            </button>
+
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <h4 className="text-sm sm:text-[15px] font-bold text-[#1E2530] leading-snug">
+                                  {t(field.label_en, field.label_bn)}
+                                  {field.required !== false && (
+                                    <span className="text-[#B91C1C] ml-0.5" aria-hidden="true">*</span>
+                                  )}
+                                </h4>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setActiveInteractiveModalField(field);
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md cursor-pointer transition-colors font-semibold bg-[#EFECE6] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] whitespace-nowrap"
+                                >
+                                  <Eye className="w-3 h-3 shrink-0" />
+                                  <span>{t('Guide', 'গাইড')}</span>
+                                </button>
+                              </div>
+                              <p className="text-[11px] text-[#434C5E] line-clamp-1">
+                                {t(field.hint_en || '', field.hint_bn || '')}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="text-right shrink-0">
+                            <span className="text-[11px] font-mono tabular-nums text-[#434C5E] font-medium block">
+                              {fmtNum(minDisplay)}–{fmtNum(maxDisplay)} {unitShort}
+                            </span>
+                            {displayUnit === 'cm' && (
+                              <span className="text-[10px] text-[#5C6677] font-mono tabular-nums block mt-0.5">
+                                ≈ {fmtNum(inchVal.toFixed(1))}"
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {!validation.valid && (
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B91C1C]">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              {lang === 'bn'
+                                ? toBengaliNumerals(validation.errorBn || 'নির্ধারিত সীমার বাইরে')
+                                : (validation.errorEn || 'Out of range')}
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Number Control with ± and Fraction Buttons */}
+                        <div className="flex items-center justify-between gap-1.5 sm:gap-2 pt-2.5 border-t border-[#DCE0E6]">
+                          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleStepChange(field, -1, 'large')}
+                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                              title={displayUnit === 'cm' ? t('-1 cm', '-১ সেমি') : t('-0.5 inch', '-০.৫ ইঞ্চি')}
+                              aria-label={displayUnit === 'cm' ? t(`Decrease ${field.label_en} by 1 cm`, `${field.label_bn} ১ সেমি কমান`) : t(`Decrease ${field.label_en} by 0.5 inch`, `${field.label_bn} ০.৫ ইঞ্চি কমান`)}
+                            >
+                              <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStepChange(field, -1, 'small')}
+                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-[11px] font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
+                              title={displayUnit === 'cm' ? t('-0.5 cm', '-০.৫ সেমি') : t(`-${field.step || 0.25} inch`, `-${fmtNum(field.step || 0.25)} ইঞ্চি`)}
+                            >
+                              {smallStepLabelNeg}
+                            </button>
+                          </div>
+
+                          {/* Central Display / Direct Input */}
+                          <div className="flex items-baseline justify-center gap-1 bg-[#FCFBF8] px-2 sm:px-3 py-1.5 rounded-lg border-2 border-[#2C3A52]/75 focus-within:border-[#2C3A52] flex-1 min-w-[92px] sm:min-w-[108px] max-w-[140px]">
+                            <NumericInput
+                              inputMode="decimal"
+                              step={displayUnit === 'cm' ? '0.5' : String(field.step || 0.25)}
+                              min={Number(minDisplay)}
+                              max={Number(maxDisplay)}
+                              value={displayVal}
+                              fallbackOnBlur={Number(displayVal)}
+                              commitEmptyAs={undefined}
+                              onValueChange={(val) => handleValueChange(field, val)}
+                              className="w-14 sm:w-16 text-center font-bold text-base sm:text-lg text-[#1E2530] bg-transparent focus:outline-none font-mono tabular-nums"
+                            />
+                            <span className="text-[11px] font-bold text-[#2C3A52] shrink-0 whitespace-nowrap">{unitShort}</span>
+                          </div>
+
+                          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleStepChange(field, 1, 'small')}
+                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-[11px] font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
+                              title={displayUnit === 'cm' ? t('+0.5 cm', '+০.৫ সেমি') : t(`+${field.step || 0.25} inch`, `+${fmtNum(field.step || 0.25)} ইঞ্চি`)}
+                            >
+                              {smallStepLabelPos}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleStepChange(field, 1, 'large')}
+                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                              title={displayUnit === 'cm' ? t('+1 cm', '+১ সেমি') : t('+0.5 inch', '+০.৫ ইঞ্চি')}
+                              aria-label={displayUnit === 'cm' ? t(`Increase ${field.label_en} by 1 cm`, `${field.label_bn} ১ সেমি বাড়ান`) : t(`Increase ${field.label_en} by 0.5 inch`, `${field.label_bn} ০.৫ ইঞ্চি বাড়ান`)}
+                            >
+                              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           )}
 
           {/* Save Profile Button */}
-          <div className="pt-4 border-t border-stone-200 flex items-center justify-between">
+          <div className="pt-3 border-t border-[#DCE0E6] flex items-center justify-between flex-wrap gap-2">
             <button
+              type="button"
               onClick={() => setShowSaveProfileModal(true)}
-              className="px-4 py-2 bg-amber-50 hover:bg-amber-100 text-amber-950 text-xs font-bold rounded-xl border border-amber-200 flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="px-4 py-2.5 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] text-xs font-bold rounded-xl border border-[#C5CBD4] flex items-center gap-2 transition-colors cursor-pointer min-h-[40px]"
             >
-              <Save className="w-3.5 h-3.5 text-amber-700" />
-              {t('Save these measurements as a named profile', 'এই মাপগুলো ভবিষ্যৎ ব্যবহারের জন্য প্রোফাইলে সেভ করুন')}
+              <Save className="w-3.5 h-3.5 text-[#2C3A52]" />
+              <span>{t('Save these measurements as a named profile', 'এই মাপগুলো ভবিষ্যৎ ব্যবহারের জন্য প্রোফাইলে সেভ করুন')}</span>
             </button>
           </div>
         </div>
@@ -918,16 +1170,14 @@ export const MeasurementForm: React.FC = () => {
 
       {/* 2. REFERENCE SAMPLE CLOTHING PANEL */}
       {measurementMethod === 'reference_sample' && (
-        <UseMyClothesReference
-          onProceed={handleProceedToPickup}
-        />
+        <UseMyClothesReference />
       )}
 
-      {/* Interactive Step-by-Step 'How to Measure' Modal (Triggered by Guide button or Preview) */}
+      {/* Interactive Step-by-Step 'How to Measure' Modal (Triggered by Guide button) */}
       {activeInteractiveModalField && (
         <ViewportPortal>
           <div
-            className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn"
+            className="fixed inset-0 z-50 bg-[#1E2530]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn"
             onClick={(e) => { if (e.target === e.currentTarget) setActiveInteractiveModalField(null); }}
             role="dialog"
             aria-modal="true"
@@ -942,39 +1192,10 @@ export const MeasurementForm: React.FC = () => {
                   field={activeInteractiveModalField}
                   garment={activeGarment}
                   displayUnit={displayUnit}
+                  onUnitChange={setDisplayUnit}
                   currentValue={getInchValue(activeInteractiveModalField)}
-                  onApplyValue={(val) => handleValueChange(activeInteractiveModalField, val)}
+                  onApplyValue={(valInInch) => setInchMeasurement(activeInteractiveModalField, valInInch)}
                   onClose={() => setActiveInteractiveModalField(null)}
-                  variant="modal"
-                />
-              </Suspense>
-            </div>
-          </div>
-        </ViewportPortal>
-      )}
-
-      {/* Fallback Legacy Diagram Preview if triggered via other legacy components */}
-      {activeDiagramPreview && !activeInteractiveModalField && (
-        <ViewportPortal>
-          <div
-            className="fixed inset-0 z-50 bg-stone-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn"
-            onClick={(e) => { if (e.target === e.currentTarget) setActiveDiagramPreview(null); }}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="max-w-xl w-full flex flex-col rounded-2xl shadow-2xl animate-modalPop">
-              <Suspense
-                fallback={
-                  <div className="h-64 w-full rounded-2xl bg-[#FCFBF8] border border-[#DCE0E6]" aria-hidden="true" />
-                }
-              >
-                <HowToMeasureInteractiveGuide
-                  field={activeDiagramPreview.field}
-                  garment={activeGarment}
-                  displayUnit={displayUnit}
-                  currentValue={getInchValue(activeDiagramPreview.field)}
-                  onApplyValue={(val) => handleValueChange(activeDiagramPreview.field, val)}
-                  onClose={() => setActiveDiagramPreview(null)}
                   variant="modal"
                 />
               </Suspense>
@@ -988,26 +1209,27 @@ export const MeasurementForm: React.FC = () => {
         <ModalShell
           onClose={() => setShowSaveProfileModal(false)}
           maxWidthClass="max-w-md"
-          backdropClassName="bg-stone-900/60 backdrop-blur-xs"
-          panelClassName="bg-white border-stone-200 text-stone-900"
-          headerClassName="border-stone-200 bg-white"
-          footerClassName="border-stone-200 bg-stone-50"
-          title={<span className="font-serif-title">{t('Save Measurement Profile', 'মাপের প্রোফাইল সেভ করুন')}</span>}
-          subtitle={t('Give this profile a name so you can reuse these measurements in 1-click next time.', 'পরের বার এক ক্লিকে ব্যবহারের জন্য এই মাপটির একটি নাম দিন।')}
+          backdropClassName="modal-backdrop-dorji"
+          panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
+          headerClassName="border-[#DCE0E6] bg-[#EFECE6]"
+          footerClassName="border-[#DCE0E6] bg-[#F6F4EF]"
+          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#DCE0E6]/60"
+          title={<span className="font-serif-title text-[#1E2530]">{t('Save Measurement Profile', 'মাপের প্রোফাইল সেভ করুন')}</span>}
+          subtitle={t('Give this profile a name so you can reuse these measurements in 1-tap next time.', 'পরের বার এক ট্যাপে ব্যবহারের জন্য এই মাপটির একটি নাম দিন।')}
           bodyClassName="p-5 sm:p-6 space-y-3 text-xs"
           footer={
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowSaveProfileModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-stone-700 bg-white border border-stone-200 hover:bg-stone-100 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#1E2530] bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] cursor-pointer"
               >
                 {t('Cancel', 'বাতিল')}
               </button>
               <button
                 type="button"
                 onClick={handleSaveProfile}
-                className="px-4 py-2 rounded-xl bg-amber-900 hover:bg-amber-950 text-white text-xs font-bold shadow-xs cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold shadow-xs cursor-pointer"
               >
                 {t('Save Profile', 'সেভ করুন')}
               </button>
@@ -1015,8 +1237,8 @@ export const MeasurementForm: React.FC = () => {
           }
         >
           <div>
-            <label className="font-bold text-stone-800 block mb-1">
-              {t('Profile Nickname (e.g. My Festive Fit, Regular Panjabi/Kameez)', 'প্রোফাইলের নাম (যেমন: আমার উৎসবের মাপ, নিয়মিত পাঞ্জাবি/থ্রি-পিস)')}
+            <label className="font-bold text-[#1E2530] block mb-1">
+              {t('Profile Nickname (e.g. My Festive Fit, Regular Panjabi)', 'প্রোফাইলের নাম (যেমন: আমার উৎসবের মাপ, নিয়মিত পাঞ্জাবি)')}
             </label>
             <input
               ref={profileNameInputRef}
@@ -1024,20 +1246,20 @@ export const MeasurementForm: React.FC = () => {
               value={profileNameInput}
               onChange={(e) => setProfileNameInput(e.target.value)}
               placeholder={t('My Comfort Fit Panjabi', 'আমার পছন্দের পাঞ্জাবির মাপ')}
-              className="w-full p-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-700"
+              className="w-full p-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 focus:border-[#2C3A52]"
             />
           </div>
 
           <div>
-            <label className="font-bold text-stone-800 block mb-1">
-              {t('Person Name (ব্যক্তির নাম)', 'ব্যক্তির নাম')}
+            <label className="font-bold text-[#1E2530] block mb-1">
+              {t('Person Name', 'ব্যক্তির নাম')}
             </label>
             <input
               type="text"
               value={personNameInput}
               onChange={(e) => setPersonNameInput(e.target.value)}
-              placeholder={t('Tanvir / Nuha / Abbu / Ammu', 'তানভীর / নুহা / আব্বু / আম্মু')}
-              className="w-full p-2.5 rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-700"
+              placeholder={t('Tanvir / Nuha / Dad / Mom', 'তানভীর / নুহা / আব্বু / আম্মু')}
+              className="w-full p-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 focus:border-[#2C3A52]"
             />
           </div>
         </ModalShell>
@@ -1076,7 +1298,11 @@ export const MeasurementForm: React.FC = () => {
             onClick={handleProceedToPickup}
             className="px-6 py-3 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer"
           >
-            <span>{t('Continue to Fabric & Pickup Details', 'পরবর্তী ধাপ: কাপড় ও পিকআপ')}</span>
+            <span>
+              {hasPickupStep
+                ? t('Continue to Pickup & Delivery', 'পরবর্তী ধাপ: পিকআপ ও ঠিকানা')
+                : t('Continue to Delivery Details', 'পরবর্তী ধাপ: ডেলিভারি ঠিকানা')}
+            </span>
             <ArrowRight className="w-4 h-4 text-[#FCFBF8]" />
           </button>
         </div>
@@ -1212,7 +1438,7 @@ export const MeasurementForm: React.FC = () => {
                 </div>
                 <p className="text-[11px] text-[#434C5E] mt-1">
                   {selectedShopFabric
-                    ? `${lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn} (${fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} ${t('Gaz', 'গজ')})`
+                    ? `${lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn} (${fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} ${t('Gaz', 'গজ')})`
                     : t('Pick cloth from our catalog and return here.', 'ক্যাটালগ থেকে কাপড় বেছে আবার এখানে ফিরুন।')}
                 </p>
               </button>
@@ -1224,7 +1450,7 @@ export const MeasurementForm: React.FC = () => {
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={selectedShopFabric.image}
-                  alt={selectedShopFabric.nameEn}
+                  alt={t(selectedShopFabric.nameEn, selectedShopFabric.nameBn)}
                   className="w-11 h-11 rounded-lg object-cover border border-[#C5CBD4] shrink-0"
                   referrerPolicy="no-referrer"
                 />
@@ -1233,7 +1459,7 @@ export const MeasurementForm: React.FC = () => {
                     {lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn}
                   </p>
                   <p className="text-[11px] text-[#434C5E] font-mono tabular-nums">
-                    {fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} {t('Gaz', 'গজ')} × ৳{selectedShopFabric.pricePerGaz}
+                    {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} × {fmtCurrency(selectedShopFabric.pricePerGaz)}
                   </p>
                 </div>
               </div>
@@ -1287,34 +1513,34 @@ export const MeasurementForm: React.FC = () => {
             <div className="flex justify-between text-[#434C5E]">
               <span>{t('Stitching & Custom Styling', 'সেলাই ও কাস্টম ডিজাইন')}</span>
               <span className="font-mono tabular-nums font-semibold text-[#1E2530]">
-                ৳{(pricing.basePrice + pricing.customizationTotal).toLocaleString()}
+                {fmtCurrency(pricing.basePrice + pricing.customizationTotal)}
               </span>
             </div>
             {fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric && (
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Store Fabric', 'স্টোরের কাপড়')}</span>
                 <span className="font-mono tabular-nums font-semibold text-[#1E2530]">
-                  +৳{Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz).toLocaleString()}
+                  +{fmtCurrency(Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz))}
                 </span>
               </div>
             )}
             {fabricDetails.needLiningAstra && (
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Cotton Lining (Astra)', 'এস্টার লাইনিং')}</span>
-                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">+৳150</span>
+                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">+{fmtCurrency(150)}</span>
               </div>
             )}
             <div className="flex justify-between pt-1.5 border-t border-[#C5CBD4] font-bold text-[#1E2530] text-sm">
               <span>{t('Item Total', 'আইটেম মোট')}</span>
               <span className="font-mono tabular-nums">
-                ৳{(
+                {fmtCurrency(
                   pricing.basePrice +
                   pricing.customizationTotal +
                   (fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric
                     ? Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz)
                     : 0) +
                   (fabricDetails.needLiningAstra ? 150 : 0)
-                ).toLocaleString()}
+                )}
               </span>
             </div>
           </div>
@@ -1348,7 +1574,7 @@ export const MeasurementForm: React.FC = () => {
             <div className="flex items-center justify-between gap-2 font-bold text-[#1E2530] text-sm">
               <span>{t(postAddSummary.garmentNameEn, postAddSummary.garmentNameBn)}</span>
               <span className="font-mono tabular-nums text-[#2C3A52]">
-                ৳{postAddSummary.totalPrice.toLocaleString()}
+                {fmtCurrency(postAddSummary.totalPrice)}
               </span>
             </div>
             <p className="text-[11px] text-[#434C5E]">

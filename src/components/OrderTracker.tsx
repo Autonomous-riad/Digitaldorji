@@ -810,12 +810,12 @@ export const OrderTracker: React.FC = () => {
 
                       {/* Matching Note from History */}
                       {currentOrder.statusHistory.find(h => h.stage === meta.stage) && (
-                        <p className="text-[11px] text-purple-950/60 mt-2 pt-2 border-t border-purple-200 flex items-center justify-between font-mono">
-                          <span>📝 {t(
+                        <p className="text-[11px] text-purple-950/60 mt-2 pt-2 border-t border-purple-200 flex items-center justify-between gap-2 font-mono">
+                          <span className="min-w-0 break-words">📝 {t(
                             currentOrder.statusHistory.find(h => h.stage === meta.stage)?.noteEn || '',
                             currentOrder.statusHistory.find(h => h.stage === meta.stage)?.noteBn || ''
                           )}</span>
-                          <span className="text-[10px] text-purple-950/60">
+                          <span className="text-[10px] text-purple-950/60 shrink-0 whitespace-nowrap">
                             {new Date(currentOrder.statusHistory.find(h => h.stage === meta.stage)!.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                           </span>
                         </p>
@@ -915,21 +915,21 @@ export const OrderTracker: React.FC = () => {
             <h4 className="font-bold text-purple-950 pb-2 border-b border-purple-100">
               {t('Garment & Delivery Specs', 'পোশাকের বিবরণ')}
             </h4>
-            <div className="flex items-center justify-between">
-              <span className="text-purple-950/60">{t('Item:', 'পোশাক:')}</span>
-              <span className="font-bold text-purple-900">{t(currentOrder.garment.nameEn, currentOrder.garment.nameBn)}</span>
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-purple-950/60 shrink-0">{t('Item:', 'পোশাক:')}</span>
+              <span className="font-bold text-purple-900 text-right min-w-0 break-words">{t(currentOrder.garment.nameEn, currentOrder.garment.nameBn)}</span>
             </div>
             {currentOrder.fabricDetails && (
-              <div className="flex items-center justify-between">
-                <span className="text-purple-950/60">{t('Fabric Length:', 'কাপড়:')}</span>
-                <span className="font-bold text-purple-900">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-purple-950/60 shrink-0">{t('Fabric Length:', 'কাপড়:')}</span>
+                <span className="font-bold text-purple-900 text-right min-w-0 break-words">
                   {currentOrder.fabricDetails.lengthGaz} Gaz ({currentOrder.fabricDetails.fabricType})
                 </span>
               </div>
             )}
-            <div className="flex items-center justify-between">
-              <span className="text-purple-950/60">{t('Payment:', 'পেমেন্ট:')}</span>
-              <span className="font-bold text-purple-900 uppercase tabular-nums">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-purple-950/60 shrink-0">{t('Payment:', 'পেমেন্ট:')}</span>
+              <span className="font-bold text-purple-900 uppercase font-mono tabular-nums shrink-0 whitespace-nowrap">
                 {currentOrder.paymentMethod} (৳{Number(currentOrder.grandTotal || 0).toLocaleString()})
               </span>
             </div>

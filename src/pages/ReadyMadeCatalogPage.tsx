@@ -839,14 +839,15 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               type="button"
               onClick={() => setOnlyInStock(!onlyInStock)}
               aria-pressed={onlyInStock}
-              className={`h-9 sm:h-[34px] w-full sm:w-auto px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
+              className={`h-9 sm:h-[34px] w-full sm:w-auto px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 onlyInStock
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 shadow-2xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
               }`}
             >
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${onlyInStock ? 'bg-emerald-600' : 'bg-cream-400'}`} />
-              <span className="truncate">{t('In Stock', 'স্টক')}</span>
+              <span className="sm:hidden">{t('Stock', 'স্টক')}</span>
+              <span className="hidden sm:inline">{t('In Stock', 'স্টকে আছে')}</span>
             </button>
 
             {/* Collapsible Color / Price / Sale Facets Trigger */}

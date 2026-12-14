@@ -580,17 +580,17 @@ export const AccountPage: React.FC = () => {
 
                       {/* Payment Ledger Card */}
                       <div className="bg-cream-100 rounded-xl p-3 border border-cream-300 text-xs space-y-1">
-                        <div className="flex items-center justify-between text-purple-950/80">
-                          <span className="flex items-center gap-1"><CreditCard className="w-3.5 h-3.5" /> {t('Total Bill:', 'মোট বিল:')}</span>
-                          <span className="font-mono font-bold text-purple-950">{formatBDT(ord.grandTotal || 0)}</span>
+                        <div className="flex items-center justify-between gap-2 text-purple-950/80">
+                          <span className="flex items-center gap-1 min-w-0"><CreditCard className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t('Total Bill:', 'মোট বিল:')}</span></span>
+                          <span className="font-mono tabular-nums font-bold text-purple-950 shrink-0 whitespace-nowrap">{formatBDT(ord.grandTotal || 0)}</span>
                         </div>
-                        <div className="flex items-center justify-between text-emerald-800">
-                          <span>{t('Paid / Advance:', 'পরিশোধিত:')}</span>
-                          <span className="font-mono font-bold">{formatBDT(ord.paidAmount || 0)}</span>
+                        <div className="flex items-center justify-between gap-2 text-emerald-800">
+                          <span className="min-w-0 truncate">{t('Paid / Advance:', 'পরিশোধিত:')}</span>
+                          <span className="font-mono tabular-nums font-bold shrink-0 whitespace-nowrap">{formatBDT(ord.paidAmount || 0)}</span>
                         </div>
-                        <div className="flex items-center justify-between border-t border-cream-300 pt-1 font-bold text-purple-950">
-                          <span>{t('Due Balance:', 'বকেয়া:')}</span>
-                          <span className="font-mono">{formatBDT(ord.dueAmount ?? 0)}</span>
+                        <div className="flex items-center justify-between gap-2 border-t border-cream-300 pt-1 font-bold text-purple-950">
+                          <span className="min-w-0 truncate">{t('Due Balance:', 'বকেয়া:')}</span>
+                          <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(ord.dueAmount ?? 0)}</span>
                         </div>
                       </div>
                     </div>
@@ -625,12 +625,12 @@ export const AccountPage: React.FC = () => {
                             const stageMeta = child ? getStageMeta(child.currentStage) : null;
                             return (
                               <div key={item.id || idx} className="py-1.5 flex items-center justify-between gap-2">
-                                <div className="min-w-0">
+                                <div className="min-w-0 flex-1">
                                   <p className="font-semibold text-[#1E2530] truncate">
                                     {t(item.product_name_en, item.product_name_bn || item.product_name_en)}{' '}
                                     <span className="text-[#434C5E] font-normal tabular-nums">×{item.quantity}</span>
                                   </p>
-                                  <p className="text-[11px] text-[#434C5E]">
+                                  <p className="text-[11px] text-[#434C5E] truncate">
                                     {isTailored
                                       ? isOwnFab
                                         ? t('Own Fabric Stitching', 'নিজস্ব কাপড়ে সেলাই')
@@ -639,14 +639,13 @@ export const AccountPage: React.FC = () => {
                                     · {item.selected_size}
                                   </p>
                                 </div>
-                                <div className="text-right shrink-0">
-                                  {stageMeta ? (
-                                    <span className="text-[11px] font-bold text-[#2C3A52]">
+                                <div className="text-right shrink-0 flex flex-col items-end">
+                                  <span className="text-[11px] font-bold text-[#1E2530] font-mono tabular-nums whitespace-nowrap">
+                                    {formatBDT(item.total_price || 0)}
+                                  </span>
+                                  {stageMeta && (
+                                    <span className="text-[10px] font-semibold text-[#2C3A52] whitespace-nowrap">
                                       {t(stageMeta.stageTitleEn, stageMeta.stageTitleBn)}
-                                    </span>
-                                  ) : (
-                                    <span className="text-[11px] font-semibold text-[#434C5E] tabular-nums">
-                                      {formatBDT(item.total_price || 0)}
                                     </span>
                                   )}
                                 </div>
@@ -659,10 +658,10 @@ export const AccountPage: React.FC = () => {
 
                     {/* Live Order Status Stepper */}
                     <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-bold text-[#1E2530] flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 text-[#2C3A52]" />
-                          <span>{t('Live Order Progress:', 'অর্ডারের লাইভ স্ট্যাটাস:')}</span>
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-[#1E2530] flex items-center gap-1.5 min-w-0">
+                          <Clock className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                          <span className="truncate">{t('Live Order Progress:', 'অর্ডারের লাইভ স্ট্যাটাস:')}</span>
                         </span>
                         <button
                           onClick={() => {
@@ -673,10 +672,10 @@ export const AccountPage: React.FC = () => {
                               }`
                             );
                           }}
-                          className="text-xs font-bold text-[#2C3A52] hover:underline flex items-center gap-1 cursor-pointer"
+                          className="text-xs font-bold text-[#2C3A52] hover:underline flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                         >
                           <span>{t('Full Tracker', 'বিস্তারিত ট্র্যাকার')}</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                         </button>
                       </div>
 

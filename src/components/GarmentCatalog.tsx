@@ -473,7 +473,7 @@ export const GarmentCatalog: React.FC = () => {
           </div>
 
           {/* Search input, Sort dropdown, More Filters & Measurement Guide */}
-          <div className="grid grid-cols-3 gap-1 sm:flex sm:flex-nowrap sm:items-center sm:gap-1.5 flex-1 lg:justify-end">
+          <div className="grid grid-cols-[minmax(0,1.25fr)_auto_auto] gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-1.5 flex-1 lg:justify-end">
             <div className="relative col-span-3 sm:col-span-1 sm:flex-1 sm:min-w-[150px] lg:max-w-xs">
               <Search className="w-3.5 h-3.5 text-[#4B5565] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -517,14 +517,14 @@ export const GarmentCatalog: React.FC = () => {
               type="button"
               onClick={() => setIsFilterPanelOpen((prev) => !prev)}
               aria-expanded={isFilterPanelOpen}
-              className={`h-9 sm:h-[34px] w-full sm:w-auto flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
+              className={`h-9 sm:h-[34px] w-full sm:w-auto flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 isFilterPanelOpen || drawerActiveCount > 0
                   ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
               }`}
             >
               <Filter className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">{t('Filters', 'ফিল্টার')}</span>
+              <span>{t('Filters', 'ফিল্টার')}</span>
               {drawerActiveCount > 0 && (
                 <span className="px-1 py-0.5 rounded-full text-[10px] bg-amber-400 text-purple-950 font-bold shrink-0 tabular-nums leading-none">
                   {drawerActiveCount}
@@ -535,11 +535,11 @@ export const GarmentCatalog: React.FC = () => {
             <button
               onClick={() => setIsGuideOpen(true)}
               aria-label="পরিমাপ নির্দেশিকা খুলুন"
-              className="h-9 sm:h-[34px] w-full sm:w-auto flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 bg-cream-200 hover:bg-cream-300 text-purple-950 text-[11px] sm:text-xs font-semibold rounded-lg border border-cream-300 transition-colors whitespace-nowrap cursor-pointer min-w-0 sm:shrink-0 focus-visible:ring-2 focus-visible:ring-purple-950/20"
+              className="h-9 sm:h-[34px] w-full sm:w-auto flex items-center justify-center gap-1 px-2.5 py-1 bg-cream-200 hover:bg-cream-300 text-purple-950 text-[11px] sm:text-xs font-semibold rounded-lg border border-cream-300 transition-colors whitespace-nowrap cursor-pointer min-w-0 sm:shrink-0 focus-visible:ring-2 focus-visible:ring-purple-950/20"
             >
               <Ruler className="w-3.5 h-3.5 text-purple-800 shrink-0" />
               <span className="hidden xl:inline">{t('Measurement Guide', 'পরিমাপ নির্দেশিকা')}</span>
-              <span className="xl:hidden truncate">{t('Guide', 'গাইড')}</span>
+              <span className="xl:hidden">{t('Guide', 'গাইড')}</span>
             </button>
           </div>
         </div>

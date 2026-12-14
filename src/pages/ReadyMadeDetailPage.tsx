@@ -887,25 +887,25 @@ export const ReadyMadeDetailPage: React.FC = () => {
               </div>
 
               {/* Action Buttons (always visible inline; mirrored in sticky mobile bar) */}
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3 pt-1">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => handleAddToCart(false)}
                   disabled={isOutOfStock}
-                  className="py-3.5 px-3 sm:px-4 bg-cream-200 hover:bg-cream-300 border border-cream-300 disabled:opacity-40 text-purple-950 rounded-xl text-xs sm:text-sm font-bold shadow-2xs hover:shadow-xs transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] whitespace-nowrap"
+                  className="py-3.5 px-2.5 sm:px-4 bg-cream-200 hover:bg-cream-300 border border-cream-300 disabled:opacity-40 text-purple-950 rounded-xl text-xs sm:text-sm font-bold shadow-2xs hover:shadow-xs transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
                 >
                   <ShoppingBag className="w-4 h-4 shrink-0" />
-                  <span>{t('Add to Cart', 'কার্টে যোগ করুন')}</span>
+                  <span className="truncate">{t('Add to Cart', 'কার্টে যোগ করুন')}</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleAddToCart(true)}
                   disabled={isOutOfStock}
-                  className="py-3.5 px-3 sm:px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] whitespace-nowrap"
+                  className="py-3.5 px-2.5 sm:px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
                 >
                   <Sparkles className="w-4 h-4 shrink-0" />
-                  <span>{t('Buy Now', 'এখনই অর্ডার')}</span>
+                  <span className="truncate">{t('Buy Now', 'এখনই অর্ডার')}</span>
                 </button>
               </div>
 
@@ -931,11 +931,11 @@ export const ReadyMadeDetailPage: React.FC = () => {
 
             {/* Product Details Tabs (Fabric, Care, Delivery) */}
             <div className="bg-cream-50 rounded-2xl border border-cream-300 overflow-hidden shadow-2xs">
-              <div className="flex border-b border-cream-300 bg-cream-100/70 text-xs font-bold">
+              <div className="flex overflow-x-auto no-scrollbar border-b border-cream-300 bg-cream-100/70 text-xs font-bold">
                 <button
                   type="button"
                   onClick={() => setActiveTab('fabric')}
-                  className={`flex-1 py-3 px-2 sm:px-4 text-center transition-colors cursor-pointer min-h-[42px] whitespace-nowrap ${
+                  className={`flex-1 shrink-0 py-3 px-3 sm:px-4 text-center transition-colors cursor-pointer min-h-[42px] whitespace-nowrap ${
                     activeTab === 'fabric'
                       ? 'bg-cream-50 text-purple-950 border-b-2 border-purple-950'
                       : 'text-purple-950/70 hover:text-purple-950'
@@ -946,7 +946,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('care')}
-                  className={`flex-1 py-3 px-2 sm:px-4 text-center transition-colors cursor-pointer min-h-[42px] whitespace-nowrap ${
+                  className={`flex-1 shrink-0 py-3 px-3 sm:px-4 text-center transition-colors cursor-pointer min-h-[42px] whitespace-nowrap ${
                     activeTab === 'care'
                       ? 'bg-cream-50 text-purple-950 border-b-2 border-purple-950'
                       : 'text-purple-950/70 hover:text-purple-950'
@@ -957,7 +957,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveTab('delivery')}
-                  className={`flex-1 py-3 px-2 sm:px-4 text-center transition-colors cursor-pointer min-h-[42px] whitespace-nowrap ${
+                  className={`flex-1 shrink-0 py-3 px-3 sm:px-4 text-center transition-colors cursor-pointer min-h-[42px] whitespace-nowrap ${
                     activeTab === 'delivery'
                       ? 'bg-cream-50 text-purple-950 border-b-2 border-purple-950'
                       : 'text-purple-950/70 hover:text-purple-950'
@@ -1028,35 +1028,36 @@ export const ReadyMadeDetailPage: React.FC = () => {
       {/* Slim Fixed Mobile Bottom Order Bar (sits cleanly above MobileBottomNav) */}
       <ViewportPortal lockScroll={false}>
         <div className="md:hidden fixed bottom-[56px] left-0 right-0 z-40 bg-cream-50/95 backdrop-blur-md border-t border-cream-300 px-3 py-2 shadow-[0_-4px_12px_rgba(30,37,48,0.08)]">
-          <div className="flex items-center justify-between gap-2.5 max-w-lg mx-auto">
+          <div className="flex items-center justify-between gap-2 max-w-lg mx-auto">
             <div className="min-w-0 shrink-0 tabular-nums">
-              <span className="text-[10px] text-[#434C5E] block leading-none">
+              <span className="text-[10px] text-[#434C5E] block leading-none truncate max-w-[110px]">
                 {selectedSize ? `${selectedSize} · ×${quantity}` : t('Total', 'মোট')}
               </span>
-              <span className="text-base font-extrabold text-purple-950 font-mono leading-tight">
+              <span className="text-base font-extrabold text-purple-950 font-mono leading-tight whitespace-nowrap">
                 {formatPrice(liveTotalPrice)}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 flex-1 justify-end">
+            <div className="flex items-center gap-1.5 flex-1 justify-end min-w-0">
               <button
                 type="button"
                 onClick={() => handleAddToCart(false)}
                 disabled={isOutOfStock}
-                className="px-3 py-2 bg-cream-200 hover:bg-cream-300 border border-cream-300 disabled:opacity-40 text-purple-950 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer min-h-[42px] whitespace-nowrap"
+                aria-label={t('Add to Cart', 'কার্টে যোগ করুন')}
+                className="w-11 h-11 px-0 min-[410px]:w-auto min-[410px]:px-3 py-2 bg-cream-200 hover:bg-cream-300 border border-cream-300 disabled:opacity-40 text-purple-950 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
               >
-                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                <span>{t('Cart', 'কার্ট')}</span>
+                <ShoppingBag className="w-4 h-4 shrink-0" />
+                <span className="hidden min-[410px]:inline">{t('Cart', 'কার্ট')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleAddToCart(true)}
                 disabled={isOutOfStock}
-                className="flex-1 max-w-[165px] px-3.5 py-2 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 cursor-pointer min-h-[42px] whitespace-nowrap"
+                className="flex-1 min-w-0 max-w-[195px] h-11 px-3 py-2 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span>{isOutOfStock ? t('Sold Out', 'স্টক শেষ') : t('Buy Now', 'এখনই অর্ডার')}</span>
+                <span className="truncate">{isOutOfStock ? t('Sold Out', 'স্টক শেষ') : t('Buy Now', 'এখনই অর্ডার')}</span>
               </button>
             </div>
           </div>

@@ -86,36 +86,37 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           }}
         />
 
-        {/* Top Badges */}
+        {/* Top Badges (Simplified on <sm to prevent corner collision on 2-col mobile cards) */}
         <div className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 flex flex-col gap-1 z-10">
           {isSale && (
-            <span className="px-2 py-0.5 bg-rose-600 text-white text-[10px] font-extrabold rounded-md shadow-sm tracking-wide tabular-nums">
+            <span className="px-1.5 sm:px-2 py-0.5 bg-rose-600 text-white text-[10px] font-extrabold rounded-md shadow-sm tracking-wide tabular-nums whitespace-nowrap">
               {discountPercent}% {t('OFF', 'ছাড়')}
             </span>
           )}
 
           {product.featured && (
-            <span className="px-2 py-0.5 bg-amber-500 text-purple-950 text-[10px] font-bold rounded-md shadow-sm flex items-center gap-1">
-              <Sparkles className="w-2.5 h-2.5 text-purple-950" />
+            <span className={`${isSale ? 'hidden sm:flex' : 'flex'} px-1.5 sm:px-2 py-0.5 bg-amber-500 text-purple-950 text-[10px] font-bold rounded-md shadow-sm items-center gap-1 whitespace-nowrap`}>
+              <Sparkles className="w-2.5 h-2.5 text-purple-950 shrink-0" />
               <span>{t('Featured', 'বিশেষ')}</span>
             </span>
           )}
         </div>
 
-        {/* Stock Status Badge (Top-right) */}
+        {/* Stock Status Badge (Top-right: urgent states always visible; routine In Stock desktop-only) */}
         <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 z-10">
           {isOutOfStock ? (
-            <span className="px-2 py-0.5 bg-purple-950/95 text-cream-50 text-[9px] font-bold rounded-md shadow-xs">
+            <span className="px-1.5 sm:px-2 py-0.5 bg-purple-950/95 text-cream-50 text-[9px] font-bold rounded-md shadow-xs whitespace-nowrap">
               {t('Sold Out', 'স্টক শেষ')}
             </span>
           ) : isLowStock ? (
-            <span className="px-2 py-0.5 bg-amber-500 text-purple-950 text-[9px] font-bold rounded-md flex items-center gap-1 shadow-xs">
-              <AlertTriangle className="w-2.5 h-2.5" />
-              <span>{t(stockStatus.labelEn, stockStatus.labelBn)}</span>
+            <span className="px-1.5 sm:px-2 py-0.5 bg-amber-500 text-purple-950 text-[9px] font-bold rounded-md flex items-center gap-1 shadow-xs whitespace-nowrap">
+              <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+              <span className="sm:hidden">{t(stockStatus.compactEn, stockStatus.compactBn)}</span>
+              <span className="hidden sm:inline">{t(stockStatus.labelEn, stockStatus.labelBn)}</span>
             </span>
           ) : (
-            <span className="px-1.5 py-0.5 bg-emerald-700/95 text-white text-[9px] font-semibold rounded-md flex items-center gap-1 shadow-xs">
-              <Check className="w-2.5 h-2.5" />
+            <span className="hidden sm:flex px-1.5 py-0.5 bg-emerald-700/95 text-white text-[9px] font-semibold rounded-md items-center gap-1 shadow-xs whitespace-nowrap">
+              <Check className="w-2.5 h-2.5 shrink-0" />
               <span>{t('In Stock', 'স্টকে আছে')}</span>
             </span>
           )}
@@ -186,16 +187,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
 
         {/* Pricing and Action: bottom aligned with mt-auto */}
         <div className="mt-auto pt-2 sm:pt-2.5 border-t border-cream-300 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
-          <div className="flex items-baseline justify-between sm:block">
-            <span className="text-[10px] sm:text-[11px] font-medium text-[#3B4454] block leading-none mb-0.5">
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="hidden sm:block text-[11px] font-medium text-[#3B4454] leading-none">
               {isSale ? t('Offer', 'অফার মূল্য') : t('Price', 'মূল্য')}
             </span>
-            <div className="flex items-baseline gap-1 tabular-nums">
-              <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono leading-tight">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
+              <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono leading-tight shrink-0 whitespace-nowrap">
                 {formatBDT(product.sale_price ?? product.base_price, { useBanglaNumerals: lang === 'bn' })}
               </span>
               {isSale && (
-                <span className="text-[10px] sm:text-xs text-[#656B60] line-through font-mono">
+                <span className="text-[11px] sm:text-xs text-[#656B60] line-through font-mono shrink-0 whitespace-nowrap">
                   {formatBDT(product.base_price, { useBanglaNumerals: lang === 'bn' })}
                 </span>
               )}

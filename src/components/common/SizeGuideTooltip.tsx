@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useTailor } from '../../context/TailorContext';
 import { GarmentItem } from '../../types/tailor';
 import { ViewportPortal } from './ViewportPortal';
+import { toBengaliNumerals } from '../../utils/currency';
 import {
   Ruler,
   X,
@@ -167,7 +168,8 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
   onSelectSize,
   className = '',
 }) => {
-  const { t } = useTailor();
+  const { t, lang } = useTailor();
+  const fmtNum = (val: number | string) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
 
   const hasGarmentPresets = Boolean(
     activeGarment?.sizePresets && Object.keys(activeGarment.sizePresets).length > 0
@@ -329,11 +331,10 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
 
   const convertVal = (valIn: number): string => {
     if (!valIn) return '-';
-    if (unit === 'cm') {
-      return (valIn * 2.54).toFixed(1);
-    }
-    return valIn.toString();
+    const raw = unit === 'cm' ? (valIn * 2.54).toFixed(1) : valIn.toString();
+    return fmtNum(raw);
   };
+  const unitSuffix = unit === 'inch' ? '"' : t(' cm', ' সেমি');
 
   // Automated Size Recommendation Calculator
   const recommendedRow = useMemo(() => {
@@ -576,13 +577,14 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                       <div className="flex items-center gap-2">
                         <input
                           type="number"
+                          inputMode="decimal"
                           value={userPrimaryInput}
                           onChange={(e) => setUserPrimaryInput(e.target.value)}
                           placeholder={unit === 'inch' ? defaultPrimaryInch.toString() : Math.round(defaultPrimaryInch * 2.54).toString()}
                           className="w-full px-3.5 py-2 rounded-xl bg-[#FCFBF8] border border-[#C5CBD4] text-sm font-bold text-[#1E2530] font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                         />
                         <span className="text-xs font-bold text-[#434C5E] font-mono shrink-0">
-                          {unit === 'inch' ? 'in' : 'cm'}
+                          {unit === 'inch' ? t('in', 'ইঞ্চি') : t('cm', 'সেমি')}
                         </span>
                       </div>
                     </div>
@@ -626,11 +628,11 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                           </span>
                           <span className="text-xs text-[#434C5E] font-mono tabular-nums">
                             {recommendedRow.chestIn > 0
-                              ? `${t('Chest:', 'চেস্ট:')} ${convertVal(recommendedRow.chestIn)}${unit === 'inch' ? '"' : 'cm'}`
+                              ? `${t('Chest:', 'চেস্ট:')} ${convertVal(recommendedRow.chestIn)}${unitSuffix}`
                               : ''}
                             {recommendedRow.chestIn > 0 && recommendedRow.waistIn > 0 ? ' · ' : ''}
                             {recommendedRow.waistIn > 0
-                              ? `${t('Waist:', 'কোমর:')} ${convertVal(recommendedRow.waistIn)}${unit === 'inch' ? '"' : 'cm'}`
+                              ? `${t('Waist:', 'কোমর:')} ${convertVal(recommendedRow.waistIn)}${unitSuffix}`
                               : ''}
                           </span>
                         </div>
@@ -651,8 +653,8 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                 {/* Standard Measurement Matrix Table */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <h4 className="font-bold text-xs uppercase tracking-wider text-[#1E2530]">
-                      {t(chartMeta.titleEn, chartMeta.titleBn)} ({unit === 'inch' ? 'Inches' : 'CM'})
+                    <h4 className="font-bold text-xs tracking-wide text-[#1E2530]">
+                      {t(chartMeta.titleEn, chartMeta.titleBn)} ({unit === 'inch' ? t('Inches', 'ইঞ্চি') : t('CM', 'সেমি')})
                     </h4>
                     <span className="text-[11px] text-[#434C5E]">
                       {t('Standard Tailored Dimensions', 'স্ট্যান্ডার্ড দর্জি মাপ')}
@@ -698,7 +700,7 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                                     className="py-3 px-3 text-[#434C5E] font-mono tabular-nums whitespace-nowrap"
                                   >
                                     {convertVal(row.rawMeasurements?.[col.key] ?? 0)}
-                                    {row.rawMeasurements?.[col.key] ? (unit === 'inch' ? '"' : 'cm') : ''}
+                                    {row.rawMeasurements?.[col.key] ? unitSuffix : ''}
                                   </td>
                                 ))}
                                 <td className="py-3 px-3 text-right whitespace-nowrap">
@@ -755,22 +757,22 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                                   {row.size}
                                 </td>
                                 <td className="py-3 px-3 text-[#434C5E] font-mono tabular-nums whitespace-nowrap">
-                                  {convertVal(row.chestIn)}{row.chestIn ? (unit === 'inch' ? '"' : 'cm') : ''}
+                                  {convertVal(row.chestIn)}{row.chestIn ? unitSuffix : ''}
                                 </td>
                                 <td className="py-3 px-3 text-[#434C5E] font-mono tabular-nums whitespace-nowrap">
-                                  {convertVal(row.waistIn)}{row.waistIn ? (unit === 'inch' ? '"' : 'cm') : ''}
+                                  {convertVal(row.waistIn)}{row.waistIn ? unitSuffix : ''}
                                 </td>
                                 <td className="py-3 px-3 text-[#434C5E] font-mono tabular-nums whitespace-nowrap">
-                                  {convertVal(row.hipIn)}{row.hipIn ? (unit === 'inch' ? '"' : 'cm') : ''}
+                                  {convertVal(row.hipIn)}{row.hipIn ? unitSuffix : ''}
                                 </td>
                                 <td className="py-3 px-3 text-[#434C5E] font-mono tabular-nums whitespace-nowrap">
-                                  {convertVal(row.shoulderIn)}{row.shoulderIn ? (unit === 'inch' ? '"' : 'cm') : ''}
+                                  {convertVal(row.shoulderIn)}{row.shoulderIn ? unitSuffix : ''}
                                 </td>
                                 <td className="py-3 px-3 text-[#434C5E] font-mono tabular-nums whitespace-nowrap">
-                                  {convertVal(row.sleeveIn)}{row.sleeveIn ? (unit === 'inch' ? '"' : 'cm') : ''}
+                                  {convertVal(row.sleeveIn)}{row.sleeveIn ? unitSuffix : ''}
                                 </td>
                                 <td className="py-3 px-3 text-[#434C5E] font-mono tabular-nums whitespace-nowrap">
-                                  {convertVal(row.lengthIn)}{row.lengthIn ? (unit === 'inch' ? '"' : 'cm') : ''}
+                                  {convertVal(row.lengthIn)}{row.lengthIn ? unitSuffix : ''}
                                 </td>
                                 <td className="py-3 px-3 text-right whitespace-nowrap">
                                   <button

@@ -227,7 +227,7 @@ interface TailorContextType {
   
   // Profiles
   savedProfiles: SavedMeasurementProfile[];
-  saveCurrentAsProfile: (profileName: string, personName: string) => void;
+  saveCurrentAsProfile: (profileName: string, personName: string, measurementsOverride?: Record<string, number>) => void;
   loadSavedProfile: (profile: SavedMeasurementProfile) => void;
   deleteSavedProfile: (id: string) => void;
 }
@@ -1867,7 +1867,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   // Profile management
-  const saveCurrentAsProfile = (profileName: string, personName: string) => {
+  const saveCurrentAsProfile = (
+    profileName: string,
+    personName: string,
+    measurementsOverride?: Record<string, number>
+  ) => {
     if (!activeGarment) return;
 
     const newProf: SavedMeasurementProfile = {
@@ -1877,7 +1881,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       gender: activeGarment.gender,
       garmentId: activeGarment.id,
       garmentName: activeGarment.nameEn,
-      measurements: { ...measurements },
+      measurements: { ...(measurementsOverride ?? measurements) },
       updatedAt: new Date().toISOString().split('T')[0],
     };
 
@@ -1885,7 +1889,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   };
 
   const loadSavedProfile = (profile: SavedMeasurementProfile) => {
-    const matchedGarment = GARMENTS_DATA.find(g => g.id === profile.garmentId) || activeGarment;
+    const pool = garments.length > 0 ? garments : GARMENTS_DATA;
+    const matchedGarment = pool.find(g => g.id === profile.garmentId) || activeGarment;
     if (matchedGarment) {
       setActiveGarment(matchedGarment);
     }

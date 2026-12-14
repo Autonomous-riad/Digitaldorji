@@ -375,11 +375,13 @@ export const CheckoutReview: React.FC = () => {
                 </span>
               </div>
               <div className="space-y-1.5 flex-1 w-full">
-                <div className="flex items-center justify-between">
-                  <h4 className="font-bold text-slate-950 text-base sm:text-lg font-serif-title">
+                <div className="flex items-start justify-between gap-2 min-w-0">
+                  <h4 className="font-bold text-slate-950 text-base sm:text-lg font-serif-title min-w-0 break-words leading-snug">
                     {t(activeGarment.nameEn, activeGarment.nameBn)}
                   </h4>
-                  <span className="font-black text-slate-950 text-base sm:text-lg font-mono">৳{activeGarment.basePrice}</span>
+                  <span className="font-black text-slate-950 text-base sm:text-lg font-mono tabular-nums shrink-0 whitespace-nowrap">
+                    {formatBDT(activeGarment.basePrice, { useBanglaNumerals: lang === 'bn' })}
+                  </span>
                 </div>
                 <p className="text-xs text-slate-500 font-medium">{t(activeGarment.categoryEn, activeGarment.categoryBn)}</p>
 
@@ -430,12 +432,12 @@ export const CheckoutReview: React.FC = () => {
                   referrerPolicy="no-referrer"
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-950">
+                  <div className="flex items-start justify-between gap-2 min-w-0">
+                    <span className="text-xs font-bold text-slate-950 min-w-0 break-words leading-snug">
                       {t('Shop Provided Fabric:', 'টেইলার শপের কাপড়:')} {fabricDetails.selectedShopFabric.nameEn}
                     </span>
-                    <span className="text-xs font-black text-slate-950 font-mono">
-                      ৳{pricing.fabricCost}
+                    <span className="text-xs font-black text-slate-950 font-mono tabular-nums shrink-0 whitespace-nowrap">
+                      {formatBDT(pricing.fabricCost, { useBanglaNumerals: lang === 'bn' })}
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 mt-0.5">
@@ -727,13 +729,13 @@ export const CheckoutReview: React.FC = () => {
 
           {/* Payment Method Selector */}
           <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-950 flex items-center gap-2 font-serif-title">
-                <Wallet className="w-4 h-4 text-orange-700" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-950 flex items-center gap-2 font-serif-title min-w-0">
+                <Wallet className="w-4 h-4 text-orange-700 shrink-0" />
                 <span>{t('Select Payment Method', 'পেমেন্ট মাধ্যম নির্বাচন')}</span>
               </h3>
-              <span className="text-[11px] font-bold text-green-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-green-700" />
+              <span className="text-[11px] font-bold text-green-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1 shrink-0 whitespace-nowrap">
+                <ShieldCheck className="w-3.5 h-3.5 text-green-700 shrink-0" />
                 SSLCommerz Secured
               </span>
             </div>
@@ -742,55 +744,54 @@ export const CheckoutReview: React.FC = () => {
               {/* SSLCommerz Online Payment (Unified Cards + MFS + Netbanking) */}
               <div
                 onClick={() => setPaymentMethod('sslcommerz')}
-                className={`p-4 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.99] transition-transform duration-100 ease-out ${
+                className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.99] transition-transform duration-100 ease-out ${
                   paymentMethod === 'sslcommerz' || paymentMethod === 'bkash' || paymentMethod === 'nagad'
                     ? 'border-orange-500 bg-orange-50/40 ring-2 ring-orange-500/20'
                     : 'border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-600 to-amber-600 text-white flex items-center justify-center shrink-0 font-black text-xs shadow-xs">
-                      SSL
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-xs sm:text-sm font-bold text-slate-950">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-600 to-amber-600 text-white flex items-center justify-center shrink-0 font-black text-xs shadow-xs">
+                    SSL
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                        <h4 className="text-xs sm:text-sm font-bold text-slate-950 leading-snug">
                           {t('SSLCommerz Instant Payment (অনলাইন গেটওয়ে)', 'এসএসএলকমার্জ অনলাইন গেটওয়ে')}
                         </h4>
-                        <span className="px-2 py-0.5 bg-orange-700 text-white rounded-full text-[10px] font-black uppercase tracking-wider">
-                          Recommended
+                        <span className="px-2 py-0.5 bg-orange-700 text-white rounded-md text-[10px] font-black uppercase tracking-wider shrink-0 whitespace-nowrap">
+                          {t('Recommended', 'প্রস্তাবিত')}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-600 mt-0.5">
-                        {t(
-                          'bKash, Nagad, Rocket, Visa, Mastercard, AMEX & Internet Banking. Instant automated verification.',
-                          'বিকাশ, নগদ, রকেট, ভিসা, মাস্টারকার্ড বা ইন্টারনেট ব্যাংকিং। তাৎক্ষণিক স্বয়ংক্রিয় ভেরিফিকেশন।'
-                        )}
-                      </p>
-
-                      {/* Payment partner brand chips */}
-                      <div className="flex items-center gap-1.5 mt-2 flex-wrap text-[10px] font-bold">
-                        <span className="px-2 py-0.5 bg-pink-100 text-pink-800 rounded border border-pink-200">bKash বিকাশ</span>
-                        <span className="px-2 py-0.5 bg-orange-100 text-orange-800 rounded border border-orange-200">Nagad নগদ</span>
-                        <span className="px-2 py-0.5 bg-purple-100 text-purple-800 rounded border border-purple-200">Rocket রকেট</span>
-                        <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded border border-blue-200">Visa / Master</span>
-                        <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded border border-emerald-200">Internet Banking</span>
-                      </div>
+                      <span className="text-[11px] sm:text-xs font-mono font-black text-slate-950 shrink-0 whitespace-nowrap">
+                        {t('0% Surcharge', '০% চার্জ')}
+                      </span>
                     </div>
-                  </div>
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      {t(
+                        'bKash, Nagad, Rocket, Visa, Mastercard, AMEX & Internet Banking. Instant automated verification.',
+                        'বিকাশ, নগদ, রকেট, ভিসা, মাস্টারকার্ড বা ইন্টারনেট ব্যাংকিং। তাৎক্ষণিক স্বয়ংক্রিয় ভেরিফিকেশন।'
+                      )}
+                    </p>
 
-                  <div className="shrink-0 text-right">
-                    <span className="text-xs font-mono font-black text-slate-950">0% Surcharge</span>
+                    {/* Payment partner brand chips */}
+                    <div className="flex items-center gap-1.5 mt-2 flex-wrap text-[10px] font-bold">
+                      <span className="px-2 py-0.5 bg-pink-100 text-pink-800 rounded border border-pink-200">bKash বিকাশ</span>
+                      <span className="px-2 py-0.5 bg-orange-100 text-orange-800 rounded border border-orange-200">Nagad নগদ</span>
+                      <span className="px-2 py-0.5 bg-purple-100 text-purple-800 rounded border border-purple-200">Rocket রকেট</span>
+                      <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded border border-blue-200">Visa / Master</span>
+                      <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded border border-emerald-200">Internet Banking</span>
+                    </div>
                   </div>
                 </div>
 
                 {/* Sub-option for SSLCommerz: Full Payment vs 50% Advance */}
                 {(paymentMethod === 'sslcommerz' || paymentMethod === 'bkash' || paymentMethod === 'nagad') && (
                   <div className="mt-4 pt-3 border-t border-orange-200/80 space-y-2.5">
-                    <label className="text-xs font-bold text-slate-950 flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-950 flex flex-wrap items-center justify-between gap-1">
                       <span>{t('Choose Payment Structure (অগ্রিম নাকি সম্পূর্ণ?)', 'পেমেন্ট প্ল্যান নির্বাচন করুন')}</span>
-                      <span className="text-[10px] text-slate-600 font-normal">Flexible Atelier Terms</span>
+                      <span className="text-[10px] text-slate-600 font-normal shrink-0">{t('Flexible Atelier Terms', 'সহজ পেমেন্ট সুবিধা')}</span>
                     </label>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -806,9 +807,9 @@ export const CheckoutReview: React.FC = () => {
                             : 'border-orange-200/70 bg-orange-100/40 text-slate-700'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span>{t('Pay Full (100%)', 'সম্পূর্ণ পেমেন্ট (১০০%)')}</span>
-                          <span className="font-mono text-slate-950">{formatBDT(pricing.grandTotal, { useBanglaNumerals: lang === 'bn' })}</span>
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <span className="min-w-0 truncate">{t('Pay Full (100%)', 'সম্পূর্ণ পেমেন্ট (১০০%)')}</span>
+                          <span className="font-mono tabular-nums text-slate-950 shrink-0 whitespace-nowrap">{formatBDT(pricing.grandTotal, { useBanglaNumerals: lang === 'bn' })}</span>
                         </div>
                         <span className="text-[10px] text-slate-600 block mt-0.5">
                           {t('Complete payment upfront. Zero cash hassle at delivery.', 'অর্ডারের সাথে একবারে সব পরিশোধ করুন।')}
@@ -827,9 +828,9 @@ export const CheckoutReview: React.FC = () => {
                             : 'border-orange-200/70 bg-orange-100/40 text-slate-700'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span>{t('Pay 50% Advance', '৫০% অগ্রিম পেমেন্ট')}</span>
-                          <span className="font-mono text-orange-900">{formatBDT(Math.round(pricing.grandTotal * 0.5), { useBanglaNumerals: lang === 'bn' })}</span>
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                          <span className="min-w-0 truncate">{t('Pay 50% Advance', '৫০% অগ্রিম পেমেন্ট')}</span>
+                          <span className="font-mono tabular-nums text-orange-900 shrink-0 whitespace-nowrap">{formatBDT(Math.round(pricing.grandTotal * 0.5), { useBanglaNumerals: lang === 'bn' })}</span>
                         </div>
                         <span className="text-[10px] text-slate-600 block mt-0.5">
                           {lang === 'bn' 
@@ -846,7 +847,7 @@ export const CheckoutReview: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPaymentMethod('cod')}
-                className={`p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer active:scale-[0.99] transition-transform duration-100 ease-out ${
+                className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer active:scale-[0.99] transition-transform duration-100 ease-out ${
                   paymentMethod === 'cod'
                     ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-500/20'
                     : 'border-slate-200 hover:bg-slate-50'
@@ -855,14 +856,16 @@ export const CheckoutReview: React.FC = () => {
                 <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center shrink-0">
                   <Banknote className="w-5 h-5 text-indigo-700" />
                 </div>
-                <div className="flex-1">
-                  <div className="flex items-center justify-between">
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-950">
-                      {t('Cash on Delivery (ক্যাশ অন ডেলিভারি - COD)', 'ক্যাশ অন ডেলিভারি (COD)')}
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2">
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-950 leading-snug">
+                      {t('Cash on Delivery (COD)', 'ক্যাশ অন ডেলিভারি (COD)')}
                     </h4>
-                    <span className="text-xs font-mono font-bold text-slate-900">{formatBDT(pricing.grandTotal, { useBanglaNumerals: lang === 'bn' })} {t('at Doorstep', 'ডেলিভারিতে প্রদেয়')}</span>
+                    <span className="text-xs font-mono tabular-nums font-bold text-slate-900 shrink-0 whitespace-nowrap">
+                      {formatBDT(pricing.grandTotal, { useBanglaNumerals: lang === 'bn' })} {t('at Doorstep', 'ডেলিভারিতে প্রদেয়')}
+                    </span>
                   </div>
-                  <p className="text-[11px] text-slate-600 mt-0.5">
+                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
                     {t(
                       'Pay 100% in cash to our delivery rider upon inspection of your stitched garment.',
                       'সেলাই করা পোশাক হাতে পেয়ে ট্রায়াল ও পরিদর্শনের পর রাইডারকে সম্পূর্ণ মূল্য পরিশোধ করুন।'
@@ -883,44 +886,44 @@ export const CheckoutReview: React.FC = () => {
             </h3>
 
             <div className="space-y-2.5 text-xs">
-              <div className="flex items-center justify-between text-[#434C5E]">
-                <span>{t('Base Stitching Fee', 'বেস সেলাই চার্জ')}:</span>
-                <span className="font-bold text-[#1E2530] font-mono">{formatBDT(pricing.basePrice, { useBanglaNumerals: lang === 'bn' })}</span>
+              <div className="flex items-center justify-between gap-2 text-[#434C5E]">
+                <span className="min-w-0">{t('Base Stitching Fee', 'বেস সেলাই চার্জ')}:</span>
+                <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(pricing.basePrice, { useBanglaNumerals: lang === 'bn' })}</span>
               </div>
 
               {pricing.customizationTotal > 0 && (
-                <div className="flex items-center justify-between text-[#434C5E]">
-                  <span>{t('Custom Styling & Monogram', 'স্টাইলিং ও মনোগ্রাম')}:</span>
-                  <span className="font-bold text-[#1E2530] font-mono">+ {formatBDT(pricing.customizationTotal, { useBanglaNumerals: lang === 'bn' })}</span>
+                <div className="flex items-center justify-between gap-2 text-[#434C5E]">
+                  <span className="min-w-0">{t('Custom Styling & Monogram', 'স্টাইলিং ও মনোগ্রাম')}:</span>
+                  <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">+ {formatBDT(pricing.customizationTotal, { useBanglaNumerals: lang === 'bn' })}</span>
                 </div>
               )}
 
               {pricing.fabricCost > 0 && (
-                <div className="flex items-center justify-between text-[#1E2530] font-semibold bg-[#EFECE6] p-1.5 rounded border border-[#DCE0E6]">
-                  <span>{t('Shop Provided Fabric', 'শপের কাপড় মূল্য')}:</span>
-                  <span className="font-bold font-mono text-[#1E2530]">+ {formatBDT(pricing.fabricCost, { useBanglaNumerals: lang === 'bn' })}</span>
+                <div className="flex items-center justify-between gap-2 text-[#1E2530] font-semibold bg-[#EFECE6] p-1.5 rounded border border-[#DCE0E6]">
+                  <span className="min-w-0">{t('Shop Provided Fabric', 'শপের কাপড় মূল্য')}:</span>
+                  <span className="font-bold font-mono tabular-nums text-[#1E2530] shrink-0 whitespace-nowrap">+ {formatBDT(pricing.fabricCost, { useBanglaNumerals: lang === 'bn' })}</span>
                 </div>
               )}
 
               {pricing.liningFee > 0 && (
-                <div className="flex items-center justify-between text-[#434C5E]">
-                  <span>{t('Inner Lining (Astra)', 'ভিতরের এস্টার')}:</span>
-                  <span className="font-bold text-[#1E2530] font-mono">+ {formatBDT(pricing.liningFee, { useBanglaNumerals: lang === 'bn' })}</span>
+                <div className="flex items-center justify-between gap-2 text-[#434C5E]">
+                  <span className="min-w-0">{t('Inner Lining (Astra)', 'ভিতরের এস্টার')}:</span>
+                  <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">+ {formatBDT(pricing.liningFee, { useBanglaNumerals: lang === 'bn' })}</span>
                 </div>
               )}
 
               {pricing.deliverySpeedFee > 0 && (
-                <div className="flex items-center justify-between text-[#434C5E]">
-                  <span>{t('Express Speed Surcharge', 'এক্সপ্রেস ডেলিভারি চার্জ')}:</span>
-                  <span className="font-bold text-[#1E2530] font-mono">+ {formatBDT(pricing.deliverySpeedFee, { useBanglaNumerals: lang === 'bn' })}</span>
+                <div className="flex items-center justify-between gap-2 text-[#434C5E]">
+                  <span className="min-w-0">{t('Express Speed Surcharge', 'এক্সপ্রেস ডেলিভারি চার্জ')}:</span>
+                  <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">+ {formatBDT(pricing.deliverySpeedFee, { useBanglaNumerals: lang === 'bn' })}</span>
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-[#434C5E]">
-                <span>{t('Doorstep Pickup & Delivery', 'ডোরস্টেপ পিকআপ ও ডেলিভারি')}:</span>
-                <span className="font-bold text-[#1E2530] font-mono">
+              <div className="flex items-center justify-between gap-2 text-[#434C5E]">
+                <span className="min-w-0">{t('Doorstep Pickup & Delivery', 'ডোরস্টেপ পিকআপ ও ডেলিভারি')}:</span>
+                <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
                   {pricing.doorstepPickupFee === 0 ? (
-                    <span className="text-[#166534] font-bold">{t('FREE (ফ্রি)', 'ফ্রি')}</span>
+                    <span className="text-[#166534] font-bold">{t('FREE', 'ফ্রি')}</span>
                   ) : (
                     formatBDT(pricing.doorstepPickupFee, { useBanglaNumerals: lang === 'bn' })
                   )}
@@ -928,15 +931,15 @@ export const CheckoutReview: React.FC = () => {
               </div>
 
               {pricing.discountAmount > 0 && (
-                <div className="flex items-center justify-between text-[#166534] font-bold bg-[#EDF7F0] p-2 rounded-lg border border-[#B8E1C6]">
-                  <span>{t('Promo Discount (DORJI100)', 'প্রোমো ছাড়')}:</span>
-                  <span className="font-mono">- {formatBDT(pricing.discountAmount, { useBanglaNumerals: lang === 'bn' })}</span>
+                <div className="flex items-center justify-between gap-2 text-[#166534] font-bold bg-[#EDF7F0] p-2 rounded-lg border border-[#B8E1C6]">
+                  <span className="min-w-0">{t('Promo Discount (DORJI100)', 'প্রোমো ছাড়')}:</span>
+                  <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">- {formatBDT(pricing.discountAmount, { useBanglaNumerals: lang === 'bn' })}</span>
                 </div>
               )}
 
               {/* Total Order Value */}
-              <div className="pt-3 border-t border-[#DCE0E6] flex items-baseline justify-between">
-                <div>
+              <div className="pt-3 border-t border-[#DCE0E6] flex items-baseline justify-between gap-2">
+                <div className="min-w-0">
                   <span className="text-xs font-bold text-[#1E2530] block">{t('Total Order Value', 'সর্বমোট অর্ডারের মূল্য')}</span>
                   <span className="text-[10px] text-[#5C6677]">
                     {pricing.estimatedDays === 0
@@ -944,7 +947,7 @@ export const CheckoutReview: React.FC = () => {
                       : t(`Includes ${pricing.estimatedDays}-day delivery assurance`, `${pricing.estimatedDays} দিনে ডেলিভারি নিশ্চয়তা`)}
                   </span>
                 </div>
-                <span className="text-2xl font-black text-[#1E2530] font-mono">
+                <span className="text-xl sm:text-2xl font-black text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
                   {formatBDT(pricing.grandTotal, { useBanglaNumerals: lang === 'bn' })}
                 </span>
               </div>
@@ -952,13 +955,13 @@ export const CheckoutReview: React.FC = () => {
               {/* If 50% advance selected, highlight payable now vs due on delivery */}
               {paymentMethod !== 'cod' && advanceOption === 'advance_50' && (
                 <div className="p-3 bg-[#EFECE6] rounded-xl border border-[#C5CBD4] space-y-1 mt-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-[#1E2530]">
-                    <span>{t('Payable Now (50% Advance)', 'এখন পরিশোধযোগ্য (৫০% অগ্রিম)')}:</span>
-                    <span className="text-base font-mono font-black text-[#2C3A52]">{formatBDT(payableNow, { useBanglaNumerals: lang === 'bn' })}</span>
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#1E2530]">
+                    <span className="min-w-0">{t('Payable Now (50% Advance)', 'এখন পরিশোধযোগ্য (৫০% অগ্রিম)')}:</span>
+                    <span className="text-base font-mono tabular-nums font-black text-[#2C3A52] shrink-0 whitespace-nowrap">{formatBDT(payableNow, { useBanglaNumerals: lang === 'bn' })}</span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-[#434C5E]">
-                    <span>{t('Balance Due on Delivery', 'ডেলিভারিতে প্রদেয় বাকি টাকা')}:</span>
-                    <span className="font-mono font-bold text-[#1E2530]">{formatBDT(balanceDue, { useBanglaNumerals: lang === 'bn' })}</span>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#434C5E]">
+                    <span className="min-w-0">{t('Balance Due on Delivery', 'ডেলিভারিতে প্রদেয় বাকি টাকা')}:</span>
+                    <span className="font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap">{formatBDT(balanceDue, { useBanglaNumerals: lang === 'bn' })}</span>
                   </div>
                 </div>
               )}

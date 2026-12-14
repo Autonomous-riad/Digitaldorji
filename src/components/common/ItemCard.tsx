@@ -160,8 +160,8 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
           {!isGarment && fabric && fabricStock && (
             <>
               {/* Compact single-line pill on mobile */}
-              <div className="sm:hidden flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-[11px]">
-                <span className="font-semibold text-purple-950 truncate max-w-[75px]">
+              <div className="sm:hidden flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-[11px] min-w-0">
+                <span className="font-semibold text-purple-950 truncate min-w-0 flex-1">
                   {fabric.materialComposition}
                 </span>
                 <span className={`font-bold shrink-0 whitespace-nowrap ${fabricStock.textClass}`}>
@@ -191,11 +191,11 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
         <div className="mt-auto pt-2 sm:pt-2.5 border-t border-cream-300 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
           {isGarment && garment && (
             <>
-              <div className="flex items-baseline justify-between sm:block">
-                <span className="text-[10px] sm:text-[11px] font-medium text-[#3B4454] block leading-none mb-0.5">
+              <div className="flex items-baseline justify-between gap-1.5 sm:block min-w-0">
+                <span className="text-[10px] sm:text-[11px] font-medium text-[#3B4454] block leading-none mb-0.5 truncate">
                   {t('Stitching', 'সেলাই চার্জ')}
                 </span>
-                <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono tabular-nums leading-tight">
+                <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono tabular-nums leading-tight shrink-0 whitespace-nowrap">
                   {formatBDT(garment.basePrice, { useBanglaNumerals: lang === 'bn' })}
                 </span>
               </div>
@@ -215,23 +215,25 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
 
           {!isGarment && fabric && (
             <>
-              <div className="flex items-baseline justify-between sm:block">
-                <span className="text-[10px] text-purple-950/70 block leading-none">
-                  {t('Price', 'কাপড়ের মূল্য')}
-                </span>
-                <div className="flex items-baseline gap-0.5">
-                  <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono tabular-nums">
-                    {formatBDT(fabric.pricePerGaz, { useBanglaNumerals: lang === 'bn' })}
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-baseline justify-between gap-1 sm:block min-w-0">
+                  <span className="text-[10px] text-purple-950/70 block leading-none truncate">
+                    {t('Price', 'কাপড়ের মূল্য')}
                   </span>
-                  <span className="text-[10px] text-purple-950/70 font-medium">{t('/Gaz', '/গজ')}</span>
+                  <div className="flex items-baseline gap-0.5 shrink-0 whitespace-nowrap">
+                    <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono tabular-nums">
+                      {formatBDT(fabric.pricePerGaz, { useBanglaNumerals: lang === 'bn' })}
+                    </span>
+                    <span className="text-[10px] text-purple-950/70 font-medium">{t('/Gaz', '/গজ')}</span>
+                  </div>
                 </div>
                 {props.estimatedTotalLabel && (
-                  <span className="text-[11px] font-semibold text-[#2C3A52] font-mono tabular-nums block mt-0.5">
+                  <span className="text-[11px] font-semibold text-[#2C3A52] font-mono tabular-nums block leading-snug truncate">
                     {props.estimatedTotalLabel}
                   </span>
                 )}
                 {props.stockWarningLabel && (
-                  <span className="text-[10px] font-bold text-amber-800 block mt-0.5">
+                  <span className="text-[10px] font-bold text-amber-800 block leading-snug">
                     {props.stockWarningLabel}
                   </span>
                 )}

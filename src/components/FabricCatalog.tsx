@@ -954,14 +954,15 @@ export const FabricCatalog: React.FC = () => {
               type="button"
               onClick={() => setOnlyInStock((prev) => !prev)}
               aria-pressed={onlyInStock}
-              className={`h-9 sm:h-[34px] w-full sm:w-auto px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
+              className={`h-9 sm:h-[34px] w-full sm:w-auto px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 onlyInStock
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 shadow-2xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
               }`}
             >
               <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${onlyInStock ? 'bg-emerald-600' : 'bg-cream-400'}`} />
-              <span className="truncate">{t('In Stock', 'স্টক')}</span>
+              <span className="sm:hidden">{t('Stock', 'স্টক')}</span>
+              <span className="hidden sm:inline">{t('In Stock', 'স্টকে আছে')}</span>
             </button>
 
             {/* Collapsible Faceted Drawer Toggle */}
@@ -1719,17 +1720,17 @@ export const FabricCatalog: React.FC = () => {
                         </div>
 
                         <div className="pt-2 border-t border-cream-300 space-y-1 text-[11px]">
-                          <div className="flex items-center justify-between gap-2 text-purple-950/75 font-mono tabular-nums">
-                            <span>
+                          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-purple-950/75 font-mono tabular-nums">
+                            <span className="whitespace-nowrap">
                               {reqGaz} {t('Gaz', 'গজ')} ({formatBDT(totalEstFabricCost, { useBanglaNumerals: lang === 'bn' })})
                             </span>
-                            <span>
+                            <span className="whitespace-nowrap">
                               + {t('Stitch', 'সেলাই')} {formatBDT(garment.basePrice, { useBanglaNumerals: lang === 'bn' })}
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-2 font-bold text-purple-950 font-mono tabular-nums">
-                            <span className="font-sans text-[11px]">{t('Est. Total', 'আনুমানিক মোট')}</span>
-                            <span className="text-xs sm:text-sm">
+                            <span className="font-sans text-[11px] truncate">{t('Est. Total', 'আনুমানিক মোট')}</span>
+                            <span className="text-xs sm:text-sm shrink-0 whitespace-nowrap">
                               {formatBDT(combinedTotal, { useBanglaNumerals: lang === 'bn' })}
                             </span>
                           </div>

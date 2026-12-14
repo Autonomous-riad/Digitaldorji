@@ -207,12 +207,15 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
 
   const zoomPercent = Math.round(scale * 100);
   const zoomPercentLabel = lang === 'bn' ? `${toBengaliNumerals(zoomPercent)}%` : `${zoomPercent}%`;
-  const formattedDelta = formatBDT(option.priceDelta, { useBanglaNumerals: lang === 'bn' });
+  const deltaVal = Number(option.priceDelta || 0);
+  const formattedAbsDelta = formatBDT(Math.abs(deltaVal), { useBanglaNumerals: lang === 'bn' });
   const hasCustomImage = Boolean(resolvedImage && resolvedImage.trim());
   const chargeText =
-    option.priceDelta === 0
+    deltaVal === 0
       ? t('Included (৳0)', 'অন্তর্ভুক্ত (৳০)')
-      : `+${formattedDelta}`;
+      : deltaVal < 0
+      ? `-${formattedAbsDelta}`
+      : `+${formattedAbsDelta}`;
 
   return (
     <ViewportPortal>
@@ -420,10 +423,12 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
           <div className="max-w-4xl mx-auto flex items-center justify-between gap-2.5">
             <div className="min-w-0 flex items-center gap-1.5 text-xs">
               <span className="text-[#5C6677] font-medium shrink-0">{t('Charge:', 'চার্জ:')}</span>
-              <span className="font-mono tabular-nums font-extrabold text-[#1E2530] truncate">
-                {option.priceDelta === 0
+              <span className="font-mono tabular-nums font-extrabold text-[#1E2530] whitespace-nowrap">
+                {deltaVal === 0
                   ? t('৳0', '৳০')
-                  : `+${formattedDelta}`}
+                  : deltaVal < 0
+                  ? `-${formattedAbsDelta}`
+                  : `+${formattedAbsDelta}`}
               </span>
             </div>
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Ruler, 
   Sparkles, 
@@ -9,18 +9,17 @@ import {
   X, 
   Pin, 
   PinOff, 
-  Eye, 
-  HelpCircle, 
   Lightbulb, 
   Maximize2, 
   Minimize2, 
   Play, 
   Pause, 
-  RotateCcw,
   Check
 } from 'lucide-react';
 import { MeasurementSchemaField, GarmentItem } from '../../types/tailor';
-import { inchToCm } from '../../utils/measurementConverter';
+import { inchToCm, cmToInch } from '../../utils/measurementConverter';
+import { useTailor } from '../../context/TailorContext';
+import { toBengaliNumerals } from '../../utils/currency';
 
 export interface GuideStep {
   titleEn: string;
@@ -658,8 +657,10 @@ interface Props {
   field: MeasurementSchemaField;
   garment?: GarmentItem;
   displayUnit: 'inch' | 'cm';
+  onUnitChange?: (unit: 'inch' | 'cm') => void;
   currentValue?: number;
-  onApplyValue?: (val: number) => void;
+  /** Always emits value in base inches */
+  onApplyValue?: (valInInch: number) => void;
   onClose?: () => void;
   isPinned?: boolean;
   onTogglePin?: () => void;
@@ -668,8 +669,8 @@ interface Props {
 
 export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
   field,
-  garment,
   displayUnit,
+  onUnitChange,
   currentValue,
   onApplyValue,
   onClose,
@@ -677,6 +678,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
   onTogglePin,
   variant = 'docked'
 }) => {
+  const { t, lang } = useTailor();
   const [currentStepIndex, setCurrentStepIndex] = useState<number>(0);
   const [simulatedValue, setSimulatedValue] = useState<number>(currentValue ?? field.default ?? field.min);
   const [activeUnit, setActiveUnit] = useState<'inch' | 'cm'>(displayUnit);
@@ -684,12 +686,33 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
   const [isAutoPlaying, setIsAutoPlaying] = useState<boolean>(false);
   const [autoPlayProgress, setAutoPlayProgress] = useState<number>(0);
 
+  const fmtNum = (val: number | string) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
+  const unitLabel = activeUnit === 'cm' ? t('cm', 'সেমি') : t('in', 'ইঞ্চি');
+  const altUnitLabel = activeUnit === 'cm' ? t('in', 'ইঞ্চি') : t('cm', 'সেমি');
+
+  // Keep internal unit in sync with parent displayUnit
+  useEffect(() => {
+    setActiveUnit(displayUnit);
+  }, [displayUnit]);
+
   // Sync simulated value when field changes
   useEffect(() => {
     setSimulatedValue(currentValue ?? field.default ?? field.min);
     setCurrentStepIndex(0);
     setAutoPlayProgress(0);
-  }, [field.key, currentValue]);
+  }, [field.key]);
+
+  // Keep simulated value synced when currentValue updates externally
+  useEffect(() => {
+    if (typeof currentValue === 'number' && !Number.isNaN(currentValue)) {
+      setSimulatedValue(currentValue);
+    }
+  }, [currentValue]);
+
+  const handleSelectUnit = (nextUnit: 'inch' | 'cm') => {
+    setActiveUnit(nextUnit);
+    onUnitChange?.(nextUnit);
+  };
 
   // Lookup diagram data or fallback to generic
   const diagramKey = useMemo(() => {
@@ -722,7 +745,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
   const diagramSrc = hasCustomImage ? field.image!.trim() : `/diagrams/${diagramKey}.svg`;
 
   // Display calculations
-  const displayVal = activeUnit === 'cm' ? inchToCm(simulatedValue) : simulatedValue;
+  const displayVal = activeUnit === 'cm' ? inchToCm(simulatedValue) : Number(simulatedValue.toFixed(2));
   const minDisplay = activeUnit === 'cm' ? inchToCm(field.min) : field.min;
   const maxDisplay = activeUnit === 'cm' ? inchToCm(field.max) : field.max;
 
@@ -733,7 +756,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
       return;
     }
 
-    const stepDuration = 3500; // 3.5 seconds per step
+    const stepDuration = 3500;
     const intervalMs = 50;
     const progressIncrement = (intervalMs / stepDuration) * 100;
 
@@ -773,64 +796,73 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
     setAutoPlayProgress(0);
   };
 
-  const handleStepDelta = (delta: number) => {
-    const next = Math.min(Math.max(simulatedValue + delta, field.min), field.max);
-    setSimulatedValue(Number(next.toFixed(2)));
-    if (onApplyValue) onApplyValue(Number(next.toFixed(2)));
+  // Exact step delta in active unit (converts cleanly back to inches)
+  const handleStepDirection = (direction: -1 | 1) => {
+    let nextInch: number;
+    if (activeUnit === 'cm') {
+      const currentCm = inchToCm(simulatedValue, 1);
+      const nextCm = Number((Math.round((currentCm + direction * 1.0) * 2) / 2).toFixed(1));
+      nextInch = cmToInch(nextCm, 2);
+    } else {
+      nextInch = Number((simulatedValue + direction * 0.5).toFixed(2));
+    }
+    const clamped = Number(Math.min(Math.max(nextInch, field.min), field.max).toFixed(2));
+    setSimulatedValue(clamped);
+    if (onApplyValue) onApplyValue(clamped);
   };
 
   return (
     <div 
-      className={`bg-cream-50 rounded-2xl border-2 border-purple-900/30 shadow-xl overflow-hidden flex flex-col text-purple-950 transition-all duration-300 animate-stepFadeIn ${
+      className={`bg-[#FCFBF8] rounded-2xl border border-[#C5CBD4] shadow-lg overflow-hidden flex flex-col text-[#1E2530] transition-all duration-200 animate-stepFadeIn ${
         variant === 'modal' ? 'max-w-xl w-full max-h-[90dvh]' : 'w-full'
       }`}
     >
       {/* 1. Atelier Guide Header Bar */}
-      <div className="shrink-0 bg-gradient-to-r from-purple-950 via-[#263449] to-purple-950 text-cream-50 p-3 sm:p-4 flex items-center justify-between border-b border-purple-800">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-cream-50 text-[#0F172A] border border-cream-300 flex items-center justify-center shrink-0 shadow-xs">
-            <Ruler className="w-5 h-5 text-[#0F172A] stroke-[2.25]" />
+      <div className="shrink-0 bg-[#2C3A52] text-[#FCFBF8] p-3 sm:p-4 flex items-center justify-between gap-2 border-b border-[#243044]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-[#FCFBF8] text-[#1E2530] border border-[#C5CBD4] flex items-center justify-center shrink-0">
+            <Ruler className="w-5 h-5 text-[#2C3A52] stroke-[2.25]" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#0F172A] bg-cream-50 px-2.5 py-0.5 rounded-full border border-cream-300 flex items-center gap-1 shadow-2xs">
-                <Sparkles className="w-3 h-3 text-[#0F172A]" />
-                <span>পরিমাপ নির্দেশিকা • Step-by-Step Guide</span>
-              </span>
-            </div>
-            <h3 className="text-sm sm:text-base font-bold font-serif-title text-white leading-tight mt-1">
-              {field.label_bn} ({field.label_en})
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-[#D6DEE8] flex items-center gap-1 leading-none">
+              <Sparkles className="w-3 h-3 text-[#D6DEE8] shrink-0" />
+              <span className="truncate">{t('Step-by-Step Measuring Guide', 'ধাপে ধাপে মাপার নির্দেশিকা')}</span>
+            </p>
+            <h3 className="text-sm sm:text-base font-bold font-serif-title text-white leading-tight mt-1 truncate">
+              {t(field.label_en, field.label_bn)}
             </h3>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Auto-Play Toggle */}
           <button
             type="button"
             onClick={toggleAutoPlay}
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer min-h-[34px] ${
               isAutoPlaying 
-                ? 'bg-cream-50 text-[#0F172A] font-bold shadow-xs border border-cream-300' 
+                ? 'bg-[#FCFBF8] text-[#1E2530] font-bold border border-[#C5CBD4]' 
                 : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
             }`}
-            title={isAutoPlaying ? 'Pause Walkthrough (পজ করুন)' : 'Play Step-by-Step Walkthrough (স্বয়ংক্রিয় ডেমো দেখুন)'}
+            title={isAutoPlaying ? t('Pause Walkthrough', 'ডেমো থামান') : t('Play Step-by-Step Walkthrough', 'স্বয়ংক্রিয় ডেমো দেখুন')}
           >
-            {isAutoPlaying ? <Pause className="w-3.5 h-3.5 text-[#0F172A]" /> : <Play className="w-3.5 h-3.5 fill-current text-white" />}
-            <span className="text-[11px] hidden sm:inline">{isAutoPlaying ? 'পজ' : 'অটো ডেমো'}</span>
+            {isAutoPlaying ? <Pause className="w-3.5 h-3.5 text-[#1E2530]" /> : <Play className="w-3.5 h-3.5 fill-current text-white" />}
+            <span className="text-[11px] hidden sm:inline whitespace-nowrap">
+              {isAutoPlaying ? t('Pause', 'থামান') : t('Auto Demo', 'অটো ডেমো')}
+            </span>
           </button>
 
           {onTogglePin && (
             <button
               type="button"
               onClick={onTogglePin}
-              className={`p-1.5 rounded-lg text-white transition-colors cursor-pointer ${
-                isPinned ? 'bg-cream-50 text-[#0F172A] ring-1 ring-cream-300' : 'hover:bg-white/15'
+              className={`p-1.5 rounded-lg text-white transition-colors cursor-pointer min-w-[34px] min-h-[34px] flex items-center justify-center ${
+                isPinned ? 'bg-[#FCFBF8] text-[#1E2530] border border-[#C5CBD4]' : 'hover:bg-white/15'
               }`}
-              title={isPinned ? 'Unpin Guide (পিন ছাড়ুন)' : 'Pin Guide to screen (গাইডটি স্থির রাখুন)'}
-              aria-label={isPinned ? 'Unpin' : 'Pin'}
+              title={isPinned ? t('Unpin Guide', 'পিন ছাড়ুন') : t('Pin Guide', 'গাইড স্থির রাখুন')}
+              aria-label={isPinned ? t('Unpin', 'পিন ছাড়ুন') : t('Pin', 'পিন করুন')}
             >
-              {isPinned ? <Pin className="w-4 h-4 fill-[#0F172A] text-[#0F172A]" /> : <PinOff className="w-4 h-4 text-white" />}
+              {isPinned ? <Pin className="w-4 h-4 fill-[#1E2530] text-[#1E2530]" /> : <PinOff className="w-4 h-4 text-white" />}
             </button>
           )}
 
@@ -838,8 +870,8 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-cream-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              aria-label="Close guide"
+              className="p-1.5 rounded-lg text-[#D6DEE8] hover:text-white hover:bg-white/15 transition-colors cursor-pointer min-w-[34px] min-h-[34px] flex items-center justify-center"
+              aria-label={t('Close guide', 'গাইড বন্ধ করুন')}
             >
               <X className="w-4 h-4" />
             </button>
@@ -849,54 +881,34 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
 
       <div className={variant === 'modal' ? 'flex-1 min-h-0 overflow-y-auto' : ''}>
       {/* 2. Interactive Animated Diagram Canvas */}
-      <div className="relative bg-cream-100 p-3 sm:p-4 border-b border-cream-300 flex flex-col items-center justify-center overflow-hidden min-h-[190px] sm:min-h-[230px]">
-        {/* Subtle decorative tailoring measuring grid background */}
-        <div 
-          className="absolute inset-0 opacity-[0.035] pointer-events-none"
-          style={{
-            backgroundImage: 'radial-gradient(#2c1236 1px, transparent 1px)',
-            backgroundSize: '12px 12px'
-          }}
-        />
-
-        {/* Start / End Point Callout Badges */}
-        <div className="w-full flex items-center justify-between text-[10px] font-semibold text-purple-950/70 mb-2 px-1 z-10">
-          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all duration-300 shadow-2xs ${
-            currentStepIndex === 0 
-              ? 'bg-amber-100/90 border-amber-400 text-amber-950 font-bold ring-2 ring-amber-400/30' 
-              : 'bg-cream-50/90 border-cream-300 text-purple-950/80'
-          }`}>
-            <span className={`w-2 h-2 rounded-full ${currentStepIndex === 0 ? 'bg-amber-600 animate-ping' : 'bg-emerald-600'}`} />
-            <span className="truncate max-w-[130px] sm:max-w-[200px]">১. শুর: {geometry.startPoint.labelBn}</span>
-          </div>
-
-          <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border transition-all duration-300 shadow-2xs ${
-            currentStepIndex === 2 
-              ? 'bg-emerald-100/90 border-emerald-400 text-emerald-950 font-bold ring-2 ring-emerald-400/30' 
-              : 'bg-cream-50/90 border-cream-300 text-purple-950/80'
-          }`}>
-            <span className={`w-2 h-2 rounded-full ${currentStepIndex === 2 ? 'bg-emerald-600 animate-ping' : 'bg-amber-600'}`} />
-            <span className="truncate max-w-[130px] sm:max-w-[200px]">৩. শেষ: {geometry.endPoint.labelBn}</span>
-          </div>
+      <div className="relative bg-[#F6F4EF] p-3 sm:p-4 border-b border-[#DCE0E6] flex flex-col items-center justify-center overflow-hidden min-h-[185px] sm:min-h-[220px]">
+        {/* Start / End Point Summary */}
+        <div className="w-full flex items-center justify-between gap-2 text-[11px] text-[#434C5E] mb-2 px-1 z-10">
+          <span className={`truncate max-w-[48%] ${currentStepIndex === 0 ? 'text-[#1E2530] font-bold' : 'font-medium'}`}>
+            {t('1. Start:', '১. শুরু:')} {t(geometry.startPoint.labelEn, geometry.startPoint.labelBn)}
+          </span>
+          <span className={`truncate max-w-[48%] text-right ${currentStepIndex === 2 ? 'text-[#1E2530] font-bold' : 'font-medium'}`}>
+            {t('3. End:', '৩. শেষ:')} {t(geometry.endPoint.labelEn, geometry.endPoint.labelBn)}
+          </span>
         </div>
 
         {/* Visual Diagram Stage with animated measuring tape layer */}
         <div className="relative flex items-center justify-center w-full max-w-[280px] h-[140px] sm:h-[165px] z-10">
-          {/* Base garment silhouette SVG or custom uploaded photo */}
           <img
             src={diagramSrc}
-            alt={`${field.label_en} measurement diagram`}
+            alt={t(`${field.label_en} measurement diagram`, `${field.label_bn} মাপার চিত্র`)}
+            referrerPolicy="no-referrer"
             className={`max-h-full max-w-full transition-transform duration-300 select-none ${
               hasCustomImage
-                ? 'object-contain rounded-lg border border-cream-300 bg-white p-1 shadow-sm'
-                : 'object-contain filter drop-shadow-md'
+                ? 'object-contain rounded-lg border border-[#DCE0E6] bg-white p-1 shadow-xs'
+                : 'object-contain filter drop-shadow-sm'
             } ${isZoomed ? 'scale-125' : 'scale-100'}`}
             onError={(e) => {
               (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg';
             }}
           />
 
-          {/* Dynamic SVG Animated Measuring Tape Layer (mapped 1:1 on 0 0 200 200 for built-in diagrams) */}
+          {/* Dynamic SVG Animated Measuring Tape Layer */}
           {!hasCustomImage && (
           <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
             <svg 
@@ -906,45 +918,13 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
               viewBox="0 0 200 200"
             >
               <defs>
-                <linearGradient id="tapeGoldGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#f59e0b" />
-                  <stop offset="50%" stopColor="#d97706" />
-                  <stop offset="100%" stopColor="#b45309" />
+                <linearGradient id="tapeNavyGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#d97706" />
+                  <stop offset="50%" stopColor="#b45309" />
+                  <stop offset="100%" stopColor="#92400e" />
                 </linearGradient>
-                <radialGradient id="anchorGlow" cx="50%" cy="50%" r="50%">
-                  <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.9" />
-                  <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
-                </radialGradient>
               </defs>
 
-              {/* TAPE UNDER-GLOW */}
-              {geometry.type === 'line' && (
-                <line
-                  x1={geometry.x1}
-                  y1={geometry.y1}
-                  x2={geometry.x2}
-                  y2={geometry.y2}
-                  stroke="#fbbf24"
-                  strokeWidth="6"
-                  opacity="0.35"
-                  strokeLinecap="round"
-                />
-              )}
-
-              {geometry.type === 'ellipse' && (
-                <ellipse
-                  cx={geometry.cx}
-                  cy={geometry.cy}
-                  rx={geometry.rx}
-                  ry={geometry.ry}
-                  stroke="#fbbf24"
-                  strokeWidth="6"
-                  opacity="0.35"
-                  fill="none"
-                />
-              )}
-
-              {/* ANIMATED MEASURING TAPE RIBBON */}
               {geometry.type === 'line' && (
                 <>
                   <line
@@ -953,7 +933,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
                     x2={geometry.x2}
                     y2={geometry.y2}
                     stroke="#fde68a"
-                    strokeWidth="3.5"
+                    strokeWidth="4"
                     strokeLinecap="round"
                   />
                   <line
@@ -961,7 +941,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
                     y1={geometry.y1}
                     x2={geometry.x2}
                     y2={geometry.y2}
-                    stroke="url(#tapeGoldGrad)"
+                    stroke="url(#tapeNavyGrad)"
                     strokeWidth="3.5"
                     strokeDasharray="5 3"
                     className="animate-tape-flow"
@@ -978,7 +958,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
                     rx={geometry.rx}
                     ry={geometry.ry}
                     stroke="#fde68a"
-                    strokeWidth="3.5"
+                    strokeWidth="4"
                     fill="none"
                   />
                   <ellipse
@@ -986,7 +966,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
                     cy={geometry.cy}
                     rx={geometry.rx}
                     ry={geometry.ry}
-                    stroke="url(#tapeGoldGrad)"
+                    stroke="url(#tapeNavyGrad)"
                     strokeWidth="3.5"
                     strokeDasharray="5 3"
                     className="animate-tape-flow"
@@ -995,109 +975,42 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
                 </>
               )}
 
-              {/* STEP 0: ANCHOR PULSING RIPPLE */}
+              {/* STEP 0: ANCHOR MARKER */}
               {currentStepIndex === 0 && (
                 <g>
-                  {/* Expanding ripple ring */}
-                  <circle
-                    cx={geometry.startPoint.x}
-                    cy={geometry.startPoint.y}
-                    r="14"
-                    fill="none"
-                    stroke="#f59e0b"
-                    strokeWidth="2"
-                    className="animate-tape-anchor"
-                  />
-                  {/* Anchor pin dot */}
                   <circle
                     cx={geometry.startPoint.x}
                     cy={geometry.startPoint.y}
                     r="5"
-                    fill="#f59e0b"
+                    fill="#2C3A52"
                     stroke="#ffffff"
                     strokeWidth="2"
                   />
-                  {/* Floating callout label */}
-                  <g transform={`translate(${geometry.startPoint.x > 100 ? geometry.startPoint.x - 65 : geometry.startPoint.x + 8}, ${geometry.startPoint.y > 100 ? geometry.startPoint.y - 18 : geometry.startPoint.y + 12})`}>
-                    <rect
-                      x="0"
-                      y="0"
-                      width="58"
-                      height="15"
-                      rx="4"
-                      fill="#2c1236"
-                      stroke="#fbbf24"
-                      strokeWidth="1"
-                      opacity="0.95"
-                    />
-                    <text
-                      x="29"
-                      y="11"
-                      fill="#fef3c7"
-                      fontSize="8"
-                      fontFamily="sans-serif"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                    >
-                      📍 ১. ফিতা ধরুন
+                  <g transform={`translate(${geometry.startPoint.x > 100 ? geometry.startPoint.x - 66 : geometry.startPoint.x + 8}, ${geometry.startPoint.y > 100 ? geometry.startPoint.y - 18 : geometry.startPoint.y + 10})`}>
+                    <rect x="0" y="0" width="60" height="15" rx="4" fill="#2C3A52" stroke="#C5CBD4" strokeWidth="1" />
+                    <text x="30" y="10.5" fill="#FCFBF8" fontSize="8" fontFamily="sans-serif" fontWeight="bold" textAnchor="middle">
+                      {t('1. Start here', '১. শুরু করুন')}
                     </text>
                   </g>
                 </g>
               )}
 
-              {/* STEP 1: DRAPE & DIRECTION CHEVRONS */}
+              {/* STEP 1: DIRECTION INDICATOR */}
               {currentStepIndex === 1 && (
                 <g>
-                  {/* Tape drape flow indicator at midpoint */}
                   {geometry.type === 'line' && (
-                    <g transform={`translate(${(geometry.x1! + geometry.x2!) / 2 - 25}, ${(geometry.y1! + geometry.y2!) / 2 - 22})`}>
-                      <rect
-                        x="0"
-                        y="0"
-                        width="50"
-                        height="15"
-                        rx="4"
-                        fill="#2c1236"
-                        stroke="#f59e0b"
-                        strokeWidth="1"
-                        opacity="0.95"
-                      />
-                      <text
-                        x="25"
-                        y="11"
-                        fill="#fef3c7"
-                        fontSize="8"
-                        fontFamily="sans-serif"
-                        fontWeight="bold"
-                        textAnchor="middle"
-                      >
-                        ↔️ ফিতা ঘোরান
+                    <g transform={`translate(${(geometry.x1! + geometry.x2!) / 2 - 28}, ${(geometry.y1! + geometry.y2!) / 2 - 20})`}>
+                      <rect x="0" y="0" width="56" height="15" rx="4" fill="#2C3A52" stroke="#C5CBD4" strokeWidth="1" />
+                      <text x="28" y="10.5" fill="#FCFBF8" fontSize="8" fontFamily="sans-serif" fontWeight="bold" textAnchor="middle">
+                        {t('Keep tape flat', 'ফিতা সমান রাখুন')}
                       </text>
                     </g>
                   )}
                   {geometry.type === 'ellipse' && (
-                    <g transform={`translate(${geometry.cx! - 25}, ${geometry.cy! - geometry.ry! - 18})`}>
-                      <rect
-                        x="0"
-                        y="0"
-                        width="50"
-                        height="15"
-                        rx="4"
-                        fill="#2c1236"
-                        stroke="#f59e0b"
-                        strokeWidth="1"
-                        opacity="0.95"
-                      />
-                      <text
-                        x="25"
-                        y="11"
-                        fill="#fef3c7"
-                        fontSize="8"
-                        fontFamily="sans-serif"
-                        fontWeight="bold"
-                        textAnchor="middle"
-                      >
-                        🔄 সমান বৃত্ত
+                    <g transform={`translate(${geometry.cx! - 28}, ${geometry.cy! - geometry.ry! - 18})`}>
+                      <rect x="0" y="0" width="56" height="15" rx="4" fill="#2C3A52" stroke="#C5CBD4" strokeWidth="1" />
+                      <text x="28" y="10.5" fill="#FCFBF8" fontSize="8" fontFamily="sans-serif" fontWeight="bold" textAnchor="middle">
+                        {t('Level wrap', 'সমান ঘের')}
                       </text>
                     </g>
                   )}
@@ -1107,47 +1020,18 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
               {/* STEP 2: END TARGET AND LIVE VALUE READOUT */}
               {currentStepIndex === 2 && (
                 <g>
-                  {/* Target bullseye */}
-                  <circle
-                    cx={geometry.endPoint.x}
-                    cy={geometry.endPoint.y}
-                    r="8"
-                    fill="none"
-                    stroke="#059669"
-                    strokeWidth="2"
-                    className="animate-ping"
-                  />
                   <circle
                     cx={geometry.endPoint.x}
                     cy={geometry.endPoint.y}
                     r="5"
-                    fill="#059669"
+                    fill="#166534"
                     stroke="#ffffff"
                     strokeWidth="2"
                   />
-                  {/* Live measurement readout flag */}
-                  <g transform={`translate(${geometry.endPoint.x > 100 ? geometry.endPoint.x - 62 : geometry.endPoint.x + 8}, ${geometry.endPoint.y > 100 ? geometry.endPoint.y - 18 : geometry.endPoint.y + 10})`}>
-                    <rect
-                      x="0"
-                      y="0"
-                      width="56"
-                      height="16"
-                      rx="4"
-                      fill="#2c1236"
-                      stroke="#10b981"
-                      strokeWidth="1.2"
-                      opacity="0.95"
-                    />
-                    <text
-                      x="28"
-                      y="11.5"
-                      fill="#34d399"
-                      fontSize="9"
-                      fontFamily="monospace"
-                      fontWeight="bold"
-                      textAnchor="middle"
-                    >
-                      {displayVal.toFixed(1)} {activeUnit}
+                  <g transform={`translate(${geometry.endPoint.x > 100 ? geometry.endPoint.x - 64 : geometry.endPoint.x + 8}, ${geometry.endPoint.y > 100 ? geometry.endPoint.y - 18 : geometry.endPoint.y + 10})`}>
+                    <rect x="0" y="0" width="58" height="16" rx="4" fill="#1E2530" stroke="#86efac" strokeWidth="1" />
+                    <text x="29" y="11" fill="#FCFBF8" fontSize="8.5" fontFamily="monospace" fontWeight="bold" textAnchor="middle">
+                      {fmtNum(displayVal.toFixed(1))} {unitLabel}
                     </text>
                   </g>
                 </g>
@@ -1160,79 +1044,81 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
           <button
             type="button"
             onClick={() => setIsZoomed(!isZoomed)}
-            className="absolute bottom-1 right-1 p-1 bg-white/90 hover:bg-white text-purple-950 rounded-md border border-cream-300 shadow-2xs text-[10px] flex items-center gap-1 cursor-pointer transition-colors z-20"
-            title={isZoomed ? 'Zoom Out' : 'Zoom In'}
+            className="absolute bottom-1 right-1 p-1.5 bg-[#FCFBF8]/95 hover:bg-white text-[#1E2530] rounded-lg border border-[#C5CBD4] shadow-2xs cursor-pointer transition-colors z-20"
+            title={isZoomed ? t('Zoom Out', 'ছোট করুন') : t('Zoom In', 'বড় করুন')}
+            aria-label={isZoomed ? t('Zoom Out', 'ছোট করুন') : t('Zoom In', 'বড় করুন')}
           >
             {isZoomed ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
           </button>
         </div>
 
-        {/* Live Measurement Value Indicator Pill */}
-        <div className="mt-2 z-10 flex items-center gap-2 flex-wrap justify-center">
-          <div className="bg-purple-950 text-cream-50 px-3 py-1 rounded-full text-xs font-mono font-bold shadow-xs flex items-center gap-1.5 border border-purple-800">
-            <span className="text-amber-300 text-[10px] uppercase font-sans">লাইভ মাপ:</span>
-            <span>{displayVal.toFixed(1)} {activeUnit}</span>
-            <span className="text-purple-300 text-[10px]">
-              ({activeUnit === 'inch' ? `${inchToCm(simulatedValue)} cm` : `${simulatedValue.toFixed(1)} in`})
+        {/* Live Measurement Readout & Unit Switch */}
+        <div className="mt-2.5 z-10 flex items-center gap-2.5 flex-wrap justify-center">
+          <div className="bg-[#2C3A52] text-[#FCFBF8] px-3 py-1 rounded-lg text-xs font-mono tabular-nums font-bold flex items-center gap-1.5">
+            <span className="text-[#D6DEE8] text-[11px] font-sans font-semibold">{t('Current:', 'বর্তমান মাপ:')}</span>
+            <span>{fmtNum(displayVal.toFixed(1))} {unitLabel}</span>
+            <span className="text-[#C5CBD4] text-[11px] font-normal">
+              ({activeUnit === 'inch' ? `${fmtNum(inchToCm(simulatedValue))} ${altUnitLabel}` : `${fmtNum(simulatedValue.toFixed(1))} ${altUnitLabel}`})
             </span>
           </div>
 
-          <div className="flex bg-cream-200 rounded-lg p-0.5 border border-cream-300 text-[10px] font-bold">
+          <div className="flex bg-[#EFECE6] rounded-lg p-0.5 border border-[#C5CBD4] text-[11px] font-bold">
             <button
               type="button"
-              onClick={() => setActiveUnit('inch')}
-              className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
-                activeUnit === 'inch' ? 'bg-purple-950 text-cream-50 shadow-2xs' : 'text-purple-950/70 hover:text-purple-950'
+              onClick={() => handleSelectUnit('inch')}
+              className={`px-2.5 py-0.5 rounded cursor-pointer transition-colors whitespace-nowrap ${
+                activeUnit === 'inch' ? 'bg-[#2C3A52] text-[#FCFBF8]' : 'text-[#434C5E] hover:text-[#1E2530]'
               }`}
             >
-              in
+              {t('in', 'ইঞ্চি')}
             </button>
             <button
               type="button"
-              onClick={() => setActiveUnit('cm')}
-              className={`px-2 py-0.5 rounded cursor-pointer transition-colors ${
-                activeUnit === 'cm' ? 'bg-purple-950 text-cream-50 shadow-2xs' : 'text-purple-950/70 hover:text-purple-950'
+              onClick={() => handleSelectUnit('cm')}
+              className={`px-2.5 py-0.5 rounded cursor-pointer transition-colors whitespace-nowrap ${
+                activeUnit === 'cm' ? 'bg-[#2C3A52] text-[#FCFBF8]' : 'text-[#434C5E] hover:text-[#1E2530]'
               }`}
             >
-              cm
+              {t('cm', 'সেমি')}
             </button>
           </div>
         </div>
       </div>
 
       {/* 3. 3-Step Interactive Stepper Tabs */}
-      <div className="p-3 sm:p-4 space-y-3 bg-cream-50">
-        <div className="grid grid-cols-3 gap-1.5 p-1 bg-cream-200/90 rounded-xl border border-cream-300 relative">
+      <div className="p-3 sm:p-4 space-y-3 bg-[#FCFBF8]">
+        <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#EFECE6] rounded-xl border border-[#DCE0E6] relative">
           {guideData.steps.map((st, idx) => {
             const isCurrent = idx === currentStepIndex;
+            const rawStepLabel = t(st.titleEn, st.titleBn);
+            const cleanStepLabel = rawStepLabel.includes('.') ? rawStepLabel.split('.').slice(1).join('.').trim() : rawStepLabel;
             return (
               <button
                 key={idx}
                 type="button"
                 onClick={() => handleSelectStep(idx)}
-                className={`py-1.5 px-1 sm:px-2 rounded-lg text-center transition-all cursor-pointer flex flex-col items-center justify-center relative overflow-hidden ${
+                className={`py-2 px-1.5 sm:px-2 rounded-lg text-center transition-all cursor-pointer flex flex-col items-center justify-center relative overflow-hidden min-h-[44px] ${
                   isCurrent
-                    ? 'bg-purple-950 text-cream-50 font-bold shadow-xs'
-                    : 'text-purple-950/70 hover:text-purple-950 hover:bg-cream-100'
+                    ? 'bg-[#2C3A52] text-[#FCFBF8] font-bold shadow-2xs'
+                    : 'text-[#434C5E] hover:text-[#1E2530] hover:bg-[#FCFBF8]'
                 }`}
               >
-                {/* Auto-play progress bar underline */}
                 {isCurrent && isAutoPlaying && (
                   <div 
-                    className="absolute bottom-0 left-0 h-0.5 bg-amber-400 transition-all duration-75"
+                    className="absolute bottom-0 left-0 h-0.5 bg-[#D6DEE8] transition-all duration-75"
                     style={{ width: `${autoPlayProgress}%` }}
                   />
                 )}
                 <div className="flex items-center gap-1">
-                  <span className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center font-bold ${
-                    isCurrent ? 'bg-cream-50 text-[#0F172A]' : 'bg-cream-300 text-[#0F172A]'
+                  <span className={`w-4 h-4 rounded-full text-[10px] font-mono tabular-nums flex items-center justify-center font-bold ${
+                    isCurrent ? 'bg-[#FCFBF8] text-[#2C3A52]' : 'bg-[#DCE0E6] text-[#1E2530]'
                   }`}>
-                    {idx + 1}
+                    {fmtNum(idx + 1)}
                   </span>
-                  <span className="text-[11px] truncate hidden sm:inline">ধাপ {idx + 1}</span>
+                  <span className="text-[11px] truncate hidden sm:inline">{t(`Step ${idx + 1}`, `ধাপ ${fmtNum(idx + 1)}`)}</span>
                 </div>
-                <span className="text-[10px] truncate max-w-[90px] leading-tight mt-0.5">
-                  {st.titleBn.split('.')[1] || st.titleBn}
+                <span className="text-[10px] truncate max-w-[95px] leading-tight mt-0.5">
+                  {cleanStepLabel}
                 </span>
               </button>
             );
@@ -1240,31 +1126,27 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
         </div>
 
         {/* Active Step Content */}
-        <div className="bg-white rounded-xl p-3 sm:p-3.5 border border-cream-300 shadow-2xs space-y-2">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs sm:text-sm font-bold text-purple-950 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>{activeStep.titleBn}</span>
-              <span className="text-[11px] text-purple-950/60 font-normal">({activeStep.titleEn})</span>
+        <div className="bg-[#F6F4EF] rounded-xl p-3 sm:p-3.5 border border-[#DCE0E6] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] flex items-center gap-1.5 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-[#2C3A52] shrink-0" />
+              <span className="truncate">{t(activeStep.titleEn, activeStep.titleBn)}</span>
             </h4>
-            <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-              ধাপ {currentStepIndex + 1}/৩
+            <span className="text-[11px] font-mono tabular-nums font-semibold text-[#434C5E] shrink-0">
+              {t(`Step ${currentStepIndex + 1}/3`, `ধাপ ${fmtNum(currentStepIndex + 1)}/${fmtNum(3)}`)}
             </span>
           </div>
 
-          <p className="text-xs text-purple-950 leading-relaxed font-medium">
-            {activeStep.instructionBn}
-          </p>
-          <p className="text-[11px] text-purple-950/70 leading-relaxed font-normal">
-            {activeStep.instructionEn}
+          <p className="text-xs text-[#1E2530] leading-relaxed">
+            {t(activeStep.instructionEn, activeStep.instructionBn)}
           </p>
 
           {/* Pro-Tip Box */}
-          <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/80 flex items-start gap-2 text-[11px] text-amber-950">
-            <Lightbulb className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div className="p-2.5 rounded-lg bg-[#FCFBF8] border border-[#DCE0E6] flex items-start gap-2 text-[11px] text-[#434C5E]">
+            <Lightbulb className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
             <div>
-              <span className="font-bold text-amber-900 block">মাস্টার দরজির টিপস (Tailor Insight):</span>
-              <p className="leading-snug">{activeStep.proTipBn}</p>
+              <span className="font-bold text-[#1E2530] block">{t('Master Tailor Tip:', 'মাস্টার দর্জির টিপস:')}</span>
+              <p className="leading-snug mt-0.5">{t(activeStep.proTipEn, activeStep.proTipBn)}</p>
             </div>
           </div>
         </div>
@@ -1275,13 +1157,12 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
             type="button"
             onClick={handlePrevStep}
             disabled={currentStepIndex === 0}
-            className="px-3 py-1.5 text-xs font-semibold rounded-xl bg-cream-200 text-purple-950 border border-cream-300 hover:bg-cream-300 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
+            className="px-3 py-2 text-xs font-semibold rounded-xl bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#E2DDD4] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer min-h-[38px]"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
-            <span>পূর্ববর্তী ধাপ</span>
+            <span>{t('Previous', 'পূর্ববর্তী')}</span>
           </button>
 
-          {/* Stepper dots */}
           <div className="flex items-center gap-1.5">
             {[0, 1, 2].map((idx) => (
               <button
@@ -1289,9 +1170,9 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
                 type="button"
                 onClick={() => handleSelectStep(idx)}
                 className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                  idx === currentStepIndex ? 'w-5 bg-purple-950' : 'w-1.5 bg-cream-300 hover:bg-purple-300'
+                  idx === currentStepIndex ? 'w-5 bg-[#2C3A52]' : 'w-1.5 bg-[#C5CBD4] hover:bg-[#2C3A52]/50'
                 }`}
-                title={`Go to step ${idx + 1}`}
+                aria-label={t(`Go to step ${idx + 1}`, `ধাপ ${fmtNum(idx + 1)}-এ যান`)}
               />
             ))}
           </div>
@@ -1300,9 +1181,9 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
             <button
               type="button"
               onClick={handleNextStep}
-              className="px-3 py-1.5 text-xs font-bold rounded-xl bg-purple-950 text-cream-50 hover:bg-purple-900 flex items-center gap-1 cursor-pointer shadow-2xs"
+              className="px-3.5 py-2 text-xs font-bold rounded-xl bg-[#2C3A52] text-[#FCFBF8] hover:bg-[#1F2A3D] flex items-center gap-1 cursor-pointer min-h-[38px]"
             >
-              <span>পরবর্তী ধাপ</span>
+              <span>{t('Next Step', 'পরবর্তী ধাপ')}</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           ) : (
@@ -1312,36 +1193,35 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
                 if (onApplyValue) onApplyValue(simulatedValue);
                 if (onClose) onClose();
               }}
-              className="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-emerald-800 text-white hover:bg-emerald-900 flex items-center gap-1 cursor-pointer shadow-xs"
+              className="px-3.5 py-2 text-xs font-bold rounded-xl bg-[#166534] text-white hover:bg-[#14532D] flex items-center gap-1 cursor-pointer min-h-[38px]"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>মাপ ঠিক আছে</span>
+              <span>{t('Apply Value', 'মাপ ঠিক আছে')}</span>
             </button>
           )}
         </div>
 
-        {/* Interactive Measurement Range & Slider Simulator */}
-        <div className="pt-2 border-t border-cream-300 space-y-1.5">
+        {/* Interactive Measurement Range & Slider */}
+        <div className="pt-2.5 border-t border-[#DCE0E6] space-y-2">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-purple-950/70">
-              অনুমোদিত পরিসীমা (Acceptable Range):
+            <span className="font-semibold text-[#434C5E]">
+              {t('Valid Range:', 'অনুমোদিত সীমা:')}
             </span>
-            <span className="font-mono font-bold text-purple-950">
-              {minDisplay} - {maxDisplay} {activeUnit}
+            <span className="font-mono tabular-nums font-bold text-[#1E2530]">
+              {fmtNum(minDisplay)} – {fmtNum(maxDisplay)} {unitLabel}
             </span>
           </div>
 
-          {/* Interactive Range Slider with ± Micro Steps */}
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => handleStepDelta(activeUnit === 'cm' ? -0.4 : -0.5)}
-              className="w-6 h-6 rounded-md bg-white border border-cream-300 text-purple-950 hover:bg-cream-200 text-xs font-bold flex items-center justify-center cursor-pointer shadow-2xs"
-              title="-0.5"
+              onClick={() => handleStepDirection(-1)}
+              className="w-8 h-8 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] text-[#1E2530] hover:bg-[#EFECE6] text-xs font-bold flex items-center justify-center cursor-pointer shrink-0"
+              aria-label={activeUnit === 'cm' ? t('Decrease by 1 cm', '১ সেমি কমান') : t('Decrease by 0.5 inch', '০.৫ ইঞ্চি কমান')}
             >
               -
             </button>
-            <span className="text-[10px] text-purple-950/60 font-mono">{minDisplay}</span>
+            <span className="text-[10px] text-[#5C6677] font-mono tabular-nums shrink-0">{fmtNum(minDisplay)}</span>
             <input
               type="range"
               min={field.min}
@@ -1353,28 +1233,28 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
                 setSimulatedValue(val);
                 if (onApplyValue) onApplyValue(val);
               }}
-              className="flex-1 accent-purple-950 cursor-pointer h-2 bg-cream-300 rounded-lg"
+              className="flex-1 accent-[#2C3A52] cursor-pointer h-2 bg-[#DCE0E6] rounded-lg"
             />
-            <span className="text-[10px] text-purple-950/60 font-mono">{maxDisplay}</span>
+            <span className="text-[10px] text-[#5C6677] font-mono tabular-nums shrink-0">{fmtNum(maxDisplay)}</span>
             <button
               type="button"
-              onClick={() => handleStepDelta(activeUnit === 'cm' ? 0.4 : 0.5)}
-              className="w-6 h-6 rounded-md bg-white border border-cream-300 text-purple-950 hover:bg-cream-200 text-xs font-bold flex items-center justify-center cursor-pointer shadow-2xs"
-              title="+0.5"
+              onClick={() => handleStepDirection(1)}
+              className="w-8 h-8 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] text-[#1E2530] hover:bg-[#EFECE6] text-xs font-bold flex items-center justify-center cursor-pointer shrink-0"
+              aria-label={activeUnit === 'cm' ? t('Increase by 1 cm', '১ সেমি বাড়ান') : t('Increase by 0.5 inch', '০.৫ ইঞ্চি বাড়ান')}
             >
               +
             </button>
           </div>
 
           {/* Pro Tailor Ease & Common Mistake Warning */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
-            <div className="p-2 rounded-lg bg-emerald-50/80 border border-emerald-200/80 text-[10px] text-emerald-950 flex items-start gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
-              <span><strong>ফিট ছাড়:</strong> {guideData.easeRecommendationBn}</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+            <div className="p-2.5 rounded-lg bg-[#EDF7F0] border border-[#BBDFC5] text-[11px] text-[#14532D] flex items-start gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#166534] shrink-0 mt-0.5" />
+              <span><strong>{t('Fit Ease:', 'ফিট ছাড়:')}</strong> {t(guideData.easeRecommendationEn, guideData.easeRecommendationBn)}</span>
             </div>
-            <div className="p-2 rounded-lg bg-rose-50/80 border border-rose-200/80 text-[10px] text-rose-950 flex items-start gap-1.5">
-              <AlertTriangle className="w-3.5 h-3.5 text-rose-700 shrink-0 mt-0.5" />
-              <span><strong>সাধারণ ভুল:</strong> {guideData.commonMistakeBn}</span>
+            <div className="p-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[11px] text-[#991B1B] flex items-start gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 text-[#B91C1C] shrink-0 mt-0.5" />
+              <span><strong>{t('Avoid:', 'সাধারণ ভুল:')}</strong> {t(guideData.commonMistakeEn, guideData.commonMistakeBn)}</span>
             </div>
           </div>
         </div>
