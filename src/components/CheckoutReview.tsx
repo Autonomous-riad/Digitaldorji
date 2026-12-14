@@ -1,7 +1,6 @@
 import React, { Suspense, useEffect, useState, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
-import { PaymentMethod } from '../types/tailor';
 import { useAuth } from '../context/AuthContext';
 import { paymentApi } from '../services/api';
 import { lazyNamed } from '../utils/lazyWithRetry';
@@ -9,48 +8,56 @@ import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { ViewportPortal } from './common/ViewportPortal';
 import { Analytics } from '../utils/analytics';
 import { toast } from 'sonner';
-import { getDistrictById } from '../data/bangladeshGeo';
-import { formatBDT } from '../utils/currency';
+import { BANGLADESH_DIVISIONS, getDistrictById } from '../data/bangladeshGeo';
+import { formatBDT, toBengaliNumerals } from '../utils/currency';
+import {
+  Wallet,
+  Banknote,
+  Truck,
+  ShieldCheck,
+  ArrowLeft,
+  Check,
+  Tag,
+  Ruler,
+  Package,
+  Sparkles,
+  Lock,
+  ArrowRight,
+  Receipt,
+  Layers,
+  UserCheck,
+  AlertCircle,
+  ShoppingBag,
+  Plus,
+  X,
+  ChevronDown,
+  ChevronUp,
+  Camera,
+  User,
+} from 'lucide-react';
+import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 
 const CustomerAuthModal = lazyNamed(
   () => import('./customer/CustomerAuthModal'),
   'CustomerAuthModal'
 );
-import { 
-  CreditCard, 
-  Wallet, 
-  Banknote, 
-  Truck, 
-  ShieldCheck, 
-  ArrowLeft, 
-  Check, 
-  Tag, 
-  MapPin, 
-  Ruler, 
-  Package, 
-  Sparkles, 
-  Lock, 
-  ArrowRight,
-  Receipt,
-  Scissors,
-  Store,
-  Layers,
-  Phone,
-  UserCheck,
-  AlertCircle,
-  HelpCircle,
-  Smartphone,
-  ShoppingBag,
-  Shirt,
-  Plus
-} from 'lucide-react';
-import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
+
+const normalizePhoneDigits = (val: string) =>
+  val
+    .replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
+    .replace(/[\s\-()]/g, '');
+
+const isValidBdPhone = (val?: string) => {
+  if (!val) return false;
+  const normalized = normalizePhoneDigits(val).replace(/^\+?88/, '');
+  return /^01[3-9]\d{8}$/.test(normalized);
+};
 
 export const CheckoutReview: React.FC = () => {
-  const { 
-    t, 
+  const {
+    t,
     lang,
-    activeGarment, 
+    activeGarment,
     selectedShopFabric,
     measurementMethod,
     measurements,
@@ -58,23 +65,23 @@ export const CheckoutReview: React.FC = () => {
     referenceClothDetails,
     selectedCustomizations,
     stitchingSpecs,
-    fabricDetails, 
-    pickupAddress, 
+    fabricDetails,
+    pickupAddress,
     deliverySameAsPickup,
     deliveryAddress,
-    deliveryUrgency, 
-    paymentMethod, 
-    setPaymentMethod, 
-    appliedPromoCode, 
-    applyPromo, 
-    removePromo, 
-    calculatePricing, 
+    deliveryUrgency,
+    paymentMethod,
+    setPaymentMethod,
+    appliedPromoCode,
+    applyPromo,
+    removePromo,
+    calculatePricing,
     buildOrderObject,
     submitOrder,
     editingCartItemId,
     setEditingCartItemId,
     clearActiveWizardDraft,
-    setActiveStep 
+    setActiveStep,
   } = useTailor();
 
   const { addTailoredGarmentToCart, setIsCartOpen, cartCount } = useReadyMadeCart();
@@ -83,6 +90,7 @@ export const CheckoutReview: React.FC = () => {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [showPostAddModal, setShowPostAddModal] = useState(false);
   const [postAddUpdated, setPostAddUpdated] = useState(false);
+  const [showAllMeasurements, setShowAllMeasurements] = useState(false);
 
   const [promoInput, setPromoInput] = useState('');
   const promoInputRef = useRef<HTMLInputElement>(null);
@@ -101,11 +109,12 @@ export const CheckoutReview: React.FC = () => {
 
   if (!activeGarment) {
     return (
-      <div className="text-center py-12">
-        <p className="text-sm text-slate-600">{t('Please select a garment first.', 'অনুগ্রহ করে প্রথমে একটি পোশাক বেছে নিন।')}</p>
+      <div className="text-center py-12 bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-6 max-w-md mx-auto">
+        <p className="text-sm text-[#434C5E]">{t('Please select a garment first.', 'অনুগ্রহ করে প্রথমে একটি পোশাক বেছে নিন।')}</p>
         <button
+          type="button"
           onClick={() => setActiveStep('catalog')}
-          className="mt-4 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold cursor-pointer"
+          className="mt-4 px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold cursor-pointer transition-colors"
         >
           {t('Back to Catalog', 'ক্যাটালগে ফিরে যান')}
         </button>
@@ -113,27 +122,143 @@ export const CheckoutReview: React.FC = () => {
     );
   }
 
+  const fmtNum = (val: number | string) =>
+    lang === 'bn' ? toBengaliNumerals(String(val)) : String(val);
+
+  const fmtMoney = (amount: number) =>
+    formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
+
+  const getMonogramPlacementLabel = (placement?: string) => {
+    switch (placement) {
+      case 'left_cuff':
+        return t('Left Cuff', 'বাম কফ');
+      case 'chest_pocket':
+        return t('Chest Pocket', 'বুক পকেট');
+      case 'collar_inner':
+        return t('Inner Collar', 'কলারের ভেতরে');
+      case 'collar_back':
+        return t('Back Collar', 'কলারের পেছনে');
+      case 'waistband':
+        return t('Waistband', 'কোমরের বেল্ট');
+      case 'shirt_tail':
+        return t('Shirt Tail', 'শার্টের নিচের প্রান্ত');
+      case 'kameez_slit':
+        return t('Kameez Slit', 'কামিজের ফাড়া');
+      default:
+        return placement ? placement.replace(/_/g, ' ') : t('Left Cuff', 'বাম কফ');
+    }
+  };
+
+  const getPickupSlotLabel = (slot?: string) => {
+    switch (slot) {
+      case 'morning':
+        return t('Morning (10 AM–1 PM)', 'সকাল ১০টা–১টা');
+      case 'afternoon':
+        return t('Afternoon (2–5 PM)', 'দুপুর ২টা–৫টা');
+      case 'evening':
+        return t('Evening (5–8 PM)', 'সন্ধ্যা ৫টা–৮টা');
+      default:
+        return t('Morning (10 AM–1 PM)', 'সকাল ১০টা–১টা');
+    }
+  };
+
+  const getFitPreferenceLabel = (pref?: string) => {
+    switch (pref) {
+      case 'exact_sample':
+        return t('Exact Sample Fit', 'হুবহু স্যাম্পলের মতো ফিট');
+      case 'slightly_slimmer':
+        return t('Slightly Slimmer', 'স্যাম্পলের চেয়ে কিছুটা চাপা/স্লিম');
+      case 'slightly_looser':
+        return t('Slightly Looser', 'স্যাম্পলের চেয়ে কিছুটা ঢিলা/আরামদায়ক');
+      case 'custom_adjustments':
+        return t('Custom Adjustments', 'কাস্টম পরিবর্তনসহ');
+      default:
+        return null;
+    }
+  };
+
+  const getDivisionLabel = (divValue?: string) => {
+    if (!divValue) return '';
+    const found = BANGLADESH_DIVISIONS.find(
+      (d) => d.id.toLowerCase() === divValue.toLowerCase() || d.nameEn.toLowerCase() === divValue.toLowerCase()
+    );
+    return found ? (lang === 'bn' ? found.nameBn : found.nameEn) : divValue;
+  };
+
   const pricing = calculatePricing();
-  const isSampleRunnerActive =
+  const isPhotoOnlySample =
     measurementMethod === 'reference_sample' &&
-    referenceClothDetails.pickupMode !== 'photo_only' &&
-    !referenceClothDetails.usePhotoAndDimensionsOnly;
+    (referenceClothDetails.pickupMode === 'photo_only' || Boolean(referenceClothDetails.usePhotoAndDimensionsOnly));
+  const isSampleRunnerActive =
+    measurementMethod === 'reference_sample' && !isPhotoOnlySample;
   const needsPickup = fabricDetails.fabricSource === 'customer_provided' || isSampleRunnerActive;
   const isSeparateDelivery = needsPickup && !deliverySameAsPickup;
   const effectiveDelivery = isSeparateDelivery ? deliveryAddress : pickupAddress;
 
   const districtObj = getDistrictById(pickupAddress.district);
-  const thanaObj = districtObj?.thanas.find(tOpt => tOpt.id === pickupAddress.thana);
+  const thanaObj = districtObj?.thanas.find((tOpt) => tOpt.id === pickupAddress.thana);
   const districtName = districtObj ? (lang === 'bn' ? districtObj.nameBn : districtObj.nameEn) : pickupAddress.district;
   const thanaName = thanaObj ? (lang === 'bn' ? thanaObj.nameBn : thanaObj.nameEn) : pickupAddress.thana;
+  const divisionName = getDivisionLabel(pickupAddress.division);
 
   const delivDistrictObj = getDistrictById(effectiveDelivery.district);
-  const delivThanaObj = delivDistrictObj?.thanas.find(tOpt => tOpt.id === effectiveDelivery.thana);
-  const delivDistrictName = delivDistrictObj ? (lang === 'bn' ? delivDistrictObj.nameBn : delivDistrictObj.nameEn) : effectiveDelivery.district;
-  const delivThanaName = delivThanaObj ? (lang === 'bn' ? delivThanaObj.nameBn : delivThanaObj.nameEn) : effectiveDelivery.thana;
+  const delivThanaObj = delivDistrictObj?.thanas.find((tOpt) => tOpt.id === effectiveDelivery.thana);
+  const delivDistrictName = delivDistrictObj
+    ? lang === 'bn'
+      ? delivDistrictObj.nameBn
+      : delivDistrictObj.nameEn
+    : effectiveDelivery.district;
+  const delivThanaName = delivThanaObj
+    ? lang === 'bn'
+      ? delivThanaObj.nameBn
+      : delivThanaObj.nameEn
+    : effectiveDelivery.thana;
+  const delivDivisionName = getDivisionLabel(effectiveDelivery.division);
 
-  const payableNow = advanceOption === 'advance_50' ? Math.round(pricing.grandTotal * 0.5) : pricing.grandTotal;
-  const balanceDue = advanceOption === 'advance_50' ? pricing.grandTotal - payableNow : 0;
+  // Pre-submission address & contact validation
+  const missingAddressFields: string[] = [];
+  if (!pickupAddress.fullName?.trim()) {
+    missingAddressFields.push(t('Full name', 'পূর্ণ নাম'));
+  }
+  if (!isValidBdPhone(pickupAddress.phone)) {
+    missingAddressFields.push(t('Valid 11-digit mobile number', 'সঠিক ১১-অঙ্কের মোবাইল নম্বর'));
+  }
+  if (!pickupAddress.streetAddress?.trim()) {
+    missingAddressFields.push(t('Street / house address', 'বাড়ি ও রাস্তার পূর্ণ ঠিকানা'));
+  }
+  if (isSeparateDelivery) {
+    if (!deliveryAddress.fullName?.trim()) {
+      missingAddressFields.push(t('Delivery recipient name', 'ডেলিভারি প্রাপকের নাম'));
+    }
+    if (!isValidBdPhone(deliveryAddress.phone)) {
+      missingAddressFields.push(t('Valid delivery mobile number', 'ডেলিভারির সঠিক মোবাইল নম্বর'));
+    }
+    if (!deliveryAddress.streetAddress?.trim()) {
+      missingAddressFields.push(t('Delivery street address', 'ডেলিভারির পূর্ণ ঠিকানা'));
+    }
+  }
+  const hasAddressIssues = missingAddressFields.length > 0;
+
+  const isOnlinePayment = paymentMethod !== 'cod';
+  const isHalfAdvance = isOnlinePayment && advanceOption === 'advance_50';
+  const payableNow = isHalfAdvance ? Math.round(pricing.grandTotal * 0.5) : pricing.grandTotal;
+  const balanceDue = isHalfAdvance ? pricing.grandTotal - payableNow : 0;
+
+  const estimatedDeliveryDateStr = new Date(
+    Date.now() + Math.max(0, pricing.estimatedDays) * 86400000
+  ).toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', {
+    day: 'numeric',
+    month: 'short',
+  });
+
+  const measurementFields = activeGarment.measurementFields || [];
+  const samplePhotosList =
+    referenceClothDetails.samplePhotos && referenceClothDetails.samplePhotos.length > 0
+      ? referenceClothDetails.samplePhotos
+      : referenceClothDetails.samplePhotoUrl
+      ? [referenceClothDetails.samplePhotoUrl]
+      : [];
+  const sampleFitPrefLabel = getFitPreferenceLabel(referenceClothDetails.fitPreference);
 
   const handleAddToCart = () => {
     if (!activeGarment) return;
@@ -153,7 +278,7 @@ export const CheckoutReview: React.FC = () => {
       pricing,
       fullTailorOrder: buildOrderObject(),
       replaceCartItemId: editingCartItemId,
-      openDrawer: false
+      openDrawer: false,
     });
 
     if (!res.success) {
@@ -165,12 +290,12 @@ export const CheckoutReview: React.FC = () => {
     setPostAddUpdated(wasUpdated);
     toast.success(
       wasUpdated
-        ? (lang === 'bn'
-            ? `"${activeGarment.nameBn}" কার্টে আপডেট করা হয়েছে!`
-            : `"${activeGarment.nameEn}" updated in cart!`)
-        : (lang === 'bn'
-            ? `"${activeGarment.nameBn}" কার্টে সফলভাবে যোগ করা হয়েছে!`
-            : `"${activeGarment.nameEn}" added to cart!`)
+        ? lang === 'bn'
+          ? `"${activeGarment.nameBn}" কার্টে আপডেট করা হয়েছে!`
+          : `"${activeGarment.nameEn}" updated in cart!`
+        : lang === 'bn'
+        ? `"${activeGarment.nameBn}" কার্টে সফলভাবে যোগ করা হয়েছে!`
+        : `"${activeGarment.nameEn}" added to cart!`
     );
     setShowPostAddModal(true);
   };
@@ -185,6 +310,7 @@ export const CheckoutReview: React.FC = () => {
     const res = applyPromo(promoInput);
     setPromoFeedback(res);
     if (res.success) {
+      setPromoInput('');
       toast.success(res.message);
     } else {
       toast.error(res.message);
@@ -192,21 +318,47 @@ export const CheckoutReview: React.FC = () => {
     setTimeout(() => setPromoFeedback(null), 4000);
   };
 
+  const handleRemovePromo = () => {
+    removePromo();
+    setPromoInput('');
+    setPromoFeedback(null);
+    toast.info(t('Coupon code removed.', 'কুপন কোড সরানো হয়েছে।'));
+  };
+
+  const handleJumpToStep = (step: 'customize' | 'measurements' | 'pickup_details') => {
+    setActiveStep(step);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handlePlaceOrder = async () => {
     if (isProcessing) return;
+
+    if (hasAddressIssues) {
+      toast.error(
+        lang === 'bn'
+          ? `অর্ডার নিশ্চিত করতে ধাপ ৩-এ এই তথ্যগুলো দিন: ${missingAddressFields.join(', ')}`
+          : `Please complete in Step 3 before placing order: ${missingAddressFields.join(', ')}`
+      );
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     setIsProcessing(true);
 
     try {
       const idempotencyKey = `idemp_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 
-      // 1. Cash on Delivery flow: skip SSLCommerz, set status to cod_pending
+      // 1. Cash on Delivery flow
       if (paymentMethod === 'cod') {
-        const order = await submitOrder({
-          paymentMethod: 'cod',
-          paymentStatus: 'cod_pending',
-          balanceDue: pricing.grandTotal,
-          advancePaid: 0,
-        }, idempotencyKey);
+        const order = await submitOrder(
+          {
+            paymentMethod: 'cod',
+            paymentStatus: 'cod_pending',
+            balanceDue: pricing.grandTotal,
+            advancePaid: 0,
+          },
+          idempotencyKey
+        );
 
         Analytics.orderPlaced(order.orderNumber, pricing.grandTotal, activeGarment?.nameEn || 'Garment', 'cod');
 
@@ -228,13 +380,19 @@ export const CheckoutReview: React.FC = () => {
       }
 
       // 2. SSLCommerz Online Payment flow (Cards, bKash, Nagad, Rocket)
-      const createdOrder = await submitOrder({
-        paymentMethod: paymentMethod === 'bkash' || paymentMethod === 'nagad' || paymentMethod === 'rocket' ? paymentMethod : 'sslcommerz',
-        paymentStatus: 'pending',
-        advanceOption: advanceOption,
-        payableAmount: payableNow,
-        balanceDue: balanceDue,
-      }, idempotencyKey);
+      const createdOrder = await submitOrder(
+        {
+          paymentMethod:
+            paymentMethod === 'bkash' || paymentMethod === 'nagad' || paymentMethod === 'rocket'
+              ? paymentMethod
+              : 'sslcommerz',
+          paymentStatus: 'pending',
+          advanceOption,
+          payableAmount: payableNow,
+          balanceDue,
+        },
+        idempotencyKey
+      );
 
       const initResponse = await paymentApi.initiatePayment({
         order_id: createdOrder.id,
@@ -244,162 +402,225 @@ export const CheckoutReview: React.FC = () => {
       });
 
       if (initResponse.status === 'SUCCESS' && initResponse.GatewayPageURL) {
-        Analytics.orderPlaced(createdOrder.orderNumber, pricing.grandTotal, activeGarment?.nameEn || 'Garment', paymentMethod);
-        toast.info(t('Redirecting to SSLCommerz Gateway...', 'SSLCommerz গেটওয়েতে রিডাইরেক্ট করা হচ্ছে...'));
-        // Redirect directly to SSLCommerz Gateway (or sandbox gateway simulator)
+        Analytics.orderPlaced(
+          createdOrder.orderNumber,
+          pricing.grandTotal,
+          activeGarment?.nameEn || 'Garment',
+          paymentMethod
+        );
+        toast.info(t('Redirecting to online payment gateway...', 'অনলাইন পেমেন্ট গেটওয়েতে নেওয়া হচ্ছে...'));
         window.location.href = initResponse.GatewayPageURL;
       } else {
-        throw new Error(initResponse.error || 'Failed to initialize payment gateway.');
+        throw new Error(initResponse.error || t('Failed to initialize payment gateway.', 'পেমেন্ট গেটওয়ে চালু করা যায়নি।'));
       }
     } catch (err: any) {
       console.error('Order initiation failed:', err);
-      toast.error(err.message || t('Error processing payment request. Please try again.', 'পেমেন্ট অনুরোধ প্রক্রিয়া করতে ত্রুটি হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'));
+      toast.error(
+        err.message ||
+          t(
+            'Error processing payment request. Please try again.',
+            'পেমেন্ট অনুরোধ প্রক্রিয়া করতে ত্রুটি হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
+          )
+      );
     } finally {
       setIsProcessing(false);
     }
   };
 
+  const mobileSummaryLabel = isHalfAdvance
+    ? t('Pay Now (50%)', 'এখন পরিশোধ (৫০%)')
+    : isOnlinePayment
+    ? t('Pay Online', 'অনলাইন পেমেন্ট')
+    : t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি');
+
+  const mobilePrimaryCtaLabel = isHalfAdvance
+    ? t(`Pay ${fmtMoney(payableNow)}`, `অগ্রিম ${fmtMoney(payableNow)}`)
+    : isOnlinePayment
+    ? t(`Pay ${fmtMoney(payableNow)}`, `পেমেন্ট করুন`)
+    : t('Confirm Order', 'অর্ডার কনফার্ম');
+
   return (
-    <div className="max-w-5xl mx-auto space-y-4 sm:space-y-5 pb-32 sm:pb-12">
+    <div className="max-w-5xl mx-auto space-y-3 sm:space-y-5 pb-32 md:pb-12">
       {/* Header */}
-      <div className="bg-white px-3 py-2.5 sm:px-4 sm:py-3 rounded-xl border border-stone-200 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 overflow-hidden">
+      <div className="bg-[#FCFBF8] px-3.5 py-2.5 sm:px-5 sm:py-3.5 rounded-xl border border-[#DCE0E6] shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 overflow-hidden">
         <div className="w-full sm:w-auto sm:flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <span className="text-[11px] font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 whitespace-normal break-words leading-snug max-w-full">
-              {t('Step 4 of 4: Review & Payment', 'ধাপ ৪/৪: অর্ডার পর্যালোচনা ও পেমেন্ট')}
+            <span className="text-[11px] font-bold text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
+              {t('Step 4 of 4: Review & Payment', 'ধাপ ৪/৪: রিভিউ ও পেমেন্ট')}
             </span>
-            <span className="text-[11px] text-stone-500 hidden md:inline whitespace-normal break-words leading-snug">
-              · {t('Confirm specs, measurements & payment', 'বিবরণ, মাপ ও পেমেন্ট নিশ্চিত করুন')}
+            <span className="text-[11px] text-[#5C6677] hidden md:inline whitespace-normal break-words leading-snug">
+              · {t('Confirm details, measurements & payment', 'পোশাক, মাপ ও পেমেন্ট যাচাই করুন')}
             </span>
           </div>
-          <h2 className="text-base sm:text-xl font-bold text-stone-950 mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
-            {t('Review Your Bespoke Tailoring Order', 'আপনার টেইলারিং অর্ডারের পূর্ণ বিবরণ')}
+          <h2 className="text-base sm:text-xl font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
+            {t('Review Your Bespoke Order', 'আপনার অর্ডারের পূর্ণ বিবরণ')}
           </h2>
         </div>
 
-        <div className="hidden sm:flex items-center gap-2 flex-wrap w-full sm:w-auto justify-end shrink-0">
+        <div className="hidden sm:flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => {
-              setActiveStep('pickup_details');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            className="px-3 py-1.5 rounded-lg border border-stone-300 hover:bg-stone-50 text-stone-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            onClick={() => handleJumpToStep('pickup_details')}
+            className="px-3 py-1.5 rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>{t('Back to Pickup', 'পিকআপে ফিরুন')}</span>
+            <ArrowLeft className="w-3.5 h-3.5 text-[#2C3A52]" />
+            <span>{t('Back to Address', 'ঠিকানায় ফিরুন')}</span>
           </button>
-          <div className="bg-amber-50/70 border border-amber-200 px-2.5 py-1.5 rounded-lg hidden sm:flex items-center gap-1.5 text-[11px] font-semibold text-stone-900 whitespace-nowrap">
-            <ShieldCheck className="w-4 h-4 text-amber-800 shrink-0" />
+          <div className="bg-[#F6F4EF] border border-[#DCE0E6] px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-[11px] font-semibold text-[#1E2530] whitespace-nowrap">
+            <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0" />
             <span>{t('7-Day Free Alteration', '৭ দিনের ফ্রি অলটারেশন')}</span>
           </div>
         </div>
       </div>
 
-      {/* Guest Checkout Status vs Logged-in Customer Status */}
+      {/* Incomplete Address Validation Warning Banner */}
+      {hasAddressIssues && (
+        <div
+          role="alert"
+          className="bg-[#FFF8EB] border border-[#EBC685] rounded-xl px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <AlertCircle className="w-4 h-4 text-[#9A5B06] shrink-0 mt-0.5" />
+            <div className="text-xs min-w-0">
+              <p className="font-bold text-[#7A4704]">
+                {t('Address & contact details incomplete', 'ঠিকানা ও যোগাযোগের তথ্য অসম্পূর্ণ')}
+              </p>
+              <p className="text-[#8A530B] mt-0.5 leading-snug">
+                {t('Required before placing order: ', 'অর্ডার কনফার্ম করার আগে প্রয়োজন: ')}
+                <span className="font-semibold">{missingAddressFields.join(', ')}</span>
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleJumpToStep('pickup_details')}
+            className="min-h-[38px] px-3.5 py-2 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+          >
+            <span>{t('Complete in Step 3', 'ধাপ ৩-এ ঠিকানা দিন')}</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Guest Checkout (Compact 1-Line on Mobile) vs Logged-in Customer Status */}
       {isLoggedInCustomer ? (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2.5 text-xs text-emerald-800 shadow-xs overflow-hidden">
-          <div className="flex items-center gap-2.5 w-full flex-1 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-emerald-700 text-white flex items-center justify-center shrink-0">
+        <div className="bg-[#EDF7F0] border border-[#B8E1C6] rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2.5 text-xs shadow-xs overflow-hidden">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-[#166534] text-white flex items-center justify-center shrink-0">
               <UserCheck className="w-3.5 h-3.5" />
             </div>
             <div className="flex-1 min-w-0">
-              <span className="font-bold block text-stone-950 whitespace-normal break-words leading-snug">
-                {t('Ordering as: ', 'গ্রাহক: ')}{user?.name}
+              <span className="font-bold text-[#1E2530] block truncate">
+                {t('Ordering as: ', 'গ্রাহক: ')}
+                {user?.name}
               </span>
-              <span className="text-[11px] text-emerald-700 font-semibold block whitespace-normal break-words leading-snug mt-0.5">
-                {user?.phone || user?.email} · {t('Auto-synced to your dashboard & saved sizes.', 'স্বয়ংক্রিয়ভাবে আপনার ড্যাশবোর্ডে যুক্ত হবে।')}
+              <span className="text-[11px] text-[#166534] font-medium hidden sm:block truncate">
+                {user?.phone || user?.email} · {t('Auto-synced to your account & saved sizes.', 'স্বয়ংক্রিয়ভাবে আপনার অ্যাকাউন্টে যুক্ত হবে।')}
               </span>
             </div>
           </div>
         </div>
       ) : (
-        <div className="bg-amber-50/80 border border-amber-200/80 rounded-xl px-3 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs shadow-xs overflow-hidden">
-          <div className="w-full sm:w-auto sm:flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-              <span className="font-bold text-amber-950 text-xs sm:text-sm flex items-start sm:items-center gap-1.5 font-serif-title whitespace-normal break-words leading-snug min-w-0">
-                <Sparkles className="w-3.5 h-3.5 text-amber-800 shrink-0 mt-0.5 sm:mt-0" />
-                <span>{t('Guest Checkout Active — No Account Required', 'গেস্ট চেকআউট সক্রিয় — লগইন আবশ্যক নয়')}</span>
-              </span>
-              <span className="text-[10px] uppercase font-bold bg-amber-200/70 text-amber-950 px-1.5 py-0.5 rounded-md border border-amber-300 whitespace-normal leading-tight max-w-full">
-                {t('Optional Login', 'ঐচ্ছিক লগইন')}
-              </span>
+        <div className="bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2.5 text-xs shadow-xs">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <div className="w-7 h-7 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] flex items-center justify-center shrink-0">
+              <User className="w-3.5 h-3.5" />
             </div>
-            <p className="text-stone-700 text-[11px] mt-0.5 leading-snug max-w-2xl whitespace-normal break-words">
-              {t(
-                'Order as a guest now and track anytime using your Order ID & phone number.',
-                'অ্যাকাউন্ট ছাড়াই অর্ডার করুন এবং অর্ডার আইডি ও ফোন দিয়ে লাইভ ট্র্যাকিং দেখুন।'
-              )}
-            </p>
+            <div className="min-w-0 flex-1">
+              <p className="font-bold text-[#1E2530] text-xs truncate">
+                {t('Guest Order · No account needed', 'গেস্ট অর্ডার — লগইন ছাড়াই অর্ডার করুন')}
+              </p>
+              <p className="hidden sm:block text-[11px] text-[#5C6677] truncate mt-0.5">
+                {t(
+                  'Track anytime using your Order ID & phone number, or sign in to save measurements.',
+                  'অর্ডার আইডি ও ফোন নম্বর দিয়েই ট্র্যাক করতে পারবেন, অথবা মাপ সেভ করতে লগইন করুন।'
+                )}
+              </p>
+            </div>
           </div>
 
           <button
             type="button"
             onClick={() => setAuthModalOpen(true)}
-            className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-amber-300 text-amber-900 rounded-lg font-bold text-xs transition-all shadow-xs cursor-pointer hover:border-amber-400 shrink-0 whitespace-nowrap"
+            className="min-h-[36px] px-2.5 sm:px-3 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] rounded-lg font-bold text-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
-            {t('Sign in / Save Sizes', 'লগইন বা মাপ সেভ করুন')}
+            <span className="sm:hidden">{t('Sign In', 'লগইন')}</span>
+            <span className="hidden sm:inline">{t('Sign In / Save Sizes', 'লগইন বা মাপ সেভ')}</span>
           </button>
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left 2 Cols: Order Itemized Summary */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Garment & Customization Summary */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-950 flex items-center gap-2 font-serif-title">
-                <Receipt className="w-4 h-4 text-orange-700" />
-                <span>{t('Garment & Styling Specifications', 'পোশাক ও স্টাইলিং বিবরণ')}</span>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+        {/* Left 2 Cols: Compact Summary Cards + Payment Method */}
+        <div className="lg:col-span-2 space-y-3 sm:space-y-4">
+          {/* 1. Garment & Customization Summary */}
+          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#EFECE6]">
+              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
+                <Receipt className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <span>{t('Garment & Styling', 'পোশাক ও স্টাইল বিবরণ')}</span>
               </h3>
-              <button 
-                onClick={() => setActiveStep('customize')}
-                className="text-xs text-indigo-700 hover:text-indigo-800 underline font-bold cursor-pointer"
+              <button
+                type="button"
+                onClick={() => handleJumpToStep('customize')}
+                className="text-xs text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-1 px-1.5"
               >
-                {t('Edit Style', 'পরিবর্তন')}
+                {t('Edit', 'পরিবর্তন')}
               </button>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-start gap-4">
-              <div className="relative shrink-0 mx-auto sm:mx-0">
+            <div className="flex items-start gap-3 sm:gap-4">
+              <div className="relative shrink-0">
                 <img
                   src={activeGarment.image}
-                  alt={activeGarment.nameEn}
+                  alt={t(activeGarment.nameEn, activeGarment.nameBn)}
                   loading="lazy"
-                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl object-cover border border-slate-200 shadow-xs"
+                  className="w-18 h-18 sm:w-24 sm:h-24 rounded-xl object-cover border border-[#DCE0E6] bg-[#F6F4EF]"
                   referrerPolicy="no-referrer"
                 />
-                <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-md bg-slate-900/80 text-white text-[9px] font-bold backdrop-blur-xs">
-                  {t('Preview', 'প্রিভিউ')}
-                </span>
               </div>
-              <div className="space-y-1.5 flex-1 w-full">
+              <div className="space-y-1 flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2 min-w-0">
-                  <h4 className="font-bold text-slate-950 text-base sm:text-lg font-serif-title min-w-0 break-words leading-snug">
+                  <h4 className="font-bold text-[#1E2530] text-sm sm:text-base font-serif-title min-w-0 break-words leading-snug">
                     {t(activeGarment.nameEn, activeGarment.nameBn)}
                   </h4>
-                  <span className="font-black text-slate-950 text-base sm:text-lg font-mono tabular-nums shrink-0 whitespace-nowrap">
-                    {formatBDT(activeGarment.basePrice, { useBanglaNumerals: lang === 'bn' })}
+                  <span className="font-black text-[#1E2530] text-sm sm:text-base font-mono tabular-nums shrink-0 whitespace-nowrap">
+                    {fmtMoney(activeGarment.basePrice)}
                   </span>
                 </div>
-                <p className="text-xs text-slate-500 font-medium">{t(activeGarment.categoryEn, activeGarment.categoryBn)}</p>
+                <p className="text-xs text-[#5C6677] font-medium">
+                  {t(activeGarment.categoryEn, activeGarment.categoryBn)}
+                </p>
 
-                {/* Selected Customizations badges */}
-                <div className="pt-2 flex flex-wrap gap-1.5">
-                  {activeGarment.customizationGroups.map(g => {
+                {/* Selected Customizations chips */}
+                <div className="pt-1.5 flex flex-wrap gap-1.5">
+                  {activeGarment.customizationGroups.map((g) => {
                     const optId = selectedCustomizations[g.id] || g.defaultOptionId;
-                    const opt = g.options.find(o => o.id === optId);
+                    const opt = g.options.find((o) => o.id === optId);
                     if (!opt) return null;
                     return (
-                      <span key={g.id} className="text-[11px] bg-slate-100 text-slate-800 px-2 py-0.5 rounded-md border border-slate-200">
-                        <strong>{t(g.titleEn, g.titleBn)}:</strong> {t(opt.labelEn, opt.labelBn)}
+                      <span
+                        key={g.id}
+                        className="text-[11px] bg-[#F6F4EF] text-[#1E2530] px-2 py-0.5 rounded-md border border-[#DCE0E6]"
+                      >
+                        <strong className="font-semibold text-[#434C5E]">{t(g.titleEn, g.titleBn)}:</strong>{' '}
+                        {t(opt.labelEn, opt.labelBn)}
+                        {opt.priceDelta !== 0 && (
+                          <span
+                            className={`ml-1 font-mono tabular-nums font-bold ${
+                              opt.priceDelta < 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                            }`}
+                          >
+                            ({opt.priceDelta < 0 ? `-${fmtMoney(Math.abs(opt.priceDelta))}` : `+${fmtMoney(opt.priceDelta)}`})
+                          </span>
+                        )}
                       </span>
                     );
                   })}
-                  {stitchingSpecs.hasMonogram && stitchingSpecs.monogramText && (
-                    <span className="text-[11px] bg-orange-50 text-orange-900 px-2 py-0.5 rounded-md border border-orange-200 font-bold">
-                      <strong>Monogram:</strong> "{stitchingSpecs.monogramText}" ({stitchingSpecs.monogramPlacement})
+                  {stitchingSpecs.hasMonogram && stitchingSpecs.monogramText?.trim() && (
+                    <span className="text-[11px] bg-[#EFECE6] text-[#1E2530] px-2 py-0.5 rounded-md border border-[#C5CBD4] font-semibold">
+                      <strong>{t('Monogram', 'মনোগ্রাম')}:</strong> "{stitchingSpecs.monogramText.trim()}" (
+                      {getMonogramPlacementLabel(stitchingSpecs.monogramPlacement)})
                     </span>
                   )}
                 </div>
@@ -407,55 +628,80 @@ export const CheckoutReview: React.FC = () => {
             </div>
           </div>
 
-          {/* Fabric Details Summary */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-950 flex items-center gap-2 font-serif-title">
-                <Layers className="w-4 h-4 text-orange-700" />
-                <span>{t('Fabric Source & Specifications', 'কাপড়ের তথ্য ও সোর্সিং')}</span>
+          {/* 2. Fabric Details Summary */}
+          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#EFECE6]">
+              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
+                <Layers className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <span>{t('Fabric Details', 'কাপড়ের বিবরণ')}</span>
               </h3>
-              <button 
-                onClick={() => setActiveStep('pickup_details')}
-                className="text-xs text-indigo-700 hover:text-indigo-800 underline font-bold cursor-pointer"
+              <button
+                type="button"
+                onClick={() => handleJumpToStep('pickup_details')}
+                className="text-xs text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-1 px-1.5"
               >
-                {t('Edit Fabric', 'পরিবর্তন')}
+                {t('Edit', 'পরিবর্তন')}
               </button>
             </div>
 
             {fabricDetails.fabricSource === 'shop_fabric' && fabricDetails.selectedShopFabric ? (
-              <div className="p-4 bg-slate-50/50 rounded-xl border border-slate-200 flex items-start gap-4">
+              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] flex items-start gap-3">
                 <img
                   src={fabricDetails.selectedShopFabric.image}
-                  alt={fabricDetails.selectedShopFabric.nameEn}
+                  alt={t(
+                    fabricDetails.selectedShopFabric.nameEn,
+                    fabricDetails.selectedShopFabric.nameBn || fabricDetails.selectedShopFabric.nameEn
+                  )}
                   loading="lazy"
-                  className="w-16 h-16 rounded-xl object-cover border border-slate-200 shrink-0"
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-[#DCE0E6] shrink-0 bg-white"
                   referrerPolicy="no-referrer"
                 />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2 min-w-0">
-                    <span className="text-xs font-bold text-slate-950 min-w-0 break-words leading-snug">
-                      {t('Shop Provided Fabric:', 'টেইলার শপের কাপড়:')} {fabricDetails.selectedShopFabric.nameEn}
+                    <span className="text-xs sm:text-sm font-bold text-[#1E2530] min-w-0 break-words leading-snug">
+                      {t(
+                        fabricDetails.selectedShopFabric.nameEn,
+                        fabricDetails.selectedShopFabric.nameBn || fabricDetails.selectedShopFabric.nameEn
+                      )}
                     </span>
-                    <span className="text-xs font-black text-slate-950 font-mono tabular-nums shrink-0 whitespace-nowrap">
-                      {formatBDT(pricing.fabricCost, { useBanglaNumerals: lang === 'bn' })}
+                    <span className="text-xs sm:text-sm font-black text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
+                      {fmtMoney(pricing.fabricCost)}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    {fabricDetails.selectedShopFabric.materialComposition} • {fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} Gaz @ ৳{fabricDetails.selectedShopFabric.pricePerGaz}/Gaz
+                  <p className="text-xs text-[#434C5E] mt-0.5 tabular-nums">
+                    {t(
+                      fabricDetails.selectedShopFabric.colorName,
+                      fabricDetails.selectedShopFabric.colorNameBn || fabricDetails.selectedShopFabric.colorName
+                    )}{' '}
+                    · {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} ·{' '}
+                    {fmtMoney(fabricDetails.selectedShopFabric.pricePerGaz)}/{t('Gaz', 'গজ')}
                   </p>
-                  <span className="inline-block mt-1 text-[10px] text-indigo-700 font-bold bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">
-                    ✔ Ready in atelier - Direct cutting
+                  <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] text-[#166534] font-semibold bg-[#EDF7F0] px-2 py-0.5 rounded-md border border-[#B8E1C6]">
+                    <Check className="w-3 h-3 shrink-0" />
+                    <span>{t('Ready in atelier — Direct cutting', 'আতেলিয়ারে প্রস্তুত — সরাসরি কাটিং হবে')}</span>
                   </span>
                 </div>
               </div>
             ) : (
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-start gap-3">
-                <Package className="w-5 h-5 text-orange-700 shrink-0 mt-0.5" />
-                <div className="text-xs space-y-1">
-                  <span className="font-bold text-slate-950">{t('Customer Own Fabric at Home (পিকআপ হবে)', 'বাসায় কাপড় কেনা আছে (পিকআপ হবে)')}</span>
-                  <p className="text-slate-600">{fabricDetails.fabricType} • {fabricDetails.colorName} • {fabricDetails.lengthGaz} {t('Gaz', 'গজ')}</p>
+              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center shrink-0">
+                  <Package className="w-4 h-4 text-[#2C3A52]" />
+                </div>
+                <div className="text-xs space-y-0.5 min-w-0 flex-1">
+                  <span className="font-bold text-[#1E2530] block">
+                    {t('Customer Own Fabric (Home Pickup)', 'আপনার নিজস্ব কাপড় (বাসা থেকে পিকআপ হবে)')}
+                  </span>
+                  <p className="text-[#434C5E]">
+                    {[
+                      fabricDetails.fabricType,
+                      fabricDetails.colorName,
+                      fabricDetails.lengthGaz ? `${fmtNum(fabricDetails.lengthGaz)} ${t('Gaz', 'গজ')}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
                   {fabricDetails.specialInstructions && (
-                    <p className="text-[11px] text-slate-700 italic">
+                    <p className="text-[11px] text-[#5C6677] italic pt-0.5 break-words">
                       "{fabricDetails.specialInstructions}"
                     </p>
                   )}
@@ -464,122 +710,178 @@ export const CheckoutReview: React.FC = () => {
             )}
           </div>
 
-          {/* Measurements Summary Card */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-950 flex items-center gap-2 font-serif-title">
-                <Ruler className="w-4 h-4 text-orange-700" />
-                <span>{t('Selected Measurements & Sizing', 'পরিমাপ ও সাইজের তথ্য')}</span>
+          {/* 3. Measurements Summary Card (Foldable details on mobile) */}
+          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#EFECE6]">
+              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
+                <Ruler className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <span>{t('Measurements & Fit', 'পরিমাপ ও ফিট বিবরণ')}</span>
               </h3>
-              <button 
-                onClick={() => setActiveStep('measurements')}
-                className="text-xs text-indigo-700 hover:text-indigo-800 underline font-bold cursor-pointer"
+              <button
+                type="button"
+                onClick={() => handleJumpToStep('measurements')}
+                className="text-xs text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-1 px-1.5"
               >
-                {t('Edit Measurements', 'পরিবর্তন')}
+                {t('Edit', 'পরিবর্তন')}
               </button>
             </div>
 
             {measurementMethod === 'reference_sample' ? (
-              <div className="p-4 bg-cream-100 rounded-xl border border-cream-300 text-xs space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-purple-950 flex items-center gap-1.5">
-                    <Truck className="w-4 h-4 text-purple-800" />
-                    {t('Sample Pickup & Uploaded Photos', 'স্যাম্পল পিকআপ ও আপলোডকৃত ছবি')}
+              <div className="p-3 sm:p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="font-bold text-[#1E2530] flex items-center gap-1.5">
+                    {isPhotoOnlySample ? (
+                      <Camera className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                    ) : (
+                      <Truck className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                    )}
+                    <span>
+                      {isPhotoOnlySample
+                        ? t('Sample Photo & Notes Reference', 'স্যাম্পল ছবি ও ফিট নোট')
+                        : t('Sample Garment Pickup', 'স্যাম্পল পোশাক পিকআপ')}
+                    </span>
                   </span>
-                  <span className="font-mono font-bold text-purple-950 bg-cream-200 px-2 py-0.5 rounded border border-cream-300">
-                    {referenceClothDetails.tagNumber}
-                  </span>
+                  {referenceClothDetails.tagNumber && (
+                    <span className="font-mono text-[11px] font-bold text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4]">
+                      {referenceClothDetails.tagNumber}
+                    </span>
+                  )}
                 </div>
-                <div className="text-purple-950 space-y-2 pt-1 border-t border-cream-300">
+
+                <div className="text-[#434C5E] space-y-2 pt-2 border-t border-[#DCE0E6]">
                   <p>
-                    <strong>{t('Collection Mode:', 'সংগ্রহের উপায়:')}</strong>{' '}
-                    {t('Doorstep Runner Pickup from Home (Free Zone ৳0)', 'হোম পিকআপ রাইডার সংগ্রহ করবে (ফ্রি এরিয়া ৳০)')}
+                    <strong className="text-[#1E2530]">{t('Method:', 'পদ্ধতি:')}</strong>{' '}
+                    {isPhotoOnlySample
+                      ? t(
+                          'Photo & dimensions only — no doorstep pickup needed',
+                          'ছবি ও মাপ অনুযায়ী তৈরি — হোম পিকআপ প্রয়োজন নেই'
+                        )
+                      : referenceClothDetails.pickupMode === 'customer_dropoff'
+                      ? t('Customer drop-off at tailor studio', 'দোকানে নিজে স্যাম্পল জমা দেবেন')
+                      : referenceClothDetails.pickupMode === 'courier'
+                      ? t('Send sample via courier', 'কুরিয়ারে স্যাম্পল পাঠাবেন')
+                      : t('Doorstep runner pickup from home', 'বাসা থেকে রাইডার স্যাম্পল সংগ্রহ করবে')}
                   </p>
-                  {((referenceClothDetails.samplePhotos && referenceClothDetails.samplePhotos.length > 0) ||
-                    referenceClothDetails.samplePhotoUrl) && (
+
+                  {sampleFitPrefLabel && (
+                    <p>
+                      <strong className="text-[#1E2530]">{t('Fit Preference:', 'ফিটিং পছন্দ:')}</strong>{' '}
+                      <span className="font-semibold text-[#2C3A52]">{sampleFitPrefLabel}</span>
+                    </p>
+                  )}
+
+                  {referenceClothDetails.brandOrSizeTag && (
+                    <p>
+                      <strong className="text-[#1E2530]">{t('Sample Tag / Brand:', 'স্যাম্পলের ট্যাগ/সাইজ:')}</strong>{' '}
+                      {referenceClothDetails.brandOrSizeTag}
+                    </p>
+                  )}
+
+                  {(referenceClothDetails.adjustmentNotes || referenceClothDetails.description) && (
+                    <div className="p-2.5 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] text-[11px] text-[#1E2530]">
+                      <span className="font-bold text-[#2C3A52] block mb-0.5">
+                        {t('Fit & Adjustment Notes:', 'ফিট ও পরিবর্তনের নোট:')}
+                      </span>
+                      <p className="text-[#434C5E] leading-relaxed whitespace-pre-line">
+                        {[referenceClothDetails.adjustmentNotes, referenceClothDetails.description]
+                          .filter((s) => Boolean(s && s.trim()))
+                          .join(' · ')}
+                      </p>
+                    </div>
+                  )}
+
+                  {samplePhotosList.length > 0 && (
                     <div className="space-y-1.5">
-                      <span className="text-[11px] font-bold text-purple-950 block">
-                        {t('Sample Pictures for Pickup Person:', 'পিকআপ রাইডারের জন্য স্যাম্পলের ছবি:')}
+                      <span className="text-[11px] font-bold text-[#1E2530] block">
+                        {t('Uploaded Sample Photos:', 'আপলোডকৃত স্যাম্পল ছবি:')}
                       </span>
                       <div className="flex flex-wrap gap-2">
-                        {(referenceClothDetails.samplePhotos && referenceClothDetails.samplePhotos.length > 0
-                          ? referenceClothDetails.samplePhotos
-                          : referenceClothDetails.samplePhotoUrl
-                          ? [referenceClothDetails.samplePhotoUrl]
-                          : []
-                        ).map((src, idx) => (
+                        {samplePhotosList.map((src, idx) => (
                           <img
                             key={idx}
                             src={src}
-                            alt={`Sample ${idx + 1}`}
-                            className="w-16 h-16 rounded-lg object-cover border border-cream-300 bg-white"
+                            alt={t(`Sample ${idx + 1}`, `স্যাম্পল ${fmtNum(idx + 1)}`)}
+                            className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover border border-[#C5CBD4] bg-white"
                           />
                         ))}
                       </div>
                     </div>
                   )}
-                  <div className="p-2.5 bg-white/80 rounded-lg border border-emerald-200 text-[11px] space-y-1 text-slate-900">
-                    <p>
-                      <strong>{t('Sample Pickup Location:', 'স্যাম্পল পিকআপ ঠিকানা:')}</strong>{' '}
-                      <span className="text-emerald-800 font-bold">
-                        {referenceClothDetails.selectedPickupZoneName
-                          ? t(
-                              referenceClothDetails.selectedPickupZoneName,
-                              referenceClothDetails.selectedPickupZoneNameBn || referenceClothDetails.selectedPickupZoneName
-                            )
-                          : referenceClothDetails.samplePickupAddress?.area || t('Free Zone', 'ফ্রি এলাকা')}{' '}
-                        (৳0)
-                      </span>
-                    </p>
-                    {referenceClothDetails.samplePickupAddress && (
-                      <>
-                        {referenceClothDetails.samplePickupAddress.streetAddress && (
-                          <p className="text-slate-700">
-                            {referenceClothDetails.samplePickupAddress.streetAddress}
-                            {referenceClothDetails.samplePickupAddress.apartmentFloor
-                              ? `, ${referenceClothDetails.samplePickupAddress.apartmentFloor}`
+
+                  {/* Only show Runner Pickup Location box when runner pickup is actually active */}
+                  {isSampleRunnerActive && (
+                    <div className="p-2.5 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] text-[11px] space-y-1 text-[#1E2530]">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span>
+                          <strong>{t('Sample Pickup Area:', 'স্যাম্পল পিকআপ এলাকা:')}</strong>{' '}
+                          <span className="text-[#2C3A52] font-bold">
+                            {referenceClothDetails.selectedPickupZoneName
+                              ? t(
+                                  referenceClothDetails.selectedPickupZoneName,
+                                  referenceClothDetails.selectedPickupZoneNameBn ||
+                                    referenceClothDetails.selectedPickupZoneName
+                                )
+                              : referenceClothDetails.samplePickupAddress?.area ||
+                                thanaName ||
+                                t('Selected Address', 'নির্বাচিত ঠিকানা')}
+                          </span>
+                        </span>
+                        <span
+                          className={`font-mono tabular-nums font-bold ${
+                            pricing.doorstepPickupFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
+                          }`}
+                        >
+                          {pricing.doorstepPickupFee === 0
+                            ? t('Free (৳0)', 'ফ্রি (৳০)')
+                            : fmtMoney(pricing.doorstepPickupFee)}
+                        </span>
+                      </div>
+
+                      {referenceClothDetails.samplePickupAddress && (
+                        <>
+                          {referenceClothDetails.samplePickupAddress.streetAddress && (
+                            <p className="text-[#434C5E]">
+                              {referenceClothDetails.samplePickupAddress.streetAddress}
+                              {referenceClothDetails.samplePickupAddress.apartmentFloor
+                                ? `, ${referenceClothDetails.samplePickupAddress.apartmentFloor}`
+                                : ''}
+                            </p>
+                          )}
+                          <p className="text-[#434C5E]">
+                            {referenceClothDetails.samplePickupAddress.fullName}
+                            {referenceClothDetails.samplePickupAddress.phone
+                              ? ` (${referenceClothDetails.samplePickupAddress.phone})`
+                              : ''}
+                            {referenceClothDetails.samplePickupAddress.pickupDate
+                              ? ` · ${referenceClothDetails.samplePickupAddress.pickupDate}`
+                              : ''}
+                            {referenceClothDetails.samplePickupAddress.pickupSlot
+                              ? ` · ${getPickupSlotLabel(referenceClothDetails.samplePickupAddress.pickupSlot)}`
                               : ''}
                           </p>
-                        )}
-                        <p className="text-slate-700">
-                          {referenceClothDetails.samplePickupAddress.fullName}
-                          {referenceClothDetails.samplePickupAddress.phone
-                            ? ` (${referenceClothDetails.samplePickupAddress.phone})`
-                            : ''}
-                          {referenceClothDetails.samplePickupAddress.pickupDate
-                            ? ` · ${referenceClothDetails.samplePickupAddress.pickupDate}`
-                            : ''}
-                          {referenceClothDetails.samplePickupAddress.pickupSlot
-                            ? ` · ${
-                                referenceClothDetails.samplePickupAddress.pickupSlot === 'morning'
-                                  ? t('Morning (10 AM–1 PM)', 'সকাল ১০টা–১টা')
-                                  : referenceClothDetails.samplePickupAddress.pickupSlot === 'afternoon'
-                                  ? t('Afternoon (2–5 PM)', 'দুপুর ২টা–৫টা')
-                                  : t('Evening (5–8 PM)', 'সন্ধ্যা ৫টা–৮টা')
-                              }`
-                            : ''}
-                        </p>
-                      </>
-                    )}
-                    <p className="text-[10px] font-bold text-emerald-800 pt-0.5">
-                      {referenceClothDetails.useAsDefaultDelivery === false
-                        ? t('Separate final delivery address selected below', 'নিচে আলাদা চূড়ান্ত ডেলিভারি ঠিকানা দেওয়া হয়েছে')
-                        : t('Set as Default Delivery Address (৳0 Free Pickup & Delivery)', 'ডিফল্ট ডেলিভারি ঠিকানা হিসেবে সেট করা (৳০ ফ্রি পিকআপ ও ডেলিভারি)')}
-                    </p>
-                  </div>
+                        </>
+                      )}
+
+                      <p className="text-[11px] font-semibold text-[#166534] pt-0.5">
+                        {referenceClothDetails.useAsDefaultDelivery === false
+                          ? t('Separate final delivery address selected below', 'নিচে আলাদা চূড়ান্ত ডেলিভারি ঠিকানা দেওয়া হয়েছে')
+                          : t('Same address set for sample pickup & final delivery', 'স্যাম্পল পিকআপ ও চূড়ান্ত ডেলিভারির জন্য একই ঠিকানা সেট করা')}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : measurementMethod === 'custom_manual' || measurementMethod === 'preset_size' ? (
-              <div>
-                <div className="flex items-center justify-between flex-wrap gap-2 mb-3 text-xs text-slate-600">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-bold text-orange-900 bg-orange-50 px-2 py-0.5 rounded border border-orange-200">
+                    <span className="font-bold text-[#1E2530] bg-[#EFECE6] px-2.5 py-0.5 rounded-md border border-[#C5CBD4]">
                       {measurementMethod === 'preset_size'
-                        ? t(`Preset: ${selectedSizePreset}`, `প্রিসেট: ${selectedSizePreset}`)
-                        : t('Custom Manual Tape Measurements', 'কাস্টম ফিতার মাপ')}
+                        ? t(`Ready Size: ${selectedSizePreset}`, `রেডি সাইজ: ${selectedSizePreset}`)
+                        : t('Custom Tape Measurements', 'কাস্টম ফিতার মাপ')}
                     </span>
                     {stitchingSpecs.fitSilhouette && (
-                      <span className="font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded border border-[#C5CBD4]">
+                      <span className="font-bold text-[#2C3A52] bg-[#F6F4EF] px-2.5 py-0.5 rounded-md border border-[#DCE0E6]">
                         {stitchingSpecs.fitSilhouette === 'slim'
                           ? t('Slim Fit', 'স্লিম ফিট')
                           : stitchingSpecs.fitSilhouette === 'comfort'
@@ -588,17 +890,46 @@ export const CheckoutReview: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <span className="text-slate-600">{t('All dimensions in inches', 'সব মাপ ইঞ্চিতে')}</span>
+                  <span className="text-[11px] text-[#5C6677]">{t('Dimensions in inches', 'সব মাপ ইঞ্চিতে')}</span>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  {(activeGarment.measurementFields || []).map(f => {
+                {/* Mobile Foldable Toggle for Detailed Measurements */}
+                {measurementFields.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllMeasurements((prev) => !prev)}
+                    aria-expanded={showAllMeasurements}
+                    className="sm:hidden w-full min-h-[40px] px-3 py-2 bg-[#F6F4EF] hover:bg-[#EFECE6] rounded-lg border border-[#DCE0E6] text-xs font-bold text-[#2C3A52] flex items-center justify-between transition-colors cursor-pointer"
+                  >
+                    <span>
+                      {showAllMeasurements
+                        ? t('Hide detailed measurements', 'বিস্তারিত মাপ লুকান')
+                        : t(
+                            `View detailed measurements (${measurementFields.length})`,
+                            `বিস্তারিত মাপ দেখুন (${fmtNum(measurementFields.length)}টি মাপ)`
+                          )}
+                    </span>
+                    {showAllMeasurements ? (
+                      <ChevronUp className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 shrink-0" />
+                    )}
+                  </button>
+                )}
+
+                <div
+                  className={`grid-cols-2 sm:grid-cols-4 gap-2 text-xs ${
+                    showAllMeasurements ? 'grid' : 'hidden sm:grid'
+                  }`}
+                >
+                  {measurementFields.map((f) => {
                     const fieldKey = f.key || f.id;
+                    const value = measurements[fieldKey] ?? measurements[f.id] ?? f.defaultInch;
                     return (
-                      <div key={fieldKey} className="p-2 bg-slate-50 rounded-lg border border-slate-200">
-                        <span className="text-slate-600 block text-[10px] truncate">{t(f.nameEn, f.nameBn)}</span>
-                        <span className="font-bold text-slate-950 text-sm">
-                          {measurements[fieldKey] ?? measurements[f.id] ?? f.defaultInch}"
+                      <div key={fieldKey} className="p-2 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6]">
+                        <span className="text-[#5C6677] block text-[11px] truncate">{t(f.nameEn, f.nameBn)}</span>
+                        <span className="font-bold text-[#1E2530] text-sm font-mono tabular-nums">
+                          {fmtNum(value)}"
                         </span>
                       </div>
                     );
@@ -606,193 +937,239 @@ export const CheckoutReview: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="p-3 bg-orange-50 rounded-xl border border-orange-200 text-xs text-slate-900 flex items-center gap-2">
-                <Check className="w-4 h-4 text-orange-700" />
-                <span>{t('Sample Garment will be provided to delivery rider alongside fabric for clone fitting.', 'কাপড়ের সাথে স্যাম্পল মাপের জামা দেওয়া হবে।')}</span>
+              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-xs text-[#1E2530] flex items-center gap-2">
+                <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <span>
+                  {t(
+                    'Master tailor will visit your doorstep to take accurate measurements.',
+                    'দর্জি মাস্টার আপনার বাসায় এসে সঠিক মাপ নিয়ে যাবেন।'
+                  )}
+                </span>
               </div>
             )}
           </div>
 
-          {/* Pickup & Delivery Location & Schedule Card */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-base font-bold text-slate-950 flex items-center gap-2 font-serif-title">
-                <Truck className="w-4 h-4 text-orange-700" />
-                <span>
+          {/* 4. Pickup & Delivery Location Card */}
+          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#EFECE6]">
+              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title min-w-0">
+                <Truck className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <span className="truncate">
                   {isSeparateDelivery
-                    ? t('Pickup & Separate Delivery Locations', 'পিকআপ ও আলাদা ডেলিভারির ঠিকানা')
+                    ? t('Pickup & Separate Delivery', 'পিকআপ ও আলাদা ডেলিভারি ঠিকানা')
                     : needsPickup
-                    ? t('Pickup & Delivery Location (Same Address)', 'পিকআপ ও ডেলিভারি ঠিকানা (একই ঠিকানা)')
-                    : t('Delivery Address & Schedule', 'ডেলিভারি ঠিকানা ও শিডিউল')}
+                    ? t('Pickup & Delivery Address', 'পিকআপ ও ডেলিভারি ঠিকানা')
+                    : t('Delivery Address & Schedule', 'ডেলিভারি ঠিকানা ও সময়সূচি')}
                 </span>
               </h3>
-              <button 
-                onClick={() => setActiveStep('pickup_details')}
-                className="text-xs text-indigo-700 hover:text-indigo-800 underline font-bold cursor-pointer"
+              <button
+                type="button"
+                onClick={() => handleJumpToStep('pickup_details')}
+                className="text-xs text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-1 px-1.5 shrink-0"
               >
-                {t('Edit Address', 'পরিবর্তন')}
+                {t('Edit', 'পরিবর্তন')}
               </button>
             </div>
 
             {isSeparateDelivery ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 {/* Pickup Address Block */}
-                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-200/70">
-                    <span className="text-[11px] font-bold text-slate-900">
+                <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-1">
+                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-[#DCE0E6]">
+                    <span className="text-[11px] font-bold text-[#1E2530]">
                       {t('Pickup Location', 'পিকআপ ঠিকানা')}
                     </span>
-                    <span className="text-[11px] font-semibold text-emerald-800">
+                    <span className="text-[11px] font-semibold text-[#166534]">
                       {t('Local Rider', 'লোকাল রাইডার')}
                     </span>
                   </div>
-                  <p className="font-bold text-slate-950">
-                    {pickupAddress.fullName} <span className="font-mono font-normal text-slate-700">({pickupAddress.phone})</span>
+                  <p className="font-bold text-[#1E2530]">
+                    {pickupAddress.fullName || t('Name missing', 'নাম দেওয়া হয়নি')}{' '}
+                    {pickupAddress.phone && (
+                      <span className="font-mono font-normal text-[#434C5E]">({pickupAddress.phone})</span>
+                    )}
                   </p>
-                  <p className="text-slate-700">
-                    {pickupAddress.streetAddress}{pickupAddress.apartmentFloor ? `, ${pickupAddress.apartmentFloor}` : ''}
+                  <p className="text-[#434C5E]">
+                    {pickupAddress.streetAddress || t('Street address missing', 'ঠিকানা দেওয়া হয়নি')}
+                    {pickupAddress.apartmentFloor ? `, ${pickupAddress.apartmentFloor}` : ''}
                   </p>
-                  <p className="text-slate-600">
-                    {thanaName}{thanaName ? ', ' : ''}{districtName}, {pickupAddress.division}
+                  <p className="text-[#5C6677]">
+                    {[thanaName, districtName, divisionName].filter(Boolean).join(', ')}
                   </p>
                   {pickupAddress.pickupDate && (
-                    <p className="text-[11px] text-slate-700 font-medium pt-1 font-mono tabular-nums">
-                      {t('Pickup:', 'পিকআপ:')} {pickupAddress.pickupDate} · {pickupAddress.pickupSlot || 'morning'}
+                    <p className="text-[11px] text-[#2C3A52] font-semibold pt-1 tabular-nums">
+                      {t('Pickup:', 'পিকআপ:')} {pickupAddress.pickupDate} · {getPickupSlotLabel(pickupAddress.pickupSlot)}
                     </p>
                   )}
                 </div>
 
                 {/* Separate Delivery Address Block */}
-                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-slate-200/70">
-                    <span className="text-[11px] font-bold text-slate-900">
-                      {t('Final Delivery Location', 'চূড়ান্ত ডেলিভারি ঠিকানা')}
+                <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-1">
+                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-[#DCE0E6]">
+                    <span className="text-[11px] font-bold text-[#1E2530]">
+                      {t('Final Delivery', 'চূড়ান্ত ডেলিভারি ঠিকানা')}
                     </span>
-                    <span className={`text-[11px] font-bold font-mono tabular-nums ${
-                      pricing.doorstepPickupFee === 0 ? 'text-emerald-800' : 'text-slate-800'
-                    }`}>
+                    <span
+                      className={`text-[11px] font-bold font-mono tabular-nums ${
+                        pricing.doorstepPickupFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
+                      }`}
+                    >
                       {pricing.doorstepPickupFee === 0
                         ? t('FREE (৳0)', 'ফ্রি (৳০)')
-                        : `৳${pricing.doorstepPickupFee}`}
+                        : fmtMoney(pricing.doorstepPickupFee)}
                     </span>
                   </div>
-                  <p className="font-bold text-slate-950">
-                    {effectiveDelivery.fullName} <span className="font-mono font-normal text-slate-700">({effectiveDelivery.phone})</span>
+                  <p className="font-bold text-[#1E2530]">
+                    {effectiveDelivery.fullName || t('Name missing', 'নাম দেওয়া হয়নি')}{' '}
+                    {effectiveDelivery.phone && (
+                      <span className="font-mono font-normal text-[#434C5E]">({effectiveDelivery.phone})</span>
+                    )}
                   </p>
-                  <p className="text-slate-700">
-                    {effectiveDelivery.streetAddress}{effectiveDelivery.apartmentFloor ? `, ${effectiveDelivery.apartmentFloor}` : ''}
+                  <p className="text-[#434C5E]">
+                    {effectiveDelivery.streetAddress || t('Street address missing', 'ঠিকানা দেওয়া হয়নি')}
+                    {effectiveDelivery.apartmentFloor ? `, ${effectiveDelivery.apartmentFloor}` : ''}
                   </p>
-                  <p className="text-slate-600">
-                    {delivThanaName}{delivThanaName ? ', ' : ''}{delivDistrictName}, {effectiveDelivery.division}
+                  <p className="text-[#5C6677]">
+                    {[delivThanaName, delivDistrictName, delivDivisionName].filter(Boolean).join(', ')}
                   </p>
-                  <p className="text-[11px] text-slate-700 font-medium pt-1 tabular-nums">
+                  <p className="text-[11px] text-[#2C3A52] font-semibold pt-1 tabular-nums">
                     {pricing.estimatedDays === 0
                       ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
-                      : `${pricing.estimatedDays} ${t('Days Delivery', 'দিনের ডেলিভারি')}`} ·{' '}
-                    {new Date(Date.now() + Math.max(0, pricing.estimatedDays) * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                      : t(
+                          `${pricing.estimatedDays} Days Delivery`,
+                          `${fmtNum(pricing.estimatedDays)} দিনে ডেলিভারি`
+                        )}{' '}
+                    · {estimatedDeliveryDateStr}
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 text-xs space-y-1">
+              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-xs space-y-1">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <p className="font-bold text-slate-950">
-                    {effectiveDelivery.fullName} <span className="font-mono font-normal text-slate-700">({effectiveDelivery.phone})</span>
+                  <p className="font-bold text-[#1E2530]">
+                    {effectiveDelivery.fullName || t('Name missing', 'নাম দেওয়া হয়নি')}{' '}
+                    {effectiveDelivery.phone && (
+                      <span className="font-mono font-normal text-[#434C5E]">({effectiveDelivery.phone})</span>
+                    )}
                   </p>
-                  <span className={`text-[11px] font-bold font-mono tabular-nums ${
-                    pricing.doorstepPickupFee === 0 ? 'text-emerald-800' : 'text-slate-800'
-                  }`}>
+                  <span
+                    className={`text-[11px] font-bold font-mono tabular-nums ${
+                      pricing.doorstepPickupFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
+                    }`}
+                  >
                     {pricing.doorstepPickupFee === 0
                       ? t('Delivery: Free (৳0)', 'ডেলিভারি: ফ্রি (৳০)')
-                      : `${t('Delivery Fee:', 'ডেলিভারি চার্জ:')} ৳${pricing.doorstepPickupFee}`}
+                      : `${t('Delivery:', 'ডেলিভারি চার্জ:')} ${fmtMoney(pricing.doorstepPickupFee)}`}
                   </span>
                 </div>
-                <p className="text-slate-700">{effectiveDelivery.streetAddress}{effectiveDelivery.apartmentFloor ? `, ${effectiveDelivery.apartmentFloor}` : ''}</p>
-                <p className="text-slate-600">{delivThanaName}{delivThanaName ? ', ' : ''}{delivDistrictName}, {effectiveDelivery.division}</p>
+                <p className="text-[#434C5E]">
+                  {effectiveDelivery.streetAddress || t('Street address missing', 'ঠিকানা দেওয়া হয়নি')}
+                  {effectiveDelivery.apartmentFloor ? `, ${effectiveDelivery.apartmentFloor}` : ''}
+                </p>
+                <p className="text-[#5C6677]">
+                  {[delivThanaName, delivDistrictName, delivDivisionName].filter(Boolean).join(', ')}
+                </p>
                 {needsPickup && (
-                  <p className="text-[11px] text-emerald-800 font-semibold pt-0.5">
-                    {t('Synced: Rider picks up from & delivers back to this same address', 'একই ঠিকানা: রাইডার এখান থেকে পিকআপ ও এখানেই ডেলিভারি দেবেন')}
+                  <p className="text-[11px] text-[#166534] font-semibold pt-0.5">
+                    {t(
+                      'Same address: Rider picks up from & delivers back here',
+                      'একই ঠিকানা: রাইডার এখান থেকে পিকআপ ও এখানেই ডেলিভারি দেবেন'
+                    )}
                     {pickupAddress.pickupDate ? ` · ${pickupAddress.pickupDate}` : ''}
+                    {pickupAddress.pickupSlot ? ` (${getPickupSlotLabel(pickupAddress.pickupSlot)})` : ''}
                   </p>
                 )}
-                <div className="pt-2 text-[11px] text-slate-900 font-semibold flex items-center justify-between tabular-nums">
+                <div className="pt-1.5 mt-1 border-t border-[#DCE0E6] text-[11px] text-[#1E2530] font-semibold flex items-center justify-between tabular-nums">
                   <span>
                     {pricing.estimatedDays === 0
-                      ? t('Same-Day Delivery Timeline', 'একই দিনে ডেলিভারি')
-                      : `${pricing.estimatedDays} ${t('Days Delivery Timeline', 'দিনের ডেলিভারি')}`}
+                      ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
+                      : t(
+                          `Est. ${pricing.estimatedDays}-Day Delivery`,
+                          `সম্ভাব্য ডেলিভারি (${fmtNum(pricing.estimatedDays)} দিন)`
+                        )}
                   </span>
-                  <span>{new Date(Date.now() + Math.max(0, pricing.estimatedDays) * 86400000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+                  <span className="text-[#2C3A52] font-bold">{estimatedDeliveryDateStr}</span>
                 </div>
               </div>
             )}
           </div>
 
-          {/* Payment Method Selector */}
-          <div className="bg-white rounded-xl border border-slate-200 p-6 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-slate-950 flex items-center gap-2 font-serif-title min-w-0">
-                <Wallet className="w-4 h-4 text-orange-700 shrink-0" />
+          {/* 5. Payment Method Selector */}
+          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFECE6]">
+              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title min-w-0">
+                <Wallet className="w-4 h-4 text-[#2C3A52] shrink-0" />
                 <span>{t('Select Payment Method', 'পেমেন্ট মাধ্যম নির্বাচন')}</span>
               </h3>
-              <span className="text-[11px] font-bold text-green-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200 flex items-center gap-1 shrink-0 whitespace-nowrap">
-                <ShieldCheck className="w-3.5 h-3.5 text-green-700 shrink-0" />
-                SSLCommerz Secured
+              <span className="text-[11px] font-bold text-[#166534] bg-[#EDF7F0] px-2 py-0.5 rounded-md border border-[#B8E1C6] flex items-center gap-1 shrink-0 whitespace-nowrap">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#166534] shrink-0" />
+                <span>{t('Secured Checkout', 'নিরাপদ পেমেন্ট')}</span>
               </span>
             </div>
 
-            <div className="grid grid-cols-1 gap-3">
-              {/* SSLCommerz Online Payment (Unified Cards + MFS + Netbanking) */}
+            <div className="grid grid-cols-1 gap-2.5">
+              {/* SSLCommerz Online Payment */}
               <div
+                role="button"
+                tabIndex={0}
                 onClick={() => setPaymentMethod('sslcommerz')}
-                className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.99] transition-transform duration-100 ease-out ${
-                  paymentMethod === 'sslcommerz' || paymentMethod === 'bkash' || paymentMethod === 'nagad'
-                    ? 'border-orange-500 bg-orange-50/40 ring-2 ring-orange-500/20'
-                    : 'border-slate-200 hover:bg-slate-50'
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setPaymentMethod('sslcommerz');
+                  }
+                }}
+                className={`p-3 sm:p-4 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.99] ${
+                  isOnlinePayment
+                    ? 'border-[#2C3A52] bg-[#F6F4EF] ring-2 ring-[#2C3A52]/15'
+                    : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-600 to-amber-600 text-white flex items-center justify-center shrink-0 font-black text-xs shadow-xs">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0 font-black text-[11px] shadow-xs">
                     SSL
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                        <h4 className="text-xs sm:text-sm font-bold text-slate-950 leading-snug">
-                          {t('SSLCommerz Instant Payment (অনলাইন গেটওয়ে)', 'এসএসএলকমার্জ অনলাইন গেটওয়ে')}
+                        <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
+                          {t('SSLCommerz Online Payment', 'এসএসএলকমার্জ অনলাইন পেমেন্ট')}
                         </h4>
-                        <span className="px-2 py-0.5 bg-orange-700 text-white rounded-md text-[10px] font-black uppercase tracking-wider shrink-0 whitespace-nowrap">
+                        <span className="px-1.5 py-0.5 bg-[#2C3A52] text-[#FCFBF8] rounded text-[10.5px] font-bold shrink-0 whitespace-nowrap">
                           {t('Recommended', 'প্রস্তাবিত')}
                         </span>
                       </div>
-                      <span className="text-[11px] sm:text-xs font-mono font-black text-slate-950 shrink-0 whitespace-nowrap">
-                        {t('0% Surcharge', '০% চার্জ')}
+                      <span className="text-[11px] sm:text-xs font-mono font-bold text-[#166534] shrink-0 whitespace-nowrap">
+                        {t('0% Fee', '০% চার্জ')}
                       </span>
                     </div>
-                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                    <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed">
                       {t(
-                        'bKash, Nagad, Rocket, Visa, Mastercard, AMEX & Internet Banking. Instant automated verification.',
-                        'বিকাশ, নগদ, রকেট, ভিসা, মাস্টারকার্ড বা ইন্টারনেট ব্যাংকিং। তাৎক্ষণিক স্বয়ংক্রিয় ভেরিফিকেশন।'
+                        'bKash, Nagad, Rocket, Visa, Mastercard & Internet Banking with instant verification.',
+                        'বিকাশ, নগদ, রকেট, ভিসা, মাস্টারকার্ড বা ইন্টারনেট ব্যাংকিং — তাৎক্ষণিক ভেরিফিকেশন।'
                       )}
                     </p>
 
-                    {/* Payment partner brand chips */}
-                    <div className="flex items-center gap-1.5 mt-2 flex-wrap text-[10px] font-bold">
-                      <span className="px-2 py-0.5 bg-pink-100 text-pink-800 rounded border border-pink-200">bKash বিকাশ</span>
-                      <span className="px-2 py-0.5 bg-orange-100 text-orange-800 rounded border border-orange-200">Nagad নগদ</span>
-                      <span className="px-2 py-0.5 bg-purple-100 text-purple-800 rounded border border-purple-200">Rocket রকেট</span>
-                      <span className="px-2 py-0.5 bg-blue-100 text-blue-800 rounded border border-blue-200">Visa / Master</span>
-                      <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded border border-emerald-200">Internet Banking</span>
+                    {/* Compact partner labels */}
+                    <div className="flex items-center gap-1.5 mt-2 flex-wrap text-[10.5px] font-semibold text-[#434C5E]">
+                      <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('bKash', 'বিকাশ')}</span>
+                      <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Nagad', 'নগদ')}</span>
+                      <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Rocket', 'রকেট')}</span>
+                      <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Visa / Master', 'ভিসা / মাস্টার')}</span>
+                      <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Net Banking', 'ব্যাংকিং')}</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Sub-option for SSLCommerz: Full Payment vs 50% Advance */}
-                {(paymentMethod === 'sslcommerz' || paymentMethod === 'bkash' || paymentMethod === 'nagad') && (
-                  <div className="mt-4 pt-3 border-t border-orange-200/80 space-y-2.5">
-                    <label className="text-xs font-bold text-slate-950 flex flex-wrap items-center justify-between gap-1">
-                      <span>{t('Choose Payment Structure (অগ্রিম নাকি সম্পূর্ণ?)', 'পেমেন্ট প্ল্যান নির্বাচন করুন')}</span>
-                      <span className="text-[10px] text-slate-600 font-normal shrink-0">{t('Flexible Atelier Terms', 'সহজ পেমেন্ট সুবিধা')}</span>
-                    </label>
+                {/* Sub-option for Online Payment: Full vs 50% Advance */}
+                {isOnlinePayment && (
+                  <div className="mt-3 pt-3 border-t border-[#DCE0E6] space-y-2">
+                    <div className="text-xs font-bold text-[#1E2530] flex flex-wrap items-center justify-between gap-1">
+                      <span>{t('Choose Payment Plan', 'পেমেন্ট প্ল্যান নির্বাচন করুন')}</span>
+                      <span className="text-[11px] text-[#5C6677] font-normal">
+                        {t('Flexible Atelier Terms', 'সহজ পেমেন্ট সুবিধা')}
+                      </span>
+                    </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <button
@@ -803,16 +1180,18 @@ export const CheckoutReview: React.FC = () => {
                         }}
                         className={`p-2.5 rounded-lg border text-left text-xs transition-all cursor-pointer ${
                           advanceOption === 'full'
-                            ? 'border-indigo-600 bg-white font-bold text-slate-950 shadow-xs ring-1 ring-indigo-600'
-                            : 'border-orange-200/70 bg-orange-100/40 text-slate-700'
+                            ? 'border-[#2C3A52] bg-[#FCFBF8] font-bold text-[#1E2530] shadow-xs ring-1 ring-[#2C3A52]'
+                            : 'border-[#DCE0E6] bg-[#EFECE6]/60 text-[#434C5E]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <span className="min-w-0 truncate">{t('Pay Full (100%)', 'সম্পূর্ণ পেমেন্ট (১০০%)')}</span>
-                          <span className="font-mono tabular-nums text-slate-950 shrink-0 whitespace-nowrap">{formatBDT(pricing.grandTotal, { useBanglaNumerals: lang === 'bn' })}</span>
+                          <span className="font-mono tabular-nums text-[#1E2530] shrink-0 whitespace-nowrap">
+                            {fmtMoney(pricing.grandTotal)}
+                          </span>
                         </div>
-                        <span className="text-[10px] text-slate-600 block mt-0.5">
-                          {t('Complete payment upfront. Zero cash hassle at delivery.', 'অর্ডারের সাথে একবারে সব পরিশোধ করুন।')}
+                        <span className="text-[11px] text-[#5C6677] font-normal block mt-0.5">
+                          {t('Pay once now. Zero cash hassle at delivery.', 'অর্ডারের সাথে একবারে সব পরিশোধ করুন।')}
                         </span>
                       </button>
 
@@ -824,18 +1203,20 @@ export const CheckoutReview: React.FC = () => {
                         }}
                         className={`p-2.5 rounded-lg border text-left text-xs transition-all cursor-pointer ${
                           advanceOption === 'advance_50'
-                            ? 'border-orange-600 bg-white font-bold text-orange-900 shadow-xs ring-1 ring-orange-600'
-                            : 'border-orange-200/70 bg-orange-100/40 text-slate-700'
+                            ? 'border-[#2C3A52] bg-[#FCFBF8] font-bold text-[#1E2530] shadow-xs ring-1 ring-[#2C3A52]'
+                            : 'border-[#DCE0E6] bg-[#EFECE6]/60 text-[#434C5E]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 min-w-0">
                           <span className="min-w-0 truncate">{t('Pay 50% Advance', '৫০% অগ্রিম পেমেন্ট')}</span>
-                          <span className="font-mono tabular-nums text-orange-900 shrink-0 whitespace-nowrap">{formatBDT(Math.round(pricing.grandTotal * 0.5), { useBanglaNumerals: lang === 'bn' })}</span>
+                          <span className="font-mono tabular-nums text-[#2C3A52] shrink-0 whitespace-nowrap">
+                            {fmtMoney(Math.round(pricing.grandTotal * 0.5))}
+                          </span>
                         </div>
-                        <span className="text-[10px] text-slate-600 block mt-0.5">
-                          {lang === 'bn' 
-                            ? `বাকি ${formatBDT(pricing.grandTotal - Math.round(pricing.grandTotal * 0.5), { useBanglaNumerals: true })} ডেলিভারির সময় প্রদান করুন।` 
-                            : `Pay ${formatBDT(pricing.grandTotal - Math.round(pricing.grandTotal * 0.5), { useBanglaNumerals: false })} balance when clothes are delivered.`}
+                        <span className="text-[11px] text-[#5C6677] font-normal block mt-0.5">
+                          {lang === 'bn'
+                            ? `বাকি ${fmtMoney(pricing.grandTotal - Math.round(pricing.grandTotal * 0.5))} ডেলিভারির সময় দিন।`
+                            : `Pay ${fmtMoney(pricing.grandTotal - Math.round(pricing.grandTotal * 0.5))} balance on delivery.`}
                         </span>
                       </button>
                     </div>
@@ -847,28 +1228,28 @@ export const CheckoutReview: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setPaymentMethod('cod')}
-                className={`p-3.5 sm:p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer active:scale-[0.99] transition-transform duration-100 ease-out ${
+                className={`p-3 sm:p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer active:scale-[0.99] ${
                   paymentMethod === 'cod'
-                    ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-500/20'
-                    : 'border-slate-200 hover:bg-slate-50'
+                    ? 'border-[#2C3A52] bg-[#F6F4EF] ring-2 ring-[#2C3A52]/15'
+                    : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
                 }`}
               >
-                <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-800 flex items-center justify-center shrink-0">
-                  <Banknote className="w-5 h-5 text-indigo-700" />
+                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] flex items-center justify-center shrink-0">
+                  <Banknote className="w-5 h-5 text-[#2C3A52]" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2">
-                    <h4 className="text-xs sm:text-sm font-bold text-slate-950 leading-snug">
-                      {t('Cash on Delivery (COD)', 'ক্যাশ অন ডেলিভারি (COD)')}
+                    <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
+                      {t('Cash on Delivery (COD)', 'ক্যাশ অন ডেলিভারি (হাতে পেয়ে পেমেন্ট)')}
                     </h4>
-                    <span className="text-xs font-mono tabular-nums font-bold text-slate-900 shrink-0 whitespace-nowrap">
-                      {formatBDT(pricing.grandTotal, { useBanglaNumerals: lang === 'bn' })} {t('at Doorstep', 'ডেলিভারিতে প্রদেয়')}
+                    <span className="text-xs font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap">
+                      {fmtMoney(pricing.grandTotal)} · {t('On Delivery', 'ডেলিভারিতে')}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                  <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed">
                     {t(
-                      'Pay 100% in cash to our delivery rider upon inspection of your stitched garment.',
-                      'সেলাই করা পোশাক হাতে পেয়ে ট্রায়াল ও পরিদর্শনের পর রাইডারকে সম্পূর্ণ মূল্য পরিশোধ করুন।'
+                      'Pay 100% in cash to our delivery rider after inspecting your stitched garment.',
+                      'সেলাই করা পোশাক হাতে পেয়ে যাচাই করার পর রাইডারকে সম্পূর্ণ মূল্য পরিশোধ করুন।'
                     )}
                   </p>
                 </div>
@@ -877,177 +1258,246 @@ export const CheckoutReview: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Col: Price Breakdown & Place Order CTA */}
-        <div className="space-y-6">
-          {/* Order Bill Summary */}
-          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-6 shadow-xs space-y-4">
-            <h3 className="text-base font-bold text-[#1E2530] pb-3 border-b border-[#DCE0E6] font-serif-title">
-              {t('Pricing Breakdown (বিল বিবরণ)', 'বিল বিবরণ')}
+        {/* Right Col: Price Breakdown, Coupon & Desktop CTA */}
+        <div className="space-y-4">
+          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-3.5 lg:sticky lg:top-20">
+            <h3 className="text-sm sm:text-base font-bold text-[#1E2530] pb-2.5 border-b border-[#DCE0E6] font-serif-title flex items-center justify-between">
+              <span>{t('Pricing Breakdown', 'বিলের বিবরণ')}</span>
+              <Sparkles className="w-4 h-4 text-[#2C3A52] shrink-0" />
             </h3>
 
-            <div className="space-y-2.5 text-xs">
+            <div className="space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2 text-[#434C5E]">
                 <span className="min-w-0">{t('Base Stitching Fee', 'বেস সেলাই চার্জ')}:</span>
-                <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(pricing.basePrice, { useBanglaNumerals: lang === 'bn' })}</span>
+                <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
+                  {fmtMoney(pricing.basePrice)}
+                </span>
               </div>
 
-              {pricing.customizationTotal > 0 && (
-                <div className="flex items-center justify-between gap-2 text-[#434C5E]">
-                  <span className="min-w-0">{t('Custom Styling & Monogram', 'স্টাইলিং ও মনোগ্রাম')}:</span>
-                  <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">+ {formatBDT(pricing.customizationTotal, { useBanglaNumerals: lang === 'bn' })}</span>
+              {pricing.customizationTotal !== 0 && (
+                <div
+                  className={`flex items-center justify-between gap-2 ${
+                    pricing.customizationTotal < 0 ? 'text-[#166534] font-semibold' : 'text-[#434C5E]'
+                  }`}
+                >
+                  <span className="min-w-0">
+                    {pricing.customizationTotal < 0
+                      ? t('Style Adjustment', 'স্টাইল ছাড় / সমন্বয়')
+                      : t('Custom Styling & Monogram', 'স্টাইলিং ও মনোগ্রাম')}
+                    :
+                  </span>
+                  <span
+                    className={`font-bold font-mono tabular-nums shrink-0 whitespace-nowrap ${
+                      pricing.customizationTotal < 0 ? 'text-[#166534]' : 'text-[#1E2530]'
+                    }`}
+                  >
+                    {pricing.customizationTotal < 0
+                      ? `- ${fmtMoney(Math.abs(pricing.customizationTotal))}`
+                      : `+ ${fmtMoney(pricing.customizationTotal)}`}
+                  </span>
                 </div>
               )}
 
               {pricing.fabricCost > 0 && (
-                <div className="flex items-center justify-between gap-2 text-[#1E2530] font-semibold bg-[#EFECE6] p-1.5 rounded border border-[#DCE0E6]">
-                  <span className="min-w-0">{t('Shop Provided Fabric', 'শপের কাপড় মূল্য')}:</span>
-                  <span className="font-bold font-mono tabular-nums text-[#1E2530] shrink-0 whitespace-nowrap">+ {formatBDT(pricing.fabricCost, { useBanglaNumerals: lang === 'bn' })}</span>
+                <div className="flex items-center justify-between gap-2 text-[#1E2530] font-semibold bg-[#EFECE6] px-2 py-1.5 rounded-lg border border-[#DCE0E6]">
+                  <span className="min-w-0">{t('Shop Provided Fabric', 'দোকানের কাপড়ের মূল্য')}:</span>
+                  <span className="font-bold font-mono tabular-nums text-[#1E2530] shrink-0 whitespace-nowrap">
+                    + {fmtMoney(pricing.fabricCost)}
+                  </span>
                 </div>
               )}
 
               {pricing.liningFee > 0 && (
                 <div className="flex items-center justify-between gap-2 text-[#434C5E]">
-                  <span className="min-w-0">{t('Inner Lining (Astra)', 'ভিতরের এস্টার')}:</span>
-                  <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">+ {formatBDT(pricing.liningFee, { useBanglaNumerals: lang === 'bn' })}</span>
+                  <span className="min-w-0">{t('Inner Lining (Astra)', 'ভিতরের আস্তর (এস্টার)')}:</span>
+                  <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
+                    + {fmtMoney(pricing.liningFee)}
+                  </span>
                 </div>
               )}
 
               {pricing.deliverySpeedFee > 0 && (
                 <div className="flex items-center justify-between gap-2 text-[#434C5E]">
-                  <span className="min-w-0">{t('Express Speed Surcharge', 'এক্সপ্রেস ডেলিভারি চার্জ')}:</span>
-                  <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">+ {formatBDT(pricing.deliverySpeedFee, { useBanglaNumerals: lang === 'bn' })}</span>
+                  <span className="min-w-0">{t('Express Delivery Fee', 'দ্রুত ডেলিভারি চার্জ')}:</span>
+                  <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
+                    + {fmtMoney(pricing.deliverySpeedFee)}
+                  </span>
                 </div>
               )}
 
               <div className="flex items-center justify-between gap-2 text-[#434C5E]">
-                <span className="min-w-0">{t('Doorstep Pickup & Delivery', 'ডোরস্টেপ পিকআপ ও ডেলিভারি')}:</span>
+                <span className="min-w-0">{t('Pickup & Delivery', 'পিকআপ ও ডেলিভারি চার্জ')}:</span>
                 <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
                   {pricing.doorstepPickupFee === 0 ? (
                     <span className="text-[#166534] font-bold">{t('FREE', 'ফ্রি')}</span>
                   ) : (
-                    formatBDT(pricing.doorstepPickupFee, { useBanglaNumerals: lang === 'bn' })
+                    fmtMoney(pricing.doorstepPickupFee)
                   )}
                 </span>
               </div>
 
               {pricing.discountAmount > 0 && (
-                <div className="flex items-center justify-between gap-2 text-[#166534] font-bold bg-[#EDF7F0] p-2 rounded-lg border border-[#B8E1C6]">
-                  <span className="min-w-0">{t('Promo Discount (DORJI100)', 'প্রোমো ছাড়')}:</span>
-                  <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">- {formatBDT(pricing.discountAmount, { useBanglaNumerals: lang === 'bn' })}</span>
+                <div className="flex items-center justify-between gap-2 text-[#166534] font-bold bg-[#EDF7F0] px-2.5 py-2 rounded-lg border border-[#B8E1C6]">
+                  <span className="min-w-0 truncate">
+                    {t('Promo Discount', 'প্রোমো ছাড়')}
+                    {appliedPromoCode ? ` (${appliedPromoCode})` : ''}:
+                  </span>
+                  <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">
+                    - {fmtMoney(pricing.discountAmount)}
+                  </span>
                 </div>
               )}
 
               {/* Total Order Value */}
               <div className="pt-3 border-t border-[#DCE0E6] flex items-baseline justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="text-xs font-bold text-[#1E2530] block">{t('Total Order Value', 'সর্বমোট অর্ডারের মূল্য')}</span>
-                  <span className="text-[10px] text-[#5C6677]">
+                  <span className="text-xs font-bold text-[#1E2530] block">
+                    {t('Total Order Value', 'সর্বমোট বিল')}
+                  </span>
+                  <span className="text-[11px] text-[#5C6677]">
                     {pricing.estimatedDays === 0
                       ? t('Same-day delivery assurance', 'একই দিনে ডেলিভারি নিশ্চয়তা')
-                      : t(`Includes ${pricing.estimatedDays}-day delivery assurance`, `${pricing.estimatedDays} দিনে ডেলিভারি নিশ্চয়তা`)}
+                      : t(
+                          `Est. ${pricing.estimatedDays}-day delivery`,
+                          `${fmtNum(pricing.estimatedDays)} দিনে ডেলিভারি নিশ্চয়তা`
+                        )}
                   </span>
                 </div>
                 <span className="text-xl sm:text-2xl font-black text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
-                  {formatBDT(pricing.grandTotal, { useBanglaNumerals: lang === 'bn' })}
+                  {fmtMoney(pricing.grandTotal)}
                 </span>
               </div>
 
-              {/* If 50% advance selected, highlight payable now vs due on delivery */}
-              {paymentMethod !== 'cod' && advanceOption === 'advance_50' && (
+              {/* Highlight 50% Advance Payable Now vs Balance Due */}
+              {isHalfAdvance && (
                 <div className="p-3 bg-[#EFECE6] rounded-xl border border-[#C5CBD4] space-y-1 mt-2">
                   <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#1E2530]">
-                    <span className="min-w-0">{t('Payable Now (50% Advance)', 'এখন পরিশোধযোগ্য (৫০% অগ্রিম)')}:</span>
-                    <span className="text-base font-mono tabular-nums font-black text-[#2C3A52] shrink-0 whitespace-nowrap">{formatBDT(payableNow, { useBanglaNumerals: lang === 'bn' })}</span>
+                    <span className="min-w-0">{t('Payable Now (50%)', 'এখন পরিশোধযোগ্য (৫০%)')}:</span>
+                    <span className="text-base font-mono tabular-nums font-black text-[#2C3A52] shrink-0 whitespace-nowrap">
+                      {fmtMoney(payableNow)}
+                    </span>
                   </div>
                   <div className="flex items-center justify-between gap-2 text-[11px] text-[#434C5E]">
-                    <span className="min-w-0">{t('Balance Due on Delivery', 'ডেলিভারিতে প্রদেয় বাকি টাকা')}:</span>
-                    <span className="font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap">{formatBDT(balanceDue, { useBanglaNumerals: lang === 'bn' })}</span>
+                    <span className="min-w-0">{t('Balance on Delivery', 'ডেলিভারিতে বাকি টাকা')}:</span>
+                    <span className="font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap">
+                      {fmtMoney(balanceDue)}
+                    </span>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Promo Code Input */}
-            <form onSubmit={handleApplyPromo} className="pt-3 border-t border-[#DCE0E6] space-y-2">
-              <label className="text-xs font-bold text-[#1E2530] flex items-center gap-1">
+            {/* Coupon Code Section with Active Chip + Remove */}
+            <div className="pt-3 border-t border-[#DCE0E6] space-y-2">
+              <div className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
                 <Tag className="w-3.5 h-3.5 text-[#2C3A52]" />
-                {t('Have a Coupon Code?', 'কুপন কোড আছে?')}
-              </label>
-              <div className="flex gap-2">
-                <input
-                  ref={promoInputRef}
-                  type="text"
-                  value={promoInput}
-                  onChange={(e) => setPromoInput(e.target.value)}
-                  placeholder="e.g. DORJI100"
-                  className="flex-1 p-2 text-xs uppercase rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
-                />
-                <button
-                  type="submit"
-                  className="px-3.5 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-lg text-xs font-bold transition-colors cursor-pointer shadow-2xs"
-                >
-                  {t('Apply', 'যুক্ত করুন')}
-                </button>
+                <span>{t('Coupon Code', 'কুপন কোড')}</span>
               </div>
 
+              {appliedPromoCode ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#EDF7F0] border border-[#B8E1C6] text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Check className="w-3.5 h-3.5 text-[#166534] shrink-0" />
+                    <span className="font-mono font-bold text-[#166534] truncate">{appliedPromoCode}</span>
+                    <span className="text-[#166534] font-semibold font-mono tabular-nums whitespace-nowrap">
+                      (-{fmtMoney(pricing.discountAmount)})
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleRemovePromo}
+                    className="min-h-[32px] px-2 py-1 rounded-md bg-[#FCFBF8] hover:bg-red-50 text-[#434C5E] hover:text-red-700 border border-[#C5CBD4] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                    aria-label={t('Remove coupon', 'কুপন সরান')}
+                  >
+                    <X className="w-3 h-3" />
+                    <span>{t('Remove', 'সরান')}</span>
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleApplyPromo} className="flex gap-2">
+                  <input
+                    ref={promoInputRef}
+                    type="text"
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value)}
+                    placeholder={t('e.g. DORJI100', 'যেমন: DORJI100')}
+                    className="flex-1 min-w-0 min-h-[40px] px-2.5 py-2 text-xs uppercase rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[40px] px-3.5 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-lg text-xs font-bold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    {t('Apply', 'প্রয়োগ করুন')}
+                  </button>
+                </form>
+              )}
+
               {promoFeedback && (
-                <p className={`text-[11px] font-semibold ${promoFeedback.success ? 'text-green-700' : 'text-red-700'}`}>
+                <p className={`text-[11px] font-semibold ${promoFeedback.success ? 'text-[#166534]' : 'text-red-700'}`}>
                   {promoFeedback.message}
                 </p>
               )}
-            </form>
+            </div>
 
-            {/* Action Buttons: Add to Cart (Both Own Fabric & Store Fabric) & Direct Checkout */}
-            <div className="space-y-2.5 pt-2">
+            {/* Desktop Action Buttons (Hidden on Mobile because MobileBottomActionBar carries both Cart & Place Order) */}
+            <div className="hidden md:block space-y-2.5 pt-2">
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
+                className="w-full py-3 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] font-bold text-xs lg:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
               >
-                <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
-                <span>
+                <ShoppingBag className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <span className="truncate">
                   {editingCartItemId
                     ? t('Update Cart Item', 'কার্ট আইটেম আপডেট করুন')
                     : fabricDetails.fabricSource === 'shop_fabric'
-                    ? t('Add to Cart & Order Multiple Items', 'কার্টে যোগ করুন ও আরও শপিং করুন')
-                    : t('Add Own-Fabric Tailoring to Cart & Shop More', 'নিজস্ব কাপড়ে সেলাই কার্টে যোগ করুন')}
+                    ? t('Add to Cart & Shop More', 'কার্টে যোগ করুন ও আরও শপিং করুন')
+                    : t('Add Tailoring to Cart & Shop More', 'নিজস্ব কাপড়ের সেলাই কার্টে রাখুন')}
                 </span>
-                <Plus className="w-4 h-4 text-[#2C3A52]" />
+                <Plus className="w-4 h-4 text-[#2C3A52] shrink-0" />
               </button>
 
-              {/* Confirm & Place Order CTA (Desktop) */}
               <button
                 type="button"
                 disabled={isProcessing}
                 onClick={handlePlaceOrder}
-                className="hidden md:flex w-full py-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] font-bold text-sm sm:text-base items-center justify-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                className="w-full py-3.5 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-50"
               >
-                <Lock className="w-4 h-4" />
+                <Lock className="w-4 h-4 shrink-0" />
                 <span>
                   {isProcessing
-                    ? t('Connecting to SSLCommerz...', 'পেমেন্ট গেটওয়েতে নেওয়া হচ্ছে...')
+                    ? t('Processing Order...', 'অর্ডার প্রক্রিয়া চলছে...')
                     : paymentMethod === 'cod'
                     ? fabricDetails.fabricSource === 'shop_fabric'
-                      ? t('Direct Order (Cash on Delivery)', 'সরাসরি অর্ডার কনফার্ম করুন (ক্যাশ অন ডেলিভারি)')
-                      : t('Confirm Tailoring Order (Courier Fabric Pickup)', 'সেলাই অর্ডার কনফার্ম করুন (কাপড় পিকআপ)')
-                    : advanceOption === 'advance_50'
-                    ? t(`Pay 50% Advance via SSLCommerz (৳${payableNow})`, `৫০% অগ্রিম পরিশোধ করুন (৳${payableNow})`)
-                    : t(`Pay Online via SSLCommerz (৳${payableNow})`, `এসএসএলকমার্জে পরিশোধ করুন (৳${payableNow})`)}
+                      ? t('Confirm Order (Cash on Delivery)', 'অর্ডার কনফার্ম করুন (ক্যাশ অন ডেলিভারি)')
+                      : t('Confirm Order (Home Fabric Pickup)', 'অর্ডার কনফার্ম করুন (কাপড় পিকআপ)')
+                    : isHalfAdvance
+                    ? t(
+                        `Pay 50% Advance (${fmtMoney(payableNow)})`,
+                        `৫০% অগ্রিম পরিশোধ করুন (${fmtMoney(payableNow)})`
+                      )
+                    : t(
+                        `Pay Online (${fmtMoney(payableNow)})`,
+                        `অনলাইনে পরিশোধ করুন (${fmtMoney(payableNow)})`
+                      )}
                 </span>
-                {!isProcessing && <ArrowRight className="w-4 h-4 text-[#FCFBF8]" />}
+                {!isProcessing && <ArrowRight className="w-4 h-4 text-[#FCFBF8] shrink-0" />}
               </button>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Sticky Bottom Action Bar for Mobile */}
-      <MobileBottomActionBar 
-        step="checkout" 
+      {/* Sticky Bottom Action Bar for Mobile (Synced with 50% Advance & Cart) */}
+      <MobileBottomActionBar
+        step="checkout"
         onNext={handlePlaceOrder}
         onAddToCart={handleAddToCart}
         addToCartLabel={editingCartItemId ? t('Save', 'সেভ') : t('Cart', 'কার্ট')}
         isProcessing={isProcessing}
+        overrideAmount={isOnlinePayment ? payableNow : pricing.grandTotal}
+        overrideSummaryLabel={mobileSummaryLabel}
+        primaryCtaLabel={mobilePrimaryCtaLabel}
       />
 
       {/* Post Add to Cart Choice Modal */}
@@ -1061,81 +1511,87 @@ export const CheckoutReview: React.FC = () => {
             role="dialog"
             aria-modal="true"
           >
-            <div className="bg-[#FCFBF8] rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-[#C5CBD4] text-center space-y-4 animate-modalPop">
-            <div className="w-14 h-14 rounded-full bg-[#EDF7F0] text-[#166534] border border-[#B8E1C6] flex items-center justify-center mx-auto shadow-inner">
-              <Check className="w-7 h-7" />
-            </div>
-
-            <div>
-              <h3 className="text-lg font-bold text-[#1E2530] font-serif-title">
-                {postAddUpdated
-                  ? t('Cart Item Updated!', 'কার্ট আইটেম আপডেট হয়েছে!')
-                  : t('Added to Shopping Cart!', 'কার্টে সফলভাবে যুক্ত হয়েছে!')}
-              </h3>
-              <p className="text-xs text-[#434C5E] mt-1">
-                {t(
-                  `Your custom tailored ${activeGarment.nameEn} is saved in your cart (${cartCount} total items) so you can combine it with ready-made clothes or more tailoring pieces.`,
-                  `আপনার কাস্টমাইজড ${activeGarment.nameBn} শপিং কার্টে সংরক্ষিত হয়েছে — এখন রেডিমেড বা আরও সেলাই পোশাক একসাথে অর্ডার করতে পারবেন।`
-                )}
-              </p>
-            </div>
-
-            <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-left text-xs space-y-1">
-              <div className="flex justify-between font-bold text-[#1E2530]">
-                <span>{t(activeGarment.nameEn, activeGarment.nameBn)}</span>
-                <span className="font-mono tabular-nums text-[#2C3A52]">
-                  {formatBDT(pricing.basePrice + pricing.customizationTotal + pricing.fabricCost + pricing.liningFee)}
-                </span>
+            <div className="bg-[#FCFBF8] rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-[#C5CBD4] text-center space-y-4 animate-modalPop">
+              <div className="w-14 h-14 rounded-full bg-[#EDF7F0] text-[#166534] border border-[#B8E1C6] flex items-center justify-center mx-auto shadow-inner">
+                <Check className="w-7 h-7" />
               </div>
-              <p className="text-[#434C5E] text-[11px]">
-                {fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric 
-                  ? `${t('Fabric:', 'কাপড়:')} ${selectedShopFabric.nameEn} (${fabricDetails.lengthGaz} Gaz)`
-                  : t('Fabric: Customer Own Fabric (Pickup scheduled at checkout)', 'কাপড়: আপনার নিজস্ব কাপড় (চেকআউটে পিকআপ ঠিক করবেন)')}
-              </p>
+
+              <div>
+                <h3 className="text-lg font-bold text-[#1E2530] font-serif-title">
+                  {postAddUpdated
+                    ? t('Cart Item Updated!', 'কার্ট আইটেম আপডেট হয়েছে!')
+                    : t('Added to Shopping Cart!', 'কার্টে সফলভাবে যুক্ত হয়েছে!')}
+                </h3>
+                <p className="text-xs text-[#434C5E] mt-1">
+                  {t(
+                    `Your custom tailored ${activeGarment.nameEn} is saved in your cart (${cartCount} total items) so you can combine it with ready-made clothes or more tailoring pieces.`,
+                    `আপনার কাস্টমাইজড ${activeGarment.nameBn} কার্টে সংরক্ষিত হয়েছে (মোট ${fmtNum(cartCount)}টি আইটেম) — এখন রেডিমেড বা আরও সেলাই পোশাক একসাথে অর্ডার করতে পারবেন।`
+                  )}
+                </p>
+              </div>
+
+              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-left text-xs space-y-1">
+                <div className="flex justify-between gap-2 font-bold text-[#1E2530]">
+                  <span className="truncate">{t(activeGarment.nameEn, activeGarment.nameBn)}</span>
+                  <span className="font-mono tabular-nums text-[#2C3A52] shrink-0">
+                    {fmtMoney(pricing.basePrice + pricing.customizationTotal + pricing.fabricCost + pricing.liningFee)}
+                  </span>
+                </div>
+                <p className="text-[#434C5E] text-[11px]">
+                  {fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric
+                    ? `${t('Fabric:', 'কাপড়:')} ${t(
+                        selectedShopFabric.nameEn,
+                        selectedShopFabric.nameBn || selectedShopFabric.nameEn
+                      )} (${fmtNum(fabricDetails.lengthGaz)} ${t('Gaz', 'গজ')})`
+                    : t(
+                        'Fabric: Customer Own Fabric (Pickup scheduled at checkout)',
+                        'কাপড়: আপনার নিজস্ব কাপড় (চেকআউটে পিকআপ ঠিক করবেন)'
+                      )}
+                </p>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPostAddModal(false);
+                    clearActiveWizardDraft();
+                    setIsCartOpen(true);
+                  }}
+                  className="w-full py-3 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>{t('View Cart & Checkout All Items', 'কার্ট দেখুন ও সব আইটেম একসাথে অর্ডার করুন')}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPostAddModal(false);
+                    clearActiveWizardDraft();
+                    setActiveStep('catalog');
+                  }}
+                  className="w-full py-2.5 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{t('Tailor Another Garment', 'অন্য আরেকটি পোশাক সেলাই করুন')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPostAddModal(false);
+                    clearActiveWizardDraft();
+                    navigate('/ready-made');
+                  }}
+                  className="w-full py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Package className="w-4 h-4 text-[#2C3A52]" />
+                  <span>{t('Browse Ready-Made Clothes', 'রেডিমেড পোশাক দেখুন')}</span>
+                </button>
+              </div>
             </div>
-
-            <div className="space-y-2 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPostAddModal(false);
-                  clearActiveWizardDraft();
-                  setIsCartOpen(true);
-                }}
-                className="w-full py-3 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
-              >
-                <ShoppingBag className="w-4 h-4" />
-                <span>{t('View Cart & Checkout All Items', 'কার্ট দেখুন ও সব আইটেম একসাথে অর্ডার করুন')}</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPostAddModal(false);
-                  clearActiveWizardDraft();
-                  setActiveStep('catalog');
-                }}
-                className="w-full py-2.5 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{t('Tailor Another Garment', 'অন্য আরেকটি পোশাক সেলাই করুন')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowPostAddModal(false);
-                  clearActiveWizardDraft();
-                  navigate('/ready-made');
-                }}
-                className="w-full py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Package className="w-4 h-4 text-[#2C3A52]" />
-                <span>{t('Browse Ready-Made Clothes', 'রেডিমেড পোশাক দেখুন')}</span>
-              </button>
-            </div>
-          </div>
           </div>
         </ViewportPortal>
       )}

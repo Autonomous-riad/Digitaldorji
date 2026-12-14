@@ -10,6 +10,9 @@ interface MobileBottomActionBarProps {
   onAddToCart?: () => void;
   addToCartLabel?: string;
   isProcessing?: boolean;
+  overrideAmount?: number;
+  overrideSummaryLabel?: string;
+  primaryCtaLabel?: string;
 }
 
 export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
@@ -18,6 +21,9 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
   onAddToCart,
   addToCartLabel,
   isProcessing = false,
+  overrideAmount,
+  overrideSummaryLabel,
+  primaryCtaLabel,
 }) => {
   const {
     lang,
@@ -41,7 +47,9 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
     !referenceClothDetails.usePhotoAndDimensionsOnly;
   const hasPickupStep = !isShopFabric || isSampleRunnerActive;
   const displayAmount =
-    step === 'customize' || step === 'measurements'
+    typeof overrideAmount === 'number'
+      ? overrideAmount
+      : step === 'customize' || step === 'measurements'
       ? Math.max(0, pricing.basePrice + pricing.customizationTotal + pricing.fabricCost + pricing.liningFee)
       : pricing.grandTotal;
   const formattedAmount = formatBDT(displayAmount, { useBanglaNumerals: lang === 'bn' });
@@ -82,8 +90,10 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
         <div className="flex items-center justify-between gap-2 max-w-md mx-auto">
           {/* Left Side: Summary / Price */}
           <div className="flex flex-col min-w-0 shrink-0 pr-0.5">
-            <span className="text-[10px] text-[#434C5E] uppercase tracking-wider font-bold truncate max-w-[115px] min-[410px]:max-w-[140px]">
-              {step === 'checkout' || step === 'pickup_details'
+            <span className="text-[10.5px] text-[#434C5E] uppercase tracking-wider font-bold truncate max-w-[125px] min-[410px]:max-w-[155px]">
+              {overrideSummaryLabel
+                ? overrideSummaryLabel
+                : step === 'checkout' || step === 'pickup_details'
                 ? t('Total', 'মোট বিল')
                 : t('Garment & Style', 'পোশাক ও স্টাইল')}
             </span>
@@ -91,7 +101,7 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
               <span className="text-base min-[380px]:text-lg font-black text-[#1E2530] font-mono tabular-nums leading-none whitespace-nowrap">
                 {formattedAmount}
               </span>
-              <span className="text-[10px] text-[#2C3A52] font-semibold font-mono tabular-nums whitespace-nowrap">
+              <span className="text-[10.5px] text-[#2C3A52] font-semibold font-mono tabular-nums whitespace-nowrap">
                 · {formattedDays}{t('d', ' দিন')}
               </span>
             </div>
@@ -145,7 +155,11 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
               {step === 'checkout' && (
                 <>
                   <Lock className="w-3.5 h-3.5 text-white shrink-0" />
-                  <span className="truncate">{isProcessing ? t('Placing...', 'অর্ডার হচ্ছে...') : t('Place Order', 'অর্ডার করুন')}</span>
+                  <span className="truncate">
+                    {isProcessing
+                      ? t('Placing...', 'অর্ডার হচ্ছে...')
+                      : primaryCtaLabel || t('Place Order', 'অর্ডার করুন')}
+                  </span>
                 </>
               )}
             </button>
