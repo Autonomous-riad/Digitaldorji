@@ -10,6 +10,7 @@ import {
 import { CustomizationOptionGuide } from '../data/customizationGuides';
 import { CustomizationOptionArt } from './CustomizationArt';
 import { ViewportPortal } from './common/ViewportPortal';
+import { formatBDT, toBengaliNumerals } from '../utils/currency';
 
 export interface StylePreviewOptionData {
   groupId: string;
@@ -25,6 +26,7 @@ interface FullScreenStylePreviewModalProps {
   option: StylePreviewOptionData;
   resolvedImage?: string;
   isSelected: boolean;
+  lang?: 'en' | 'bn';
   t: (en: string, bn: string) => string;
   onClose: () => void;
   onSelect: () => void;
@@ -38,6 +40,7 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
   option,
   resolvedImage,
   isSelected,
+  lang = 'en',
   t,
   onClose,
   onSelect,
@@ -203,11 +206,13 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
   };
 
   const zoomPercent = Math.round(scale * 100);
+  const zoomPercentLabel = lang === 'bn' ? `${toBengaliNumerals(zoomPercent)}%` : `${zoomPercent}%`;
+  const formattedDelta = formatBDT(option.priceDelta, { useBanglaNumerals: lang === 'bn' });
   const hasCustomImage = Boolean(resolvedImage && resolvedImage.trim());
   const chargeText =
     option.priceDelta === 0
       ? t('Included (৳0)', 'অন্তর্ভুক্ত (৳০)')
-      : `+৳${option.priceDelta.toLocaleString()}`;
+      : `+${formattedDelta}`;
 
   return (
     <ViewportPortal>
@@ -330,7 +335,7 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
               title={t('Reset zoom to 100%', '১০০% জুমে ফিরুন')}
               className="px-2 h-8 text-[11px] font-mono tabular-nums font-bold text-[#FCFBF8] hover:bg-white/10 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
-              {zoomPercent}%
+              {zoomPercentLabel}
             </button>
 
             <button
@@ -418,7 +423,7 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
               <span className="font-mono tabular-nums font-extrabold text-[#1E2530] truncate">
                 {option.priceDelta === 0
                   ? t('৳0', '৳০')
-                  : `+৳${option.priceDelta.toLocaleString()}`}
+                  : `+${formattedDelta}`}
               </span>
             </div>
 

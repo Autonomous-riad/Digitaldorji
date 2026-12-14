@@ -2,6 +2,7 @@ import React from 'react';
 import { useTailor } from '../context/TailorContext';
 import { ArrowRight, Lock, ShoppingBag } from 'lucide-react';
 import { ViewportPortal } from './common/ViewportPortal';
+import { formatBDT, toBengaliNumerals } from '../utils/currency';
 
 interface MobileBottomActionBarProps {
   step: 'customize' | 'measurements' | 'pickup_details' | 'checkout';
@@ -19,10 +20,12 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
   isProcessing = false,
 }) => {
   const {
+    lang,
     t,
     activeGarment,
     fabricDetails,
     measurementMethod,
+    referenceClothDetails,
     calculatePricing,
     setActiveStep,
     submitOrder,
@@ -32,7 +35,17 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
 
   const pricing = calculatePricing();
   const isShopFabric = fabricDetails.fabricSource === 'shop_fabric';
-  const hasPickupStep = !isShopFabric || measurementMethod === 'reference_sample';
+  const isSampleRunnerActive =
+    measurementMethod === 'reference_sample' &&
+    referenceClothDetails.pickupMode !== 'photo_only' &&
+    !referenceClothDetails.usePhotoAndDimensionsOnly;
+  const hasPickupStep = !isShopFabric || isSampleRunnerActive;
+  const displayAmount =
+    step === 'customize' || step === 'measurements'
+      ? Math.max(0, pricing.basePrice + pricing.customizationTotal + pricing.fabricCost + pricing.liningFee)
+      : pricing.grandTotal;
+  const formattedAmount = formatBDT(displayAmount, { useBanglaNumerals: lang === 'bn' });
+  const formattedDays = lang === 'bn' ? toBengaliNumerals(pricing.estimatedDays) : String(pricing.estimatedDays);
 
   const handleNextClick = () => {
     if (onNext) {
@@ -70,13 +83,15 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
           {/* Left Side: Summary / Price */}
           <div className="flex flex-col min-w-0 pr-0.5">
             <span className="text-[10px] text-[#434C5E] uppercase tracking-wider font-bold truncate">
-              {step === 'checkout' ? t('Total', 'মোট বিল') : t('Tailoring', 'মোট চার্জ')}
+              {step === 'checkout' || step === 'pickup_details'
+                ? t('Total', 'মোট বিল')
+                : t('Garment & Style', 'পোশাক ও স্টাইল')}
             </span>
             <span className="text-lg font-black text-[#1E2530] font-mono tabular-nums leading-none mt-0.5">
-              ৳{pricing.grandTotal}
+              {formattedAmount}
             </span>
             <span className="text-[10px] text-[#2C3A52] font-semibold truncate font-mono tabular-nums">
-              {pricing.estimatedDays} {t('days', 'দিন')}
+              {formattedDays} {t('days', 'দিন')}
             </span>
           </div>
 

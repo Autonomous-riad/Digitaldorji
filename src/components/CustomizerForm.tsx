@@ -9,6 +9,7 @@ import { ModalShell } from './common/ModalShell';
 import { ViewportPortal } from './common/ViewportPortal';
 import { CUSTOMIZATION_GUIDES } from '../data/customizationGuides';
 import { GarmentCustomizationGroup } from '../types/tailor';
+import { formatBDT, toBengaliNumerals } from '../utils/currency';
 import { toast } from 'sonner';
 import { 
   ArrowLeft, 
@@ -17,15 +18,24 @@ import {
   Check, 
   X,
   LayoutGrid,
-  CheckCircle2,
   SlidersHorizontal,
   ZoomIn,
   ShoppingBag,
   Layers,
   Scissors,
   Shirt,
-  Plus
+  Plus,
+  ChevronDown,
+  ChevronUp,
+  RotateCcw,
+  Type
 } from 'lucide-react';
+
+const MONOGRAM_PLACEMENTS = [
+  { id: 'left_cuff', labelEn: 'Left Cuff', labelBn: 'বাম কফ' },
+  { id: 'chest_pocket', labelEn: 'Chest Pocket', labelBn: 'বুক পকেট' },
+  { id: 'collar_inner', labelEn: 'Inner Collar', labelBn: 'কলারের ভেতরে' },
+] as const;
 
 export const CustomizerForm: React.FC = () => {
   const { 
@@ -39,6 +49,7 @@ export const CustomizerForm: React.FC = () => {
     selectedCustomizations, 
     updateCustomization, 
     stitchingSpecs,
+    updateStitchingSpecs,
     fabricDetails,
     updateFabricDetails,
     selectedShopFabric,
@@ -58,13 +69,14 @@ export const CustomizerForm: React.FC = () => {
   const { addTailoredGarmentToCart, setIsCartOpen } = useReadyMadeCart();
   const { navigate } = useRouter();
 
-  const [activeGuideModal, setActiveGuideModal] = useState<StylePreviewOptionData | null>(null);
+  const fmtMoney = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
+  const fmtNum = (val: string | number) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
 
+  const [activeGuideModal, setActiveGuideModal] = useState<StylePreviewOptionData | null>(null);
   const [activeCompareGroup, setActiveCompareGroup] = useState<GarmentCustomizationGroup | null>(null);
   const [activeSeeMoreGroup, setActiveSeeMoreGroup] = useState<GarmentCustomizationGroup | null>(null);
-  const [viewMode, setViewMode] = useState<'grid' | 'detailed'>('grid');
   const [selectedGroupTab, setSelectedGroupTab] = useState<string>('all');
-  const [optionSearch, setOptionSearch] = useState<string>('');
+  const [isMonogramOpen, setIsMonogramOpen] = useState<boolean>(() => Boolean(stitchingSpecs.hasMonogram));
   const [showQuickCartModal, setShowQuickCartModal] = useState(false);
   const [quickCartNote, setQuickCartNote] = useState('');
   const [postAddSummary, setPostAddSummary] = useState<{
@@ -78,6 +90,14 @@ export const CustomizerForm: React.FC = () => {
 
   const isSeeMoreOpen = Boolean(activeSeeMoreGroup);
   const isGuideModalOpen = Boolean(activeGuideModal);
+
+  // Reset selected category tab & open modals whenever the customer switches garments
+  useEffect(() => {
+    setSelectedGroupTab('all');
+    setActiveCompareGroup(null);
+    setActiveSeeMoreGroup(null);
+    setActiveGuideModal(null);
+  }, [activeGarment?.id]);
 
   useEffect(() => {
     if (!isSeeMoreOpen) return;
@@ -111,8 +131,6 @@ export const CustomizerForm: React.FC = () => {
     isSelected: boolean,
     onSelect: () => void
   ) => {
-    const guide = CUSTOMIZATION_GUIDES[option.id];
-
     return (
       <div
         key={option.id}
@@ -123,7 +141,7 @@ export const CustomizerForm: React.FC = () => {
             : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF] hover:border-[#9BA3B0] shadow-2xs'
         }`}
       >
-        {/* Clickable Image Preview Area -> Opens Full-Screen Zoomable Lightbox */}
+        {/* Clickable Image Preview Area -> Opens Full-Screen Zoomable Lightbox (preserved per user preference) */}
         <div
           role="button"
           tabIndex={0}
@@ -145,11 +163,7 @@ export const CustomizerForm: React.FC = () => {
           title={t('Tap image for full-screen zoom preview', 'বড় করে ও জুম করে দেখতে ছবিতে ট্যাপ করুন')}
           className="w-full relative rounded-lg overflow-hidden border border-[#DCE0E6] bg-[#F6F4EF] hover:border-[#2C3A52]/50 transition-colors cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/40 group/img"
         >
-          <div
-            className={`w-full ${
-              viewMode === 'grid' ? 'h-24 sm:h-28' : 'h-32 sm:h-36'
-            } flex items-center justify-center p-1 transition-transform duration-200 group-hover/img:scale-[1.03]`}
-          >
+          <div className="w-full h-24 sm:h-28 flex items-center justify-center p-1 transition-transform duration-200 group-hover/img:scale-[1.03]">
             <CustomizationOptionArt
               optionId={option.id}
               customImage={option.image}
@@ -184,21 +198,9 @@ export const CustomizerForm: React.FC = () => {
               )}
             </div>
           </div>
-
-          {/* Visual Highlights */}
-          {viewMode === 'detailed' && guide && guide.visualHighlights && (
-            <div className="pt-1 space-y-1">
-              {guide.visualHighlights.slice(0, 2).map((highlight, hIdx) => (
-                <div key={hIdx} className="flex items-start gap-1 text-xs text-[#434C5E] min-w-0">
-                  <Check className="w-3 h-3 text-[#2C3A52] shrink-0 mt-0.5" />
-                  <span className="whitespace-normal break-words leading-snug">{highlight}</span>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
-        {/* Compact Single-Row Bottom Bar: Tight Charge + Amount + Inline Select/Selected Button (Same Bar Size) */}
+        {/* Compact Single-Row Bottom Bar: Tight Charge + Amount + Inline Select/Selected Button */}
         <div className="flex items-center justify-between gap-1 pt-1.5 border-t border-[#DCE0E6] min-w-0">
           <div className="flex items-baseline gap-1 min-w-0 truncate">
             <span className="text-[#5C6677] font-medium text-[10px] sm:text-[11px] leading-none shrink-0">
@@ -209,7 +211,7 @@ export const CustomizerForm: React.FC = () => {
                 option.priceDelta > 0 ? 'text-[#2C3A52] font-extrabold' : 'text-[#434C5E] font-semibold'
               }`}
             >
-              {option.priceDelta === 0 ? t('৳0', '৳০') : `+৳${option.priceDelta}`}
+              {option.priceDelta === 0 ? t('৳0', '৳০') : `+${fmtMoney(option.priceDelta)}`}
             </span>
           </div>
 
@@ -250,6 +252,32 @@ export const CustomizerForm: React.FC = () => {
 
   const pricing = calculatePricing();
 
+  const customPartsCount = activeGarment.customizationGroups.reduce((count, group) => {
+    const selectedId = selectedCustomizations[group.id] || group.defaultOptionId;
+    return selectedId && selectedId !== group.defaultOptionId ? count + 1 : count;
+  }, 0);
+  const isMonogramCharged = Boolean(stitchingSpecs.hasMonogram && stitchingSpecs.monogramText?.trim());
+  const totalCustomChanges = customPartsCount + (isMonogramCharged ? 1 : 0);
+
+  const handleResetToDefaults = () => {
+    activeGarment.customizationGroups.forEach((group) => {
+      if (group.defaultOptionId) {
+        updateCustomization(group.id, group.defaultOptionId);
+      }
+    });
+    if (stitchingSpecs.hasMonogram || stitchingSpecs.monogramText) {
+      updateStitchingSpecs({
+        hasMonogram: false,
+        monogramText: '',
+        monogramPlacement: 'left_cuff',
+      });
+      setIsMonogramOpen(false);
+    }
+    toast.success(
+      t('Reset all styles to Tailor Pick defaults.', 'সব স্টাইল টেইলার্স চয়েস ডিফল্টে ফিরিয়ে আনা হয়েছে।')
+    );
+  };
+
   const handleOpenQuickCartModal = () => {
     setQuickCartNote(fabricDetails.specialInstructions || '');
     setShowQuickCartModal(true);
@@ -271,11 +299,16 @@ export const CustomizerForm: React.FC = () => {
       specialInstructions: quickCartNote.trim() || fabricDetails.specialInstructions || '',
     };
 
+    if (updatedFabDetails.specialInstructions !== fabricDetails.specialInstructions) {
+      updateFabricDetails({ specialInstructions: updatedFabDetails.specialInstructions });
+    }
+
     const fabricCost = isShopFab && selectedShopFabric
       ? Math.round((updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz)
       : 0;
     const liningFee = updatedFabDetails.needLiningAstra ? 150 : 0;
     const itemTotal = pricing.basePrice + pricing.customizationTotal + fabricCost + liningFee;
+    const gazVal = updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz;
 
     const wasUpdated = Boolean(editingCartItemId);
     const res = addTailoredGarmentToCart({
@@ -297,7 +330,10 @@ export const CustomizerForm: React.FC = () => {
         liningFee,
         grandTotal: itemTotal,
       },
-      fullTailorOrder: buildOrderObject(),
+      fullTailorOrder: {
+        ...buildOrderObject(),
+        fabricDetails: updatedFabDetails,
+      },
       replaceCartItemId: editingCartItemId,
       openDrawer: false,
     });
@@ -318,21 +354,14 @@ export const CustomizerForm: React.FC = () => {
       garmentNameEn: activeGarment.nameEn,
       garmentNameBn: activeGarment.nameBn,
       fabricLabelEn: isShopFab && selectedShopFabric
-        ? `${selectedShopFabric.nameEn} (${updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz} Gaz)`
+        ? `${selectedShopFabric.nameEn} (${gazVal} Gaz)`
         : 'Your Own Fabric (Pickup scheduled at checkout)',
       fabricLabelBn: isShopFab && selectedShopFabric
-        ? `${selectedShopFabric.nameBn} (${updatedFabDetails.lengthGaz || activeGarment.recommendedFabricGaz} গজ)`
+        ? `${selectedShopFabric.nameBn} (${toBengaliNumerals(gazVal)} গজ)`
         : 'আপনার নিজস্ব কাপড় (চেকআউটে পিকআপ ঠিক করবেন)',
       totalPrice: itemTotal,
       wasUpdated,
     });
-  };
-
-  const scrollToGroup = (groupId: string) => {
-    const el = document.getElementById(`customization-group-${groupId}`);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
   };
 
   return (
@@ -405,11 +434,11 @@ export const CustomizerForm: React.FC = () => {
                   {t('Shop Fabric', 'শপের কাপড়')}
                 </span>
                 <span className="text-xs font-bold text-[#1E2530] whitespace-normal break-words leading-snug">
-                  {fabricDetails.selectedShopFabric.nameEn}
+                  {t(fabricDetails.selectedShopFabric.nameEn, fabricDetails.selectedShopFabric.nameBn)}
                 </span>
               </div>
-              <p className="text-[11px] text-[#434C5E] whitespace-normal break-words leading-snug mt-0.5">
-                {fabricDetails.selectedShopFabric.materialComposition} · {fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} {t('Gaz', 'গজ')} (৳{fabricDetails.selectedShopFabric.pricePerGaz}/{t('Gaz', 'গজ')})
+              <p className="text-[11px] text-[#434C5E] whitespace-normal break-words leading-snug mt-0.5 tabular-nums">
+                {fabricDetails.selectedShopFabric.materialComposition} · {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} ({fmtMoney(fabricDetails.selectedShopFabric.pricePerGaz)}/{t('Gaz', 'গজ')})
               </p>
             </div>
           </div>
@@ -428,29 +457,48 @@ export const CustomizerForm: React.FC = () => {
          ===================================================================== */}
       <div className="space-y-3.5 sm:space-y-4">
         <div className="space-y-3.5 sm:space-y-4 min-w-0">
-          {/* Category Navigation Tabs (Filter & Jump to Component) */}
+          {/* Category Navigation Tabs + Style Summary & 1-Tap Reset */}
           <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-2 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                 <span className="text-xs font-bold text-[#1E2530] uppercase tracking-wider whitespace-normal break-words leading-snug">
                   {t('Customize Garment Parts', 'পোশাকের অংশ নির্বাচন')}
                 </span>
               </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="text-[11px] font-mono tabular-nums font-semibold text-[#434C5E]">
+                  {pricing.customizationTotal > 0
+                    ? `${t('Style Extra:', 'অতিরিক্ত চার্জ:')} +${fmtMoney(pricing.customizationTotal)}`
+                    : t('Style Extra: ৳0', 'অতিরিক্ত চার্জ: ৳০')}
+                </span>
+                {totalCustomChanges > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleResetToDefaults}
+                    className="px-2 py-0.5 rounded-md bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#2C3A52] border border-[#C5CBD4] text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    title={t('Reset to Tailor Pick defaults', 'ডিফল্ট স্টাইলে ফিরে যান')}
+                  >
+                    <RotateCcw className="w-3 h-3 shrink-0" />
+                    <span>{t('Reset', 'ডিফল্ট')}</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            {/* Tab buttons */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {/* Single-row horizontal scrollable tabs on mobile, wrapping neatly on desktop */}
+            <div className="flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-1.5 pt-0.5 pb-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
                 type="button"
                 onClick={() => setSelectedGroupTab('all')}
-                className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   selectedGroupTab === 'all'
                     ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
                     : 'bg-[#EFECE6] text-[#1E2530] hover:bg-[#E8ECF2] border border-[#C5CBD4]'
                 }`}
               >
-                {t('All Parts', 'সব অংশ')} ({activeGarment.customizationGroups.length})
+                {t('All Parts', 'সব অংশ')} ({fmtNum(activeGarment.customizationGroups.length)})
               </button>
 
               {activeGarment.customizationGroups.map((group) => {
@@ -462,11 +510,8 @@ export const CustomizerForm: React.FC = () => {
                   <button
                     key={group.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedGroupTab(group.id);
-                      scrollToGroup(group.id);
-                    }}
-                    className={`px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
+                    onClick={() => setSelectedGroupTab(group.id)}
+                    className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                       isTabActive
                         ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
                         : 'bg-[#EFECE6] text-[#1E2530] hover:bg-[#E8ECF2] border border-[#C5CBD4]'
@@ -489,140 +534,211 @@ export const CustomizerForm: React.FC = () => {
           {/* Main Garment Customization Groups (Collar, Sleeve, Pocket, etc.) */}
           <div className="space-y-3.5 sm:space-y-4">
             {(() => {
-              const q = optionSearch.trim().toLowerCase();
-              const visibleGroups = (
+              const filteredGroups =
                 selectedGroupTab === 'all'
                   ? activeGarment.customizationGroups
-                  : activeGarment.customizationGroups.filter((g) => g.id === selectedGroupTab)
-              )
-                .map((group) => {
-                  const filteredOptions = group.options.filter((opt) => {
-                    if (q) {
-                      const guide = CUSTOMIZATION_GUIDES[opt.id];
-                      const hit =
-                        (opt.labelEn || '').toLowerCase().includes(q) ||
-                        (opt.labelBn || '').toLowerCase().includes(q) ||
-                        (guide?.badge || '').toLowerCase().includes(q) ||
-                        (guide?.simpleExplanation || '').toLowerCase().includes(q) ||
-                        (guide?.simpleExplanationBn || '').toLowerCase().includes(q);
-                      if (!hit) return false;
-                    }
-                    return true;
-                  });
-                  return { group, filteredOptions };
-                })
-                .filter((entry) => entry.filteredOptions.length > 0);
-
-              if (visibleGroups.length === 0) {
-                return (
-                  <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-8 text-center space-y-2.5">
-                    <p className="text-xs font-semibold text-[#434C5E]">
-                      {t('No style options match your filter.', 'এই ফিল্টারে কোনো স্টাইল অপশন পাওয়া যায়নি।')}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOptionSearch('');
-                        setSelectedGroupTab('all');
-                      }}
-                      className="px-4 py-1.5 bg-[#2C3A52] text-[#FCFBF8] text-xs font-bold rounded-lg cursor-pointer"
-                    >
-                      {t('Show All Style Options', 'সব স্টাইল অপশন দেখুন')}
-                    </button>
-                  </div>
-                );
-              }
+                  : activeGarment.customizationGroups.filter((g) => g.id === selectedGroupTab);
+              const visibleGroups =
+                filteredGroups.length > 0 ? filteredGroups : activeGarment.customizationGroups;
 
               const MAX_INLINE_OPTIONS = 4;
 
-              return visibleGroups.map(({ group, filteredOptions }) => {
-              const currentSelected = selectedCustomizations[group.id] || group.defaultOptionId;
-              const hasMoreOptions = filteredOptions.length > MAX_INLINE_OPTIONS;
-              const remainingCount = filteredOptions.length - MAX_INLINE_OPTIONS;
-              const displayedOptions = (() => {
-                if (!hasMoreOptions) return filteredOptions;
-                const firstFour = filteredOptions.slice(0, MAX_INLINE_OPTIONS);
-                if (firstFour.some((opt) => opt.id === currentSelected)) {
+              return visibleGroups.map((group) => {
+                const options = group.options;
+                const currentSelected = selectedCustomizations[group.id] || group.defaultOptionId;
+                const hasMoreOptions = options.length > MAX_INLINE_OPTIONS;
+                const remainingCount = options.length - MAX_INLINE_OPTIONS;
+                const displayedOptions = (() => {
+                  if (!hasMoreOptions) return options;
+                  const firstFour = options.slice(0, MAX_INLINE_OPTIONS);
+                  if (firstFour.some((opt) => opt.id === currentSelected)) {
+                    return firstFour;
+                  }
+                  const selectedOpt = options.find((opt) => opt.id === currentSelected);
+                  if (selectedOpt) {
+                    return [...options.slice(0, MAX_INLINE_OPTIONS - 1), selectedOpt];
+                  }
                   return firstFour;
-                }
-                const selectedOpt = filteredOptions.find((opt) => opt.id === currentSelected);
-                if (selectedOpt) {
-                  return [...filteredOptions.slice(0, MAX_INLINE_OPTIONS - 1), selectedOpt];
-                }
-                return firstFour;
-              })();
+                })();
 
-              return (
-                <div 
-                  key={group.id} 
-                  id={`customization-group-${group.id}`}
-                  className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3 sm:p-4 shadow-xs scroll-mt-24 transition-all"
-                >
-                  {/* Group Header */}
-                  <div className="flex items-center justify-between gap-2.5 mb-2.5 pb-2 border-b border-[#DCE0E6]">
-                    <div className="flex items-center gap-2 flex-1 min-w-0 flex-wrap">
-                      <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title whitespace-normal break-words leading-snug">
-                        <span className="w-2 h-2 rounded-full bg-[#2C3A52] shrink-0"></span>
-                        <span>{t(group.titleEn, group.titleBn)}</span>
-                      </h3>
-                      <span className="text-[11px] text-[#434C5E] hidden md:inline whitespace-normal leading-snug">
-                        · {t('Choose cut and finish', 'কাট ও ফিনিশিং নির্বাচন করুন')}
-                      </span>
+                return (
+                  <div 
+                    key={group.id} 
+                    id={`customization-group-${group.id}`}
+                    className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3 sm:p-4 shadow-xs scroll-mt-24 transition-all"
+                  >
+                    {/* Group Header */}
+                    <div className="flex items-center justify-between gap-2.5 mb-2.5 pb-2 border-b border-[#DCE0E6]">
+                      <div className="flex items-center gap-2 flex-1 min-w-0 flex-wrap">
+                        <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title whitespace-normal break-words leading-snug">
+                          <span className="w-2 h-2 rounded-full bg-[#2C3A52] shrink-0"></span>
+                          <span>{t(group.titleEn, group.titleBn)}</span>
+                        </h3>
+                        <span className="text-[11px] text-[#434C5E] hidden md:inline whitespace-normal leading-snug">
+                          · {t('Choose cut and finish', 'কাট ও ফিনিশিং নির্বাচন করুন')}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
+                        {/* Compare Button */}
+                        <button
+                          type="button"
+                          onClick={() => setActiveCompareGroup(group)}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C3A52] bg-[#EFECE6] hover:bg-[#E8ECF2] border border-[#C5CBD4] transition-all cursor-pointer"
+                          title={t('Compare all options in this category side-by-side', 'এক নজরে সব অপশন তুলনা করুন')}
+                        >
+                          <Sparkles className="w-3 h-3 text-[#2C3A52]" />
+                          <span className="text-[11px]">{t('Compare', 'তুলনা')}</span>
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
-                      {/* Compare Button */}
-                      <button
-                        type="button"
-                        onClick={() => setActiveCompareGroup(group)}
-                        className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C3A52] bg-[#EFECE6] hover:bg-[#E8ECF2] border border-[#C5CBD4] transition-all cursor-pointer"
-                        title={t('Compare all options in this category side-by-side', 'এক নজরে সব অপশন তুলনা করুন')}
-                      >
-                        <Sparkles className="w-3 h-3 text-[#2C3A52]" />
-                        <span className="text-[11px]">{t('Compare', 'তুলনা')}</span>
-                      </button>
+                    {/* Options Grid (Capped at 4 boxes inline) */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+                      {displayedOptions.map((option) =>
+                        renderSharedOptionCard(
+                          group,
+                          option,
+                          currentSelected === option.id,
+                          () => updateCustomization(group.id, option.id)
+                        )
+                      )}
                     </div>
-                  </div>
 
-                  {/* Options Grid (Capped at 4 boxes inline) */}
-                  <div className={
-                    viewMode === 'grid'
-                      ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5"
-                      : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
-                  }>
-                    {displayedOptions.map((option) =>
-                      renderSharedOptionCard(
-                        group,
-                        option,
-                        currentSelected === option.id,
-                        () => updateCustomization(group.id, option.id)
-                      )
+                    {/* See More Styles Trigger (Shown when group has > 4 styles) */}
+                    {hasMoreOptions && (
+                      <div className="mt-3 pt-2.5 border-t border-[#DCE0E6]">
+                        <button
+                          type="button"
+                          onClick={() => setActiveSeeMoreGroup(group)}
+                          className="w-full min-h-[40px] px-4 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E8ECF2] text-[#2C3A52] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
+                        >
+                          <LayoutGrid className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                          <span>
+                            {t(
+                              `See More Styles (+${remainingCount} more)`,
+                              `আরও স্টাইল দেখুন (+${fmtNum(remainingCount)}টি)`
+                            )}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                        </button>
+                      </div>
                     )}
                   </div>
+                );
+              });
+            })()}
 
-                  {/* See More Styles Trigger (Shown when group has > 4 styles) */}
-                  {hasMoreOptions && (
-                    <div className="mt-3 pt-2.5 border-t border-[#DCE0E6]">
-                      <button
-                        type="button"
-                        onClick={() => setActiveSeeMoreGroup(group)}
-                        className="w-full min-h-[40px] px-4 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E8ECF2] text-[#2C3A52] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
-                      >
-                        <LayoutGrid className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
-                        <span>
-                          {t(
-                            `See More Styles (+${remainingCount} more)`,
-                            `আরও স্টাইল দেখুন (+${remainingCount}টি)`
+            {/* Collapsible Optional Personal Monogram Embroidery (+৳80) */}
+            <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] px-3.5 py-3 sm:px-4 shadow-xs">
+              <button
+                type="button"
+                onClick={() => setIsMonogramOpen((prev) => !prev)}
+                aria-expanded={isMonogramOpen}
+                className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] shrink-0">
+                    <Type className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-xs sm:text-sm font-bold text-[#1E2530] block leading-snug">
+                      {t('Personal Monogram Embroidery (Optional)', 'ব্যক্তিগত মনোগ্রাম এমব্রয়ডারি (ঐচ্ছিক)')}
+                    </span>
+                    <span className="text-[11px] text-[#5C6677] block truncate tabular-nums">
+                      {isMonogramCharged
+                        ? t(
+                            `Added: "${stitchingSpecs.monogramText}" (+${fmtMoney(80)})`,
+                            `যুক্ত আছে: "${stitchingSpecs.monogramText}" (+${fmtMoney(80)})`
+                          )
+                        : t(
+                            `Stitch your initials on cuff, pocket, or collar (+${fmtMoney(80)})`,
+                            `কফ, পকেট বা কলারে আপনার নামের অক্ষর এমব্রয়ডারি করুন (+${fmtMoney(80)})`
                           )}
+                    </span>
+                  </div>
+                </div>
+                <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#2C3A52] shrink-0">
+                  <span>{isMonogramOpen ? t('Hide', 'বন্ধ') : t('Add', 'যোগ করুন')}</span>
+                  {isMonogramOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </span>
+              </button>
+
+              {isMonogramOpen && (
+                <div className="mt-3 pt-3 border-t border-[#DCE0E6] space-y-3 animate-fadeIn">
+                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] cursor-pointer">
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-[#1E2530] block">
+                        {t('Enable Custom Monogram', 'কাস্টম মনোগ্রাম চালু করুন')}
+                      </span>
+                      <span className="text-[11px] text-[#5C6677] tabular-nums">
+                        {t(`Adds ${fmtMoney(80)} once initials are entered`, `নামের অক্ষর লিখলে +${fmtMoney(80)} যোগ হবে`)}
+                      </span>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(stitchingSpecs.hasMonogram)}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        updateStitchingSpecs({
+                          hasMonogram: checked,
+                          monogramPlacement: stitchingSpecs.monogramPlacement || 'left_cuff',
+                          ...(checked ? {} : { monogramText: '' }),
+                        });
+                      }}
+                      className="w-4 h-4 accent-[#2C3A52] cursor-pointer shrink-0"
+                    />
+                  </label>
+
+                  {stitchingSpecs.hasMonogram && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-xs font-bold text-[#1E2530] block mb-1">
+                          {t('Initials / Letters (Max 4)', 'নামের অক্ষর (সর্বোচ্চ ৪ অক্ষর)')}
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={4}
+                          value={stitchingSpecs.monogramText || ''}
+                          onChange={(e) =>
+                            updateStitchingSpecs({
+                              monogramText: e.target.value.toUpperCase().slice(0, 4),
+                            })
+                          }
+                          placeholder={t('e.g. T.A', 'যেমন: T.A')}
+                          className="w-full px-3 py-2 text-xs sm:text-sm font-mono uppercase tracking-widest rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-bold focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                        />
+                      </div>
+
+                      <div>
+                        <span className="text-xs font-bold text-[#1E2530] block mb-1">
+                          {t('Placement', 'মনোগ্রামের স্থান')}
                         </span>
-                        <ArrowRight className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
-                      </button>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {MONOGRAM_PLACEMENTS.map((place) => {
+                            const activePlace = (stitchingSpecs.monogramPlacement || 'left_cuff') === place.id;
+                            return (
+                              <button
+                                key={place.id}
+                                type="button"
+                                onClick={() => updateStitchingSpecs({ monogramPlacement: place.id })}
+                                className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer text-center ${
+                                  activePlace
+                                    ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
+                                    : 'bg-[#F6F4EF] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
+                                }`}
+                              >
+                                {t(place.labelEn, place.labelBn)}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
-              );
-            });
-            })()}
+              )}
+            </div>
 
             {/* Primary Step 1 Navigation Bar */}
             <div className="hidden md:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
@@ -737,8 +853,8 @@ export const CustomizerForm: React.FC = () => {
                         {t('Selected', 'নির্বাচিত')}
                       </span>
                     ) : (
-                      <span className="text-[10px] font-semibold text-[#5C6677]">
-                        {opt.priceDelta === 0 ? t('Included', 'অন্তর্ভুক্ত') : `+৳${opt.priceDelta}`}
+                      <span className="text-[10px] font-semibold text-[#5C6677] font-mono tabular-nums">
+                        {opt.priceDelta === 0 ? t('Included', 'অন্তর্ভুক্ত') : `+${fmtMoney(opt.priceDelta)}`}
                       </span>
                     )}
                   </div>
@@ -811,7 +927,7 @@ export const CustomizerForm: React.FC = () => {
                     {t(activeSeeMoreGroup.titleEn, activeSeeMoreGroup.titleBn)}
                   </h3>
                   <p className="text-xs text-[#434C5E] mt-0.5 tabular-nums">
-                    {activeSeeMoreGroup.options.length} {t('styles available', 'টি স্টাইল রয়েছে')} · {t('Tap any style to select', 'পছন্দের স্টাইল বেছে নিতে ট্যাপ করুন')}
+                    {fmtNum(activeSeeMoreGroup.options.length)} {t('styles available', 'টি স্টাইল রয়েছে')} · {t('Tap any style to select', 'পছন্দের স্টাইল বেছে নিতে ট্যাপ করুন')}
                   </p>
                 </div>
 
@@ -829,11 +945,7 @@ export const CustomizerForm: React.FC = () => {
               {/* Full-Screen Scrollable Grid of All Styles in This Group */}
               <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 sm:px-6 py-4 sm:py-5">
                 <div className="max-w-6xl mx-auto pb-8">
-                  <div className={
-                    viewMode === 'grid'
-                      ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5"
-                      : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5"
-                  }>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
                     {activeSeeMoreGroup.options.map((option) =>
                       renderSharedOptionCard(
                         activeSeeMoreGroup,
@@ -872,6 +984,7 @@ export const CustomizerForm: React.FC = () => {
             option={activeGuideModal}
             resolvedImage={resolvedPreviewImage}
             isSelected={currentSelectedInGroup === activeGuideModal.optionId}
+            lang={lang}
             t={t}
             onClose={() => setActiveGuideModal(null)}
             onSelect={() => {
@@ -1007,7 +1120,7 @@ export const CustomizerForm: React.FC = () => {
                 </div>
                 <p className="text-[11px] text-[#434C5E] mt-1">
                   {selectedShopFabric
-                    ? `${lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn} (${fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} ${t('Gaz', 'গজ')})`
+                    ? `${lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn} (${fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} ${t('Gaz', 'গজ')})`
                     : t('Pick cloth from our catalog and return here.', 'ক্যাটালগ থেকে কাপড় বেছে আবার এখানে ফিরুন।')}
                 </p>
               </button>
@@ -1028,7 +1141,7 @@ export const CustomizerForm: React.FC = () => {
                     {lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn}
                   </p>
                   <p className="text-[11px] text-[#434C5E] font-mono tabular-nums">
-                    {fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz} {t('Gaz', 'গজ')} × ৳{selectedShopFabric.pricePerGaz}
+                    {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} × {fmtMoney(selectedShopFabric.pricePerGaz)}
                   </p>
                 </div>
               </div>
@@ -1082,34 +1195,34 @@ export const CustomizerForm: React.FC = () => {
             <div className="flex justify-between text-[#434C5E]">
               <span>{t('Stitching & Custom Styling', 'সেলাই ও কাস্টম ডিজাইন')}</span>
               <span className="font-mono tabular-nums font-semibold text-[#1E2530]">
-                ৳{(pricing.basePrice + pricing.customizationTotal).toLocaleString()}
+                {fmtMoney(pricing.basePrice + pricing.customizationTotal)}
               </span>
             </div>
             {fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric && (
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Store Fabric', 'স্টোরের কাপড়')}</span>
                 <span className="font-mono tabular-nums font-semibold text-[#1E2530]">
-                  +৳{Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz).toLocaleString()}
+                  +{fmtMoney(Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz))}
                 </span>
               </div>
             )}
             {fabricDetails.needLiningAstra && (
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Cotton Lining (Astra)', 'এস্টার লাইনিং')}</span>
-                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">+৳150</span>
+                <span className="font-mono tabular-nums font-semibold text-[#1E2530]">+{fmtMoney(150)}</span>
               </div>
             )}
             <div className="flex justify-between pt-1.5 border-t border-[#C5CBD4] font-bold text-[#1E2530] text-sm">
               <span>{t('Item Total', 'আইটেম মোট')}</span>
               <span className="font-mono tabular-nums">
-                ৳{(
+                {fmtMoney(
                   pricing.basePrice +
-                  pricing.customizationTotal +
-                  (fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric
-                    ? Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz)
-                    : 0) +
-                  (fabricDetails.needLiningAstra ? 150 : 0)
-                ).toLocaleString()}
+                    pricing.customizationTotal +
+                    (fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric
+                      ? Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz || 2.5) * selectedShopFabric.pricePerGaz)
+                      : 0) +
+                    (fabricDetails.needLiningAstra ? 150 : 0)
+                )}
               </span>
             </div>
           </div>
@@ -1143,7 +1256,7 @@ export const CustomizerForm: React.FC = () => {
             <div className="flex items-center justify-between gap-2 font-bold text-[#1E2530] text-sm">
               <span>{t(postAddSummary.garmentNameEn, postAddSummary.garmentNameBn)}</span>
               <span className="font-mono tabular-nums text-[#2C3A52]">
-                ৳{postAddSummary.totalPrice.toLocaleString()}
+                {fmtMoney(postAddSummary.totalPrice)}
               </span>
             </div>
             <p className="text-[11px] text-[#434C5E]">
