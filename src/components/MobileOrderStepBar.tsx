@@ -2,14 +2,17 @@ import React from 'react';
 import { useTailor, WizardStep } from '../context/TailorContext';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { ArrowLeft, Scissors, Ruler, Truck, CheckCircle2, Home, Check } from 'lucide-react';
+import { formatBDT, toBengaliNumerals } from '../utils/currency';
 
 export const MobileOrderStepBar: React.FC = () => {
   const {
+    lang,
     activeStep,
     setActiveStep,
     activeGarment,
     fabricDetails,
     measurementMethod,
+    referenceClothDetails,
     maxReachedWizardStep,
     wizardEntryOrigin,
     editingCartItemId,
@@ -27,7 +30,12 @@ export const MobileOrderStepBar: React.FC = () => {
   }
 
   const isShopFabric = fabricDetails.fabricSource === 'shop_fabric';
-  const hasPickupStep = !isShopFabric || measurementMethod === 'reference_sample';
+  const isSampleRunnerActive =
+    measurementMethod === 'reference_sample' &&
+    referenceClothDetails.pickupMode !== 'photo_only' &&
+    !referenceClothDetails.usePhotoAndDimensionsOnly;
+  const hasPickupStep = !isShopFabric || isSampleRunnerActive;
+  const fmtNum = (n: number | string) => (lang === 'bn' ? toBengaliNumerals(n) : String(n));
   const steps: { id: WizardStep; shortEn: string; shortBn: string; labelEn: string; labelBn: string; num: number; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'customize', shortEn: 'Style', shortBn: 'স্টাইল', labelEn: 'Style', labelBn: 'স্টাইল', num: 1, icon: Scissors },
     { id: 'measurements', shortEn: 'Fit', shortBn: 'মাপ', labelEn: 'Fit / Size', labelBn: 'মাপ ও সাইজ', num: 2, icon: Ruler },
@@ -123,7 +131,7 @@ export const MobileOrderStepBar: React.FC = () => {
                 }`}
               >
                 <span className="font-mono tabular-nums font-bold text-[11px] leading-none flex items-center justify-center shrink-0">
-                  {isCompleted ? <Check className="w-3 h-3" /> : step.num}
+                  {isCompleted ? <Check className="w-3 h-3" /> : fmtNum(step.num)}
                 </span>
                 {isActive && (
                   <span className="text-[11px] font-bold leading-tight whitespace-normal break-words text-left max-w-[110px]">
@@ -144,7 +152,7 @@ export const MobileOrderStepBar: React.FC = () => {
             referrerPolicy="no-referrer"
           />
           <span className="text-[11px] font-mono tabular-nums font-bold text-[#2C3A52]">
-            {currentIdx + 1}/4
+            {fmtNum(currentIdx + 1)}/{fmtNum(4)}
           </span>
         </div>
       </div>
@@ -174,7 +182,7 @@ export const MobileOrderStepBar: React.FC = () => {
               </span>
               <span aria-hidden="true" className="text-[#9BA3B0]">·</span>
               <span className="font-mono tabular-nums font-semibold text-[#2C3A52] shrink-0">
-                ৳{activeGarment.basePrice}
+                {formatBDT(activeGarment.basePrice, { useBanglaNumerals: lang === 'bn' })}
               </span>
             </div>
           </div>
@@ -217,7 +225,7 @@ export const MobileOrderStepBar: React.FC = () => {
                       : 'bg-[#DCE0E6] text-[#434C5E]'
                   }`}
                 >
-                  {isCompleted ? '✓' : step.num}
+                  {isCompleted ? '✓' : fmtNum(step.num)}
                 </span>
                 <span className="min-w-0 whitespace-normal break-words leading-tight text-left">
                   {t(step.labelEn, step.labelBn)}
@@ -228,7 +236,7 @@ export const MobileOrderStepBar: React.FC = () => {
         </nav>
 
         <span className="text-xs font-mono tabular-nums font-bold text-[#2C3A52] shrink-0">
-          {currentIdx + 1}/4
+          {fmtNum(currentIdx + 1)}/{fmtNum(4)}
         </span>
       </div>
 
