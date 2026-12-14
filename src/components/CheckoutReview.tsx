@@ -1136,12 +1136,6 @@ export const CheckoutReview: React.FC = () => {
                         {t('0% Fee', '০% চার্জ')}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed">
-                      {t(
-                        'bKash, Nagad, Rocket, Visa, Mastercard & Internet Banking with instant verification.',
-                        'বিকাশ, নগদ, রকেট, ভিসা, মাস্টারকার্ড বা ইন্টারনেট ব্যাংকিং — তাৎক্ষণিক ভেরিফিকেশন।'
-                      )}
-                    </p>
 
                     {/* Compact partner labels */}
                     <div className="flex items-center gap-1.5 mt-2 flex-wrap text-[10.5px] font-semibold text-[#434C5E]">
@@ -1149,7 +1143,6 @@ export const CheckoutReview: React.FC = () => {
                       <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Nagad', 'নগদ')}</span>
                       <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Rocket', 'রকেট')}</span>
                       <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Visa / Master', 'ভিসা / মাস্টার')}</span>
-                      <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Net Banking', 'ব্যাংকিং')}</span>
                     </div>
                   </div>
                 </div>
@@ -1177,12 +1170,6 @@ export const CheckoutReview: React.FC = () => {
                       {fmtMoney(pricing.grandTotal)} · {t('On Delivery', 'ডেলিভারিতে')}
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed">
-                    {t(
-                      'Pay 100% in cash to our delivery rider after inspecting your stitched garment.',
-                      'সেলাই করা পোশাক হাতে পেয়ে যাচাই করার পর রাইডারকে সম্পূর্ণ মূল্য পরিশোধ করুন।'
-                    )}
-                  </p>
                 </div>
               </button>
             </div>

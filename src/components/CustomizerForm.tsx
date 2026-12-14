@@ -25,17 +25,8 @@ import {
   Scissors,
   Shirt,
   Plus,
-  ChevronDown,
-  ChevronUp,
   RotateCcw,
-  Type
 } from 'lucide-react';
-
-const MONOGRAM_PLACEMENTS = [
-  { id: 'left_cuff', labelEn: 'Left Cuff', labelBn: 'বাম কফ' },
-  { id: 'chest_pocket', labelEn: 'Chest Pocket', labelBn: 'বুক পকেট' },
-  { id: 'collar_inner', labelEn: 'Inner Collar', labelBn: 'কলারের ভেতরে' },
-] as const;
 
 export const CustomizerForm: React.FC = () => {
   const { 
@@ -86,7 +77,6 @@ export const CustomizerForm: React.FC = () => {
   const [activeCompareGroup, setActiveCompareGroup] = useState<GarmentCustomizationGroup | null>(null);
   const [activeSeeMoreGroup, setActiveSeeMoreGroup] = useState<GarmentCustomizationGroup | null>(null);
   const [selectedGroupTab, setSelectedGroupTab] = useState<string>('all');
-  const [isMonogramOpen, setIsMonogramOpen] = useState<boolean>(() => Boolean(stitchingSpecs.hasMonogram));
   const [showQuickCartModal, setShowQuickCartModal] = useState(false);
   const [quickCartNote, setQuickCartNote] = useState('');
   const [postAddSummary, setPostAddSummary] = useState<{
@@ -275,8 +265,7 @@ export const CustomizerForm: React.FC = () => {
     const selectedId = selectedCustomizations[group.id] || group.defaultOptionId;
     return selectedId && selectedId !== group.defaultOptionId ? count + 1 : count;
   }, 0);
-  const isMonogramCharged = Boolean(stitchingSpecs.hasMonogram && stitchingSpecs.monogramText?.trim());
-  const totalCustomChanges = customPartsCount + (isMonogramCharged ? 1 : 0);
+  const totalCustomChanges = customPartsCount;
 
   const handleResetToDefaults = () => {
     activeGarment.customizationGroups.forEach((group) => {
@@ -290,7 +279,6 @@ export const CustomizerForm: React.FC = () => {
         monogramText: '',
         monogramPlacement: 'left_cuff',
       });
-      setIsMonogramOpen(false);
     }
     toast.success(
       t('Reset all styles to Tailor Pick defaults.', 'সব স্টাইল টেইলার্স চয়েস ডিফল্টে ফিরিয়ে আনা হয়েছে।')
@@ -429,8 +417,8 @@ export const CustomizerForm: React.FC = () => {
           </div>
           <p className="text-[11px] text-[#434C5E] hidden lg:block shrink-0 text-right">
             {t(
-              'Choose necklines, sleeves, pockets, fit & monogramming.',
-              'কলার, হাতা, পকেট, ফিটিং ও মনোগ্রাম বেছে নিন।'
+              'Choose necklines, sleeves, pockets & fit details.',
+              'কলার, হাতা, পকেট ও ফিটিংয়ের ধরন বেছে নিন।'
             )}
           </p>
         </div>
@@ -645,126 +633,6 @@ export const CustomizerForm: React.FC = () => {
                 );
               });
             })()}
-
-            {/* Collapsible Optional Personal Monogram Embroidery (+৳80) */}
-            <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] px-3.5 py-3 sm:px-4 shadow-xs">
-              <button
-                type="button"
-                onClick={() => setIsMonogramOpen((prev) => !prev)}
-                aria-expanded={isMonogramOpen}
-                className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] shrink-0">
-                    <Type className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span className="text-xs sm:text-sm font-bold text-[#1E2530] block leading-snug">
-                      {t('Personal Monogram Embroidery (Optional)', 'ব্যক্তিগত মনোগ্রাম এমব্রয়ডারি (ঐচ্ছিক)')}
-                    </span>
-                    <span className="text-[11px] text-[#5C6677] block line-clamp-1 sm:line-clamp-none">
-                      {isMonogramCharged
-                        ? t(
-                            `Added: "${stitchingSpecs.monogramText}"`,
-                            `যুক্ত আছে: "${stitchingSpecs.monogramText}"`
-                          )
-                        : t(
-                            'Stitch your initials on cuff, pocket, or collar',
-                            'কফ, পকেট বা কলারে আপনার নামের অক্ষর এমব্রয়ডারি করুন'
-                          )}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={`text-xs font-extrabold font-mono tabular-nums whitespace-nowrap ${
-                      isMonogramCharged ? 'text-[#2C3A52]' : 'text-[#434C5E]'
-                    }`}
-                  >
-                    +{fmtMoney(80)}
-                  </span>
-                  <span className="flex items-center gap-1 text-[11px] font-bold text-[#2C3A52] whitespace-nowrap">
-                    <span className="hidden sm:inline">{isMonogramOpen ? t('Hide', 'বন্ধ') : t('Add', 'যোগ করুন')}</span>
-                    {isMonogramOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                  </span>
-                </div>
-              </button>
-
-              {isMonogramOpen && (
-                <div className="mt-3 pt-3 border-t border-[#DCE0E6] space-y-3 animate-fadeIn">
-                  <label className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] cursor-pointer">
-                    <div className="min-w-0">
-                      <span className="text-xs font-bold text-[#1E2530] block">
-                        {t('Enable Custom Monogram', 'কাস্টম মনোগ্রাম চালু করুন')}
-                      </span>
-                      <span className="text-[11px] text-[#5C6677] tabular-nums">
-                        {t(`Adds ${fmtMoney(80)} once initials are entered`, `নামের অক্ষর লিখলে +${fmtMoney(80)} যোগ হবে`)}
-                      </span>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(stitchingSpecs.hasMonogram)}
-                      onChange={(e) => {
-                        const checked = e.target.checked;
-                        updateStitchingSpecs({
-                          hasMonogram: checked,
-                          monogramPlacement: stitchingSpecs.monogramPlacement || 'left_cuff',
-                          ...(checked ? {} : { monogramText: '' }),
-                        });
-                      }}
-                      className="w-4 h-4 accent-[#2C3A52] cursor-pointer shrink-0"
-                    />
-                  </label>
-
-                  {stitchingSpecs.hasMonogram && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="text-xs font-bold text-[#1E2530] block mb-1">
-                          {t('Initials / Letters (Max 4)', 'নামের অক্ষর (সর্বোচ্চ ৪ অক্ষর)')}
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={4}
-                          value={stitchingSpecs.monogramText || ''}
-                          onChange={(e) =>
-                            updateStitchingSpecs({
-                              monogramText: e.target.value.toUpperCase().slice(0, 4),
-                            })
-                          }
-                          placeholder={t('e.g. T.A', 'যেমন: T.A')}
-                          className="w-full px-3 py-2 text-xs sm:text-sm font-mono uppercase tracking-widest rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-bold focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
-                        />
-                      </div>
-
-                      <div>
-                        <span className="text-xs font-bold text-[#1E2530] block mb-1">
-                          {t('Placement', 'মনোগ্রামের স্থান')}
-                        </span>
-                        <div className="grid grid-cols-3 gap-1.5">
-                          {MONOGRAM_PLACEMENTS.map((place) => {
-                            const activePlace = (stitchingSpecs.monogramPlacement || 'left_cuff') === place.id;
-                            return (
-                              <button
-                                key={place.id}
-                                type="button"
-                                onClick={() => updateStitchingSpecs({ monogramPlacement: place.id })}
-                                className={`py-2 px-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer text-center ${
-                                  activePlace
-                                    ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
-                                    : 'bg-[#F6F4EF] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
-                                }`}
-                              >
-                                {t(place.labelEn, place.labelBn)}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
 
             {/* Primary Step 1 Navigation Bar */}
             <div className="hidden md:flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
