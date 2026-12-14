@@ -68,10 +68,10 @@ function getAppBaseUrl(req: Request): string {
 /**
  * POST /api/payment/initiate
  * Initiates an SSLCommerz payment session for an order.
- * Accepts order_id (and optional advance_type: 'full' | 'advance_50' and order_data).
+ * Accepts order_id and optional order_data.
  */
 paymentRouter.post('/initiate', async (req: Request, res: Response) => {
-  const { order_id, orderId, orderNumber, advance_type, order_data } = req.body;
+  const { order_id, orderId, orderNumber, order_data } = req.body;
 
   const targetId = order_id || orderId;
   const targetNumber = orderNumber || order_data?.orderNumber;
@@ -143,6 +143,11 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
     db.mutate(d => {
       const o = d.orders.find(item => item.id === order.id);
       if (o) {
+        const isShopFab = o.fabricSource === 'shop_fabric' || o.fabricDetails?.fabricSource === 'shop_fabric';
+        if (o.currentStage === 'cancelled' || o.status === 'cancelled') {
+          o.currentStage = isShopFab ? 'fabric_received_at_shop' : 'pickup_scheduled';
+          o.status = 'active';
+        }
         o.paymentMethod = 'cod';
         o.paymentStatus = 'cod_pending';
         o.balanceDue = o.grandTotal;
@@ -165,6 +170,18 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
             timestamp: new Date().toISOString(),
             note: `Switched to Cash on Delivery (৳${rmo.total}).`
           });
+          for (const childOrder of d.orders) {
+            if (childOrder.parentCartOrderNumber === rmo.order_number) {
+              const isChildShopFab = childOrder.fabricSource === 'shop_fabric' || childOrder.fabricDetails?.fabricSource === 'shop_fabric';
+              if (childOrder.currentStage === 'cancelled' || childOrder.status === 'cancelled') {
+                childOrder.currentStage = isChildShopFab ? 'fabric_received_at_shop' : 'pickup_scheduled';
+                childOrder.status = 'active';
+              }
+              childOrder.paymentMethod = 'cod';
+              childOrder.paymentStatus = 'cod_pending';
+              childOrder.balanceDue = childOrder.grandTotal;
+            }
+          }
         }
       }
     });
@@ -180,10 +197,9 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
     });
   }
 
-  // Determine amount based on full vs 50% advance
+  // Online payments always charge the full order amount
   const totalAmount = Number(order.grandTotal || 0);
-  const isAdvance = advance_type === 'advance_50';
-  const payableAmount = isAdvance ? Math.round(totalAmount * 0.5) : totalAmount;
+  const payableAmount = totalAmount;
 
   const appBaseUrl = getAppBaseUrl(req);
   const tran_id = `${order.orderNumber}-${Date.now().toString(36)}`;
@@ -213,7 +229,7 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
       product_profile: 'general',
       value_a: order.orderNumber,
       value_b: order.id,
-      value_c: advance_type || 'full',
+      value_c: 'full',
       value_d: String(payableAmount),
     });
 
@@ -223,7 +239,7 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
         const o = d.orders.find(item => item.id === order.id);
         if (o) {
           o.latestTranId = tran_id;
-          o.advanceOption = advance_type || 'full';
+          o.advanceOption = 'full';
           o.payableAmount = payableAmount;
           o.paymentMethod = 'sslcommerz';
         }
@@ -241,7 +257,7 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
         orderId: order.id,
         payableAmount,
         totalAmount,
-        advanceType: advance_type || 'full',
+        advanceType: 'full',
         isSimulated: initResult.isSimulated || false,
       });
     }
@@ -330,28 +346,26 @@ async function processSuccessfulPayment(payload: any, res: Response) {
     }
 
     if (matchedOrder) {
-      const isAdvance = advanceType === 'advance_50' || matchedOrder.advanceOption === 'advance_50';
-
-      if (isAdvance) {
-        matchedOrder.paymentStatus = 'advance_paid';
-        matchedOrder.advancePaid = verifiedAmount;
-        matchedOrder.balanceDue = Math.max(0, (matchedOrder.grandTotal || verifiedAmount * 2) - verifiedAmount);
-      } else {
-        matchedOrder.paymentStatus = 'paid';
-        matchedOrder.advancePaid = verifiedAmount;
-        matchedOrder.balanceDue = 0;
-      }
+      matchedOrder.paymentStatus = 'paid';
+      matchedOrder.advancePaid = verifiedAmount;
+      matchedOrder.balanceDue = 0;
 
       matchedOrder.paymentMethod = 'sslcommerz';
       matchedOrder.paymentTrxId = effectiveTrxId;
       matchedOrder.cardType = valData.card_type || payload.card_type;
       matchedOrder.cardIssuer = valData.card_issuer;
 
-      // If website fabric order was waiting at fabric_received_at_shop for online payment, advance to cutting_in_progress
-      if (
-        (matchedOrder.fabricSource === 'shop_fabric' || matchedOrder.fabricDetails?.fabricSource === 'shop_fabric') &&
+      // Reactivate order if retrying after a previous failed/cancelled attempt
+      const isShopFabricOrder =
+        matchedOrder.fabricSource === 'shop_fabric' || matchedOrder.fabricDetails?.fabricSource === 'shop_fabric';
+      if (matchedOrder.currentStage === 'cancelled' || matchedOrder.status === 'cancelled') {
+        matchedOrder.currentStage = isShopFabricOrder ? 'cutting_in_progress' : 'pickup_scheduled';
+        matchedOrder.status = isShopFabricOrder ? 'cutting_in_progress' : 'active';
+      } else if (
+        isShopFabricOrder &&
         (matchedOrder.currentStage === 'fabric_received' || matchedOrder.currentStage === 'fabric_received_at_shop')
       ) {
+        // If website fabric order was waiting at fabric_received_at_shop for online payment, advance to cutting_in_progress
         matchedOrder.currentStage = 'cutting_in_progress';
         matchedOrder.status = 'cutting_in_progress';
       }
@@ -371,7 +385,7 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         provider: 'sslcommerz',
         provider_txn_id: effectiveTrxId,
         amount: verifiedAmount,
-        status: isAdvance ? 'advance_paid' : 'paid',
+        status: 'paid',
         raw_response: valData,
         created_at: new Date().toISOString(),
       };
@@ -391,7 +405,7 @@ async function processSuccessfulPayment(payload: any, res: Response) {
 
       const relOrder = d.relational_orders?.find(ro => ro.order_number === matchedOrder.orderNumber || ro.id === matchedOrder.id);
       if (relOrder) {
-        relOrder.payment_status = isAdvance ? 'advance_paid' : 'paid';
+        relOrder.payment_status = 'paid';
         relOrder.updated_at = new Date().toISOString();
       }
     } else if (matchedReadyMadeOrder) {
@@ -411,6 +425,12 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       // Synchronize any linked child workshop tailoring orders created from a Mixed Cart
       for (const childOrder of d.orders) {
         if (childOrder.parentCartOrderNumber === matchedReadyMadeOrder.order_number) {
+          const isChildShopFab =
+            childOrder.fabricSource === 'shop_fabric' || childOrder.fabricDetails?.fabricSource === 'shop_fabric';
+          if (childOrder.currentStage === 'cancelled' || childOrder.status === 'cancelled') {
+            childOrder.currentStage = isChildShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
+            childOrder.status = isChildShopFab ? 'cutting_in_progress' : 'active';
+          }
           childOrder.paymentStatus = 'paid';
           childOrder.paymentMethod = 'sslcommerz';
           childOrder.paymentTrxId = effectiveTrxId;
@@ -550,6 +570,21 @@ paymentRouter.post('/fail', (req: Request, res: Response) => {
         rmo.payment_status = 'failed';
         rmo.order_status = 'Cancelled';
         restoreReadyMadeOrderInventory(d, rmo, 'Online Payment Failed');
+        for (const childOrder of d.orders) {
+          if (childOrder.parentCartOrderNumber === rmo.order_number) {
+            childOrder.paymentStatus = 'failed';
+            childOrder.currentStage = 'cancelled';
+            childOrder.status = 'cancelled';
+            restoreBespokeOrderInventory(d, childOrder, 'Parent Cart Online Payment Failed');
+            if (!childOrder.statusHistory) childOrder.statusHistory = [];
+            childOrder.statusHistory.push({
+              stage: 'cancelled',
+              timestamp: new Date().toISOString(),
+              noteEn: `Parent cart payment failed for #${rmo.order_number}. Order cancelled and inventory restored.`,
+              noteBn: `প্যারেন্ট কার্ট অর্ডার #${rmo.order_number}-এর পেমেন্ট ব্যর্থ হওয়ায় অর্ডার বাতিল ও স্টক পুনরুদ্ধার করা হয়েছে।`,
+            });
+          }
+        }
       }
     }
   });
@@ -603,6 +638,21 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
         rmo.payment_status = 'failed';
         rmo.order_status = 'Cancelled';
         restoreReadyMadeOrderInventory(d, rmo, 'Online Payment Cancelled by Customer');
+        for (const childOrder of d.orders) {
+          if (childOrder.parentCartOrderNumber === rmo.order_number) {
+            childOrder.paymentStatus = 'cancelled';
+            childOrder.currentStage = 'cancelled';
+            childOrder.status = 'cancelled';
+            restoreBespokeOrderInventory(d, childOrder, 'Parent Cart Online Payment Cancelled by Customer');
+            if (!childOrder.statusHistory) childOrder.statusHistory = [];
+            childOrder.statusHistory.push({
+              stage: 'cancelled',
+              timestamp: new Date().toISOString(),
+              noteEn: `Parent cart payment cancelled by customer for #${rmo.order_number}. Inventory restored.`,
+              noteBn: `গ্রাহক প্যারেন্ট কার্ট অর্ডার #${rmo.order_number}-এর পেমেন্ট বাতিল করায় স্টক পুনরুদ্ধার করা হয়েছে।`,
+            });
+          }
+        }
       }
     }
   });

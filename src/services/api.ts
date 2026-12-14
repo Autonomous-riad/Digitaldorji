@@ -585,7 +585,7 @@ export const paymentApi = {
     order_id?: string;
     orderId?: string;
     orderNumber?: string;
-    advance_type?: 'full' | 'advance_50';
+    advance_type?: 'full';
     payment_method?: string;
     order_data?: any;
   }) =>

@@ -108,16 +108,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
     resetFeedbackAndOtp(true);
   };
 
-  const isReservedStaffOrAdminEmail = (value: string) => {
-    const clean = value.trim().toLowerCase();
-    return (
-      clean === 'admin@digitaldorji.com' ||
-      clean.startsWith('admin@') ||
-      clean.startsWith('master@') ||
-      clean.startsWith('staff@') ||
-      clean.endsWith('@digitaldorji.com')
-    );
-  };
 
   // Request Phone OTP (Customer Only)
   const handleRequestOtp = async (e: React.FormEvent) => {
@@ -213,24 +203,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
       return;
     }
 
-    if (isReservedStaffOrAdminEmail(trimmedEmail)) {
-      setErrorMsg(
-        t(
-          'This login portal is strictly for Customer accounts. Master & Workshop accounts cannot sign in here.',
-          'এই লগইন শুধুমাত্র গ্রাহকদের জন্য। মাস্টার বা অ্যাডমিন অ্যাকাউন্ট এখানে ব্যবহার করা যাবে না।'
-        )
-      );
-      return;
-    }
-
     setSubmitting(true);
     try {
       const loggedInUser = await login(trimmedEmail, password);
       if (loggedInUser.role !== 'customer') {
         setErrorMsg(
           t(
-            'This portal is strictly for Customer accounts.',
-            'এই পোর্টালটি শুধুমাত্র গ্রাহকদের জন্য।'
+            'Invalid email or password. Please check your credentials.',
+            'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। অনুগ্রহ করে পুনরায় যাচাই করুন।'
           )
         );
         return;
@@ -241,7 +221,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
       setErrorMsg(
         err.message ||
           t(
-            'Invalid customer email or password. Please check your credentials.',
+            'Invalid email or password. Please check your credentials.',
             'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। অনুগ্রহ করে পুনরায় যাচাই করুন।'
           )
       );
@@ -276,15 +256,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
     }
     if (!trimmedEmail || !CLIENT_EMAIL_REGEX.test(trimmedEmail)) {
       setErrorMsg(t('Please enter a valid email address.', 'অনুগ্রহ করে একটি সঠিক ইমেইল ঠিকানা দিন।'));
-      return;
-    }
-    if (isReservedStaffOrAdminEmail(trimmedEmail)) {
-      setErrorMsg(
-        t(
-          'Please use your personal customer email address.',
-          'অনুগ্রহ করে আপনার ব্যক্তিগত গ্রাহক ইমেইল ব্যবহার করুন।'
-        )
-      );
       return;
     }
     if (regPassword.length < 6) {

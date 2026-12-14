@@ -17,17 +17,16 @@ authRouter.post('/login', (req: Request, res: Response) => {
     u => u.email.toLowerCase() === normalizedEmail
   );
 
-  // Strictly block Master/Admin/Staff accounts from logging in via Customer Login
+  // Strictly block non-customer accounts from signing in via customer login without leaking role/portal details
   if (user && (user.role === 'admin' || user.role === 'staff')) {
-    return res.status(403).json({
-      error: 'This login is strictly for Customer accounts. Master & Staff accounts must use the separate Master Portal.',
-      code: 'MASTER_ACCOUNT_NOT_ALLOWED_ON_CUSTOMER_LOGIN'
+    return res.status(401).json({
+      error: 'Invalid email or password'
     });
   }
 
   const check = user ? verifyPassword(String(password), user.password) : { valid: false, needsRehash: false };
   if (!user || !check.valid) {
-    return res.status(401).json({ error: 'Invalid customer email or password' });
+    return res.status(401).json({ error: 'Invalid email or password' });
   }
 
   if (check.needsRehash) {
@@ -374,14 +373,13 @@ authRouter.post('/phone-otp/send', (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Please enter a valid 11-digit Bangladeshi mobile number (013–019).' });
   }
 
-  // Prevent OTP login for admin/staff accounts
+  // Prevent OTP login for non-customer accounts without exposing internal portals
   const matchedAdminOrStaff = db.getData().users.find(
     u => (u.role === 'admin' || u.role === 'staff') && normalizePhoneDigits(u.phone || '') === digits
   );
   if (matchedAdminOrStaff) {
-    return res.status(403).json({
-      error: 'Staff and Master Admin accounts must sign in using their dedicated portal.',
-      code: 'NON_CUSTOMER_PHONE'
+    return res.status(400).json({
+      error: 'Unable to send verification code to this mobile number. Please use a personal customer number.'
     });
   }
 
@@ -449,9 +447,8 @@ authRouter.post('/phone-otp/verify', (req: Request, res: Response) => {
   let user = existingUsers.find(u => normalizePhoneDigits(u.phone || '') === digits);
 
   if (user && (user.role === 'admin' || user.role === 'staff')) {
-    return res.status(403).json({
-      error: 'Staff and Master Admin accounts cannot sign in via Customer Phone OTP.',
-      code: 'NON_CUSTOMER_PHONE'
+    return res.status(401).json({
+      error: 'Unable to sign in with this mobile number.'
     });
   }
 

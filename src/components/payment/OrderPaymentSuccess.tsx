@@ -1,21 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
-import { ordersApi } from '../../services/api';
-import { 
-  CheckCircle2, 
-  Package, 
-  MapPin, 
-  Calendar, 
-  CreditCard, 
-  Printer, 
-  ArrowRight, 
-  ShieldCheck, 
+import { formatBDT } from '../../utils/currency';
+import {
+  CheckCircle2,
+  Package,
+  MapPin,
+  Printer,
+  ArrowRight,
   MessageSquare,
   Scissors,
   Truck,
-  Sparkles,
-  Phone
+  ShoppingBag,
 } from 'lucide-react';
 
 interface OrderPaymentSuccessProps {
@@ -24,7 +20,8 @@ interface OrderPaymentSuccessProps {
 
 export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderNumber }) => {
   const { navigate } = useRouter();
-  const { t, orders, latestCreatedOrder, setActiveTrackingId, setActiveStep } = useTailor();
+  const { lang, t, orders, latestCreatedOrder, setActiveTrackingId, setActiveStep } = useTailor();
+  const isBn = lang === 'bn';
 
   const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const tranId = query.get('tran_id') || '';
@@ -32,12 +29,12 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
   const queryPhone = query.get('phone') || '';
   const isCod = query.get('method') === 'cod';
 
-  const localOrder = (latestCreatedOrder && (latestCreatedOrder.orderNumber === orderNumber || latestCreatedOrder.id === orderNumber))
-    ? latestCreatedOrder
-    : orders.find(o => o.orderNumber === orderNumber || o.id === orderNumber);
+  const localOrder =
+    latestCreatedOrder && (latestCreatedOrder.orderNumber === orderNumber || latestCreatedOrder.id === orderNumber)
+      ? latestCreatedOrder
+      : orders.find((o) => o.orderNumber === orderNumber || o.id === orderNumber);
 
   const [order, setOrder] = useState<any | null>(localOrder || null);
-  const [loading, setLoading] = useState(!localOrder);
 
   useEffect(() => {
     // Launch celebratory confetti unless user prefers reduced motion
@@ -45,8 +42,8 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
       import('canvas-confetti')
         .then(({ default: confetti }) => {
           confetti({
-            particleCount: 100,
-            spread: 70,
+            particleCount: 80,
+            spread: 65,
             origin: { y: 0.6 },
           });
         })
@@ -57,28 +54,51 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
     const resolvedPhone = queryPhone || localOrder?.customerPhone || localOrder?.pickupAddress?.phone || '';
     if (orderNumber && orderNumber !== 'success' && resolvedPhone) {
       fetch(`/api/orders/track?orderNumber=${encodeURIComponent(orderNumber)}&phone=${encodeURIComponent(resolvedPhone)}`)
-        .then(res => res.json())
-        .then(data => {
+        .then((res) => res.json())
+        .then((data) => {
           if (data.order) {
             setOrder(data.order);
           }
         })
-        .catch(err => console.warn('Could not load order tracking data:', err))
-        .finally(() => setLoading(false));
-    } else {
-      setLoading(false);
+        .catch((err) => console.warn('Could not load order tracking data:', err));
     }
   }, [orderNumber, queryPhone]);
 
-  const displayOrderNum = order?.orderNumber || orderNumber;
-  const grandTotal = order?.grandTotal || (queryAmount ? Number(queryAmount) : 0);
-  const advancePaid = order?.advancePaid || (queryAmount ? Number(queryAmount) : grandTotal);
-  const balanceDue = order?.balanceDue ?? Math.max(0, grandTotal - advancePaid);
-  const isAdvance = order?.paymentStatus === 'advance_paid' || (!isCod && balanceDue > 0 && advancePaid > 0);
+  const displayOrderNum = order?.orderNumber || order?.order_number || orderNumber;
+  const grandTotal = Number(order?.grandTotal ?? order?.total ?? (queryAmount ? Number(queryAmount) : 0)) || 0;
+  const paidAmount = isCod
+    ? 0
+    : Number(order?.advancePaid ?? (queryAmount ? Number(queryAmount) : grandTotal)) || grandTotal;
+  const displayAmount = isCod ? grandTotal : paidAmount;
+  const formattedAmount = formatBDT(displayAmount, { useBanglaNumerals: isBn });
 
-  const customerPhone = order?.customerPhone || order?.pickupAddress?.phone || queryPhone || '017XXXXXXXX';
-  const garmentName = order?.garment?.nameEn || 'Custom Tailored Garment';
-  const pickupAddress = order?.pickupAddress ? `${order.pickupAddress.streetAddress}, ${order.pickupAddress.area}, ${order.pickupAddress.division}` : 'Dhaka, Bangladesh';
+  const customerPhone =
+    order?.customerPhone || order?.customer_phone || order?.pickupAddress?.phone || queryPhone || '';
+
+  const isReadyMadeOrder =
+    Boolean(order?.order_number && !order?.garment) ||
+    order?.orderType === 'ready_made' ||
+    order?.currentStage === 'ready_made_confirmed';
+
+  const isShopFabric =
+    order?.fabricSource === 'shop_fabric' || order?.fabricDetails?.fabricSource === 'shop_fabric';
+
+  const garmentName = isReadyMadeOrder
+    ? t('Ready-Made / Storefront Order', 'রেডিমেড / শপ অর্ডার')
+    : isBn
+    ? order?.garment?.nameBn || order?.garment?.nameEn || 'কাস্টম টেইলারিং পোশাক'
+    : order?.garment?.nameEn || 'Custom Tailored Garment';
+
+  const pickupAddress = order?.pickupAddress
+    ? [order.pickupAddress.streetAddress, order.pickupAddress.area, order.pickupAddress.division]
+        .filter(Boolean)
+        .join(', ')
+    : order?.delivery_address
+    ? [order.delivery_address, order.area, order.district].filter(Boolean).join(', ')
+    : t('Confirmed delivery address', 'নিশ্চিতকৃত ডেলিভারি ঠিকানা');
+
+  const displayTrxId =
+    tranId || order?.paymentTrxId || order?.payment_trx_id || (isCod ? t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি') : t('Verified', 'যাচাইকৃত'));
 
   const handleTrack = () => {
     if (order?.id) {
@@ -88,136 +108,172 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
   };
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 py-6 pb-24">
-      {/* Celebration Banner */}
-      <div className="bg-white rounded-2xl border border-emerald-200 p-6 sm:p-8 text-center space-y-4 shadow-sm relative overflow-hidden">
-        <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
-          <CheckCircle2 className="w-10 h-10" />
+    <div className="max-w-2xl mx-auto space-y-5 py-6 px-3.5 sm:px-4 pb-24 text-[#1E2530]">
+      {/* Confirmation Summary Card */}
+      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-5 sm:p-7 text-center space-y-5 shadow-xs">
+        <div className="w-14 h-14 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-2xl flex items-center justify-center mx-auto">
+          <CheckCircle2 className="w-8 h-8" />
         </div>
 
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-            <Sparkles className="w-3.5 h-3.5" />
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
             {isCod
               ? t('Cash on Delivery Confirmed', 'ক্যাশ অন ডেলিভারি অর্ডার নিশ্চিত')
               : t('Payment Confirmed via SSLCommerz', 'এসএসএলকমার্জ পেমেন্ট সফল')}
-          </span>
+          </p>
 
-          <h1 className="text-2xl sm:text-3xl font-bold font-serif-title text-slate-950 mt-2">
-            {t('Thank You! Your Bespoke Order is Placed', 'ধন্যবাদ! আপনার টেইলারিং অর্ডার গৃহীত হয়েছে')}
+          <h1 className="text-2xl sm:text-3xl font-bold font-serif-title text-[#1E2530]">
+            {isReadyMadeOrder
+              ? t('Thank You! Your Order is Confirmed', 'ধন্যবাদ! আপনার অর্ডারটি নিশ্চিত হয়েছে')
+              : t('Thank You! Your Tailoring Order is Placed', 'ধন্যবাদ! আপনার টেইলারিং অর্ডার গৃহীত হয়েছে')}
           </h1>
 
-          <p className="text-xs sm:text-sm text-slate-600 max-w-lg mx-auto mt-1">
-            {t(
-              'Our Master Tailors have received your fabric and cutting specifications. A courier has been scheduled for your doorstep pickup.',
-              'আমাদের মাস্টার টেইলার আপনার পোশাকের অর্ডার পেয়েছেন। আপনার ঠিকানা থেকে কাপড় সংগ্রহের জন্য রাইডার শিডিউল করা হয়েছে।'
-            )}
+          <p className="text-xs sm:text-sm text-[#434C5E] max-w-lg mx-auto leading-relaxed">
+            {isReadyMadeOrder
+              ? t(
+                  'We have received your order and begun preparing your items for doorstep delivery.',
+                  'আমরা আপনার অর্ডারটি পেয়েছি এবং দ্রুত ডেলিভারির জন্য প্রস্তুত করা শুরু করেছি।'
+                )
+              : isShopFabric
+              ? t(
+                  'Our Master Tailors have received your order and allocated your selected fabric for cutting.',
+                  'আমাদের মাস্টার টেইলার আপনার অর্ডার পেয়েছেন এবং বাছাইকৃত কাপড় কাটিংয়ের জন্য বরাদ্দ করেছেন।'
+                )
+              : t(
+                  'Our Master Tailors have received your order. A rider will be scheduled for doorstep fabric pickup.',
+                  'আমাদের মাস্টার টেইলার আপনার অর্ডার পেয়েছেন। আপনার ঠিকানা থেকে কাপড় সংগ্রহের জন্য রাইডার নির্ধারণ করা হচ্ছে।'
+                )}
           </p>
         </div>
 
-        {/* Order & Payment Summary Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left pt-4 border-t border-slate-100">
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-            <span className="text-[10px] text-slate-600 block font-semibold uppercase">ORDER NUMBER</span>
-            <span className="text-sm font-bold font-mono text-slate-950">{displayOrderNum}</span>
-          </div>
-
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-            <span className="text-[10px] text-slate-600 block font-semibold uppercase">PAYMENT STATUS</span>
-            <span className="text-sm font-bold text-green-700 capitalize">
-              {isCod ? 'Pay on Delivery' : isAdvance ? '50% Advance Paid' : 'Fully Paid'}
+        {/* 4-Cell Receipt Metadata Grid */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-left pt-4 border-t border-[#DCE0E6]">
+          <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
+            <span className="text-[11px] text-[#5A6475] block font-medium">
+              {t('Order Number', 'অর্ডার নম্বর')}
+            </span>
+            <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#1E2530] block mt-0.5 break-all">
+              {displayOrderNum}
             </span>
           </div>
 
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-            <span className="text-[10px] text-slate-600 block font-semibold uppercase">
-              {isAdvance ? 'ADVANCE PAID' : 'AMOUNT PAID'}
+          <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
+            <span className="text-[11px] text-[#5A6475] block font-medium">
+              {t('Payment Status', 'পেমেন্ট স্ট্যাটাস')}
             </span>
-            <span className="text-sm font-black font-mono text-slate-950">৳{advancePaid}</span>
-            {isAdvance && (
-              <span className="text-[10px] text-amber-800 block font-medium">Due: ৳{balanceDue}</span>
-            )}
+            <span className="text-xs sm:text-sm font-bold text-emerald-700 block mt-0.5">
+              {isCod ? t('Pay on Delivery', 'ডেলিভারিতে পরিশোধ') : t('Fully Paid', 'সম্পূর্ণ পরিশোধিত')}
+            </span>
           </div>
 
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
-            <span className="text-[10px] text-slate-600 block font-semibold uppercase">TRANSACTION ID</span>
-            <span className="text-xs font-mono text-slate-900 truncate block font-bold" title={tranId || order?.paymentTrxId}>
-              {tranId || order?.paymentTrxId || (isCod ? 'COD-PENDING' : 'VERIFIED')}
+          <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
+            <span className="text-[11px] text-[#5A6475] block font-medium">
+              {isCod ? t('Payable Amount', 'পরিশোধযোগ্য টাকা') : t('Amount Paid', 'পরিশোধিত টাকা')}
+            </span>
+            <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#2C3A52] block mt-0.5">
+              {formattedAmount}
+            </span>
+          </div>
+
+          <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
+            <span className="text-[11px] text-[#5A6475] block font-medium">
+              {t('Transaction ID', 'ট্রানজেকশন আইডি')}
+            </span>
+            <span
+              className="text-xs font-mono tabular-nums text-[#1E2530] truncate block font-semibold mt-0.5"
+              title={displayTrxId}
+            >
+              {displayTrxId}
             </span>
           </div>
         </div>
       </div>
 
-      {/* SMS Notification Sent Preview */}
-      <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-xs">
-        <div className="w-9 h-9 rounded-xl bg-green-700 text-white flex items-center justify-center shrink-0">
-          <MessageSquare className="w-5 h-5" />
-        </div>
-        <div className="flex-1 space-y-1 text-xs">
-          <div className="flex items-center justify-between">
-            <span className="font-bold text-slate-950">
-              {t('SMS Notification Sent to: ', 'এসএমএস নোটিফিকেশন পাঠানো হয়েছে: ')}
-              <span className="font-mono text-slate-900">{customerPhone}</span>
-            </span>
-            <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-green-700 font-bold">
-              ✓ DELIVERED
-            </span>
+      {/* SMS Confirmation Preview */}
+      {customerPhone && (
+        <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-4 sm:p-5 flex items-start gap-3.5 shadow-xs">
+          <div className="w-9 h-9 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0">
+            <MessageSquare className="w-4 h-4" />
           </div>
-          <div className="p-2.5 bg-white rounded-lg border border-emerald-200 font-mono text-[11px] text-slate-900">
-            "পেমেন্ট সফল হয়েছে ৳{advancePaid}। অর্ডার নং: {displayOrderNum}। ডিজিটাল দর্জিতে আপনার অর্ডারটি এখন প্রসেসিং শুরু হয়েছে।"
+          <div className="flex-1 min-w-0 space-y-1.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-[#1E2530]">
+                {t('SMS Confirmation Sent:', 'এসএমএস নিশ্চিতকরণ পাঠানো হয়েছে:')}{' '}
+                <span className="font-mono tabular-nums text-[#2C3A52]">{customerPhone}</span>
+              </span>
+              <span className="text-[11px] font-semibold text-emerald-700">
+                ✓ {t('Sent', 'পাঠানো হয়েছে')}
+              </span>
+            </div>
+            <div className="p-2.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-[12px] text-[#434C5E] leading-relaxed">
+              {isCod
+                ? `অর্ডার কনফার্ম হয়েছে (ক্যাশ অন ডেলিভারি ${formattedAmount})। অর্ডার নং: ${displayOrderNum}। ডিজিটাল দর্জিতে আপনার অর্ডারটি প্রসেসিং শুরু হয়েছে।`
+                : `পেমেন্ট সফল হয়েছে ${formattedAmount}। অর্ডার নং: ${displayOrderNum}। ডিজিটাল দর্জিতে আপনার অর্ডারটি এখন প্রসেসিং শুরু হয়েছে।`}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Next Steps & Logistics Details */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4 shadow-xs">
-        <h3 className="text-sm font-bold text-slate-950 flex items-center gap-2 font-serif-title">
-          <Truck className="w-4 h-4 text-orange-700" />
-          <span>{t('Doorstep Logistics & Workshop Milestones', 'লজিস্টিকস ও পরবর্তী ধাপ')}</span>
-        </h3>
+      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-5 space-y-4 shadow-xs">
+        <h2 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
+          <Truck className="w-4 h-4 text-[#2C3A52]" />
+          <span>{t('Order & Delivery Details', 'অর্ডার ও ডেলিভারির বিবরণ')}</span>
+        </h2>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
-            <span className="font-bold text-slate-900 flex items-center gap-1.5">
-              <Scissors className="w-3.5 h-3.5 text-orange-700" />
-              {t('Garment Specifications', 'পোশাকের বিবরণ')}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-1.5">
+            <span className="font-semibold text-[#1E2530] flex items-center gap-1.5">
+              {isReadyMadeOrder ? (
+                <ShoppingBag className="w-3.5 h-3.5 text-[#2C3A52]" />
+              ) : (
+                <Scissors className="w-3.5 h-3.5 text-[#2C3A52]" />
+              )}
+              {isReadyMadeOrder ? t('Order Summary', 'অর্ডারের বিবরণ') : t('Garment Specifications', 'পোশাকের বিবরণ')}
             </span>
-            <p className="text-slate-900 font-medium">{garmentName}</p>
-            <p className="text-[11px] text-slate-600">
-              {order?.fabricDetails?.fabricSource === 'shop_fabric'
-                ? t('Shop provided premium fabric allocated.', 'শপের বাছাইকৃত কাপড় বরাদ্দ করা হয়েছে।')
-                : t('Doorstep rider will collect your fabric from your address.', 'রাইডার আপনার বাসা থেকে কাপড় সংগ্রহ করবেন।')}
+            <p className="text-[#1E2530] font-semibold text-sm">{garmentName}</p>
+            <p className="text-[11px] text-[#5A6475] leading-relaxed">
+              {isReadyMadeOrder
+                ? t(
+                    'Items are being quality-checked and packed for delivery.',
+                    'আপনার অর্ডারকৃত পণ্যগুলো মান যাচাই করে ডেলিভারির জন্য প্রস্তুত করা হচ্ছে।'
+                  )
+                : isShopFabric
+                ? t('Shop-selected fabric has been allocated.', 'শপের বাছাইকৃত কাপড় বরাদ্দ করা হয়েছে।')
+                : t('A rider will collect your fabric from your doorstep.', 'রাইডার আপনার ঠিকানা থেকে কাপড় সংগ্রহ করবেন।')}
             </p>
           </div>
 
-          <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5">
-            <span className="font-bold text-slate-900 flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-orange-700" />
-              {t('Pickup / Delivery Address', 'সংগ্রহ ও ডেলিভারির ঠিকানা')}
+          <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-1.5">
+            <span className="font-semibold text-[#1E2530] flex items-center gap-1.5">
+              <MapPin className="w-3.5 h-3.5 text-[#2C3A52]" />
+              {isReadyMadeOrder
+                ? t('Delivery Address', 'ডেলিভারির ঠিকানা')
+                : t('Pickup & Delivery Address', 'সংগ্রহ ও ডেলিভারির ঠিকানা')}
             </span>
-            <p className="text-slate-600 line-clamp-2">{pickupAddress}</p>
+            <p className="text-[#434C5E] leading-relaxed">{pickupAddress}</p>
           </div>
         </div>
       </div>
 
       {/* Action Buttons */}
-      <div className="flex flex-col sm:flex-row items-center gap-3">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
         <button
           type="button"
           onClick={handleTrack}
-          className="w-full sm:flex-1 py-3.5 bg-orange-700 hover:bg-orange-800 text-white font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md shadow-orange-700/20 cursor-pointer transition-all"
+          className="w-full sm:flex-1 min-h-[48px] px-5 py-3 bg-[#2C3A52] hover:bg-[#1E2530] text-[#FCFBF8] font-semibold rounded-xl text-sm flex items-center justify-center gap-2 shadow-sm cursor-pointer transition-colors"
         >
           <Package className="w-4 h-4" />
-          <span>{t('Track Live Atelier Milestones', 'লাইভ অর্ডার ট্র্যাকিং দেখুন')}</span>
+          <span>{t('Track Live Order Status', 'লাইভ অর্ডার ট্র্যাকিং দেখুন')}</span>
           <ArrowRight className="w-4 h-4" />
         </button>
 
         <button
           type="button"
           onClick={() => window.print()}
-          className="w-full sm:w-auto px-5 py-3.5 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 text-indigo-700 font-bold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
+          className="w-full sm:w-auto min-h-[48px] px-5 py-3 bg-[#EFECE6] hover:bg-[#E5E0D6] border border-[#C5CBD4] text-[#1E2530] font-semibold rounded-xl text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
         >
-          <Printer className="w-4 h-4" />
+          <Printer className="w-4 h-4 text-[#2C3A52]" />
           <span>{t('Print Receipt', 'রসিদ প্রিন্ট করুন')}</span>
         </button>
 
@@ -227,9 +283,9 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
             setActiveStep('catalog');
             navigate('/catalog');
           }}
-          className="w-full sm:w-auto px-5 py-3.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-900 font-semibold rounded-xl text-xs sm:text-sm cursor-pointer transition-all"
+          className="w-full sm:w-auto min-h-[48px] px-5 py-3 bg-[#FCFBF8] hover:bg-[#F6F4EF] border border-[#DCE0E6] text-[#434C5E] hover:text-[#1E2530] font-semibold rounded-xl text-sm cursor-pointer transition-colors"
         >
-          {t('Back to Catalog', 'নতুন অর্ডার')}
+          {t('New Order', 'নতুন অর্ডার')}
         </button>
       </div>
     </div>

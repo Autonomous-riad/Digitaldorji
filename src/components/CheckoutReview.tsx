@@ -96,7 +96,6 @@ export const CheckoutReview: React.FC = () => {
   const promoInputRef = useRef<HTMLInputElement>(null);
   const [promoFeedback, setPromoFeedback] = useState<{ success: boolean; message: string } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [advanceOption, setAdvanceOption] = useState<'full' | 'advance_50'>('full');
 
   useEffect(() => {
     if (!showPostAddModal) return;
@@ -240,9 +239,7 @@ export const CheckoutReview: React.FC = () => {
   const hasAddressIssues = missingAddressFields.length > 0;
 
   const isOnlinePayment = paymentMethod !== 'cod';
-  const isHalfAdvance = isOnlinePayment && advanceOption === 'advance_50';
-  const payableNow = isHalfAdvance ? Math.round(pricing.grandTotal * 0.5) : pricing.grandTotal;
-  const balanceDue = isHalfAdvance ? pricing.grandTotal - payableNow : 0;
+  const payableNow = pricing.grandTotal;
 
   const estimatedDeliveryDateStr = new Date(
     Date.now() + Math.max(0, pricing.estimatedDays) * 86400000
@@ -387,9 +384,9 @@ export const CheckoutReview: React.FC = () => {
               ? paymentMethod
               : 'sslcommerz',
           paymentStatus: 'pending',
-          advanceOption,
+          advanceOption: 'full',
           payableAmount: payableNow,
-          balanceDue,
+          balanceDue: 0,
         },
         idempotencyKey
       );
@@ -398,7 +395,7 @@ export const CheckoutReview: React.FC = () => {
         order_id: createdOrder.id,
         orderNumber: createdOrder.orderNumber,
         order_data: createdOrder,
-        advance_type: advanceOption,
+        advance_type: 'full',
       });
 
       if (initResponse.status === 'SUCCESS' && initResponse.GatewayPageURL) {
@@ -427,15 +424,11 @@ export const CheckoutReview: React.FC = () => {
     }
   };
 
-  const mobileSummaryLabel = isHalfAdvance
-    ? t('Pay Now (50%)', 'এখন পরিশোধ (৫০%)')
-    : isOnlinePayment
+  const mobileSummaryLabel = isOnlinePayment
     ? t('Pay Online', 'অনলাইন পেমেন্ট')
     : t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি');
 
-  const mobilePrimaryCtaLabel = isHalfAdvance
-    ? t(`Pay ${fmtMoney(payableNow)}`, `অগ্রিম ${fmtMoney(payableNow)}`)
-    : isOnlinePayment
+  const mobilePrimaryCtaLabel = isOnlinePayment
     ? t(`Pay ${fmtMoney(payableNow)}`, `পেমেন্ট করুন`)
     : t('Confirm Order', 'অর্ডার কনফার্ম');
 
@@ -1160,68 +1153,6 @@ export const CheckoutReview: React.FC = () => {
                     </div>
                   </div>
                 </div>
-
-                {/* Sub-option for Online Payment: Full vs 50% Advance */}
-                {isOnlinePayment && (
-                  <div className="mt-3 pt-3 border-t border-[#DCE0E6] space-y-2">
-                    <div className="text-xs font-bold text-[#1E2530] flex flex-wrap items-center justify-between gap-1">
-                      <span>{t('Choose Payment Plan', 'পেমেন্ট প্ল্যান নির্বাচন করুন')}</span>
-                      <span className="text-[11px] text-[#5C6677] font-normal">
-                        {t('Flexible Atelier Terms', 'সহজ পেমেন্ট সুবিধা')}
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setAdvanceOption('full');
-                        }}
-                        className={`p-2.5 rounded-lg border text-left text-xs transition-all cursor-pointer ${
-                          advanceOption === 'full'
-                            ? 'border-[#2C3A52] bg-[#FCFBF8] font-bold text-[#1E2530] shadow-xs ring-1 ring-[#2C3A52]'
-                            : 'border-[#DCE0E6] bg-[#EFECE6]/60 text-[#434C5E]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 min-w-0">
-                          <span className="min-w-0 truncate">{t('Pay Full (100%)', 'সম্পূর্ণ পেমেন্ট (১০০%)')}</span>
-                          <span className="font-mono tabular-nums text-[#1E2530] shrink-0 whitespace-nowrap">
-                            {fmtMoney(pricing.grandTotal)}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-[#5C6677] font-normal block mt-0.5">
-                          {t('Pay once now. Zero cash hassle at delivery.', 'অর্ডারের সাথে একবারে সব পরিশোধ করুন।')}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setAdvanceOption('advance_50');
-                        }}
-                        className={`p-2.5 rounded-lg border text-left text-xs transition-all cursor-pointer ${
-                          advanceOption === 'advance_50'
-                            ? 'border-[#2C3A52] bg-[#FCFBF8] font-bold text-[#1E2530] shadow-xs ring-1 ring-[#2C3A52]'
-                            : 'border-[#DCE0E6] bg-[#EFECE6]/60 text-[#434C5E]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 min-w-0">
-                          <span className="min-w-0 truncate">{t('Pay 50% Advance', '৫০% অগ্রিম পেমেন্ট')}</span>
-                          <span className="font-mono tabular-nums text-[#2C3A52] shrink-0 whitespace-nowrap">
-                            {fmtMoney(Math.round(pricing.grandTotal * 0.5))}
-                          </span>
-                        </div>
-                        <span className="text-[11px] text-[#5C6677] font-normal block mt-0.5">
-                          {lang === 'bn'
-                            ? `বাকি ${fmtMoney(pricing.grandTotal - Math.round(pricing.grandTotal * 0.5))} ডেলিভারির সময় দিন।`
-                            : `Pay ${fmtMoney(pricing.grandTotal - Math.round(pricing.grandTotal * 0.5))} balance on delivery.`}
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Cash on Delivery (COD) */}
@@ -1367,24 +1298,6 @@ export const CheckoutReview: React.FC = () => {
                   {fmtMoney(pricing.grandTotal)}
                 </span>
               </div>
-
-              {/* Highlight 50% Advance Payable Now vs Balance Due */}
-              {isHalfAdvance && (
-                <div className="p-3 bg-[#EFECE6] rounded-xl border border-[#C5CBD4] space-y-1 mt-2">
-                  <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#1E2530]">
-                    <span className="min-w-0">{t('Payable Now (50%)', 'এখন পরিশোধযোগ্য (৫০%)')}:</span>
-                    <span className="text-base font-mono tabular-nums font-black text-[#2C3A52] shrink-0 whitespace-nowrap">
-                      {fmtMoney(payableNow)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#434C5E]">
-                    <span className="min-w-0">{t('Balance on Delivery', 'ডেলিভারিতে বাকি টাকা')}:</span>
-                    <span className="font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap">
-                      {fmtMoney(balanceDue)}
-                    </span>
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Coupon Code Section with Active Chip + Remove */}
@@ -1471,11 +1384,6 @@ export const CheckoutReview: React.FC = () => {
                     ? fabricDetails.fabricSource === 'shop_fabric'
                       ? t('Confirm Order (Cash on Delivery)', 'অর্ডার কনফার্ম করুন (ক্যাশ অন ডেলিভারি)')
                       : t('Confirm Order (Home Fabric Pickup)', 'অর্ডার কনফার্ম করুন (কাপড় পিকআপ)')
-                    : isHalfAdvance
-                    ? t(
-                        `Pay 50% Advance (${fmtMoney(payableNow)})`,
-                        `৫০% অগ্রিম পরিশোধ করুন (${fmtMoney(payableNow)})`
-                      )
                     : t(
                         `Pay Online (${fmtMoney(payableNow)})`,
                         `অনলাইনে পরিশোধ করুন (${fmtMoney(payableNow)})`
@@ -1488,14 +1396,14 @@ export const CheckoutReview: React.FC = () => {
         </div>
       </div>
 
-      {/* Sticky Bottom Action Bar for Mobile (Synced with 50% Advance & Cart) */}
+      {/* Sticky Bottom Action Bar for Mobile */}
       <MobileBottomActionBar
         step="checkout"
         onNext={handlePlaceOrder}
         onAddToCart={handleAddToCart}
         addToCartLabel={editingCartItemId ? t('Save', 'সেভ') : t('Cart', 'কার্ট')}
         isProcessing={isProcessing}
-        overrideAmount={isOnlinePayment ? payableNow : pricing.grandTotal}
+        overrideAmount={pricing.grandTotal}
         overrideSummaryLabel={mobileSummaryLabel}
         primaryCtaLabel={mobilePrimaryCtaLabel}
       />

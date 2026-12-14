@@ -25,7 +25,7 @@ export interface SSLCommerzInitParams {
   num_of_item?: number;
   value_a?: string; // Order Number
   value_b?: string; // Order ID
-  value_c?: string; // Advance type (full / advance_50)
+  value_c?: string; // Payment mode (full)
   value_d?: string; // Custom note or balance
 }
 
