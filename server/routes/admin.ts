@@ -1043,18 +1043,24 @@ adminRouter.get('/customers/:id', requirePermission('customers', 'view'), (req: 
   });
 });
 
-// GET /api/admin/staff - Staff & Tailors list with performance stats
+// GET /api/admin/staff - Staff & Tailors list with live performance stats
 adminRouter.get('/staff', requirePermission('staff', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
-  const staffList = data.staff.map(s => {
-    const assignedOrders = data.orders.filter(o => o.assignedTailor === s.name || o.assignedRider === s.name);
+  const staffList = (data.staff || []).map(s => {
+    const assignedOrders = (data.orders || []).filter(o => {
+      const stage = String(o.currentStage || o.status || '').toLowerCase();
+      if (stage === 'cancelled' || stage === 'returned') return false;
+      return o.assignedTailor === s.name || o.assignedRider === s.name;
+    });
     const completedOrders = assignedOrders.filter(o => o.currentStage === 'delivered' || o.currentStage === 'quality_and_ironing');
+    const activeAssigned = Math.max(0, assignedOrders.length - completedOrders.length);
     const onTimeRate = completedOrders.length > 0 ? 96 : 100;
-    
+
     return {
       ...s,
+      assignedOrdersCount: assignedOrders.length,
       ordersCompleted: completedOrders.length,
-      activeAssigned: assignedOrders.length - completedOrders.length,
+      activeAssigned,
       onTimeRate
     };
   });
@@ -1127,13 +1133,15 @@ adminRouter.delete('/staff/:id', requirePermission('staff', 'delete'), (req: Aut
 // SYSTEM USERS & ACCESS MANAGEMENT ENDPOINTS
 // ==========================================
 
-// GET /api/admin/users - List system users with permissions and active status
+// GET /api/admin/users - List team accounts only (admin & staff; excludes customers)
 adminRouter.get('/users', requirePermission('staff', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
-  const users = (data.users || []).map(u => {
-    const { password: _, ...safe } = u;
-    return safe;
-  });
+  const users = (data.users || [])
+    .filter(u => u.role === 'admin' || u.role === 'staff')
+    .map(u => {
+      const { password: _, ...safe } = u;
+      return safe;
+    });
   res.json({ users });
 });
 
@@ -1150,18 +1158,26 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
     return res.status(403).json({ error: mutationValidation.error, code: 'PERMISSION_DENIED' });
   }
 
-  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedEmail = String(email).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    return res.status(400).json({ error: 'Please provide a valid email address.' });
+  }
+  const trimmedPassword = String(password).trim();
+  if (trimmedPassword.length < 4) {
+    return res.status(400).json({ error: 'Password must be at least 4 characters long.' });
+  }
+
   const data = db.getData();
   if (data.users.some(u => u.email.toLowerCase() === normalizedEmail)) {
     return res.status(400).json({ error: 'A user with this email address already exists' });
   }
 
-  const newUserRole: 'admin' | 'staff' | 'customer' = role === 'admin' ? 'admin' : (role === 'customer' ? 'customer' : 'staff');
-  
-  // Resolve staff role tier: 'admin' | 'editor' | 'viewer'
-  const resolvedStaffTier = newUserRole === 'admin' 
-    ? 'admin' 
-    : (permissions?.staffRole ? permissions.staffRole : (newUserRole === 'staff' ? 'editor' : 'viewer'));
+  const newUserRole: 'admin' | 'staff' = role === 'admin' ? 'admin' : 'staff';
+
+  // Resolve staff role tier: 'admin' | 'manager' | 'editor' | 'viewer'
+  const resolvedStaffTier = newUserRole === 'admin'
+    ? 'admin'
+    : (permissions?.staffRole ? permissions.staffRole : 'editor');
 
   const finalPermissions = buildUserPermissions(resolvedStaffTier, permissions?.modules);
   if (permissions?.staffSpecialty && ['manager', 'workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
@@ -1174,24 +1190,24 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
 
   const newUser = {
     id: 'usr-' + (newUserRole === 'admin' ? 'adm-' : 'stf-') + Date.now().toString(36),
-    name: name.trim(),
+    name: String(name).trim().slice(0, 100),
     email: normalizedEmail,
-    password: hashPassword(String(password).trim()),
+    password: hashPassword(trimmedPassword),
     role: newUserRole,
-    title: title ? title.trim() : (newUserRole === 'admin' ? 'Shop Administrator' : 'Artisan / Staff'),
-    phone: phone ? phone.trim() : '01700-000000',
-    address: 'Digital Dorji Central Atelier, Dhaka',
-    city: 'Dhaka',
+    title: title ? String(title).trim().slice(0, 100) : (newUserRole === 'admin' ? 'Shop Administrator' : 'Atelier Staff'),
+    phone: phone ? String(phone).trim().slice(0, 30) : '',
+    address: data.settings?.address || '',
+    city: data.settings?.shopCity || 'Chattogram',
     gender: 'men' as const,
-    avatar: `https://images.unsplash.com/photo-${newUserRole === 'admin' ? '1472099645785-5658abf4ff4e' : '1534528741775-53994a69daeb'}?w=150&auto=format&fit=crop&q=80`,
+    avatar: '',
     active: active !== undefined ? Boolean(active) : true,
     permissions: finalPermissions,
     createdAt: new Date().toISOString()
   };
 
-  db.mutate(data => {
-    if (!data.users) data.users = [];
-    data.users.push(newUser);
+  db.mutate(d => {
+    if (!d.users) d.users = [];
+    d.users.push(newUser);
   });
 
   const { password: _, ...safeUser } = newUser;
@@ -1203,31 +1219,61 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
   const { id } = req.params;
   const { name, title, phone, role, active, permissions, password } = req.body;
 
+  const existingTarget = (db.getData().users || []).find(u => u.id === id);
+  if (!existingTarget) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  // Protect existing Admin accounts from modification by non-admin staff
+  if (existingTarget.role === 'admin' && req.user?.role !== 'admin') {
+    return res.status(403).json({
+      error: 'Permission denied: Only a Shop Master Administrator can modify an Administrator account.',
+      code: 'PERMISSION_DENIED'
+    });
+  }
+
+  // Protect Primary Shop Owner from suspension, role demotion, or permission stripping
+  if (id === 'usr-admin-01') {
+    if (active === false) {
+      return res.status(400).json({ error: 'Cannot suspend the primary Shop Owner account.' });
+    }
+    if (role !== undefined && role !== 'admin') {
+      return res.status(400).json({ error: 'Cannot change the role of the primary Shop Owner account.' });
+    }
+    if (permissions !== undefined) {
+      return res.status(400).json({ error: 'Cannot restrict permissions of the primary Shop Owner account.' });
+    }
+  }
+
   // Strict anti self-escalation check: prevents staff modifying their own role or permissions
   const mutationValidation = validateStaffMutation(req.user!, id, { role, permissions, active });
   if (!mutationValidation.allowed) {
     return res.status(403).json({ error: mutationValidation.error, code: 'PERMISSION_DENIED' });
   }
 
+  if (password && String(password).trim().length > 0 && String(password).trim().length < 4) {
+    return res.status(400).json({ error: 'New password must be at least 4 characters long.' });
+  }
+
   let updatedUser: any = null;
   db.mutate(data => {
     const user = (data.users || []).find(u => u.id === id);
     if (user) {
-      if (name) user.name = name.trim();
-      if (title !== undefined) user.title = title.trim();
-      if (phone !== undefined) user.phone = phone.trim();
-      if (role && (role === 'admin' || role === 'staff' || role === 'customer')) {
+      if (name) user.name = String(name).trim().slice(0, 100);
+      if (title !== undefined) user.title = String(title).trim().slice(0, 100);
+      if (phone !== undefined) user.phone = String(phone).trim().slice(0, 30);
+      if (role && (role === 'admin' || role === 'staff') && id !== 'usr-admin-01') {
         if (role !== 'admin' || req.user?.role === 'admin') {
           user.role = role;
         }
       }
-      if (active !== undefined && req.user?.id !== id) {
+      if (active !== undefined && req.user?.id !== id && id !== 'usr-admin-01') {
         user.active = Boolean(active);
       }
       if (password && String(password).trim().length > 0) {
         user.password = hashPassword(String(password).trim());
       }
-      if (permissions && req.user?.id !== id) {
+      if (permissions && req.user?.id !== id && id !== 'usr-admin-01') {
         const staffTier = permissions.staffRole || (user.role === 'admin' ? 'admin' : (permissions.canFollowUpOrders === false ? 'viewer' : 'editor'));
         const nextPerms = buildUserPermissions(staffTier, permissions.modules);
         if (permissions.staffSpecialty && ['manager', 'workshop', 'orders', 'delivery', 'auditor'].includes(permissions.staffSpecialty)) {
@@ -1350,123 +1396,284 @@ adminRouter.delete('/products/:id', requirePermission('catalog', 'delete'), (req
   res.json({ message: 'Garment deleted' });
 });
 
-// GET /api/admin/reports - Sales, Expenses & Net Profit Analytics + Division Breakdown
+type ExpenseCategory =
+  | 'fabric_purchase'
+  | 'artisan_wages'
+  | 'shop_rent_utility'
+  | 'courier_packaging'
+  | 'marketing_other';
+
+const ALLOWED_EXPENSE_CATEGORIES = new Set<ExpenseCategory>([
+  'fabric_purchase',
+  'artisan_wages',
+  'shop_rent_utility',
+  'courier_packaging',
+  'marketing_other'
+]);
+
+function normalizeExpenseCategory(cat: unknown): ExpenseCategory {
+  const s = String(cat || '') as ExpenseCategory;
+  return ALLOWED_EXPENSE_CATEGORIES.has(s) ? s : 'fabric_purchase';
+}
+
+const ALLOWED_PAYMENT_STATUSES = new Set([
+  'paid',
+  'pending',
+  'cod_pending',
+  'cod_collected',
+  'refunded'
+]);
+
+function normalizeReadyMadeStage(status: string): string {
+  const s = String(status || '').trim().toLowerCase();
+  if (s === 'delivered' || s === 'completed') return 'delivered';
+  if (s === 'shipped' || s === 'out_for_delivery' || s === 'out for delivery' || s === 'dispatched') return 'out_for_delivery';
+  if (s === 'cancelled' || s === 'canceled') return 'cancelled';
+  if (s === 'returned' || s === 'refunded') return 'returned';
+  if (s === 'confirmed' || s === 'processing' || s === 'packed') return 'ready';
+  return 'new';
+}
+
+function isVerifiedPaymentStatus(status: string): boolean {
+  const s = String(status || '').trim().toLowerCase();
+  return s === 'paid' || s === 'cod_collected' || s === 'verified' || s === 'completed';
+}
+
+function normalizePaymentMethodKey(method: string): 'bkash' | 'nagad' | 'card' | 'cod' | 'other' {
+  const m = String(method || '').trim().toLowerCase();
+  if (m.includes('bkash')) return 'bkash';
+  if (m.includes('nagad')) return 'nagad';
+  if (m.includes('card') || m.includes('visa') || m.includes('master') || m.includes('ssl')) return 'card';
+  if (m.includes('cod') || m.includes('cash')) return 'cod';
+  return 'other';
+}
+
+// GET /api/admin/reports - Sales, Expenses & Net Profit Analytics + Division & Method Breakdown
 adminRouter.get('/reports', requirePermission('reports', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
   const topLevelBespoke = (data.orders || []).filter((o: any) => !o.parentCartOrderNumber);
   const rmOrders = data.ready_made_orders || [];
-  const expenses = data.expenses || [];
+  const allExpenses = [...(data.expenses || [])].sort((a: any, b: any) =>
+    String(b.date || '').localeCompare(String(a.date || ''))
+  );
 
-  // Unified list of top-level revenue-bearing orders across all 3 divisions
+  const rawTimeframe = String(req.query.timeframe || 'lifetime').toLowerCase();
+  const timeframe: 'daily' | 'weekly' | 'monthly' | 'lifetime' =
+    rawTimeframe === 'daily' || rawTimeframe === 'weekly' || rawTimeframe === 'monthly'
+      ? rawTimeframe
+      : 'lifetime';
+
+  // Unified list of top-level revenue-bearing orders across all 3 divisions (excluding cancelled/returned/refunded)
   const unifiedOrders = [
     ...topLevelBespoke.map((o: any) => {
-      const div = o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric');
+      const div =
+        o.orderType ||
+        (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric');
+      const amount = Math.max(0, Number(o.grandTotal ?? o.total ?? 0) || 0);
+      const paymentStatus = String(o.paymentStatus || 'pending').toLowerCase();
+      const verified = isVerifiedPaymentStatus(paymentStatus);
+      const rawAdvance = Number(o.advancePaid);
+      const advancePaid = verified
+        ? amount
+        : Number.isFinite(rawAdvance) && rawAdvance > 0
+        ? Math.min(amount, rawAdvance)
+        : 0;
+      const balanceDue = verified ? 0 : Math.max(0, amount - advancePaid);
+      const stage = normalizeStage(o.currentStage || o.status);
+
       return {
-        createdAt: o.createdAt,
-        amount: o.grandTotal || o.total || 0,
-        stage: normalizeStage(o.currentStage || o.status),
+        createdAt: o.createdAt || '',
+        amount,
+        advancePaid,
+        balanceDue,
+        paymentStatus,
+        paymentMethod: normalizePaymentMethodKey(o.paymentMethod || 'cod'),
+        stage,
         division: div,
-        itemName: o.garment?.nameEn || 'Bespoke Item',
+        itemNameEn: o.garment?.nameEn || 'Bespoke Item',
+        itemNameBn: o.garment?.nameBn || o.garment?.nameEn || 'কাস্টম পোশাক',
         customerName: o.customerName || 'Customer',
         customerPhone: o.customerPhone || 'N/A'
       };
     }),
-    ...rmOrders.map((ro: any) => ({
-      createdAt: ro.created_at,
-      amount: ro.total || 0,
-      stage: ro.order_status === 'delivered' ? 'delivered' : ro.order_status === 'shipped' ? 'out_for_delivery' : ro.order_status === 'cancelled' ? 'cancelled' : 'ready',
-      division: 'ready_made',
-      itemName: ro.items?.[0]?.product_name_en || 'Ready-Made Clothing',
-      customerName: ro.customer_name || 'Customer',
-      customerPhone: ro.customer_phone || 'N/A'
-    }))
-  ].filter(o => o.stage !== 'cancelled');
+    ...rmOrders.map((ro: any) => {
+      const amount = Math.max(0, Number(ro.total ?? 0) || 0);
+      const paymentStatus = String(ro.payment_status || 'pending').toLowerCase();
+      const verified = isVerifiedPaymentStatus(paymentStatus);
+      const rawAdvance = Number((ro as any).advance_paid);
+      const advancePaid = verified
+        ? amount
+        : Number.isFinite(rawAdvance) && rawAdvance > 0
+        ? Math.min(amount, rawAdvance)
+        : 0;
+      const balanceDue = verified ? 0 : Math.max(0, amount - advancePaid);
+      const stage = normalizeReadyMadeStage(ro.order_status);
 
-  // Daily, Weekly, Monthly revenue & expenses sum
+      return {
+        createdAt: ro.created_at || '',
+        amount,
+        advancePaid,
+        balanceDue,
+        paymentStatus,
+        paymentMethod: normalizePaymentMethodKey(ro.payment_method || 'cod'),
+        stage,
+        division: 'ready_made',
+        itemNameEn: ro.items?.[0]?.product_name_en || 'Ready-Made Clothing',
+        itemNameBn: ro.items?.[0]?.product_name_bn || ro.items?.[0]?.product_name_en || 'রেডিমেড পোশাক',
+        customerName: ro.customer_name || 'Customer',
+        customerPhone: ro.customer_phone || 'N/A'
+      };
+    })
+  ].filter(
+    (o) => o.stage !== 'cancelled' && o.stage !== 'returned' && o.paymentStatus !== 'refunded'
+  );
+
+  // Date boundaries
   const now = new Date();
   const todayStr = now.toISOString().split('T')[0];
   const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
   const monthAgo = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
 
+  const matchesTimeframe = (dateStr: string | undefined, tf: 'daily' | 'weekly' | 'monthly' | 'lifetime'): boolean => {
+    if (tf === 'lifetime') return true;
+    if (!dateStr) return false;
+    if (tf === 'daily') return dateStr.startsWith(todayStr);
+    const parsed = new Date(dateStr);
+    if (Number.isNaN(parsed.getTime())) return false;
+    return tf === 'weekly' ? parsed >= weekAgo : parsed >= monthAgo;
+  };
+
   const dailyRevenue = unifiedOrders
-    .filter(o => o.createdAt && o.createdAt.startsWith(todayStr))
+    .filter((o) => matchesTimeframe(o.createdAt, 'daily'))
     .reduce((sum, o) => sum + o.amount, 0);
 
   const weeklyRevenue = unifiedOrders
-    .filter(o => o.createdAt && new Date(o.createdAt) >= weekAgo)
+    .filter((o) => matchesTimeframe(o.createdAt, 'weekly'))
     .reduce((sum, o) => sum + o.amount, 0);
 
   const monthlyRevenue = unifiedOrders
-    .filter(o => o.createdAt && new Date(o.createdAt) >= monthAgo)
+    .filter((o) => matchesTimeframe(o.createdAt, 'monthly'))
     .reduce((sum, o) => sum + o.amount, 0);
 
   const totalRevenue = unifiedOrders.reduce((sum, o) => sum + o.amount, 0);
 
-  const dailyExpenses = expenses
-    .filter(e => e.date && e.date.startsWith(todayStr))
+  const dailyExpenses = allExpenses
+    .filter((e) => matchesTimeframe(e.date, 'daily'))
     .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-  const weeklyExpenses = expenses
-    .filter(e => e.date && new Date(e.date) >= weekAgo)
+  const weeklyExpenses = allExpenses
+    .filter((e) => matchesTimeframe(e.date, 'weekly'))
     .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-  const monthlyExpenses = expenses
-    .filter(e => e.date && new Date(e.date) >= monthAgo)
+  const monthlyExpenses = allExpenses
+    .filter((e) => matchesTimeframe(e.date, 'monthly'))
     .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-  const totalExpenses = expenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const totalExpenses = allExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
 
-  // Revenue by the 3 Business Divisions
+  // Active timeframe filtered subsets
+  const scopedOrders = unifiedOrders.filter((o) => matchesTimeframe(o.createdAt, timeframe));
+  const scopedExpenses = allExpenses.filter((e) => matchesTimeframe(e.date, timeframe));
+
+  const activeRevenue = scopedOrders.reduce((sum, o) => sum + o.amount, 0);
+  const activeExpenses = scopedExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const activeCollected = scopedOrders.reduce((sum, o) => sum + o.advancePaid, 0);
+  const activeDue = scopedOrders.reduce((sum, o) => sum + o.balanceDue, 0);
+  const pendingPaymentsCount = unifiedOrders.filter(
+    (o) => !isVerifiedPaymentStatus(o.paymentStatus) && o.paymentStatus !== 'refunded'
+  ).length;
+
+  // Revenue by the 3 Business Divisions (scoped to selected timeframe)
   const divisionBreakdown = [
     {
       key: 'custom_own_fabric',
       nameEn: 'Custom Tailoring (Own Fabric)',
       nameBn: 'নিজের কাপড়ে সেলাই',
-      ordersCount: unifiedOrders.filter(o => o.division === 'custom_own_fabric').length,
-      revenue: unifiedOrders.filter(o => o.division === 'custom_own_fabric').reduce((s, o) => s + o.amount, 0)
+      ordersCount: scopedOrders.filter((o) => o.division === 'custom_own_fabric').length,
+      revenue: scopedOrders
+        .filter((o) => o.division === 'custom_own_fabric')
+        .reduce((s, o) => s + o.amount, 0)
     },
     {
       key: 'fabric_and_tailoring',
       nameEn: 'Fabric Store + Tailoring',
       nameBn: 'দোকানের কাপড় + সেলাই',
-      ordersCount: unifiedOrders.filter(o => o.division === 'fabric_and_tailoring').length,
-      revenue: unifiedOrders.filter(o => o.division === 'fabric_and_tailoring').reduce((s, o) => s + o.amount, 0)
+      ordersCount: scopedOrders.filter((o) => o.division === 'fabric_and_tailoring').length,
+      revenue: scopedOrders
+        .filter((o) => o.division === 'fabric_and_tailoring')
+        .reduce((s, o) => s + o.amount, 0)
     },
     {
       key: 'ready_made',
       nameEn: 'Ready-Made Clothing',
       nameBn: 'রেডিমেড পোশাক',
-      ordersCount: unifiedOrders.filter(o => o.division === 'ready_made').length,
-      revenue: unifiedOrders.filter(o => o.division === 'ready_made').reduce((s, o) => s + o.amount, 0)
+      ordersCount: scopedOrders.filter((o) => o.division === 'ready_made').length,
+      revenue: scopedOrders
+        .filter((o) => o.division === 'ready_made')
+        .reduce((s, o) => s + o.amount, 0)
     }
   ];
 
-  // Orders by Status (Pie chart data)
+  // Payment Method Breakdown (scoped to selected timeframe)
+  const methodDefs: Array<{ key: 'bkash' | 'nagad' | 'card' | 'cod'; labelEn: string; labelBn: string }> = [
+    { key: 'bkash', labelEn: 'bKash', labelBn: 'বিকাশ' },
+    { key: 'nagad', labelEn: 'Nagad', labelBn: 'নগদ' },
+    { key: 'card', labelEn: 'Card / Bank', labelBn: 'কার্ড / ব্যাংক' },
+    { key: 'cod', labelEn: 'Cash / COD', labelBn: 'ক্যাশ / সিওডি' }
+  ];
+  const paymentMethodBreakdown = methodDefs.map((def) => {
+    const matching = scopedOrders.filter((o) => o.paymentMethod === def.key);
+    return {
+      key: def.key,
+      labelEn: def.labelEn,
+      labelBn: def.labelBn,
+      ordersCount: matching.length,
+      totalAmount: matching.reduce((s, o) => s + o.amount, 0),
+      collectedAmount: matching.reduce((s, o) => s + o.advancePaid, 0),
+      dueAmount: matching.reduce((s, o) => s + o.balanceDue, 0)
+    };
+  });
+
+  // Orders by Status (Donut chart data, scoped to timeframe)
   const statusCounts: Record<string, number> = {};
-  unifiedOrders.forEach(o => {
+  scopedOrders.forEach((o) => {
     statusCounts[o.stage] = (statusCounts[o.stage] || 0) + 1;
   });
 
-  const ordersByStatus = Object.entries(statusCounts).map(([name, value]) => ({ name, value }));
+  const ordersByStatus = Object.entries(statusCounts)
+    .map(([name, value]) => ({ name, value }))
+    .sort((a, b) => b.value - a.value);
 
-  // Top Garments / Products (Bar chart data)
-  const garmentRevenueMap: Record<string, { garment: string; totalRevenue: number; orderCount: number }> = {};
-  unifiedOrders.forEach(o => {
-    const name = o.itemName;
-    if (!garmentRevenueMap[name]) {
-      garmentRevenueMap[name] = { garment: name, totalRevenue: 0, orderCount: 0 };
+  // Top Garments / Products (Bar chart data with EN + BN labels, scoped to timeframe)
+  const garmentRevenueMap: Record<
+    string,
+    { garment: string; garmentEn: string; garmentBn: string; totalRevenue: number; orderCount: number }
+  > = {};
+  scopedOrders.forEach((o) => {
+    const key = o.itemNameEn;
+    if (!garmentRevenueMap[key]) {
+      garmentRevenueMap[key] = {
+        garment: o.itemNameEn,
+        garmentEn: o.itemNameEn,
+        garmentBn: o.itemNameBn,
+        totalRevenue: 0,
+        orderCount: 0
+      };
     }
-    garmentRevenueMap[name].totalRevenue += o.amount;
-    garmentRevenueMap[name].orderCount += 1;
+    garmentRevenueMap[key].totalRevenue += o.amount;
+    garmentRevenueMap[key].orderCount += 1;
   });
 
   const topGarmentsChart = Object.values(garmentRevenueMap)
     .sort((a, b) => b.totalRevenue - a.totalRevenue)
     .slice(0, 6);
 
-  // Top Customers
-  const customerLTVMap: Record<string, { name: string; phone: string; ordersCount: number; lifetimeValue: number }> = {};
-  unifiedOrders.forEach(o => {
+  // Top Customers (scoped to timeframe)
+  const customerLTVMap: Record<
+    string,
+    { name: string; phone: string; ordersCount: number; lifetimeValue: number }
+  > = {};
+  scopedOrders.forEach((o) => {
     const key = o.customerPhone !== 'N/A' ? o.customerPhone : o.customerName;
     if (!customerLTVMap[key]) {
       customerLTVMap[key] = {
@@ -1485,6 +1692,7 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
     .slice(0, 10);
 
   res.json({
+    timeframe,
     summary: {
       dailyRevenue,
       weeklyRevenue,
@@ -1498,10 +1706,19 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       dailyProfit: dailyRevenue - dailyExpenses,
       weeklyProfit: weeklyRevenue - weeklyExpenses,
       monthlyProfit: monthlyRevenue - monthlyExpenses,
-      netProfit: totalRevenue - totalExpenses
+      netProfit: totalRevenue - totalExpenses,
+      activeRevenue,
+      activeExpenses,
+      activeProfit: activeRevenue - activeExpenses,
+      activeOrders: scopedOrders.length,
+      activeCollected,
+      activeDue,
+      pendingPaymentsCount,
+      allExpensesCount: allExpenses.length
     },
     divisionBreakdown,
-    expenses,
+    paymentMethodBreakdown,
+    expenses: scopedExpenses,
     ordersByStatus,
     topGarmentsChart,
     topCustomers
@@ -1510,22 +1727,31 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
 
 // POST /api/admin/expenses - Add new workshop/business expense
 adminRouter.post('/expenses', requirePermission('reports', 'create'), (req: AuthenticatedRequest, res: Response) => {
-  const { title, category, amount, date, notes } = req.body;
-  if (!title || !amount || Number(amount) <= 0) {
-    return res.status(400).json({ error: 'Expense title and positive amount are required' });
+  const { title, category, amount, date, notes } = req.body || {};
+  const cleanTitle = String(title || '').trim().slice(0, 160);
+  const numericAmount = Number(amount);
+
+  if (!cleanTitle || !Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 100000000) {
+    return res.status(400).json({ error: 'Valid expense title and positive amount are required' });
   }
+
+  const safeCategory: ExpenseCategory = normalizeExpenseCategory(category);
+  const rawDate = String(date || '').trim();
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+    ? rawDate
+    : new Date().toISOString().split('T')[0];
 
   const newExpense = {
     id: 'exp-' + Date.now().toString(36),
-    title: String(title).trim(),
-    category: category || 'fabric_purchase',
-    amount: Number(amount),
-    date: date || new Date().toISOString().split('T')[0],
-    notes: notes ? String(notes).trim() : '',
+    title: cleanTitle,
+    category: safeCategory,
+    amount: Math.round(numericAmount * 100) / 100,
+    date: safeDate,
+    notes: notes ? String(notes).trim().slice(0, 400) : '',
     recordedBy: req.user?.name || 'Shop Master'
   };
 
-  db.mutate(data => {
+  db.mutate((data) => {
     if (!data.expenses) data.expenses = [];
     data.expenses.unshift(newExpense);
   });
@@ -1533,13 +1759,58 @@ adminRouter.post('/expenses', requirePermission('reports', 'create'), (req: Auth
   res.status(201).json({ message: 'Expense recorded', expense: newExpense, expenses: db.getData().expenses });
 });
 
+// PUT /api/admin/expenses/:id - Update an existing expense record
+adminRouter.put('/expenses/:id', requirePermission('reports', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const { title, category, amount, date, notes } = req.body || {};
+  const cleanTitle = String(title || '').trim().slice(0, 160);
+  const numericAmount = Number(amount);
+
+  if (!cleanTitle || !Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 100000000) {
+    return res.status(400).json({ error: 'Valid expense title and positive amount are required' });
+  }
+
+  const safeCategory: ExpenseCategory = normalizeExpenseCategory(category);
+  const rawDate = String(date || '').trim();
+  const safeDate = /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+    ? rawDate
+    : new Date().toISOString().split('T')[0];
+
+  let updatedExpense: any = null;
+  db.mutate((data) => {
+    if (!data.expenses) data.expenses = [];
+    const target = data.expenses.find((e: any) => e.id === id);
+    if (!target) return;
+    target.title = cleanTitle;
+    target.category = safeCategory;
+    target.amount = Math.round(numericAmount * 100) / 100;
+    target.date = safeDate;
+    target.notes = notes !== undefined ? String(notes).trim().slice(0, 400) : target.notes || '';
+    (target as any).updatedAt = new Date().toISOString();
+    (target as any).updatedBy = req.user?.name || 'Shop Master';
+    updatedExpense = target;
+  });
+
+  if (!updatedExpense) {
+    return res.status(404).json({ error: 'Expense record not found' });
+  }
+
+  res.json({ message: 'Expense updated', expense: updatedExpense, expenses: db.getData().expenses });
+});
+
 // DELETE /api/admin/expenses/:id - Delete an expense record
 adminRouter.delete('/expenses/:id', requirePermission('reports', 'delete'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  db.mutate(data => {
+  let removed = false;
+  db.mutate((data) => {
     if (!data.expenses) data.expenses = [];
-    data.expenses = data.expenses.filter(e => e.id !== id);
+    const before = data.expenses.length;
+    data.expenses = data.expenses.filter((e: any) => e.id !== id);
+    removed = data.expenses.length < before;
   });
+  if (!removed) {
+    return res.status(404).json({ error: 'Expense record not found' });
+  }
   res.json({ message: 'Expense deleted', expenses: db.getData().expenses });
 });
 
@@ -2606,112 +2877,220 @@ adminRouter.put('/orders/:id/route-metrics', requirePermission('orders', 'edit')
 });
 
 // GET /api/admin/payments - Payment reconciliation (Bespoke + Ready-Made orders)
-adminRouter.get('/payments', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
-  const data = db.getData();
-  const bespokeOrders = (data.orders || []).filter((o: any) => !o.parentCartOrderNumber);
-  const rmOrders = data.ready_made_orders || [];
+adminRouter.get(
+  '/payments',
+  requireAnyPermission(['reports', 'orders'], 'view'),
+  (req: AuthenticatedRequest, res: Response) => {
+    const data = db.getData();
+    const bespokeOrders = (data.orders || []).filter((o: any) => !o.parentCartOrderNumber);
+    const rmOrders = data.ready_made_orders || [];
 
-  const payments = [
-    ...bespokeOrders.map((o: any) => {
-      const method = o.paymentMethod || 'bkash';
-      const status = o.paymentStatus || 'pending';
-      const trxId = o.paymentTrxId || o.transactionId || `TRX-${o.orderNumber || o.id}`;
-      return {
-        id: 'pay-' + o.id,
-        orderId: o.id,
-        orderNumber: o.orderNumber,
-        orderType: 'bespoke',
-        customerName: o.customerName,
-        customerPhone: o.customerPhone,
-        amount: o.grandTotal || o.total || 0,
-        paymentMethod: method,
-        paymentStatus: status,
-        transactionId: trxId,
-        method,
-        status,
-        trxId,
-        createdAt: o.createdAt
-      };
-    }),
-    ...rmOrders.map((ro: any) => {
-      const method = ro.payment_method || 'cod';
-      const status = ro.payment_status || 'pending';
-      const trxId = ro.payment_trx_id || `RM-TRX-${ro.order_number}`;
-      return {
-        id: 'pay-rm-' + ro.id,
-        orderId: ro.id,
-        orderNumber: ro.order_number,
-        orderType: 'ready_made',
-        customerName: ro.customer_name,
-        customerPhone: ro.customer_phone,
-        amount: ro.total || 0,
-        paymentMethod: method,
-        paymentStatus: status,
-        transactionId: trxId,
-        method,
-        status,
-        trxId,
-        createdAt: ro.created_at
-      };
-    })
-  ];
+    const payments = [
+      ...bespokeOrders.map((o: any) => {
+        const method = o.paymentMethod || 'cod';
+        const status = o.paymentStatus || 'pending';
+        const trxId = String(o.paymentTrxId || o.transactionId || '').trim();
+        const amount = Math.max(0, Number(o.grandTotal ?? o.total ?? 0) || 0);
+        const stage = normalizeStage(o.currentStage || o.status);
+        const isCancelled = stage === 'cancelled' || stage === 'returned';
+        const verified = isVerifiedPaymentStatus(status);
+        const refunded = String(status).toLowerCase() === 'refunded';
+        const rawAdvance = Number(o.advancePaid);
+        const advancePaid = refunded
+          ? 0
+          : verified
+          ? amount
+          : Number.isFinite(rawAdvance) && rawAdvance > 0
+          ? Math.min(amount, rawAdvance)
+          : 0;
+        const balanceDue = refunded || isCancelled || verified ? 0 : Math.max(0, amount - advancePaid);
 
-  res.json({ payments });
-});
+        return {
+          id: 'pay-' + o.id,
+          orderId: o.id,
+          orderNumber: o.orderNumber,
+          orderType: 'bespoke',
+          orderStage: stage,
+          isCancelled,
+          customerName: o.customerName || 'Customer',
+          customerPhone: o.customerPhone || '',
+          amount,
+          advancePaid,
+          balanceDue,
+          paymentMethod: method,
+          paymentStatus: status,
+          transactionId: trxId,
+          method,
+          status,
+          trxId,
+          paymentNote: o.paymentNote || '',
+          paymentVerifiedBy: o.paymentVerifiedBy || '',
+          createdAt: o.createdAt || ''
+        };
+      }),
+      ...rmOrders.map((ro: any) => {
+        const method = ro.payment_method || 'cod';
+        const status = ro.payment_status || 'pending';
+        const trxId = String(ro.payment_trx_id || '').trim();
+        const amount = Math.max(0, Number(ro.total ?? 0) || 0);
+        const stage = normalizeReadyMadeStage(ro.order_status);
+        const isCancelled = stage === 'cancelled' || stage === 'returned';
+        const verified = isVerifiedPaymentStatus(status);
+        const refunded = String(status).toLowerCase() === 'refunded';
+        const rawAdvance = Number((ro as any).advance_paid);
+        const advancePaid = refunded
+          ? 0
+          : verified
+          ? amount
+          : Number.isFinite(rawAdvance) && rawAdvance > 0
+          ? Math.min(amount, rawAdvance)
+          : 0;
+        const balanceDue = refunded || isCancelled || verified ? 0 : Math.max(0, amount - advancePaid);
 
-// PUT /api/admin/payments/:id/verify - Verify payment (Bespoke + Ready-Made orders)
-adminRouter.put('/payments/:id/verify', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const { status, trxId } = req.body;
-  const nextStatus = status || 'paid';
+        return {
+          id: 'pay-rm-' + ro.id,
+          orderId: ro.id,
+          orderNumber: ro.order_number,
+          orderType: 'ready_made',
+          orderStage: stage,
+          isCancelled,
+          customerName: ro.customer_name || 'Customer',
+          customerPhone: ro.customer_phone || '',
+          amount,
+          advancePaid,
+          balanceDue,
+          paymentMethod: method,
+          paymentStatus: status,
+          transactionId: trxId,
+          method,
+          status,
+          trxId,
+          paymentNote: (ro as any).payment_note || '',
+          paymentVerifiedBy: (ro as any).payment_verified_by || '',
+          createdAt: ro.created_at || ''
+        };
+      })
+    ].sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
-  let updatedOrder: any = null;
-  db.mutate(data => {
-    const order = (data.orders || []).find(
-      o => 'pay-' + o.id === id || o.id === id || o.orderNumber === id
-    );
-    if (order) {
-      order.paymentStatus = nextStatus;
-      if (nextStatus === 'paid') {
-        order.balanceDue = 0;
-        order.advancePaid = order.grandTotal || order.total || order.advancePaid || 0;
-      }
-      if (trxId) {
-        order.paymentTrxId = trxId;
-        order.transactionId = trxId;
-      }
-      updatedOrder = order;
-      return;
-    }
-
-    const rmOrder = (data.ready_made_orders || []).find(
-      ro => 'pay-rm-' + ro.id === id || ro.id === id || ro.order_number === id
-    );
-    if (rmOrder) {
-      rmOrder.payment_status = nextStatus;
-      if (trxId) {
-        (rmOrder as any).payment_trx_id = trxId;
-      }
-      if (nextStatus === 'paid' && rmOrder.order_status === 'Payment Pending') {
-        rmOrder.order_status = 'Confirmed';
-      }
-      rmOrder.status_history = rmOrder.status_history || [];
-      rmOrder.status_history.push({
-        status: rmOrder.order_status,
-        timestamp: new Date().toISOString(),
-        note: `Payment marked as ${nextStatus} by ${req.user?.name || 'Admin'}${trxId ? ` (TrxID: ${trxId})` : ''}`
-      });
-      rmOrder.updated_at = new Date().toISOString();
-      updatedOrder = rmOrder;
-    }
-  });
-
-  if (!updatedOrder) {
-    return res.status(404).json({ error: 'Order payment record not found' });
+    res.json({ payments });
   }
+);
 
-  res.json({ message: 'Payment status updated', order: updatedOrder });
-});
+// PUT /api/admin/payments/:id/verify - Verify, partially record, edit TrxID, or refund payment
+adminRouter.put(
+  '/payments/:id/verify',
+  requireAnyPermission(['reports', 'orders'], 'edit'),
+  (req: AuthenticatedRequest, res: Response) => {
+    const { id } = req.params;
+    const { status, trxId, paidAmount, note } = req.body || {};
+    const nextStatus = String(status || 'paid').trim().toLowerCase();
+
+    if (!ALLOWED_PAYMENT_STATUSES.has(nextStatus)) {
+      return res.status(400).json({ error: 'Invalid payment status' });
+    }
+
+    const hasTrxUpdate = trxId !== undefined;
+    const cleanTrxId = hasTrxUpdate ? String(trxId || '').trim().slice(0, 80) : undefined;
+    const hasPaidAmount = paidAmount !== undefined && paidAmount !== null && paidAmount !== '';
+    const numericPaid = hasPaidAmount ? Number(paidAmount) : undefined;
+    if (hasPaidAmount && (!Number.isFinite(numericPaid) || (numericPaid as number) < 0)) {
+      return res.status(400).json({ error: 'Paid amount must be a non-negative number' });
+    }
+    const cleanNote = note !== undefined ? String(note || '').trim().slice(0, 240) : undefined;
+    const verifiedBy = req.user?.name || 'Admin';
+    const nowIso = new Date().toISOString();
+
+    let updatedOrder: any = null;
+    db.mutate((data) => {
+      const order = (data.orders || []).find(
+        (o: any) => 'pay-' + o.id === id || o.id === id || o.orderNumber === id
+      );
+      if (order) {
+        const total = Math.max(0, Number(order.grandTotal ?? order.total ?? 0) || 0);
+        order.paymentStatus = nextStatus;
+
+        if (nextStatus === 'paid' || nextStatus === 'cod_collected') {
+          order.advancePaid = total;
+          order.balanceDue = 0;
+        } else if (nextStatus === 'refunded') {
+          order.advancePaid = 0;
+          order.balanceDue = 0;
+        } else {
+          const clampedAdvance = hasPaidAmount
+            ? Math.min(total, Math.max(0, Math.round((numericPaid as number) * 100) / 100))
+            : Math.min(total, Math.max(0, Number(order.advancePaid) || 0));
+          order.advancePaid = clampedAdvance;
+          order.balanceDue = Math.max(0, total - clampedAdvance);
+        }
+
+        if (hasTrxUpdate) {
+          order.paymentTrxId = cleanTrxId;
+          order.transactionId = cleanTrxId;
+        }
+        if (cleanNote !== undefined) {
+          (order as any).paymentNote = cleanNote;
+        }
+        (order as any).paymentVerifiedBy = verifiedBy;
+        (order as any).paymentUpdatedAt = nowIso;
+        updatedOrder = order;
+        return;
+      }
+
+      const rmOrder = (data.ready_made_orders || []).find(
+        (ro: any) => 'pay-rm-' + ro.id === id || ro.id === id || ro.order_number === id
+      );
+      if (rmOrder) {
+        const total = Math.max(0, Number(rmOrder.total ?? 0) || 0);
+        const rmPaymentStatus: 'pending' | 'paid' | 'failed' | 'refunded' =
+          nextStatus === 'paid' || nextStatus === 'cod_collected'
+            ? 'paid'
+            : nextStatus === 'refunded'
+            ? 'refunded'
+            : 'pending';
+        rmOrder.payment_status = rmPaymentStatus;
+
+        if (nextStatus === 'paid' || nextStatus === 'cod_collected') {
+          (rmOrder as any).advance_paid = total;
+          (rmOrder as any).balance_due = 0;
+        } else if (nextStatus === 'refunded') {
+          (rmOrder as any).advance_paid = 0;
+          (rmOrder as any).balance_due = 0;
+        } else {
+          const clampedAdvance = hasPaidAmount
+            ? Math.min(total, Math.max(0, Math.round((numericPaid as number) * 100) / 100))
+            : Math.min(total, Math.max(0, Number((rmOrder as any).advance_paid) || 0));
+          (rmOrder as any).advance_paid = clampedAdvance;
+          (rmOrder as any).balance_due = Math.max(0, total - clampedAdvance);
+        }
+
+        if (hasTrxUpdate) {
+          (rmOrder as any).payment_trx_id = cleanTrxId;
+        }
+        if (cleanNote !== undefined) {
+          (rmOrder as any).payment_note = cleanNote;
+        }
+        (rmOrder as any).payment_verified_by = verifiedBy;
+        if (nextStatus === 'paid' && String(rmOrder.order_status || '').toLowerCase() === 'payment pending') {
+          rmOrder.order_status = 'Confirmed';
+        }
+        rmOrder.status_history = rmOrder.status_history || [];
+        rmOrder.status_history.push({
+          status: rmOrder.order_status,
+          timestamp: nowIso,
+          note: `Payment marked as ${nextStatus} by ${verifiedBy}${cleanTrxId ? ` (TrxID: ${cleanTrxId})` : ''}${cleanNote ? ` — ${cleanNote}` : ''}`
+        });
+        rmOrder.updated_at = nowIso;
+        updatedOrder = rmOrder;
+      }
+    });
+
+    if (!updatedOrder) {
+      return res.status(404).json({ error: 'Order payment record not found' });
+    }
+
+    res.json({ message: 'Payment status updated', order: updatedOrder });
+  }
+);
 
 // GET /api/admin/catalog - Dynamic Garments & Fabrics catalog
 adminRouter.get('/catalog', requirePermission('catalog', 'view'), (req: AuthenticatedRequest, res: Response) => {

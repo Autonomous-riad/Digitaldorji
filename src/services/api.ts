@@ -230,14 +230,20 @@ export const customerApi = {
 // Admin API
 export const adminApi = {
   getDashboard: () => apiRequest('/api/admin/dashboard'),
-  getReports: () => apiRequest('/api/admin/reports'),
+  getReports: (timeframe?: 'daily' | 'weekly' | 'monthly' | 'lifetime') =>
+    apiRequest(`/api/admin/reports${timeframe ? `?timeframe=${encodeURIComponent(timeframe)}` : ''}`),
   addExpense: (data: { title: string; category: string; amount: number; date?: string; notes?: string }) =>
     apiRequest<{ message: string; expense: any; expenses: any[] }>('/api/admin/expenses', {
       method: 'POST',
       body: JSON.stringify(data)
     }),
+  updateExpense: (id: string, data: { title: string; category: string; amount: number; date?: string; notes?: string }) =>
+    apiRequest<{ message: string; expense: any; expenses: any[] }>(`/api/admin/expenses/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
   deleteExpense: (id: string) =>
-    apiRequest<{ message: string; expenses: any[] }>(`/api/admin/expenses/${id}`, {
+    apiRequest<{ message: string; expenses: any[] }>(`/api/admin/expenses/${encodeURIComponent(id)}`, {
       method: 'DELETE'
     }),
   getOrders: (params?: { stage?: string; status?: string; dateRange?: string; paymentStatus?: string; search?: string; orderType?: string }) => {
@@ -395,10 +401,15 @@ export const adminApi = {
       body: JSON.stringify(payload),
     }),
   getPayments: () => apiRequest<{ payments: any[] }>('/api/admin/payments'),
-  verifyPayment: (id: string, status: string, trxId?: string) =>
-    apiRequest(`/api/admin/payments/${id}/verify`, {
+  verifyPayment: (
+    id: string,
+    status: string,
+    trxId?: string,
+    extra?: { paidAmount?: number; note?: string }
+  ) =>
+    apiRequest(`/api/admin/payments/${encodeURIComponent(id)}/verify`, {
       method: 'PUT',
-      body: JSON.stringify({ status, trxId })
+      body: JSON.stringify({ status, ...(trxId !== undefined ? { trxId } : {}), ...(extra || {}) })
     }),
   getCatalog: () => apiRequest<{ garments: any[]; fabrics: any[] }>('/api/admin/catalog'),
   createGarment: (data: Record<string, any>) =>
@@ -450,8 +461,10 @@ export const adminApi = {
   getStaff: () => apiRequest<{ staff: any[] }>('/api/admin/staff'),
   addStaff: (data: { name: string; role: string; phone: string; experienceYears: number }) =>
     apiRequest('/api/admin/staff', { method: 'POST', body: JSON.stringify(data) }),
-  updateStaff: (id: string, data: { active?: boolean; phone?: string; experienceYears?: number }) =>
+  updateStaff: (id: string, data: { name?: string; role?: string; active?: boolean; phone?: string; experienceYears?: number }) =>
     apiRequest(`/api/admin/staff/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteStaff: (id: string) =>
+    apiRequest<{ message: string }>(`/api/admin/staff/${id}`, { method: 'DELETE' }),
   getUsers: () => apiRequest<{ users: any[] }>('/api/admin/users'),
   addUser: (data: {
     name: string;

@@ -1,60 +1,191 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
+import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
-import { formatBDT } from '../../utils/currency';
-import { CreditCard, CheckCircle2, Clock, AlertCircle, Search, RefreshCw } from 'lucide-react';
+import { formatBDT, toBengaliNumerals } from '../../utils/currency';
+import { ModalShell } from '../common/ModalShell';
+import { toast } from 'sonner';
+import {
+  CreditCard,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Search,
+  RefreshCw,
+  Phone,
+  Copy,
+  Check,
+  Edit3,
+  RotateCcw,
+  X,
+  ExternalLink,
+  ShieldAlert
+} from 'lucide-react';
 
-export const AdminPayments: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+interface PaymentItem {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  orderType: 'bespoke' | 'ready_made';
+  orderStage?: string;
+  isCancelled?: boolean;
+  customerName: string;
+  customerPhone: string;
+  amount: number;
+  advancePaid: number;
+  balanceDue: number;
+  method: string;
+  status: string;
+  trxId: string;
+  paymentNote?: string;
+  paymentVerifiedBy?: string;
+  createdAt?: string;
+}
+
+const isVerifiedStatus = (status: string) => {
+  const s = String(status || '').toLowerCase();
+  return s === 'paid' || s === 'cod_collected' || s === 'verified' || s === 'completed';
+};
+
+const normalizeMethodBucket = (method: string): 'bkash' | 'nagad' | 'card' | 'cod' | 'other' => {
+  const m = String(method || '').toLowerCase();
+  if (m.includes('bkash')) return 'bkash';
+  if (m.includes('nagad')) return 'nagad';
+  if (m.includes('card') || m.includes('visa') || m.includes('master') || m.includes('ssl')) return 'card';
+  if (m.includes('cod') || m.includes('cash')) return 'cod';
+  return 'other';
+};
+
+const sanitizeTelHref = (phone: string) => {
+  const cleaned = String(phone || '').replace(/[^\d+]/g, '');
+  return cleaned ? `tel:${cleaned}` : '';
+};
+
+export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: () => void }> = ({
+  embedded = false,
+  onPaymentUpdated
+}) => {
   const { lang, t } = useTailor();
   const { user } = useAuth();
+  const { navigate } = useRouter();
+
   const canVerifyPayment =
     user?.role === 'admin' ||
     hasPermission(user, 'reports', 'edit') ||
     hasPermission(user, 'orders', 'edit');
+  const canOpenOrders = user?.role === 'admin' || hasPermission(user, 'orders', 'view');
 
   const isBn = lang === 'bn';
-  const fmtMoney = (val: number | string | null | undefined) => formatBDT(val, { useBanglaNumerals: isBn });
+  const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
+  const fmtMoney = (val: number | string | null | undefined) =>
+    formatBDT(val, { useBanglaNumerals: isBn });
 
-  const [payments, setPayments] = useState<any[]>([]);
+  const [payments, setPayments] = useState<PaymentItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'pending' | 'partial' | 'paid' | 'refunded' | 'cancelled'
+  >('all');
+  const [methodFilter, setMethodFilter] = useState<'all' | 'bkash' | 'nagad' | 'card' | 'cod'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'bespoke' | 'ready_made'>('all');
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const normalizePayment = (p: any) => ({
-    ...p,
-    method: p.paymentMethod || p.method || 'cod',
-    status: p.paymentStatus || p.status || 'pending',
-    trxId: p.transactionId || p.trxId || 'N/A',
-    amount: Number(p.amount) || 0,
-  });
+  // Verify / Edit / Partial / Refund modal state
+  const [editingPayment, setEditingPayment] = useState<PaymentItem | null>(null);
+  const [modalStatus, setModalStatus] = useState<string>('paid');
+  const [modalPaidAmount, setModalPaidAmount] = useState<string>('');
+  const [modalTrxId, setModalTrxId] = useState<string>('');
+  const [modalNote, setModalNote] = useState<string>('');
+  const [savingModal, setSavingModal] = useState(false);
 
-  const isVerifiedStatus = (status: string) => {
-    const s = String(status || '').toLowerCase();
-    return s === 'paid' || s === 'cod_collected' || s === 'verified' || s === 'completed';
+  const normalizePayment = (p: any): PaymentItem => {
+    const amount = Math.max(0, Number(p.amount) || 0);
+    const status = String(p.paymentStatus || p.status || 'pending').toLowerCase();
+    const isCancelled = Boolean(p.isCancelled);
+    const verified = isVerifiedStatus(status);
+    const refunded = status === 'refunded';
+    const rawAdv = Number(p.advancePaid);
+    const advancePaid = refunded
+      ? 0
+      : verified
+      ? amount
+      : Number.isFinite(rawAdv) && rawAdv > 0
+      ? Math.min(amount, rawAdv)
+      : 0;
+    const balanceDue =
+      refunded || isCancelled || verified ? 0 : Math.max(0, amount - advancePaid);
+
+    return {
+      id: p.id || `pay-${p.orderId}`,
+      orderId: p.orderId,
+      orderNumber: p.orderNumber || '',
+      orderType: p.orderType === 'ready_made' ? 'ready_made' : 'bespoke',
+      orderStage: p.orderStage,
+      isCancelled,
+      customerName: p.customerName || t('Customer', 'গ্রাহক'),
+      customerPhone: p.customerPhone || '',
+      amount,
+      advancePaid,
+      balanceDue,
+      method: p.paymentMethod || p.method || 'cod',
+      status,
+      trxId: String(p.transactionId || p.trxId || '').trim(),
+      paymentNote: p.paymentNote || '',
+      paymentVerifiedBy: p.paymentVerifiedBy || '',
+      createdAt: p.createdAt || ''
+    };
   };
 
-  const getStatusLabel = (status: string) => {
-    const s = String(status || 'pending').toLowerCase();
+  const getMethodLabel = (method: string) => {
+    const bucket = normalizeMethodBucket(method);
+    if (bucket === 'bkash') return t('bKash', 'বিকাশ');
+    if (bucket === 'nagad') return t('Nagad', 'নগদ');
+    if (bucket === 'card') return t('Card', 'কার্ড');
+    if (bucket === 'cod') return t('COD / Cash', 'সিওডি / ক্যাশ');
+    return method || t('Other', 'অন্যান্য');
+  };
+
+  const getStatusLabel = (item: PaymentItem) => {
+    if (item.isCancelled) return t('Order Cancelled', 'অর্ডার বাতিল');
+    const s = String(item.status || 'pending').toLowerCase();
     if (isVerifiedStatus(s)) return t('Verified', 'অনুমোদিত');
     if (s === 'refunded') return t('Refunded', 'রিফান্ড');
-    if (s === 'cod_pending') return t('COD Pending', 'সিওডি বকেয়া');
+    if (item.advancePaid > 0 && item.balanceDue > 0) return t('Partial / Advance', 'আংশিক / অগ্রিম');
+    if (s === 'cod_pending') return t('COD Due', 'সিওডি বকেয়া');
     return t('Pending', 'অপেক্ষমাণ');
+  };
+
+  const getStatusTone = (item: PaymentItem) => {
+    if (item.isCancelled) return 'text-[#64748B]';
+    const s = String(item.status || 'pending').toLowerCase();
+    if (isVerifiedStatus(s)) return 'text-emerald-700';
+    if (s === 'refunded') return 'text-rose-700';
+    return 'text-[#B45309]';
+  };
+
+  const formatDateShort = (iso?: string) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString(isBn ? 'bn-BD' : 'en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
   };
 
   const fetchPayments = async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await adminApi.getPayments();
       setPayments((res.payments || []).map(normalizePayment));
     } catch (err: any) {
-      console.error('Failed to load payments:', err);
-      setNotice({
-        type: 'error',
-        message: err.message || t('Failed to load payments', 'পেমেন্ট তালিকা লোড করা যায়নি')
-      });
+      setErrorMsg(err.message || t('Failed to load payments', 'পেমেন্ট তালিকা লোড করা যায়নি'));
     } finally {
       setLoading(false);
     }
@@ -64,59 +195,186 @@ export const AdminPayments: React.FC<{ embedded?: boolean }> = ({ embedded = fal
     fetchPayments();
   }, []);
 
-  const handleVerify = async (payment: any) => {
+  const handleQuickApprove = async (payment: PaymentItem) => {
     if (!canVerifyPayment) {
-      setNotice({
-        type: 'error',
-        message: t('You do not have permission to verify payments.', 'পেমেন্ট অনুমোদন করার অনুমতি আপনার নেই।')
-      });
+      toast.error(
+        t('You do not have permission to verify payments.', 'পেমেন্ট অনুমোদন করার অনুমতি আপনার নেই।')
+      );
       return;
     }
-    const targetId = payment.id || payment.orderId;
     setVerifyingId(payment.orderId);
-    setNotice(null);
     try {
-      await adminApi.verifyPayment(targetId, 'paid', payment.trxId);
-      setPayments((prev) =>
-        prev.map((p) =>
-          p.orderId === payment.orderId ? { ...p, status: 'paid', paymentStatus: 'paid' } : p
+      await adminApi.verifyPayment(payment.id || payment.orderId, 'paid', payment.trxId || undefined, {
+        paidAmount: payment.amount
+      });
+      toast.success(
+        t(
+          `Payment verified for ${payment.orderNumber}`,
+          `${payment.orderNumber}-এর সম্পূর্ণ পেমেন্ট অনুমোদিত হয়েছে`
         )
       );
-      setNotice({
-        type: 'success',
-        message: t(
-          `Payment verified for ${payment.orderNumber}`,
-          `${payment.orderNumber}-এর পেমেন্ট সফলভাবে অনুমোদিত হয়েছে`
-        )
-      });
+      await fetchPayments();
+      onPaymentUpdated?.();
     } catch (err: any) {
-      console.error('Failed to verify payment:', err);
-      setNotice({
-        type: 'error',
-        message: err.message || t('Failed to verify payment', 'পেমেন্ট অনুমোদন করা যায়নি')
-      });
+      toast.error(err.message || t('Failed to verify payment', 'পেমেন্ট অনুমোদন করা যায়নি'));
     } finally {
       setVerifyingId(null);
     }
   };
 
-  const filtered = payments.filter((p) => {
-    const q = search.toLowerCase();
-    return (
-      p.orderNumber?.toLowerCase().includes(q) ||
-      p.customerName?.toLowerCase().includes(q) ||
-      p.customerPhone?.toLowerCase().includes(q) ||
-      p.trxId?.toLowerCase().includes(q) ||
-      p.method?.toLowerCase().includes(q)
-    );
-  });
+  const openManageModal = (item: PaymentItem) => {
+    setEditingPayment(item);
+    const normalized = String(item.status || 'pending').toLowerCase();
+    if (normalized === 'paid' || normalized === 'cod_collected' || normalized === 'refunded' || normalized === 'cod_pending') {
+      setModalStatus(normalized === 'cod_collected' ? 'paid' : normalized);
+    } else {
+      setModalStatus('paid');
+    }
+    setModalPaidAmount(String(item.advancePaid || 0));
+    setModalTrxId(item.trxId || '');
+    setModalNote(item.paymentNote || '');
+  };
 
-  const totalCollected = payments
-    .filter((p) => isVerifiedStatus(p.status))
-    .reduce((sum, p) => sum + (p.amount || 0), 0);
-  const totalPending = payments
-    .filter((p) => !isVerifiedStatus(p.status) && String(p.status || '').toLowerCase() !== 'refunded')
-    .reduce((sum, p) => sum + (p.amount || 0), 0);
+  const handleModalStatusChange = (next: string) => {
+    setModalStatus(next);
+    if (!editingPayment) return;
+    if (next === 'paid' || next === 'cod_collected') {
+      setModalPaidAmount(String(editingPayment.amount));
+    } else if (next === 'refunded') {
+      setModalPaidAmount('0');
+    }
+  };
+
+  const handleSavePaymentModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPayment || !canVerifyPayment) return;
+
+    const paidNum =
+      modalStatus === 'paid' || modalStatus === 'cod_collected'
+        ? editingPayment.amount
+        : modalStatus === 'refunded'
+        ? 0
+        : Math.max(0, Math.min(editingPayment.amount, Number(modalPaidAmount) || 0));
+
+    setSavingModal(true);
+    try {
+      await adminApi.verifyPayment(
+        editingPayment.id || editingPayment.orderId,
+        modalStatus,
+        modalTrxId.trim(),
+        {
+          paidAmount: paidNum,
+          note: modalNote.trim()
+        }
+      );
+      toast.success(
+        t(
+          `Payment updated for ${editingPayment.orderNumber}`,
+          `${editingPayment.orderNumber}-এর পেমেন্ট তথ্য আপডেট হয়েছে`
+        )
+      );
+      setEditingPayment(null);
+      await fetchPayments();
+      onPaymentUpdated?.();
+    } catch (err: any) {
+      toast.error(err.message || t('Failed to update payment', 'পেমেন্ট আপডেট করা যায়নি'));
+    } finally {
+      setSavingModal(false);
+    }
+  };
+
+  const handleCopyTrx = async (id: string, trxId: string) => {
+    if (!trxId) return;
+    try {
+      await navigator.clipboard.writeText(trxId);
+      setCopiedId(id);
+      toast.success(t('TrxID copied', 'ট্রানজেকশন আইডি কপি হয়েছে'));
+      setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1800);
+    } catch {
+      toast.error(t('Could not copy TrxID', 'কপি করা যায়নি'));
+    }
+  };
+
+  // Summary metrics (excluding cancelled orders from active collected/due totals)
+  const metrics = useMemo(() => {
+    const active = payments.filter((p) => !p.isCancelled);
+    const totalCollected = active
+      .filter((p) => p.status !== 'refunded')
+      .reduce((sum, p) => sum + p.advancePaid, 0);
+    const totalDue = active
+      .filter((p) => !isVerifiedStatus(p.status) && p.status !== 'refunded')
+      .reduce((sum, p) => sum + p.balanceDue, 0);
+    const pendingCount = active.filter(
+      (p) => !isVerifiedStatus(p.status) && p.status !== 'refunded'
+    ).length;
+    const partialCount = active.filter(
+      (p) => !isVerifiedStatus(p.status) && p.status !== 'refunded' && p.advancePaid > 0 && p.balanceDue > 0
+    ).length;
+    const refundedOrCancelled = payments.filter((p) => p.status === 'refunded' || p.isCancelled);
+    const refundedAmount = payments
+      .filter((p) => p.status === 'refunded')
+      .reduce((sum, p) => sum + p.amount, 0);
+
+    return {
+      totalCollected,
+      totalDue,
+      pendingCount,
+      partialCount,
+      refundedOrCancelledCount: refundedOrCancelled.length,
+      refundedAmount
+    };
+  }, [payments]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return payments.filter((p) => {
+      if (statusFilter === 'pending') {
+        if (p.isCancelled || isVerifiedStatus(p.status) || p.status === 'refunded') return false;
+      } else if (statusFilter === 'partial') {
+        if (p.isCancelled || isVerifiedStatus(p.status) || p.status === 'refunded' || p.advancePaid <= 0) {
+          return false;
+        }
+      } else if (statusFilter === 'paid') {
+        if (p.isCancelled || !isVerifiedStatus(p.status)) return false;
+      } else if (statusFilter === 'refunded') {
+        if (p.status !== 'refunded') return false;
+      } else if (statusFilter === 'cancelled') {
+        if (!p.isCancelled) return false;
+      }
+
+      if (methodFilter !== 'all' && normalizeMethodBucket(p.method) !== methodFilter) {
+        return false;
+      }
+      if (typeFilter !== 'all' && p.orderType !== typeFilter) {
+        return false;
+      }
+
+      if (!q) return true;
+      return (
+        p.orderNumber.toLowerCase().includes(q) ||
+        p.customerName.toLowerCase().includes(q) ||
+        p.customerPhone.toLowerCase().includes(q) ||
+        p.trxId.toLowerCase().includes(q) ||
+        p.method.toLowerCase().includes(q)
+      );
+    });
+  }, [payments, search, statusFilter, methodFilter, typeFilter]);
+
+  const hasActiveFilters =
+    Boolean(search.trim()) || statusFilter !== 'all' || methodFilter !== 'all' || typeFilter !== 'all';
+
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setMethodFilter('all');
+    setTypeFilter('all');
+  };
+
+  const previewModalDue = editingPayment
+    ? modalStatus === 'paid' || modalStatus === 'cod_collected' || modalStatus === 'refunded'
+      ? 0
+      : Math.max(0, editingPayment.amount - Math.max(0, Math.min(editingPayment.amount, Number(modalPaidAmount) || 0)))
+    : 0;
 
   return (
     <div className="space-y-5">
@@ -129,8 +387,8 @@ export const AdminPayments: React.FC<{ embedded?: boolean }> = ({ embedded = fal
             </h1>
             <p className="text-xs text-[#475569] mt-1">
               {t(
-                'Audit mobile banking, card, and cash-on-delivery payments and verify transactions.',
-                'বিকাশ, নগদ, কার্ড ও ক্যাশ অন ডেলিভারি লেনদেন যাচাই ও অনুমোদন করুন।'
+                'Audit bKash, Nagad, card, and cash-on-delivery payments, advance amounts, and dues.',
+                'বিকাশ, নগদ, কার্ড ও ক্যাশ অন ডেলিভারি লেনদেন, অগ্রিম ও বকেয়া যাচাই করুন।'
               )}
             </p>
           </div>
@@ -138,7 +396,7 @@ export const AdminPayments: React.FC<{ embedded?: boolean }> = ({ embedded = fal
           <button
             type="button"
             onClick={fetchPayments}
-            className="min-h-[42px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs font-semibold transition-colors"
+            className="min-h-[44px] px-4 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{t('Refresh', 'রিফ্রেশ')}</span>
@@ -148,14 +406,14 @@ export const AdminPayments: React.FC<{ embedded?: boolean }> = ({ embedded = fal
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <p className="text-xs text-[#475569] font-medium">
             {t(
-              'Audit mobile banking, card, and cash-on-delivery payments and verify transactions.',
-              'বিকাশ, নগদ, কার্ড ও ক্যাশ অন ডেলিভারি লেনদেন যাচাই ও অনুমোদন করুন।'
+              'Verify mobile banking & COD payments, track advance vs balance due, and manage refunds.',
+              'বিকাশ, নগদ, কার্ড ও সিওডি পেমেন্ট অনুমোদন, অগ্রিম-বকেয়া এবং রিফান্ড পরিচালনা করুন।'
             )}
           </p>
           <button
             type="button"
             onClick={fetchPayments}
-            className="min-h-[40px] px-3.5 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs font-semibold shrink-0 transition-colors"
+            className="min-h-[40px] px-3.5 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs font-semibold shrink-0 transition-colors whitespace-nowrap"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{t('Refresh', 'রিফ্রেশ')}</span>
@@ -163,150 +421,377 @@ export const AdminPayments: React.FC<{ embedded?: boolean }> = ({ embedded = fal
         </div>
       )}
 
-      {notice && (
-        <div
-          className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center gap-2 ${
-            notice.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
-          }`}
-        >
-          {notice.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <AlertCircle className="w-4 h-4 shrink-0" />
-          )}
-          <span>{notice.message}</span>
+      {!canVerifyPayment && (
+        <div className="p-3.5 bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl text-xs text-[#334155] flex items-center gap-2.5">
+          <ShieldAlert className="w-4 h-4 text-[#475569] shrink-0" />
+          <span>
+            {t(
+              'Read-only mode: you can view payment records, but only authorized roles can approve or edit payments.',
+              'রিড-অনলি মোড: আপনি পেমেন্ট তালিকা দেখতে পারবেন, তবে অনুমোদন বা পরিবর্তনের অনুমতি আপনার নেই।'
+            )}
+          </span>
         </div>
       )}
 
-      {/* Financial Overview Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] flex items-center justify-between">
-          <div>
-            <span className="text-xs text-[#475569] font-semibold">
-              {t('Verified Collections', 'অনুমোদিত আদায়')}
+      {errorMsg && (
+        <div className="p-3.5 rounded-xl border bg-rose-50 border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchPayments}
+            className="min-h-[36px] px-3 py-1 bg-rose-700 text-white rounded-lg text-xs font-semibold cursor-pointer shrink-0"
+          >
+            {t('Retry', 'আবার চেষ্টা করুন')}
+          </button>
+        </div>
+      )}
+
+      {/* 3 Clickable Financial Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <button
+          type="button"
+          onClick={() => setStatusFilter(statusFilter === 'paid' ? 'all' : 'paid')}
+          className={`text-left p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+            statusFilter === 'paid' ? 'border-[#1E293B] ring-1 ring-[#1E293B]/20' : 'border-[#DCE0E6] hover:border-[#94A3B8]'
+          }`}
+        >
+          <div className="min-w-0">
+            <span className="text-xs text-[#475569] font-semibold block">
+              {t('Collected (Paid + Advance)', 'মোট আদায় (পরিশোধ + অগ্রিম)')}
             </span>
-            <span className="text-2xl font-bold font-mono tabular-nums text-emerald-700 block mt-1">
-              {fmtMoney(totalCollected)}
+            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-700 block mt-1">
+              {fmtMoney(metrics.totalCollected)}
             </span>
           </div>
           <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" />
           </div>
-        </div>
+        </button>
 
-        <div className="p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] flex items-center justify-between">
-          <div>
-            <span className="text-xs text-[#475569] font-semibold">
-              {t('Pending Verification / COD', 'অপেক্ষমাণ / সিওডি')}
+        <button
+          type="button"
+          onClick={() => setStatusFilter(statusFilter === 'pending' ? 'all' : 'pending')}
+          className={`text-left p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+            statusFilter === 'pending' ? 'border-[#1E293B] ring-1 ring-[#1E293B]/20' : 'border-[#DCE0E6] hover:border-[#94A3B8]'
+          }`}
+        >
+          <div className="min-w-0">
+            <span className="text-xs text-[#475569] font-semibold block">
+              {t('Balance Due / Pending', 'বকেয়া / অপেক্ষমাণ')}
             </span>
-            <span className="text-2xl font-bold font-mono tabular-nums text-[#92400E] block mt-1">
-              {fmtMoney(totalPending)}
+            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#B45309] block mt-1">
+              {fmtMoney(metrics.totalDue)}
+            </span>
+            <span className="text-[11px] text-[#475569] block mt-0.5">
+              {fmtNum(metrics.pendingCount)} {t('pending', 'টি অপেক্ষমাণ')}
+              {metrics.partialCount > 0 && (
+                <> · {fmtNum(metrics.partialCount)} {t('partial', 'টি আংশিক')}</>
+              )}
             </span>
           </div>
           <div className="w-10 h-10 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[#B45309] flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" />
           </div>
-        </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setStatusFilter(statusFilter === 'refunded' ? 'all' : 'refunded')}
+          className={`text-left p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border transition-colors cursor-pointer flex items-center justify-between gap-3 ${
+            statusFilter === 'refunded' ? 'border-[#1E293B] ring-1 ring-[#1E293B]/20' : 'border-[#DCE0E6] hover:border-[#94A3B8]'
+          }`}
+        >
+          <div className="min-w-0">
+            <span className="text-xs text-[#475569] font-semibold block">
+              {t('Refunded / Cancelled', 'রিফান্ড ও বাতিল')}
+            </span>
+            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#0F172A] block mt-1">
+              {fmtMoney(metrics.refundedAmount)}
+            </span>
+            <span className="text-[11px] text-[#475569] block mt-0.5">
+              {fmtNum(metrics.refundedOrCancelledCount)} {t('records', 'টি রেকর্ড')}
+            </span>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[#475569] flex items-center justify-center shrink-0">
+            <RotateCcw className="w-5 h-5" />
+          </div>
+        </button>
       </div>
 
-      {/* Payments Search + Mobile Cards / Desktop Table */}
+      {/* Search + Multi-Filter Bar + Mobile Cards / Desktop Table */}
       <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden">
-        <div className="p-3.5 sm:p-4 border-b border-[#DCE0E6]">
-          <div className="relative">
-            <Search className="w-4 h-4 text-[#475569] absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t(
-                'Search by TrxID, order #, customer, method...',
-                'ট্রানজেকশন আইডি, অর্ডার নং, গ্রাহক বা মাধ্যম দিয়ে খুঁজুন...'
+        <div className="p-3.5 sm:p-4 border-b border-[#DCE0E6] space-y-3">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-[#475569] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={t(
+                  'Search by TrxID, order #, customer name or phone...',
+                  'ট্রানজেকশন আইডি, অর্ডার নং, গ্রাহকের নাম বা ফোন দিয়ে খুঁজুন...'
+                )}
+                className="w-full min-h-[44px] pl-10 pr-10 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs sm:text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label={t('Clear search', 'সার্চ মুছুন')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#475569] hover:text-[#0F172A] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               )}
-              className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs sm:text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
-            />
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <select
+                aria-label={t('Filter by payment method', 'পেমেন্ট মাধ্যম ফিল্টার')}
+                value={methodFilter}
+                onChange={(e) => setMethodFilter(e.target.value as any)}
+                className="flex-1 sm:flex-initial min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+              >
+                <option value="all">{t('All Methods', 'সব মাধ্যম')}</option>
+                <option value="bkash">{t('bKash', 'বিকাশ')}</option>
+                <option value="nagad">{t('Nagad', 'নগদ')}</option>
+                <option value="card">{t('Card', 'কার্ড')}</option>
+                <option value="cod">{t('COD / Cash', 'সিওডি / ক্যাশ')}</option>
+              </select>
+
+              <select
+                aria-label={t('Filter by order type', 'অর্ডারের ধরন ফিল্টার')}
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value as any)}
+                className="flex-1 sm:flex-initial min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+              >
+                <option value="all">{t('All Types', 'সব ধরন')}</option>
+                <option value="bespoke">{t('Custom Tailoring', 'কাস্টম সেলাই')}</option>
+                <option value="ready_made">{t('Ready-Made', 'রেডিমেড')}</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Status Segmented Filter */}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1 bg-[#F6F4EF] p-1 rounded-xl border border-[#DCE0E6] overflow-x-auto max-w-full">
+              {[
+                { id: 'all', labelEn: 'All', labelBn: 'সব' },
+                { id: 'pending', labelEn: 'Pending', labelBn: 'অপেক্ষমাণ' },
+                { id: 'partial', labelEn: 'Advance/Partial', labelBn: 'আংশিক/অগ্রিম' },
+                { id: 'paid', labelEn: 'Verified', labelBn: 'অনুমোদিত' },
+                { id: 'refunded', labelEn: 'Refunded', labelBn: 'রিফান্ড' },
+                { id: 'cancelled', labelEn: 'Cancelled', labelBn: 'বাতিল' }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id as any)}
+                  className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
+                    statusFilter === tab.id
+                      ? 'bg-[#1E293B] text-[#FCFBF8]'
+                      : 'text-[#334155] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {t(tab.labelEn, tab.labelBn)}
+                </button>
+              ))}
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="min-h-[36px] px-3 py-1 text-xs font-semibold text-[#334155] hover:text-[#0F172A] underline underline-offset-2 cursor-pointer whitespace-nowrap"
+              >
+                {t('Reset Filters', 'ফিল্টার রিসেট')}
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Mobile Cards (< sm) */}
-        <div className="sm:hidden divide-y divide-[#DCE0E6]">
+        {/* Mobile Cards (< md) */}
+        <div className="md:hidden divide-y divide-[#DCE0E6]">
           {filtered.map((item) => {
             const verified = isVerifiedStatus(item.status);
-            const refunded = String(item.status || '').toLowerCase() === 'refunded';
+            const refunded = item.status === 'refunded';
+            const telHref = sanitizeTelHref(item.customerPhone);
+
             return (
-              <div key={item.id || item.orderId} className="p-4 space-y-2.5">
+              <div key={item.id} className="p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <span className="font-mono text-xs font-bold text-[#1E293B] block">{item.orderNumber}</span>
-                    <span className="text-sm font-bold text-[#0F172A] block truncate">{item.customerName}</span>
-                    <span className="text-xs text-[#475569] font-mono">{item.customerPhone}</span>
+                    <div className="flex items-center gap-1.5 text-xs">
+                      {canOpenOrders ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/admin/orders?search=${encodeURIComponent(item.orderNumber)}`)
+                          }
+                          className="font-mono font-bold text-[#1E293B] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>{item.orderNumber}</span>
+                          <ExternalLink className="w-3 h-3 text-[#64748B]" />
+                        </button>
+                      ) : (
+                        <span className="font-mono font-bold text-[#1E293B]">{item.orderNumber}</span>
+                      )}
+                      <span className="text-[#94A3B8]">·</span>
+                      <span className="text-[#475569]">
+                        {item.orderType === 'ready_made'
+                          ? t('Ready-Made', 'রেডিমেড')
+                          : t('Custom', 'কাস্টম')}
+                      </span>
+                    </div>
+                    <span className="text-sm font-bold text-[#0F172A] block truncate mt-0.5">
+                      {item.customerName}
+                    </span>
+                    <div className="text-xs text-[#475569] flex items-center gap-1.5 flex-wrap">
+                      <span className="font-mono">{item.customerPhone || '—'}</span>
+                      {item.createdAt && (
+                        <>
+                          <span className="text-[#94A3B8]">·</span>
+                          <span>{formatDateShort(item.createdAt)}</span>
+                        </>
+                      )}
+                    </div>
                   </div>
+
                   <div className="text-right shrink-0">
                     <span className="text-base font-bold font-mono tabular-nums text-[#0F172A] block">
                       {fmtMoney(item.amount)}
                     </span>
-                    <span
-                      className={`inline-block mt-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
-                        verified
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : refunded
-                          ? 'bg-rose-50 text-rose-800 border-rose-200'
-                          : 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
-                      }`}
-                    >
-                      {getStatusLabel(item.status)}
+                    <span className={`text-xs font-semibold block mt-0.5 ${getStatusTone(item)}`}>
+                      {getStatusLabel(item)}
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#DCE0E6]/70 text-xs">
-                  <div className="min-w-0">
-                    <span className="font-bold uppercase text-[#0F172A]">{item.method}</span>
-                    <span className="text-[#94A3B8] mx-1.5">·</span>
-                    <span className="font-mono text-[#475569] truncate">{item.trxId}</span>
+                {/* Advance vs Due strip */}
+                {!item.isCancelled && !refunded && (
+                  <div className="flex items-center justify-between gap-3 px-3 py-2 bg-[#F6F4EF] rounded-xl text-xs">
+                    <div>
+                      <span className="text-[#475569]">{t('Paid', 'আদায়')}: </span>
+                      <span className="font-mono tabular-nums font-bold text-emerald-700">
+                        {fmtMoney(item.advancePaid)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-[#475569]">{t('Due', 'বকেয়া')}: </span>
+                      <span
+                        className={`font-mono tabular-nums font-bold ${
+                          item.balanceDue > 0 ? 'text-[#B45309]' : 'text-[#475569]'
+                        }`}
+                      >
+                        {fmtMoney(item.balanceDue)}
+                      </span>
+                    </div>
                   </div>
+                )}
 
-                  {!verified && !refunded ? (
-                    canVerifyPayment ? (
+                {/* Method & TrxID row */}
+                <div className="flex items-center justify-between gap-2 text-xs text-[#334155]">
+                  <div className="min-w-0 truncate">
+                    <span className="font-semibold text-[#0F172A]">{getMethodLabel(item.method)}</span>
+                    <span className="text-[#94A3B8] mx-1.5">·</span>
+                    <span className="font-mono text-[#475569]">
+                      {item.trxId || t('No TrxID', 'TrxID দেওয়া হয়নি')}
+                    </span>
+                  </div>
+                  {item.trxId && (
+                    <button
+                      type="button"
+                      onClick={() => handleCopyTrx(item.id, item.trxId)}
+                      className="min-h-[36px] px-2.5 py-1 bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E293B] rounded-lg border border-[#DCE0E6] inline-flex items-center gap-1 font-semibold cursor-pointer shrink-0"
+                    >
+                      {copiedId === item.id ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-700" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                      <span>{t('Copy', 'কপি')}</span>
+                    </button>
+                  )}
+                </div>
+
+                {item.paymentNote && (
+                  <p className="text-xs text-[#475569]">{item.paymentNote}</p>
+                )}
+
+                {/* Action buttons (>= 44px on mobile) */}
+                <div className="flex items-center gap-2 pt-1">
+                  {telHref && (
+                    <a
+                      href={telHref}
+                      className="min-h-[44px] px-3 py-2 bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#DCE0E6] text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>{t('Call', 'কল')}</span>
+                    </a>
+                  )}
+
+                  {canVerifyPayment && !item.isCancelled && (
+                    <>
+                      {!verified && !refunded && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickApprove(item)}
+                          disabled={verifyingId === item.orderId}
+                          className="flex-1 min-h-[44px] px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                        >
+                          {verifyingId === item.orderId
+                            ? t('Approving...', 'যাচাই হচ্ছে...')
+                            : t('Approve Full', 'সম্পূর্ণ অনুমোদন')}
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => handleVerify(item)}
-                        disabled={verifyingId === item.orderId}
-                        className="min-h-[40px] px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer shrink-0 transition-colors"
+                        onClick={() => openManageModal(item)}
+                        className={`${
+                          verified || refunded ? 'flex-1' : ''
+                        } min-h-[44px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0`}
                       >
-                        {verifyingId === item.orderId
-                          ? t('Approving...', 'যাচাই হচ্ছে...')
-                          : t('Approve', 'অনুমোদন')}
+                        <Edit3 className="w-3.5 h-3.5" />
+                        <span>{t('Edit / Refund', 'যাচাই / এডিট')}</span>
                       </button>
-                    ) : (
-                      <span className="text-xs text-[#475569]">{t('Pending', 'অপেক্ষমাণ')}</span>
-                    )
-                  ) : refunded ? (
-                    <span className="text-xs text-rose-700 font-semibold">{t('Refunded', 'রিফান্ড')}</span>
-                  ) : (
-                    <span className="text-xs text-emerald-700 font-semibold">{t('Verified', 'অনুমোদিত')}</span>
+                    </>
                   )}
                 </div>
               </div>
             );
           })}
+
           {!loading && filtered.length === 0 && (
-            <div className="p-8 text-center text-xs text-[#475569]">
-              {t('No matching payment records found.', 'কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি।')}
+            <div className="p-8 text-center space-y-2">
+              <p className="text-xs text-[#475569]">
+                {t('No matching payment records found.', 'কোনো পেমেন্ট রেকর্ড পাওয়া যায়নি।')}
+              </p>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={resetFilters}
+                  className="min-h-[40px] px-4 py-2 bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] text-xs font-semibold cursor-pointer"
+                >
+                  {t('Clear Filters', 'ফিল্টার মুছুন')}
+                </button>
+              )}
             </div>
           )}
         </div>
 
-        {/* Desktop Table (>= sm) */}
-        <div className="hidden sm:block overflow-x-auto">
+        {/* Desktop Table (>= md) */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="text-xs text-[#475569] font-semibold border-b border-[#DCE0E6] bg-[#F6F4EF]">
               <tr>
-                <th className="p-3.5">{t('Order', 'অর্ডার')}</th>
+                <th className="p-3.5">{t('Order & Date', 'অর্ডার ও তারিখ')}</th>
                 <th className="p-3.5">{t('Customer', 'গ্রাহক')}</th>
                 <th className="p-3.5">{t('Method & TrxID', 'মাধ্যম ও ট্রানজেকশন')}</th>
-                <th className="p-3.5">{t('Amount', 'টাকা')}</th>
+                <th className="p-3.5 text-right">{t('Total / Paid / Due', 'মোট / আদায় / বকেয়া')}</th>
                 <th className="p-3.5">{t('Status', 'অবস্থা')}</th>
                 <th className="p-3.5 text-right">{t('Action', 'অ্যাকশন')}</th>
               </tr>
@@ -314,66 +799,127 @@ export const AdminPayments: React.FC<{ embedded?: boolean }> = ({ embedded = fal
             <tbody className="divide-y divide-[#DCE0E6] text-[#0F172A]">
               {filtered.map((item) => {
                 const verified = isVerifiedStatus(item.status);
-                const refunded = String(item.status || '').toLowerCase() === 'refunded';
+                const refunded = item.status === 'refunded';
+                const telHref = sanitizeTelHref(item.customerPhone);
+
                 return (
-                  <tr key={item.id || item.orderId} className="hover:bg-[#F6F4EF] transition-colors">
-                    <td className="p-3.5 font-mono font-bold text-[#1E293B]">
-                      <div>{item.orderNumber}</div>
-                      {item.orderType === 'ready_made' && (
-                        <span className="text-[11px] font-sans font-medium text-[#475569]">
-                          {t('Ready-Made', 'রেডিমেড')}
-                        </span>
+                  <tr key={item.id} className="hover:bg-[#F6F4EF] transition-colors">
+                    <td className="p-3.5">
+                      {canOpenOrders ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/admin/orders?search=${encodeURIComponent(item.orderNumber)}`)
+                          }
+                          className="font-mono font-bold text-[#1E293B] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <span>{item.orderNumber}</span>
+                          <ExternalLink className="w-3 h-3 text-[#64748B]" />
+                        </button>
+                      ) : (
+                        <div className="font-mono font-bold text-[#1E293B]">{item.orderNumber}</div>
                       )}
+                      <div className="text-[11px] text-[#475569] mt-0.5">
+                        {item.orderType === 'ready_made'
+                          ? t('Ready-Made', 'রেডিমেড')
+                          : t('Custom', 'কাস্টম')}
+                        {item.createdAt && ` · ${formatDateShort(item.createdAt)}`}
+                      </div>
                     </td>
                     <td className="p-3.5">
                       <div className="font-semibold text-[#0F172A]">{item.customerName}</div>
-                      <div className="text-[11px] text-[#475569] font-mono">{item.customerPhone}</div>
+                      <div className="text-[11px] text-[#475569] font-mono flex items-center gap-2 mt-0.5">
+                        <span>{item.customerPhone || '—'}</span>
+                        {telHref && (
+                          <a
+                            href={telHref}
+                            className="text-[#1E293B] hover:underline font-sans font-semibold inline-flex items-center gap-0.5"
+                          >
+                            <Phone className="w-3 h-3" />
+                            <span>{t('Call', 'কল')}</span>
+                          </a>
+                        )}
+                      </div>
                     </td>
                     <td className="p-3.5">
-                      <span className="font-bold uppercase text-[#0F172A]">{item.method}</span>
-                      <div className="text-[11px] font-mono text-[#475569] mt-0.5">{item.trxId}</div>
-                    </td>
-                    <td className="p-3.5 font-mono tabular-nums font-bold text-[#0F172A]">
-                      {fmtMoney(item.amount)}
-                    </td>
-                    <td className="p-3.5">
-                      <span
-                        className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border ${
-                          verified
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                            : refunded
-                            ? 'bg-rose-50 text-rose-800 border-rose-200'
-                            : 'bg-[#FEF3C7] text-[#92400E] border-[#FDE68A]'
-                        }`}
-                      >
-                        {getStatusLabel(item.status)}
-                      </span>
-                    </td>
-                    <td className="p-3.5 text-right">
-                      {!verified && !refunded ? (
-                        canVerifyPayment ? (
+                      <span className="font-semibold text-[#0F172A]">{getMethodLabel(item.method)}</span>
+                      <div className="text-[11px] font-mono text-[#475569] mt-0.5 flex items-center gap-1.5">
+                        <span className="truncate max-w-[160px]">
+                          {item.trxId || t('Not provided', 'দেওয়া হয়নি')}
+                        </span>
+                        {item.trxId && (
                           <button
                             type="button"
-                            onClick={() => handleVerify(item)}
-                            disabled={verifyingId === item.orderId}
-                            className="min-h-[36px] px-3 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                            onClick={() => handleCopyTrx(item.id, item.trxId)}
+                            title={t('Copy TrxID', 'TrxID কপি করুন')}
+                            className="p-1 text-[#475569] hover:text-[#0F172A] cursor-pointer"
                           >
-                            {verifyingId === item.orderId
-                              ? t('Approving...', 'যাচাই হচ্ছে...')
-                              : t('Approve Payment', 'অনুমোদন করুন')}
+                            {copiedId === item.id ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-700" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
                           </button>
-                        ) : (
-                          <span className="text-xs text-[#475569]">{t('Pending', 'অপেক্ষমাণ')}</span>
-                        )
-                      ) : refunded ? (
-                        <span className="text-xs text-rose-700 font-semibold">{t('Refunded', 'রিফান্ড')}</span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="p-3.5 text-right font-mono tabular-nums">
+                      <div className="font-bold text-[#0F172A]">{fmtMoney(item.amount)}</div>
+                      {!item.isCancelled && !refunded && (
+                        <div className="text-[11px] mt-0.5">
+                          <span className="text-emerald-700 font-semibold">
+                            {t('Paid', 'আদায়')}: {fmtMoney(item.advancePaid)}
+                          </span>
+                          {item.balanceDue > 0 && (
+                            <span className="text-[#B45309] font-semibold">
+                              {' '}· {t('Due', 'বকেয়া')}: {fmtMoney(item.balanceDue)}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-3.5">
+                      <span className={`font-semibold ${getStatusTone(item)}`}>
+                        {getStatusLabel(item)}
+                      </span>
+                      {item.paymentNote && (
+                        <div className="text-[11px] text-[#475569] truncate max-w-[150px] mt-0.5">
+                          {item.paymentNote}
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-3.5 text-right">
+                      {canVerifyPayment && !item.isCancelled ? (
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {!verified && !refunded && (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickApprove(item)}
+                              disabled={verifyingId === item.orderId}
+                              className="min-h-[36px] px-3 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                            >
+                              {verifyingId === item.orderId
+                                ? t('Approving...', 'যাচাই হচ্ছে...')
+                                : t('Approve', 'অনুমোদন')}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => openManageModal(item)}
+                            className="min-h-[36px] px-3 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] text-xs font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>{t('Manage', 'এডিট')}</span>
+                          </button>
+                        </div>
                       ) : (
-                        <span className="text-xs text-emerald-700 font-semibold">{t('Verified', 'অনুমোদিত')}</span>
+                        <span className="text-xs text-[#64748B]">—</span>
                       )}
                     </td>
                   </tr>
                 );
               })}
+
               {!loading && filtered.length === 0 && (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-[#475569]">
@@ -385,6 +931,124 @@ export const AdminPayments: React.FC<{ embedded?: boolean }> = ({ embedded = fal
           </table>
         </div>
       </div>
+
+      {/* Payment Verification / Advance / TrxID / Refund Modal */}
+      {editingPayment && (
+        <ModalShell
+          onClose={() => setEditingPayment(null)}
+          onSubmit={handleSavePaymentModal}
+          maxWidthClass="max-w-lg"
+          panelClassName="bg-[#FCFBF8] border-[#DCE0E6] text-[#0F172A]"
+          headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
+          footerClassName="border-[#DCE0E6] bg-[#F6F4EF]"
+          closeButtonClassName="text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6]"
+          title={
+            <span className="font-serif-title">
+              {t('Manage Payment', 'পেমেন্ট যাচাই ও হালনাগাদ')} · {editingPayment.orderNumber}
+            </span>
+          }
+          bodyClassName="p-5 sm:p-6 space-y-4 text-xs"
+          footer={
+            <div className="flex items-center justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setEditingPayment(null)}
+                className="min-h-[42px] px-4 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] font-semibold cursor-pointer"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="submit"
+                disabled={savingModal}
+                className="min-h-[42px] px-5 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {savingModal
+                  ? t('Saving...', 'সংরক্ষণ হচ্ছে...')
+                  : t('Save Payment Status', 'পেমেন্ট সংরক্ষণ করুন')}
+              </button>
+            </div>
+          }
+        >
+          <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] flex items-center justify-between gap-3">
+            <div>
+              <div className="font-bold text-sm text-[#0F172A]">{editingPayment.customerName}</div>
+              <div className="text-[#475569] mt-0.5">
+                {getMethodLabel(editingPayment.method)} · <span className="font-mono">{editingPayment.customerPhone}</span>
+              </div>
+            </div>
+            <div className="text-right font-mono tabular-nums">
+              <div className="text-[11px] text-[#475569]">{t('Order Total', 'মোট বিল')}</div>
+              <div className="text-base font-bold text-[#0F172A]">{fmtMoney(editingPayment.amount)}</div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#0F172A] mb-1">
+              {t('Payment Status', 'পেমেন্টের অবস্থা')}
+            </label>
+            <select
+              value={modalStatus}
+              onChange={(e) => handleModalStatusChange(e.target.value)}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] text-[#0F172A] font-semibold"
+            >
+              <option value="paid">{t('Verified / Fully Paid', 'অনুমোদিত (সম্পূর্ণ পরিশোধ)')}</option>
+              <option value="pending">{t('Pending / Partial Advance', 'অপেক্ষমাণ / আংশিক অগ্রিম')}</option>
+              <option value="cod_pending">{t('COD Pending', 'সিওডি বকেয়া')}</option>
+              <option value="refunded">{t('Refunded', 'রিফান্ড করা হয়েছে')}</option>
+            </select>
+          </div>
+
+          {(modalStatus === 'pending' || modalStatus === 'cod_pending') && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-[#0F172A] mb-1">
+                  {t('Advance / Paid Amount (BDT)', 'অগ্রিম / আদায়কৃত টাকা (৳)')}
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max={editingPayment.amount}
+                  value={modalPaidAmount}
+                  onChange={(e) => setModalPaidAmount(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] text-[#0F172A] font-mono"
+                />
+              </div>
+              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] flex flex-col justify-center">
+                <span className="text-[11px] text-[#475569]">{t('Remaining Balance Due', 'অবশিষ্ট বকেয়া')}</span>
+                <span className="text-base font-mono tabular-nums font-bold text-[#B45309] mt-0.5">
+                  {fmtMoney(previewModalDue)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block font-semibold text-[#0F172A] mb-1">
+              {t('Transaction ID (bKash / Nagad / Bank)', 'ট্রানজেকশন আইডি (বিকাশ / নগদ / ব্যাংক)')}
+            </label>
+            <input
+              type="text"
+              placeholder={t('e.g., BKH8921X4A', 'যেমন: BKH8921X4A')}
+              value={modalTrxId}
+              onChange={(e) => setModalTrxId(e.target.value)}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] text-[#0F172A] font-mono focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+            />
+          </div>
+
+          <div>
+            <label className="block font-semibold text-[#0F172A] mb-1">
+              {t('Verification / Refund Note (Optional)', 'যাচাই বা রিফান্ড নোট (ঐচ্ছিক)')}
+            </label>
+            <input
+              type="text"
+              placeholder={t('e.g., Confirmed via bKash SMS', 'যেমন: বিকাশ এসএমএস দেখে নিশ্চিত করা হয়েছে')}
+              value={modalNote}
+              onChange={(e) => setModalNote(e.target.value)}
+              className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+            />
+          </div>
+        </ModalShell>
+      )}
     </div>
   );
 };
