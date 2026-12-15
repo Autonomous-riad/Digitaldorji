@@ -74,8 +74,8 @@ export const ProductStudio: React.FC = () => {
     const cleanPath = currentPath.split('?')[0];
     if (cleanPath.endsWith('/catalog') && canViewCat) return 'bespoke';
     if (cleanPath.endsWith('/ready-made') && canViewRM) return 'ready-made';
-    if (canViewRM) return 'ready-made';
     if (canViewCat) return 'bespoke';
+    if (canViewRM) return 'ready-made';
     return 'libraries';
   }, [currentPath, routeSearch, canViewRM, canViewCat]);
 
@@ -876,9 +876,9 @@ export const ProductStudio: React.FC = () => {
   };
 
   const tabs: { id: StudioTab; label: string; count?: number; icon: React.ComponentType<{ className?: string }>; visible: boolean }[] = [
-    { id: 'ready-made', label: t('Ready-Made', 'রেডিমেড'), count: readyMadeProducts.length, icon: Shirt, visible: canViewRM },
     { id: 'bespoke', label: t('Custom Tailoring', 'কাস্টম সেলাই'), count: garments.length, icon: Scissors, visible: canViewCat },
     { id: 'fabrics', label: t('Fabrics', 'কাপড়'), count: fabrics.length, icon: Layers, visible: canViewCat },
+    { id: 'ready-made', label: t('Ready-Made', 'রেডিমেড'), count: readyMadeProducts.length, icon: Shirt, visible: canViewRM },
     {
       id: 'inventory',
       label: canViewRM ? t('Stock & Coupons', 'স্টক ও কুপন') : t('Fabric Stock', 'কাপড়ের স্টক'),
