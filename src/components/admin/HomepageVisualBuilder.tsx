@@ -22,6 +22,8 @@ import {
   ProcessCardInspector,
 } from './homepage-studio/SurfaceZoneInspectors';
 import {
+  ArrowLeft,
+  Eye,
   ExternalLink,
   Footprints,
   Layout,
@@ -31,6 +33,7 @@ import {
   Redo2,
   RotateCcw,
   Save,
+  SlidersHorizontal,
   Sparkles,
   Store,
   Undo2,
@@ -43,6 +46,8 @@ interface HomepageVisualBuilderProps {
   onChange: (nextConfig: HomepageCustomizationConfig) => void;
   onSaveNow: (configToSave: HomepageCustomizationConfig) => Promise<void>;
   saving?: boolean;
+  readOnly?: boolean;
+  hasUnsavedChanges?: boolean;
 }
 
 export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
@@ -50,11 +55,14 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
   onChange,
   onSaveNow,
   saving = false,
+  readOnly = false,
+  hasUnsavedChanges = false,
 }) => {
   const { t } = useTailor();
   const config = mergeHomepageConfig(value);
 
   const [selectedZone, setSelectedZone] = useState<StudioZoneId>('hero');
+  const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit');
   const [past, setPast] = useState<HomepageCustomizationConfig[]>([]);
   const [future, setFuture] = useState<HomepageCustomizationConfig[]>([]);
   const [confirmReset, setConfirmReset] = useState(false);
@@ -62,6 +70,7 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
   const updateConfig = (
     updater: (prev: HomepageCustomizationConfig) => HomepageCustomizationConfig
   ) => {
+    if (readOnly) return;
     const next = updater(config);
     setPast((prev) => [...prev.slice(-19), config]);
     setFuture([]);
@@ -69,7 +78,7 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
   };
 
   const handleUndo = () => {
-    if (past.length === 0) return;
+    if (readOnly || past.length === 0) return;
     const previous = past[past.length - 1];
     setPast((prev) => prev.slice(0, -1));
     setFuture((prev) => [config, ...prev.slice(0, 19)]);
@@ -77,27 +86,33 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
   };
 
   const handleRedo = () => {
-    if (future.length === 0) return;
+    if (readOnly || future.length === 0) return;
     const next = future[0];
     setFuture((prev) => prev.slice(1));
     setPast((prev) => [...prev.slice(-19), config]);
     onChange(next);
   };
 
+  const handleSelectZoneFromPreview = (zone: StudioZoneId) => {
+    setSelectedZone(zone);
+    setMobileView('edit');
+  };
+
   const inspectorTabs: {
     id: StudioZoneId;
-    label: string;
+    labelEn: string;
+    labelBn: string;
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { id: 'sections', label: 'Sections', icon: Layout },
-    { id: 'theme', label: 'Page & Fonts', icon: Palette },
-    { id: 'header', label: 'Header', icon: Navigation },
-    { id: 'hero', label: 'Hero', icon: Sparkles },
-    { id: 'hero_card', label: 'Hero Card', icon: Store },
-    { id: 'divisions', label: 'Divisions', icon: Layers },
-    { id: 'process_card', label: 'Process Card', icon: Workflow },
-    { id: 'coverage_card', label: 'Coverage Card', icon: MapPin },
-    { id: 'footer', label: 'Footer', icon: Footprints },
+    { id: 'sections', labelEn: 'Sections', labelBn: 'সেকশনসমূহ', icon: Layout },
+    { id: 'theme', labelEn: 'Page & Fonts', labelBn: 'পেজ ও ফন্ট', icon: Palette },
+    { id: 'header', labelEn: 'Header', labelBn: 'হেডার', icon: Navigation },
+    { id: 'hero', labelEn: 'Hero Banner', labelBn: 'হিরো ব্যানার', icon: Sparkles },
+    { id: 'hero_card', labelEn: 'Hero Card', labelBn: 'হিরো কার্ড', icon: Store },
+    { id: 'divisions', labelEn: 'Divisions', labelBn: 'বিভাগসমূহ', icon: Layers },
+    { id: 'process_card', labelEn: 'Process Steps', labelBn: 'কাজের ধাপ', icon: Workflow },
+    { id: 'coverage_card', labelEn: 'Coverage Area', labelBn: 'সার্ভিস এলাকা', icon: MapPin },
+    { id: 'footer', labelEn: 'Footer', labelBn: 'ফুটার', icon: Footprints },
   ];
 
   const activeCustomSection = selectedZone.startsWith('section:')
@@ -105,122 +120,173 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
     : undefined;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
-      {/* Top Studio Action Bar */}
-      <div className="bg-slate-950 text-white px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="space-y-0.5">
-          <h2 className="text-sm sm:text-base font-extrabold tracking-tight flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>
-              {t(
-                'Live Homepage & Background Studio',
-                'লাইভ হোমপেজ ও ব্যাকগ্রাউন্ড কাস্টমাইজেশন স্টুডিও'
-              )}
+    <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden flex flex-col">
+      {/* Top Studio Action Bar (Cream-Slate Atelier Theme) */}
+      <div className="bg-[#FCFBF8] border-b border-[#DCE0E6] px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
+          <h2 className="text-sm sm:text-base font-bold text-[#0F172A] flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[#1E293B] shrink-0" />
+            <span className="truncate">
+              {t('Homepage & Theme Studio', 'হোমপেজ ও থিম কাস্টমাইজেশন স্টুডিও')}
             </span>
           </h2>
-          <p className="text-[11px] text-slate-300">
+          <p className="text-xs text-[#475569]">
             {t(
-              'Click any area in the live preview to customize its background (solid, gradient, image + overlay), typography, sizing, or add new sections.',
-              'প্রিভিউয়ের যেকোনো অংশে ক্লিক করে ব্যাকগ্রাউন্ড, ফন্ট, সাইজ এবং নতুন সেকশন পরিবর্তন করুন।'
+              'Select a section below to customize backgrounds, typography, sizing, or add new blocks.',
+              'নিচের যেকোনো অংশ বেছে ব্যাকগ্রাউন্ড, ফন্ট, সাইজ বা নতুন সেকশন সহজেই পরিবর্তন করুন।'
             )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1 bg-white/10 p-1 rounded-xl border border-white/15">
-            <button
-              type="button"
-              disabled={past.length === 0}
-              onClick={handleUndo}
-              className="p-1.5 rounded-lg hover:bg-white/15 disabled:opacity-35 cursor-pointer"
-              title="Undo last change"
-            >
-              <Undo2 className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              disabled={future.length === 0}
-              onClick={handleRedo}
-              className="p-1.5 rounded-lg hover:bg-white/15 disabled:opacity-35 cursor-pointer"
-              title="Redo change"
-            >
-              <Redo2 className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          {!readOnly && (
+            <div className="flex items-center gap-1 bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6]">
+              <button
+                type="button"
+                disabled={past.length === 0}
+                onClick={handleUndo}
+                className="min-h-[36px] min-w-[36px] px-2 rounded-lg text-[#0F172A] hover:bg-[#FCFBF8] disabled:opacity-35 cursor-pointer flex items-center justify-center transition-colors"
+                title={t('Undo last change', 'আগের ধাপে ফিরুন')}
+                aria-label={t('Undo', 'আনডু')}
+              >
+                <Undo2 className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                disabled={future.length === 0}
+                onClick={handleRedo}
+                className="min-h-[36px] min-w-[36px] px-2 rounded-lg text-[#0F172A] hover:bg-[#FCFBF8] disabled:opacity-35 cursor-pointer flex items-center justify-center transition-colors"
+                title={t('Redo change', 'পুনরায় করুন')}
+                aria-label={t('Redo', 'রিডু')}
+              >
+                <Redo2 className="w-4 h-4" />
+              </button>
+            </div>
+          )}
 
           <a
             href="/"
             target="_blank"
             rel="noreferrer"
-            className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#DCE0E6] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>{t('Open Live Site', 'লাইভ সাইট')}</span>
+            <span>{t('Live Site', 'লাইভ সাইট')}</span>
           </a>
 
-          {!confirmReset ? (
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              className="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-400/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{t('Reset Default', 'ডিফল্ট')}</span>
-            </button>
-          ) : (
-            <div className="flex items-center gap-1.5 bg-rose-950/90 border border-rose-400 px-2.5 py-1 rounded-xl">
-              <span className="text-[11px] font-bold text-rose-200">Reset all?</span>
+          {!readOnly && (
+            !confirmReset ? (
               <button
                 type="button"
-                onClick={async () => {
-                  const fresh = JSON.parse(JSON.stringify(DEFAULT_HOMEPAGE_CONFIG));
-                  onChange(fresh);
-                  setPast([]);
-                  setFuture([]);
-                  setConfirmReset(false);
-                  await onSaveNow(fresh);
-                }}
-                className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                onClick={() => setConfirmReset(true)}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
               >
-                Confirm
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{t('Reset Default', 'ডিফল্ট রিসেট')}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="px-2 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded-lg text-[11px] font-bold cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
+            ) : (
+              <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-300 px-2.5 py-1 rounded-xl">
+                <span className="text-xs font-semibold text-rose-900 whitespace-nowrap">
+                  {t('Reset all?', 'সব রিসেট করবেন?')}
+                </span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const fresh = JSON.parse(JSON.stringify(DEFAULT_HOMEPAGE_CONFIG));
+                    onChange(fresh);
+                    setPast([]);
+                    setFuture([]);
+                    setConfirmReset(false);
+                    await onSaveNow(fresh);
+                  }}
+                  className="min-h-[36px] px-3 py-1 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  {t('Confirm', 'নিশ্চিত')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="min-h-[36px] px-3 py-1 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#334155] border border-[#C5CBD4] rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  {t('Cancel', 'বাতিল')}
+                </button>
+              </div>
+            )
           )}
 
+          {!readOnly && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSaveNow(config)}
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+            >
+              <Save className="w-4 h-4" />
+              <span>
+                {saving
+                  ? t('Publishing...', 'পাবলিশ হচ্ছে...')
+                  : hasUnsavedChanges
+                  ? t('Save & Publish*', 'সেভ ও পাবলিশ*')
+                  : t('Save & Publish Live', 'সেভ ও পাবলিশ')}
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Mobile & Tablet Mode Toggle (Edit Controls <-> Live Preview) */}
+      <div className="xl:hidden bg-[#F6F4EF] border-b border-[#DCE0E6] px-3 py-2">
+        <div className="grid grid-cols-2 gap-1.5 bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6]">
           <button
             type="button"
-            disabled={saving}
-            onClick={() => onSaveNow(config)}
-            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+            onClick={() => setMobileView('edit')}
+            className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+              mobileView === 'edit'
+                ? 'bg-[#1E293B] text-[#FCFBF8]'
+                : 'text-[#334155] hover:text-[#0F172A]'
+            }`}
           >
-            <Save className="w-3.5 h-3.5" />
-            <span>{saving ? 'Publishing...' : t('Save & Publish Live', 'সেভ ও পাবলিশ')}</span>
+            <SlidersHorizontal className="w-4 h-4 shrink-0" />
+            <span>{t('Edit Controls', 'এডিট করুন')}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileView('preview')}
+            className={`min-h-[44px] px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+              mobileView === 'preview'
+                ? 'bg-[#1E293B] text-[#FCFBF8]'
+                : 'text-[#334155] hover:text-[#0F172A]'
+            }`}
+          >
+            <Eye className="w-4 h-4 shrink-0" />
+            <span>{t('Live Preview', 'লাইভ প্রিভিউ')}</span>
           </button>
         </div>
       </div>
 
-      {/* Side-by-Side Live Preview + Contextual Inspector */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 min-h-[760px]">
+      {/* Side-by-Side on Desktop (xl:), Clean Mode Toggle on Mobile/Tablet */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 xl:min-h-[760px]">
         {/* Left/Center Live Interactive Preview */}
-        <div className="xl:col-span-7 min-h-[540px] xl:max-h-[820px] flex flex-col">
+        <div
+          className={`${
+            mobileView === 'preview' ? 'flex' : 'hidden xl:flex'
+          } xl:col-span-7 min-h-[540px] xl:max-h-[820px] flex-col`}
+        >
           <HomepageLivePreview
             config={config}
             selectedZone={selectedZone}
-            onSelectZone={(zone) => setSelectedZone(zone)}
+            onSelectZone={handleSelectZoneFromPreview}
           />
         </div>
 
         {/* Right Contextual Inspector Panel */}
-        <div className="xl:col-span-5 bg-slate-50 flex flex-col xl:max-h-[820px]">
-          {/* Compact Inspector Target Selector */}
-          <div className="bg-white border-b border-slate-200 px-3 py-2 flex flex-wrap gap-1.5">
+        <div
+          className={`${
+            mobileView === 'edit' ? 'flex' : 'hidden xl:flex'
+          } xl:col-span-5 bg-[#F6F4EF] flex-col xl:max-h-[820px]`}
+        >
+          {/* Unified Single Zone Selector Bar (Horizontally Scrollable on Mobile, Wrap on Desktop) */}
+          <div className="bg-[#FCFBF8] border-b border-[#DCE0E6] px-3 py-2.5 flex items-center xl:flex-wrap gap-1.5 overflow-x-auto no-scrollbar">
             {inspectorTabs.map((tab) => {
               const Icon = tab.icon;
               const isActive = selectedZone === tab.id;
@@ -229,21 +295,25 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setSelectedZone(tab.id)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer whitespace-nowrap ${
+                  className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
-                      ? 'bg-indigo-700 text-white shadow-2xs'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-[#1E293B] text-[#FCFBF8]'
+                      : 'bg-[#F6F4EF] text-[#334155] border border-[#DCE0E6] hover:bg-[#EFECE6]'
                   }`}
                 >
-                  <Icon className="w-3 h-3 shrink-0" />
-                  <span>{tab.label}</span>
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{t(tab.labelEn, tab.labelBn)}</span>
                 </button>
               );
             })}
           </div>
 
           {/* Active Inspector Body */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+          <div
+            className={`flex-1 overflow-y-auto p-4 space-y-4 ${
+              readOnly ? 'pointer-events-none opacity-75 select-none' : ''
+            }`}
+          >
             {selectedZone === 'sections' && (
               <SectionsManagerPanel
                 config={config}
@@ -290,9 +360,10 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
                   <button
                     type="button"
                     onClick={() => setSelectedZone('sections')}
-                    className="text-xs font-bold text-indigo-700 hover:underline cursor-pointer"
+                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#FCFBF8] border border-[#DCE0E6] text-xs font-semibold text-[#1E293B] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    ← Back to All Sections
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>{t('Back to All Sections', 'সব সেকশনে ফিরে যান')}</span>
                   </button>
                   <CustomSectionInspector
                     section={activeCustomSection}

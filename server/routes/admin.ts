@@ -3,6 +3,7 @@ import { db, restoreBespokeOrderInventory, restoreReadyMadeOrderInventory } from
 import { requireAdmin, requireStaffOrAdmin, AuthenticatedRequest, hashPassword } from '../auth';
 import {
   requirePermission,
+  requireAnyPermission,
   validateStaffMutation,
   buildUserPermissions,
   getStaffRoleTier
@@ -15,6 +16,7 @@ import {
   DEFAULT_SHOP_LAT,
   DEFAULT_SHOP_LNG
 } from '../../src/utils/geoDistance';
+import { renderSmsTemplate } from '../lib/smsTemplates';
 
 export const adminRouter = Router();
 
@@ -177,24 +179,30 @@ adminRouter.get('/dashboard', requirePermission('reports', 'view'), (req: Authen
     todayBespoke.reduce((sum: number, o: any) => sum + (Number(o.grandTotal ?? o.total) || 0), 0) +
     todayRM.reduce((sum: number, ro: any) => sum + (Number(ro.total) || 0), 0);
 
-  const pendingPickupsCount = (data.pickups || []).filter(
-    (p: any) => p.status === 'pending' || p.status === 'scheduled'
-  ).length;
+  const pendingPickupsCount = (data.pickups || []).filter((p: any) => {
+    const linked = (data.orders || []).find(
+      (o: any) => o.id === p.order_id || o.id === p.orderId || o.orderNumber === p.order_number || o.orderNumber === p.orderNumber
+    );
+    if (linked) {
+      const lst = String(linked.currentStage || linked.status || '').toLowerCase();
+      if (lst === 'cancelled' || lst === 'returned') return false;
+    }
+    return p.status === 'pending' || p.status === 'scheduled';
+  }).length;
 
   const ordersInTailoringCount = activeAllBespoke.filter((o: any) => {
     const st = normalizeStage(o.currentStage || o.status);
-    return ['fabric_received', 'cutting', 'sewing'].includes(st);
+    return ['fabric_received', 'cutting', 'sewing', 'quality_check'].includes(st);
   }).length;
 
-  // Match GET /api/admin/delivery pendingDelivery queue (bespoke QC/Ironing/Ready + active ready-made awaiting dispatch)
+  // Match GET /api/admin/delivery pendingDelivery queue (QC-completed ready bespoke + confirmed/processing/ready ready-made)
   const readyBespokeCount = activeAllBespoke.filter((o: any) => {
     const rawStage = String(o.currentStage || o.status || '').toLowerCase();
-    const st = normalizeStage(rawStage);
-    return rawStage === 'quality_and_ironing' || st === 'quality_check' || st === 'ready';
+    return rawStage === 'ready';
   }).length;
   const readyRMCount = activeRM.filter((ro: any) => {
     const st = String(ro.order_status || '').toLowerCase();
-    return st !== 'delivered' && st !== 'shipped' && st !== 'cancelled';
+    return st === 'confirmed' || st === 'processing' || st === 'ready';
   }).length;
   const readyForDeliveryCount = readyBespokeCount + readyRMCount;
 
@@ -628,15 +636,20 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
       // Create rich notification object
       createdNotif = createAdminOrderNotification(order, status, note);
 
-      // Save notification in database
+      // Save notification in database with rendered SMS template from Shop Settings
       if (!data.notifications) data.notifications = [];
+      const renderedSms = renderSmsTemplate(data.settings, status, {
+        customerName: order.customerName,
+        orderNumber: order.orderNumber,
+        amount: order.grandTotal || order.total || 0,
+      });
       data.notifications.push({
         id: createdNotif.id,
         order_id: order.id,
         order_number: order.orderNumber,
         channel: 'realtime_and_sms',
         recipient: order.customerPhone || 'N/A',
-        template: `STATUS_UPDATE_${status.toUpperCase()}`,
+        template: renderedSms,
         status: 'delivered',
         sent_at: new Date().toISOString(),
         notification: createdNotif
@@ -879,44 +892,151 @@ adminRouter.post('/orders/:id/refund', requirePermission('orders', 'edit'), (req
   res.json({ message: 'Refund triggered successfully', order: updatedOrder });
 });
 
-// GET /api/admin/customers - Customer list & CRM
+const normalizePhoneDigits = (p?: string | null) => String(p || '').replace(/\D+/g, '').slice(-11);
+
+const matchCustomerOrder = (o: any, c: any) => {
+  if (o.userId && o.userId === c.id) return true;
+  if (o.customer_id && o.customer_id === c.id) return true;
+  const cPhone = normalizePhoneDigits(c.phone);
+  const oPhone = normalizePhoneDigits(o.customerPhone || o.customer_phone || o.pickupAddress?.phone);
+  if (cPhone && oPhone && cPhone === oPhone) return true;
+  if (c.email && o.customerEmail && String(o.customerEmail).toLowerCase() === String(c.email).toLowerCase()) return true;
+  return false;
+};
+
+const isOrderCancelled = (o: any) => {
+  const s = String(o.currentStage || o.status || o.order_status || '').toLowerCase();
+  return s === 'cancelled' || s === 'returned';
+};
+
+// GET /api/admin/customers - Customer list & CRM (combines bespoke tailoring + ready-made orders)
 adminRouter.get('/customers', requirePermission('customers', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
+  const bespokeAll = data.orders || [];
+  const readyMadeAll = data.ready_made_orders || [];
+  const savedAll = data.savedMeasurements || [];
+  const addressesAll = data.addresses || [];
+
   const customers = data.users.filter(u => u.role === 'customer').map(c => {
-    const customerOrders = data.orders.filter(o => o.userId === c.id || o.customerPhone === c.phone || o.customerEmail === c.email);
-    const totalSpent = customerOrders.reduce((sum, o) => sum + (o.grandTotal || o.total || 0), 0);
-    const customerMeasurements = data.savedMeasurements.filter(m => m.userId === c.id || m.phone === c.phone);
+    const cPhone = normalizePhoneDigits(c.phone);
+    const bespokeOrders = bespokeAll.filter(o => matchCustomerOrder(o, c));
+    const rmOrders = readyMadeAll.filter(ro => matchCustomerOrder(ro, c));
+
+    const activeBespoke = bespokeOrders.filter(o => !isOrderCancelled(o));
+    const activeRm = rmOrders.filter(ro => !isOrderCancelled(ro));
+
+    const bespokeSpent = activeBespoke.reduce((sum, o) => sum + Number(o.grandTotal || o.total || 0), 0);
+    const rmSpent = activeRm.reduce((sum, ro) => sum + Number(ro.total || 0), 0);
+    const totalSpent = bespokeSpent + rmSpent;
+
+    const customerMeasurements = savedAll.filter(
+      m => m.userId === c.id || (cPhone && normalizePhoneDigits(m.phone) === cPhone)
+    );
+    const customerAddresses = addressesAll.filter(a => a.customer_id === c.id);
+    const primarySavedAddr = customerAddresses.find(a => a.is_default) || customerAddresses[0];
+    const resolvedAddress =
+      c.address ||
+      (primarySavedAddr
+        ? [primarySavedAddr.street, primarySavedAddr.area, primarySavedAddr.thana, primarySavedAddr.district]
+            .filter(Boolean)
+            .join(', ')
+        : '') ||
+      bespokeOrders[0]?.deliveryAddress?.formattedAddress ||
+      bespokeOrders[0]?.pickupAddress?.streetAddress ||
+      rmOrders[0]?.delivery_address ||
+      '';
+
+    const allDates = [
+      ...bespokeOrders.map(o => o.createdAt || o.created_at),
+      ...rmOrders.map(ro => ro.created_at),
+    ]
+      .filter(Boolean)
+      .sort((a, b) => new Date(b).getTime() - new Date(a).getTime());
+
     const { password: _, ...safeCustomer } = c;
     return {
       ...safeCustomer,
-      orderCount: customerOrders.length,
+      address: resolvedAddress || safeCustomer.address || '',
+      orderCount: activeBespoke.length + activeRm.length,
+      bespokeOrderCount: activeBespoke.length,
+      readyMadeOrderCount: activeRm.length,
       totalSpent,
       measurementCount: customerMeasurements.length,
-      lastOrderDate: customerOrders[0]?.createdAt || c.createdAt
+      lastOrderDate: allDates[0] || c.createdAt
     };
   });
 
   res.json({ customers });
 });
 
-// GET /api/admin/customers/:id - Detailed Customer Profile
+// GET /api/admin/customers/:id - Detailed Customer Profile (bespoke + ready-made orders, measurements & addresses)
 adminRouter.get('/customers/:id', requirePermission('customers', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const data = db.getData();
-  const customer = data.users.find(u => u.id === id || u.phone === id);
+  const idPhone = normalizePhoneDigits(id);
+  const customer = data.users.find(
+    u => u.id === id || (idPhone && normalizePhoneDigits(u.phone) === idPhone)
+  );
 
   if (!customer) {
     return res.status(404).json({ error: 'Customer profile not found' });
   }
 
-  const orders = data.orders.filter(o => o.userId === customer.id || o.customerPhone === customer.phone || o.customerEmail === customer.email);
-  const measurements = data.savedMeasurements.filter(m => m.userId === customer.id || m.phone === customer.phone);
+  const cPhone = normalizePhoneDigits(customer.phone);
+  const bespokeOrders = (data.orders || [])
+    .filter(o => matchCustomerOrder(o, customer))
+    .map(o => ({
+      id: o.id,
+      orderNumber: o.orderNumber,
+      isReadyMade: false,
+      garmentNameEn: o.garment?.nameEn || 'Custom Tailoring',
+      garmentNameBn: o.garment?.nameBn || o.garment?.nameEn || 'কাস্টম সেলাই',
+      currentStage: o.currentStage || o.status || 'order_placed',
+      paymentStatus: o.paymentStatus || 'pending',
+      grandTotal: Number(o.grandTotal || o.total || 0),
+      createdAt: o.createdAt || o.created_at || ''
+    }));
+
+  const readyMadeOrders = (data.ready_made_orders || [])
+    .filter(ro => matchCustomerOrder(ro, customer))
+    .map(ro => ({
+      id: ro.id,
+      orderNumber: ro.order_number,
+      isReadyMade: true,
+      garmentNameEn:
+        ro.items?.map((i: any) => `${i.product_name_en} (x${i.quantity})`).join(', ') || 'Ready-Made Clothing',
+      garmentNameBn:
+        ro.items?.map((i: any) => `${i.product_name_bn || i.product_name_en} (x${i.quantity})`).join(', ') ||
+        'রেডিমেড পোশাক',
+      currentStage: ro.order_status || 'pending',
+      paymentStatus: ro.payment_status || 'pending',
+      grandTotal: Number(ro.total || 0),
+      createdAt: ro.created_at || ''
+    }));
+
+  const orders = [...bespokeOrders, ...readyMadeOrders].sort(
+    (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+
+  const measurements = (data.savedMeasurements || []).filter(
+    m => m.userId === customer.id || (cPhone && normalizePhoneDigits(m.phone) === cPhone)
+  );
   const addresses = (data.addresses || []).filter(a => a.customer_id === customer.id);
+
+  const activeOrders = orders.filter(o => !isOrderCancelled(o));
+  const totalSpent = activeOrders.reduce((sum, o) => sum + Number(o.grandTotal || 0), 0);
 
   const { password: _, ...safeCustomer } = customer;
 
   res.json({
-    customer: safeCustomer,
+    customer: {
+      ...safeCustomer,
+      orderCount: activeOrders.length,
+      bespokeOrderCount: bespokeOrders.filter(o => !isOrderCancelled(o)).length,
+      readyMadeOrderCount: readyMadeOrders.filter(o => !isOrderCancelled(o)).length,
+      totalSpent,
+      measurementCount: measurements.length
+    },
     orders,
     measurements,
     addresses
@@ -1433,6 +1553,36 @@ adminRouter.get('/settings', requirePermission('settings', 'view'), (req: Authen
 adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const updates = req.body && typeof req.body === 'object' ? { ...req.body } : {};
 
+  // Sanitize & bound string contact, hours, and SMS template fields
+  const stringFieldMaxLengths: Record<string, number> = {
+    shopName: 140,
+    hotline: 60,
+    whatsappNumber: 40,
+    email: 120,
+    address: 280,
+    businessHoursEn: 120,
+    businessHoursBn: 120,
+    shopCity: 80,
+    shopArea: 120,
+    smsTemplateConfirmation: 500,
+    smsTemplateFabricPicked: 500,
+    smsTemplateInStitching: 500,
+    smsTemplateOutForDelivery: 500,
+  };
+
+  for (const [field, maxLen] of Object.entries(stringFieldMaxLengths)) {
+    if (updates[field] !== undefined) {
+      if (typeof updates[field] !== 'string') {
+        return res.status(400).json({ error: `Invalid value for ${field}: must be text.` });
+      }
+      updates[field] = updates[field].trim().slice(0, maxLen);
+    }
+  }
+
+  if (updates.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(updates.email)) {
+    return res.status(400).json({ error: 'Invalid email address format.' });
+  }
+
   const nonNegativeNumericFields = [
     'standardDays',
     'expressDays',
@@ -1565,7 +1715,16 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
 // GET /api/admin/pickups - Doorstep fabric & sample pickups
 adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
-  const pickups = (data.pickups || []).map(p => {
+  const activePickups = (data.pickups || []).filter(p => {
+    const order = (data.orders || []).find(
+      o => o.id === p.order_id || o.orderNumber === p.order_number || o.id === p.orderId || o.orderNumber === p.orderNumber
+    );
+    if (!order) return true;
+    const st = String(order.currentStage || order.status || '').toLowerCase();
+    return st !== 'cancelled' && st !== 'returned';
+  });
+
+  const pickups = activePickups.map(p => {
     const order = (data.orders || []).find(o => o.id === p.order_id || o.orderNumber === p.order_number || o.id === p.orderId || o.orderNumber === p.orderNumber);
     const hasSampleRunner =
       order?.measurementMethod === 'reference_sample' &&
@@ -1724,8 +1883,10 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
   });
 
   const shopSettings: Record<string, any> = data.settings || {};
+  const riders = (data.staff || []).filter(s => s.active !== false && s.role === 'Delivery Rider');
   res.json({
     pickups,
+    riders,
     shopLocation: {
       lat: typeof shopSettings.shopLat === 'number' && Number.isFinite(shopSettings.shopLat) ? shopSettings.shopLat : DEFAULT_SHOP_LAT,
       lng: typeof shopSettings.shopLng === 'number' && Number.isFinite(shopSettings.shopLng) ? shopSettings.shopLng : DEFAULT_SHOP_LNG,
@@ -1743,6 +1904,19 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
   let updatedPickup: any = null;
   let updatedOrder: any = null;
   let createdNotif: any = null;
+  let workshopStagePreserved = false;
+
+  const ADVANCED_ORDER_STAGES = new Set([
+    'cutting_in_progress',
+    'cutting',
+    'stitching_in_progress',
+    'sewing',
+    'quality_and_ironing',
+    'quality_check',
+    'ready',
+    'out_for_delivery',
+    'delivered',
+  ]);
 
   db.mutate(data => {
     if (!data.pickups) data.pickups = [];
@@ -1768,7 +1942,7 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
       }
       updatedPickup = pickup;
 
-      // Also update linked order stage
+      // Also update linked order stage (never pull an order backward once workshop/delivery has started)
       const order: any = data.orders.find(
         o =>
           o.id === pickup.order_id ||
@@ -1777,19 +1951,38 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
           o.orderNumber === pickup.orderNumber
       );
       if (order) {
+        const currentOrderStage = String(order.currentStage || order.status || '').toLowerCase();
+        const isOrderAdvanced = ADVANCED_ORDER_STAGES.has(currentOrderStage);
+
         if (status === 'completed' || status === 'collected') {
-          order.currentStage = 'fabric_received_at_shop';
-          order.status = 'fabric_received_at_shop';
-          order.logisticsStatus = 'picked_up';
           pickup.logisticsStatus = 'picked_up';
+          if (isOrderAdvanced) {
+            workshopStagePreserved = true;
+          } else {
+            order.currentStage = 'fabric_received_at_shop';
+            order.status = 'fabric_received_at_shop';
+            order.logisticsStatus = 'picked_up';
+          }
         } else if (status === 'in_transit') {
-          order.currentStage = 'deliveryman_enroute_pickup';
-          order.status = 'deliveryman_enroute_pickup';
-          order.logisticsStatus = 'on_the_way';
           pickup.logisticsStatus = 'on_the_way';
+          if (isOrderAdvanced) {
+            workshopStagePreserved = true;
+          } else {
+            order.currentStage = 'deliveryman_enroute_pickup';
+            order.status = 'deliveryman_enroute_pickup';
+            order.logisticsStatus = 'on_the_way';
+          }
         } else if (status === 'assigned' || status === 'scheduled') {
-          order.logisticsStatus = 'assigned';
           pickup.logisticsStatus = 'assigned';
+          if (isOrderAdvanced) {
+            workshopStagePreserved = true;
+          } else {
+            if (status === 'scheduled') {
+              order.currentStage = 'pickup_scheduled';
+              order.status = 'pickup_scheduled';
+            }
+            order.logisticsStatus = 'assigned';
+          }
         }
         if (assignedRider !== undefined) {
           order.assignedRider = assignedRider;
@@ -1809,7 +2002,7 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
           });
         }
 
-        if (status) {
+        if (status && !workshopStagePreserved) {
           createdNotif = createAdminOrderNotification(order, order.currentStage, followUpNote);
         }
         updatedOrder = order;
@@ -1817,74 +2010,137 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
     }
   });
 
+  if (!updatedPickup) {
+    return res.status(404).json({ error: 'Pickup record not found' });
+  }
+
   if (createdNotif && updatedOrder) {
     broadcastServerNotification(createdNotif, updatedOrder);
   }
 
-  res.json({ message: 'Pickup updated', pickup: updatedPickup, order: updatedOrder });
+  res.json({
+    message: workshopStagePreserved
+      ? 'Pickup status updated (order workshop/delivery stage preserved)'
+      : 'Pickup updated',
+    pickup: updatedPickup,
+    order: updatedOrder,
+    workshopStagePreserved
+  });
 });
 
 // GET /api/admin/production - Workshop Cutting, Stitching, QC Queues
 adminRouter.get('/production', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
-  const orders = data.orders || [];
+  const orders = (data.orders || [])
+    .filter(o => {
+      const s = String(o.currentStage || o.status || '').toLowerCase();
+      return s !== 'cancelled' && s !== 'returned';
+    })
+    .map(o => ({
+      ...o,
+      orderType:
+        o.orderType ||
+        (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric')
+    }));
 
   const cuttingQueue = orders.filter(o => {
-    const s = o.currentStage || o.status;
+    const s = String(o.currentStage || o.status || '').toLowerCase();
     return s === 'fabric_received_at_shop' || s === 'cutting_in_progress' || s === 'fabric_received' || s === 'cutting';
   });
 
   const stitchingQueue = orders.filter(o => {
-    const s = o.currentStage || o.status;
+    const s = String(o.currentStage || o.status || '').toLowerCase();
     return s === 'stitching_in_progress' || s === 'sewing';
   });
 
   const qcQueue = orders.filter(o => {
-    const s = o.currentStage || o.status;
-    return s === 'quality_and_ironing' || s === 'quality_check' || s === 'ready';
+    const s = String(o.currentStage || o.status || '').toLowerCase();
+    return s === 'quality_and_ironing' || s === 'quality_check';
   });
 
-  const artisans = (data.staff || []).filter(s => 
-    s.role === 'Master Tailor' || s.role === 'Cutting Master' || s.role === 'Artisan Stitcher'
+  const readyCount = orders.filter(o => {
+    const s = String(o.currentStage || o.status || '').toLowerCase();
+    return s === 'ready';
+  }).length;
+
+  const artisans = (data.staff || []).filter(s =>
+    s.role === 'Master Tailor' ||
+    s.role === 'Cutting Master' ||
+    s.role === 'Artisan Stitcher' ||
+    s.role === 'Quality Inspector'
   );
 
   res.json({
     cuttingQueue,
     stitchingQueue,
     qcQueue,
+    readyCount,
     artisans
   });
 });
 
-// PUT /api/admin/production/:id/artisan - Assign artisan and/or advance stage
+// PUT /api/admin/production/:id/artisan - Assign artisan/inspector, update tailor notes, and/or transition stage
 adminRouter.put('/production/:id/artisan', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const { assignedTailor, currentStage, tailorNotes } = req.body;
+  const { assignedTailor, assignedInspector, currentStage, tailorNotes } = req.body;
 
   let updatedOrder: any = null;
   let createdNotif: any = null;
 
+  const stageLabelBnMap: Record<string, string> = {
+    fabric_received_at_shop: 'কাপড় ওয়ার্কশপে প্রাপ্ত',
+    cutting_in_progress: 'কাটিং চলছে',
+    stitching_in_progress: 'সেলাই লাইনে',
+    quality_and_ironing: 'মান যাচাই ও ইস্ত্রি',
+    ready: 'ডেলিভারির জন্য প্রস্তুত',
+    out_for_delivery: 'ডেলিভারির পথে'
+  };
+
   db.mutate(data => {
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
-      if (assignedTailor) order.assignedTailor = assignedTailor;
-      if (tailorNotes) order.tailorNotes = tailorNotes;
+      if (assignedTailor !== undefined) order.assignedTailor = String(assignedTailor);
+      if (assignedInspector !== undefined) order.assignedInspector = String(assignedInspector);
+      if (tailorNotes !== undefined) order.tailorNotes = String(tailorNotes);
       if (currentStage) {
         order.currentStage = currentStage;
         order.status = currentStage;
         if (!order.statusHistory) order.statusHistory = [];
+        const stageBn = stageLabelBnMap[currentStage] || currentStage;
         order.statusHistory.push({
           id: 'his-' + Date.now().toString(36),
           stage: currentStage,
           timestamp: new Date().toISOString(),
           changedBy: req.user?.name || 'Admin',
-          noteEn: tailorNotes || `Advanced to ${currentStage.replace(/_/g, ' ')}`,
-          noteBn: `পরবর্তী ধাপ: ${currentStage}`
+          noteEn: tailorNotes || `Updated stage to ${currentStage.replace(/_/g, ' ')}`,
+          noteBn: `ধাপ আপডেট: ${stageBn}`
         });
 
         createdNotif = createAdminOrderNotification(order, currentStage, tailorNotes);
+        if (!data.notifications) data.notifications = [];
+        const renderedStageSms = renderSmsTemplate(data.settings, String(currentStage), {
+          customerName: order.customerName,
+          orderNumber: order.orderNumber,
+          amount: order.grandTotal || order.total || 0,
+        });
+        data.notifications.push({
+          id: createdNotif.id,
+          order_id: order.id,
+          order_number: order.orderNumber,
+          channel: 'realtime_and_sms',
+          recipient: order.customerPhone || 'N/A',
+          template: renderedStageSms,
+          status: 'delivered',
+          sent_at: new Date().toISOString(),
+          notification: createdNotif
+        });
       }
-      updatedOrder = order;
+      updatedOrder = {
+        ...order,
+        orderType:
+          order.orderType ||
+          (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric')
+      };
     }
   });
 
@@ -1902,17 +2158,28 @@ adminRouter.put('/production/:id/artisan', requirePermission('orders', 'edit'), 
 // GET /api/admin/delivery - Out for delivery and ready orders (including Ready-Made & Cart orders)
 adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
-  const bespokeOrders = data.orders || [];
+  const bespokeOrders = (data.orders || []).filter(o => {
+    const s = String(o.currentStage || o.status || '').toLowerCase();
+    return s !== 'cancelled' && s !== 'returned';
+  });
   const rmOrdersMapped = (data.ready_made_orders || []).map((ro: any) => {
+    const rawRmStatus = String(ro.order_status || '').toLowerCase();
     const mappedStage =
-      ro.order_status === 'delivered'
+      rawRmStatus === 'delivered'
         ? 'delivered'
-        : ro.order_status === 'shipped'
+        : rawRmStatus === 'shipped'
         ? 'out_for_delivery'
-        : ro.order_status === 'cancelled'
-        ? 'cancelled'
+        : rawRmStatus === 'cancelled' || rawRmStatus === 'returned'
+        ? rawRmStatus
+        : rawRmStatus === 'pending'
+        ? 'pending'
         : 'ready';
     const isCtg = (ro.district || '').toLowerCase().includes('chattogram') || (ro.district || '').toLowerCase().includes('chittagong');
+    const rmPaid = ['paid', 'cod_collected', 'verified', 'completed'].includes(String(ro.payment_status || '').toLowerCase());
+    const rmTotal = Number(ro.total || 0);
+    const rmPaidAmt = rmPaid ? rmTotal : Number((ro as any).advancePaid || (ro as any).paidAmount || 0);
+    const rmDueAmt = rmPaid ? 0 : Math.max(0, rmTotal - rmPaidAmt);
+
     return {
       id: ro.id,
       orderNumber: ro.order_number,
@@ -1939,11 +2206,15 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
       courierTrackingNumber: ro.courierTrackingNumber || ro.trackingNumber || '',
       trackingNumber: ro.trackingNumber || ro.courierTrackingNumber || '',
       assignedRider: ro.assignedRider || '',
-      grandTotal: ro.total,
+      grandTotal: rmTotal,
+      paidAmount: rmPaidAmt,
+      advancePaid: rmPaidAmt,
+      balanceDue: rmDueAmt,
       paymentMethod: ro.payment_method,
       paymentStatus: ro.payment_status,
       followUpLogs: ro.followUpLogs || [],
       lastFollowUpNote: ro.lastFollowUpNote || '',
+      logisticsStatus: ro.logisticsStatus,
       currentStage: mappedStage,
       status: mappedStage
     };
@@ -1952,21 +2223,21 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
   const allOrders = [...bespokeOrders, ...rmOrdersMapped];
 
   const pendingDelivery = allOrders.filter(o => {
-    const s = o.currentStage || o.status;
-    return s === 'quality_and_ironing' || s === 'ready' || s === 'quality_check';
+    const s = String(o.currentStage || o.status || '').toLowerCase();
+    return s === 'ready';
   });
 
   const outForDelivery = allOrders.filter(o => {
-    const s = o.currentStage || o.status;
+    const s = String(o.currentStage || o.status || '').toLowerCase();
     return s === 'out_for_delivery';
   });
 
   const deliveredToday = allOrders.filter(o => {
-    const s = o.currentStage || o.status;
+    const s = String(o.currentStage || o.status || '').toLowerCase();
     return s === 'delivered';
   });
 
-  const riders = (data.staff || []).filter(s => s.role === 'Delivery Rider');
+  const riders = (data.staff || []).filter(s => s.active !== false && s.role === 'Delivery Rider');
   const shopSettings: Record<string, any> = data.settings || {};
 
   res.json({
@@ -1997,10 +2268,10 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
   db.mutate(data => {
     const order: any = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
-      if (assignedRider) order.assignedRider = assignedRider;
+      if (assignedRider !== undefined) order.assignedRider = assignedRider;
       if (deliveryMode) order.deliveryMode = deliveryMode;
       if (courierName !== undefined) order.courierName = courierName;
-      const resolvedTracking = courierTrackingNumber || trackingNumber;
+      const resolvedTracking = courierTrackingNumber !== undefined ? courierTrackingNumber : trackingNumber;
       if (resolvedTracking !== undefined) {
         order.trackingNumber = resolvedTracking;
         order.courierTrackingNumber = resolvedTracking;
@@ -2045,10 +2316,10 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
     // Also support dispatching Ready-Made & Cart orders
     const rmOrder: any = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
     if (rmOrder) {
-      if (assignedRider) rmOrder.assignedRider = assignedRider;
+      if (assignedRider !== undefined) rmOrder.assignedRider = assignedRider;
       if (deliveryMode) rmOrder.deliveryMode = deliveryMode;
       if (courierName !== undefined) rmOrder.courierName = courierName;
-      const resolvedTracking = courierTrackingNumber || trackingNumber;
+      const resolvedTracking = courierTrackingNumber !== undefined ? courierTrackingNumber : trackingNumber;
       if (resolvedTracking !== undefined) {
         rmOrder.trackingNumber = resolvedTracking;
         rmOrder.courierTrackingNumber = resolvedTracking;
@@ -2073,6 +2344,8 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
             ? 'shipped'
             : currentStage === 'cancelled'
             ? 'cancelled'
+            : currentStage === 'ready'
+            ? 'ready'
             : 'processing';
         rmOrder.order_status = mappedRmStatus;
         rmOrder.updated_at = new Date().toISOString();
@@ -2179,11 +2452,14 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
           nextStage = 'fabric_received_at_shop';
         }
       } else if (resolvedStatus === 'on_the_way') {
-        if (
-          resolvedLeg === 'pickup' &&
-          (order.currentStage === 'pickup_scheduled' || order.currentStage === 'deliveryman_enroute_pickup')
-        ) {
-          nextStage = 'deliveryman_enroute_pickup';
+        if (resolvedLeg === 'pickup') {
+          if (
+            order.currentStage === 'new' ||
+            order.currentStage === 'pickup_scheduled' ||
+            order.currentStage === 'deliveryman_enroute_pickup'
+          ) {
+            nextStage = 'deliveryman_enroute_pickup';
+          }
           if (linkedPickup) {
             linkedPickup.status = 'in_transit';
             linkedPickup.logisticsStatus = 'on_the_way';
@@ -2959,18 +3235,194 @@ adminRouter.delete('/catalog/fabrics/:id', requirePermission('catalog', 'delete'
   res.json({ message: 'Fabric removed from catalog' });
 });
 
-// GET /api/admin/measurements - Customer saved measurements
-adminRouter.get('/measurements', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
+const hasValidMeasurementEntries = (m: any): boolean => {
+  if (!m || typeof m !== 'object') return false;
+  return Object.values(m).some(
+    (v) => v !== null && v !== undefined && v !== '' && Number(v) > 0
+  );
+};
+
+// GET /api/admin/measurements - Customer saved measurements & order-attached tailoring specs
+adminRouter.get('/measurements', requireAnyPermission(['customers', 'orders'], 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
-  res.json({
-    measurements: data.savedMeasurements || [],
-    ordersMeasurements: (data.orders || []).map(o => ({
+  const usersById = new Map((data.users || []).map(u => [u.id, u]));
+
+  const measurements = (data.savedMeasurements || []).map((m: any) => {
+    const linkedUser = m.userId ? usersById.get(m.userId) : undefined;
+    return {
+      ...m,
+      phone: m.phone || linkedUser?.phone || '',
+      customerPhone: m.phone || linkedUser?.phone || '',
+      personName: m.personName || linkedUser?.name || 'Customer',
+    };
+  });
+
+  const ordersMeasurements = (data.orders || [])
+    .filter(o => hasValidMeasurementEntries(o.measurements))
+    .map(o => ({
       orderId: o.id,
       orderNumber: o.orderNumber,
-      customerName: o.customerName,
-      garment: o.garment?.nameEn,
+      userId: o.userId || '',
+      customerName: o.customerName || o.pickupAddress?.fullName || 'Customer',
+      customerPhone: o.customerPhone || o.pickupAddress?.phone || '',
+      garment: o.garment?.nameEn || 'Custom Garment',
+      garmentBn: o.garment?.nameBn || o.garment?.nameEn || 'কাস্টম পোশাক',
+      gender: o.gender || o.garment?.gender || 'men',
+      fitPreference: o.fitPreference || '',
+      measurementMethod: o.measurementMethod || 'manual',
+      createdAt: o.createdAt || '',
       measurements: o.measurements
-    }))
+    }));
+
+  res.json({
+    measurements,
+    ordersMeasurements
   });
+});
+
+// POST /api/admin/measurements - Admin/Tailor creates a saved measurement profile
+adminRouter.post('/measurements', requireAnyPermission(['customers', 'orders'], 'edit'), (req: AuthenticatedRequest, res: Response) => {
+  const {
+    userId,
+    phone,
+    personName,
+    profileName,
+    gender,
+    garmentId,
+    garmentName,
+    fitPreference,
+    notes,
+    measurements
+  } = req.body || {};
+
+  if (!String(profileName || '').trim()) {
+    return res.status(400).json({ error: 'Profile name is required.' });
+  }
+  if (!hasValidMeasurementEntries(measurements)) {
+    return res.status(400).json({ error: 'Please provide at least one valid measurement value.' });
+  }
+
+  const sanitizedMeasurements: Record<string, number> = {};
+  for (const [k, v] of Object.entries(measurements || {})) {
+    const num = Number(v);
+    if (k.trim() && Number.isFinite(num) && num > 0) {
+      sanitizedMeasurements[k.trim()] = Number(num.toFixed(2));
+    }
+  }
+
+  let createdProfile: any = null;
+  db.mutate(data => {
+    if (!Array.isArray(data.savedMeasurements)) data.savedMeasurements = [];
+    const cleanPhone = String(phone || '').trim();
+    const targetPhoneDigits = normalizePhoneDigits(cleanPhone);
+    const matchedUser =
+      (userId ? (data.users || []).find(u => u.id === userId) : undefined) ||
+      (targetPhoneDigits
+        ? (data.users || []).find(u => u.role === 'customer' && normalizePhoneDigits(u.phone) === targetPhoneDigits)
+        : undefined);
+
+    createdProfile = {
+      id: 'prof-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
+      userId: matchedUser?.id || userId || '',
+      phone: cleanPhone || matchedUser?.phone || '',
+      profileName: String(profileName).trim(),
+      personName: String(personName || matchedUser?.name || 'Customer').trim(),
+      gender: String(gender || matchedUser?.gender || 'men'),
+      garmentId: String(garmentId || 'general'),
+      garmentName: String(garmentName || 'Bespoke Garment').trim(),
+      fitPreference: String(fitPreference || 'regular'),
+      notes: String(notes || '').trim(),
+      measurements: sanitizedMeasurements,
+      updatedBy: req.user?.name || 'Tailor Staff',
+      updatedAt: new Date().toISOString().split('T')[0]
+    };
+
+    data.savedMeasurements.unshift(createdProfile);
+  });
+
+  res.status(201).json({
+    message: 'Measurement profile saved to vault.',
+    profile: createdProfile
+  });
+});
+
+// PUT /api/admin/measurements/:id - Admin/Tailor updates a saved measurement profile
+adminRouter.put('/measurements/:id', requireAnyPermission(['customers', 'orders'], 'edit'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const {
+    userId,
+    phone,
+    personName,
+    profileName,
+    gender,
+    garmentName,
+    fitPreference,
+    notes,
+    measurements
+  } = req.body || {};
+
+  let updatedProfile: any = null;
+  db.mutate(data => {
+    const existing = (data.savedMeasurements || []).find((m: any) => m.id === id);
+    if (!existing) return;
+
+    if (profileName !== undefined && String(profileName).trim()) {
+      existing.profileName = String(profileName).trim();
+    }
+    if (personName !== undefined && String(personName).trim()) {
+      existing.personName = String(personName).trim();
+    }
+    if (phone !== undefined) existing.phone = String(phone).trim();
+    if (userId !== undefined) existing.userId = String(userId).trim();
+    if (gender !== undefined) existing.gender = String(gender);
+    if (garmentName !== undefined && String(garmentName).trim()) {
+      existing.garmentName = String(garmentName).trim();
+    }
+    if (fitPreference !== undefined) existing.fitPreference = String(fitPreference);
+    if (notes !== undefined) existing.notes = String(notes).trim();
+
+    if (measurements && typeof measurements === 'object') {
+      const sanitized: Record<string, number> = {};
+      for (const [k, v] of Object.entries(measurements)) {
+        const num = Number(v);
+        if (k.trim() && Number.isFinite(num) && num > 0) {
+          sanitized[k.trim()] = Number(num.toFixed(2));
+        }
+      }
+      if (Object.keys(sanitized).length > 0) {
+        existing.measurements = sanitized;
+      }
+    }
+
+    existing.updatedBy = req.user?.name || 'Tailor Staff';
+    existing.updatedAt = new Date().toISOString().split('T')[0];
+    updatedProfile = existing;
+  });
+
+  if (!updatedProfile) {
+    return res.status(404).json({ error: 'Measurement profile not found.' });
+  }
+
+  res.json({
+    message: 'Measurement profile updated.',
+    profile: updatedProfile
+  });
+});
+
+// DELETE /api/admin/measurements/:id - Admin/Tailor deletes a saved measurement profile
+adminRouter.delete('/measurements/:id', requireAnyPermission(['customers', 'orders'], 'edit'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  let removed = false;
+  db.mutate(data => {
+    const before = (data.savedMeasurements || []).length;
+    data.savedMeasurements = (data.savedMeasurements || []).filter((m: any) => m.id !== id);
+    removed = data.savedMeasurements.length < before;
+  });
+
+  if (!removed) {
+    return res.status(404).json({ error: 'Measurement profile not found.' });
+  }
+
+  res.json({ message: 'Measurement profile removed.' });
 });
 

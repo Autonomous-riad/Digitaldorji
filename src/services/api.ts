@@ -286,19 +286,78 @@ export const adminApi = {
       body: JSON.stringify({ tailorNotes, assignedTailor, assignedRider })
     }),
   getCustomers: () => apiRequest<{ customers: any[] }>('/api/admin/customers'),
+  getCustomerDetail: (id: string) =>
+    apiRequest<{ customer: any; orders: any[]; measurements: any[]; addresses: any[] }>(
+      `/api/admin/customers/${encodeURIComponent(id)}`
+    ),
   getMeasurements: () => apiRequest<{ measurements: any[]; ordersMeasurements: any[] }>('/api/admin/measurements'),
-  getPickups: () => apiRequest<{ pickups: any[]; shopLocation?: { lat: number; lng: number; radiusKm: number; name?: string } }>('/api/admin/pickups'),
+  createMeasurement: (data: {
+    userId?: string;
+    phone?: string;
+    personName: string;
+    profileName: string;
+    gender?: string;
+    garmentId?: string;
+    garmentName: string;
+    fitPreference?: string;
+    notes?: string;
+    measurements: Record<string, number>;
+  }) =>
+    apiRequest<{ message: string; profile: any }>('/api/admin/measurements', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  updateMeasurement: (
+    id: string,
+    data: {
+      userId?: string;
+      phone?: string;
+      personName?: string;
+      profileName?: string;
+      gender?: string;
+      garmentName?: string;
+      fitPreference?: string;
+      notes?: string;
+      measurements?: Record<string, number>;
+    }
+  ) =>
+    apiRequest<{ message: string; profile: any }>(`/api/admin/measurements/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+  deleteMeasurement: (id: string) =>
+    apiRequest<{ message: string }>(`/api/admin/measurements/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    }),
+  getPickups: () =>
+    apiRequest<{
+      pickups: any[];
+      riders?: any[];
+      shopLocation?: { lat: number; lng: number; radiusKm: number; name?: string };
+    }>('/api/admin/pickups'),
   updatePickup: (id: string, status?: string, assignedRider?: string, followUpNote?: string) =>
     apiRequest(`/api/admin/pickups/${id}/status`, {
       method: 'PUT',
       body: JSON.stringify({ status, assignedRider, followUpNote })
     }),
   getProduction: () => apiRequest('/api/admin/production'),
-  assignArtisan: (id: string, assignedTailor: string, currentStage?: string, tailorNotes?: string) =>
-    apiRequest(`/api/admin/production/${id}/artisan`, {
+  assignArtisan: (
+    id: string,
+    payloadOrTailor:
+      | string
+      | { assignedTailor?: string; assignedInspector?: string; currentStage?: string; tailorNotes?: string },
+    currentStage?: string,
+    tailorNotes?: string
+  ) => {
+    const body =
+      typeof payloadOrTailor === 'string'
+        ? { assignedTailor: payloadOrTailor, currentStage, tailorNotes }
+        : payloadOrTailor;
+    return apiRequest(`/api/admin/production/${encodeURIComponent(id)}/artisan`, {
       method: 'PUT',
-      body: JSON.stringify({ assignedTailor, currentStage, tailorNotes })
-    }),
+      body: JSON.stringify(body)
+    });
+  },
   getDelivery: () => apiRequest<any>('/api/admin/delivery'),
   dispatchDelivery: (
     id: string,

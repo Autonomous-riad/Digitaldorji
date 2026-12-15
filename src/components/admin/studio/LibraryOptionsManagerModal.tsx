@@ -293,21 +293,21 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
       onClose={onClose}
       maxWidthClass="max-w-2xl"
       zIndexClass="z-[70]"
-      panelClassName="bg-white border-cream-300"
-      headerClassName="border-cream-200 bg-cream-50/70 text-purple-950"
+      panelClassName="bg-[#FCFBF8] border-[#C5CBD4]"
+      headerClassName="border-[#DCE0E6] bg-[#F6F4EF] text-[#0F172A]"
       bodyClassName="p-4 sm:p-5 space-y-4 text-xs"
-      footerClassName="border-cream-200 bg-white"
+      footerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
       title={title}
       subtitle={subtitle}
       footer={
         <div className="flex items-center justify-between gap-3">
-          <span className="text-[11px] text-purple-950/60 tabular-nums">
+          <span className="text-[11px] text-[#475569] tabular-nums">
             {items.length} {t('options configured', 'টি অপশন রয়েছে')}
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 rounded-lg bg-purple-950 hover:bg-purple-900 text-white text-xs font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold cursor-pointer"
           >
             {t('Done', 'সম্পন্ন')}
           </button>
@@ -316,8 +316,8 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
     >
       {/* Add New Option Bar */}
       {canCreate && (
-        <form onSubmit={handleAdd} className="p-3.5 rounded-xl bg-cream-50 border border-cream-300 space-y-2.5">
-          <div className="text-[11px] font-semibold text-purple-950">
+        <form onSubmit={handleAdd} className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] space-y-2.5">
+          <div className="text-[11px] font-semibold text-[#0F172A]">
             {t('Add New Option', 'নতুন অপশন যোগ করুন')}
           </div>
           <div className={`grid grid-cols-1 gap-2 ${showSlugInput ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
@@ -327,14 +327,14 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
               value={newNameEn}
               onChange={(e) => setNewNameEn(e.target.value)}
               placeholder={t('English Name *', 'ইংরেজি নাম *')}
-              className="px-3 py-2 bg-white border border-cream-300 rounded-lg text-xs text-purple-950 focus:outline-none focus:border-orange-500"
+              className="px-3 py-2 bg-[#FCFBF8] border border-[#C5CBD4] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
             />
             <input
               type="text"
               value={newNameBn}
               onChange={(e) => setNewNameBn(e.target.value)}
               placeholder={t('Bengali Name (Optional)', 'বাংলা নাম (ঐচ্ছিক)')}
-              className="px-3 py-2 bg-white border border-cream-300 rounded-lg text-xs text-purple-950 focus:outline-none focus:border-orange-500"
+              className="px-3 py-2 bg-[#FCFBF8] border border-[#C5CBD4] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
             />
             {showSlugInput && (
               <input
@@ -342,31 +342,31 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
                 value={newSlugOrKey}
                 onChange={(e) => setNewSlugOrKey(e.target.value)}
                 placeholder={t('Key / Slug (auto)', 'কোড / স্লাগ (স্বয়ংক্রিয়)')}
-                className="px-3 py-2 bg-white border border-cream-300 rounded-lg text-xs font-mono text-purple-950 focus:outline-none focus:border-orange-500"
+                className="px-3 py-2 bg-[#FCFBF8] border border-[#C5CBD4] rounded-lg text-xs font-mono text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
               />
             )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             {attributeGroup === 'fabric_opacity' ? (
-              <label className="inline-flex items-center gap-2 text-xs text-purple-950 cursor-pointer">
+              <label className="inline-flex items-center gap-2 text-xs text-[#0F172A] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={newRecommendsLining}
                   onChange={(e) => setNewRecommendsLining(e.target.checked)}
-                  className="rounded border-cream-300 text-orange-600 focus:ring-orange-500"
+                  className="rounded border-[#C5CBD4] text-[#1E293B] focus:ring-[#1E293B]/25"
                 />
                 <span>{t('Recommend inner lining (Astra) at checkout', 'চেকআউটে আস্তর (Astra) সুপারিশ করুন')}</span>
               </label>
             ) : (
-              <span className="text-[11px] text-purple-950/55">
+              <span className="text-[11px] text-[#475569]">
                 {t('Automatically synced to drawers and storefront filters', 'ড্রয়ার ও স্টোরফ্রন্ট ফিল্টারে স্বয়ংক্রিয়ভাবে যুক্ত হবে')}
               </span>
             )}
             <button
               type="submit"
               disabled={busy}
-              className="px-3.5 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-3.5 py-2 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               {t('Add Option', 'যোগ করুন')}
@@ -377,20 +377,20 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
 
       {/* Search Bar */}
       <div className="relative">
-        <Search className="w-3.5 h-3.5 text-purple-950/45 absolute left-3 top-1/2 -translate-y-1/2" />
+        <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={t('Filter existing options...', 'বিদ্যমান অপশন খুঁজুন...')}
-          className="w-full pl-8 pr-3 py-2 bg-white border border-cream-300 rounded-lg text-xs text-purple-950 focus:outline-none focus:border-orange-500"
+          className="w-full pl-8 pr-3 py-2 bg-[#FCFBF8] border border-[#C5CBD4] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
         />
       </div>
 
       {/* Existing Options List */}
-      <div className="border border-cream-300 rounded-xl divide-y divide-cream-200 overflow-hidden bg-white">
+      <div className="border border-[#C5CBD4] rounded-xl divide-y divide-[#DCE0E6] overflow-hidden bg-[#FCFBF8]">
         {items.length === 0 ? (
-          <div className="py-8 px-4 text-center text-xs text-purple-950/55">
+          <div className="py-8 px-4 text-center text-xs text-[#475569]">
             {t('No options found. Add your first option above.', 'কোনো অপশন পাওয়া যায়নি। উপরে নতুন অপশন যোগ করুন।')}
           </div>
         ) : (
@@ -402,42 +402,42 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
             const otherItems = items.filter((o) => o.id !== item.id);
 
             return (
-              <div key={item.id} className="p-3 sm:px-4 hover:bg-cream-50/50 transition-colors space-y-2.5">
+              <div key={item.id} className="p-3 sm:px-4 hover:bg-[#F6F4EF] transition-colors space-y-2.5">
                 {isEditingRow ? (
                   <div className="space-y-2.5">
                     <div className={`grid grid-cols-1 gap-2 ${showSlugInput ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                       <div>
-                        <label className="block text-[11px] font-semibold text-purple-950/70 mb-1">
+                        <label className="block text-[11px] font-semibold text-[#334155] mb-1">
                           {t('English Name *', 'ইংরেজি নাম *')}
                         </label>
                         <input
                           type="text"
                           value={editNameEn}
                           onChange={(e) => setEditNameEn(e.target.value)}
-                          className="w-full px-2.5 py-1.5 bg-white border border-cream-300 rounded-lg text-xs text-purple-950 focus:outline-none focus:border-orange-500"
+                          className="w-full px-2.5 py-1.5 bg-[#FCFBF8] border border-[#C5CBD4] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
                         />
                       </div>
                       <div>
-                        <label className="block text-[11px] font-semibold text-purple-950/70 mb-1">
+                        <label className="block text-[11px] font-semibold text-[#334155] mb-1">
                           {t('Bengali Name', 'বাংলা নাম')}
                         </label>
                         <input
                           type="text"
                           value={editNameBn}
                           onChange={(e) => setEditNameBn(e.target.value)}
-                          className="w-full px-2.5 py-1.5 bg-white border border-cream-300 rounded-lg text-xs text-purple-950 focus:outline-none focus:border-orange-500"
+                          className="w-full px-2.5 py-1.5 bg-[#FCFBF8] border border-[#C5CBD4] rounded-lg text-xs text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
                         />
                       </div>
                       {showSlugInput && (
                         <div>
-                          <label className="block text-[11px] font-semibold text-purple-950/70 mb-1">
+                          <label className="block text-[11px] font-semibold text-[#334155] mb-1">
                             {t('Key / Slug', 'স্লাগ / কোড')}
                           </label>
                           <input
                             type="text"
                             value={editSlugOrKey}
                             onChange={(e) => setEditSlugOrKey(e.target.value)}
-                            className="w-full px-2.5 py-1.5 bg-white border border-cream-300 rounded-lg text-xs font-mono text-purple-950 focus:outline-none focus:border-orange-500"
+                            className="w-full px-2.5 py-1.5 bg-[#FCFBF8] border border-[#C5CBD4] rounded-lg text-xs font-mono text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
                           />
                         </div>
                       )}
@@ -445,17 +445,17 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       {attributeGroup === 'fabric_opacity' ? (
-                        <label className="inline-flex items-center gap-2 text-xs text-purple-950 cursor-pointer">
+                        <label className="inline-flex items-center gap-2 text-xs text-[#0F172A] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={editRecommendsLining}
                             onChange={(e) => setEditRecommendsLining(e.target.checked)}
-                            className="rounded border-cream-300 text-orange-600 focus:ring-orange-500"
+                            className="rounded border-[#C5CBD4] text-[#1E293B] focus:ring-[#1E293B]/25"
                           />
                           <span>{t('Lining recommended', 'আস্তর সুপারিশকৃত')}</span>
                         </label>
                       ) : (
-                        <span className="text-[11px] text-purple-950/60 tabular-nums">
+                        <span className="text-[11px] text-[#475569] tabular-nums">
                           {count > 0
                             ? t(`Saving updates ${count} linked item(s)`, `সেভ করলে ${count}টি আইটেমে আপডেট হবে`)
                             : t('Ready to save changes', 'পরিবর্তন সেভ করতে প্রস্তুত')}
@@ -466,7 +466,7 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
                         <button
                           type="button"
                           onClick={() => setEditingId(null)}
-                          className="px-3 py-1.5 rounded-lg border border-cream-300 bg-white text-xs font-semibold text-purple-950/75 hover:bg-cream-100 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-xs font-semibold text-[#334155] hover:bg-[#EFECE6] cursor-pointer"
                         >
                           {t('Cancel', 'বাতিল')}
                         </button>
@@ -474,7 +474,7 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
                           type="button"
                           disabled={busy || !editNameEn.trim()}
                           onClick={() => handleSaveEdit(item)}
-                          className="px-3 py-1.5 rounded-lg bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
                         >
                           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
                           {t('Save', 'সেভ')}
@@ -496,24 +496,24 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
                                   : getValueForAttr(item as ProductLibraryAttribute);
                               onSelectValue(val);
                             }}
-                            className={`text-sm font-semibold text-left hover:text-orange-700 transition-colors cursor-pointer ${
-                              isSelected ? 'text-orange-700' : 'text-purple-950'
+                            className={`text-sm font-semibold text-left hover:text-[#1E293B] transition-colors cursor-pointer ${
+                              isSelected ? 'text-[#1E293B]' : 'text-[#0F172A]'
                             }`}
                           >
                             {item.name_en}
                           </button>
                         ) : (
-                          <span className="text-sm font-semibold text-purple-950">{item.name_en}</span>
+                          <span className="text-sm font-semibold text-[#0F172A]">{item.name_en}</span>
                         )}
                         {item.name_bn && item.name_bn !== item.name_en && (
-                          <span className="text-xs text-purple-950/60">· {item.name_bn}</span>
+                          <span className="text-xs text-[#475569]">· {item.name_bn}</span>
                         )}
                         {isSelected && (
-                          <span className="text-[11px] font-semibold text-orange-700">· {t('Selected', 'নির্বাচিত')}</span>
+                          <span className="text-[11px] font-semibold text-[#1E293B]">· {t('Selected', 'নির্বাচিত')}</span>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 text-[11px] text-purple-950/60 mt-0.5 tabular-nums flex-wrap">
+                      <div className="flex items-center gap-2 text-[11px] text-[#475569] mt-0.5 tabular-nums flex-wrap">
                         {mode === 'category' ? (
                           <span className="font-mono">{(item as ProductLibraryCategory).slug}</span>
                         ) : (
@@ -549,7 +549,7 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
                                 : getValueForAttr(item as ProductLibraryAttribute);
                             onSelectValue(val);
                           }}
-                          className="px-2.5 py-1.5 rounded-lg border border-cream-300 bg-white hover:border-orange-500 hover:text-orange-700 text-[11px] font-semibold text-purple-950 cursor-pointer"
+                          className="px-2.5 py-1.5 rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] hover:border-[#1E293B] hover:text-[#1E293B] text-[11px] font-semibold text-[#0F172A] cursor-pointer"
                         >
                           {t('Use', 'নির্বাচন')}
                         </button>
@@ -559,7 +559,7 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
                           type="button"
                           onClick={() => startEdit(item)}
                           title={t('Edit option', 'এডিট করুন')}
-                          className="p-2 rounded-lg text-purple-950/70 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+                          className="p-2 rounded-lg text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] cursor-pointer"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
@@ -600,7 +600,7 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
                       <select
                         value={reassignTarget}
                         onChange={(e) => setReassignTarget(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-white border border-rose-300 rounded-lg text-xs text-purple-950 focus:outline-none"
+                        className="w-full px-2.5 py-1.5 bg-[#FCFBF8] border border-rose-300 rounded-lg text-xs text-[#0F172A] focus:outline-none"
                       >
                         {otherItems.map((other) => (
                           <option key={other.id} value={other.id}>
@@ -617,7 +617,7 @@ export const LibraryOptionsManagerModal: React.FC<LibraryOptionsManagerModalProp
                       <button
                         type="button"
                         onClick={() => setDeletingId(null)}
-                        className="px-3 py-1.5 rounded-lg border border-cream-300 bg-white text-xs font-semibold text-purple-950/75 hover:bg-cream-100 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-xs font-semibold text-[#334155] hover:bg-[#EFECE6] cursor-pointer"
                       >
                         {t('Cancel', 'বাতিল')}
                       </button>

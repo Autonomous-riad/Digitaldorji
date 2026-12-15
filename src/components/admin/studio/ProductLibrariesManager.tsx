@@ -545,8 +545,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
       />
 
       {/* Library Sub-Navigation + Search */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-cream-300">
-        <div className="inline-flex items-center gap-1 p-1 bg-cream-200/70 rounded-xl border border-cream-300 overflow-x-auto max-w-full">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#C5CBD4]">
+        <div className="inline-flex items-center gap-1 p-1 bg-[#EFECE6] rounded-xl border border-[#C5CBD4] overflow-x-auto max-w-full">
           {(
             [
               { id: 'categories', icon: Layers, labelEn: 'Categories', labelBn: 'ক্যাটাগরি', count: libraries.categories?.length || 0 },
@@ -570,26 +570,26 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-white text-purple-950 shadow-xs'
-                    : 'text-purple-950/70 hover:text-purple-950'
+                    ? 'bg-[#FCFBF8] text-[#0F172A] shadow-xs'
+                    : 'text-[#334155] hover:text-[#0F172A]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{t(item.labelEn, item.labelBn)}</span>
-                <span className="text-[11px] font-mono tabular-nums text-purple-900/50">{item.count}</span>
+                <span className="text-[11px] font-mono tabular-nums text-[#64748B]">{item.count}</span>
               </button>
             );
           })}
         </div>
 
         <div className="relative w-full md:w-64">
-          <Search className="w-3.5 h-3.5 text-purple-900/50 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('Filter library items...', 'লাইব্রেরি খুঁজুন...')}
-            className="w-full pl-8 pr-3 py-1.5 bg-white border border-cream-300 rounded-xl text-xs text-purple-950 placeholder:text-purple-900/40 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+            className="w-full pl-8 pr-3 py-1.5 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:ring-2 focus:ring-[#1E293B]/20"
           />
         </div>
       </div>
@@ -600,13 +600,13 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
       {subTab === 'categories' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left: Form */}
-          <form onSubmit={handleSaveCategory} className="lg:col-span-4 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+          <form onSubmit={handleSaveCategory} className="lg:col-span-4 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-purple-950">
+              <h3 className="text-sm font-bold text-[#0F172A]">
                 {editingCatId ? t('Edit Category', 'ক্যাটাগরি এডিট') : t('New Category', 'নতুন ক্যাটাগরি')}
               </h3>
               {editingCatId && (
-                <button type="button" onClick={resetCatForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                <button type="button" onClick={resetCatForm} className="text-xs text-[#475569] hover:text-[#0F172A] cursor-pointer">
                   {t('Cancel', 'বাতিল')}
                 </button>
               )}
@@ -614,33 +614,33 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">{t('English Name *', 'ইংরেজি নাম *')}</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">{t('English Name *', 'ইংরেজি নাম *')}</label>
                 <input
                   type="text"
                   required
                   value={catForm.name_en}
                   onChange={(e) => setCatForm((p) => ({ ...p, name_en: e.target.value }))}
                   placeholder="e.g., Festive Panjabi"
-                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+                  className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1E293B]/20"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Name', 'বাংলা নাম')}</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">{t('Bengali Name', 'বাংলা নাম')}</label>
                 <input
                   type="text"
                   value={catForm.name_bn}
                   onChange={(e) => setCatForm((p) => ({ ...p, name_bn: e.target.value }))}
                   placeholder="যেমন: উৎসবের পাঞ্জাবি"
-                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+                  className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1E293B]/20"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Applies To', 'প্রযোজ্য ক্ষেত্র')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Applies To', 'প্রযোজ্য ক্ষেত্র')}</label>
                   <select
                     value={catForm.scope}
                     onChange={(e) => setCatForm((p) => ({ ...p, scope: e.target.value as LibraryScope }))}
-                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   >
                     <option value="all">{t('All Products', 'সব প্রোডাক্ট')}</option>
                     <option value="ready_made">{t('Ready-Made', 'রেডিমেড')}</option>
@@ -649,34 +649,34 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('URL Slug', 'স্লাগ')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('URL Slug', 'স্লাগ')}</label>
                   <input
                     type="text"
                     value={catForm.slug}
                     onChange={(e) => setCatForm((p) => ({ ...p, slug: e.target.value }))}
                     placeholder="auto-generated"
-                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px] text-purple-950 focus:outline-none"
+                    className="w-full px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px] text-[#0F172A] focus:outline-none"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">{t('Short Description (EN)', 'সংক্ষিপ্ত বিবরণ (ইংরেজি)')}</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">{t('Short Description (EN)', 'সংক্ষিপ্ত বিবরণ (ইংরেজি)')}</label>
                 <textarea
                   rows={2}
                   value={catForm.description_en}
                   onChange={(e) => setCatForm((p) => ({ ...p, description_en: e.target.value }))}
                   placeholder="Optional storefront description..."
-                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Description (BN)', 'বাংলা বিবরণ')}</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">{t('Bengali Description (BN)', 'বাংলা বিবরণ')}</label>
                 <textarea
                   rows={2}
                   value={catForm.description_bn}
                   onChange={(e) => setCatForm((p) => ({ ...p, description_bn: e.target.value }))}
                   placeholder="ঐচ্ছিক বাংলা বিবরণ..."
-                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                 />
               </div>
               <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
@@ -684,16 +684,16 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   type="checkbox"
                   checked={catForm.active}
                   onChange={(e) => setCatForm((p) => ({ ...p, active: e.target.checked }))}
-                  className="rounded border-cream-400 text-purple-950 focus:ring-purple-900"
+                  className="rounded border-[#94A3B8] text-[#0F172A] focus:ring-[#1E293B]/25"
                 />
-                <span className="font-medium text-purple-950">{t('Active in storefront & studio', 'স্টোরফ্রন্ট ও স্টুডিওতে সচল')}</span>
+                <span className="font-medium text-[#0F172A]">{t('Active in storefront & studio', 'স্টোরফ্রন্ট ও স্টুডিওতে সচল')}</span>
               </label>
             </div>
 
             <button
               type="submit"
               disabled={saving || !canWrite}
-              className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-2 px-4 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               <span>{editingCatId ? t('Update Category', 'ক্যাটাগরি আপডেট') : t('Save Category', 'ক্যাটাগরি যোগ করুন')}</span>
@@ -701,30 +701,30 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
           </form>
 
           {/* Right: Table */}
-          <div className="lg:col-span-8 bg-white rounded-xl border border-cream-300 overflow-hidden">
+          <div className="lg:col-span-8 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] overflow-hidden">
             {filteredCategories.length === 0 ? (
-              <div className="p-10 text-center text-xs text-purple-900/60">
+              <div className="p-10 text-center text-xs text-[#475569]">
                 <Tag className="w-6 h-6 mx-auto mb-2 opacity-40" />
                 <p>{t('No categories match your search.', 'কোনো ক্যাটাগরি পাওয়া যায়নি।')}</p>
               </div>
             ) : (
-              <div className="divide-y divide-cream-200">
+              <div className="divide-y divide-[#DCE0E6]">
                 {filteredCategories.map((cat) => {
                   const catUseCount = usage?.categories?.[cat.id] || 0;
                   const sameScopeAlternatives = (libraries.categories || []).filter(
                     (other) => other.id !== cat.id && (other.scope === cat.scope || cat.scope === 'all' || other.scope === 'all')
                   );
                   return (
-                    <div key={cat.id} className="px-4 py-3 space-y-2 hover:bg-cream-50/70 transition-colors">
+                    <div key={cat.id} className="px-4 py-3 space-y-2 hover:bg-[#F6F4EF] transition-colors">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-semibold text-purple-950 truncate">{cat.name_en}</span>
+                            <span className="text-sm font-semibold text-[#0F172A] truncate">{cat.name_en}</span>
                             {cat.name_bn && cat.name_bn !== cat.name_en && (
-                              <span className="text-xs text-purple-900/60 truncate">· {cat.name_bn}</span>
+                              <span className="text-xs text-[#475569] truncate">· {cat.name_bn}</span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 text-[11px] text-purple-900/60 mt-0.5 tabular-nums flex-wrap">
+                          <div className="flex items-center gap-2 text-[11px] text-[#475569] mt-0.5 tabular-nums flex-wrap">
                             <span className="font-mono">/{cat.slug}</span>
                             <span aria-hidden="true">·</span>
                             <span>{t(SCOPE_LABELS[cat.scope]?.en || cat.scope, SCOPE_LABELS[cat.scope]?.bn || cat.scope)}</span>
@@ -753,7 +753,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                                   active: cat.active !== false
                                 });
                               }}
-                              className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                              className="p-1.5 text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded-lg cursor-pointer"
                               title={t('Edit', 'এডিট')}
                             >
                               <Edit2 className="w-3.5 h-3.5" />
@@ -791,7 +791,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               <select
                                 value={reassignTarget}
                                 onChange={(e) => setReassignTarget(e.target.value)}
-                                className="w-full px-2 py-1 bg-white border border-rose-300 rounded text-xs text-purple-950"
+                                className="w-full px-2 py-1 bg-[#FCFBF8] border border-rose-300 rounded text-xs text-[#0F172A]"
                               >
                                 {sameScopeAlternatives.map((alt) => (
                                   <option key={alt.id} value={alt.id}>
@@ -813,7 +813,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="px-2.5 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
+                              className="px-2.5 py-1 bg-[#FCFBF8] border border-[#C5CBD4] text-[#0F172A] rounded text-[11px] cursor-pointer"
                             >
                               {t('Cancel', 'বাতিল')}
                             </button>
@@ -834,13 +834,13 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
          ========================================== */}
       {subTab === 'sizes' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form onSubmit={handleSaveSize} className="lg:col-span-4 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+          <form onSubmit={handleSaveSize} className="lg:col-span-4 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-purple-950">
+              <h3 className="text-sm font-bold text-[#0F172A]">
                 {editingSizeId ? t('Edit Size', 'সাইজ এডিট') : t('New Size Preset', 'নতুন সাইজ')}
               </h3>
               {editingSizeId && (
-                <button type="button" onClick={resetSizeForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                <button type="button" onClick={resetSizeForm} className="text-xs text-[#475569] hover:text-[#0F172A] cursor-pointer">
                   {t('Cancel', 'বাতিল')}
                 </button>
               )}
@@ -849,22 +849,22 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Size Code *', 'সাইজ কোড *')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Size Code *', 'সাইজ কোড *')}</label>
                   <input
                     type="text"
                     required
                     value={sizeForm.code}
                     onChange={(e) => setSizeForm((p) => ({ ...p, code: e.target.value }))}
                     placeholder="e.g., 3XL or 48"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Group', 'গ্রুপ')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Group', 'গ্রুপ')}</label>
                   <select
                     value={sizeForm.group}
                     onChange={(e) => setSizeForm((p) => ({ ...p, group: e.target.value as any }))}
-                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   >
                     <option value="adult">{t('Adult (XS–XXL)', 'অ্যাডাল্ট')}</option>
                     <option value="numeric">{t('Numeric (38–48)', 'সংখ্যাগত')}</option>
@@ -875,34 +875,34 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('English Label', 'ইংরেজি লেবেল')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('English Label', 'ইংরেজি লেবেল')}</label>
                   <input
                     type="text"
                     value={sizeForm.label_en}
                     onChange={(e) => setSizeForm((p) => ({ ...p, label_en: e.target.value }))}
                     placeholder="e.g., Triple XL (3XL)"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Label', 'বাংলা লেবেল')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Bengali Label', 'বাংলা লেবেল')}</label>
                   <input
                     type="text"
                     value={sizeForm.label_bn}
                     onChange={(e) => setSizeForm((p) => ({ ...p, label_bn: e.target.value }))}
                     placeholder="যেমন: ৩এক্সএল"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
               </div>
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">{t('Default Measurements (Optional)', 'ডিফল্ট মাপ (ঐচ্ছিক)')}</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">{t('Default Measurements (Optional)', 'ডিফল্ট মাপ (ঐচ্ছিক)')}</label>
                 <div className="grid grid-cols-2 gap-2">
-                  <input type="text" value={sizeForm.chest} onChange={(e) => setSizeForm((p) => ({ ...p, chest: e.target.value }))} placeholder='Chest (40")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px]" />
-                  <input type="text" value={sizeForm.waist} onChange={(e) => setSizeForm((p) => ({ ...p, waist: e.target.value }))} placeholder='Waist (34")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px]" />
-                  <input type="text" value={sizeForm.length} onChange={(e) => setSizeForm((p) => ({ ...p, length: e.target.value }))} placeholder='Length (42")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px]" />
-                  <input type="text" value={sizeForm.shoulder} onChange={(e) => setSizeForm((p) => ({ ...p, shoulder: e.target.value }))} placeholder='Shoulder (18")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px]" />
-                  <input type="text" value={sizeForm.sleeve} onChange={(e) => setSizeForm((p) => ({ ...p, sleeve: e.target.value }))} placeholder='Sleeve (24.5")' className="px-2.5 py-1.5 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px] col-span-2" />
+                  <input type="text" value={sizeForm.chest} onChange={(e) => setSizeForm((p) => ({ ...p, chest: e.target.value }))} placeholder='Chest (40")' className="px-2.5 py-1.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px]" />
+                  <input type="text" value={sizeForm.waist} onChange={(e) => setSizeForm((p) => ({ ...p, waist: e.target.value }))} placeholder='Waist (34")' className="px-2.5 py-1.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px]" />
+                  <input type="text" value={sizeForm.length} onChange={(e) => setSizeForm((p) => ({ ...p, length: e.target.value }))} placeholder='Length (42")' className="px-2.5 py-1.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px]" />
+                  <input type="text" value={sizeForm.shoulder} onChange={(e) => setSizeForm((p) => ({ ...p, shoulder: e.target.value }))} placeholder='Shoulder (18")' className="px-2.5 py-1.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px]" />
+                  <input type="text" value={sizeForm.sleeve} onChange={(e) => setSizeForm((p) => ({ ...p, sleeve: e.target.value }))} placeholder='Sleeve (24.5")' className="px-2.5 py-1.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px] col-span-2" />
                 </div>
               </div>
               <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
@@ -910,54 +910,143 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   type="checkbox"
                   checked={sizeForm.active}
                   onChange={(e) => setSizeForm((p) => ({ ...p, active: e.target.checked }))}
-                  className="rounded border-cream-400 text-purple-950 focus:ring-purple-900"
+                  className="rounded border-[#94A3B8] text-[#0F172A] focus:ring-[#1E293B]/25"
                 />
-                <span className="font-medium text-purple-950">{t('Active in matrix & size pickers', 'সাইজ ও ম্যাট্রিক্স পিকারে সচল')}</span>
+                <span className="font-medium text-[#0F172A]">{t('Active in matrix & size pickers', 'সাইজ ও ম্যাট্রিক্স পিকারে সচল')}</span>
               </label>
             </div>
 
             <button
               type="submit"
               disabled={saving || !canWrite}
-              className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-2 px-4 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               <span>{editingSizeId ? t('Update Size', 'সাইজ আপডেট') : t('Save Size', 'সাইজ যোগ করুন')}</span>
             </button>
           </form>
 
-          <div className="lg:col-span-8 bg-white rounded-xl border border-cream-300 overflow-hidden">
-            <div className="overflow-x-auto">
+          <div className="lg:col-span-8 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden">
+            {/* Mobile Size Cards */}
+            <div className="md:hidden divide-y divide-[#DCE0E6]">
+              {filteredSizes.map((sz) => {
+                const m = sz.default_measurements || {};
+                const summary = [
+                  m.chest ? `${t('Chest', 'বুক')} ${m.chest}` : '',
+                  m.waist ? `${t('Waist', 'কোমর')} ${m.waist}` : '',
+                  m.length ? `${t('Len', 'লম্বা')} ${m.length}` : '',
+                  m.shoulder ? `${t('Shld', 'কাঁধ')} ${m.shoulder}` : ''
+                ].filter(Boolean).join(' · ');
+
+                return (
+                  <div key={sz.id} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono font-bold text-sm text-[#0F172A] tabular-nums">{sz.code}</span>
+                          <span className="text-xs text-[#475569]">{t(sz.label_en, sz.label_bn || sz.label_en)}</span>
+                          <span className="text-xs text-[#64748B] capitalize">· {sz.group}</span>
+                          {sz.active === false && (
+                            <span className="text-[11px] font-semibold text-amber-700">· {t('Hidden', 'লুকানো')}</span>
+                          )}
+                        </div>
+                        <div className="font-mono text-[11px] tabular-nums text-[#475569] mt-1">
+                          {summary || '—'}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingSizeId(sz.id);
+                              setSizeForm({
+                                code: sz.code,
+                                label_en: sz.label_en,
+                                label_bn: sz.label_bn || '',
+                                group: sz.group,
+                                chest: m.chest || '',
+                                waist: m.waist || '',
+                                length: m.length || '',
+                                shoulder: m.shoulder || '',
+                                sleeve: m.sleeve || '',
+                                active: sz.active !== false
+                              });
+                            }}
+                            aria-label={t('Edit size', 'সাইজ এডিট')}
+                            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#334155] hover:text-[#0F172A] bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] rounded-xl cursor-pointer"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {canDelete && (
+                          confirmDeleteId === sz.id ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteSize(sz.id)}
+                                className="min-h-[40px] px-3 bg-rose-600 text-white rounded-xl text-xs font-semibold cursor-pointer"
+                              >
+                                {t('Yes', 'হ্যাঁ')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="min-h-[40px] px-3 bg-[#FCFBF8] border border-[#C5CBD4] text-[#0F172A] rounded-xl text-xs cursor-pointer"
+                              >
+                                {t('No', 'না')}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(sz.id)}
+                              aria-label={t('Delete size', 'সাইজ মুছুন')}
+                              className="min-w-[40px] min-h-[40px] flex items-center justify-center text-rose-600 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-xl cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Size Table */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
-                  <tr className="border-b border-cream-300 bg-cream-50 text-[11px] font-semibold text-purple-900/70">
+                  <tr className="border-b border-[#DCE0E6] bg-[#F6F4EF] text-[11px] font-semibold text-[#475569]">
                     <th className="py-2.5 px-4">{t('Size', 'সাইজ')}</th>
                     <th className="py-2.5 px-3">{t('Group', 'গ্রুপ')}</th>
                     <th className="py-2.5 px-3">{t('Default Chart', 'ডিফল্ট চার্ট')}</th>
                     <th className="py-2.5 px-4 text-right">{t('Actions', 'অ্যাকশন')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-cream-200">
+                <tbody className="divide-y divide-[#DCE0E6]">
                   {filteredSizes.map((sz) => {
                     const m = sz.default_measurements || {};
                     const summary = [
-                      m.chest ? `Chest ${m.chest}` : '',
-                      m.waist ? `Waist ${m.waist}` : '',
-                      m.length ? `Len ${m.length}` : '',
-                      m.shoulder ? `Shld ${m.shoulder}` : ''
+                      m.chest ? `${t('Chest', 'বুক')} ${m.chest}` : '',
+                      m.waist ? `${t('Waist', 'কোমর')} ${m.waist}` : '',
+                      m.length ? `${t('Len', 'লম্বা')} ${m.length}` : '',
+                      m.shoulder ? `${t('Shld', 'কাঁধ')} ${m.shoulder}` : ''
                     ].filter(Boolean).join(' · ');
 
                     return (
-                      <tr key={sz.id} className="hover:bg-cream-50/70 transition-colors">
+                      <tr key={sz.id} className="hover:bg-[#F6F4EF] transition-colors">
                         <td className="py-2.5 px-4">
-                          <span className="font-mono font-bold text-purple-950 tabular-nums">{sz.code}</span>
-                          <span className="text-purple-900/60 ml-2">{sz.label_en}</span>
+                          <span className="font-mono font-bold text-[#0F172A] tabular-nums">{sz.code}</span>
+                          <span className="text-[#475569] ml-2">{t(sz.label_en, sz.label_bn || sz.label_en)}</span>
                           {sz.active === false && (
                             <span className="ml-2 text-[11px] font-medium text-amber-700">{t('Hidden', 'লুকানো')}</span>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 capitalize text-purple-900/70">{sz.group}</td>
-                        <td className="py-2.5 px-3 font-mono text-[11px] tabular-nums text-purple-900/70">
+                        <td className="py-2.5 px-3 capitalize text-[#475569]">{sz.group}</td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] tabular-nums text-[#475569]">
                           {summary || '—'}
                         </td>
                         <td className="py-2.5 px-4 text-right">
@@ -980,7 +1069,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                                     active: sz.active !== false
                                   });
                                 }}
-                                className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                                className="p-2 text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded-lg cursor-pointer"
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
                               </button>
@@ -991,14 +1080,14 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteSize(sz.id)}
-                                    className="px-2 py-1 bg-rose-600 text-white rounded text-[11px] font-semibold cursor-pointer"
+                                    className="px-2.5 py-1 bg-rose-600 text-white rounded-lg text-[11px] font-semibold cursor-pointer"
                                   >
                                     {t('Confirm', 'হ্যাঁ')}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteId(null)}
-                                    className="px-2 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
+                                    className="px-2.5 py-1 bg-[#FCFBF8] border border-[#C5CBD4] text-[#0F172A] rounded-lg text-[11px] cursor-pointer"
                                   >
                                     {t('Cancel', 'বাতিল')}
                                   </button>
@@ -1007,7 +1096,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteId(sz.id)}
-                                  className="p-1.5 text-rose-600/70 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                  className="p-2 text-rose-600/80 hover:text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -1030,13 +1119,13 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
          ========================================== */}
       {subTab === 'colors' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form onSubmit={handleSaveColor} className="lg:col-span-4 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+          <form onSubmit={handleSaveColor} className="lg:col-span-4 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-purple-950">
+              <h3 className="text-sm font-bold text-[#0F172A]">
                 {editingColorId ? t('Edit Color Swatch', 'রঙ এডিট') : t('New Color Swatch', 'নতুন রঙ')}
               </h3>
               {editingColorId && (
-                <button type="button" onClick={resetColorForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                <button type="button" onClick={resetColorForm} className="text-xs text-[#475569] hover:text-[#0F172A] cursor-pointer">
                   {t('Cancel', 'বাতিল')}
                 </button>
               )}
@@ -1044,52 +1133,52 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">{t('English Color Name *', 'রঙের নাম (ইংরেজি) *')}</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">{t('English Color Name *', 'রঙের নাম (ইংরেজি) *')}</label>
                 <input
                   type="text"
                   required
                   value={colorForm.name_en}
                   onChange={(e) => setColorForm((p) => ({ ...p, name_en: e.target.value }))}
                   placeholder="e.g., Royal Emerald"
-                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                 />
               </div>
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Name', 'বাংলা নাম')}</label>
+                <label className="block font-semibold text-[#0F172A] mb-1">{t('Bengali Name', 'বাংলা নাম')}</label>
                 <input
                   type="text"
                   value={colorForm.name_bn}
                   onChange={(e) => setColorForm((p) => ({ ...p, name_bn: e.target.value }))}
                   placeholder="যেমন: পান্না সবুজ"
-                  className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                  className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                 />
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Swatch Color', 'রঙ নির্বাচন')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Swatch Color', 'রঙ নির্বাচন')}</label>
                   <div className="flex items-center gap-2">
                     <input
                       type="color"
                       value={colorForm.hex}
                       onChange={(e) => setColorForm((p) => ({ ...p, hex: e.target.value.toUpperCase() }))}
-                      className="w-9 h-9 rounded-lg border border-cream-300 cursor-pointer p-0.5 bg-white shrink-0"
+                      className="w-9 h-9 rounded-lg border border-[#C5CBD4] cursor-pointer p-0.5 bg-[#FCFBF8] shrink-0"
                     />
                     <input
                       type="text"
                       value={colorForm.hex}
                       onChange={(e) => setColorForm((p) => ({ ...p, hex: e.target.value.toUpperCase() }))}
-                      className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px] uppercase"
+                      className="w-full px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px] uppercase"
                     />
                   </div>
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block font-semibold text-purple-950">{t('Color Family', 'রঙের ধরন')}</label>
+                    <label className="block font-semibold text-[#0F172A]">{t('Color Family', 'রঙের ধরন')}</label>
                     {(canCreate || canEdit || canDelete) && (
                       <button
                         type="button"
                         onClick={() => setManageModalGroup('color_family')}
-                        className="text-[11px] font-semibold text-orange-700 hover:text-orange-800 inline-flex items-center gap-1 cursor-pointer"
+                        className="text-[11px] font-semibold text-[#1E293B] hover:text-[#1E293B] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Settings2 className="w-3 h-3" />
                         {t('Manage', 'ম্যানেজ')}
@@ -1099,7 +1188,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   <select
                     value={colorForm.family}
                     onChange={(e) => setColorForm((p) => ({ ...p, family: e.target.value }))}
-                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   >
                     {!colorFamilies.some((cf) => cf.key === colorForm.family) && colorForm.family && (
                       <option value={colorForm.family}>{colorForm.family}</option>
@@ -1117,28 +1206,28 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   type="checkbox"
                   checked={colorForm.active}
                   onChange={(e) => setColorForm((p) => ({ ...p, active: e.target.checked }))}
-                  className="rounded border-cream-400 text-purple-950 focus:ring-purple-900"
+                  className="rounded border-[#94A3B8] text-[#0F172A] focus:ring-[#1E293B]/25"
                 />
-                <span className="font-medium text-purple-950">{t('Active in color pickers', 'কালার পিকারে সচল')}</span>
+                <span className="font-medium text-[#0F172A]">{t('Active in color pickers', 'কালার পিকারে সচল')}</span>
               </label>
             </div>
 
             <button
               type="submit"
               disabled={saving || !canWrite}
-              className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-2 px-4 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               <span>{editingColorId ? t('Update Color', 'রঙ আপডেট') : t('Save Color', 'রঙ যোগ করুন')}</span>
             </button>
           </form>
 
-          <div className="lg:col-span-8 bg-white rounded-xl border border-cream-300 p-4">
+          <div className="lg:col-span-8 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] p-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {filteredColors.map((clr) => (
                 <div
                   key={clr.id}
-                  className="px-3.5 py-2.5 rounded-lg border border-cream-200 flex items-center justify-between gap-3 hover:bg-cream-50/70 transition-colors"
+                  className="px-3.5 py-2.5 rounded-lg border border-[#DCE0E6] flex items-center justify-between gap-3 hover:bg-[#F6F4EF] transition-colors"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <span
@@ -1146,8 +1235,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                       style={{ backgroundColor: clr.hex }}
                     />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-purple-950 truncate">{clr.name_en}</p>
-                      <p className="text-[11px] text-purple-900/60 font-mono truncate">
+                      <p className="text-xs font-semibold text-[#0F172A] truncate">{clr.name_en}</p>
+                      <p className="text-[11px] text-[#475569] font-mono truncate">
                         {clr.hex} · {clr.family}
                         {clr.active === false && (
                           <span className="ml-1.5 font-sans text-amber-700 font-medium">· {t('Hidden', 'লুকানো')}</span>
@@ -1169,7 +1258,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                             active: clr.active !== false
                           });
                         }}
-                        className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                        className="p-1.5 text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded-lg cursor-pointer"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
@@ -1187,7 +1276,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
+                            className="px-2 py-1 bg-[#FCFBF8] border border-[#C5CBD4] text-[#0F172A] rounded text-[11px] cursor-pointer"
                           >
                             {t('Cancel', 'বাতিল')}
                           </button>
@@ -1215,13 +1304,13 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
          ========================================== */}
       {subTab === 'designs' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form onSubmit={handleSaveDesign} className="lg:col-span-5 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+          <form onSubmit={handleSaveDesign} className="lg:col-span-5 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-purple-950">
+              <h3 className="text-sm font-bold text-[#0F172A]">
                 {editingDesignId ? t('Edit Design Template', 'ডিজাইন টেমপ্লেট এডিট') : t('New Design Template', 'নতুন ডিজাইন টেমপ্লেট')}
               </h3>
               {editingDesignId && (
-                <button type="button" onClick={resetDesignForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                <button type="button" onClick={resetDesignForm} className="text-xs text-[#475569] hover:text-[#0F172A] cursor-pointer">
                   {t('Cancel', 'বাতিল')}
                 </button>
               )}
@@ -1230,24 +1319,24 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Group Name (EN) *', 'গ্রুপ নাম (ইংরেজি) *')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Group Name (EN) *', 'গ্রুপ নাম (ইংরেজি) *')}</label>
                   <input
                     type="text"
                     required
                     value={designForm.name_en}
                     onChange={(e) => setDesignForm((p) => ({ ...p, name_en: e.target.value }))}
                     placeholder="e.g., Collar Style"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Group Name (BN)', 'বাংলা নাম')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Group Name (BN)', 'বাংলা নাম')}</label>
                   <input
                     type="text"
                     value={designForm.name_bn}
                     onChange={(e) => setDesignForm((p) => ({ ...p, name_bn: e.target.value }))}
                     placeholder="যেমন: কলার ডিজাইন"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
               </div>
@@ -1255,12 +1344,12 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
               <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block font-semibold text-purple-950">{t('Design Category', 'ডিজাইনের ধরন')}</label>
+                    <label className="block font-semibold text-[#0F172A]">{t('Design Category', 'ডিজাইনের ধরন')}</label>
                     {(canCreate || canEdit || canDelete) && (
                       <button
                         type="button"
                         onClick={() => setManageModalGroup('design_type')}
-                        className="text-[11px] font-semibold text-orange-700 hover:text-orange-800 inline-flex items-center gap-1 cursor-pointer"
+                        className="text-[11px] font-semibold text-[#1E293B] hover:text-[#1E293B] inline-flex items-center gap-1 cursor-pointer"
                       >
                         <Settings2 className="w-3 h-3" />
                         {t('Manage', 'ম্যানেজ')}
@@ -1270,7 +1359,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   <select
                     value={designForm.type}
                     onChange={(e) => setDesignForm((p) => ({ ...p, type: e.target.value }))}
-                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   >
                     {!designTypes.some((dt) => dt.key === designForm.type) && designForm.type && (
                       <option value={designForm.type}>{designForm.type}</option>
@@ -1281,11 +1370,11 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Applies To', 'প্রযোজ্য')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Applies To', 'প্রযোজ্য')}</label>
                   <select
                     value={designForm.scope}
                     onChange={(e) => setDesignForm((p) => ({ ...p, scope: e.target.value as any }))}
-                    className="w-full px-2.5 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-2.5 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   >
                     <option value="all">{t('Ready-Made & Bespoke', 'রেডিমেড ও কাস্টম উভয়ই')}</option>
                     <option value="ready_made">{t('Ready-Made Only', 'শুধু রেডিমেড')}</option>
@@ -1299,21 +1388,21 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   type="checkbox"
                   checked={designForm.required}
                   onChange={(e) => setDesignForm((p) => ({ ...p, required: e.target.checked }))}
-                  className="rounded border-cream-400 text-purple-950"
+                  className="rounded border-[#94A3B8] text-[#0F172A]"
                 />
-                <span className="font-medium text-purple-950">{t('Required selection for customers', 'গ্রাহকের জন্য বাধ্যতামূলক নির্বাচন')}</span>
+                <span className="font-medium text-[#0F172A]">{t('Required selection for customers', 'গ্রাহকের জন্য বাধ্যতামূলক নির্বাচন')}</span>
               </label>
 
               {/* Nested Options Builder */}
-              <div className="pt-2 border-t border-cream-200 space-y-2">
+              <div className="pt-2 border-t border-[#DCE0E6] space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-purple-950">
+                  <span className="font-bold text-[#0F172A]">
                     {t('Design Options', 'ডিজাইন অপশনসমূহ')} ({designForm.options.length})
                   </span>
                   <button
                     type="button"
                     onClick={addEmptyDesignOption}
-                    className="px-2.5 py-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 bg-[#EFECE6] hover:bg-[#EFECE6] text-[#0F172A] rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>{t('Add Option', 'অপশন যোগ')}</span>
@@ -1321,13 +1410,13 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                 </div>
 
                 {designForm.options.length === 0 ? (
-                  <p className="text-[11px] text-purple-900/55 py-2">
+                  <p className="text-[11px] text-[#475569] py-2">
                     {t('Click "Add Option" to add selectable styles and extra charges.', 'নতুন স্টাইল ও চার্জ যোগ করতে "অপশন যোগ" ক্লিক করুন।')}
                   </p>
                 ) : (
                   <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
                     {designForm.options.map((opt, idx) => (
-                      <div key={opt.id || idx} className={`p-2.5 rounded-lg border space-y-2 ${opt.active === false ? 'bg-cream-100/60 border-cream-300 opacity-75' : 'bg-cream-50 border-cream-200'}`}>
+                      <div key={opt.id || idx} className={`p-2.5 rounded-lg border space-y-2 ${opt.active === false ? 'bg-[#EFECE6] border-[#C5CBD4] opacity-75' : 'bg-[#F6F4EF] border-[#DCE0E6]'}`}>
                         <div className="flex items-center gap-2">
                           <input
                             ref={(el) => {
@@ -1345,7 +1434,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               }))
                             }
                             placeholder="Option name (EN)"
-                            className="flex-1 px-2.5 py-1.5 bg-white border border-cream-300 rounded text-xs"
+                            className="flex-1 px-2.5 py-1.5 bg-[#FCFBF8] border border-[#C5CBD4] rounded text-xs"
                           />
                           <NumericInput
                             min={0}
@@ -1357,7 +1446,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               }))
                             }
                             placeholder="+৳"
-                            className="w-20 px-2 py-1.5 bg-white border border-cream-300 rounded font-mono text-xs tabular-nums"
+                            className="w-20 px-2 py-1.5 bg-[#FCFBF8] border border-[#C5CBD4] rounded font-mono text-xs tabular-nums"
                           />
                           <button
                             type="button"
@@ -1384,9 +1473,9 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               }))
                             }
                             placeholder="বাংলা নাম"
-                            className="flex-1 px-2.5 py-1 bg-white border border-cream-300 rounded text-[11px]"
+                            className="flex-1 px-2.5 py-1 bg-[#FCFBF8] border border-[#C5CBD4] rounded text-[11px]"
                           />
-                          <label className="inline-flex items-center gap-1 text-[11px] text-purple-950 cursor-pointer shrink-0">
+                          <label className="inline-flex items-center gap-1 text-[11px] text-[#0F172A] cursor-pointer shrink-0">
                             <input
                               type="radio"
                               name="design-default-option"
@@ -1397,11 +1486,11 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                                   options: p.options.map((o, i) => ({ ...o, is_default: i === idx }))
                                 }))
                               }
-                              className="text-purple-950 cursor-pointer"
+                              className="text-[#0F172A] cursor-pointer"
                             />
                             <span>{t('Default', 'ডিফল্ট')}</span>
                           </label>
-                          <label className="inline-flex items-center gap-1 text-[11px] text-purple-950 cursor-pointer shrink-0">
+                          <label className="inline-flex items-center gap-1 text-[11px] text-[#0F172A] cursor-pointer shrink-0">
                             <input
                               type="checkbox"
                               checked={opt.active !== false}
@@ -1411,7 +1500,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                                   options: p.options.map((o, i) => (i === idx ? { ...o, active: e.target.checked } : o))
                                 }))
                               }
-                              className="rounded border-cream-400 text-purple-950 cursor-pointer"
+                              className="rounded border-[#94A3B8] text-[#0F172A] cursor-pointer"
                             />
                             <span>{t('Active', 'সচল')}</span>
                           </label>
@@ -1422,7 +1511,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               src={opt.image_url}
                               alt={opt.label_en || 'Option'}
                               referrerPolicy="no-referrer"
-                              className="w-7 h-7 rounded object-cover border border-cream-300 bg-white shrink-0"
+                              className="w-7 h-7 rounded object-cover border border-[#C5CBD4] bg-[#FCFBF8] shrink-0"
                             />
                           )}
                           <input
@@ -1435,7 +1524,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               }))
                             }
                             placeholder={t('Image URL (optional)', 'ছবির লিংক (ঐচ্ছিক)')}
-                            className="flex-1 px-2 py-1 bg-white border border-cream-300 rounded text-[11px] font-mono"
+                            className="flex-1 px-2 py-1 bg-[#FCFBF8] border border-[#C5CBD4] rounded text-[11px] font-mono"
                           />
                           <button
                             type="button"
@@ -1443,7 +1532,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               pendingUploadIdxRef.current = idx;
                               optionFileInputRef.current?.click();
                             }}
-                            className="px-2 py-1 bg-white border border-cream-300 hover:bg-cream-100 rounded text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
+                            className="px-2 py-1 bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] rounded text-[11px] flex items-center gap-1 cursor-pointer shrink-0"
                           >
                             {uploadingOptionIdx === idx ? (
                               <Loader2 className="w-3 h-3 animate-spin" />
@@ -1478,25 +1567,25 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
             <button
               type="submit"
               disabled={saving || !canWrite}
-              className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full py-2 px-4 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               <span>{editingDesignId ? t('Update Template', 'টেমপ্লেট আপডেট') : t('Save Design Template', 'টেমপ্লেট সেভ করুন')}</span>
             </button>
           </form>
 
-          <div className="lg:col-span-7 bg-white rounded-xl border border-cream-300 divide-y divide-cream-200 overflow-hidden">
+          <div className="lg:col-span-7 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] divide-y divide-[#DCE0E6] overflow-hidden">
             {filteredDesigns.length === 0 ? (
-              <div className="p-10 text-center text-xs text-purple-900/60">
+              <div className="p-10 text-center text-xs text-[#475569]">
                 <p>{t('No design templates yet. Create your first reusable design group on the left.', 'কোনো ডিজাইন টেমপ্লেট পাওয়া যায়নি।')}</p>
               </div>
             ) : (
               filteredDesigns.map((tpl) => (
-                <div key={tpl.id} className="p-4 hover:bg-cream-50/70 transition-colors">
+                <div key={tpl.id} className="p-4 hover:bg-[#F6F4EF] transition-colors">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <h4 className="text-sm font-bold text-purple-950">{tpl.name_en}</h4>
-                      <div className="flex items-center gap-2 text-[11px] text-purple-900/60 mt-0.5 flex-wrap">
+                      <h4 className="text-sm font-bold text-[#0F172A]">{tpl.name_en}</h4>
+                      <div className="flex items-center gap-2 text-[11px] text-[#475569] mt-0.5 flex-wrap">
                         {tpl.name_bn && <span>{tpl.name_bn}</span>}
                         <span aria-hidden="true">·</span>
                         <span className="font-mono">{tpl.type}</span>
@@ -1509,7 +1598,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                           </>
                         )}
                       </div>
-                      <p className="text-xs text-purple-900/75 mt-2 leading-relaxed">
+                      <p className="text-xs text-[#334155] mt-2 leading-relaxed">
                         {(tpl.options || [])
                           .map((o) => `${o.label_en}${o.price_adjustment > 0 ? ` (+৳${o.price_adjustment})` : ''}`)
                           .join(' · ')}
@@ -1530,7 +1619,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               options: (tpl.options || []).map((o) => ({ ...o }))
                             });
                           }}
-                          className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                          className="p-1.5 text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded-lg cursor-pointer"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
@@ -1548,7 +1637,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="px-2 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
+                              className="px-2 py-1 bg-[#FCFBF8] border border-[#C5CBD4] text-[#0F172A] rounded text-[11px] cursor-pointer"
                             >
                               {t('Cancel', 'বাতিল')}
                             </button>
@@ -1577,7 +1666,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
          ========================================== */}
       {subTab === 'fabric_attributes' && (
         <div className="space-y-4">
-          <div className="inline-flex items-center gap-1 p-1 bg-cream-100 rounded-xl border border-cream-300">
+          <div className="inline-flex items-center gap-1 p-1 bg-[#EFECE6] rounded-xl border border-[#C5CBD4]">
             {(['fabric_pattern', 'fabric_season', 'fabric_opacity'] as FabricAttrSubGroup[]).map((grp) => (
               <button
                 key={grp}
@@ -1589,8 +1678,8 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   fabricAttrGroup === grp
-                    ? 'bg-white text-purple-950 shadow-xs'
-                    : 'text-purple-950/70 hover:text-purple-950'
+                    ? 'bg-[#FCFBF8] text-[#0F172A] shadow-xs'
+                    : 'text-[#334155] hover:text-[#0F172A]'
                 }`}
               >
                 {t(FABRIC_ATTR_META[grp].en, FABRIC_ATTR_META[grp].bn)}
@@ -1599,26 +1688,26 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <form onSubmit={handleSaveAttribute} className="lg:col-span-4 bg-white rounded-xl border border-cream-300 p-5 space-y-4">
+            <form onSubmit={handleSaveAttribute} className="lg:col-span-4 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-purple-950">
+                <h3 className="text-sm font-bold text-[#0F172A]">
                   {editingAttrId
                     ? t(`Edit ${FABRIC_ATTR_META[fabricAttrGroup].en}`, `${FABRIC_ATTR_META[fabricAttrGroup].bn} এডিট`)
                     : t(`New ${FABRIC_ATTR_META[fabricAttrGroup].en}`, `নতুন ${FABRIC_ATTR_META[fabricAttrGroup].bn}`)}
                 </h3>
                 {editingAttrId && (
-                  <button type="button" onClick={resetAttrForm} className="text-xs text-purple-900/60 hover:text-purple-950 cursor-pointer">
+                  <button type="button" onClick={resetAttrForm} className="text-xs text-[#475569] hover:text-[#0F172A] cursor-pointer">
                     {t('Cancel', 'বাতিল')}
                   </button>
                 )}
               </div>
-              <p className="text-[11px] text-purple-900/65 leading-relaxed">
+              <p className="text-[11px] text-[#475569] leading-relaxed">
                 {t(FABRIC_ATTR_META[fabricAttrGroup].descEn, FABRIC_ATTR_META[fabricAttrGroup].descBn)}
               </p>
 
               <div className="space-y-3 text-xs">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('English Name *', 'ইংরেজি নাম *')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('English Name *', 'ইংরেজি নাম *')}</label>
                   <input
                     type="text"
                     required
@@ -1631,17 +1720,17 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                         ? 'e.g., Monsoon Light'
                         : 'e.g., Sheer Organza (Lining needed)'
                     }
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Bengali Name', 'বাংলা নাম')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Bengali Name', 'বাংলা নাম')}</label>
                   <input
                     type="text"
                     value={attrForm.name_bn}
                     onChange={(e) => setAttrForm((p) => ({ ...p, name_bn: e.target.value }))}
                     placeholder="বাংলা নাম লিখুন"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 {fabricAttrGroup === 'fabric_opacity' && (
@@ -1650,9 +1739,9 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                       type="checkbox"
                       checked={attrForm.recommends_lining}
                       onChange={(e) => setAttrForm((p) => ({ ...p, recommends_lining: e.target.checked }))}
-                      className="rounded border-cream-400 text-orange-600 focus:ring-orange-500"
+                      className="rounded border-[#94A3B8] text-[#1E293B] focus:ring-[#1E293B]/25"
                     />
-                    <span className="font-medium text-purple-950">
+                    <span className="font-medium text-[#0F172A]">
                       {t('Recommend inner lining (Astra) at checkout', 'চেকআউটে আস্তর (Astra) সুপারিশ করুন')}
                     </span>
                   </label>
@@ -1662,45 +1751,45 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                     type="checkbox"
                     checked={attrForm.active}
                     onChange={(e) => setAttrForm((p) => ({ ...p, active: e.target.checked }))}
-                    className="rounded border-cream-400 text-purple-950 focus:ring-purple-900"
+                    className="rounded border-[#94A3B8] text-[#0F172A] focus:ring-[#1E293B]/25"
                   />
-                  <span className="font-medium text-purple-950">{t('Active in fabric editor', 'ফেব্রিক এডিটরে সচল')}</span>
+                  <span className="font-medium text-[#0F172A]">{t('Active in fabric editor', 'ফেব্রিক এডিটরে সচল')}</span>
                 </label>
               </div>
 
               <button
                 type="submit"
                 disabled={saving || !canWrite}
-                className="w-full py-2 px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                className="w-full py-2 px-4 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                 <span>{editingAttrId ? t('Update Option', 'অপশন আপডেট') : t('Save Option', 'অপশন যোগ করুন')}</span>
               </button>
             </form>
 
-            <div className="lg:col-span-8 bg-white rounded-xl border border-cream-300 overflow-hidden">
+            <div className="lg:col-span-8 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] overflow-hidden">
               {filteredFabricAttributes.length === 0 ? (
-                <div className="p-10 text-center text-xs text-purple-900/60">
+                <div className="p-10 text-center text-xs text-[#475569]">
                   <p>{t('No options found for this attribute group.', 'এই গ্রুপে কোনো অপশন পাওয়া যায়নি।')}</p>
                 </div>
               ) : (
-                <div className="divide-y divide-cream-200">
+                <div className="divide-y divide-[#DCE0E6]">
                   {filteredFabricAttributes.map((attr) => {
                     const attrUseCount = usage?.attributes?.[attr.id] || 0;
                     const altAttrs = (libraries.attributes || []).filter(
                       (o) => o.group === fabricAttrGroup && o.id !== attr.id
                     );
                     return (
-                      <div key={attr.id} className="px-4 py-3 space-y-2 hover:bg-cream-50/70 transition-colors">
+                      <div key={attr.id} className="px-4 py-3 space-y-2 hover:bg-[#F6F4EF] transition-colors">
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0">
                             <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold text-purple-950 truncate">{attr.name_en}</span>
+                              <span className="text-sm font-semibold text-[#0F172A] truncate">{attr.name_en}</span>
                               {attr.name_bn && attr.name_bn !== attr.name_en && (
-                                <span className="text-xs text-purple-900/60 truncate">· {attr.name_bn}</span>
+                                <span className="text-xs text-[#475569] truncate">· {attr.name_bn}</span>
                               )}
                             </div>
-                            <div className="flex items-center gap-2 text-[11px] text-purple-900/60 mt-0.5 tabular-nums flex-wrap">
+                            <div className="flex items-center gap-2 text-[11px] text-[#475569] mt-0.5 tabular-nums flex-wrap">
                               <span>
                                 {attrUseCount > 0 ? t(`Used by ${attrUseCount}`, `${attrUseCount}টিতে ব্যবহৃত`) : t('Unused', 'অব্যবহৃত')}
                               </span>
@@ -1731,7 +1820,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                                     active: attr.active !== false
                                   });
                                 }}
-                                className="p-1.5 text-purple-900/70 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer"
+                                className="p-1.5 text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded-lg cursor-pointer"
                                 title={t('Edit', 'এডিট')}
                               >
                                 <Edit2 className="w-3.5 h-3.5" />
@@ -1769,7 +1858,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                                 <select
                                   value={reassignTarget}
                                   onChange={(e) => setReassignTarget(e.target.value)}
-                                  className="w-full px-2 py-1 bg-white border border-rose-300 rounded text-xs text-purple-950"
+                                  className="w-full px-2 py-1 bg-[#FCFBF8] border border-rose-300 rounded text-xs text-[#0F172A]"
                                 >
                                   {altAttrs.map((alt) => (
                                     <option key={alt.id} value={alt.id}>
@@ -1791,7 +1880,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="px-2.5 py-1 bg-white border border-cream-300 text-purple-950 rounded text-[11px] cursor-pointer"
+                                className="px-2.5 py-1 bg-[#FCFBF8] border border-[#C5CBD4] text-[#0F172A] rounded text-[11px] cursor-pointer"
                               >
                                 {t('Cancel', 'বাতিল')}
                               </button>

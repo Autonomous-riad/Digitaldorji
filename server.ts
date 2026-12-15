@@ -22,6 +22,7 @@ import {
   loginRateLimiter,
   orderPlacementRateLimiter,
 } from './server/lib/security';
+import { getPublicShopSettings } from './server/lib/smsTemplates';
 
 async function startServer() {
   const app = express();
@@ -71,7 +72,7 @@ async function startServer() {
   });
 
   app.get('/api/catalog/settings', (req, res) => {
-    res.json({ settings: db.getData().settings });
+    res.json({ settings: getPublicShopSettings(db.getData().settings) });
   });
 
   app.use('/api/catalog/libraries', productLibrariesRouter);

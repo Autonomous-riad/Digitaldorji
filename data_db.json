@@ -8057,6 +8057,20 @@
       "role": "admin",
       "createdAt": 1797266233817,
       "expiresAt": 1797871033817
+    },
+    {
+      "token": "db_sess_0170330e34eb42125c451589787433c12b42c9f79c8edc1a2ea1bfb871986895",
+      "userId": "usr-admin-01",
+      "role": "admin",
+      "createdAt": 1797313308079,
+      "expiresAt": 1797918108079
+    },
+    {
+      "token": "db_sess_36fcc6dd9a4ae2f081e9fecb9d10c1b00a555c2f249acd6afba41783da675e82",
+      "userId": "usr-admin-01",
+      "role": "admin",
+      "createdAt": 1797313919571,
+      "expiresAt": 1797918719571
     }
   ]
 }

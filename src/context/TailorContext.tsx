@@ -127,7 +127,10 @@ interface TailorContextType {
     shopName?: string;
     address?: string;
     hotline?: string;
+    whatsappNumber?: string;
     email?: string;
+    businessHoursEn?: string;
+    businessHoursBn?: string;
     shopCity?: string;
     shopArea?: string;
     shopLat: number;
@@ -515,7 +518,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     shopName?: string;
     address?: string;
     hotline?: string;
+    whatsappNumber?: string;
     email?: string;
+    businessHoursEn?: string;
+    businessHoursBn?: string;
     shopCity?: string;
     shopArea?: string;
     shopLat: number;
@@ -535,6 +541,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   }>({
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
     address: 'Oxygen Mor, Bayazid Bostami Road, Chattogram-4211, Bangladesh',
+    whatsappNumber: '+8801700824567',
+    businessHoursEn: 'Sat–Thu: 10:00 AM – 9:00 PM',
+    businessHoursBn: 'শনি–বৃহঃ সকাল ১০টা – রাত ৯টা',
     shopCity: 'Chattogram',
     shopArea: 'Oxygen, Chattogram',
     shopLat: 22.3918,

@@ -2057,7 +2057,7 @@ router.post('/admin/coupons', requirePermission('readyMade', 'create'), (req: Re
       ...(usageLimitNum && !isNaN(usageLimitNum) ? { usage_limit: usageLimitNum } : {}),
       used_count: 0,
       active: payload.active !== false,
-      expires_at: payload.expires_at ? new Date(payload.expires_at).toISOString() : new Date(Date.now() + 90 * 86400000).toISOString()
+      ...(payload.expires_at ? { expires_at: new Date(payload.expires_at).toISOString() } : {})
     };
 
     db.mutate(data => {
@@ -2129,8 +2129,15 @@ router.put('/admin/coupons/:id', requirePermission('readyMade', 'edit'), (req: R
       if (payload.active !== undefined) {
         target.active = Boolean(payload.active);
       }
-      if (payload.expires_at !== undefined && payload.expires_at) {
-        target.expires_at = new Date(payload.expires_at).toISOString();
+      if (payload.expires_at !== undefined) {
+        if (payload.expires_at === null || payload.expires_at === '') {
+          delete target.expires_at;
+        } else {
+          const parsed = new Date(payload.expires_at);
+          if (!isNaN(parsed.getTime())) {
+            target.expires_at = parsed.toISOString();
+          }
+        }
       }
       updatedCoupon = target;
     });

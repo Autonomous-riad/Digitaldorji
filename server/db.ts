@@ -89,8 +89,11 @@ export interface FreePickupZone {
 export interface ShopSettings {
   shopName: string;
   hotline: string;
+  whatsappNumber?: string;
   email: string;
   address: string;
+  businessHoursEn?: string;
+  businessHoursBn?: string;
   shopCity?: string;
   shopArea?: string;
   shopLat?: number;
@@ -110,6 +113,11 @@ export interface ShopSettings {
   nationwideCourierFee?: number;
   activeZones: string[];
   freePickupZones?: FreePickupZone[];
+  smsTemplateConfirmation?: string;
+  smsTemplateFabricPicked?: string;
+  smsTemplateInStitching?: string;
+  smsTemplateOutForDelivery?: string;
+  homepageCustomization?: any;
 }
 
 // ==========================================
@@ -348,8 +356,11 @@ const INITIAL_DB: DatabaseSchema = {
   settings: {
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
     hotline: '01700-TAILOR (01700-824567)',
+    whatsappNumber: '+8801700824567',
     email: 'atelier@digitaldorji.com',
     address: 'Oxygen Mor, Bayazid Bostami Road, Chattogram-4211, Bangladesh',
+    businessHoursEn: 'Sat–Thu: 10:00 AM – 9:00 PM',
+    businessHoursBn: 'শনি–বৃহঃ সকাল ১০টা – রাত ৯টা',
     shopCity: 'Chattogram',
     shopArea: 'Oxygen, Chattogram',
     shopLat: 22.3918,

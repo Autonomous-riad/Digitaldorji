@@ -437,15 +437,15 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
       >
       <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
 
-      <div className="w-full max-w-4xl bg-white h-full flex flex-col border-l border-cream-300 shadow-2xl">
+      <div className="w-full max-w-4xl bg-[#FCFBF8] h-full flex flex-col border-l border-[#C5CBD4] shadow-2xl">
         {/* Drawer Header + Live Preview Strip */}
-        <div className="px-6 py-4 border-b border-cream-300 bg-cream-50/70 flex items-center justify-between gap-4 shrink-0">
+        <div className="px-6 py-4 border-b border-[#C5CBD4] bg-[#F6F4EF] flex items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             <button
               type="button"
               disabled={!primaryPreviewImg}
               onClick={() => primaryPreviewImg && setPreviewImage({ url: primaryPreviewImg, alt: nameEn || 'Product preview' })}
-              className="w-12 h-12 rounded-lg bg-cream-200 border border-cream-300 overflow-hidden shrink-0 flex items-center justify-center relative group cursor-pointer disabled:cursor-default"
+              className="w-12 h-12 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] overflow-hidden shrink-0 flex items-center justify-center relative group cursor-pointer disabled:cursor-default"
               title={primaryPreviewImg ? t('Preview full image', 'বড় ছবি দেখুন') : undefined}
             >
               {primaryPreviewImg ? (
@@ -456,17 +456,17 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   </span>
                 </>
               ) : (
-                <ImageIcon className="w-5 h-5 text-purple-900/40" />
+                <ImageIcon className="w-5 h-5 text-[#64748B]" />
               )}
             </button>
             <div className="min-w-0">
-              <h2 className="text-base font-bold text-purple-950 truncate">
+              <h2 className="text-base font-bold text-[#0F172A] truncate">
                 {nameEn.trim() || (isEditing ? t('Edit Ready-Made Product', 'প্রোডাক্ট এডিট') : t('New Ready-Made Product', 'নতুন রেডিমেড প্রোডাক্ট'))}
               </h2>
-              <div className="flex items-center gap-2 text-xs text-purple-900/65 mt-0.5 flex-wrap">
+              <div className="flex items-center gap-2 text-xs text-[#475569] mt-0.5 flex-wrap">
                 <span>{category}</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono font-semibold text-purple-950 tabular-nums">
+                <span className="font-mono font-semibold text-[#0F172A] tabular-nums">
                   ৳{(salePriceNum || basePriceNum).toLocaleString()}
                 </span>
                 {discountPct > 0 && (
@@ -486,7 +486,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   onClose();
                   navigate(`/ready-made/${product.slug}`);
                 }}
-                className="px-2.5 py-1.5 text-[11px] font-semibold border border-cream-300 bg-white hover:border-purple-950 text-purple-950 rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
+                className="px-2.5 py-1.5 text-[11px] font-semibold border border-[#C5CBD4] bg-[#FCFBF8] hover:border-[#1E293B] text-[#0F172A] rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
                 title={t('View on Storefront', 'স্টোরফ্রন্টে দেখুন')}
               >
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -496,7 +496,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-purple-900/60 hover:text-purple-950 hover:bg-cream-200 rounded-lg cursor-pointer shrink-0"
+              className="p-2 text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded-lg cursor-pointer shrink-0"
               aria-label="Close drawer"
             >
               <X className="w-5 h-5" />
@@ -505,7 +505,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         </div>
 
         {/* Section Tabs */}
-        <div className="px-6 py-2.5 border-b border-cream-200 bg-white flex items-center gap-1 overflow-x-auto shrink-0">
+        <div className="px-6 py-2.5 border-b border-[#DCE0E6] bg-[#FCFBF8] flex items-center gap-1 overflow-x-auto shrink-0">
           {(
             [
               { id: 'identity', labelEn: 'Identity & Category', labelBn: 'পরিচিতি ও ক্যাটাগরি' },
@@ -519,10 +519,10 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === tab.id
-                  ? 'bg-purple-950 text-white'
-                  : 'text-purple-950/70 hover:bg-cream-100 hover:text-purple-950'
+                  ? 'bg-[#1E293B] text-white'
+                  : 'text-[#334155] hover:bg-[#EFECE6] hover:text-[#0F172A]'
               }`}
             >
               {t(tab.labelEn, tab.labelBn)}
@@ -546,24 +546,24 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Product Name (English) *', 'প্রোডাক্টের নাম (ইংরেজি) *')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Product Name (English) *', 'প্রোডাক্টের নাম (ইংরেজি) *')}</label>
                   <input
                     type="text"
                     required
                     value={nameEn}
                     onChange={(e) => setNameEn(e.target.value)}
                     placeholder="e.g., Royal Silk Eid Panjabi"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1E293B]/20"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Product Name (Bengali)', 'প্রোডাক্টের নাম (বাংলা)')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Product Name (Bengali)', 'প্রোডাক্টের নাম (বাংলা)')}</label>
                   <input
                     type="text"
                     value={nameBn}
                     onChange={(e) => setNameBn(e.target.value)}
                     placeholder="যেমন: রয়্যাল সিল্ক ঈদ পাঞ্জাবি"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-900/20"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1E293B]/20"
                   />
                 </div>
               </div>
@@ -571,12 +571,12 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block font-semibold text-purple-950">{t('Category (Shared Library)', 'ক্যাটাগরি')}</label>
+                    <label className="block font-semibold text-[#0F172A]">{t('Category (Shared Library)', 'ক্যাটাগরি')}</label>
                     {canOpenManage && (
                       <button
                         type="button"
                         onClick={() => setManageCategoryOpen(true)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E293B] hover:text-[#1E293B] hover:underline cursor-pointer"
                       >
                         <Settings2 className="w-3 h-3" />
                         {t('Manage', 'ম্যানেজ')}
@@ -586,7 +586,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   >
                     {availableCategories.map((c) => (
                       <option key={c.id} value={c.name_en}>{c.name_en}</option>
@@ -597,21 +597,21 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('URL Slug', 'ইউআরএল স্লাগ')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('URL Slug', 'ইউআরএল স্লাগ')}</label>
                   <input
                     type="text"
                     value={slug}
                     onChange={(e) => setSlug(e.target.value)}
                     placeholder="auto-generated-from-name"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono text-[11px] text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px] text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Storefront Status', 'স্ট্যাটাস')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Storefront Status', 'স্ট্যাটাস')}</label>
                   <select
                     value={status}
                     onChange={(e) => setStatus(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   >
                     <option value="published">{t('Published (Live)', 'পাবলিশড (লাইভ)')}</option>
                     <option value="draft">{t('Draft (Hidden)', 'ড্রাফট (লুকানো)')}</option>
@@ -625,51 +625,51 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   type="checkbox"
                   checked={featured}
                   onChange={(e) => setFeatured(e.target.checked)}
-                  className="rounded border-cream-400 text-purple-950"
+                  className="rounded border-[#94A3B8] text-[#0F172A]"
                 />
-                <span className="font-medium text-purple-950">{t('Feature this product on Storefront highlights', 'স্টোরফ্রন্ট ফিচার্ড তালিকায় দেখান')}</span>
+                <span className="font-medium text-[#0F172A]">{t('Feature this product on Storefront highlights', 'স্টোরফ্রন্ট ফিচার্ড তালিকায় দেখান')}</span>
               </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-cream-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#DCE0E6]">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Description (English)', 'বিবরণ (ইংরেজি)')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Description (English)', 'বিবরণ (ইংরেজি)')}</label>
                   <textarea
                     rows={3}
                     value={descriptionEn}
                     onChange={(e) => setDescriptionEn(e.target.value)}
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Description (Bengali)', 'বিবরণ (বাংলা)')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Description (Bengali)', 'বিবরণ (বাংলা)')}</label>
                   <textarea
                     rows={3}
                     value={descriptionBn}
                     onChange={(e) => setDescriptionBn(e.target.value)}
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Fabric & Material Notes', 'কাপড়ের বিবরণ')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Fabric & Material Notes', 'কাপড়ের বিবরণ')}</label>
                   <input
                     type="text"
                     value={fabricDescription}
                     onChange={(e) => setFabricDescription(e.target.value)}
                     placeholder="e.g., 100% Pure Egyptian Cotton, Breathable"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Wash & Care Instructions', 'ধোয়া ও যত্নের নির্দেশনা')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Wash & Care Instructions', 'ধোয়া ও যত্নের নির্দেশনা')}</label>
                   <input
                     type="text"
                     value={careInstructions}
                     onChange={(e) => setCareInstructions(e.target.value)}
                     placeholder="e.g., Dry clean or gentle cold wash"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
               </div>
@@ -681,35 +681,35 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Base Price (৳) *', 'মূল দাম (৳) *')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Base Price (৳) *', 'মূল দাম (৳) *')}</label>
                   <input
                     type="number"
                     min={0}
                     required
                     value={basePrice}
                     onChange={(e) => setBasePrice(e.target.value)}
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono tabular-nums text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Sale / Offer Price (৳)', 'অফার দাম (৳)')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Sale / Offer Price (৳)', 'অফার দাম (৳)')}</label>
                   <input
                     type="number"
                     min={0}
                     value={salePrice}
                     onChange={(e) => setSalePrice(e.target.value)}
                     placeholder={t('Optional discount price', 'ঐচ্ছিক ছাড় মূল্য')}
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg font-mono tabular-nums text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Delivery Lead Time', 'ডেলিভারি সময়')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Delivery Lead Time', 'ডেলিভারি সময়')}</label>
                   <input
                     type="text"
                     value={deliveryDays}
                     onChange={(e) => setDeliveryDays(e.target.value)}
                     placeholder="e.g., 24-48 hours"
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
               </div>
@@ -719,28 +719,28 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   type="checkbox"
                   checked={readyToShip}
                   onChange={(e) => setReadyToShip(e.target.checked)}
-                  className="rounded border-cream-400 text-purple-950"
+                  className="rounded border-[#94A3B8] text-[#0F172A]"
                 />
-                <span className="font-medium text-purple-950">{t('Ready to Ship immediately from stock', 'স্টক থেকে দ্রুত ডেলিভারির জন্য প্রস্তুত')}</span>
+                <span className="font-medium text-[#0F172A]">{t('Ready to Ship immediately from stock', 'স্টক থেকে দ্রুত ডেলিভারির জন্য প্রস্তুত')}</span>
               </label>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-cream-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#DCE0E6]">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Return Policy (English)', 'রিটার্ন পলিসি (ইংরেজি)')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Return Policy (English)', 'রিটার্ন পলিসি (ইংরেজি)')}</label>
                   <input
                     type="text"
                     value={returnPolicyEn}
                     onChange={(e) => setReturnPolicyEn(e.target.value)}
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">{t('Return Policy (Bengali)', 'রিটার্ন পলিসি (বাংলা)')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Return Policy (Bengali)', 'রিটার্ন পলিসি (বাংলা)')}</label>
                   <input
                     type="text"
                     value={returnPolicyBn}
                     onChange={(e) => setReturnPolicyBn(e.target.value)}
-                    className="w-full px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-purple-950 focus:outline-none"
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
               </div>
@@ -751,11 +751,11 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
           {activeTab === 'matrix' && (
             <div className="space-y-6">
               {/* Matrix Generator */}
-              <div className="p-4 rounded-xl bg-cream-50 border border-cream-300 space-y-4">
+              <div className="p-4 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-purple-950">{t('One-Click Variant Matrix Generator', 'এক ক্লিকে সাইজ ও রঙ ভ্যারিয়েন্ট জেনারেটর')}</h3>
-                    <p className="text-[11px] text-purple-900/65">
+                    <h3 className="text-sm font-bold text-[#0F172A]">{t('One-Click Variant Matrix Generator', 'এক ক্লিকে সাইজ ও রঙ ভ্যারিয়েন্ট জেনারেটর')}</h3>
+                    <p className="text-[11px] text-[#475569]">
                       {t('Pick sizes & colors from your Shared Libraries to generate all SKU rows.', 'শেয়ার্ড লাইব্রেরি থেকে সাইজ ও রঙ নির্বাচন করে সব SKU তৈরি করুন।')}
                     </p>
                   </div>
@@ -765,13 +765,13 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                       min={0}
                       value={defaultMatrixStock}
                       onChange={(e) => setDefaultMatrixStock(e.target.value)}
-                      className="w-20 px-2.5 py-1.5 bg-white border border-cream-300 rounded-lg font-mono text-xs tabular-nums"
+                      className="w-20 px-2.5 py-1.5 bg-[#FCFBF8] border border-[#C5CBD4] rounded-lg font-mono text-xs tabular-nums"
                       title={t('Default stock per new variant', 'ডিফল্ট স্টক')}
                     />
                     <button
                       type="button"
                       onClick={handleGenerateMatrix}
-                      className="px-3.5 py-1.5 bg-purple-950 hover:bg-purple-900 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                      className="px-3.5 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
                     >
                       <Wand2 className="w-3.5 h-3.5" />
                       <span>{t('Generate Matrix', 'ম্যাট্রিক্স তৈরি')}</span>
@@ -781,7 +781,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 
                 {/* Size Pickers */}
                 <div>
-                  <span className="block text-[11px] font-semibold text-purple-900/70 mb-1.5">{t('1. Select Sizes', '১. সাইজ বেছে নিন')}</span>
+                  <span className="block text-[11px] font-semibold text-[#334155] mb-1.5">{t('1. Select Sizes', '১. সাইজ বেছে নিন')}</span>
                   <div className="flex flex-wrap gap-1.5">
                     {(libraries.sizes || []).filter((s) => s.active !== false).map((sz) => {
                       const active = selectedSizes.includes(sz.code);
@@ -796,8 +796,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                           }
                           className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-purple-950 text-white border-purple-950'
-                              : 'bg-white text-purple-950 border-cream-300 hover:bg-cream-100'
+                              ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                              : 'bg-[#FCFBF8] text-[#0F172A] border-[#C5CBD4] hover:bg-[#EFECE6]'
                           }`}
                         >
                           {sz.code}
@@ -809,7 +809,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 
                 {/* Color Pickers */}
                 <div>
-                  <span className="block text-[11px] font-semibold text-purple-900/70 mb-1.5">{t('2. Select Colors', '২. রঙ বেছে নিন')}</span>
+                  <span className="block text-[11px] font-semibold text-[#334155] mb-1.5">{t('2. Select Colors', '২. রঙ বেছে নিন')}</span>
                   <div className="flex flex-wrap gap-1.5">
                     {(libraries.colors || []).filter((c) => c.active !== false).map((clr) => {
                       const active = selectedColorIds.includes(clr.id);
@@ -824,8 +824,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                           }
                           className={`px-2.5 py-1 rounded-md text-xs font-medium border flex items-center gap-1.5 transition-colors cursor-pointer ${
                             active
-                              ? 'bg-purple-950 text-white border-purple-950'
-                              : 'bg-white text-purple-950 border-cream-300 hover:bg-cream-100'
+                              ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                              : 'bg-[#FCFBF8] text-[#0F172A] border-[#C5CBD4] hover:bg-[#EFECE6]'
                           }`}
                         >
                           <span className="w-3 h-3 rounded-sm border border-black/20 shrink-0" style={{ backgroundColor: clr.hex }} />
@@ -840,7 +840,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               {/* Editable Variants Table */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-purple-950">
+                  <h4 className="text-xs font-bold text-[#0F172A]">
                     {t('Active Variants & Per-Variant Pricing / Stock', 'ভ্যারিয়েন্ট তালিকা, দাম সমন্বয় ও স্টক')} ({variants.length})
                   </h4>
                   <button
@@ -863,7 +863,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                         }
                       ]);
                     }}
-                    className="px-2.5 py-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 bg-[#EFECE6] hover:bg-[#EFECE6] text-[#0F172A] rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>{t('Add Row', 'সারি যোগ')}</span>
@@ -871,123 +871,219 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                 </div>
 
                 {variants.length === 0 ? (
-                  <p className="p-6 text-center border border-dashed border-cream-300 rounded-xl text-purple-900/60">
+                  <p className="p-6 text-center border border-dashed border-[#C5CBD4] rounded-xl text-[#475569]">
                     {t('Select sizes and colors above and click Generate Matrix.', 'উপরে সাইজ ও রঙ সিলেক্ট করে ম্যাট্রিক্স তৈরি করুন।')}
                   </p>
                 ) : (
-                  <div className="border border-cream-300 rounded-xl overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-cream-50 border-b border-cream-300 text-[11px] text-purple-900/70">
-                          <th className="py-2 px-3">{t('Size', 'সাইজ')}</th>
-                          <th className="py-2 px-3">{t('Color', 'রঙ')}</th>
-                          <th className="py-2 px-3">SKU</th>
-                          <th className="py-2 px-3">{t('Price +/- (৳)', 'দাম (+/-)')}</th>
-                          <th className="py-2 px-3">{t('Stock', 'স্টক')}</th>
-                          <th className="py-2 px-3">{t('Low Alert', 'সতর্ক সীমা')}</th>
-                          <th className="py-2 px-2 text-center">{t('Active', 'সচল')}</th>
-                          <th className="py-2 px-2"></th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-cream-200">
-                        {variants.map((v, idx) => {
-                          const rowKey = v._rowId || v.id || String(idx);
-                          return (
-                          <tr key={rowKey} className={!v.active ? 'opacity-60 bg-cream-50/40' : ''}>
-                            <td className="py-1.5 px-2">
-                              <input
-                                ref={(el) => {
-                                  if (el && lastAddedVariantRowIdRef.current === rowKey) {
-                                    el.focus();
-                                    el.select();
-                                    lastAddedVariantRowIdRef.current = null;
-                                  }
-                                }}
-                                type="text"
-                                value={v.size}
-                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, size: e.target.value } : x)))}
-                                className="w-16 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono text-xs"
-                              />
-                            </td>
-                            <td className="py-1.5 px-2">
-                              <div className="flex items-center gap-1.5">
+                  <>
+                    {/* Mobile Variant Cards */}
+                    <div className="md:hidden space-y-2.5">
+                      {variants.map((v, idx) => {
+                        const rowKey = v._rowId || v.id || String(idx);
+                        return (
+                          <div
+                            key={rowKey}
+                            className={`p-3.5 border border-[#DCE0E6] bg-[#FCFBF8] rounded-xl space-y-2.5 ${!v.active ? 'opacity-65' : ''}`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
                                 <input
                                   type="color"
                                   value={v.color_code}
                                   onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, color_code: e.target.value } : x)))}
-                                  className="w-6 h-6 rounded border border-cream-300 cursor-pointer p-0 bg-white shrink-0"
+                                  className="w-7 h-7 rounded border border-[#C5CBD4] cursor-pointer p-0 bg-[#FCFBF8] shrink-0"
+                                />
+                                <input
+                                  type="text"
+                                  value={v.size}
+                                  placeholder={t('Size', 'সাইজ')}
+                                  onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, size: e.target.value } : x)))}
+                                  className="w-16 min-h-[38px] px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-xs text-[#0F172A]"
                                 />
                                 <input
                                   type="text"
                                   value={v.color}
+                                  placeholder={t('Color', 'রঙ')}
                                   onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, color: e.target.value } : x)))}
-                                  className="w-24 px-2 py-1 bg-cream-50 border border-cream-300 rounded text-xs"
+                                  className="flex-1 min-w-0 min-h-[38px] px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-xs text-[#0F172A]"
                                 />
                               </div>
-                            </td>
-                            <td className="py-1.5 px-2">
-                              <input
-                                type="text"
-                                value={v.sku}
-                                onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)))}
-                                className="w-28 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono text-[11px]"
-                              />
-                            </td>
-                            <td className="py-1.5 px-2">
-                              <NumericInput
-                                min={0}
-                                value={v.price_adjustment}
-                                onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, price_adjustment: val } : x)))}
-                                className="w-18 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
-                              />
-                            </td>
-                            <td className="py-1.5 px-2">
-                              <NumericInput
-                                min={0}
-                                value={v.stock_quantity}
-                                onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, stock_quantity: val } : x)))}
-                                className="w-16 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
-                              />
-                            </td>
-                            <td className="py-1.5 px-2">
-                              <NumericInput
-                                min={0}
-                                value={v.low_stock_threshold}
-                                onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, low_stock_threshold: val } : x)))}
-                                className="w-16 px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono tabular-nums text-xs"
-                              />
-                            </td>
-                            <td className="py-1.5 px-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
+                                aria-label={t('Remove variant', 'ভ্যারিয়েন্ট মুছুন')}
+                                className="min-w-[38px] min-h-[38px] flex items-center justify-center text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg cursor-pointer shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2">
+                              <div>
+                                <label className="block text-[10px] text-[#475569] mb-0.5">SKU</label>
+                                <input
+                                  type="text"
+                                  value={v.sku}
+                                  onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)))}
+                                  className="w-full min-h-[38px] px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px] text-[#0F172A]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-[#475569] mb-0.5">{t('Price +/- (৳)', 'দাম (+/-)')}</label>
+                                <NumericInput
+                                  min={0}
+                                  value={v.price_adjustment}
+                                  onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, price_adjustment: val } : x)))}
+                                  className="w-full min-h-[38px] px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-xs text-[#0F172A]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-[#475569] mb-0.5">{t('Stock', 'স্টক')}</label>
+                                <NumericInput
+                                  min={0}
+                                  value={v.stock_quantity}
+                                  onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, stock_quantity: val } : x)))}
+                                  className="w-full min-h-[38px] px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-xs text-[#0F172A]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[10px] text-[#475569] mb-0.5">{t('Low Alert', 'সতর্ক সীমা')}</label>
+                                <NumericInput
+                                  min={0}
+                                  value={v.low_stock_threshold}
+                                  onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, low_stock_threshold: val } : x)))}
+                                  className="w-full min-h-[38px] px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-xs text-[#0F172A]"
+                                />
+                              </div>
+                            </div>
+                            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#0F172A] cursor-pointer">
                               <input
                                 type="checkbox"
                                 checked={v.active}
                                 onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, active: e.target.checked } : x)))}
-                                aria-label={t('Variant active', 'ভ্যারিয়েন্ট সচল')}
-                                className="rounded border-cream-400 text-purple-950 cursor-pointer"
+                                className="rounded border-[#C5CBD4] accent-[#1E293B] cursor-pointer"
                               />
-                            </td>
-                            <td className="py-1.5 px-2 text-right">
-                              <button
-                                type="button"
-                                onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
-                                className="p-1 text-rose-600 hover:bg-rose-50 rounded cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </td>
+                              {t('Active variant', 'সচল ভ্যারিয়েন্ট')}
+                            </label>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Desktop Variant Table */}
+                    <div className="hidden md:block border border-[#DCE0E6] rounded-xl overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-[#F6F4EF] border-b border-[#DCE0E6] text-[11px] text-[#475569]">
+                            <th className="py-2 px-3">{t('Size', 'সাইজ')}</th>
+                            <th className="py-2 px-3">{t('Color', 'রঙ')}</th>
+                            <th className="py-2 px-3">SKU</th>
+                            <th className="py-2 px-3">{t('Price +/- (৳)', 'দাম (+/-)')}</th>
+                            <th className="py-2 px-3">{t('Stock', 'স্টক')}</th>
+                            <th className="py-2 px-3">{t('Low Alert', 'সতর্ক সীমা')}</th>
+                            <th className="py-2 px-2 text-center">{t('Active', 'সচল')}</th>
+                            <th className="py-2 px-2"></th>
                           </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-[#DCE0E6]">
+                          {variants.map((v, idx) => {
+                            const rowKey = v._rowId || v.id || String(idx);
+                            return (
+                              <tr key={rowKey} className={!v.active ? 'opacity-60 bg-[#F6F4EF]/50' : ''}>
+                                <td className="py-1.5 px-2">
+                                  <input
+                                    ref={(el) => {
+                                      if (el && lastAddedVariantRowIdRef.current === rowKey) {
+                                        el.focus();
+                                        el.select();
+                                        lastAddedVariantRowIdRef.current = null;
+                                      }
+                                    }}
+                                    type="text"
+                                    value={v.size}
+                                    onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, size: e.target.value } : x)))}
+                                    className="w-16 px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-xs text-[#0F172A]"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      type="color"
+                                      value={v.color_code}
+                                      onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, color_code: e.target.value } : x)))}
+                                      className="w-6 h-6 rounded border border-[#C5CBD4] cursor-pointer p-0 bg-[#FCFBF8] shrink-0"
+                                    />
+                                    <input
+                                      type="text"
+                                      value={v.color}
+                                      onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, color: e.target.value } : x)))}
+                                      className="w-24 px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-xs text-[#0F172A]"
+                                    />
+                                  </div>
+                                </td>
+                                <td className="py-1.5 px-2">
+                                  <input
+                                    type="text"
+                                    value={v.sku}
+                                    onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)))}
+                                    className="w-28 px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono text-[11px] text-[#0F172A]"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2">
+                                  <NumericInput
+                                    min={0}
+                                    value={v.price_adjustment}
+                                    onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, price_adjustment: val } : x)))}
+                                    className="w-18 px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-xs text-[#0F172A]"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2">
+                                  <NumericInput
+                                    min={0}
+                                    value={v.stock_quantity}
+                                    onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, stock_quantity: val } : x)))}
+                                    className="w-16 px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-xs text-[#0F172A]"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2">
+                                  <NumericInput
+                                    min={0}
+                                    value={v.low_stock_threshold}
+                                    onValueChange={(val) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, low_stock_threshold: val } : x)))}
+                                    className="w-16 px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-xs text-[#0F172A]"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2 text-center">
+                                  <input
+                                    type="checkbox"
+                                    checked={v.active}
+                                    onChange={(e) => setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, active: e.target.checked } : x)))}
+                                    aria-label={t('Variant active', 'ভ্যারিয়েন্ট সচল')}
+                                    className="rounded border-[#C5CBD4] accent-[#1E293B] cursor-pointer"
+                                  />
+                                </td>
+                                <td className="py-1.5 px-2 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
+                                    className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </div>
 
               {/* Editable Size Chart */}
-              <div className="pt-4 border-t border-cream-200 space-y-2">
+              <div className="pt-4 border-t border-[#DCE0E6] space-y-2">
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-purple-950">{t('Product Size Chart (Storefront Table)', 'সাইজ চার্ট')}</h4>
+                  <h4 className="text-xs font-bold text-[#0F172A]">{t('Product Size Chart (Storefront Table)', 'সাইজ চার্ট')}</h4>
                   <button
                     type="button"
                     onClick={() => {
@@ -995,17 +1091,17 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                       lastAddedSizeRowIdRef.current = newId;
                       setSizeChart((prev) => [...prev, { _rowId: newId, size: '', chest: '', waist: '', length: '', shoulder: '', sleeve: '' }]);
                     }}
-                    className="px-2.5 py-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 bg-[#EFECE6] hover:bg-[#EFECE6] text-[#0F172A] rounded-lg text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
                     <Plus className="w-3 h-3" />
                     <span>{t('Add Size Row', 'সাইজ রো যোগ')}</span>
                   </button>
                 </div>
                 {sizeChart.length > 0 && (
-                  <div className="border border-cream-300 rounded-xl overflow-x-auto">
+                  <div className="border border-[#C5CBD4] rounded-xl overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
                       <thead>
-                        <tr className="bg-cream-50 border-b border-cream-300 text-[11px] text-purple-900/70">
+                        <tr className="bg-[#F6F4EF] border-b border-[#C5CBD4] text-[11px] text-[#334155]">
                           <th className="py-2 px-2">Size</th>
                           <th className="py-2 px-2">Chest</th>
                           <th className="py-2 px-2">Waist</th>
@@ -1015,7 +1111,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                           <th className="py-2 px-2"></th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-cream-200">
+                      <tbody className="divide-y divide-[#DCE0E6]">
                         {sizeChart.map((row, idx) => {
                           const rowKey = row._rowId || String(idx);
                           return (
@@ -1035,7 +1131,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                                   onChange={(e) =>
                                     setSizeChart((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: e.target.value } : r)))
                                   }
-                                  className="w-full px-2 py-1 bg-cream-50 border border-cream-300 rounded font-mono text-[11px]"
+                                  className="w-full px-2 py-1 bg-[#F6F4EF] border border-[#C5CBD4] rounded font-mono text-[11px]"
                                 />
                               </td>
                             ))}
@@ -1063,20 +1159,20 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
           {activeTab === 'designs' && (
             <div className="space-y-4">
               <div>
-                <h3 className="text-sm font-bold text-purple-950">{t('Attach Design & Customization Groups', 'ডিজাইন ও কাস্টমাইজেশন অপশন যুক্ত করুন')}</h3>
-                <p className="text-[11px] text-purple-900/65 mt-0.5">
+                <h3 className="text-sm font-bold text-[#0F172A]">{t('Attach Design & Customization Groups', 'ডিজাইন ও কাস্টমাইজেশন অপশন যুক্ত করুন')}</h3>
+                <p className="text-[11px] text-[#475569] mt-0.5">
                   {t('Customers can choose from these options on the product page. Edit options anytime in Shared Libraries → Design Templates.', 'গ্রাহকরা প্রোডাক্ট পেজে এই অপশনগুলো নির্বাচন করতে পারবেন।')}
                 </p>
               </div>
 
-              <div className="divide-y divide-cream-200 border border-cream-300 rounded-xl overflow-hidden">
+              <div className="divide-y divide-[#DCE0E6] border border-[#C5CBD4] rounded-xl overflow-hidden">
                 {availableDesigns.map((grp) => {
                   const checked = customizationGroupIds.includes(grp.id);
                   return (
                     <label
                       key={grp.id}
                       className={`p-3.5 flex items-start gap-3 cursor-pointer transition-colors ${
-                        checked ? 'bg-purple-50/50' : 'bg-white hover:bg-cream-50/70'
+                        checked ? 'bg-[#EFECE6]' : 'bg-[#FCFBF8] hover:bg-[#F6F4EF]'
                       }`}
                     >
                       <input
@@ -1087,14 +1183,14 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                             prev.includes(grp.id) ? prev.filter((x) => x !== grp.id) : [...prev, grp.id]
                           )
                         }
-                        className="mt-0.5 rounded border-cream-400 text-purple-950"
+                        className="mt-0.5 rounded border-[#94A3B8] text-[#0F172A]"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-purple-950">{grp.name_en}</span>
-                          {grp.name_bn && <span className="text-purple-900/60">· {grp.name_bn}</span>}
+                          <span className="font-semibold text-[#0F172A]">{grp.name_en}</span>
+                          {grp.name_bn && <span className="text-[#475569]">· {grp.name_bn}</span>}
                         </div>
-                        <p className="text-[11px] text-purple-900/65 mt-1">
+                        <p className="text-[11px] text-[#475569] mt-1">
                           {(grp.options || [])
                             .map((o) => `${o.label_en}${o.price_adjustment > 0 ? ` (+৳${o.price_adjustment})` : ''}`)
                             .join(' · ')}
@@ -1115,7 +1211,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   type="button"
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-4 py-2 bg-purple-950 hover:bg-purple-900 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  className="px-4 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                 >
                   {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                   <span>{t('Upload Photo', 'ছবি আপলোড')}</span>
@@ -1134,12 +1230,12 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                       }
                     }}
                     placeholder={t('Paste image URL (/images/... or https://...)', 'ছবির লিংক পেস্ট করুন')}
-                    className="flex-1 px-3 py-2 bg-cream-50 border border-cream-300 rounded-lg text-xs"
+                    className="flex-1 px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-xs"
                   />
                   <button
                     type="button"
                     onClick={() => addImageByUrl(newImageUrl, true)}
-                    className="px-3.5 py-2 bg-cream-200 hover:bg-cream-300 text-purple-950 rounded-lg text-xs font-semibold cursor-pointer shrink-0"
+                    className="px-3.5 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#0F172A] rounded-lg text-xs font-semibold cursor-pointer shrink-0"
                   >
                     {t('Add URL', 'যোগ করুন')}
                   </button>
@@ -1149,14 +1245,14 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               {/* Current Gallery */}
               {images.length > 0 && (
                 <div className="space-y-2">
-                  <h4 className="font-bold text-purple-950">{t('Product Gallery', 'প্রোডাক্ট গ্যালারি')} ({images.length})</h4>
+                  <h4 className="font-bold text-[#0F172A]">{t('Product Gallery', 'প্রোডাক্ট গ্যালারি')} ({images.length})</h4>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {images.map((img, idx) => (
-                      <div key={`${img.image_url}-${idx}`} className="p-2.5 rounded-xl border border-cream-300 flex items-center gap-3 bg-white">
+                      <div key={`${img.image_url}-${idx}`} className="p-2.5 rounded-xl border border-[#C5CBD4] flex items-center gap-3 bg-[#FCFBF8]">
                         <button
                           type="button"
                           onClick={() => setPreviewImage({ url: img.image_url, alt: img.alt_en || nameEn || 'Gallery image' })}
-                          className="relative w-16 h-16 rounded-lg overflow-hidden border border-cream-200 shrink-0 group cursor-pointer bg-cream-50"
+                          className="relative w-16 h-16 rounded-lg overflow-hidden border border-[#DCE0E6] shrink-0 group cursor-pointer bg-[#F6F4EF]"
                           title={t('Preview image', 'বড় ছবি দেখুন')}
                         >
                           <img
@@ -1170,12 +1266,12 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                           </span>
                         </button>
                         <div className="min-w-0 flex-1 space-y-1.5">
-                          <div className="text-[11px] font-mono text-purple-900/60 truncate">{img.image_url}</div>
+                          <div className="text-[11px] font-mono text-[#475569] truncate">{img.image_url}</div>
                           <div className="flex items-center gap-1 flex-wrap">
                             <button
                               type="button"
                               onClick={() => setPreviewImage({ url: img.image_url, alt: img.alt_en || nameEn || 'Gallery image' })}
-                              className="p-1 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded cursor-pointer"
+                              className="p-1 bg-[#EFECE6] hover:bg-[#EFECE6] text-[#0F172A] rounded cursor-pointer"
                               title={t('Preview image', 'বড় ছবি দেখুন')}
                               aria-label={t('Preview image', 'বড় ছবি দেখুন')}
                             >
@@ -1187,14 +1283,14 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                               className={`px-2 py-0.5 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
                                 img.is_primary
                                   ? 'bg-emerald-100 text-emerald-900'
-                                  : 'bg-cream-100 text-purple-950 hover:bg-cream-200'
+                                  : 'bg-[#EFECE6] text-[#0F172A] hover:bg-[#EFECE6]'
                               }`}
                             >
                               <Star className="w-3 h-3" />
                               <span>{img.is_primary ? t('Cover', 'কভার') : t('Set Cover', 'কভার করুন')}</span>
                             </button>
-                            <button type="button" onClick={() => moveImage(idx, -1)} disabled={idx === 0} className="p-1 bg-cream-100 rounded disabled:opacity-30 cursor-pointer"><ArrowUp className="w-3 h-3" /></button>
-                            <button type="button" onClick={() => moveImage(idx, 1)} disabled={idx === images.length - 1} className="p-1 bg-cream-100 rounded disabled:opacity-30 cursor-pointer"><ArrowDown className="w-3 h-3" /></button>
+                            <button type="button" onClick={() => moveImage(idx, -1)} disabled={idx === 0} className="p-1 bg-[#EFECE6] rounded disabled:opacity-30 cursor-pointer"><ArrowUp className="w-3 h-3" /></button>
+                            <button type="button" onClick={() => moveImage(idx, 1)} disabled={idx === images.length - 1} className="p-1 bg-[#EFECE6] rounded disabled:opacity-30 cursor-pointer"><ArrowDown className="w-3 h-3" /></button>
                             <button
                               type="button"
                               onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
@@ -1213,9 +1309,9 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               )}
 
               {/* Atelier Preset Picker */}
-              <div className="pt-3 border-t border-cream-200 space-y-2">
-                <h4 className="font-bold text-purple-950 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-purple-900/70" />
+              <div className="pt-3 border-t border-[#DCE0E6] space-y-2">
+                <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#334155]" />
                   <span>{t('Quick Atelier Presets', 'স্টুডিও প্রিসেট ছবি')}</span>
                 </h4>
                 <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -1224,10 +1320,10 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                       key={preset.url}
                       type="button"
                       onClick={() => addImageByUrl(preset.url)}
-                      className="group text-left rounded-lg border border-cream-300 overflow-hidden hover:border-purple-900 transition-colors cursor-pointer bg-white"
+                      className="group text-left rounded-lg border border-[#C5CBD4] overflow-hidden hover:border-[#1E293B] transition-colors cursor-pointer bg-[#FCFBF8]"
                     >
                       <img src={preset.url} alt={preset.name} referrerPolicy="no-referrer" className="w-full h-16 object-cover" />
-                      <div className="px-1.5 py-1 text-[10px] font-medium text-purple-950 truncate">{preset.name}</div>
+                      <div className="px-1.5 py-1 text-[10px] font-medium text-[#0F172A] truncate">{preset.name}</div>
                     </button>
                   ))}
                 </div>
@@ -1237,15 +1333,15 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         </form>
 
         {/* Sticky Footer */}
-        <div className="px-6 py-3.5 border-t border-cream-300 bg-cream-50 flex items-center justify-between gap-3 shrink-0">
-          <span className="text-xs text-purple-900/60">
+        <div className="px-4 sm:px-6 py-3.5 border-t border-[#C5CBD4] bg-[#F6F4EF] flex items-center justify-between gap-3 shrink-0">
+          <span className="hidden sm:inline text-xs text-[#475569]">
             {t('Changes sync immediately with the customer storefront.', 'সেভ করার সাথে সাথে স্টোরফ্রন্টে আপডেট হবে।')}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 bg-white hover:bg-cream-100 border border-cream-300 text-purple-950 rounded-lg text-xs font-semibold cursor-pointer"
+              className="min-h-[44px] px-4 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
               {t('Cancel', 'বাতিল')}
             </button>
@@ -1253,7 +1349,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               type="submit"
               form="ready-made-studio-form"
               disabled={saving}
-              className="px-5 py-2 bg-purple-950 hover:bg-purple-900 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+              className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               <span>{isEditing ? t('Save Changes', 'পরিবর্তন সেভ করুন') : t('Create Product', 'প্রোডাক্ট তৈরি করুন')}</span>
@@ -1272,36 +1368,36 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
           aria-modal="true"
         >
           <div
-            className="w-full max-w-xl bg-white border border-cream-300 rounded-2xl overflow-hidden shadow-2xl animate-modalPop"
+            className="w-full max-w-xl bg-[#FCFBF8] border border-[#C5CBD4] rounded-2xl overflow-hidden shadow-2xl animate-modalPop"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-50/70">
+            <div className="px-5 py-3.5 border-b border-[#C5CBD4] flex items-center justify-between gap-3 bg-[#F6F4EF]">
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-purple-950 truncate">{previewImage.alt}</h3>
-                <p className="text-[11px] font-mono text-purple-950/60 truncate">{previewImage.url}</p>
+                <h3 className="text-sm font-bold text-[#0F172A] truncate">{previewImage.alt}</h3>
+                <p className="text-[11px] font-mono text-[#475569] truncate">{previewImage.url}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewImage(null)}
                 aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
-                className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+                className="p-2 rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 bg-cream-50/60 flex items-center justify-center min-h-[260px]">
+            <div className="p-5 bg-[#F6F4EF] flex items-center justify-center min-h-[260px]">
               <img
                 src={previewImage.url}
                 alt={previewImage.alt}
                 referrerPolicy="no-referrer"
-                className="max-h-[65dvh] max-w-full object-contain rounded-lg border border-cream-300 bg-white"
+                className="max-h-[65dvh] max-w-full object-contain rounded-lg border border-[#C5CBD4] bg-[#FCFBF8]"
               />
             </div>
-            <div className="px-5 py-3 border-t border-cream-300 bg-white flex items-center justify-end">
+            <div className="px-5 py-3 border-t border-[#C5CBD4] bg-[#FCFBF8] flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setPreviewImage(null)}
-                className="px-4 py-1.5 rounded-lg bg-purple-950 hover:bg-purple-900 text-white text-xs font-semibold cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold cursor-pointer"
               >
                 {t('Close', 'বন্ধ করুন')}
               </button>

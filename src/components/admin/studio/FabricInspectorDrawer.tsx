@@ -295,10 +295,10 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   return (
     <ViewportPortal>
       <div className="fixed inset-0 z-50 flex justify-end overscroll-contain">
-      <div className="fixed inset-0 bg-purple-950/45 backdrop-blur-[1px]" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-3xl bg-white h-full flex flex-col border-l border-cream-300 shadow-2xl">
+      <div className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-[1px]" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-3xl bg-[#FCFBF8] h-full flex flex-col border-l border-[#C5CBD4] shadow-2xl">
         {/* Live Preview Header */}
-        <div className="px-5 py-4 border-b border-cream-300 flex items-center justify-between gap-4 bg-cream-50/70">
+        <div className="px-5 py-4 border-b border-[#C5CBD4] flex items-center justify-between gap-4 bg-[#F6F4EF]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -309,7 +309,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
               <img
                 src={image || '/images/fabrics/giza-egyptian-cotton.jpg'}
                 alt={nameEn || 'Fabric'}
-                className="w-12 h-12 rounded-lg object-cover border border-cream-300 bg-cream-100"
+                className="w-12 h-12 rounded-lg object-cover border border-[#C5CBD4] bg-[#EFECE6]"
               />
               <span className="absolute inset-0 rounded-lg bg-slate-950/35 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                 <ZoomIn className="w-4 h-4 text-white" />
@@ -321,14 +321,14 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-purple-950 truncate">
+                <h2 className="text-base font-bold text-[#0F172A] truncate">
                   {nameEn.trim() || (isEditing ? t('Edit Tailoring Fabric', 'কাপড় সম্পাদনা') : t('New Tailoring Fabric', 'নতুন কাপড়'))}
                 </h2>
                 <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${inStock ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
                   {inStock ? t('In Stock', 'মজুত আছে') : t('Out of Stock', 'স্টক শেষ')}
                 </span>
               </div>
-              <p className="text-xs text-purple-950/65 truncate font-mono tabular-nums mt-0.5">
+              <p className="text-xs text-[#475569] truncate font-mono tabular-nums mt-0.5">
                 {sku} · {gender.toUpperCase()} · {materialCategory} · ৳{Number(pricePerGaz || 0).toLocaleString()}/gaz · {stockGaz} gaz
               </p>
             </div>
@@ -336,23 +336,23 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+            className="p-2 rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="px-5 border-b border-cream-300 flex gap-1 overflow-x-auto bg-white shrink-0">
+        <div className="px-5 border-b border-[#C5CBD4] flex gap-1 overflow-x-auto bg-[#FCFBF8] shrink-0">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-3 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[44px] px-3 py-3 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === tab.id
-                  ? 'border-orange-600 text-orange-700'
-                  : 'border-transparent text-purple-950/65 hover:text-purple-950'
+                  ? 'border-[#1E293B] text-[#1E293B]'
+                  : 'border-transparent text-[#475569] hover:text-[#0F172A]'
               }`}
             >
               {tab.label}
@@ -366,31 +366,31 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Fabric Name (English) *', 'কাপড়ের নাম (ইংরেজি) *')}
                   </label>
                   <input
                     value={nameEn}
                     onChange={(e) => setNameEn(e.target.value)}
                     placeholder="e.g., Giza Egyptian Royal White Cotton"
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Fabric Name (Bangla)', 'কাপড়ের নাম (বাংলা)')}
                   </label>
                   <input
                     value={nameBn}
                     onChange={(e) => setNameBn(e.target.value)}
                     placeholder="যেমন: গিজা ইজিপশিয়ান কটন"
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1.5">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1.5">
                   {t('Primary Audience Category *', 'কাপড়ের প্রধান শ্রেণি *')}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -405,8 +405,8 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                       onClick={() => setGender(opt.id)}
                       className={`py-2 px-3 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
                         gender === opt.id
-                          ? 'bg-purple-950 text-white border-purple-950'
-                          : 'bg-white text-purple-950/75 border-cream-300 hover:bg-cream-100'
+                          ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                          : 'bg-[#FCFBF8] text-[#334155] border-[#C5CBD4] hover:bg-[#EFECE6]'
                       }`}
                     >
                       {opt.label}
@@ -417,18 +417,18 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     SKU
                   </label>
                   <input
                     value={sku}
                     onChange={(e) => setSku(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm font-mono border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                       {t('Material Category', 'কাপড়ের ধরণ')}
                     </label>
                     {canOpenManage && (
@@ -444,7 +444,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                             )
                           })
                         }
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E293B] hover:text-[#1E293B] hover:underline cursor-pointer"
                       >
                         <Settings2 className="w-3 h-3" />
                         {t('Manage', 'ম্যানেজ')}
@@ -454,7 +454,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                   <select
                     value={materialCategory}
                     onChange={(e) => setMaterialCategory(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg bg-[#FCFBF8] focus:outline-none focus:border-[#1E293B]"
                   >
                     {materialCategory &&
                       !fabricCategories.some((c) => c.slug.toLowerCase() === materialCategory.toLowerCase()) && (
@@ -469,7 +469,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                       {t('Pattern / Weave', 'প্যাটার্ন / বুনন')}
                     </label>
                     {canOpenManage && (
@@ -486,7 +486,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                             )
                           })
                         }
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E293B] hover:text-[#1E293B] hover:underline cursor-pointer"
                       >
                         <Settings2 className="w-3 h-3" />
                         {t('Manage', 'ম্যানেজ')}
@@ -501,7 +501,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                       const found = patternOptions.find((p) => p.key === nextKey);
                       if (found) setPatternBn(found.name_bn || found.name_en);
                     }}
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg bg-[#FCFBF8] focus:outline-none focus:border-[#1E293B]"
                   >
                     {pattern &&
                       !patternOptions.some((p) => p.key.toLowerCase() === pattern.toLowerCase()) && (
@@ -518,19 +518,19 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Material Composition', 'উপাদান')}
                   </label>
                   <input
                     value={materialComposition}
                     onChange={(e) => setMaterialComposition(e.target.value)}
                     placeholder="100% Giza Egyptian Long-Staple Cotton"
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                       {t('Season Suitability', 'ঋতু উপযোগিতা')}
                     </label>
                     {canOpenManage && (
@@ -547,7 +547,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                             )
                           })
                         }
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E293B] hover:text-[#1E293B] hover:underline cursor-pointer"
                       >
                         <Settings2 className="w-3 h-3" />
                         {t('Manage', 'ম্যানেজ')}
@@ -562,7 +562,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                       const found = seasonOptions.find((s) => s.key === nextKey);
                       if (found) setSeasonBn(found.name_bn || found.name_en);
                     }}
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg bg-[#FCFBF8] focus:outline-none focus:border-[#1E293B]"
                   >
                     {season &&
                       !seasonOptions.some((s) => s.key.toLowerCase() === season.toLowerCase()) && (
@@ -578,22 +578,22 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                   {t('Tags (comma separated)', 'ট্যাগ (কমা দিয়ে)')}
                 </label>
                 <input
                   value={tagsText}
                   onChange={(e) => setTagsText(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                  className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                 />
               </div>
 
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-purple-950 cursor-pointer pt-1">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={featured}
                   onChange={(e) => setFeatured(e.target.checked)}
-                  className="rounded border-cream-300 text-orange-600 focus:ring-orange-500"
+                  className="rounded border-[#C5CBD4] text-[#1E293B] focus:ring-[#1E293B]/25"
                 />
                 {t('Feature on Fabric Catalog Showcase', 'ফেব্রিক ক্যাটালগে ফিচার করুন')}
               </label>
@@ -604,7 +604,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Price Per Gaz / Yard (৳) *', 'প্রতি গজের মূল্য (৳) *')}
                   </label>
                   <input
@@ -612,14 +612,14 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                     min={0}
                     value={pricePerGaz}
                     onChange={(e) => setPricePerGaz(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
-                  <p className="text-[11px] text-purple-950/60 mt-1 font-mono tabular-nums">
+                  <p className="text-[11px] text-[#475569] mt-1 font-mono tabular-nums">
                     {t('Auto-computed per meter:', 'প্রতি মিটার আনুমানিক:')} ৳{computedPricePerMeter.toLocaleString()}
                   </p>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Available Stock (Gaz)', 'বর্তমান মজুত (গজ)')}
                   </label>
                   <input
@@ -634,14 +634,14 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                         setInStock(false);
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-cream-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#DCE0E6]">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Low-Stock Alert Threshold (Gaz)', 'লো-স্টক সতর্কতা সীমা (গজ)')}
                   </label>
                   <input
@@ -649,11 +649,11 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                     min={0}
                     value={lowStockThresholdGaz}
                     onChange={(e) => setLowStockThresholdGaz(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div className="flex items-end pb-2">
-                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-purple-950 cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={inStock}
@@ -670,7 +670,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                         }
                         setInStock(checked);
                       }}
-                      className="rounded border-cream-300 text-orange-600 focus:ring-orange-500"
+                      className="rounded border-[#C5CBD4] text-[#1E293B] focus:ring-[#1E293B]/25"
                     />
                     {t('Available for Customer Orders (In Stock)', 'কাস্টমার অর্ডারের জন্য উপলব্ধ')}
                   </label>
@@ -683,7 +683,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
             <div className="space-y-5">
               {/* Shared Color Library Picker */}
               <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-2">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-2">
                   {t('Pick from Shared Color Library', 'শেয়ার্ড কালার লাইব্রেরি থেকে বেছে নিন')}
                 </label>
                 <div className="flex flex-wrap gap-1.5 mb-3">
@@ -700,8 +700,8 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                         }}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-md border cursor-pointer ${
                           activeCol
-                            ? 'bg-orange-50 border-orange-500 font-semibold text-orange-950'
-                            : 'bg-white border-cream-300 text-purple-950 hover:bg-cream-100'
+                            ? 'bg-[#EFECE6] border-[#1E293B] font-semibold text-[#0F172A]'
+                            : 'bg-[#FCFBF8] border-[#C5CBD4] text-[#0F172A] hover:bg-[#EFECE6]'
                         }`}
                       >
                         <span className="w-3 h-3 rounded-full border border-black/20" style={{ backgroundColor: col.hex }} />
@@ -713,7 +713,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                       {t('Color Swatch Hex', 'রঙের কোড')}
                     </label>
                     <div className="flex items-center gap-2">
@@ -721,42 +721,42 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                         type="color"
                         value={colorHex}
                         onChange={(e) => setColorHex(e.target.value)}
-                        className="w-9 h-9 rounded border border-cream-300 p-0.5 cursor-pointer"
+                        className="w-9 h-9 rounded border border-[#C5CBD4] p-0.5 cursor-pointer"
                       />
                       <input
                         value={colorHex}
                         onChange={(e) => setColorHex(e.target.value)}
-                        className="flex-1 px-2.5 py-2 text-xs font-mono border border-cream-300 rounded-lg"
+                        className="flex-1 px-2.5 py-2 text-xs font-mono border border-[#C5CBD4] rounded-lg"
                       />
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                       {t('Color Name (EN)', 'রঙের নাম (ইংরেজি)')}
                     </label>
                     <input
                       value={colorName}
                       onChange={(e) => setColorName(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg"
+                      className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                       {t('Color Name (BN)', 'রঙের নাম (বাংলা)')}
                     </label>
                     <input
                       value={colorNameBn}
                       onChange={(e) => setColorNameBn(e.target.value)}
-                      className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg"
+                      className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Technical Specs */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-cream-200">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-[#DCE0E6]">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Weight (GSM)', 'ওজন (GSM)')}
                   </label>
                   <input
@@ -764,22 +764,22 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                     min={20}
                     value={weightGsm}
                     onChange={(e) => setWeightGsm(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Yarn Count', 'সুতার মান')}
                   </label>
                   <input
                     value={yarnCount}
                     onChange={(e) => setYarnCount(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg"
                   />
                 </div>
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                       {t('Opacity / Lining', 'স্বচ্ছতা / আস্তর')}
                     </label>
                     {canOpenManage && (
@@ -796,7 +796,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                             )
                           })
                         }
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E293B] hover:text-[#1E293B] hover:underline cursor-pointer"
                       >
                         <Settings2 className="w-3 h-3" />
                         {t('Manage', 'ম্যানেজ')}
@@ -806,7 +806,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                   <select
                     value={opacity}
                     onChange={(e) => setOpacity(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg bg-[#FCFBF8]"
                   >
                     {opacity &&
                       !opacityOptions.some((o) => o.key.toLowerCase() === opacity.toLowerCase()) && (
@@ -822,8 +822,8 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
               </div>
 
               {/* Suitable Garment Pairing */}
-              <div className="pt-3 border-t border-cream-200">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-2">
+              <div className="pt-3 border-t border-[#DCE0E6]">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-2">
                   {t('Best Paired With Garments', 'যেসব পোশাকের জন্য উপযোগী')}
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -833,17 +833,17 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                       <label
                         key={g.id}
                         className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer ${
-                          checked ? 'bg-orange-50/70 border-orange-400 text-purple-950 font-semibold' : 'bg-white border-cream-300 text-purple-950/75'
+                          checked ? 'bg-[#EFECE6] border-[#94A3B8] text-[#0F172A] font-semibold' : 'bg-[#FCFBF8] border-[#C5CBD4] text-[#334155]'
                         }`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
                           onChange={() => toggleSuitableGarment(g.id)}
-                          className="rounded border-cream-300 text-orange-600"
+                          className="rounded border-[#C5CBD4] text-[#1E293B]"
                         />
                         <span className="truncate flex-1">{g.nameEn}</span>
-                        <span className="text-[10px] font-mono uppercase text-purple-950/50 shrink-0">
+                        <span className="text-[10px] font-mono uppercase text-[#64748B] shrink-0">
                           {g.gender || 'men'}
                         </span>
                       </label>
@@ -853,47 +853,47 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
               </div>
 
               {/* Descriptions & Wash Care */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-cream-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#DCE0E6]">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Description (EN)', 'বিবরণ (ইংরেজি)')}
                   </label>
                   <textarea
                     rows={2}
                     value={descriptionEn}
                     onChange={(e) => setDescriptionEn(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-cream-300 rounded-lg"
+                    className="w-full px-3 py-2 text-xs border border-[#C5CBD4] rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Description (BN)', 'বিবরণ (বাংলা)')}
                   </label>
                   <textarea
                     rows={2}
                     value={descriptionBn}
                     onChange={(e) => setDescriptionBn(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-cream-300 rounded-lg"
+                    className="w-full px-3 py-2 text-xs border border-[#C5CBD4] rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Wash Care (EN)', 'ধোয়ার নিয়ম (ইংরেজি)')}
                   </label>
                   <input
                     value={washCareEn}
                     onChange={(e) => setWashCareEn(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-cream-300 rounded-lg"
+                    className="w-full px-3 py-2 text-xs border border-[#C5CBD4] rounded-lg"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Wash Care (BN)', 'ধোয়ার নিয়ম (বাংলা)')}
                   </label>
                   <input
                     value={washCareBn}
                     onChange={(e) => setWashCareBn(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-cream-300 rounded-lg"
+                    className="w-full px-3 py-2 text-xs border border-[#C5CBD4] rounded-lg"
                   />
                 </div>
               </div>
@@ -903,15 +903,15 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
           {activeTab === 'media' && (
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="border border-cream-300 rounded-lg p-3 space-y-2.5">
+                <div className="border border-[#C5CBD4] rounded-lg p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-purple-950">{t('Main Fabric Photo', 'মূল কাপড়ের ছবি')}</span>
+                    <span className="text-xs font-bold text-[#0F172A]">{t('Main Fabric Photo', 'মূল কাপড়ের ছবি')}</span>
                     <div className="flex items-center gap-1.5">
                       {image && (
                         <button
                           type="button"
                           onClick={() => setImage('/images/fabrics/giza-egyptian-cotton.jpg')}
-                          className="p-1 text-purple-950/60 hover:text-purple-950 hover:bg-cream-100 rounded cursor-pointer"
+                          className="p-1 text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded cursor-pointer"
                           title={t('Reset to default photo', 'ডিফল্ট ছবিতে ফিরুন')}
                         >
                           <RotateCcw className="w-3 h-3" />
@@ -928,7 +928,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                         type="button"
                         disabled={uploadingField === 'main'}
                         onClick={() => mainFileRef.current?.click()}
-                        className="px-2.5 py-1 text-[11px] font-semibold bg-purple-950 text-white rounded flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-semibold bg-[#1E293B] text-white rounded flex items-center gap-1 cursor-pointer"
                       >
                         {uploadingField === 'main' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
                         {t('Upload', 'আপলোড')}
@@ -937,7 +937,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                   </div>
                   <div
                     onClick={() => image && setPreviewImage({ url: image, label: t('Main Fabric Photo', 'মূল কাপড়ের ছবি') })}
-                    className={`relative rounded border border-cream-200 bg-cream-50 overflow-hidden group ${image ? 'cursor-zoom-in' : ''}`}
+                    className={`relative rounded border border-[#DCE0E6] bg-[#F6F4EF] overflow-hidden group ${image ? 'cursor-zoom-in' : ''}`}
                   >
                     <img src={image} alt="Main" className="w-full h-36 object-cover" />
                     {image && (
@@ -948,7 +948,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                           setPreviewImage({ url: image, label: t('Main Fabric Photo', 'মূল কাপড়ের ছবি') });
                         }}
                         aria-label={t('Preview main fabric photo', 'বড় ছবি দেখুন')}
-                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/95 hover:bg-white text-purple-950 border border-cream-300 shadow-xs cursor-pointer"
+                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/95 hover:bg-[#FCFBF8] text-[#0F172A] border border-[#C5CBD4] shadow-xs cursor-pointer"
                       >
                         <ZoomIn className="w-3.5 h-3.5" />
                       </button>
@@ -958,19 +958,19 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                     value={image}
                     onChange={(e) => setImage(e.target.value)}
                     placeholder="Image URL"
-                    className="w-full px-2.5 py-1.5 text-xs border border-cream-300 rounded"
+                    className="w-full px-2.5 py-1.5 text-xs border border-[#C5CBD4] rounded"
                   />
                 </div>
 
-                <div className="border border-cream-300 rounded-lg p-3 space-y-2.5">
+                <div className="border border-[#C5CBD4] rounded-lg p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-purple-950">{t('Texture Swatch Close-up', 'টেক্সচার সোয়াচ ছবি')}</span>
+                    <span className="text-xs font-bold text-[#0F172A]">{t('Texture Swatch Close-up', 'টেক্সচার সোয়াচ ছবি')}</span>
                     <div className="flex items-center gap-1.5">
                       {swatchImage && (
                         <button
                           type="button"
                           onClick={() => setSwatchImage('/images/fabrics/giza-egyptian-cotton.jpg')}
-                          className="p-1 text-purple-950/60 hover:text-purple-950 hover:bg-cream-100 rounded cursor-pointer"
+                          className="p-1 text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded cursor-pointer"
                           title={t('Reset to default swatch', 'ডিফল্ট সোয়াচে ফিরুন')}
                         >
                           <RotateCcw className="w-3 h-3" />
@@ -987,7 +987,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                         type="button"
                         disabled={uploadingField === 'swatch'}
                         onClick={() => swatchFileRef.current?.click()}
-                        className="px-2.5 py-1 text-[11px] font-semibold bg-purple-950 text-white rounded flex items-center gap-1 cursor-pointer"
+                        className="px-2.5 py-1 text-[11px] font-semibold bg-[#1E293B] text-white rounded flex items-center gap-1 cursor-pointer"
                       >
                         {uploadingField === 'swatch' ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
                         {t('Upload', 'আপলোড')}
@@ -996,7 +996,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                   </div>
                   <div
                     onClick={() => swatchImage && setPreviewImage({ url: swatchImage, label: t('Texture Swatch Close-up', 'টেক্সচার সোয়াচ ছবি') })}
-                    className={`relative rounded border border-cream-200 bg-cream-50 overflow-hidden group ${swatchImage ? 'cursor-zoom-in' : ''}`}
+                    className={`relative rounded border border-[#DCE0E6] bg-[#F6F4EF] overflow-hidden group ${swatchImage ? 'cursor-zoom-in' : ''}`}
                   >
                     <img src={swatchImage} alt="Swatch" className="w-full h-36 object-cover" />
                     {swatchImage && (
@@ -1007,7 +1007,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                           setPreviewImage({ url: swatchImage, label: t('Texture Swatch Close-up', 'টেক্সচার সোয়াচ ছবি') });
                         }}
                         aria-label={t('Preview texture swatch', 'বড় ছবি দেখুন')}
-                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/95 hover:bg-white text-purple-950 border border-cream-300 shadow-xs cursor-pointer"
+                        className="absolute bottom-2 right-2 p-1.5 rounded-lg bg-white/95 hover:bg-[#FCFBF8] text-[#0F172A] border border-[#C5CBD4] shadow-xs cursor-pointer"
                       >
                         <ZoomIn className="w-3.5 h-3.5" />
                       </button>
@@ -1017,13 +1017,13 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                     value={swatchImage}
                     onChange={(e) => setSwatchImage(e.target.value)}
                     placeholder="Swatch URL"
-                    className="w-full px-2.5 py-1.5 text-xs border border-cream-300 rounded"
+                    className="w-full px-2.5 py-1.5 text-xs border border-[#C5CBD4] rounded"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-cream-200">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-purple-950/60 mb-2">
+              <div className="pt-3 border-t border-[#DCE0E6]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-2">
                   {t('Atelier Fabric Presets', 'স্টুডিও ফেব্রিক প্রিসেট')}
                 </p>
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
@@ -1035,10 +1035,10 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                         setImage(p.url);
                         setSwatchImage(p.url);
                       }}
-                      className="text-left border border-cream-300 rounded-md overflow-hidden hover:border-orange-500 cursor-pointer"
+                      className="text-left border border-[#C5CBD4] rounded-md overflow-hidden hover:border-[#1E293B] cursor-pointer"
                     >
                       <img src={p.url} alt={p.name} className="w-full h-14 object-cover" />
-                      <div className="px-1.5 py-1 text-[10px] font-medium text-purple-950 truncate">{p.name}</div>
+                      <div className="px-1.5 py-1 text-[10px] font-medium text-[#0F172A] truncate">{p.name}</div>
                     </button>
                   ))}
                 </div>
@@ -1048,11 +1048,11 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-5 py-3.5 border-t border-cream-300 bg-cream-50/70 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-t border-[#C5CBD4] bg-[#F6F4EF] flex items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-purple-950/75 hover:text-purple-950 border border-cream-300 rounded-lg bg-white cursor-pointer"
+            className="min-h-[44px] px-4 py-2 text-xs font-semibold text-[#334155] hover:text-[#0F172A] border border-[#C5CBD4] rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] cursor-pointer whitespace-nowrap"
           >
             {t('Cancel', 'বাতিল')}
           </button>
@@ -1060,7 +1060,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="px-5 py-2 text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white rounded-lg flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-xs font-semibold bg-[#1E293B] hover:bg-[#0F172A] text-white rounded-xl flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             {isEditing ? t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন') : t('Add Fabric', 'কাপড় যোগ করুন')}
@@ -1072,44 +1072,44 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
       {/* Fabric Photo Lightbox Preview */}
       {previewImage && (
         <div
-          className="fixed inset-0 z-[60] bg-purple-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+          className="fixed inset-0 z-[60] bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
           onClick={() => setPreviewImage(null)}
           role="dialog"
           aria-modal="true"
         >
           <div
-            className="w-full max-w-xl bg-white border border-cream-300 rounded-2xl overflow-hidden shadow-2xl animate-modalPop"
+            className="w-full max-w-xl bg-[#FCFBF8] border border-[#C5CBD4] rounded-2xl overflow-hidden shadow-2xl animate-modalPop"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-50/70">
+            <div className="px-5 py-3.5 border-b border-[#C5CBD4] flex items-center justify-between gap-3 bg-[#F6F4EF]">
               <div className="min-w-0">
-                <h3 className="text-sm font-bold text-purple-950 truncate">
+                <h3 className="text-sm font-bold text-[#0F172A] truncate">
                   {nameEn.trim() || t('Fabric Photo', 'কাপড়ের ছবি')} — {previewImage.label}
                 </h3>
-                <p className="text-[11px] font-mono text-purple-950/60 truncate">{previewImage.url}</p>
+                <p className="text-[11px] font-mono text-[#475569] truncate">{previewImage.url}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewImage(null)}
                 aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
-                className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+                className="p-2 rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 bg-cream-50/60 flex items-center justify-center min-h-[260px]">
+            <div className="p-5 bg-[#F6F4EF] flex items-center justify-center min-h-[260px]">
               <img
                 src={previewImage.url}
                 alt={previewImage.label}
                 referrerPolicy="no-referrer"
-                className="max-h-[65dvh] max-w-full object-contain rounded-lg border border-cream-300 bg-white"
+                className="max-h-[65dvh] max-w-full object-contain rounded-lg border border-[#C5CBD4] bg-[#FCFBF8]"
               />
             </div>
-            <div className="px-5 py-3 border-t border-cream-300 bg-white flex items-center justify-end">
+            <div className="px-5 py-3 border-t border-[#C5CBD4] bg-[#FCFBF8] flex items-center justify-end">
               <button
                 type="button"
                 onClick={() => setPreviewImage(null)}
-                className="px-4 py-1.5 rounded-lg bg-purple-950 hover:bg-purple-900 text-white text-xs font-semibold cursor-pointer"
+                className="px-4 py-1.5 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold cursor-pointer"
               >
                 {t('Close', 'বন্ধ করুন')}
               </button>

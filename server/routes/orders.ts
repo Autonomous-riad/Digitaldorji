@@ -8,6 +8,7 @@ import {
   findMatchingConfiguredZone,
   resolveZoneDeliveryFee
 } from '../../src/utils/geoDistance';
+import { renderSmsTemplate } from '../lib/smsTemplates';
 
 export const ordersRouter = Router();
 
@@ -646,14 +647,19 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       }
     }
 
-    // Push SMS notification for order placement
+    // Push SMS notification for order placement using configured Shop Settings template
     if (!data.notifications) data.notifications = [];
+    const confirmationSms = renderSmsTemplate(data.settings, 'order_placed', {
+      customerName: newOrder.customerName,
+      orderNumber: newOrder.orderNumber,
+      amount: newOrder.grandTotal,
+    });
     data.notifications.push({
       id: 'ntf-' + Date.now().toString(36),
       order_id: newOrder.id,
       channel: 'sms',
       recipient: newOrder.customerPhone,
-      template: 'ORDER_PLACED',
+      template: confirmationSms,
       status: 'sent',
       sent_at: new Date().toISOString()
     });

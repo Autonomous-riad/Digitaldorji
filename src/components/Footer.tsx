@@ -7,7 +7,7 @@ import {
 } from '../data/defaultHomepageConfig';
 import { resolveFontFamilyCss, resolveSurfaceStyle } from '../utils/surfaceStyles';
 import { PreviewSelectableZone } from './homepage/PreviewSelectableZone';
-import { Scissors, MapPin, Phone, Mail, Clock } from 'lucide-react';
+import { Scissors, MapPin, Phone, Mail, Clock, MessageCircle } from 'lucide-react';
 
 interface FooterProps {
   configOverride?: HomepageCustomizationConfig;
@@ -33,8 +33,11 @@ export const Footer: React.FC<FooterProps> = ({
   }
 
   const liveHotline = shopSettings?.hotline?.trim() || '';
+  const liveWhatsapp = shopSettings?.whatsappNumber?.trim() || '';
   const liveAddress = shopSettings?.address?.trim() || '';
   const liveEmail = shopSettings?.email?.trim() || '';
+  const liveHoursEn = shopSettings?.businessHoursEn?.trim() || '';
+  const liveHoursBn = shopSettings?.businessHoursBn?.trim() || '';
 
   const resolvedPhone =
     (!fCfg.phone?.trim() || fCfg.phone.trim() === '+880 1800-000000') && liveHotline
@@ -49,7 +52,13 @@ export const Footer: React.FC<FooterProps> = ({
     (!fCfg.email?.trim() || fCfg.email.trim() === 'contact@digitaldorji.com') && liveEmail
       ? liveEmail
       : fCfg.email;
+  const resolvedHours =
+    liveHoursEn || liveHoursBn
+      ? t(liveHoursEn || fCfg.hoursEn, liveHoursBn || fCfg.hoursBn)
+      : t(fCfg.hoursEn, fCfg.hoursBn);
   const cleanTelDigits = (resolvedPhone || '').replace(/[^+\d]/g, '');
+  const cleanWaDigits = liveWhatsapp.replace(/\D/g, '');
+  const waIntlDigits = cleanWaDigits.startsWith('01') ? `88${cleanWaDigits}` : cleanWaDigits;
 
   const footerSurfaceStyle = resolveSurfaceStyle(fCfg.surfaceBackground, fCfg.bgColor);
   const textColor = fCfg.textColor || '#1E2530';
@@ -212,7 +221,7 @@ export const Footer: React.FC<FooterProps> = ({
                     style={{ color: mutedColor }}
                     className="opacity-85 hover:opacity-100 hover:underline transition-opacity cursor-pointer text-left"
                   >
-                    {t('Admin Portal Login', 'অ্যাডমিন পোর্টাল লগইন')}
+                    {t('Bangladesh', 'বাংলাদেশ')}
                   </button>
                 </li>
               </ul>
@@ -263,9 +272,26 @@ export const Footer: React.FC<FooterProps> = ({
                     {resolvedEmail}
                   </a>
                 </p>
+                {waIntlDigits && (
+                  <p className="flex items-center gap-2">
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                    <a
+                      href={`https://wa.me/${waIntlDigits}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(e) => {
+                        if (previewMode) e.preventDefault();
+                      }}
+                      style={{ color: textColor }}
+                      className="hover:underline font-mono tabular-nums"
+                    >
+                      WhatsApp: {liveWhatsapp}
+                    </a>
+                  </p>
+                )}
                 <p className="flex items-center gap-2 text-[11px] opacity-85">
                   <Clock className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                  <span>{t(fCfg.hoursEn, fCfg.hoursBn)}</span>
+                  <span>{resolvedHours}</span>
                 </p>
               </div>
             </div>

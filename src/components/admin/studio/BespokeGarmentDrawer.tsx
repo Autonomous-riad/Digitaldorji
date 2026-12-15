@@ -794,26 +794,26 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   return (
     <ViewportPortal>
       <div className="fixed inset-0 z-50 flex justify-end overscroll-contain animate-fadeIn">
-        <div className="fixed inset-0 bg-purple-950/45 backdrop-blur-[1px]" onClick={onClose} />
-        <div className="relative z-10 w-full max-w-3xl bg-white h-full flex flex-col border-l border-cream-300 shadow-2xl">
+        <div className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-[1px]" onClick={onClose} />
+        <div className="relative z-10 w-full max-w-3xl bg-[#FCFBF8] h-full flex flex-col border-l border-[#C5CBD4] shadow-2xl">
         {/* Live Preview Header */}
-        <div className="px-5 py-4 border-b border-cream-300 flex items-center justify-between gap-4 bg-cream-50/70">
+        <div className="px-5 py-4 border-b border-[#C5CBD4] flex items-center justify-between gap-4 bg-[#F6F4EF]">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src={coverImage || '/images/garments/panjabi-kurta.jpg'}
               alt={nameEn || 'Garment'}
-              className="w-12 h-12 rounded-lg object-cover border border-cream-300 bg-cream-100 shrink-0"
+              className="w-12 h-12 rounded-lg object-cover border border-[#C5CBD4] bg-[#EFECE6] shrink-0"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-purple-950 truncate">
+                <h2 className="text-base font-bold text-[#0F172A] truncate">
                   {nameEn.trim() || (isEditing ? t('Edit Bespoke Garment', 'বেসপোক পোশাক সম্পাদনা') : t('New Bespoke Garment', 'নতুন বেসপোক পোশাক'))}
                 </h2>
-                <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-cream-200 text-purple-950/60'}`}>
+                <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${active ? 'bg-emerald-50 text-emerald-700' : 'bg-[#EFECE6] text-[#475569]'}`}>
                   {active ? t('Active', 'সক্রিয়') : t('Hidden', 'লুকানো')}
                 </span>
               </div>
-              <p className="text-xs text-purple-950/65 truncate font-mono tabular-nums mt-0.5">
+              <p className="text-xs text-[#475569] truncate font-mono tabular-nums mt-0.5">
                 {categoryEn} · {gender.toUpperCase()} · ৳{Number(basePrice || 0).toLocaleString()} · {standardDays}d · {recommendedFabricGaz} gaz
               </p>
             </div>
@@ -821,23 +821,23 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+            className="p-2 rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Section Tabs */}
-        <div className="px-5 border-b border-cream-300 flex gap-1 overflow-x-auto bg-white shrink-0">
+        <div className="px-5 border-b border-[#C5CBD4] flex gap-1 overflow-x-auto bg-[#FCFBF8] shrink-0">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3 py-3 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+              className={`min-h-[44px] px-3 py-3 text-xs font-semibold border-b-2 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 activeTab === tab.id
-                  ? 'border-orange-600 text-orange-700'
-                  : 'border-transparent text-purple-950/65 hover:text-purple-950'
+                  ? 'border-[#1E293B] text-[#1E293B]'
+                  : 'border-transparent text-[#475569] hover:text-[#0F172A]'
               }`}
             >
               {tab.label}
@@ -851,25 +851,25 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Garment Name (English) *', 'পোশাকের নাম (ইংরেজি) *')}
                   </label>
                   <input
                     value={nameEn}
                     onChange={(e) => setNameEn(e.target.value)}
                     placeholder="e.g., Royal Silk Panjabi"
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Garment Name (Bangla)', 'পোশাকের নাম (বাংলা)')}
                   </label>
                   <input
                     value={nameBn}
                     onChange={(e) => setNameBn(e.target.value)}
                     placeholder="যেমন: রয়্যাল সিল্ক পাঞ্জাবি"
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
               </div>
@@ -877,14 +877,14 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                       {t('Category (Shared Library)', 'ক্যাটাগরি (লাইব্রেরি)')}
                     </label>
                     {canOpenManage && (
                       <button
                         type="button"
                         onClick={() => setManageCategoryOpen(true)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-orange-700 hover:text-orange-800 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E293B] hover:text-[#1E293B] hover:underline cursor-pointer"
                       >
                         <Settings2 className="w-3 h-3" />
                         {t('Manage', 'ম্যানেজ')}
@@ -894,7 +894,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   <select
                     value={categoryEn}
                     onChange={(e) => handleCategoryChange(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg bg-[#FCFBF8] focus:outline-none focus:border-[#1E293B]"
                   >
                     {!availableCategories.some((c) => c.name_en === categoryEn) && categoryEn && (
                       <option value={categoryEn}>{categoryEn}</option>
@@ -907,23 +907,23 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Category (Bangla)', 'ক্যাটাগরি (বাংলা)')}
                   </label>
                   <input
                     value={categoryBn}
                     onChange={(e) => setCategoryBn(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Target Audience', 'বিভাগ')}
                   </label>
                   <select
                     value={gender}
                     onChange={(e) => setGender(e.target.value as 'men' | 'women' | 'kids')}
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg bg-white focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg bg-[#FCFBF8] focus:outline-none focus:border-[#1E293B]"
                   >
                     <option value="men">{t('Men', 'পুরুষ')}</option>
                     <option value="women">{t('Women', 'নারী')}</option>
@@ -934,7 +934,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Description (English)', 'বিবরণ (ইংরেজি)')}
                   </label>
                   <textarea
@@ -942,11 +942,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     value={descriptionEn}
                     onChange={(e) => setDescriptionEn(e.target.value)}
                     placeholder="Tailoring style notes, collar finish, occasion..."
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Description (Bangla)', 'বিবরণ (বাংলা)')}
                   </label>
                   <textarea
@@ -954,39 +954,39 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     value={descriptionBn}
                     onChange={(e) => setDescriptionBn(e.target.value)}
                     placeholder="সেলাইয়ের বিবরণ ও বৈশিষ্ট্য..."
-                    className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                   {t('Search Tags (comma separated)', 'ট্যাগ (কমা দিয়ে)')}
                 </label>
                 <input
                   value={tagsText}
                   onChange={(e) => setTagsText(e.target.value)}
                   placeholder="Eid Special, Bespoke Fit, Hand-Finished"
-                  className="w-full px-3 py-2 text-sm border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                  className="w-full px-3 py-2 text-sm border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-cream-200">
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-purple-950 cursor-pointer">
+              <div className="flex flex-wrap items-center gap-6 pt-2 border-t border-[#DCE0E6]">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={active}
                     onChange={(e) => setActive(e.target.checked)}
-                    className="rounded border-cream-300 text-orange-600 focus:ring-orange-500"
+                    className="rounded border-[#C5CBD4] text-[#1E293B] focus:ring-[#1E293B]/25"
                   />
                   {t('Active on Storefront', 'স্টোরফ্রন্টে দৃশ্যমান')}
                 </label>
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-purple-950 cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#0F172A] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={popular}
                     onChange={(e) => setPopular(e.target.checked)}
-                    className="rounded border-cream-300 text-orange-600 focus:ring-orange-500"
+                    className="rounded border-[#C5CBD4] text-[#1E293B] focus:ring-[#1E293B]/25"
                   />
                   {t('Highlight as Popular', 'জনপ্রিয় হিসেবে দেখান')}
                 </label>
@@ -998,7 +998,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Base Tailoring Charge (৳) *', 'মূল সেলাই চার্জ (৳) *')}
                   </label>
                   <input
@@ -1006,11 +1006,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     min={0}
                     value={basePrice}
                     onChange={(e) => setBasePrice(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Recommended Fabric (Gaz)', 'প্রয়োজনীয় কাপড় (গজ)')}
                   </label>
                   <input
@@ -1019,14 +1019,14 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     min={0.5}
                     value={recommendedFabricGaz}
                     onChange={(e) => setRecommendedFabricGaz(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-cream-200">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2 border-t border-[#DCE0E6]">
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Standard Lead Time (Days)', 'সাধারণ সময় (দিন)')}
                   </label>
                   <input
@@ -1034,11 +1034,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     min={1}
                     value={standardDays}
                     onChange={(e) => setStandardDays(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Express Lead Time (Days)', 'এক্সপ্রেস সময় (দিন)')}
                   </label>
                   <input
@@ -1046,11 +1046,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     min={1}
                     value={expressDays}
                     onChange={(e) => setExpressDays(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                     {t('Express Extra Charge (৳)', 'এক্সপ্রেস অতিরিক্ত চার্জ (৳)')}
                   </label>
                   <input
@@ -1058,7 +1058,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     min={0}
                     value={expressPriceExtra}
                     onChange={(e) => setExpressPriceExtra(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
               </div>
@@ -1070,10 +1070,10 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
               {/* Shared Sizes */}
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                     {t('Supported Preset Sizes (Shared Library)', 'সমর্থিত সাইজ (লাইব্রেরি)')}
                   </label>
-                  <span className="text-xs font-mono tabular-nums text-purple-950/60">
+                  <span className="text-xs font-mono tabular-nums text-[#475569]">
                     {availableSizes.length} {t('selected', 'নির্বাচিত')}
                   </span>
                 </div>
@@ -1087,8 +1087,8 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                         onClick={() => toggleSize(sz.code)}
                         className={`px-2.5 py-1.5 text-xs font-mono font-semibold rounded-md border transition-colors cursor-pointer ${
                           selected
-                            ? 'bg-purple-950 text-white border-purple-950'
-                            : 'bg-white text-purple-950 border-cream-300 hover:bg-cream-100'
+                            ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                            : 'bg-[#FCFBF8] text-[#0F172A] border-[#C5CBD4] hover:bg-[#EFECE6]'
                         }`}
                       >
                         {sz.code}
@@ -1099,12 +1099,12 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
               </div>
 
               {/* Shared Colors */}
-              <div className="pt-3 border-t border-cream-200">
+              <div className="pt-3 border-t border-[#DCE0E6]">
                 <div className="flex items-center justify-between mb-2">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                     {t('Recommended Color Palette (Shared Library)', 'প্রস্তাবিত রঙের তালিকা (লাইব্রেরি)')}
                   </label>
-                  <span className="text-xs font-mono tabular-nums text-purple-950/60">
+                  <span className="text-xs font-mono tabular-nums text-[#475569]">
                     {availableColors.length} {t('selected', 'নির্বাচিত')}
                   </span>
                 </div>
@@ -1118,8 +1118,8 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                         onClick={() => toggleColor(col.name_en)}
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
                           selected
-                            ? 'bg-orange-50 text-orange-950 border-orange-500 font-semibold'
-                            : 'bg-white text-purple-950 border-cream-300 hover:bg-cream-100'
+                            ? 'bg-[#EFECE6] text-[#0F172A] border-[#1E293B] font-semibold'
+                            : 'bg-[#FCFBF8] text-[#0F172A] border-[#C5CBD4] hover:bg-[#EFECE6]'
                         }`}
                       >
                         <span
@@ -1134,7 +1134,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
               </div>
 
               {/* Measurement Fields Schema */}
-              <div className="pt-3 border-t border-cream-200 space-y-3">
+              <div className="pt-3 border-t border-[#DCE0E6] space-y-3">
                 <input
                   ref={measureFileInputRef}
                   type="file"
@@ -1149,7 +1149,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   }}
                 />
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                     {t('Tailoring Measurement Prompts', 'দর্জির মাপের তালিকা')}
                   </label>
                   <div className="flex flex-wrap gap-1.5">
@@ -1166,7 +1166,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                           setExpandedMeasureId(null);
                           toast.info(t(`Applied "${presetKey}" preset`, `"${presetKey}" প্রিসেট যুক্ত হয়েছে`));
                         }}
-                        className="px-2 py-1 text-[11px] font-semibold text-purple-950/75 border border-cream-300 rounded hover:bg-cream-100 cursor-pointer"
+                        className="px-2 py-1 text-[11px] font-semibold text-[#334155] border border-[#C5CBD4] rounded hover:bg-[#EFECE6] cursor-pointer"
                       >
                         {presetKey}
                       </button>
@@ -1175,11 +1175,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                 </div>
 
                 {measurementSchema.length === 0 ? (
-                  <div className="border border-dashed border-cream-300 rounded-lg bg-cream-50/40 px-4 py-4 text-center text-xs text-purple-950/60">
+                  <div className="border border-dashed border-[#C5CBD4] rounded-lg bg-[#F6F4EF] px-4 py-4 text-center text-xs text-[#475569]">
                     {t('No measurement prompts configured. Type one below or pick a preset above.', 'কোনো মাপের তালিকা নেই। নিচে যোগ করুন অথবা উপর থেকে প্রিসেট নির্বাচন করুন।')}
                   </div>
                 ) : (
-                  <div className="divide-y divide-cream-200 border border-cream-300 rounded-lg bg-white">
+                  <div className="divide-y divide-[#DCE0E6] border border-[#C5CBD4] rounded-lg bg-[#FCFBF8]">
                     {measurementSchema.map((row, idx) => {
                       const isExpanded = expandedMeasureId === row.id;
                       const isUploadingThis = uploadingMeasureId === row.id;
@@ -1189,7 +1189,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                       return (
                         <div key={row.id} className="transition-colors">
                           <div className="flex items-center gap-2 px-3 py-2">
-                            <span className="text-[11px] font-mono tabular-nums text-purple-950/45 w-5 shrink-0">
+                            <span className="text-[11px] font-mono tabular-nums text-[#64748B] w-5 shrink-0">
                               {idx + 1}.
                             </span>
 
@@ -1201,10 +1201,10 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                   disabled={isUploadingThis}
                                   onClick={() => openMeasureImageModal(row)}
                                   title={t('Preview or change custom image', 'কাস্টম ছবি দেখুন বা পরিবর্তন করুন')}
-                                  className="relative w-full h-full rounded border border-orange-300 bg-cream-50 flex items-center justify-center overflow-hidden cursor-pointer hover:border-orange-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                                  className="relative w-full h-full rounded border border-[#C5CBD4] bg-[#F6F4EF] flex items-center justify-center overflow-hidden cursor-pointer hover:border-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E293B]"
                                 >
                                   {isUploadingThis ? (
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-orange-600" />
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E293B]" />
                                   ) : (
                                     <>
                                       <img
@@ -1212,7 +1212,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                         alt={row.labelEn || row.text || 'Measurement'}
                                         className="w-full h-full object-cover"
                                       />
-                                      <span className="absolute inset-0 bg-purple-950/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                      <span className="absolute inset-0 bg-[#0F172A]/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                                         <ZoomIn className="w-3.5 h-3.5 text-white" />
                                       </span>
                                     </>
@@ -1238,10 +1238,10 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                 disabled={isUploadingThis}
                                 onClick={() => openMeasureImageModal(row)}
                                 title={t('Add measurement image or choose diagram', 'মাপের ছবি যোগ করুন বা ডায়াগ্রাম বাছাই করুন')}
-                                className="relative w-9 h-9 rounded border border-dashed border-cream-300 bg-cream-50 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:border-orange-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 group"
+                                className="relative w-9 h-9 rounded border border-dashed border-[#C5CBD4] bg-[#F6F4EF] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:border-[#94A3B8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E293B] group"
                               >
                                 {isUploadingThis ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-orange-600" />
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1E293B]" />
                                 ) : (
                                   <>
                                     <img
@@ -1252,8 +1252,8 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                         (e.target as HTMLImageElement).style.display = 'none';
                                       }}
                                     />
-                                    <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-orange-50/70">
-                                      <Plus className="w-3.5 h-3.5 text-orange-700" />
+                                    <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-[#EFECE6]">
+                                      <Plus className="w-3.5 h-3.5 text-[#1E293B]" />
                                     </span>
                                   </>
                                 )}
@@ -1264,18 +1264,18 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               value={row.text}
                               onChange={(e) => updateMeasureRow(row.id, { text: e.target.value })}
                               placeholder={t('Measurement field name...', 'মাপের নাম...')}
-                              className="flex-1 min-w-[110px] text-xs font-medium text-purple-950 bg-transparent focus:outline-none"
+                              className="flex-1 min-w-[110px] text-xs font-medium text-[#0F172A] bg-transparent focus:outline-none"
                             />
 
                             {/* Compact summary pills on desktop */}
                             <div className="hidden sm:flex items-center gap-1 shrink-0">
-                              <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-cream-100 text-purple-950/75 border border-cream-200">
+                              <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#EFECE6] text-[#334155] border border-[#DCE0E6]">
                                 {row.min}-{row.max}&quot;
                               </span>
                               <span
                                 className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
                                   row.required
-                                    ? 'bg-orange-50 text-orange-800 border-orange-200'
+                                    ? 'bg-[#EFECE6] text-[#1E293B] border-[#DCE0E6]'
                                     : 'bg-slate-50 text-slate-600 border-slate-200'
                                 }`}
                               >
@@ -1292,8 +1292,8 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               title={t('Customize labels, range, hint & image', 'বিস্তারিত কাস্টমাইজ করুন')}
                               className={`inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer shrink-0 ${
                                 isExpanded
-                                  ? 'bg-purple-950 text-white border-purple-950'
-                                  : 'bg-cream-50 text-purple-950/80 border-cream-300 hover:bg-cream-100'
+                                  ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                                  : 'bg-[#F6F4EF] text-[#334155] border-[#C5CBD4] hover:bg-[#EFECE6]'
                               }`}
                             >
                               <SlidersHorizontal className="w-3 h-3" />
@@ -1310,7 +1310,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               onClick={() => moveMeasurement(idx, -1)}
                               disabled={idx === 0}
                               aria-label={t('Move up', 'উপরে নিন')}
-                              className="p-1 text-purple-950/50 hover:text-purple-950 disabled:opacity-30 cursor-pointer"
+                              className="p-1 text-[#64748B] hover:text-[#0F172A] disabled:opacity-30 cursor-pointer"
                             >
                               <ArrowUp className="w-3.5 h-3.5" />
                             </button>
@@ -1319,7 +1319,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               onClick={() => moveMeasurement(idx, 1)}
                               disabled={idx === measurementSchema.length - 1}
                               aria-label={t('Move down', 'নিচে নিন')}
-                              className="p-1 text-purple-950/50 hover:text-purple-950 disabled:opacity-30 cursor-pointer"
+                              className="p-1 text-[#64748B] hover:text-[#0F172A] disabled:opacity-30 cursor-pointer"
                             >
                               <ArrowDown className="w-3.5 h-3.5" />
                             </button>
@@ -1339,35 +1339,35 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
 
                           {/* Expandable Full Customization Panel */}
                           {isExpanded && (
-                            <div className="px-3.5 py-3 bg-cream-50/70 border-t border-cream-200 space-y-3">
+                            <div className="px-3.5 py-3 bg-[#F6F4EF] border-t border-[#DCE0E6] space-y-3">
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                                     {t('Label (English)', 'নাম (ইংরেজি)')}
                                   </label>
                                   <input
                                     value={row.labelEn}
                                     onChange={(e) => updateMeasureRow(row.id, { labelEn: e.target.value })}
                                     placeholder="e.g., Chest"
-                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-cream-300 rounded-md focus:outline-none focus:border-orange-500"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-[#FCFBF8] border border-[#C5CBD4] rounded-md focus:outline-none focus:border-[#1E293B]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                                     {t('Label (Bangla)', 'নাম (বাংলা)')}
                                   </label>
                                   <input
                                     value={row.labelBn}
                                     onChange={(e) => updateMeasureRow(row.id, { labelBn: e.target.value })}
                                     placeholder="যেমন: বুকে"
-                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-cream-300 rounded-md focus:outline-none focus:border-orange-500"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-[#FCFBF8] border border-[#C5CBD4] rounded-md focus:outline-none focus:border-[#1E293B]"
                                   />
                                 </div>
                               </div>
 
                               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-end">
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                                     {t('Min (in)', 'সর্বনিম্ন')}
                                   </label>
                                   <input
@@ -1376,11 +1376,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                     min={0}
                                     value={row.min}
                                     onChange={(e) => updateMeasureRow(row.id, { min: e.target.value })}
-                                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-cream-300 rounded-md focus:outline-none focus:border-orange-500"
+                                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FCFBF8] border border-[#C5CBD4] rounded-md focus:outline-none focus:border-[#1E293B]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                                     {t('Max (in)', 'সর্বোচ্চ')}
                                   </label>
                                   <input
@@ -1389,11 +1389,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                     min={1}
                                     value={row.max}
                                     onChange={(e) => updateMeasureRow(row.id, { max: e.target.value })}
-                                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-cream-300 rounded-md focus:outline-none focus:border-orange-500"
+                                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FCFBF8] border border-[#C5CBD4] rounded-md focus:outline-none focus:border-[#1E293B]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                                     {t('Default (in)', 'ডিফল্ট')}
                                   </label>
                                   <input
@@ -1401,17 +1401,17 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                     step="0.25"
                                     value={row.defaultVal}
                                     onChange={(e) => updateMeasureRow(row.id, { defaultVal: e.target.value })}
-                                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-cream-300 rounded-md focus:outline-none focus:border-orange-500"
+                                    className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-[#FCFBF8] border border-[#C5CBD4] rounded-md focus:outline-none focus:border-[#1E293B]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                                     {t('Step', 'ধাপ')}
                                   </label>
                                   <select
                                     value={row.step}
                                     onChange={(e) => updateMeasureRow(row.id, { step: e.target.value })}
-                                    className="w-full px-2 py-1.5 text-xs font-mono bg-white border border-cream-300 rounded-md focus:outline-none focus:border-orange-500"
+                                    className="w-full px-2 py-1.5 text-xs font-mono bg-[#FCFBF8] border border-[#C5CBD4] rounded-md focus:outline-none focus:border-[#1E293B]"
                                   >
                                     <option value="0.25">0.25&quot;</option>
                                     <option value="0.5">0.5&quot;</option>
@@ -1419,7 +1419,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                   </select>
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                                     {t('Requirement', 'আবশ্যকতা')}
                                   </label>
                                   <button
@@ -1427,8 +1427,8 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                     onClick={() => updateMeasureRow(row.id, { required: !row.required })}
                                     className={`w-full py-1.5 px-2.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
                                       row.required
-                                        ? 'bg-orange-600 text-white border-orange-600'
-                                        : 'bg-white text-purple-950 border-cream-300 hover:bg-cream-100'
+                                        ? 'bg-[#1E293B] text-white border-[#1E293B]'
+                                        : 'bg-[#FCFBF8] text-[#0F172A] border-[#C5CBD4] hover:bg-[#EFECE6]'
                                     }`}
                                   >
                                     {row.required ? t('Required *', 'আবশ্যক *') : t('Optional', 'ঐচ্ছিক')}
@@ -1438,47 +1438,47 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
 
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                                     {t('Measuring Hint (English)', 'পরিমাপের নির্দেশনা (ইংরেজি)')}
                                   </label>
                                   <input
                                     value={row.hintEn}
                                     onChange={(e) => updateMeasureRow(row.id, { hintEn: e.target.value })}
                                     placeholder="How customers should measure this point..."
-                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-cream-300 rounded-md focus:outline-none focus:border-orange-500"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-[#FCFBF8] border border-[#C5CBD4] rounded-md focus:outline-none focus:border-[#1E293B]"
                                   />
                                 </div>
                                 <div>
-                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-950/65 mb-1">
+                                  <label className="block text-[10px] font-bold uppercase tracking-wider text-[#475569] mb-1">
                                     {t('Measuring Hint (Bangla)', 'পরিমাপের নির্দেশনা (বাংলা)')}
                                   </label>
                                   <input
                                     value={row.hintBn}
                                     onChange={(e) => updateMeasureRow(row.id, { hintBn: e.target.value })}
                                     placeholder="গ্রাহক কীভাবে মাপ নেবেন..."
-                                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-cream-300 rounded-md focus:outline-none focus:border-orange-500"
+                                    className="w-full px-2.5 py-1.5 text-xs bg-[#FCFBF8] border border-[#C5CBD4] rounded-md focus:outline-none focus:border-[#1E293B]"
                                   />
                                 </div>
                               </div>
 
                               {/* Image & Diagram Strip */}
-                              <div className="pt-2 border-t border-cream-200 flex flex-wrap items-center justify-between gap-2">
+                              <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2.5 min-w-0">
                                   <img
                                     src={hasCustomImg ? row.image : fallbackDiagramUrl}
                                     alt={row.labelEn || 'Diagram'}
-                                    className="w-10 h-10 rounded-md border border-cream-300 bg-white object-cover shrink-0"
+                                    className="w-10 h-10 rounded-md border border-[#C5CBD4] bg-[#FCFBF8] object-cover shrink-0"
                                     onError={(e) => {
                                       (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg';
                                     }}
                                   />
                                   <div className="min-w-0">
-                                    <div className="text-[11px] font-semibold text-purple-950 truncate">
+                                    <div className="text-[11px] font-semibold text-[#0F172A] truncate">
                                       {hasCustomImg
                                         ? t('Custom Photo Active', 'কাস্টম ছবি যুক্ত আছে')
                                         : `${t('Diagram Preset:', 'ডায়াগ্রাম প্রিসেট:')} ${row.diagram || 'shoulder'}`}
                                     </div>
-                                    <div className="text-[10px] text-purple-950/60 truncate">
+                                    <div className="text-[10px] text-[#475569] truncate">
                                       {t('Shown on customer Measurement Form & Interactive Guide', 'গ্রাহকের মাপ ও গাইড ফর্মে দেখাবে')}
                                     </div>
                                   </div>
@@ -1489,7 +1489,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                     type="button"
                                     disabled={isUploadingThis}
                                     onClick={() => triggerMeasurePhotoPicker(row.id)}
-                                    className="px-2.5 py-1 text-[11px] font-semibold bg-purple-950 text-white rounded-md hover:bg-purple-900 inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                                    className="px-2.5 py-1 text-[11px] font-semibold bg-[#1E293B] text-white rounded-md hover:bg-[#0F172A] inline-flex items-center gap-1 disabled:opacity-50 cursor-pointer"
                                   >
                                     {isUploadingThis ? (
                                       <Loader2 className="w-3 h-3 animate-spin" />
@@ -1501,7 +1501,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => openMeasureImageModal(row)}
-                                    className="px-2.5 py-1 text-[11px] font-semibold bg-white text-purple-950 border border-cream-300 rounded-md hover:bg-cream-100 inline-flex items-center gap-1 cursor-pointer"
+                                    className="px-2.5 py-1 text-[11px] font-semibold bg-[#FCFBF8] text-[#0F172A] border border-[#C5CBD4] rounded-md hover:bg-[#EFECE6] inline-flex items-center gap-1 cursor-pointer"
                                   >
                                     <ImageIcon className="w-3 h-3" />
                                     {t('URL / Diagram', 'URL / ডায়াগ্রাম')}
@@ -1538,12 +1538,12 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                       }
                     }}
                     placeholder={t('Add field e.g. Armhole / আর্মহোল', 'নতুন মাপ যোগ করুন যেমন: আর্মহোল')}
-                    className="flex-1 px-3 py-1.5 text-xs border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="flex-1 px-3 py-1.5 text-xs border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                   <button
                     type="button"
                     onClick={addMeasurementField}
-                    className="px-3 py-1.5 text-xs font-semibold bg-purple-950 text-white rounded-lg hover:bg-purple-900 cursor-pointer flex items-center gap-1"
+                    className="px-3 py-1.5 text-xs font-semibold bg-[#1E293B] text-white rounded-lg hover:bg-[#0F172A] cursor-pointer flex items-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     {t('Add', 'যোগ')}
@@ -1569,16 +1569,16 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                 }}
               />
               {/* 1-click Import from Shared Design Templates */}
-              <div className="border border-cream-300 rounded-lg p-3.5 bg-cream-50/60 space-y-2">
+              <div className="border border-[#C5CBD4] rounded-lg p-3.5 bg-[#F6F4EF] space-y-2">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-purple-950">
-                    <Sparkles className="w-3.5 h-3.5 text-orange-600" />
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                    <Sparkles className="w-3.5 h-3.5 text-[#1E293B]" />
                     {t('Import from Shared Design Library', 'শেয়ার্ড ডিজাইন লাইব্রেরি থেকে যুক্ত করুন')}
                   </div>
                   <button
                     type="button"
                     onClick={addBlankGroup}
-                    className="text-xs font-semibold text-orange-700 hover:underline cursor-pointer flex items-center gap-1"
+                    className="text-xs font-semibold text-[#1E293B] hover:underline cursor-pointer flex items-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     {t('New Custom Group', 'নতুন গ্রুপ')}
@@ -1590,14 +1590,14 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                       key={tpl.id}
                       type="button"
                       onClick={() => importDesignTemplate(tpl)}
-                      className="px-2.5 py-1.5 text-xs font-medium bg-white border border-cream-300 rounded-md hover:border-orange-500 hover:text-orange-800 cursor-pointer flex items-center gap-1"
+                      className="px-2.5 py-1.5 text-xs font-medium bg-[#FCFBF8] border border-[#C5CBD4] rounded-md hover:border-[#1E293B] hover:text-[#1E293B] cursor-pointer flex items-center gap-1"
                     >
-                      <Plus className="w-3 h-3 text-orange-600" />
+                      <Plus className="w-3 h-3 text-[#1E293B]" />
                       {tpl.name_en} ({tpl.options?.length || 0})
                     </button>
                   ))}
                   {availableDesignTemplates.length === 0 && (
-                    <p className="text-xs text-purple-950/60">
+                    <p className="text-xs text-[#475569]">
                       {t('No shared design templates yet. Create them in Shared Libraries.', 'এখনো কোন ডিজাইন টেমপ্লেট নেই।')}
                     </p>
                   )}
@@ -1606,14 +1606,14 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
 
               {/* Active Customization Groups */}
               {customizationGroups.length === 0 ? (
-                <div className="border border-dashed border-cream-300 rounded-lg p-8 text-center">
-                  <p className="text-xs text-purple-950/65 mb-3">
+                <div className="border border-dashed border-[#C5CBD4] rounded-lg p-8 text-center">
+                  <p className="text-xs text-[#475569] mb-3">
                     {t('No design options configured yet. Import a template above or create a custom group.', 'এখনো কোন ডিজাইন অপশন নেই।')}
                   </p>
                   <button
                     type="button"
                     onClick={addBlankGroup}
-                    className="px-3 py-1.5 text-xs font-semibold bg-purple-950 text-white rounded-lg cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold bg-[#1E293B] text-white rounded-lg cursor-pointer"
                   >
                     {t('Add Design Group', 'ডিজাইন গ্রুপ যোগ করুন')}
                   </button>
@@ -1621,19 +1621,19 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
               ) : (
                 <div className="space-y-4">
                   {customizationGroups.map((group, gIdx) => (
-                    <div key={group.id} className="border border-cream-300 rounded-lg bg-white overflow-hidden">
-                      <div className="px-3.5 py-2.5 bg-cream-50 border-b border-cream-300 flex items-center gap-2">
+                    <div key={group.id} className="border border-[#C5CBD4] rounded-lg bg-[#FCFBF8] overflow-hidden">
+                      <div className="px-3.5 py-2.5 bg-[#F6F4EF] border-b border-[#C5CBD4] flex items-center gap-2">
                         <input
                           value={group.titleEn}
                           onChange={(e) => updateGroup(gIdx, { titleEn: e.target.value })}
                           placeholder="Group Title (EN) e.g. Collar Style"
-                          className="flex-1 px-2.5 py-1 text-xs font-semibold bg-white border border-cream-300 rounded focus:outline-none focus:border-orange-500"
+                          className="flex-1 px-2.5 py-1 text-xs font-semibold bg-[#FCFBF8] border border-[#C5CBD4] rounded focus:outline-none focus:border-[#1E293B]"
                         />
                         <input
                           value={group.titleBn}
                           onChange={(e) => updateGroup(gIdx, { titleBn: e.target.value })}
                           placeholder="বাংলা নাম"
-                          className="flex-1 px-2.5 py-1 text-xs bg-white border border-cream-300 rounded focus:outline-none focus:border-orange-500"
+                          className="flex-1 px-2.5 py-1 text-xs bg-[#FCFBF8] border border-[#C5CBD4] rounded focus:outline-none focus:border-[#1E293B]"
                         />
                         <button
                           type="button"
@@ -1645,7 +1645,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                         </button>
                       </div>
 
-                      <div className="divide-y divide-cream-200">
+                      <div className="divide-y divide-[#DCE0E6]">
                         {group.options.map((opt, oIdx) => (
                           <div key={opt.id} className="px-3.5 py-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
                             <input
@@ -1654,7 +1654,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               checked={group.defaultOptionId === opt.id}
                               onChange={() => updateGroup(gIdx, { defaultOptionId: opt.id })}
                               title="Default option"
-                              className="text-orange-600 cursor-pointer"
+                              className="text-[#1E293B] cursor-pointer"
                             />
                             {opt.image ? (
                               <div className="relative w-10 h-10 shrink-0 group">
@@ -1663,10 +1663,10 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                   disabled={uploadingOptId === opt.id}
                                   onClick={() => setPreviewOption({ groupIdx: gIdx, optIdx: oIdx })}
                                   title={t('Click to preview picture', 'ছবি বড় করে দেখতে ক্লিক করুন')}
-                                  className="relative w-full h-full rounded border border-cream-300 bg-cream-50 flex items-center justify-center overflow-hidden cursor-pointer hover:border-orange-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                                  className="relative w-full h-full rounded border border-[#C5CBD4] bg-[#F6F4EF] flex items-center justify-center overflow-hidden cursor-pointer hover:border-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E293B]"
                                 >
                                   {uploadingOptId === opt.id ? (
-                                    <Loader2 className="w-4 h-4 animate-spin text-orange-600" />
+                                    <Loader2 className="w-4 h-4 animate-spin text-[#1E293B]" />
                                   ) : (
                                     <>
                                       <img
@@ -1674,7 +1674,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                         alt={opt.labelEn || 'Design option'}
                                         className="w-full h-full object-cover"
                                       />
-                                      <span className="absolute inset-0 bg-purple-950/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                                      <span className="absolute inset-0 bg-[#0F172A]/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                                         <ZoomIn className="w-3.5 h-3.5 text-white" />
                                       </span>
                                     </>
@@ -1700,12 +1700,12 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                                 disabled={uploadingOptId === opt.id}
                                 onClick={() => triggerOptionPhotoPicker(gIdx, oIdx, opt.id)}
                                 title={t('Upload option picture', 'ছবি আপলোড করুন')}
-                                className="relative w-10 h-10 rounded border border-dashed border-cream-300 bg-cream-50 flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:border-orange-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500"
+                                className="relative w-10 h-10 rounded border border-dashed border-[#C5CBD4] bg-[#F6F4EF] flex items-center justify-center overflow-hidden shrink-0 cursor-pointer hover:border-[#94A3B8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E293B]"
                               >
                                 {uploadingOptId === opt.id ? (
-                                  <Loader2 className="w-4 h-4 animate-spin text-orange-600" />
+                                  <Loader2 className="w-4 h-4 animate-spin text-[#1E293B]" />
                                 ) : (
-                                  <ImageIcon className="w-4 h-4 text-purple-950/35" />
+                                  <ImageIcon className="w-4 h-4 text-[#64748B]" />
                                 )}
                               </button>
                             )}
@@ -1719,21 +1719,21 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               value={opt.labelEn}
                               onChange={(e) => updateOption(gIdx, oIdx, { labelEn: e.target.value })}
                               placeholder="Option (EN)"
-                              className="flex-1 min-w-[110px] px-2 py-1 text-xs border border-cream-300 rounded focus:outline-none focus:border-orange-500"
+                              className="flex-1 min-w-[110px] px-2 py-1 text-xs border border-[#C5CBD4] rounded focus:outline-none focus:border-[#1E293B]"
                             />
                             <input
                               value={opt.labelBn}
                               onChange={(e) => updateOption(gIdx, oIdx, { labelBn: e.target.value })}
                               placeholder="অপশন (বাংলা)"
-                              className="flex-1 min-w-[110px] px-2 py-1 text-xs border border-cream-300 rounded focus:outline-none focus:border-orange-500"
+                              className="flex-1 min-w-[110px] px-2 py-1 text-xs border border-[#C5CBD4] rounded focus:outline-none focus:border-[#1E293B]"
                             />
                             <div className="flex items-center gap-1 w-24 shrink-0">
-                              <span className="text-[11px] text-purple-950/50">+৳</span>
+                              <span className="text-[11px] text-[#64748B]">+৳</span>
                               <NumericInput
                                 min={0}
                                 value={opt.priceDelta}
                                 onValueChange={(val) => updateOption(gIdx, oIdx, { priceDelta: val })}
-                                className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-cream-300 rounded focus:outline-none focus:border-orange-500"
+                                className="w-full px-2 py-1 text-xs font-mono tabular-nums border border-[#C5CBD4] rounded focus:outline-none focus:border-[#1E293B]"
                               />
                             </div>
                             <button
@@ -1747,11 +1747,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                         ))}
                       </div>
 
-                      <div className="px-3.5 py-2 bg-cream-50/40 border-t border-cream-200">
+                      <div className="px-3.5 py-2 bg-[#F6F4EF] border-t border-[#DCE0E6]">
                         <button
                           type="button"
                           onClick={() => addOptionToGroup(gIdx)}
-                          className="text-xs font-semibold text-orange-700 hover:underline flex items-center gap-1 cursor-pointer"
+                          className="text-xs font-semibold text-[#1E293B] hover:underline flex items-center gap-1 cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           {t('Add Option', 'নতুন অপশন যোগ করুন')}
@@ -1778,7 +1778,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   type="button"
                   disabled={uploading}
                   onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-2 text-xs font-semibold bg-purple-950 text-white rounded-lg hover:bg-purple-900 flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-3 py-2 text-xs font-semibold bg-[#1E293B] text-white rounded-lg hover:bg-[#0F172A] flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
                   {t('Upload Photo', 'ছবি আপলোড')}
@@ -1795,12 +1795,12 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                       }
                     }}
                     placeholder={t('Or paste image URL...', 'অথবা ছবির URL দিন...')}
-                    className="flex-1 px-3 py-2 text-xs border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                    className="flex-1 px-3 py-2 text-xs border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                   />
                   <button
                     type="button"
                     onClick={() => addImageUrl(newImageUrl, true)}
-                    className="px-3 py-2 text-xs font-semibold border border-cream-300 rounded-lg hover:bg-cream-100 cursor-pointer"
+                    className="px-3 py-2 text-xs font-semibold border border-[#C5CBD4] rounded-lg hover:bg-[#EFECE6] cursor-pointer"
                   >
                     {t('Add URL', 'যোগ')}
                   </button>
@@ -1814,20 +1814,20 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   return (
                     <div
                       key={url + idx}
-                      className={`rounded-lg border overflow-hidden bg-white ${
-                        isCover ? 'border-orange-500 ring-1 ring-orange-500' : 'border-cream-300'
+                      className={`rounded-lg border overflow-hidden bg-[#FCFBF8] ${
+                        isCover ? 'border-[#1E293B] ring-1 ring-[#1E293B]' : 'border-[#C5CBD4]'
                       }`}
                     >
-                      <img src={url} alt="" className="w-full h-32 object-cover bg-cream-100" />
-                      <div className="p-2 flex items-center justify-between gap-1 border-t border-cream-200">
+                      <img src={url} alt="" className="w-full h-32 object-cover bg-[#EFECE6]" />
+                      <div className="p-2 flex items-center justify-between gap-1 border-t border-[#DCE0E6]">
                         <button
                           type="button"
                           onClick={() => setCoverImage(url)}
                           className={`text-[11px] font-semibold flex items-center gap-1 cursor-pointer ${
-                            isCover ? 'text-orange-700' : 'text-purple-950/65 hover:text-purple-950'
+                            isCover ? 'text-[#1E293B]' : 'text-[#475569] hover:text-[#0F172A]'
                           }`}
                         >
-                          <Star className={`w-3 h-3 ${isCover ? 'fill-orange-500 text-orange-500' : ''}`} />
+                          <Star className={`w-3 h-3 ${isCover ? 'fill-orange-500 text-[#1E293B]' : ''}`} />
                           {isCover ? t('Cover', 'কভার') : t('Set Cover', 'কভার করুন')}
                         </button>
                         <button
@@ -1848,8 +1848,8 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
               </div>
 
               {/* Presets */}
-              <div className="pt-3 border-t border-cream-200">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-purple-950/60 mb-2">
+              <div className="pt-3 border-t border-[#DCE0E6]">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-2">
                   {t('Atelier Garment Presets', 'স্টুডিও গার্মেন্ট প্রিসেট')}
                 </p>
                 <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -1861,10 +1861,10 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                         addImageUrl(p.url);
                         setCoverImage(p.url);
                       }}
-                      className="text-left border border-cream-300 rounded-md overflow-hidden hover:border-orange-500 cursor-pointer"
+                      className="text-left border border-[#C5CBD4] rounded-md overflow-hidden hover:border-[#1E293B] cursor-pointer"
                     >
                       <img src={p.url} alt={p.name} className="w-full h-16 object-cover" />
-                      <div className="px-1.5 py-1 text-[10px] font-medium text-purple-950 truncate">{p.name}</div>
+                      <div className="px-1.5 py-1 text-[10px] font-medium text-[#0F172A] truncate">{p.name}</div>
                     </button>
                   ))}
                 </div>
@@ -1874,11 +1874,11 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
         </div>
 
         {/* Sticky Footer */}
-        <div className="px-5 py-3.5 border-t border-cream-300 bg-cream-50/70 flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 border-t border-[#C5CBD4] bg-[#F6F4EF] flex items-center justify-between gap-2.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-semibold text-purple-950/75 hover:text-purple-950 border border-cream-300 rounded-lg bg-white cursor-pointer"
+            className="min-h-[44px] px-4 py-2 text-xs font-semibold text-[#334155] hover:text-[#0F172A] border border-[#C5CBD4] rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] cursor-pointer whitespace-nowrap"
           >
             {t('Cancel', 'বাতিল')}
           </button>
@@ -1886,7 +1886,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="px-5 py-2 text-xs font-bold bg-orange-600 hover:bg-orange-700 text-white rounded-lg flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 text-xs font-semibold bg-[#1E293B] hover:bg-[#0F172A] text-white rounded-xl flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             {isEditing ? t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন') : t('Create Bespoke Garment', 'পোশাক তৈরি করুন')}
@@ -1905,21 +1905,21 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
         return (
           <ViewportPortal>
             <div
-              className="fixed inset-0 z-[60] bg-purple-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+              className="fixed inset-0 z-[60] bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
               onClick={() => setPreviewOption(null)}
               role="dialog"
               aria-modal="true"
             >
             <div
-              className="w-full max-w-lg bg-white border border-cream-300 rounded-xl overflow-hidden shadow-2xl animate-modalPop"
+              className="w-full max-w-lg bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl overflow-hidden shadow-2xl animate-modalPop"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-50/70">
+              <div className="px-5 py-3.5 border-b border-[#C5CBD4] flex items-center justify-between gap-3 bg-[#F6F4EF]">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-purple-950 truncate">
+                  <h3 className="text-sm font-bold text-[#0F172A] truncate">
                     {activeOpt.labelEn || t('Design Option Preview', 'ডিজাইন অপশন প্রিভিউ')}
                   </h3>
-                  <div className="flex items-center gap-2 text-xs text-purple-950/65 mt-0.5">
+                  <div className="flex items-center gap-2 text-xs text-[#475569] mt-0.5">
                     <span className="truncate">{activeGroup.titleEn}</span>
                     {activeOpt.labelBn && (
                       <>
@@ -1935,28 +1935,28 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   type="button"
                   onClick={() => setPreviewOption(null)}
                   aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
-                  className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+                  className="p-2 rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="p-5 bg-cream-50/60 flex items-center justify-center min-h-[260px]">
+              <div className="p-5 bg-[#F6F4EF] flex items-center justify-center min-h-[260px]">
                 {isUploadingThis ? (
-                  <div className="flex flex-col items-center gap-2 text-xs text-purple-950/70">
-                    <Loader2 className="w-6 h-6 animate-spin text-orange-600" />
+                  <div className="flex flex-col items-center gap-2 text-xs text-[#334155]">
+                    <Loader2 className="w-6 h-6 animate-spin text-[#1E293B]" />
                     <span>{t('Uploading new photo...', 'নতুন ছবি আপলোড হচ্ছে...')}</span>
                   </div>
                 ) : (
                   <img
                     src={activeOpt.image}
                     alt={activeOpt.labelEn || 'Design option'}
-                    className="max-h-[58vh] w-auto max-w-full object-contain rounded-lg border border-cream-300 bg-white"
+                    className="max-h-[58vh] w-auto max-w-full object-contain rounded-lg border border-[#C5CBD4] bg-[#FCFBF8]"
                   />
                 )}
               </div>
 
-              <div className="px-5 py-3.5 border-t border-cream-300 bg-white flex flex-wrap items-center justify-between gap-2">
+              <div className="px-5 py-3.5 border-t border-[#C5CBD4] bg-[#FCFBF8] flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
                   disabled={isUploadingThis}
@@ -1973,7 +1973,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     onClick={() =>
                       triggerOptionPhotoPicker(previewOption.groupIdx, previewOption.optIdx, activeOpt.id)
                     }
-                    className="px-4 py-2 text-xs font-semibold text-purple-950 bg-cream-100 hover:bg-cream-200 border border-cream-300 rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                    className="px-4 py-2 text-xs font-semibold text-[#0F172A] bg-[#EFECE6] hover:bg-[#EFECE6] border border-[#C5CBD4] rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     <Upload className="w-3.5 h-3.5" />
                     <span>{t('Change Photo', 'ছবি পরিবর্তন')}</span>
@@ -1981,7 +1981,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   <button
                     type="button"
                     onClick={() => setPreviewOption(null)}
-                    className="px-4 py-2 text-xs font-semibold bg-purple-950 hover:bg-purple-900 text-white rounded-lg cursor-pointer"
+                    className="px-4 py-2 text-xs font-semibold bg-[#1E293B] hover:bg-[#0F172A] text-white rounded-lg cursor-pointer"
                   >
                     {t('Done', 'ঠিক আছে')}
                   </button>
@@ -2005,21 +2005,21 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
         return (
           <ViewportPortal>
             <div
-              className="fixed inset-0 z-[60] bg-purple-950/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+              className="fixed inset-0 z-[60] bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
               onClick={() => setMeasureImageModalId(null)}
               role="dialog"
               aria-modal="true"
             >
               <div
-                className="w-full max-w-lg bg-white border border-cream-300 rounded-xl overflow-hidden shadow-2xl animate-modalPop flex flex-col max-h-[90vh]"
+                className="w-full max-w-lg bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl overflow-hidden shadow-2xl animate-modalPop flex flex-col max-h-[90vh]"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-50/70">
+                <div className="px-5 py-3.5 border-b border-[#C5CBD4] flex items-center justify-between gap-3 bg-[#F6F4EF]">
                   <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-purple-950 truncate">
+                    <h3 className="text-sm font-bold text-[#0F172A] truncate">
                       {activeRow.labelEn || activeRow.text || t('Measurement Guide Image', 'মাপের গাইড ছবি')}
                     </h3>
-                    <p className="text-xs text-purple-950/65 truncate mt-0.5">
+                    <p className="text-xs text-[#475569] truncate mt-0.5">
                       {hasCustomImg
                         ? t('Custom photo active — overrides built-in diagram', 'কাস্টম ছবি সক্রিয় আছে')
                         : `${t('Built-in diagram:', 'ডিফল্ট ডায়াগ্রাম:')} ${activeRow.diagram || 'shoulder'}`}
@@ -2029,7 +2029,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                     type="button"
                     onClick={() => setMeasureImageModalId(null)}
                     aria-label={t('Close preview', 'বন্ধ করুন')}
-                    className="p-2 rounded-lg text-purple-950/60 hover:text-purple-950 hover:bg-cream-200 cursor-pointer"
+                    className="p-2 rounded-lg text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -2037,24 +2037,24 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
 
                 <div className="p-5 overflow-y-auto space-y-4">
                   {/* Live Visual Stage */}
-                  <div className="bg-cream-50/70 border border-cream-200 rounded-lg p-4 flex items-center justify-center min-h-[180px]">
+                  <div className="bg-[#F6F4EF] border border-[#DCE0E6] rounded-lg p-4 flex items-center justify-center min-h-[180px]">
                     {isUploadingThis ? (
-                      <div className="flex flex-col items-center gap-2 text-xs text-purple-950/70">
-                        <Loader2 className="w-6 h-6 animate-spin text-orange-600" />
+                      <div className="flex flex-col items-center gap-2 text-xs text-[#334155]">
+                        <Loader2 className="w-6 h-6 animate-spin text-[#1E293B]" />
                         <span>{t('Uploading image...', 'ছবি আপলোড হচ্ছে...')}</span>
                       </div>
                     ) : (
                       <img
                         src={currentImgSrc}
                         alt={activeRow.labelEn || 'Measurement guide'}
-                        className="max-h-44 w-auto max-w-full object-contain rounded-lg border border-cream-200 bg-white p-1"
+                        className="max-h-44 w-auto max-w-full object-contain rounded-lg border border-[#DCE0E6] bg-[#FCFBF8] p-1"
                       />
                     )}
                   </div>
 
                   {/* Upload / URL Controls */}
                   <div className="space-y-2">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                       {t('Custom Image Upload or URL', 'কাস্টম ছবি আপলোড বা URL')}
                     </label>
                     <div className="flex flex-wrap gap-2">
@@ -2062,14 +2062,14 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                         type="button"
                         disabled={isUploadingThis}
                         onClick={() => triggerMeasurePhotoPicker(activeRow.id)}
-                        className="px-3 py-2 text-xs font-semibold bg-purple-950 hover:bg-purple-900 text-white rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        className="px-3 py-2 text-xs font-semibold bg-[#1E293B] hover:bg-[#0F172A] text-white rounded-lg inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                       >
                         <Upload className="w-3.5 h-3.5" />
                         {t('Upload Photo', 'ছবি আপলোড')}
                       </button>
                       <div className="flex-1 flex gap-1.5 min-w-[200px]">
                         <div className="relative flex-1">
-                          <LinkIcon className="w-3.5 h-3.5 text-purple-950/40 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <LinkIcon className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
                             ref={measureImageUrlInputRef}
                             value={measureImageUrlInput}
@@ -2081,13 +2081,13 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               }
                             }}
                             placeholder={t('Paste custom image URL...', 'ছবির URL পেস্ট করুন...')}
-                            className="w-full pl-8 pr-2.5 py-2 text-xs border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                            className="w-full pl-8 pr-2.5 py-2 text-xs border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
                           />
                         </div>
                         <button
                           type="button"
                           onClick={() => handleApplyMeasureImageUrl(activeRow.id)}
-                          className="px-3 py-2 text-xs font-semibold border border-cream-300 bg-cream-50 hover:bg-cream-100 text-purple-950 rounded-lg cursor-pointer"
+                          className="px-3 py-2 text-xs font-semibold border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] rounded-lg cursor-pointer"
                         >
                           {t('Apply', 'প্রয়োগ')}
                         </button>
@@ -2096,8 +2096,8 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   </div>
 
                   {/* Built-In Diagram Presets */}
-                  <div className="pt-2 border-t border-cream-200 space-y-2">
-                    <label className="block text-[11px] font-bold uppercase tracking-wider text-purple-950/65">
+                  <div className="pt-2 border-t border-[#DCE0E6] space-y-2">
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569]">
                       {t('Or Choose Built-In Atelier Diagram', 'অথবা স্টুডিও ডায়াগ্রাম বাছাই করুন')}
                     </label>
                     <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
@@ -2114,8 +2114,8 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                             }}
                             className={`p-1.5 rounded-lg border text-center transition-colors cursor-pointer ${
                               isSelected
-                                ? 'border-orange-600 bg-orange-50 ring-1 ring-orange-500'
-                                : 'border-cream-300 bg-white hover:border-orange-400'
+                                ? 'border-[#1E293B] bg-[#EFECE6] ring-1 ring-[#1E293B]'
+                                : 'border-[#C5CBD4] bg-[#FCFBF8] hover:border-[#94A3B8]'
                             }`}
                           >
                             <img
@@ -2123,7 +2123,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                               alt={preset.label}
                               className="w-8 h-8 mx-auto object-contain"
                             />
-                            <span className="block text-[10px] font-semibold text-purple-950 truncate mt-1">
+                            <span className="block text-[10px] font-semibold text-[#0F172A] truncate mt-1">
                               {preset.label}
                             </span>
                           </button>
@@ -2133,7 +2133,7 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                   </div>
                 </div>
 
-                <div className="px-5 py-3.5 border-t border-cream-300 bg-cream-50/70 flex items-center justify-between gap-2">
+                <div className="px-5 py-3.5 border-t border-[#C5CBD4] bg-[#F6F4EF] flex items-center justify-between gap-2">
                   {hasCustomImg ? (
                     <button
                       type="button"
@@ -2145,14 +2145,14 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
                       <span>{t('Delete Custom Image', 'কাস্টম ছবি মুছুন')}</span>
                     </button>
                   ) : (
-                    <span className="text-[11px] text-purple-950/60">
+                    <span className="text-[11px] text-[#475569]">
                       {t('Using default SVG diagram', 'ডিফল্ট ডায়াগ্রাম ব্যবহৃত হচ্ছে')}
                     </span>
                   )}
                   <button
                     type="button"
                     onClick={() => setMeasureImageModalId(null)}
-                    className="px-4 py-2 text-xs font-semibold bg-purple-950 hover:bg-purple-900 text-white rounded-lg cursor-pointer"
+                    className="px-4 py-2 text-xs font-semibold bg-[#1E293B] hover:bg-[#0F172A] text-white rounded-lg cursor-pointer"
                   >
                     {t('Done', 'ঠিক আছে')}
                   </button>

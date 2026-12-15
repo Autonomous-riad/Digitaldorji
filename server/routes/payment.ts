@@ -821,14 +821,34 @@ paymentRouter.put('/cod-collected/:orderId', requirePermission('orders', 'edit')
   const { amountCollected, notes } = req.body;
 
   let updatedOrder: any = null;
+  let alreadyCollected = false;
 
   db.mutate(d => {
-    const order = d.orders.find(o => o.id === orderId || o.orderNumber === orderId);
+    const order: any = d.orders.find(o => o.id === orderId || o.orderNumber === orderId);
     if (order) {
-      const amount = Number(amountCollected || order.balanceDue || order.grandTotal || 0);
+      const normalizedStatus = String(order.paymentStatus || '').toLowerCase();
+      const existingDue = Number(order.balanceDue ?? 0);
+      if (
+        ['paid', 'cod_collected', 'verified', 'completed'].includes(normalizedStatus) &&
+        existingDue <= 0
+      ) {
+        alreadyCollected = true;
+        updatedOrder = order;
+        return;
+      }
+
+      const grandTotal = Number(order.grandTotal || order.totalPrice || 0);
+      const existingPaid = Number(order.paidAmount ?? order.advancePaid ?? order.collectedAmount ?? 0);
+      const computedDue =
+        order.balanceDue !== undefined && order.balanceDue !== null
+          ? Math.max(0, Number(order.balanceDue))
+          : Math.max(0, grandTotal - existingPaid);
+      const amount = Number(amountCollected || computedDue || grandTotal || 0);
+
       order.paymentStatus = 'cod_collected';
       order.balanceDue = 0;
-      order.collectedAmount = (order.collectedAmount || 0) + amount;
+      order.collectedAmount = Number(order.collectedAmount || 0) + amount;
+      order.paidAmount = Math.max(grandTotal, existingPaid + amount);
 
       if (!order.statusHistory) order.statusHistory = [];
       order.statusHistory.push({
@@ -866,10 +886,21 @@ paymentRouter.put('/cod-collected/:orderId', requirePermission('orders', 'edit')
       return;
     }
 
-    const rmOrder = (d.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId);
+    const rmOrder: any = (d.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId);
     if (rmOrder) {
-      const amount = Number(amountCollected || rmOrder.total || 0);
+      const normalizedRmPay = String(rmOrder.payment_status || '').toLowerCase();
+      if (['paid', 'cod_collected', 'verified', 'completed'].includes(normalizedRmPay)) {
+        alreadyCollected = true;
+        updatedOrder = rmOrder;
+        return;
+      }
+
+      const rmTotal = Number(rmOrder.total || 0);
+      const existingRmPaid = Number(rmOrder.paidAmount ?? rmOrder.advancePaid ?? 0);
+      const amount = Number(amountCollected || Math.max(0, rmTotal - existingRmPaid) || rmTotal || 0);
       rmOrder.payment_status = 'paid';
+      rmOrder.paidAmount = Math.max(rmTotal, existingRmPaid + amount);
+      rmOrder.balanceDue = 0;
       rmOrder.status_history = rmOrder.status_history || [];
       rmOrder.status_history.push({
         status: rmOrder.order_status,
@@ -898,7 +929,10 @@ paymentRouter.put('/cod-collected/:orderId', requirePermission('orders', 'edit')
   }
 
   res.json({
-    message: 'COD payment recorded as collected.',
+    message: alreadyCollected
+      ? 'COD payment was already recorded as collected.'
+      : 'COD payment recorded as collected.',
+    alreadyCollected,
     order: updatedOrder,
   });
 });
