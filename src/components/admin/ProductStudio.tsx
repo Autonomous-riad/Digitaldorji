@@ -45,7 +45,7 @@ const EMPTY_LIBRARIES: ProductLibraries = {
 export const ProductStudio: React.FC = () => {
   const { user } = useAuth();
   const { t, refreshCatalog } = useTailor();
-  const { currentPath, navigate } = useRouter();
+  const { currentPath, search: routeSearch, navigate } = useRouter();
 
   const canViewRM = hasPermission(user, 'readyMade', 'view');
   const canCreateRM = hasPermission(user, 'readyMade', 'create');
@@ -58,9 +58,8 @@ export const ProductStudio: React.FC = () => {
   const canDeleteCat = hasPermission(user, 'catalog', 'delete');
 
   const resolveTabFromPath = useCallback((): StudioTab => {
-    const queryIndex = currentPath.indexOf('?');
-    if (queryIndex !== -1) {
-      const params = new URLSearchParams(currentPath.slice(queryIndex + 1));
+    if (routeSearch) {
+      const params = new URLSearchParams(routeSearch);
       const tabParam = params.get('tab') as StudioTab | null;
       if (tabParam && ['ready-made', 'bespoke', 'fabrics', 'libraries', 'inventory'].includes(tabParam)) {
         if (tabParam === 'ready-made' && !canViewRM) return canViewCat ? 'bespoke' : 'libraries';
@@ -75,7 +74,7 @@ export const ProductStudio: React.FC = () => {
     if (canViewRM) return 'ready-made';
     if (canViewCat) return 'bespoke';
     return 'libraries';
-  }, [currentPath, canViewRM, canViewCat]);
+  }, [currentPath, routeSearch, canViewRM, canViewCat]);
 
   const [activeTab, setActiveTab] = useState<StudioTab>(resolveTabFromPath);
 
@@ -816,12 +815,12 @@ export const ProductStudio: React.FC = () => {
   return (
     <div className="space-y-5">
       {/* Studio Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-cream-300">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#DCE0E6]">
         <div>
-          <h1 className="text-xl font-bold text-purple-950 font-serif-title tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] font-serif-title tracking-tight">
             {t('Product Studio', 'প্রোডাক্ট স্টুডিও')}
           </h1>
-          <p className="text-xs text-purple-950/65 mt-0.5">
+          <p className="text-xs text-[#475569] mt-0.5">
             {t(
               'Customize every product name, category, size, color, price, design option, and photo from one unified workspace.',
               'সব প্রোডাক্টের নাম, ক্যাটাগরি, সাইজ, রঙ, মূল্য, ডিজাইন এবং ছবি এক জায়গা থেকে সম্পূর্ণ কাস্টমাইজ করুন।'
@@ -832,7 +831,7 @@ export const ProductStudio: React.FC = () => {
           <button
             type="button"
             onClick={fetchAllData}
-            className="p-2 border border-cream-300 bg-white hover:bg-cream-100 rounded-lg text-purple-950/70 hover:text-purple-950 cursor-pointer"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] rounded-xl text-[#334155] hover:text-[#0F172A] cursor-pointer transition-colors"
             title={t('Refresh catalog', 'রিফ্রেশ')}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -842,7 +841,7 @@ export const ProductStudio: React.FC = () => {
       </div>
 
       {/* Top Segmented Navigation */}
-      <div className="flex items-center gap-1 border-b border-cream-300 overflow-x-auto">
+      <div className="flex items-center gap-1 border-b border-[#DCE0E6] overflow-x-auto no-scrollbar">
         {tabs
           .filter((tab) => tab.visible)
           .map((tab) => {
@@ -853,16 +852,16 @@ export const ProductStudio: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+                className={`min-h-[44px] flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                   isActive
-                    ? 'border-orange-600 text-orange-700'
-                    : 'border-transparent text-purple-950/65 hover:text-purple-950'
+                    ? 'border-[#1E293B] text-[#0F172A]'
+                    : 'border-transparent text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{tab.label}</span>
                 {tab.count !== undefined && (
-                  <span className="text-[11px] font-mono tabular-nums text-purple-950/45">{tab.count}</span>
+                  <span className="text-[11px] font-mono tabular-nums text-[#64748B]">{tab.count}</span>
                 )}
               </button>
             );
@@ -871,7 +870,7 @@ export const ProductStudio: React.FC = () => {
 
       {/* Error State */}
       {error && (
-        <div className="p-4 border border-rose-300 bg-rose-50/70 rounded-xl flex items-center justify-between gap-3">
+        <div className="p-4 border border-rose-200 bg-rose-50 rounded-2xl flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-rose-800 font-medium">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
@@ -879,7 +878,7 @@ export const ProductStudio: React.FC = () => {
           <button
             type="button"
             onClick={fetchAllData}
-            className="px-3 py-1.5 text-xs font-semibold bg-white border border-rose-300 rounded-lg text-rose-800 hover:bg-rose-50 cursor-pointer"
+            className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold bg-[#FCFBF8] border border-rose-300 rounded-xl text-rose-800 hover:bg-rose-100 cursor-pointer"
           >
             {t('Retry', 'আবার চেষ্টা করুন')}
           </button>
@@ -892,12 +891,12 @@ export const ProductStudio: React.FC = () => {
           {/* Toolbar */}
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-purple-950/40 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#475569] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('Search ready-made by name, category, or SKU...', 'নাম, ক্যাটাগরি বা SKU খুঁজুন...')}
-                className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-cream-300 rounded-lg focus:outline-none focus:border-orange-500"
+                className="w-full min-h-[42px] pl-9 pr-3 py-2 text-xs bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl focus:outline-none focus:border-[#1E293B]"
               />
             </div>
             <select

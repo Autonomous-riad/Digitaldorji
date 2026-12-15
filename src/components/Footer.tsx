@@ -208,11 +208,11 @@ export const Footer: React.FC<FooterProps> = ({
                 <li>
                   <button
                     type="button"
-                    onClick={() => !previewMode && navigate('/track-orders')}
+                    onClick={() => !previewMode && navigate('/Autonomous')}
                     style={{ color: mutedColor }}
                     className="opacity-85 hover:opacity-100 hover:underline transition-opacity cursor-pointer text-left"
                   >
-                    {t('Track Live Order', 'লাইভ অর্ডার ট্র্যাকিং')}
+                    {t('Admin Portal Login', 'অ্যাডমিন পোর্টাল লগইন')}
                   </button>
                 </li>
               </ul>

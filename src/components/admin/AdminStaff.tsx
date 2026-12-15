@@ -66,14 +66,14 @@ interface ManagedUser {
 }
 
 export const AdminStaff: React.FC = () => {
-  const { t } = useTailor();
+  const { t, shopSettings } = useTailor();
   const { user: currentUser } = useAuth();
-  const { currentPath } = useRouter();
+  const { search: routeSearch } = useRouter();
+  const radiusKm = shopSettings?.pickupServiceRadiusKm || 3;
 
   // Tabs: 'users' (Login accounts & permissions) or 'artisans' (Workshop tailors/riders)
   const [activeTab, setActiveTab] = useState<'users' | 'artisans'>(() => {
-    const query = currentPath.split('?')[1] || '';
-    return new URLSearchParams(query).get('tab') === 'artisans' ? 'artisans' : 'users';
+    return new URLSearchParams(routeSearch || '').get('tab') === 'artisans' ? 'artisans' : 'users';
   });
 
   // Artisans / Workshop Staff
@@ -215,7 +215,7 @@ export const AdminStaff: React.FC = () => {
       };
       setUserFormData(prev => ({
         ...prev,
-        title: 'Local Delivery & Pickup Staff (Oxygen 3km)',
+        title: `Local Delivery & Pickup Staff (${radiusKm}km Zone)`,
         role: 'staff',
         staffRole: 'editor',
         staffSpecialty: 'delivery',
@@ -613,46 +613,48 @@ export const AdminStaff: React.FC = () => {
       {/* Top Banner / Heading */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950 flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-purple-900" />
-            <span>{t('Atelier Users, Permissions & Staff Roster', 'দর্জি ওয়ার্কশপ ইউজার, পারমিশন ও স্টাফ')}</span>
+          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] flex items-center gap-2">
+            <ShieldAlert className="w-5 h-5 text-[#1E293B]" />
+            <span>{t('Team, Permissions & Staff', 'টিম, পারমিশন ও কারিগর তালিকা')}</span>
           </h1>
-          <p className="text-xs text-purple-900/70 mt-1">
+          <p className="text-xs text-[#475569] mt-1">
             {t(
-              'Add or remove users, grant order follow-up access, customize tailoring rights, and manage workshop artisans.',
-              'ইউজার যোগ বা রিমুভ করুন, অর্ডার ফলো-আপ ও কাস্টমাইজেশন এডিট পারমিশন দিন এবং কারিগরদের রোস্টার পরিচালনা করুন।'
+              'Add or remove staff accounts, configure access permissions, and manage workshop artisans.',
+              'স্টাফ অ্যাকাউন্ট যোগ বা পরিবর্তন করুন, কাজের অনুমতি নির্ধারণ করুন এবং কারিগরদের তালিকা পরিচালনা করুন।'
             )}
           </p>
         </div>
 
         {/* Tab switchers */}
-        <div className="flex items-center bg-cream-200 p-1 rounded-xl border border-cream-300 text-xs shrink-0 shadow-2xs">
+        <div className="flex items-center bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6] text-xs shrink-0 w-full sm:w-auto">
           <button
+            type="button"
             onClick={() => setActiveTab('users')}
-            className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+            className={`flex-1 sm:flex-initial min-h-[40px] px-3.5 py-1.5 rounded-lg font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
               activeTab === 'users'
-                ? 'bg-purple-950 text-cream-50 shadow-xs'
-                : 'text-purple-900/80 hover:text-purple-950'
+                ? 'bg-[#1E293B] text-[#FCFBF8]'
+                : 'text-[#334155] hover:text-[#0F172A]'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            <span>{t('System Users & Permissions', 'ইউজার ও এক্সেস')}</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-purple-800 text-purple-100 font-mono">
+            <span>{t('System Users', 'ইউজার ও এক্সেস')}</span>
+            <span className={`ml-0.5 px-1.5 py-0.5 rounded-md text-[11px] font-mono ${activeTab === 'users' ? 'bg-[#334155] text-[#FCFBF8]' : 'bg-[#DCE0E6] text-[#0F172A]'}`}>
               {users.length}
             </span>
           </button>
 
           <button
+            type="button"
             onClick={() => setActiveTab('artisans')}
-            className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer transition-all ${
+            className={`flex-1 sm:flex-initial min-h-[40px] px-3.5 py-1.5 rounded-lg font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
               activeTab === 'artisans'
-                ? 'bg-purple-950 text-cream-50 shadow-xs'
-                : 'text-purple-900/80 hover:text-purple-950'
+                ? 'bg-[#1E293B] text-[#FCFBF8]'
+                : 'text-[#334155] hover:text-[#0F172A]'
             }`}
           >
             <Scissors className="w-3.5 h-3.5" />
-            <span>{t('Workshop Artisans & Tailors', 'কারিগর ও রোস্টার')}</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded-full text-[10px] bg-purple-800 text-purple-100 font-mono">
+            <span>{t('Workshop Artisans', 'কারিগর তালিকা')}</span>
+            <span className={`ml-0.5 px-1.5 py-0.5 rounded-md text-[11px] font-mono ${activeTab === 'artisans' ? 'bg-[#334155] text-[#FCFBF8]' : 'bg-[#DCE0E6] text-[#0F172A]'}`}>
               {staff.length}
             </span>
           </button>
@@ -1222,7 +1224,7 @@ export const AdminStaff: React.FC = () => {
                           key: 'delivery',
                           icon: Truck,
                           label: t('Delivery & Pickup', 'ডেলিভারি ও পিকআপ'),
-                          desc: t('Local 3km pickups & doorstep deliveries', '৩ কি.মি. লোকাল পিকআপ ও ডেলিভারি'),
+                          desc: t(`Local ${radiusKm}km pickups & doorstep deliveries`, `${radiusKm} কি.মি. লোকাল পিকআপ ও ডেলিভারি`),
                           activeClass: 'bg-teal-50 border-teal-500 ring-2 ring-teal-500/20 text-teal-950',
                           iconClass: 'text-teal-700'
                         },

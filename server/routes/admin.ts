@@ -126,126 +126,198 @@ export function createAdminOrderNotification(order: any, stage: string, note?: s
   };
 }
 
-// GET /api/admin/dashboard - Dashboard KPIs, Weekly Revenue Chart & Top 5 Garments
+const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
+const DHAKA_WEEKDAYS_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DHAKA_WEEKDAYS_BN = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
+
+function toDhakaDateKey(input: Date | string | number): string {
+  const d = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Date(d.getTime() + DHAKA_OFFSET_MS).toISOString().split('T')[0];
+}
+
+function isCancelledOrRefundedBespoke(o: any): boolean {
+  const st = normalizeStage(o?.currentStage || o?.status || '').toLowerCase();
+  const paySt = String(o?.paymentStatus || '').toLowerCase();
+  return st === 'cancelled' || st === 'returned' || paySt === 'refunded';
+}
+
+function isCancelledOrRefundedReadyMade(ro: any): boolean {
+  const st = String(ro?.order_status || '').toLowerCase();
+  const paySt = String(ro?.payment_status || '').toLowerCase();
+  return st === 'cancelled' || st === 'returned' || paySt === 'refunded';
+}
+
+function isPaymentPendingVerification(status: any): boolean {
+  const s = String(status || 'pending').toLowerCase();
+  return !['paid', 'cod_collected', 'verified', 'completed', 'refunded'].includes(s);
+}
+
+// GET /api/admin/dashboard - Dashboard KPIs, Weekly Revenue Chart, Alerts & Top 5 Garments
 adminRouter.get('/dashboard', requirePermission('reports', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
   const orders = data.orders || [];
   const rmOrders = data.ready_made_orders || [];
   const standaloneOrders = orders.filter((o: any) => !o.parentCartOrderNumber);
-  const todayStr = new Date().toISOString().split('T')[0];
 
-  const todayBespoke = standaloneOrders.filter(o => o.createdAt && o.createdAt.startsWith(todayStr));
-  const todayRM = rmOrders.filter(ro => ro.created_at && ro.created_at.startsWith(todayStr));
+  const activeStandaloneBespoke = standaloneOrders.filter((o: any) => !isCancelledOrRefundedBespoke(o));
+  const activeAllBespoke = orders.filter((o: any) => !isCancelledOrRefundedBespoke(o));
+  const activeRM = rmOrders.filter((ro: any) => !isCancelledOrRefundedReadyMade(ro));
+
+  const todayStr = toDhakaDateKey(new Date());
+
+  const todayBespoke = activeStandaloneBespoke.filter(
+    (o: any) => o.createdAt && toDhakaDateKey(o.createdAt) === todayStr
+  );
+  const todayRM = activeRM.filter(
+    (ro: any) => ro.created_at && toDhakaDateKey(ro.created_at) === todayStr
+  );
   const todayNewOrdersCount = todayBespoke.length + todayRM.length;
   const todayRevenue =
-    todayBespoke.reduce((sum, o) => sum + (o.grandTotal || o.total || 0), 0) +
-    todayRM.reduce((sum, ro) => sum + (ro.total || 0), 0);
+    todayBespoke.reduce((sum: number, o: any) => sum + (Number(o.grandTotal ?? o.total) || 0), 0) +
+    todayRM.reduce((sum: number, ro: any) => sum + (Number(ro.total) || 0), 0);
 
-  const pendingPickupsCount = (data.pickups || []).filter(p => p.status === 'pending' || p.status === 'scheduled').length;
-  
-  const ordersInTailoringCount = orders.filter(o => {
-    const st = normalizeStage(o.currentStage || o.status);
-    return ['fabric_received', 'cutting', 'sewing', 'quality_check'].includes(st);
-  }).length;
-
-  const readyForDeliveryCount = orders.filter(o => {
-    const st = normalizeStage(o.currentStage || o.status);
-    return st === 'ready';
-  }).length;
-
-  const totalRevenue =
-    standaloneOrders.reduce((sum, o) => sum + (o.grandTotal || o.total || 0), 0) +
-    rmOrders.reduce((sum, ro) => sum + (ro.total || 0), 0);
-
-  const lowStockFabricsCount = (data.fabrics_catalog || []).filter(
-    (f: any) => (typeof f.stockGaz === 'number' ? f.stockGaz : 85) <= (f.lowStockThresholdGaz || 15)
+  const pendingPickupsCount = (data.pickups || []).filter(
+    (p: any) => p.status === 'pending' || p.status === 'scheduled'
   ).length;
 
-  // Generate last 7 days revenue for Recharts
+  const ordersInTailoringCount = activeAllBespoke.filter((o: any) => {
+    const st = normalizeStage(o.currentStage || o.status);
+    return ['fabric_received', 'cutting', 'sewing'].includes(st);
+  }).length;
+
+  // Match GET /api/admin/delivery pendingDelivery queue (bespoke QC/Ironing/Ready + active ready-made awaiting dispatch)
+  const readyBespokeCount = activeAllBespoke.filter((o: any) => {
+    const rawStage = String(o.currentStage || o.status || '').toLowerCase();
+    const st = normalizeStage(rawStage);
+    return rawStage === 'quality_and_ironing' || st === 'quality_check' || st === 'ready';
+  }).length;
+  const readyRMCount = activeRM.filter((ro: any) => {
+    const st = String(ro.order_status || '').toLowerCase();
+    return st !== 'delivered' && st !== 'shipped' && st !== 'cancelled';
+  }).length;
+  const readyForDeliveryCount = readyBespokeCount + readyRMCount;
+
+  const totalRevenue =
+    activeStandaloneBespoke.reduce((sum: number, o: any) => sum + (Number(o.grandTotal ?? o.total) || 0), 0) +
+    activeRM.reduce((sum: number, ro: any) => sum + (Number(ro.total) || 0), 0);
+
+  // Pending payment verifications across active bespoke & ready-made orders
+  const pendingPaymentsCount =
+    activeStandaloneBespoke.filter((o: any) => isPaymentPendingVerification(o.paymentStatus)).length +
+    activeRM.filter((ro: any) => isPaymentPendingVerification(ro.payment_status)).length;
+
+  // Low stock across both Fabrics catalog and Ready-Made product variants
+  const lowStockFabricsCount = (data.fabrics_catalog || []).filter(
+    (f: any) => (typeof f.stockGaz === 'number' ? f.stockGaz : 85) <= (f.lowStockThresholdGaz ?? 15)
+  ).length;
+  const rmVariants = typeof db.getProductVariants === 'function' ? db.getProductVariants() : (data.product_variants || []);
+  const lowStockReadyMadeCount = rmVariants.filter(
+    (v: any) => Number(v.stock_quantity || 0) <= Number(v.low_stock_threshold ?? 5)
+  ).length;
+  const totalLowStockCount = lowStockFabricsCount + lowStockReadyMadeCount;
+
+  // Generate last 7 days revenue in Bangladesh timezone (UTC+6) with bilingual day labels
   const weeklyRevenue = [];
+  const nowDhakaMs = Date.now() + DHAKA_OFFSET_MS;
   for (let i = 6; i >= 0; i--) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toISOString().split('T')[0];
-    const dayLabel = d.toLocaleDateString('en-US', { weekday: 'short' });
-    
-    const dayBespoke = standaloneOrders.filter(o => o.createdAt && o.createdAt.startsWith(dateStr));
-    const dayRM = rmOrders.filter(ro => ro.created_at && ro.created_at.startsWith(dateStr));
+    const dShifted = new Date(nowDhakaMs - i * 24 * 60 * 60 * 1000);
+    const dateStr = dShifted.toISOString().split('T')[0];
+    const weekdayIdx = dShifted.getUTCDay();
+    const dayEn = DHAKA_WEEKDAYS_EN[weekdayIdx];
+    const dayBn = DHAKA_WEEKDAYS_BN[weekdayIdx];
+
+    const dayBespoke = activeStandaloneBespoke.filter(
+      (o: any) => o.createdAt && toDhakaDateKey(o.createdAt) === dateStr
+    );
+    const dayRM = activeRM.filter(
+      (ro: any) => ro.created_at && toDhakaDateKey(ro.created_at) === dateStr
+    );
     const dayRev =
-      dayBespoke.reduce((sum, o) => sum + (o.grandTotal || o.total || 0), 0) +
-      dayRM.reduce((sum, ro) => sum + (ro.total || 0), 0);
+      dayBespoke.reduce((sum: number, o: any) => sum + (Number(o.grandTotal ?? o.total) || 0), 0) +
+      dayRM.reduce((sum: number, ro: any) => sum + (Number(ro.total) || 0), 0);
     weeklyRevenue.push({
-      day: dayLabel,
+      day: dayEn,
+      dayEn,
+      dayBn,
       date: dateStr,
       revenue: dayRev,
       ordersCount: dayBespoke.length + dayRM.length
     });
   }
 
-  // Top 5 garments by order count
-  const garmentCounts: Record<string, { garmentName: string; count: number; revenue: number; image?: string }> = {};
-  orders.forEach(o => {
+  // Top 5 garments combining active Bespoke & Ready-Made items with bilingual names
+  const garmentCounts: Record<
+    string,
+    { garmentName: string; garmentNameBn: string; orderType: 'bespoke' | 'ready_made'; count: number; revenue: number; image?: string }
+  > = {};
+
+  activeAllBespoke.forEach((o: any) => {
     const garmentName = o.garment?.nameEn || 'Bespoke Item';
-    const amount = o.grandTotal || o.total || 0;
-    if (!garmentCounts[garmentName]) {
-      garmentCounts[garmentName] = {
+    const garmentNameBn = o.garment?.nameBn || garmentName;
+    const key = `bespoke:${(o.garment?.id || garmentName).toString().toLowerCase()}`;
+    const amount = Number(o.grandTotal ?? o.total) || 0;
+    if (!garmentCounts[key]) {
+      garmentCounts[key] = {
         garmentName,
+        garmentNameBn,
+        orderType: 'bespoke',
         count: 0,
         revenue: 0,
         image: o.garment?.image
       };
     }
-    garmentCounts[garmentName].count += 1;
-    garmentCounts[garmentName].revenue += amount;
+    garmentCounts[key].count += 1;
+    garmentCounts[key].revenue += amount;
+  });
+
+  activeRM.forEach((ro: any) => {
+    const items = Array.isArray(ro.items) ? ro.items : [];
+    items.forEach((item: any) => {
+      const garmentName = item.product_name_en || 'Ready-Made Clothing';
+      const garmentNameBn = item.product_name_bn || garmentName;
+      const key = `ready_made:${(item.product_id || garmentName).toString().toLowerCase()}`;
+      const qty = Math.max(1, Number(item.quantity) || 1);
+      const lineRev =
+        Number(item.line_total) ||
+        (Number(item.unit_price ?? item.price) || 0) * qty;
+      if (!garmentCounts[key]) {
+        garmentCounts[key] = {
+          garmentName,
+          garmentNameBn,
+          orderType: 'ready_made',
+          count: 0,
+          revenue: 0,
+          image: item.product_image
+        };
+      }
+      garmentCounts[key].count += qty;
+      garmentCounts[key].revenue += lineRev;
+    });
   });
 
   const topGarments = Object.values(garmentCounts)
-    .sort((a, b) => b.count - a.count)
+    .sort((a, b) => b.count - a.count || b.revenue - a.revenue)
     .slice(0, 5);
 
-  res.json({
-    kpis: {
-      todayNewOrdersCount,
-      pendingPickupsCount,
-      ordersInTailoringCount,
-      readyForDeliveryCount,
-      todayRevenue,
-      totalOrdersCount: standaloneOrders.length + rmOrders.length,
-      totalRevenue,
-      lowStockFabricsCount,
-      activeStaffCount: (data.staff || []).filter(s => s.active).length,
-      totalCustomersCount: (data.users || []).filter(u => u.role === 'customer').length
-    },
-    weeklyRevenue,
-    topGarments,
-    recentOrders: orders.slice(0, 5),
-    pendingPickups: (data.pickups || []).filter(p => p.status === 'pending' || p.status === 'scheduled').slice(0, 4)
-  });
-});
+  // Merge Bespoke & Ready-Made recent orders sorted newest-first
+  const bespokeRecent = orders.map((o: any) => ({
+    ...o,
+    orderType: o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
+    isReadyMade: false
+  }));
 
-// GET /api/admin/orders - Unified table list across all 3 business divisions (Custom Own Fabric, Fabric + Tailoring, Ready-Made)
-adminRouter.get('/orders', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
-  const { status, dateRange, paymentStatus, search, orderType } = req.query;
-  const data = db.getData();
+  const rmStageMap: Record<string, string> = {
+    pending: 'fabric_received_at_shop',
+    confirmed: 'fabric_received_at_shop',
+    processing: 'quality_and_ironing',
+    shipped: 'out_for_delivery',
+    delivered: 'delivered',
+    cancelled: 'cancelled'
+  };
 
-  const bespokeOrders = (data.orders || []).map((o: any) => {
-    const resolvedType = o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric');
-    return {
-      ...o,
-      orderType: resolvedType
-    };
-  });
-
-  const rmOrdersMapped = (data.ready_made_orders || []).map((ro: any) => {
-    const stMap: Record<string, string> = {
-      'pending': 'fabric_received_at_shop',
-      'confirmed': 'fabric_received_at_shop',
-      'processing': 'quality_and_ironing',
-      'shipped': 'out_for_delivery',
-      'delivered': 'delivered',
-      'cancelled': 'cancelled'
-    };
-    const mappedStage = stMap[(ro.order_status || '').toLowerCase()] || 'fabric_received_at_shop';
+  const rmRecent = rmOrders.map((ro: any) => {
+    const mappedStage = rmStageMap[String(ro.order_status || '').toLowerCase()] || 'fabric_received_at_shop';
     return {
       id: ro.id,
       orderNumber: ro.order_number,
@@ -261,34 +333,153 @@ adminRouter.get('/orders', requirePermission('orders', 'view'), (req: Authentica
         nameBn: ro.items?.map((i: any) => `${i.product_name_bn || i.product_name_en} (${i.selected_size} x${i.quantity})`).join(', ') || 'রেডিমেড পোশাক',
         image: ro.items?.[0]?.product_image || '/images/ready-made/panjabi-front.jpg'
       },
-      fabricDetails: {
-        fabricSource: 'ready_made_garment',
-        fabricType: 'Ready-Made Finished Garment',
-        colorName: ro.items?.map((i: any) => i.selected_color).filter(Boolean).join(', ') || 'Standard',
-        lengthGaz: 0
-      },
-      pickupAddress: {
-        fullName: ro.customer_name,
-        phone: ro.customer_phone,
-        division: ro.district || 'Bangladesh',
-        area: ro.area || ro.district || 'Bangladesh',
-        streetAddress: ro.delivery_address
-      },
-      deliveryMode: ro.deliveryMode || 'nationwide_courier',
-      courierName: ro.courierName || '',
-      courierTrackingNumber: ro.courierTrackingNumber || ro.trackingNumber || '',
       grandTotal: ro.total,
-      paidAmount: ro.payment_status === 'paid' ? ro.total : ro.payment_status === 'advance_paid' ? Math.round((ro.total || 0) * 0.5) : 0,
+      total: ro.total,
       paymentMethod: ro.payment_method,
       paymentStatus: ro.payment_status,
       currentStage: mappedStage,
-      status: mappedStage,
-      rawOrderStatus: ro.order_status,
-      assignedTailor: 'Ready-Made Inventory',
-      assignedRider: ro.assignedRider || ro.courierName || 'Nationwide Courier',
-      tailorNotes: ro.notes || 'Ready-made direct dispatch order'
+      status: mappedStage
     };
   });
+
+  const recentOrders = [...bespokeRecent, ...rmRecent]
+    .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+    .slice(0, 5);
+
+  res.json({
+    kpis: {
+      todayNewOrdersCount,
+      pendingPickupsCount,
+      ordersInTailoringCount,
+      readyForDeliveryCount,
+      todayRevenue,
+      totalOrdersCount: activeStandaloneBespoke.length + activeRM.length,
+      totalRevenue,
+      pendingPaymentsCount,
+      lowStockFabricsCount,
+      lowStockReadyMadeCount,
+      totalLowStockCount,
+      activeStaffCount: (data.staff || []).filter((s: any) => s.active).length,
+      totalCustomersCount: (data.users || []).filter((u: any) => u.role === 'customer').length
+    },
+    weeklyRevenue,
+    topGarments,
+    recentOrders,
+    pendingPickups: (data.pickups || []).filter((p: any) => p.status === 'pending' || p.status === 'scheduled').slice(0, 4)
+  });
+});
+
+function mapReadyMadeOrderToAdminOrder(ro: any) {
+  const stMap: Record<string, string> = {
+    pending: 'fabric_received_at_shop',
+    confirmed: 'fabric_received_at_shop',
+    processing: 'quality_and_ironing',
+    ready: 'ready',
+    shipped: 'out_for_delivery',
+    delivered: 'delivered',
+    cancelled: 'cancelled',
+    returned: 'returned'
+  };
+  const mappedStage = stMap[String(ro.order_status || '').toLowerCase()] || 'fabric_received_at_shop';
+  const paySt = String(ro.payment_status || 'pending').toLowerCase();
+  const totalAmount = Number(ro.total) || 0;
+  const paidAmount =
+    paySt === 'paid' || paySt === 'cod_collected' || paySt === 'verified' || paySt === 'completed'
+      ? totalAmount
+      : paySt === 'advance_paid'
+      ? Math.round(totalAmount * 0.5)
+      : 0;
+  const balanceDue = paySt === 'refunded' ? 0 : Math.max(0, totalAmount - paidAmount);
+
+  const normalizedHistory = Array.isArray(ro.status_history)
+    ? ro.status_history.map((h: any, idx: number) => ({
+        id: h.id || `rm-his-${idx}`,
+        stage: stMap[String(h.status || '').toLowerCase()] || h.stage || h.status || mappedStage,
+        timestamp: h.timestamp || ro.created_at,
+        changedBy: h.changedBy || h.updatedBy || 'System',
+        noteEn: h.noteEn || h.note || '',
+        noteBn: h.noteBn || h.note || ''
+      }))
+    : [];
+
+  return {
+    id: ro.id,
+    orderNumber: ro.order_number,
+    orderType: 'ready_made',
+    isReadyMade: true,
+    customerName: ro.customer_name,
+    customerPhone: ro.customer_phone,
+    customerEmail: ro.customer_email,
+    createdAt: ro.created_at,
+    garment: {
+      id: ro.items?.[0]?.product_id || 'rm-item',
+      nameEn: ro.items?.map((i: any) => `${i.product_name_en} (${i.selected_size} x${i.quantity})`).join(', ') || 'Ready-Made Clothing',
+      nameBn: ro.items?.map((i: any) => `${i.product_name_bn || i.product_name_en} (${i.selected_size} x${i.quantity})`).join(', ') || 'রেডিমেড পোশাক',
+      image: ro.items?.[0]?.product_image || '/images/ready-made/panjabi-front.jpg'
+    },
+    readyMadeItems: Array.isArray(ro.items) ? ro.items : [],
+    fabricDetails: {
+      fabricSource: 'ready_made_garment',
+      fabricType: 'Ready-Made Finished Garment',
+      colorName: ro.items?.map((i: any) => i.selected_color).filter(Boolean).join(', ') || 'Standard',
+      lengthGaz: 0
+    },
+    pickupAddress: {
+      fullName: ro.customer_name,
+      phone: ro.customer_phone,
+      division: ro.district || 'Bangladesh',
+      area: ro.area || ro.district || 'Bangladesh',
+      streetAddress: ro.delivery_address
+    },
+    deliveryAddress: {
+      fullName: ro.customer_name,
+      phone: ro.customer_phone,
+      division: ro.district || 'Bangladesh',
+      area: ro.area || ro.district || 'Bangladesh',
+      streetAddress: ro.delivery_address
+    },
+    deliverySameAsPickup: true,
+    deliveryMode: ro.deliveryMode || 'nationwide_courier',
+    courierName: ro.courierName || '',
+    courierTrackingNumber: ro.courierTrackingNumber || ro.trackingNumber || '',
+    grandTotal: totalAmount,
+    total: totalAmount,
+    paidAmount,
+    balanceDue,
+    paymentMethod: ro.payment_method,
+    paymentStatus: ro.payment_status,
+    paymentTrxId: ro.payment_trx_id || ro.latest_tran_id || '',
+    currentStage: mappedStage,
+    status: mappedStage,
+    rawOrderStatus: ro.order_status,
+    assignedTailor: '',
+    assignedRider: ro.assignedRider || '',
+    tailorNotes: ro.notes || '',
+    proofPhotoUrl: ro.proofPhotoUrl || '',
+    statusHistory: normalizedHistory,
+    logisticsStatus: ro.logisticsStatus,
+    logisticsStatusHistory: ro.logisticsStatusHistory || [],
+    refundAmount: ro.refundAmount,
+    refundReason: ro.refundReason,
+    refundedAt: ro.refundedAt
+  };
+}
+
+// GET /api/admin/orders - Unified table list across all 3 business divisions (Custom Own Fabric, Fabric + Tailoring, Ready-Made)
+adminRouter.get('/orders', requirePermission('orders', 'view'), (req: AuthenticatedRequest, res: Response) => {
+  const { status, dateRange, paymentStatus, search, orderType } = req.query;
+  const data = db.getData();
+
+  const bespokeOrders = (data.orders || []).map((o: any) => {
+    const resolvedType = o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric');
+    return {
+      ...o,
+      orderType: resolvedType,
+      isReadyMade: false
+    };
+  });
+
+  const rmOrdersMapped = (data.ready_made_orders || []).map((ro: any) => mapReadyMadeOrderToAdminOrder(ro));
 
   let orders = [...bespokeOrders, ...rmOrdersMapped].sort(
     (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
@@ -299,18 +490,29 @@ adminRouter.get('/orders', requirePermission('orders', 'view'), (req: Authentica
   }
 
   if (status && status !== 'all') {
-    orders = orders.filter(o => normalizeStage(o.currentStage || o.status) === status);
+    const targetStage = normalizeStage(String(status));
+    orders = orders.filter(o => normalizeStage(o.currentStage || o.status) === targetStage);
   }
 
   if (paymentStatus && paymentStatus !== 'all') {
-    orders = orders.filter(o => (o.paymentStatus || 'pending') === paymentStatus);
+    const targetPay = String(paymentStatus).toLowerCase();
+    orders = orders.filter(o => {
+      const s = String(o.paymentStatus || 'pending').toLowerCase();
+      if (targetPay === 'paid') {
+        return ['paid', 'cod_collected', 'verified', 'completed'].includes(s);
+      }
+      if (targetPay === 'pending') {
+        return !['paid', 'cod_collected', 'verified', 'completed', 'refunded'].includes(s);
+      }
+      return s === targetPay;
+    });
   }
 
   if (dateRange && dateRange !== 'all') {
     const now = new Date();
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = toDhakaDateKey(now);
     if (dateRange === 'today') {
-      orders = orders.filter(o => o.createdAt && o.createdAt.startsWith(todayStr));
+      orders = orders.filter(o => o.createdAt && toDhakaDateKey(o.createdAt) === todayStr);
     } else if (dateRange === 'week') {
       const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
       orders = orders.filter(o => o.createdAt && new Date(o.createdAt) >= weekAgo);
@@ -321,12 +523,19 @@ adminRouter.get('/orders', requirePermission('orders', 'view'), (req: Authentica
   }
 
   if (search && typeof search === 'string') {
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
     orders = orders.filter(o =>
       o.orderNumber?.toLowerCase().includes(q) ||
       o.customerName?.toLowerCase().includes(q) ||
       o.customerPhone?.toLowerCase().includes(q) ||
-      o.garment?.nameEn?.toLowerCase().includes(q)
+      o.garment?.nameEn?.toLowerCase().includes(q) ||
+      o.garment?.nameBn?.toLowerCase().includes(q) ||
+      (Array.isArray(o.readyMadeItems) &&
+        o.readyMadeItems.some(
+          (item: any) =>
+            item.product_name_en?.toLowerCase().includes(q) ||
+            item.product_name_bn?.toLowerCase().includes(q)
+        ))
     );
   }
 
@@ -340,6 +549,21 @@ adminRouter.get('/orders/:id', requirePermission('orders', 'view'), (req: Authen
   const order = data.orders.find(o => o.id === id || o.orderNumber === id);
 
   if (!order) {
+    const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
+    if (rmOrder) {
+      const mapped = mapReadyMadeOrderToAdminOrder(rmOrder);
+      const deliveryRiders = data.staff.filter(s => s.role === 'Delivery Rider');
+      return res.json({
+        order: { ...mapped, normalizedStage: normalizeStage(mapped.currentStage) },
+        customer: {
+          name: rmOrder.customer_name,
+          phone: rmOrder.customer_phone,
+          email: rmOrder.customer_email || 'guest@digitaldorji.com'
+        },
+        tailors: [],
+        deliveryRiders
+      });
+    }
     return res.status(404).json({ error: 'Order not found' });
   }
 
@@ -383,9 +607,9 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
     if (order) {
       order.currentStage = status;
       order.status = status;
-      
+
       if (!order.statusHistory) order.statusHistory = [];
-      
+
       const historyItem = {
         id: 'his-' + Date.now().toString(36),
         stage: status,
@@ -418,33 +642,44 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
         notification: createdNotif
       });
 
-      updatedOrder = order;
+      updatedOrder = {
+        ...order,
+        orderType: order.orderType || (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
+        isReadyMade: false
+      };
     } else {
-      // Also support updating Ready-Made order stage directly from unified AdminOrders view
+      // Support updating Ready-Made order stage directly from unified AdminOrders view
       const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
       if (rmOrder) {
-        const rmStatusMap: Record<string, any> = {
-          'delivered': 'delivered',
-          'out_for_delivery': 'shipped',
-          'quality_and_ironing': 'processing',
-          'cancelled': 'cancelled',
-          'fabric_received_at_shop': 'confirmed'
+        const rmStatusMap: Record<string, string> = {
+          new: 'pending',
+          confirmed: 'confirmed',
+          fabric_received: 'confirmed',
+          fabric_received_at_shop: 'confirmed',
+          processing: 'processing',
+          quality_check: 'processing',
+          quality_and_ironing: 'processing',
+          ready: 'ready',
+          out_for_delivery: 'shipped',
+          shipped: 'shipped',
+          delivered: 'delivered',
+          cancelled: 'cancelled',
+          returned: 'returned'
         };
-        const nextRmStatus = rmStatusMap[status] || status;
-        rmOrder.order_status = nextRmStatus;
+        const nextRmStatus = rmStatusMap[String(status).toLowerCase()] || status;
+        rmOrder.order_status = nextRmStatus as any;
+        rmOrder.updated_at = new Date().toISOString();
+        if (!Array.isArray(rmOrder.status_history)) rmOrder.status_history = [];
+        rmOrder.status_history.push({
+          status: nextRmStatus,
+          timestamp: new Date().toISOString(),
+          changedBy: req.user?.name || 'Admin',
+          note: note || `Status updated to ${nextRmStatus}`
+        } as any);
         if (nextRmStatus === 'cancelled') {
           restoreReadyMadeOrderInventory(data, rmOrder, note || 'Order Cancelled by Admin');
         }
-        updatedOrder = {
-          id: rmOrder.id,
-          orderNumber: rmOrder.order_number,
-          orderType: 'ready_made',
-          isReadyMade: true,
-          customerName: rmOrder.customer_name,
-          customerPhone: rmOrder.customer_phone,
-          currentStage: status,
-          status
-        };
+        updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
       }
     }
   });
@@ -464,7 +699,7 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
 adminRouter.put('/orders/:id/status', requirePermission('orders', 'edit'), handleStatusUpdate);
 adminRouter.put('/orders/:id/stage', requirePermission('orders', 'edit'), handleStatusUpdate);
 
-// PUT /api/admin/orders/:id/assign - Assign tailor or delivery rider
+// PUT /api/admin/orders/:id/assign - Assign tailor or delivery rider (Bespoke + Ready-Made)
 adminRouter.put('/orders/:id/assign', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { assignedTailor, assignedRider } = req.body;
@@ -475,7 +710,21 @@ adminRouter.put('/orders/:id/assign', requirePermission('orders', 'edit'), (req:
     if (order) {
       if (assignedTailor !== undefined) order.assignedTailor = assignedTailor;
       if (assignedRider !== undefined) order.assignedRider = assignedRider;
-      updatedOrder = order;
+      updatedOrder = {
+        ...order,
+        orderType: order.orderType || (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
+        isReadyMade: false
+      };
+      return;
+    }
+
+    const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
+    if (rmOrder) {
+      if (assignedRider !== undefined) {
+        (rmOrder as any).assignedRider = assignedRider;
+      }
+      rmOrder.updated_at = new Date().toISOString();
+      updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
     }
   });
 
@@ -486,7 +735,7 @@ adminRouter.put('/orders/:id/assign', requirePermission('orders', 'edit'), (req:
   res.json({ message: 'Staff assignment updated', order: updatedOrder });
 });
 
-// PUT /api/admin/orders/:id/notes - Add internal tailor notes
+// PUT /api/admin/orders/:id/notes - Add internal tailor / order notes (Bespoke + Ready-Made)
 adminRouter.put('/orders/:id/notes', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { tailorNotes, assignedTailor, assignedRider } = req.body;
@@ -498,7 +747,20 @@ adminRouter.put('/orders/:id/notes', requirePermission('orders', 'edit'), (req: 
       if (tailorNotes !== undefined) order.tailorNotes = tailorNotes;
       if (assignedTailor !== undefined) order.assignedTailor = assignedTailor;
       if (assignedRider !== undefined) order.assignedRider = assignedRider;
-      updatedOrder = order;
+      updatedOrder = {
+        ...order,
+        orderType: order.orderType || (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
+        isReadyMade: false
+      };
+      return;
+    }
+
+    const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
+    if (rmOrder) {
+      if (tailorNotes !== undefined) rmOrder.notes = tailorNotes;
+      if (assignedRider !== undefined) (rmOrder as any).assignedRider = assignedRider;
+      rmOrder.updated_at = new Date().toISOString();
+      updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
     }
   });
 
@@ -509,7 +771,7 @@ adminRouter.put('/orders/:id/notes', requirePermission('orders', 'edit'), (req: 
   res.json({ message: 'Internal note saved', order: updatedOrder });
 });
 
-// PUT /api/admin/orders/:id/proof - Upload fabric photo / delivery proof
+// PUT /api/admin/orders/:id/proof - Upload fabric photo / delivery proof (Bespoke + Ready-Made)
 adminRouter.put('/orders/:id/proof', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { fabricPhotoUrl, proofPhotoUrl } = req.body;
@@ -522,10 +784,24 @@ adminRouter.put('/orders/:id/proof', requirePermission('orders', 'edit'), (req: 
         if (!order.fabricDetails) order.fabricDetails = {};
         order.fabricDetails.fabricPhotoUrl = fabricPhotoUrl;
       }
-      if (proofPhotoUrl) {
+      if (proofPhotoUrl !== undefined) {
         order.proofPhotoUrl = proofPhotoUrl;
       }
-      updatedOrder = order;
+      updatedOrder = {
+        ...order,
+        orderType: order.orderType || (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
+        isReadyMade: false
+      };
+      return;
+    }
+
+    const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
+    if (rmOrder) {
+      if (proofPhotoUrl !== undefined) {
+        (rmOrder as any).proofPhotoUrl = proofPhotoUrl;
+      }
+      rmOrder.updated_at = new Date().toISOString();
+      updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
     }
   });
 
@@ -536,7 +812,7 @@ adminRouter.put('/orders/:id/proof', requirePermission('orders', 'edit'), (req: 
   res.json({ message: 'Proof photo updated', order: updatedOrder });
 });
 
-// POST /api/admin/orders/:id/refund - Trigger refund
+// POST /api/admin/orders/:id/refund - Trigger refund & cancellation (Bespoke + Ready-Made)
 adminRouter.post('/orders/:id/refund', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { refundAmount, reason } = req.body;
@@ -546,9 +822,10 @@ adminRouter.post('/orders/:id/refund', requirePermission('orders', 'edit'), (req
     const order = data.orders.find(o => o.id === id || o.orderNumber === id);
     if (order) {
       order.paymentStatus = 'refunded';
+      order.balanceDue = 0;
       order.currentStage = 'cancelled';
       order.status = 'cancelled';
-      order.refundAmount = refundAmount || order.grandTotal;
+      order.refundAmount = Number(refundAmount) || order.grandTotal || order.total || 0;
       order.refundReason = reason || 'Customer requested cancellation/refund';
       order.refundedAt = new Date().toISOString();
       restoreBespokeOrderInventory(data, order, order.refundReason);
@@ -559,10 +836,39 @@ adminRouter.post('/orders/:id/refund', requirePermission('orders', 'edit'), (req
         stage: 'cancelled',
         timestamp: new Date().toISOString(),
         changedBy: req.user?.name || 'Admin',
-        noteEn: `Refund issued: ৳${order.refundAmount}. Reason: ${order.refundReason}`
+        noteEn: `Refund issued: ৳${order.refundAmount}. Reason: ${order.refundReason}`,
+        noteBn: `রিফান্ড প্রদান করা হয়েছে: ৳${order.refundAmount}। কারণ: ${order.refundReason}`
       });
 
-      updatedOrder = order;
+      updatedOrder = {
+        ...order,
+        orderType: order.orderType || (order.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric'),
+        isReadyMade: false
+      };
+      return;
+    }
+
+    const rmOrder = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
+    if (rmOrder) {
+      const amount = Number(refundAmount) || Number(rmOrder.total) || 0;
+      const reasonText = reason || 'Customer requested cancellation/refund';
+      rmOrder.payment_status = 'refunded';
+      rmOrder.order_status = 'cancelled' as any;
+      (rmOrder as any).refundAmount = amount;
+      (rmOrder as any).refundReason = reasonText;
+      (rmOrder as any).refundedAt = new Date().toISOString();
+      rmOrder.updated_at = new Date().toISOString();
+      restoreReadyMadeOrderInventory(data, rmOrder, reasonText);
+
+      if (!Array.isArray(rmOrder.status_history)) rmOrder.status_history = [];
+      rmOrder.status_history.push({
+        status: 'cancelled',
+        timestamp: new Date().toISOString(),
+        changedBy: req.user?.name || 'Admin',
+        note: `Refund issued: ৳${amount}. Reason: ${reasonText}`
+      } as any);
+
+      updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
     }
   });
 

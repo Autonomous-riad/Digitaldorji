@@ -98,7 +98,110 @@
     "pickupServiceRadiusKm": 3,
     "localPickupFee": 60,
     "chattogramCityDeliveryFee": 80,
-    "nationwideCourierFee": 120
+    "nationwideCourierFee": 120,
+    "measurementFee": 150,
+    "expressMarkupPercent": 30,
+    "freePickupZones": [
+      {
+        "id": "oxygen_mor",
+        "nameEn": "Oxygen Mor & Bayazid Bostami Center",
+        "nameBn": "অক্সিজেন মোড় ও বায়েজিদ বোস্তামী কেন্দ্র",
+        "districtId": "chattogram",
+        "thanaId": "oxygen_bayazid",
+        "enabled": true,
+        "lat": 22.3918,
+        "lng": 91.8215,
+        "approxDistanceKm": 0.2
+      },
+      {
+        "id": "shershah_colony",
+        "nameEn": "Shershah Colony & Journalist Housing",
+        "nameBn": "শেরশাহ কলোনি ও সাংবাদিক হাউজিং",
+        "districtId": "chattogram",
+        "thanaId": "oxygen_bayazid",
+        "enabled": true,
+        "lat": 22.3882,
+        "lng": 91.8165,
+        "approxDistanceKm": 0.65
+      },
+      {
+        "id": "kulgaon_baluchara",
+        "nameEn": "Kulgaon & Baluchara Residential Area",
+        "nameBn": "কুলগাঁও ও বালুচরা আবাসিক এলাকা",
+        "districtId": "chattogram",
+        "thanaId": "kulgaon_baluchara",
+        "enabled": true,
+        "lat": 22.4025,
+        "lng": 91.824,
+        "approxDistanceKm": 1.22
+      },
+      {
+        "id": "wazedia_amin_jute",
+        "nameEn": "Wazedia & Amin Jute Mills Area",
+        "nameBn": "ওয়াজেদিয়া ও আমিন জুট মিলস এলাকা",
+        "districtId": "chattogram",
+        "thanaId": "oxygen_bayazid",
+        "enabled": true,
+        "lat": 22.3865,
+        "lng": 91.8295,
+        "approxDistanceKm": 1.01
+      },
+      {
+        "id": "jalalabad_cantonment",
+        "nameEn": "Jalalabad & Cantonment Gate",
+        "nameBn": "জালালাবাদ ও ক্যান্টনমেন্ট গেট",
+        "districtId": "chattogram",
+        "thanaId": "oxygen_bayazid",
+        "enabled": true,
+        "lat": 22.3985,
+        "lng": 91.8085,
+        "approxDistanceKm": 1.53
+      },
+      {
+        "id": "polytechnic_nasirabad_ind",
+        "nameEn": "Chattogram Polytechnic & Nasirabad Housing",
+        "nameBn": "চট্টগ্রাম পলিটেকনিক ও নাসিরাবাদ হাউজিং",
+        "districtId": "chattogram",
+        "thanaId": "panchlaish",
+        "enabled": true,
+        "lat": 22.3762,
+        "lng": 91.8195,
+        "approxDistanceKm": 1.75
+      },
+      {
+        "id": "ruby_gate_2no_gate",
+        "nameEn": "Ruby Gate & 2 No. Gate North",
+        "nameBn": "রুবি গেট ও ২ নং গেট উত্তর",
+        "districtId": "chattogram",
+        "thanaId": "muradpur_2nogate",
+        "enabled": true,
+        "lat": 22.3712,
+        "lng": 91.8235,
+        "approxDistanceKm": 2.3
+      },
+      {
+        "id": "atrar_depot_hamjarbag",
+        "nameEn": "Aturar Depot & Hamjarbag",
+        "nameBn": "আতুরার ডিপো ও হামজারবাগ",
+        "districtId": "chattogram",
+        "thanaId": "muradpur_2nogate",
+        "enabled": true,
+        "lat": 22.3755,
+        "lng": 91.8355,
+        "approxDistanceKm": 2.31
+      },
+      {
+        "id": "chandranagar_hillview",
+        "nameEn": "Chandranagar & Hillview R/A",
+        "nameBn": "চন্দ্রনগর ও হিলভিউ আবাসিক এলাকা",
+        "districtId": "chattogram",
+        "thanaId": "panchlaish",
+        "enabled": true,
+        "lat": 22.3735,
+        "lng": 91.814,
+        "approxDistanceKm": 2.18
+      }
+    ]
   },
   "orders": [],
   "savedMeasurements": [],
@@ -3896,7 +3999,8 @@
         "Formal & Eid"
       ],
       "stockGaz": 120,
-      "lowStockThresholdGaz": 15
+      "lowStockThresholdGaz": 15,
+      "gender": "men"
     },
     {
       "id": "fab-irish-linen-sky",
@@ -3939,7 +4043,8 @@
         "Luxury"
       ],
       "stockGaz": 85,
-      "lowStockThresholdGaz": 15
+      "lowStockThresholdGaz": 15,
+      "gender": "men"
     },
     {
       "id": "fab-bengal-stripe-navy",
@@ -3979,7 +4084,8 @@
         "Business Formal"
       ],
       "stockGaz": 95,
-      "lowStockThresholdGaz": 15
+      "lowStockThresholdGaz": 15,
+      "gender": "men"
     },
     {
       "id": "fab-tropical-polywool-charcoal",
@@ -4020,7 +4126,8 @@
         "Executive"
       ],
       "stockGaz": 70,
-      "lowStockThresholdGaz": 12
+      "lowStockThresholdGaz": 12,
+      "gender": "men"
     },
     {
       "id": "fab-mulberry-silk-maroon",
@@ -4062,7 +4169,8 @@
         "Royal Shimmer"
       ],
       "stockGaz": 55,
-      "lowStockThresholdGaz": 10
+      "lowStockThresholdGaz": 10,
+      "gender": "women"
     },
     {
       "id": "fab-gingham-check-black",
@@ -4102,7 +4210,8 @@
         "Smart Casual"
       ],
       "stockGaz": 110,
-      "lowStockThresholdGaz": 15
+      "lowStockThresholdGaz": 15,
+      "gender": "men"
     },
     {
       "id": "fab-georgette-chiffon-sage",
@@ -4143,7 +4252,8 @@
         "Ladies Special"
       ],
       "stockGaz": 90,
-      "lowStockThresholdGaz": 15
+      "lowStockThresholdGaz": 15,
+      "gender": "women"
     },
     {
       "id": "fab-khadi-cotton-beige",
@@ -4184,7 +4294,8 @@
         "Panjabi Special"
       ],
       "stockGaz": 80,
-      "lowStockThresholdGaz": 15
+      "lowStockThresholdGaz": 15,
+      "gender": "men"
     },
     {
       "id": "fab-brocade-jamdani-gold",
@@ -4226,7 +4337,8 @@
         "Festive"
       ],
       "stockGaz": 45,
-      "lowStockThresholdGaz": 10
+      "lowStockThresholdGaz": 10,
+      "gender": "women"
     },
     {
       "id": "fab-houndstooth-wool-mono",
@@ -4265,7 +4377,8 @@
         "Blazer & Pant"
       ],
       "stockGaz": 65,
-      "lowStockThresholdGaz": 12
+      "lowStockThresholdGaz": 12,
+      "gender": "men"
     },
     {
       "id": "fab-chambray-indigo-cotton",
@@ -4306,7 +4419,8 @@
         "Casual Cool"
       ],
       "stockGaz": 105,
-      "lowStockThresholdGaz": 15
+      "lowStockThresholdGaz": 15,
+      "gender": "men"
     },
     {
       "id": "fab-black-pure-cotton-twill",
@@ -4349,7 +4463,8 @@
         "Signature"
       ],
       "stockGaz": 130,
-      "lowStockThresholdGaz": 15
+      "lowStockThresholdGaz": 15,
+      "gender": "men"
     }
   ],
   "ready_made_categories": [
@@ -6608,17 +6723,6 @@
         "active": true
       },
       {
-        "id": "cat-fabric-suiting",
-        "slug": "suiting",
-        "name_en": "Suiting & Wool",
-        "name_bn": "স্যুটিং ও উল",
-        "scope": "fabric",
-        "description_en": "Structured suiting twill, tropical poly-wool, and blazer cloths",
-        "description_bn": "প্যান্ট, কোট ও ব্লেজারের প্রিমিয়াম স্যুটিং কাপড়",
-        "sort_order": 33,
-        "active": true
-      },
-      {
         "id": "cat-fabric-khadi",
         "slug": "khadi",
         "name_en": "Khadi & Handloom",
@@ -6627,6 +6731,50 @@
         "description_en": "Authentic handloom khadi and artisan woven textiles",
         "description_bn": "ঐতিহ্যবাহী খাদি ও তাঁতের কাপড়",
         "sort_order": 34,
+        "active": true
+      },
+      {
+        "id": "cat-fabric-wool-blend",
+        "slug": "wool_blend",
+        "name_en": "Merino Wool & Suiting",
+        "name_bn": "মেরিনো উল ও স্যুটিং",
+        "scope": "fabric",
+        "description_en": "Structured suiting twill, tropical poly-wool, and blazer cloths",
+        "description_bn": "প্যান্ট, কোট ও ব্লেজারের প্রিমিয়াম স্যুটিং কাপড়",
+        "sort_order": 33,
+        "active": true
+      },
+      {
+        "id": "cat-fabric-brocade-jamdani",
+        "slug": "brocade_jamdani",
+        "name_en": "Jamdani & Brocade",
+        "name_bn": "জামদানি ও ব্রোকেড",
+        "scope": "fabric",
+        "description_en": "Dhakai jamdani, zari brocade, and ceremonial weaves",
+        "description_bn": "ঢাকাই জামদানি, জরি ব্রোকেড ও উৎসবের বুনন",
+        "sort_order": 35,
+        "active": true
+      },
+      {
+        "id": "cat-fabric-georgette-chiffon",
+        "slug": "georgette_chiffon",
+        "name_en": "Georgette & Chiffon",
+        "name_bn": "জর্জেট ও শিফন",
+        "scope": "fabric",
+        "description_en": "Flowing lightweight georgette and chiffon drapes",
+        "description_bn": "হালকা ও ভাঁজপড়া জর্জেট ও শিফন কাপড়",
+        "sort_order": 36,
+        "active": true
+      },
+      {
+        "id": "cat-fabric-twill-poplin",
+        "slug": "twill_poplin",
+        "name_en": "Twill & Poplin",
+        "name_bn": "টুইল ও পপলিন",
+        "scope": "fabric",
+        "description_en": "Crisp cotton twill, herringbone, and smooth poplin weaves",
+        "description_bn": "মসৃণ কটন টুইল ও পপলিন কাপড়",
+        "sort_order": 37,
         "active": true
       }
     ],
@@ -7542,64 +7690,373 @@
           }
         ]
       }
-    ]
+    ],
+    "attributes": [
+      {
+        "id": "attr-pat-solid",
+        "group": "fabric_pattern",
+        "key": "Solid",
+        "name_en": "Solid",
+        "name_bn": "এক রঙা সলিড",
+        "sort_order": 1,
+        "active": true
+      },
+      {
+        "id": "attr-pat-bengal-stripe",
+        "group": "fabric_pattern",
+        "key": "Bengal Stripe",
+        "name_en": "Bengal Stripe",
+        "name_bn": "বেঙ্গল স্ট্রাইপ",
+        "sort_order": 2,
+        "active": true
+      },
+      {
+        "id": "attr-pat-gingham-check",
+        "group": "fabric_pattern",
+        "key": "Gingham Check",
+        "name_en": "Gingham Check",
+        "name_bn": "গিংহাম চেক",
+        "sort_order": 3,
+        "active": true
+      },
+      {
+        "id": "attr-pat-houndstooth",
+        "group": "fabric_pattern",
+        "key": "Houndstooth",
+        "name_en": "Houndstooth",
+        "name_bn": "হাউন্ডসটুথ",
+        "sort_order": 4,
+        "active": true
+      },
+      {
+        "id": "attr-pat-floral-jaal",
+        "group": "fabric_pattern",
+        "key": "Floral Jaal",
+        "name_en": "Floral Jaal",
+        "name_bn": "ফ্লোরাল জাল",
+        "sort_order": 5,
+        "active": true
+      },
+      {
+        "id": "attr-pat-paisley",
+        "group": "fabric_pattern",
+        "key": "Paisley",
+        "name_en": "Paisley",
+        "name_bn": "কলকা প্রিন্ট",
+        "sort_order": 6,
+        "active": true
+      },
+      {
+        "id": "attr-pat-herringbone",
+        "group": "fabric_pattern",
+        "key": "Herringbone",
+        "name_en": "Herringbone",
+        "name_bn": "হেরিংবোন",
+        "sort_order": 7,
+        "active": true
+      },
+      {
+        "id": "attr-pat-dobby",
+        "group": "fabric_pattern",
+        "key": "Dobby Textured",
+        "name_en": "Dobby Textured",
+        "name_bn": "ডবি টেক্সচার্ড",
+        "sort_order": 8,
+        "active": true
+      },
+      {
+        "id": "attr-sea-all",
+        "group": "fabric_season",
+        "key": "All-Season",
+        "name_en": "All-Season",
+        "name_bn": "সব ঋতুর উপযোগী",
+        "sort_order": 1,
+        "active": true
+      },
+      {
+        "id": "attr-sea-summer",
+        "group": "fabric_season",
+        "key": "Summer Cool",
+        "name_en": "Summer Cool",
+        "name_bn": "গ্রীষ্মকালীন আরামদায়ক",
+        "sort_order": 2,
+        "active": true
+      },
+      {
+        "id": "attr-sea-festive",
+        "group": "fabric_season",
+        "key": "Festive / Wedding",
+        "name_en": "Festive / Wedding",
+        "name_bn": "উৎসব ও বিয়ের পোশাক",
+        "sort_order": 3,
+        "active": true
+      },
+      {
+        "id": "attr-sea-winter",
+        "group": "fabric_season",
+        "key": "Winter Warm",
+        "name_en": "Winter Warm",
+        "name_bn": "শীতকালীন উষ্ণ",
+        "sort_order": 4,
+        "active": true
+      },
+      {
+        "id": "attr-opa-opaque",
+        "group": "fabric_opacity",
+        "key": "Opaque (No lining needed)",
+        "name_en": "Opaque (No lining needed)",
+        "name_bn": "স্বচ্ছ নয় (আস্তর লাগবে না)",
+        "recommends_lining": false,
+        "sort_order": 1,
+        "active": true
+      },
+      {
+        "id": "attr-opa-semi",
+        "group": "fabric_opacity",
+        "key": "Semi-Sheer (Lining recommended)",
+        "name_en": "Semi-Sheer (Lining recommended)",
+        "name_bn": "হালকা স্বচ্ছ (আস্তর সুপারিশকৃত)",
+        "recommends_lining": true,
+        "sort_order": 2,
+        "active": true
+      },
+      {
+        "id": "attr-opa-sheer",
+        "group": "fabric_opacity",
+        "key": "Sheer",
+        "name_en": "Sheer",
+        "name_bn": "স্বচ্ছ (আস্তর প্রয়োজন)",
+        "recommends_lining": true,
+        "sort_order": 3,
+        "active": true
+      },
+      {
+        "id": "attr-dt-collar",
+        "group": "design_type",
+        "key": "collar_style",
+        "name_en": "Collar Style",
+        "name_bn": "কলার স্টাইল",
+        "sort_order": 1,
+        "active": true
+      },
+      {
+        "id": "attr-dt-sleeve",
+        "group": "design_type",
+        "key": "sleeve_style",
+        "name_en": "Sleeve Style",
+        "name_bn": "হাতার স্টাইল",
+        "sort_order": 2,
+        "active": true
+      },
+      {
+        "id": "attr-dt-cuff",
+        "group": "design_type",
+        "key": "cuff_style",
+        "name_en": "Cuff Style",
+        "name_bn": "কাফ স্টাইল",
+        "sort_order": 3,
+        "active": true
+      },
+      {
+        "id": "attr-dt-fit",
+        "group": "design_type",
+        "key": "fit",
+        "name_en": "Fit & Silhouette",
+        "name_bn": "ফিট ও কাট",
+        "sort_order": 4,
+        "active": true
+      },
+      {
+        "id": "attr-dt-neckline",
+        "group": "design_type",
+        "key": "neckline",
+        "name_en": "Neckline",
+        "name_bn": "গলার ডিজাইন",
+        "sort_order": 5,
+        "active": true
+      },
+      {
+        "id": "attr-dt-length",
+        "group": "design_type",
+        "key": "length",
+        "name_en": "Length",
+        "name_bn": "দৈর্ঘ্য",
+        "sort_order": 6,
+        "active": true
+      },
+      {
+        "id": "attr-dt-embroidery",
+        "group": "design_type",
+        "key": "embroidery",
+        "name_en": "Embroidery / Work",
+        "name_bn": "এমব্রয়ডারি / কাজ",
+        "sort_order": 7,
+        "active": true
+      },
+      {
+        "id": "attr-dt-button",
+        "group": "design_type",
+        "key": "button_style",
+        "name_en": "Button & Placket",
+        "name_bn": "বোতাম ও প্ল্যাকেট",
+        "sort_order": 8,
+        "active": true
+      },
+      {
+        "id": "attr-dt-pocket",
+        "group": "design_type",
+        "key": "pocket_style",
+        "name_en": "Pocket Style",
+        "name_bn": "পকেট স্টাইল",
+        "sort_order": 9,
+        "active": true
+      },
+      {
+        "id": "attr-dt-monogram",
+        "group": "design_type",
+        "key": "monogram",
+        "name_en": "Monogram",
+        "name_bn": "মনোগ্রাম",
+        "sort_order": 10,
+        "active": true
+      },
+      {
+        "id": "attr-dt-packaging",
+        "group": "design_type",
+        "key": "gift_packaging",
+        "name_en": "Packaging / Add-on",
+        "name_bn": "প্যাকেজিং / অ্যাড-অন",
+        "sort_order": 11,
+        "active": true
+      },
+      {
+        "id": "attr-cf-white",
+        "group": "color_family",
+        "key": "White",
+        "name_en": "White",
+        "name_bn": "সাদা",
+        "sort_order": 1,
+        "active": true
+      },
+      {
+        "id": "attr-cf-black",
+        "group": "color_family",
+        "key": "Black",
+        "name_en": "Black",
+        "name_bn": "কালো",
+        "sort_order": 2,
+        "active": true
+      },
+      {
+        "id": "attr-cf-blue",
+        "group": "color_family",
+        "key": "Blue",
+        "name_en": "Blue",
+        "name_bn": "নীল",
+        "sort_order": 3,
+        "active": true
+      },
+      {
+        "id": "attr-cf-red",
+        "group": "color_family",
+        "key": "Red",
+        "name_en": "Red",
+        "name_bn": "লাল",
+        "sort_order": 4,
+        "active": true
+      },
+      {
+        "id": "attr-cf-green",
+        "group": "color_family",
+        "key": "Green",
+        "name_en": "Green",
+        "name_bn": "সবুজ",
+        "sort_order": 5,
+        "active": true
+      },
+      {
+        "id": "attr-cf-gold",
+        "group": "color_family",
+        "key": "Gold",
+        "name_en": "Gold",
+        "name_bn": "সোনালী",
+        "sort_order": 6,
+        "active": true
+      },
+      {
+        "id": "attr-cf-grey",
+        "group": "color_family",
+        "key": "Grey",
+        "name_en": "Grey",
+        "name_bn": "ধূসর",
+        "sort_order": 7,
+        "active": true
+      },
+      {
+        "id": "attr-cf-beige",
+        "group": "color_family",
+        "key": "Beige",
+        "name_en": "Beige",
+        "name_bn": "বেইজ",
+        "sort_order": 8,
+        "active": true
+      },
+      {
+        "id": "attr-cf-purple",
+        "group": "color_family",
+        "key": "Purple",
+        "name_en": "Purple",
+        "name_bn": "বেগুনি",
+        "sort_order": 9,
+        "active": true
+      },
+      {
+        "id": "attr-cf-pink",
+        "group": "color_family",
+        "key": "Pink",
+        "name_en": "Pink",
+        "name_bn": "গোলাপি",
+        "sort_order": 10,
+        "active": true
+      },
+      {
+        "id": "attr-cf-brown",
+        "group": "color_family",
+        "key": "Brown",
+        "name_en": "Brown",
+        "name_bn": "বাদামী",
+        "sort_order": 11,
+        "active": true
+      },
+      {
+        "id": "attr-cf-yellow",
+        "group": "color_family",
+        "key": "Yellow",
+        "name_en": "Yellow",
+        "name_bn": "হলুদ",
+        "sort_order": 12,
+        "active": true
+      },
+      {
+        "id": "attr-cf-custom",
+        "group": "color_family",
+        "key": "Custom",
+        "name_en": "Custom",
+        "name_bn": "কাস্টম",
+        "sort_order": 13,
+        "active": true
+      }
+    ],
+    "_migrated_attributes_v1": true,
+    "_migrated_fabric_materials_v1": true
   },
   "sessions": [
     {
-      "token": "db_sess_9b8767c93eac7bd00f0dc55fdaec1d30c1e7007ca59123bf1a9b2ad1cb2ac078",
+      "token": "db_sess_0076749bd992a361e00d1331ccc7235a2b5d527fca3fbfcebd63f7b9e7b9a03a",
       "userId": "usr-admin-01",
       "role": "admin",
-      "createdAt": 1795975482029,
-      "expiresAt": 1796580282029
-    },
-    {
-      "token": "db_sess_88119d1e7a848b05a1fd1efe8c3157632c5c3fecb23a4c8c0ee0080ad03904d1",
-      "userId": "usr-admin-01",
-      "role": "admin",
-      "createdAt": 1795975582872,
-      "expiresAt": 1796580382872
-    },
-    {
-      "token": "db_sess_07bb43d253f675c8f849315b9ca3f0abc93e2988bb4bbfb1e6faba1038642154",
-      "userId": "usr-admin-01",
-      "role": "admin",
-      "createdAt": 1795988728134,
-      "expiresAt": 1796593528134
-    },
-    {
-      "token": "db_sess_fb4dbae773778d12b0ba20c8e817f3684ed4fb00132ff6715a30c670e4815c19",
-      "userId": "usr-admin-01",
-      "role": "admin",
-      "createdAt": 1795989173537,
-      "expiresAt": 1796593973537
-    },
-    {
-      "token": "db_sess_f19fdae5a25ec46813a6528d623240dd21c0ae302dadf9ea585e0d0a361f14e3",
-      "userId": "usr-admin-01",
-      "role": "admin",
-      "createdAt": 1795989804451,
-      "expiresAt": 1796594604451
-    },
-    {
-      "token": "db_sess_93605c08c47e5c1b30215dfcf0d9c9722dc3f58852a5b72741e4165d85e29855",
-      "userId": "usr-admin-01",
-      "role": "admin",
-      "createdAt": 1796042509875,
-      "expiresAt": 1796647309875
-    },
-    {
-      "token": "db_sess_fd1eb3559a4783df473f3e0d9a689ddfa054fd8cac3041269a7972cd3fedf47c",
-      "userId": "usr-stf-mx39c5z1",
-      "role": "staff",
-      "createdAt": 1796042510051,
-      "expiresAt": 1796647310051
-    },
-    {
-      "token": "db_sess_d9e442ff33f1311b25e765e7f0c047c0c7f70731960ca1f7d1a782fef4bcd5b0",
-      "userId": "usr-admin-01",
-      "role": "admin",
-      "createdAt": 1796042521076,
-      "expiresAt": 1796647321076
+      "createdAt": 1797266233817,
+      "expiresAt": 1797871033817
     }
   ]
 }

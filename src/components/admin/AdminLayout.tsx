@@ -3,29 +3,28 @@ import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { ViewportPortal } from '../common/ViewportPortal';
-import { 
-  hasPermission, 
-  canAccessRoute, 
-  getStaffRoleTier 
+import {
+  hasPermission,
+  canAccessRoute,
+  getStaffRoleTier
 } from '../../utils/permissions';
-import { 
-  Scissors, 
-  LayoutDashboard, 
-  ShoppingBag, 
-  Users, 
+import {
+  Scissors,
+  LayoutDashboard,
+  ShoppingBag,
+  Users,
   Settings,
   LogOut,
   ChevronRight,
   ShieldCheck,
   ShieldAlert,
   ExternalLink,
-  Ruler,
   Menu,
   X,
   Shirt,
-  Eye,
   Truck,
-  BarChart2
+  BarChart2,
+  MoreHorizontal
 } from 'lucide-react';
 
 interface AdminNavItem {
@@ -34,6 +33,8 @@ interface AdminNavItem {
   icon: React.ComponentType<{ className?: string }>;
   labelEn: string;
   labelBn: string;
+  shortEn?: string;
+  shortBn?: string;
 }
 
 interface AdminNavGroup {
@@ -57,7 +58,6 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mobileMenuOpen]);
 
-  // Extract base route for matching
   const activeRoute = currentPath.split('?')[0];
 
   const roleTier = getStaffRoleTier(user);
@@ -65,6 +65,7 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const canManageStaff = hasPermission(user, 'staff', 'view') || hasPermission(user, 'staff', 'manage');
 
   const handleLogout = async () => {
+    setMobileMenuOpen(false);
     await logout();
     navigate('/');
   };
@@ -79,34 +80,42 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           matchPaths: ['/admin', '/admin/dashboard'],
           icon: LayoutDashboard,
           labelEn: 'Dashboard',
-          labelBn: 'ড্যাশবোর্ড'
+          labelBn: 'ড্যাশবোর্ড',
+          shortEn: 'Home',
+          shortBn: 'ড্যাশবোর্ড'
         }
       ]
     },
     {
-      titleEn: 'Orders & Fulfillment',
-      titleBn: 'অর্ডার ও ডেলিভারি ফ্লো',
+      titleEn: 'Orders & Workshop',
+      titleBn: 'অর্ডার ও ডেলিভারি',
       items: [
         {
           path: '/admin/orders',
           matchPaths: ['/admin/orders'],
           icon: ShoppingBag,
           labelEn: 'All Orders',
-          labelBn: 'সকল অর্ডার'
+          labelBn: 'সকল অর্ডার',
+          shortEn: 'Orders',
+          shortBn: 'অর্ডার'
         },
         {
           path: '/admin/production',
           matchPaths: ['/admin/production'],
           icon: Scissors,
           labelEn: 'Workshop Floor',
-          labelBn: 'সেলাই ওয়ার্কশপ'
+          labelBn: 'সেলাই ওয়ার্কশপ',
+          shortEn: 'Workshop',
+          shortBn: 'ওয়ার্কশপ'
         },
         {
           path: '/admin/logistics',
           matchPaths: ['/admin/logistics', '/admin/pickups', '/admin/delivery'],
           icon: Truck,
           labelEn: 'Pickups & Delivery',
-          labelBn: 'পিকআপ ও ডেলিভারি'
+          labelBn: 'পিকআপ ও ডেলিভারি',
+          shortEn: 'Logistics',
+          shortBn: 'লজিস্টিকস'
         }
       ]
     },
@@ -152,14 +161,13 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           path: '/admin/settings',
           matchPaths: ['/admin/settings', '/admin/database'],
           icon: Settings,
-          labelEn: 'Atelier Settings',
+          labelEn: 'Shop Settings',
           labelBn: 'সেটিংস'
         }
       ]
     }
   ];
 
-  // Filter navigation groups & items based on role-based access
   const visibleNavGroups = navGroups
     .map((group) => ({
       ...group,
@@ -167,67 +175,85 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     }))
     .filter((group) => group.items.length > 0);
 
+  const allVisibleItems = visibleNavGroups.flatMap((g) => g.items);
+
   const isItemActive = (item: AdminNavItem) => {
     const targets = item.matchPaths || [item.path];
     return targets.some((p) => activeRoute === p || (p !== '/admin' && activeRoute.startsWith(`${p}/`)));
   };
 
-  // Role tier badge label
-  const roleBadgeConfig = {
-    admin: { label: t('Owner', 'মালিক'), color: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
-    manager: { label: t('Manager', 'ম্যানেজার'), color: 'bg-purple-100 text-purple-900 border-purple-300' },
-    editor: { label: t('Editor', 'এডিটর'), color: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
-    viewer: { label: t('View-Only', 'ভিউ-অনলি'), color: 'bg-amber-100 text-amber-900 border-amber-300' }
-  }[roleTier] || { label: 'Staff', color: 'bg-slate-100 text-slate-800 border-slate-300' };
+  // Primary 4 quick-access tabs for the 5-tab mobile bottom bar (5th tab is "More / আরও")
+  const primaryMobilePaths = ['/admin/dashboard', '/admin/orders', '/admin/production', '/admin/logistics'];
+  const mobileQuickTabs = primaryMobilePaths
+    .map((p) => allVisibleItems.find((item) => item.path === p))
+    .filter((item): item is AdminNavItem => Boolean(item));
+
+  const isMoreTabActive =
+    mobileMenuOpen ||
+    allVisibleItems.some((item) => !primaryMobilePaths.includes(item.path) && isItemActive(item));
+
+  const activeNavItem = allVisibleItems.find((item) => isItemActive(item));
+
+  const roleLabel =
+    {
+      admin: t('Owner', 'মালিক'),
+      manager: t('Manager', 'ম্যানেজার'),
+      editor: t('Editor', 'এডিটর'),
+      viewer: t('View-Only', 'ভিউ-অনলি')
+    }[roleTier] || t('Staff', 'স্টাফ');
 
   return (
-    <div className="h-screen w-full bg-cream-100 flex flex-col font-sans overflow-hidden">
+    <div className="h-screen w-full bg-[#F4F1EA] text-[#0F172A] flex flex-col font-sans overflow-hidden">
       {/* Top Header Navigation */}
-      <header className="h-16 w-full bg-cream-50 border-b border-cream-300 flex items-center justify-between px-3 sm:px-6 shrink-0 z-20">
+      <header className="h-14 sm:h-16 w-full bg-[#FCFBF8] border-b border-[#DCE0E6] flex items-center justify-between px-3 sm:px-6 shrink-0 z-20 gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-          {/* Mobile Menu Button */}
           <button
+            type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="lg:hidden p-1.5 -ml-1 text-purple-950 hover:text-purple-900 focus:outline-none rounded-lg hover:bg-cream-200 transition-colors shrink-0"
+            className="lg:hidden min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center text-[#1E293B] hover:bg-[#EFECE6] rounded-xl transition-colors shrink-0 cursor-pointer"
+            aria-label={t('Open menu', 'মেনু খুলুন')}
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
-          
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-purple-950 flex items-center justify-center text-cream-50 shadow-sm shrink-0">
-              <Scissors className="w-5 h-5" />
+
+          <button
+            type="button"
+            onClick={() => navigate('/admin/dashboard')}
+            className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+          >
+            <div className="w-9 h-9 rounded-xl bg-[#1E293B] flex items-center justify-center text-[#FCFBF8] shrink-0">
+              <Scissors className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 sm:gap-2">
-                <span className="text-xs sm:text-sm font-bold tracking-tight text-purple-950 font-serif-title truncate">
-                  Digital Dorji Atelier
-                </span>
-                <span className="px-1.5 py-0.5 text-[9px] sm:text-[10px] font-bold rounded-md bg-cream-200 text-purple-950 border border-cream-300 uppercase shrink-0">
-                  Admin
-                </span>
-              </div>
-              <p className="text-[11px] text-purple-900/80 hidden sm:block truncate">
-                {t('Master Workshop & Executive Control Center', 'প্রধান সেলাই কারখানা ও অ্যাডমিন কন্ট্রোল সেন্টার')}
-              </p>
+              <span className="text-sm sm:text-base font-bold tracking-tight text-[#0F172A] font-serif-title block truncate">
+                {t('Digital Dorji', 'ডিজিটাল দর্জি')}
+              </span>
+              <span className="text-[11px] text-[#475569] hidden sm:block truncate">
+                {activeNavItem
+                  ? t(activeNavItem.labelEn, activeNavItem.labelBn)
+                  : t('Owner Control Panel', 'মালিক কন্ট্রোল প্যানেল')}
+              </span>
             </div>
-          </div>
+          </button>
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           {/* Language Switcher */}
-          <div className="flex items-center bg-cream-200 rounded-lg p-0.5 border border-cream-300 text-xs shrink-0">
+          <div className="flex items-center bg-[#EFECE6] rounded-xl p-0.5 border border-[#DCE0E6] text-xs shrink-0">
             <button
+              type="button"
               onClick={() => setLang('en')}
-              className={`px-1.5 sm:px-2 py-1 rounded font-semibold cursor-pointer ${
-                lang === 'en' ? 'bg-cream-50 text-purple-950 shadow-sm' : 'text-purple-900/80 hover:text-purple-950'
+              className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg font-semibold cursor-pointer transition-colors ${
+                lang === 'en' ? 'bg-[#FCFBF8] text-[#0F172A] shadow-2xs' : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
               EN
             </button>
             <button
+              type="button"
               onClick={() => setLang('bn')}
-              className={`px-1.5 sm:px-2 py-1 rounded font-semibold cursor-pointer ${
-                lang === 'bn' ? 'bg-cream-50 text-purple-950 font-bengali shadow-sm' : 'text-purple-900/80 hover:text-purple-950'
+              className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg font-semibold font-bengali cursor-pointer transition-colors ${
+                lang === 'bn' ? 'bg-[#FCFBF8] text-[#0F172A] shadow-2xs' : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
               বাংলা
@@ -236,67 +262,63 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
           {/* Switch to Storefront Button */}
           <button
+            type="button"
             onClick={() => navigate('/')}
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-cream-50 hover:bg-cream-200 text-purple-950 hover:text-purple-900 text-xs font-semibold rounded-xl border border-cream-300 transition-colors cursor-pointer shadow-xs shrink-0"
+            className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] text-xs font-semibold rounded-xl border border-[#C5CBD4] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-purple-950" />
-            <span className="hidden sm:inline">{t('Customer Storefront', 'গ্রাহক ভিউ')}</span>
+            <ExternalLink className="w-3.5 h-3.5 text-[#334155]" />
+            <span>{t('Storefront', 'দোকান দেখুন')}</span>
           </button>
 
-          {/* Admin User Profile Pill */}
-          <div className="flex items-center shrink-0">
-            <button
-              onClick={() => {
-                if (canManageStaff) {
-                  navigate('/admin/staff');
-                }
-              }}
-              className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 bg-cream-50 hover:bg-cream-200/80 rounded-xl border border-cream-300 shadow-xs transition-all text-left ${
-                canManageStaff ? 'cursor-pointer' : 'cursor-default'
-              }`}
-              title={
-                canManageStaff
-                  ? t('Open Team & Permissions', 'টিম ও পারমিশন খুলুন')
-                  : t('Current role: View-only access', 'বর্তমান রোল: ভিউ-অনলি এক্সেস')
+          {/* Profile */}
+          <button
+            type="button"
+            onClick={() => {
+              if (canManageStaff) {
+                navigate('/admin/staff');
               }
-            >
-              {user?.avatar ? (
-                <img
-                  src={user.avatar}
-                  alt={user.name}
-                  className="w-6 h-6 rounded-full object-cover border border-cream-300 shrink-0"
-                />
-              ) : (
-                <div
-                  aria-label={user?.name || 'Autonomous'}
-                  className="w-6 h-6 rounded-full bg-purple-950 text-cream-100 border border-purple-900 flex items-center justify-center text-[11px] font-bold shrink-0"
-                >
-                  {(user?.name || 'Autonomous').trim().charAt(0).toUpperCase()}
-                </div>
-              )}
-              <div className="hidden md:block">
-                <span className="text-xs font-semibold text-purple-950 block leading-tight truncate max-w-[130px]">
-                  {user?.name || 'Autonomous'}
-                </span>
-                <span className="text-[10px] text-purple-900/70 font-mono flex items-center gap-1 leading-tight mt-0.5">
-                  <span className={`w-1.5 h-1.5 rounded-full inline-block ${
-                    roleTier === 'admin' ? 'bg-emerald-500' : (roleTier === 'editor' ? 'bg-indigo-500' : 'bg-amber-500')
-                  }`}></span>
-                  {user?.title || (user?.role === 'admin' ? 'Owner' : 'Workshop Staff')}
-                </span>
+            }}
+            className={`flex items-center gap-2 min-h-[40px] px-2 sm:px-3 py-1 bg-[#FCFBF8] hover:bg-[#EFECE6] rounded-xl border border-[#DCE0E6] transition-colors text-left shrink-0 ${
+              canManageStaff ? 'cursor-pointer' : 'cursor-default'
+            }`}
+            title={
+              canManageStaff
+                ? t('Open Team & Permissions', 'টিম ও পারমিশন খুলুন')
+                : roleLabel
+            }
+          >
+            {user?.avatar ? (
+              <img
+                src={user.avatar}
+                alt={user.name}
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-full object-cover border border-[#DCE0E6] shrink-0"
+              />
+            ) : (
+              <div
+                aria-label={user?.name || 'Owner'}
+                className="w-7 h-7 rounded-full bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center text-xs font-bold shrink-0"
+              >
+                {(user?.name || 'A').trim().charAt(0).toUpperCase()}
               </div>
-              <div className={`flex items-center gap-1 ml-0.5 sm:ml-1 px-1.5 py-0.5 rounded-lg text-[10px] font-bold border ${roleBadgeConfig.color} shrink-0`}>
-                {roleTier === 'viewer' ? <Eye className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
-                <span className="hidden sm:inline">{roleBadgeConfig.label}</span>
-              </div>
-            </button>
-          </div>
+            )}
+            <div className="hidden md:block min-w-0">
+              <span className="text-xs font-semibold text-[#0F172A] block leading-tight truncate max-w-[130px]">
+                {user?.name || t('Shop Owner', 'মালিক')}
+              </span>
+              <span className="text-[11px] text-[#475569] block leading-tight">
+                {roleLabel}
+              </span>
+            </div>
+          </button>
 
           {/* Logout button */}
           <button
+            type="button"
             onClick={handleLogout}
-            className="p-1.5 sm:p-2 text-purple-950/80 hover:text-red-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer shrink-0"
-            title={t('Sign Out Admin Session', 'লগআউট')}
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#334155] hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer shrink-0"
+            title={t('Sign Out', 'লগআউট')}
+            aria-label={t('Sign Out', 'লগআউট')}
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -305,10 +327,10 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
       <div className="flex-1 flex min-w-0 overflow-hidden">
         {/* Desktop Sidebar Navigation */}
-        <aside className="hidden lg:flex flex-col w-64 bg-cream-50 border-r border-cream-300 p-4 space-y-4 shrink-0 overflow-y-auto">
+        <aside className="hidden lg:flex flex-col w-64 bg-[#FCFBF8] border-r border-[#DCE0E6] p-4 space-y-5 shrink-0 overflow-y-auto">
           {visibleNavGroups.map((group) => (
             <div key={group.titleEn} className="space-y-1">
-              <div className="px-3 pt-1 pb-1 text-[10.5px] font-bold text-[#5A6577] uppercase tracking-wider">
+              <div className="px-3 pb-1 text-xs font-semibold text-[#475569]">
                 {t(group.titleEn, group.titleBn)}
               </div>
               {group.items.map((item) => {
@@ -318,34 +340,34 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                 return (
                   <button
                     key={item.path}
+                    type="button"
                     onClick={() => navigate(item.path)}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-[13px] font-semibold transition-all cursor-pointer ${
+                    className={`w-full min-h-[42px] flex items-center justify-between px-3 py-2 rounded-xl text-[13.5px] font-semibold transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-purple-950 text-cream-50 shadow-xs'
-                        : 'text-[#18202C] hover:text-purple-950 hover:bg-cream-200'
+                        ? 'bg-[#1E293B] text-[#FCFBF8]'
+                        : 'text-[#1E293B] hover:bg-[#EFECE6]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cream-50' : 'text-purple-950'}`} />
+                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#FCFBF8]' : 'text-[#475569]'}`} />
                       <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
                     </div>
-                    {isActive && <ChevronRight className="w-3.5 h-3.5 text-cream-50/80 shrink-0" />}
+                    {isActive && <ChevronRight className="w-3.5 h-3.5 text-[#FCFBF8]/80 shrink-0" />}
                   </button>
                 );
               })}
             </div>
           ))}
 
-          <div className="mt-auto pt-4 border-t border-cream-300 px-2 space-y-2">
-            <div className="p-2.5 bg-cream-200/60 rounded-xl border border-cream-300 text-xs text-[#18202C]">
-              <div className="flex items-center gap-1.5 text-purple-950 font-bold mb-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-                <span>{t('Strict RBAC Active', 'নিরাপদ আরব্যাক')}</span>
-              </div>
-              <p className="text-[11px] text-[#364050] leading-snug">
-                {t('Server verifies Shop Master token on every API call.', 'প্রতিটি এপিআই কলে সার্ভার টোকেন ও রোল যাচাই করা হয়।')}
-              </p>
-            </div>
+          <div className="mt-auto pt-4 border-t border-[#DCE0E6] space-y-2">
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-4 h-4 shrink-0" />
+              <span>{t('Visit Customer Storefront', 'গ্রাহক দোকানে যান')}</span>
+            </button>
           </div>
         </aside>
 
@@ -353,93 +375,132 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         {mobileMenuOpen && (
           <ViewportPortal>
             <div className="fixed inset-0 z-50 lg:hidden flex overscroll-contain" role="dialog" aria-modal="true">
-              <div 
-                className="fixed inset-0 bg-purple-950/40 backdrop-blur-xs animate-fadeIn"
+              <div
+                className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-xs animate-fadeIn"
                 onClick={() => setMobileMenuOpen(false)}
               />
-              
-              <div className="relative flex-1 flex flex-col max-w-xs w-full bg-cream-50 border-r border-cream-300 p-4 space-y-4 z-50 overflow-y-auto shadow-xl">
-                <div className="flex items-center justify-between pb-3 border-b border-cream-300">
-                  <div className="flex items-center gap-2">
-                    <Scissors className="w-4 h-4 text-purple-950" />
-                    <span className="font-bold text-sm text-purple-950 font-serif-title">Digital Dorji Admin</span>
+
+              <div className="relative flex-1 flex flex-col max-w-[300px] w-full bg-[#FCFBF8] border-r border-[#DCE0E6] p-4 space-y-4 z-50 overflow-y-auto shadow-xl">
+                <div className="flex items-center justify-between pb-3 border-b border-[#DCE0E6]">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 rounded-lg bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center">
+                      <Scissors className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="font-bold text-sm text-[#0F172A] font-serif-title block leading-tight">
+                        {t('Digital Dorji', 'ডিজিটাল দর্জি')}
+                      </span>
+                      <span className="text-[11px] text-[#475569] block leading-tight">
+                        {user?.name || t('Shop Owner', 'মালিক')} · {roleLabel}
+                      </span>
+                    </div>
                   </div>
-                  <button 
+                  <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="p-1 text-purple-950/80 hover:text-purple-950 cursor-pointer"
-                    aria-label="Close navigation menu"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#334155] hover:bg-[#EFECE6] rounded-xl cursor-pointer"
+                    aria-label={t('Close menu', 'মেনু বন্ধ করুন')}
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
 
-                {visibleNavGroups.map((group) => (
-                  <div key={group.titleEn} className="space-y-1">
-                    <div className="px-3 pb-1 text-[10px] font-bold text-[#5A6577] uppercase tracking-wider">
-                      {t(group.titleEn, group.titleBn)}
-                    </div>
-                    {group.items.map((item) => {
-                      const Icon = item.icon;
-                      const isActive = isItemActive(item);
+                <div className="space-y-4 flex-1">
+                  {visibleNavGroups.map((group) => (
+                    <div key={group.titleEn} className="space-y-1">
+                      <div className="px-3 pb-1 text-xs font-semibold text-[#475569]">
+                        {t(group.titleEn, group.titleBn)}
+                      </div>
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = isItemActive(item);
 
-                      return (
-                        <button
-                          key={item.path}
-                          onClick={() => {
-                            navigate(item.path);
-                            setMobileMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold cursor-pointer ${
-                            isActive
-                              ? 'bg-purple-950 text-cream-50'
-                              : 'text-purple-950/80 hover:text-purple-950 hover:bg-cream-200'
-                          }`}
-                        >
-                          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cream-50' : 'text-purple-950'}`} />
-                          <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
+                        return (
+                          <button
+                            key={item.path}
+                            type="button"
+                            onClick={() => {
+                              navigate(item.path);
+                              setMobileMenuOpen(false);
+                            }}
+                            className={`w-full min-h-[44px] flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold cursor-pointer transition-colors ${
+                              isActive
+                                ? 'bg-[#1E293B] text-[#FCFBF8]'
+                                : 'text-[#1E293B] hover:bg-[#EFECE6]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#FCFBF8]' : 'text-[#475569]'}`} />
+                              <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
+                            </div>
+                            {isActive && <ChevronRight className="w-4 h-4 text-[#FCFBF8]/80 shrink-0" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-3 border-t border-[#DCE0E6] space-y-2 pb-safe">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      navigate('/');
+                    }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#1E293B] bg-[#F6F4EF] border border-[#DCE0E6] cursor-pointer"
+                  >
+                    <ExternalLink className="w-4 h-4 text-[#475569]" />
+                    <span>{t('Visit Customer Storefront', 'গ্রাহক দোকানে যান')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-700 hover:bg-rose-50 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    <span>{t('Sign Out', 'লগআউট করুন')}</span>
+                  </button>
+                </div>
               </div>
             </div>
           </ViewportPortal>
         )}
 
         {/* Main Admin Content View Area */}
-        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 lg:p-8 bg-cream-100">
+        <main className="flex-1 min-w-0 overflow-y-auto px-3.5 pt-4 pb-24 sm:px-6 sm:pt-6 lg:p-8 bg-[#F4F1EA]">
           <div className="max-w-7xl w-full mx-auto space-y-6 min-w-0">
             {canAccessCurrent ? (
               children
             ) : (
-              <div className="bg-white rounded-2xl border border-rose-200 p-8 sm:p-12 text-center max-w-xl mx-auto my-12 shadow-sm space-y-4">
-                <div className="w-16 h-16 rounded-2xl bg-rose-50 text-rose-600 border border-rose-200 flex items-center justify-center mx-auto shadow-inner">
-                  <ShieldAlert className="w-8 h-8" />
+              <div className="bg-[#FCFBF8] rounded-2xl border border-rose-200 p-7 sm:p-10 text-center max-w-xl mx-auto my-8 space-y-4">
+                <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center mx-auto">
+                  <ShieldAlert className="w-7 h-7" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold text-slate-900 font-serif-title">
-                    {t('Access Restricted: Permission Required', 'অ্যাক্সেস সংরক্ষিত: অনুমতির প্রয়োজন')}
+                  <h2 className="text-lg sm:text-xl font-bold text-[#0F172A] font-serif-title">
+                    {t('Access Restricted', 'অ্যাক্সেস সংরক্ষিত')}
                   </h2>
-                  <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#475569] mt-2 leading-relaxed">
                     {t(
-                      `Your current account role (${roleTier.toUpperCase()}) does not have permission to view or manage this workshop section. Contact your Shop Master Administrator for elevated access.`,
-                      `আপনার বর্তমান রোল (${roleTier.toUpperCase()})-এ এই কারখানা বিভাগটি দেখার অনুমতি নেই। এক্সেস পেতে শপ মাস্টার অ্যাডমিনের সাথে যোগাযোগ করুন।`
+                      `Your current role (${roleLabel}) does not have permission to view this section. Please contact the shop owner.`,
+                      `আপনার বর্তমান ভূমিকায় (${roleLabel}) এই বিভাগটি দেখার অনুমতি নেই। প্রয়োজনে দোকানের মালিকের সাথে যোগাযোগ করুন।`
                     )}
                   </p>
                 </div>
-                <div className="pt-2 flex justify-center gap-3">
+                <div className="pt-2 flex flex-wrap justify-center gap-3">
                   <button
+                    type="button"
                     onClick={() => navigate('/admin/dashboard')}
-                    className="px-4 py-2.5 bg-purple-950 text-cream-50 hover:bg-purple-900 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+                    className="min-h-[44px] px-5 py-2.5 bg-[#1E293B] text-[#FCFBF8] hover:bg-[#0F172A] rounded-xl text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    {t('Go to Allowed Dashboard', 'অনুমোদিত ড্যাশবোর্ডে ফিরে যান')}
+                    {t('Back to Dashboard', 'ড্যাশবোর্ডে ফিরে যান')}
                   </button>
                   {hasPermission(user, 'orders', 'view') && (
                     <button
+                      type="button"
                       onClick={() => navigate('/admin/orders')}
-                      className="px-4 py-2.5 bg-cream-100 hover:bg-cream-200 text-purple-950 rounded-xl text-xs font-bold border border-cream-300 transition-all cursor-pointer"
+                      className="min-h-[44px] px-5 py-2.5 bg-[#EFECE6] hover:bg-[#DCE0E6] text-[#0F172A] rounded-xl text-xs font-semibold border border-[#C5CBD4] transition-colors cursor-pointer"
                     >
                       {t('View Orders', 'অর্ডারসমূহ দেখুন')}
                     </button>
@@ -450,6 +511,60 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           </div>
         </main>
       </div>
+
+      {/* Fixed 5-Tab Mobile Quick Navigation Bar */}
+      <nav
+        aria-label={t('Admin Quick Navigation', 'অ্যাডমিন কুইক নেভিগেশন')}
+        className="fixed bottom-0 left-0 right-0 z-30 lg:hidden bg-[#FCFBF8]/95 backdrop-blur-md border-t border-[#DCE0E6] pb-safe"
+      >
+        <div
+          className="grid items-center h-[60px] max-w-lg mx-auto"
+          style={{ gridTemplateColumns: `repeat(${mobileQuickTabs.length + 1}, minmax(0, 1fr))` }}
+        >
+          {mobileQuickTabs.map((item) => {
+            const Icon = item.icon;
+            const active = isItemActive(item) && !mobileMenuOpen;
+
+            return (
+              <button
+                key={item.path}
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  navigate(item.path);
+                }}
+                className={`relative h-full flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer ${
+                  active ? 'text-[#0F172A]' : 'text-[#475569] hover:text-[#0F172A]'
+                }`}
+              >
+                {active && (
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#1E293B]" />
+                )}
+                <Icon className={`w-5 h-5 shrink-0 ${active ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} />
+                <span className="text-[11px] font-semibold leading-none truncate max-w-full">
+                  {t(item.shortEn || item.labelEn, item.shortBn || item.labelBn)}
+                </span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className={`relative h-full flex flex-col items-center justify-center gap-1 px-1 transition-colors cursor-pointer ${
+              isMoreTabActive ? 'text-[#0F172A]' : 'text-[#475569] hover:text-[#0F172A]'
+            }`}
+          >
+            {isMoreTabActive && (
+              <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#1E293B]" />
+            )}
+            <MoreHorizontal className={`w-5 h-5 shrink-0 ${isMoreTabActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} />
+            <span className="text-[11px] font-semibold leading-none">
+              {t('More', 'আরও')}
+            </span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 };

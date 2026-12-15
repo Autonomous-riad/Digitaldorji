@@ -266,14 +266,19 @@ export const adminApi = {
       body: JSON.stringify(data)
     }),
   updateOrderProof: (id: string, data: { proofPhotoUrl?: string; fabricPhotoUrl?: string }) =>
-    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${id}/proof`, {
+    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${encodeURIComponent(id)}/proof`, {
       method: 'PUT',
       body: JSON.stringify(data)
     }),
-  triggerRefund: (id: string, data: { refundAmount: number; reason: string }) =>
-    apiRequest<{ message: string; order: any }>(`/api/payment/refund`, {
+  uploadImage: (data: { dataUrl: string; filename?: string; mimeType?: string }) =>
+    apiRequest<{ success: boolean; url: string; filename: string; mimeType: string; sizeBytes: number }>('/api/upload', {
       method: 'POST',
-      body: JSON.stringify({ orderId: id, amount: data.refundAmount, reason: data.reason })
+      body: JSON.stringify(data)
+    }),
+  triggerRefund: (id: string, data: { refundAmount: number; reason: string }) =>
+    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${encodeURIComponent(id)}/refund`, {
+      method: 'POST',
+      body: JSON.stringify({ refundAmount: data.refundAmount, reason: data.reason })
     }),
   updateOrderNotes: (id: string, tailorNotes?: string, assignedTailor?: string, assignedRider?: string) =>
     apiRequest(`/api/admin/orders/${id}/notes`, {

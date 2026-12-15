@@ -250,7 +250,7 @@ const AppRouterContent: React.FC = () => {
       }
     }
     return (
-      <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-orange-600" /></div>}>
+      <Suspense fallback={<div className="min-h-screen bg-[#F4F1EA] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#1E293B]" /></div>}>
         <SEOHead title="Atelier Master Portal | Digital Dorji" />
         <AdminLogin />
       </Suspense>
@@ -329,9 +329,9 @@ const AppRouterContent: React.FC = () => {
   if (currentPath === '/admin' || currentPath.startsWith('/admin/')) {
     if (isLoading) {
       return (
-        <div className="min-h-screen bg-cream-100 flex flex-col items-center justify-center p-4">
-          <Loader2 className="w-8 h-8 animate-spin text-orange-600 mb-2" />
-          <p className="text-xs text-purple-950/70 font-medium">Verifying administrator credentials...</p>
+        <div className="min-h-screen bg-[#F4F1EA] flex flex-col items-center justify-center p-4">
+          <Loader2 className="w-8 h-8 animate-spin text-[#1E293B] mb-2" />
+          <p className="text-xs text-[#475569] font-medium">অ্যাডমিন সেশন যাচাই করা হচ্ছে...</p>
         </div>
       );
     }
