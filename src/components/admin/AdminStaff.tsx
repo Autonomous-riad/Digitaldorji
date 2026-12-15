@@ -79,7 +79,7 @@ const ARTISAN_ROLES = [
 
 const cleanPhoneForTel = (phone?: string): string => (phone || '').replace(/[^+\d]/g, '');
 
-export const AdminStaff: React.FC = () => {
+export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { t, shopSettings } = useTailor();
   const { user: currentUser } = useAuth();
   const { search: routeSearch, navigate } = useRouter();
@@ -93,18 +93,32 @@ export const AdminStaff: React.FC = () => {
   const isReadOnly = !canCreateStaff && !canEditStaff && !canDeleteStaff;
 
   // URL-Synced Tabs: 'users' or 'artisans'
-  const resolveTab = (searchStr?: string): 'users' | 'artisans' =>
-    new URLSearchParams(searchStr || '').get('tab') === 'artisans' ? 'artisans' : 'users';
+  const resolveTab = (searchStr?: string): 'users' | 'artisans' => {
+    const params = new URLSearchParams(searchStr || '');
+    if (params.get('subtab') === 'artisans' || params.get('tab') === 'artisans') {
+      return 'artisans';
+    }
+    return 'users';
+  };
 
   const [activeTab, setActiveTab] = useState<'users' | 'artisans'>(() => resolveTab(routeSearch));
 
   useEffect(() => {
-    setActiveTab(resolveTab(routeSearch));
-  }, [routeSearch]);
+    if (!embedded) {
+      setActiveTab(resolveTab(routeSearch));
+    } else {
+      const params = new URLSearchParams(routeSearch || '');
+      if (params.get('subtab') === 'artisans' || params.get('tab') === 'artisans') {
+        setActiveTab('artisans');
+      }
+    }
+  }, [routeSearch, embedded]);
 
   const handleSwitchTab = (tab: 'users' | 'artisans') => {
     setActiveTab(tab);
-    navigate(`/admin/staff?tab=${tab}`);
+    if (!embedded) {
+      navigate(`/admin/staff?tab=${tab}`);
+    }
   };
 
   // Artisans / Workshop Staff State
@@ -766,18 +780,32 @@ export const AdminStaff: React.FC = () => {
     <div className="space-y-5 sm:space-y-6 w-full min-w-0">
       {/* Header & URL-Synced Tabs */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] flex items-center gap-2">
-            <ShieldAlert className="w-5 h-5 text-[#1E293B] shrink-0" />
-            <span>{t('Team, Permissions & Artisans', 'টিম, পারমিশন ও কারিগর তালিকা')}</span>
-          </h1>
-          <p className="text-xs text-[#475569] mt-1">
-            {t(
-              'Manage staff login accounts, role permissions, and workshop tailors or riders.',
-              'স্টাফ লগইন অ্যাকাউন্ট, পারমিশন ও ওয়ার্কশপের কারিগর-রাইডার তালিকা পরিচালনা করুন।'
-            )}
-          </p>
-        </div>
+        {!embedded ? (
+          <div>
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] flex items-center gap-2">
+              <ShieldAlert className="w-5 h-5 text-[#1E293B] shrink-0" />
+              <span>{t('Team, Permissions & Artisans', 'টিম, পারমিশন ও কারিগর তালিকা')}</span>
+            </h1>
+            <p className="text-xs text-[#475569] mt-1">
+              {t(
+                'Manage staff login accounts, role permissions, and workshop tailors or riders.',
+                'স্টাফ লগইন অ্যাকাউন্ট, পারমিশন ও ওয়ার্কশপের কারিগর-রাইডার তালিকা পরিচালনা করুন।'
+              )}
+            </p>
+          </div>
+        ) : (
+          <div>
+            <h2 className="text-base font-bold text-[#0F172A]">
+              {t('Team Accounts & Workshop Artisans', 'স্টাফ অ্যাকাউন্ট ও ওয়ার্কশপ কারিগর')}
+            </h2>
+            <p className="text-xs text-[#475569] mt-0.5">
+              {t(
+                'Control who can log in, what each staff member can do, and manage your tailors and riders.',
+                'কারা লগইন করতে পারবে, কী কাজ করতে পারবে এবং কারিগর-রাইডার তালিকা পরিচালনা করুন।'
+              )}
+            </p>
+          </div>
+        )}
 
         <div className="flex items-center gap-1 bg-[#EFECE6] p-1 rounded-2xl border border-[#DCE0E6] text-xs shrink-0 w-full sm:w-auto">
           <button

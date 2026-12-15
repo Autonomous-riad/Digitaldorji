@@ -8,7 +8,8 @@ import { toBengaliNumerals } from '../../utils/currency';
 import { AdminPickups } from './AdminPickups';
 import { AdminDelivery } from './AdminDelivery';
 import { AdminLocationsZonesSettings } from './AdminLocationsZonesSettings';
-import { Truck, PackageCheck, MapPin } from 'lucide-react';
+import { AdminOrdersHubBar } from './AdminOrdersHubBar';
+import { Truck, PackageCheck } from 'lucide-react';
 
 type LogisticsTab = 'pickups' | 'delivery' | 'zones';
 
@@ -85,16 +86,17 @@ export const AdminLogistics: React.FC = () => {
 
   return (
     <div className="space-y-5 sm:space-y-6 w-full min-w-0">
+      <AdminOrdersHubBar />
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] flex items-center gap-2">
             <Truck className="w-5 h-5 text-[#1E293B]" />
-            <span>{t('Pickups, Delivery & Zones', 'পিকআপ, ডেলিভারি ও জোন ব্যবস্থাপনা')}</span>
+            <span>{t('Pickups & Delivery', 'পিকআপ ও ডেলিভারি')}</span>
           </h1>
           <p className="text-xs text-[#475569] mt-1">
             {t(
-              'Manage sample and fabric pickups, dispatch riders or couriers, and configure coverage zones and delivery fees.',
-              'স্যাম্পল ও কাপড় পিকআপ, রাইডার ও কুরিয়ার ডিসপ্যাচ এবং ডেলিভারি জোন ও চার্জ এক জায়গা থেকে পরিচালনা করুন।'
+              'Manage fabric pickups and dispatch finished orders via local riders or courier.',
+              'কাপড় পিকআপ এবং প্রস্তুত পোশাক রাইডার বা কুরিয়ারে ডেলিভারি পাঠান।'
             )}
           </p>
         </div>
@@ -151,21 +153,6 @@ export const AdminLogistics: React.FC = () => {
               </span>
             )}
           </button>
-
-          {canViewLocationSettings && (
-            <button
-              type="button"
-              onClick={() => handleSelectTab('zones')}
-              className={`min-h-[44px] px-3.5 py-2 rounded-lg font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap shrink-0 flex-1 lg:flex-initial ${
-                activeTab === 'zones'
-                  ? 'bg-[#1E293B] text-[#FCFBF8]'
-                  : 'text-[#334155] hover:text-[#0F172A]'
-              }`}
-            >
-              <MapPin className="w-3.5 h-3.5 shrink-0" />
-              <span>{t('Zones & Fees', 'জোন ও চার্জ')}</span>
-            </button>
-          )}
         </div>
       </div>
 

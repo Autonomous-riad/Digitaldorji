@@ -5,6 +5,7 @@ import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
 import { AdminMeasurements, CustomerQuickPrefill } from './AdminMeasurements';
+import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import {
   formatFitLabel,
@@ -82,10 +83,19 @@ export const AdminCustomers: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   // Filters & sorting
-  const [search, setSearch] = useState('');
+  const resolveSearchParam = (path: string, searchQuery: string) => {
+    const rawQuery = searchQuery || (path.includes('?') ? '?' + path.split('?')[1] : '');
+    return new URLSearchParams(rawQuery).get('search') || '';
+  };
+  const [search, setSearch] = useState(() => resolveSearchParam(currentPath, routerSearch));
   const [customerFilter, setCustomerFilter] = useState<CustomerFilter>('all');
   const [sortBy, setSortBy] = useState<CustomerSort>('recent');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  useEffect(() => {
+    const nextSearch = resolveSearchParam(currentPath, routerSearch);
+    if (nextSearch) setSearch(nextSearch);
+  }, [currentPath, routerSearch]);
 
   // Customer detail modal state (backed by live GET /api/admin/customers/:id)
   const [selectedCustomer, setSelectedCustomer] = useState<any | null>(null);
@@ -261,6 +271,7 @@ export const AdminCustomers: React.FC = () => {
 
   return (
     <div className="space-y-5 sm:space-y-6 w-full min-w-0">
+      <AdminOrdersHubBar />
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 min-w-0">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] flex items-center gap-2">

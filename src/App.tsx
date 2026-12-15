@@ -356,9 +356,8 @@ const AppRouterContent: React.FC = () => {
       if (adminPath === '/admin/production') return <AdminProduction />;
       if (adminPath === '/admin/logistics' || adminPath === '/admin/pickups' || adminPath === '/admin/delivery') return <AdminLogistics />;
       if (adminPath === '/admin/products' || adminPath === '/admin/catalog' || adminPath === '/admin/ready-made') return <ProductStudio />;
-      if (adminPath === '/admin/staff' || adminPath === '/admin/users') return <AdminStaff />;
       if (adminPath === '/admin/reports' || adminPath === '/admin/payments') return <AdminReports />;
-      if (adminPath === '/admin/settings' || adminPath === '/admin/database') return <AdminSettings />;
+      if (adminPath === '/admin/settings' || adminPath === '/admin/database' || adminPath === '/admin/staff' || adminPath === '/admin/users') return <AdminSettings />;
       return <Navigate to="/admin/dashboard" replace />;
     };
 

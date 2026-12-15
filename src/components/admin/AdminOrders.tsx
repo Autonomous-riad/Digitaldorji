@@ -8,6 +8,7 @@ import { ModalShell } from '../common/ModalShell';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { getStageMeta } from '../../utils/orderStageMeta';
+import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 import {
   ShoppingBag,
   Search,
@@ -123,7 +124,9 @@ export const AdminOrders: React.FC = () => {
 
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState(() => resolveQueryParam(routeSearch, 'order'));
+  const [search, setSearch] = useState(
+    () => resolveQueryParam(routeSearch, 'order') || resolveQueryParam(routeSearch, 'search')
+  );
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [selectedDateRange, setSelectedDateRange] = useState(() => resolveDateRangeFromSearch(routeSearch));
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState('all');
@@ -148,7 +151,8 @@ export const AdminOrders: React.FC = () => {
     if (nextType !== 'all') setSelectedOrderType(nextType);
     const nextDate = resolveDateRangeFromSearch(routeSearch);
     if (nextDate !== 'all') setSelectedDateRange(nextDate);
-    const targetOrder = resolveQueryParam(routeSearch, 'order');
+    const targetOrder =
+      resolveQueryParam(routeSearch, 'order') || resolveQueryParam(routeSearch, 'search');
     if (targetOrder) {
       setSearch(targetOrder);
     }
@@ -1342,12 +1346,13 @@ export const AdminOrders: React.FC = () => {
 
   return (
     <div className="space-y-5 w-full min-w-0">
+      <AdminOrdersHubBar />
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-[#1E293B]" />
-            <span>{t('Orders & Pipeline', 'সকল অর্ডার ও পাইপলাইন')}</span>
+            <span>{t('All Orders', 'সকল অর্ডার')}</span>
           </h1>
           <p className="text-xs text-[#475569] mt-1">
             {t(

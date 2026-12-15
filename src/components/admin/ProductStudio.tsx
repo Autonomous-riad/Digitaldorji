@@ -877,23 +877,11 @@ export const ProductStudio: React.FC = () => {
 
   const tabs: { id: StudioTab; label: string; count?: number; icon: React.ComponentType<{ className?: string }>; visible: boolean }[] = [
     { id: 'ready-made', label: t('Ready-Made', 'রেডিমেড'), count: readyMadeProducts.length, icon: Shirt, visible: canViewRM },
-    { id: 'bespoke', label: t('Bespoke Garments', 'কাস্টম পোশাক'), count: garments.length, icon: Scissors, visible: canViewCat },
+    { id: 'bespoke', label: t('Custom Tailoring', 'কাস্টম সেলাই'), count: garments.length, icon: Scissors, visible: canViewCat },
     { id: 'fabrics', label: t('Fabrics', 'কাপড়'), count: fabrics.length, icon: Layers, visible: canViewCat },
     {
-      id: 'libraries',
-      label: t('Shared Libraries', 'শেয়ার্ড লাইব্রেরি'),
-      count:
-        (libraries.categories?.length || 0) +
-        (libraries.attributes?.length || 0) +
-        (libraries.sizes?.length || 0) +
-        (libraries.colors?.length || 0) +
-        (libraries.design_templates?.length || 0),
-      icon: SlidersHorizontal,
-      visible: canViewRM || canViewCat
-    },
-    {
       id: 'inventory',
-      label: canViewRM ? t('Inventory & Coupons', 'স্টক ও কুপন') : t('Fabric Stock', 'কাপড়ের স্টক'),
+      label: canViewRM ? t('Stock & Coupons', 'স্টক ও কুপন') : t('Fabric Stock', 'কাপড়ের স্টক'),
       icon: Boxes,
       visible: canViewRM || canViewCat
     }
@@ -956,16 +944,33 @@ export const ProductStudio: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#DCE0E6]">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] font-serif-title tracking-tight">
-            {t('Product Studio', 'প্রোডাক্ট স্টুডিও')}
+            {activeTab === 'libraries'
+              ? t('Catalog Options & Libraries', 'ক্যাটালগ অপশন ও লাইব্রেরি')
+              : t('Shop Products', 'পণ্য ও স্টক')}
           </h1>
           <p className="text-xs text-[#475569] mt-0.5">
-            {t(
-              'Customize every product name, category, size, color, price, design option, and photo from one unified workspace.',
-              'সব প্রোডাক্টের নাম, ক্যাটাগরি, সাইজ, রঙ, মূল্য, ডিজাইন এবং ছবি এক জায়গা থেকে সম্পূর্ণ কাস্টমাইজ করুন।'
-            )}
+            {activeTab === 'libraries'
+              ? t(
+                  'Manage reusable categories, sizes, colors, attributes, and design templates used across your catalog.',
+                  'আপনার দোকানের ক্যাটাগরি, সাইজ, রঙ, ফিচার ও ডিজাইন টেমপ্লেট এখান থেকে পরিচালনা করুন।'
+                )
+              : t(
+                  'Manage ready-made items, custom tailoring options, fabrics, stock counts, and promo coupons.',
+                  'রেডিমেড পণ্য, কাস্টম সেলাইয়ের পোশাক, কাপড়, স্টক ও কুপন এখান থেকে পরিচালনা করুন।'
+                )}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {activeTab === 'libraries' && currentPath.startsWith('/admin') && (
+            <button
+              type="button"
+              onClick={() => navigate('/admin/settings?tab=advanced')}
+              className="min-h-[42px] px-3.5 py-2 text-xs font-semibold border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] rounded-xl text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>{t('Shop Setup', 'দোকান সেটআপ')}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={fetchAllData}

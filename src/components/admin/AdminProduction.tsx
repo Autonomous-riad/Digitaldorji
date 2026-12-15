@@ -8,6 +8,7 @@ import { toBengaliNumerals } from '../../utils/currency';
 import { ModalShell } from '../common/ModalShell';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { toast } from 'sonner';
+import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 import {
   Scissors,
   RefreshCw,
@@ -344,6 +345,7 @@ export const AdminProduction: React.FC = () => {
 
   return (
     <div className="space-y-4 sm:space-y-5 w-full min-w-0">
+      <AdminOrdersHubBar />
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
