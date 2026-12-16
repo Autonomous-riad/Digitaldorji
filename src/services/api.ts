@@ -134,6 +134,12 @@ export const authApi = {
   getMe: () =>
     apiRequest<{ user: UserProfile; role: UserRole; isAdmin: boolean; isStaff: boolean; isStaffOrAdmin: boolean }>('/api/auth/me'),
 
+  updateProfile: (data: { name?: string; phone?: string; address?: string; city?: string; gender?: string }) =>
+    apiRequest<{ message: string; user: UserProfile; profile: UserProfile }>('/api/auth/profile', {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    }),
+
   verifyAdmin: () =>
     apiRequest<{ authorized: boolean; user: UserProfile; role: UserRole; isAdmin: boolean; isStaff: boolean }>('/api/auth/verify-admin'),
 
@@ -664,6 +670,7 @@ export const paymentApi = {
     orderNumber?: string;
     advance_type?: 'full';
     payment_method?: string;
+    phone?: string;
     order_data?: any;
   }) =>
     apiRequest<{

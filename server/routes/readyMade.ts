@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { db, restoreReadyMadeOrderInventory } from '../db';
 import { requirePermission } from '../lib/permissions';
-import { AuthenticatedRequest, optionalAuth } from '../auth';
+import { AuthenticatedRequest, optionalAuth, requireAdmin } from '../auth';
+import { phonesMatchStrict } from '../lib/security';
 import {
   INITIAL_CATEGORIES,
   INITIAL_PRODUCTS,
@@ -50,7 +51,7 @@ function hydrateProductWithLookup(
   });
   const available_colors = Array.from(colorMap.entries()).map(([name, hex]) => ({ name, hex }));
 
-  const total_stock = variants.reduce((sum, v) => sum + (v.stock_quantity - (v.reserved_quantity || 0)), 0);
+  const total_stock = variants.reduce((sum, v) => sum + Math.max(0, v.stock_quantity - (v.reserved_quantity || 0)), 0);
   const primary_image = images.find(img => img.is_primary)?.image_url || images[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
 
   return {
@@ -448,6 +449,23 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       return res.status(400).json({ success: false, message: 'Please provide valid customer name, phone, and delivery address.' });
     }
 
+    // Idempotency guard to prevent duplicate orders & double stock deduction on rapid double-click
+    const idempotencyKey =
+      (typeof req.body.idempotency_key === 'string' && req.body.idempotency_key.trim()) ||
+      (typeof req.body.idempotencyKey === 'string' && req.body.idempotencyKey.trim()) ||
+      (typeof req.headers['idempotency-key'] === 'string' && req.headers['idempotency-key'].trim()) ||
+      '';
+    if (idempotencyKey) {
+      const existingOrder = db.getReadyMadeOrders().find((o: any) => o.idempotency_key === idempotencyKey);
+      if (existingOrder) {
+        return res.status(200).json({
+          success: true,
+          message: 'Order already created (idempotent)',
+          data: existingOrder
+        });
+      }
+    }
+
     const settings = db.getData().settings;
     const products = db.getReadyMadeProducts();
     const variants = db.getProductVariants();
@@ -535,7 +553,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
 
         const basePrice = Math.max(0, Number(garment.basePrice) || 0);
         const needLining = Boolean(tDetails.needLiningAstra);
-        const liningFee = needLining ? 180 : 0;
+        const liningFee = needLining ? 150 : 0;
 
         // Authoritative garment customization deltas
         let garmentCustomDelta = 0;
@@ -870,9 +888,10 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       ? payment_method
       : 'cod';
 
-    const newOrder: ReadyMadeOrder = {
+    const newOrder: ReadyMadeOrder & { idempotency_key?: string } = {
       id: orderId,
       order_number,
+      ...(idempotencyKey ? { idempotency_key: idempotencyKey } : {}),
       customer_id: req.user?.id || null,
       customer_name: cleanName,
       customer_email: customer_email ? String(customer_email).trim() : '',
@@ -1180,8 +1199,8 @@ router.get('/orders', requirePermission('readyMade', 'view'), (req: Authenticate
   }
 });
 
-// 9. POST /api/ready-made/seed (Catalog seeder/reset - protected by permission)
-router.post('/seed', requirePermission('readyMade', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+// 9. POST /api/ready-made/seed (Destructive catalog reset - Owner/Admin only)
+router.post('/seed', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
   try {
     db.mutate(data => {
       data.ready_made_categories = INITIAL_CATEGORIES;
@@ -1224,9 +1243,8 @@ router.get('/orders/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res
     const isOrderOwner = Boolean(req.user && order.customer_id && order.customer_id === req.user.id);
 
     if (!isStaffOrAdmin && !isOrderOwner) {
-      const cleanPhone = (phone || req.user?.phone || '').replace(/\D/g, '').slice(-11);
-      const orderPhone = (order.customer_phone || '').replace(/\D/g, '').slice(-11);
-      if (!cleanPhone || cleanPhone !== orderPhone) {
+      const candidatePhone = phone || req.user?.phone || '';
+      if (!phonesMatchStrict(candidatePhone, order.customer_phone)) {
         return res.status(403).json({
           success: false,
           message: 'Phone number verification is required to view this order.'

@@ -8,9 +8,19 @@
  */
 
 import express from 'express';
-import { db } from '../server/db';
+import {
+  db,
+  restoreReadyMadeOrderInventory,
+  redeductReadyMadeOrderInventory
+} from '../server/db';
+import { createSession, revokeAllSessionsForUser } from '../server/auth';
+import { authRouter } from '../server/routes/auth';
 import { ordersRouter } from '../server/routes/orders';
 import { customerRouter } from '../server/routes/customer';
+import { paymentRouter } from '../server/routes/payment';
+import readyMadeRouter from '../server/routes/readyMade';
+import { uploadRouter } from '../server/routes/upload';
+import { seoRouter } from '../server/routes/seo';
 import { GARMENTS_DATA } from '../src/data/garments';
 import { DIGITAL_FABRICS_DATA } from '../src/data/fabrics';
 import { INITIAL_PRODUCTS, INITIAL_COUPONS } from '../server/readyMadeData';
@@ -43,11 +53,22 @@ async function runTests() {
   console.log('🚀 DIGITAL DORJI AUTOMATED TEST SUITE');
   console.log('======================================================\n');
 
+  // Snapshot DB and disable disk writes during test execution so production data is never mutated
+  const dbSnapshot = JSON.parse(JSON.stringify(db.getData()));
+  const originalSaveData = (db as any).saveData;
+  (db as any).saveData = () => {};
+
   // Set up mock Express app for testing server routes
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '5mb' }));
+  app.use(express.urlencoded({ extended: true }));
+  app.use('/api/auth', authRouter);
   app.use('/api/orders', ordersRouter);
   app.use('/api/customer', customerRouter);
+  app.use('/api/payment', paymentRouter);
+  app.use('/api/ready-made', readyMadeRouter);
+  app.use('/api/upload', uploadRouter);
+  app.use('/', seoRouter);
 
   // Helper for internal requests
   const server = app.listen(0);
@@ -549,11 +570,350 @@ async function runTests() {
       'Pinned guide locks focus onto selected field even when cursor wanders'
     );
 
+    // ----------------------------------------------------
+    // PRIORITY 6: SECURITY, PRICING, PAYMENT & INVENTORY REGRESSIONS
+    // ----------------------------------------------------
+    console.log('\n--- Priority 6: Security, Pricing, Payment & Inventory Regressions ---');
+
+    // 6.1 Deactivated user session is immediately rejected
+    const tempStaffUser = {
+      id: 'usr-test-deact-staff',
+      name: 'Temp Staff',
+      email: 'temp-staff@digitaldorji.test',
+      phone: '01799000111',
+      role: 'staff' as const,
+      active: true,
+      createdAt: new Date().toISOString()
+    };
+    db.getData().users.push(tempStaffUser as any);
+    const staffToken = createSession(tempStaffUser as any);
+    const meActiveRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${staffToken}` }
+    });
+    assert(meActiveRes.status === 200, 'Active staff session succeeds on GET /api/auth/me');
+
+    tempStaffUser.active = false;
+    revokeAllSessionsForUser(tempStaffUser.id);
+    const meDeactivatedRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Authorization: `Bearer ${staffToken}` }
+    });
+    assert(
+      meDeactivatedRes.status === 401,
+      'Deactivated staff session is immediately rejected with 401 on GET /api/auth/me',
+      `Expected 401, received ${meDeactivatedRes.status}`
+    );
+
+    // 6.2 Strict phone matching & exact order tracking (no substring / partial bypass)
+    const strictTrackOrder = {
+      id: 'ord-strict-track-1',
+      orderNumber: 'DD-2026-STRICT1',
+      customerName: 'Strict Track User',
+      customerPhone: '01755443322',
+      currentStage: 'cutting_in_progress',
+      grandTotal: 1850,
+      createdAt: new Date().toISOString(),
+      pickupAddress: { fullName: 'Strict Track User', phone: '01755443322', area: 'Dhanmondi' }
+    };
+    db.getData().orders.push(strictTrackOrder as any);
+
+    const partialOrderRes = await fetch(`${baseUrl}/api/orders/track?orderId=2026&phone=0`);
+    assert(
+      partialOrderRes.status === 404 || partialOrderRes.status === 403,
+      'GET /api/orders/track rejects partial orderNumber substring and single-digit phone',
+      `Expected 404 or 403, received ${partialOrderRes.status}`
+    );
+
+    const shortPhoneRes = await fetch(`${baseUrl}/api/orders/track?orderId=DD-2026-STRICT1&phone=3322`);
+    assert(
+      shortPhoneRes.status === 403,
+      'GET /api/orders/track rejects short phone suffix against exact orderNumber',
+      `Expected 403, received ${shortPhoneRes.status}`
+    );
+
+    const exactTrackRes = await fetch(`${baseUrl}/api/orders/track?orderId=DD-2026-STRICT1&phone=%2B8801755443322`);
+    assert(
+      exactTrackRes.status === 200,
+      'GET /api/orders/track accepts exact orderNumber with canonical matching Bangladesh phone (+880/01 format)',
+      `Expected 200, received ${exactTrackRes.status}`
+    );
+
+    // 6.3 Server-side bespoke pricing, 150 BDT lining fee, Admin Coupon validation, and forced pending online payment
+    const sampleGarment = db.getData().garments_catalog?.[0] || GARMENTS_DATA[0];
+    const sampleFabric = (db.getData().fabrics_catalog || []).find((f: any) => (f.stockGaz ?? 10) >= 3) || DIGITAL_FABRICS_DATA[0];
+    const tamperedOrderPayload = {
+      customerName: 'Pricing Integrity User',
+      customerPhone: '01788112233',
+      garment: { id: sampleGarment.id, nameEn: sampleGarment.nameEn, basePrice: 1 },
+      gender: sampleGarment.gender || 'men',
+      measurementMethod: 'standard_size',
+      measurements: { chest: 40, length: 42 },
+      selectedCustomizations: {},
+      fabricDetails: {
+        fabricSource: 'shop_fabric',
+        hasFabricAtHome: false,
+        selectedShopFabricId: sampleFabric.id,
+        fabricType: sampleFabric.nameEn,
+        colorName: sampleFabric.colorName,
+        lengthGaz: 2.5,
+        needLiningAstra: true,
+        fabricCost: 1
+      },
+      pickupAddress: {
+        fullName: 'Pricing Integrity User',
+        phone: '01788112233',
+        district: 'Dhaka',
+        area: 'Dhanmondi',
+        streetAddress: 'House 10, Road 5',
+        lat: 23.7465,
+        lng: 90.3765
+      },
+      deliveryUrgency: 'standard',
+      paymentMethod: 'sslcommerz',
+      paymentStatus: 'paid',
+      appliedPromoCode: 'EID2026',
+      grandTotal: 1,
+      basePrice: 1,
+      liningFee: 9999
+    };
+
+    const bespokeRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(tamperedOrderPayload)
+    });
+    const bespokeJson = await bespokeRes.json();
+    assert(
+      bespokeRes.status === 201 && bespokeJson.order,
+      'POST /api/orders creates bespoke order successfully',
+      JSON.stringify(bespokeJson)
+    );
+    if (bespokeJson.order) {
+      assert(
+        bespokeJson.order.liningFee === 150,
+        'Server enforces standardized ৳150 lining fee on bespoke orders',
+        `Expected 150, got ${bespokeJson.order.liningFee}`
+      );
+      assert(
+        bespokeJson.order.grandTotal > 150 && bespokeJson.order.basePrice === sampleGarment.basePrice,
+        'Server recalculates bespoke basePrice and grandTotal instead of trusting tampered client totals',
+        `Got basePrice=${bespokeJson.order.basePrice}, grandTotal=${bespokeJson.order.grandTotal}`
+      );
+      assert(
+        bespokeJson.order.discountAmount > 0,
+        'Server validates Admin Coupon EID2026 on bespoke tailoring order',
+        `Expected discountAmount > 0, got ${bespokeJson.order.discountAmount}`
+      );
+      assert(
+        bespokeJson.order.paymentStatus === 'pending',
+        'Server forces online-payment bespoke orders to start with paymentStatus=pending even if client sends paid',
+        `Got paymentStatus=${bespokeJson.order.paymentStatus}`
+      );
+    }
+
+    // 6.4 Payment fail callback guard (never cancel without matching latestTranId or when already paid)
+    const paidProtectedOrder = {
+      id: 'ord-paid-guard-1',
+      orderNumber: 'DD-2026-PAIDGUARD',
+      customerName: 'Paid Guard User',
+      customerPhone: '01766554433',
+      paymentMethod: 'sslcommerz',
+      paymentStatus: 'paid',
+      currentStage: 'order_confirmed',
+      latestTranId: 'DD_VALID_TRAN_123',
+      grandTotal: 2500,
+      statusHistory: [],
+      createdAt: new Date().toISOString()
+    };
+    db.getData().orders.push(paidProtectedOrder as any);
+
+    await fetch(`${baseUrl}/api/payment/fail`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value_a: 'DD-2026-PAIDGUARD', tran_id: 'WRONG_TRAN_999' })
+    });
+    assert(
+      paidProtectedOrder.paymentStatus === 'paid' && paidProtectedOrder.currentStage === 'order_confirmed',
+      'POST /api/payment/fail cannot cancel or downgrade an already-paid order with forged tran_id'
+    );
+
+    const pendingGuardOrder = {
+      id: 'ord-pending-guard-1',
+      orderNumber: 'DD-2026-PENDGUARD',
+      customerName: 'Pending Guard User',
+      customerPhone: '01766554434',
+      paymentMethod: 'sslcommerz',
+      paymentStatus: 'pending',
+      currentStage: 'order_confirmed',
+      latestTranId: 'DD_ACTIVE_TRAN_456',
+      grandTotal: 2500,
+      statusHistory: [],
+      createdAt: new Date().toISOString()
+    };
+    db.getData().orders.push(pendingGuardOrder as any);
+
+    await fetch(`${baseUrl}/api/payment/fail`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value_a: 'DD-2026-PENDGUARD', tran_id: 'FORGED_TRAN_000' })
+    });
+    assert(
+      pendingGuardOrder.paymentStatus === 'pending' && pendingGuardOrder.currentStage === 'order_confirmed',
+      'POST /api/payment/fail ignores mismatched tran_id against pending order'
+    );
+
+    // 6.5 Fabric-only stock restoration and payment-retry re-deduction
+    const fabItem = db.getData().fabrics_catalog?.[0];
+    if (fabItem) {
+      const initialGaz = Number(fabItem.stockGaz ?? 10);
+      fabItem.stockGaz = Math.max(0, initialGaz - 6); // simulate 3 yards x qty 2 deducted
+      const fakeRmOrder = {
+        id: 'rm-fab-restock-test',
+        order_number: 'RM-FAB-TEST-1',
+        inventoryRestocked: false
+      };
+      const fakeRmOrderItem = {
+        id: 'rm-fab-item-1',
+        order_id: fakeRmOrder.id,
+        item_type: 'fabric',
+        fabric_id: fabItem.id,
+        product_id: fabItem.id,
+        fabric_details: { fabricId: fabItem.id, gaz: 3 },
+        yards: 3,
+        quantity: 2,
+        product_name_en: fabItem.nameEn
+      };
+      (fakeRmOrder as any).items = [fakeRmOrderItem];
+      db.getData().ready_made_order_items.push(fakeRmOrderItem as any);
+
+      restoreReadyMadeOrderInventory(db.getData(), fakeRmOrder, 'Test Payment Failed');
+      assert(
+        Number(fabItem.stockGaz) === initialGaz && fakeRmOrder.inventoryRestocked === true,
+        'restoreReadyMadeOrderInventory restores fabric_only yards * qty Gaz stock accurately',
+        `Expected ${initialGaz}, got ${fabItem.stockGaz}`
+      );
+
+      const redeductRes = redeductReadyMadeOrderInventory(db.getData(), fakeRmOrder, 'Test Payment Retry');
+      assert(
+        redeductRes.ok && Number(fabItem.stockGaz) === Math.max(0, initialGaz - 6) && fakeRmOrder.inventoryRestocked === false,
+        'redeductReadyMadeOrderInventory re-deducts fabric stock on retry and clears inventoryRestocked flag',
+        `Expected ${Math.max(0, initialGaz - 6)}, got ${fabItem.stockGaz}`
+      );
+    }
+
+    // 6.6 Ready-Made checkout idempotency prevents duplicate order creation & double stock deduction
+    const testVariant = (db.getData().product_variants || []).find((v: any) => v.stock_quantity >= 5);
+    if (testVariant) {
+      const testProduct = (db.getData().ready_made_products || []).find((p: any) => p.id === testVariant.product_id);
+      const stockBefore = testVariant.stock_quantity;
+      const idemKey = `test-idem-${Date.now()}`;
+      const rmOrderPayload = {
+        idempotency_key: idemKey,
+        customer_name: 'Idempotency Tester',
+        customer_phone: '01744556677',
+        delivery_address: 'House 20, Dhanmondi, Dhaka',
+        area: 'Dhanmondi',
+        district: 'Dhaka',
+        payment_method: 'cod',
+        items: [
+          {
+            item_type: 'ready_made',
+            product_id: testVariant.product_id,
+            variant_id: testVariant.id,
+            sku: testVariant.sku,
+            product_name_en: testProduct?.name_en || 'Ready Made Item',
+            product_name_bn: testProduct?.name_bn || 'রেডিমেড',
+            selected_size: testVariant.size,
+            selected_color: testVariant.color,
+            unit_price: (testProduct?.base_price || 1500) + (testVariant.price_adjustment || 0),
+            quantity: 2,
+            customization_total: 0
+          }
+        ]
+      };
+
+      const firstRmRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+        body: JSON.stringify(rmOrderPayload)
+      });
+      const firstRmJson = await firstRmRes.json();
+
+      const secondRmRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idemKey },
+        body: JSON.stringify(rmOrderPayload)
+      });
+      const secondRmJson = await secondRmRes.json();
+
+      assert(
+        (firstRmRes.status === 200 || firstRmRes.status === 201) &&
+          secondRmRes.status === 200 &&
+          firstRmJson.data?.id &&
+          firstRmJson.data?.id === secondRmJson.data?.id &&
+          testVariant.stock_quantity === stockBefore - 2,
+        'POST /api/ready-made/orders enforces idempotency_key and deducts stock only once',
+        `first=${firstRmRes.status}/${firstRmJson.data?.id}, second=${secondRmRes.status}/${secondRmJson.data?.id}, stock=${testVariant.stock_quantity} (was ${stockBefore})`
+      );
+    }
+
+    // 6.7 Upload input validation & SEO robots/sitemap hygiene
+    const unauthUploadRes = await fetch(`${baseUrl}/api/upload`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: { notAString: true }, filename: 12345 })
+    });
+    assert(
+      unauthUploadRes.status === 401,
+      'POST /api/upload rejects unauthenticated requests with 401'
+    );
+
+    const activeAdminForUpload = (db.getData().users || []).find((u: any) => u.role === 'admin' && u.active !== false);
+    if (activeAdminForUpload) {
+      const uploadAdminToken = createSession(activeAdminForUpload as any);
+      const badUploadRes = await fetch(`${baseUrl}/api/upload`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${uploadAdminToken}`
+        },
+        body: JSON.stringify({ image: { notAString: true }, filename: 12345 })
+      });
+      assert(
+        badUploadRes.status === 400,
+        'POST /api/upload returns 400 Bad Request (not 500) on non-string image payload',
+        `Expected 400, received ${badUploadRes.status}`
+      );
+    }
+
+    const robotsRes = await fetch(`${baseUrl}/robots.txt`);
+    const robotsTxt = await robotsRes.text();
+    assert(
+      robotsRes.status === 200 && robotsTxt.includes('Disallow: /staff'),
+      'GET /robots.txt disallows crawling /staff routes'
+    );
+
+    const sitemapRes = await fetch(`${baseUrl}/sitemap.xml`);
+    const sitemapXml = await sitemapRes.text();
+    const locMatches = [...sitemapXml.matchAll(/<loc>(.*?)<\/loc>/g)].map(m => m[1]);
+    const uniqueLocs = new Set(locMatches);
+    assert(
+      sitemapRes.status === 200 && locMatches.length > 0 && locMatches.length === uniqueLocs.size,
+      'GET /sitemap.xml contains valid deduplicated <loc> URLs with zero duplicates',
+      `total=${locMatches.length}, unique=${uniqueLocs.size}`
+    );
+
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);
     console.log('======================================================\n');
 
   } finally {
+    // Restore original in-memory database state and saveData method cleanly
+    const liveData = db.getData() as any;
+    for (const key of Object.keys(liveData)) {
+      delete liveData[key];
+    }
+    Object.assign(liveData, dbSnapshot);
+    (db as any).saveData = originalSaveData;
     server.close();
     process.exit(totalFailed === 0 ? 0 : 1);
   }

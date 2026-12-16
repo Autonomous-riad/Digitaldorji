@@ -15,15 +15,16 @@ uploadRouter.post('/', requireAuth, async (req: AuthenticatedRequest, res: Respo
   try {
     const { dataUrl, filename, mimeType, size } = req.body;
 
-    if (!dataUrl && !req.body.image) {
-      return res.status(400).json({ error: 'No image data provided' });
+    const rawImage = dataUrl ?? req.body.image;
+    if (typeof rawImage !== 'string' || !rawImage.trim()) {
+      return res.status(400).json({ error: 'Valid base64 image string is required', code: 'INVALID_IMAGE_DATA' });
     }
 
-    const imageContent = dataUrl || req.body.image;
+    const imageContent = rawImage.trim();
 
     // Detect MIME from header or dataUrl prefix
-    let detectedMime = mimeType || 'image/jpeg';
-    if (typeof imageContent === 'string' && imageContent.startsWith('data:')) {
+    let detectedMime = typeof mimeType === 'string' && mimeType.trim() ? mimeType.trim() : 'image/jpeg';
+    if (imageContent.startsWith('data:')) {
       const match = imageContent.match(/^data:([a-zA-Z0-9]+\/[a-zA-Z0-9-.+]+);base64,/);
       if (match) {
         detectedMime = match[1];
@@ -51,7 +52,7 @@ uploadRouter.post('/', requireAuth, async (req: AuthenticatedRequest, res: Respo
     }
 
     // Return sanitized dataUrl or mock storage URL
-    const sanitizedFilename = (filename || 'upload.webp').replace(/[^a-zA-Z0-9.-]/g, '_');
+    const sanitizedFilename = (typeof filename === 'string' && filename.trim() ? filename.trim() : 'upload.webp').replace(/[^a-zA-Z0-9.-]/g, '_');
     const safeUrl = imageContent.startsWith('data:') ? imageContent : `data:${detectedMime};base64,${imageContent}`;
 
     res.json({

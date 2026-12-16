@@ -297,14 +297,14 @@ export const CheckoutReview: React.FC = () => {
     setShowPostAddModal(true);
   };
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!promoInput.trim()) {
       promoInputRef.current?.focus();
       toast.error(t('Please enter a coupon code first.', 'অনুগ্রহ করে প্রথমে একটি কুপন কোড লিখুন।'));
       return;
     }
-    const res = applyPromo(promoInput);
+    const res = await applyPromo(promoInput);
     setPromoFeedback(res);
     if (res.success) {
       setPromoInput('');

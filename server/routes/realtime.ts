@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { extractToken, getSession, requireStaffOrAdmin } from '../auth';
 import { db } from '../db';
+import { normalizePhoneDigits, phonesMatchStrict as phonesMatch } from '../lib/security';
 
 export const realtimeRouter = Router();
 
@@ -15,19 +16,6 @@ interface ScopedSSEClient {
 
 // Store active scoped Server-Sent Event client connections
 const clients: Set<ScopedSSEClient> = new Set();
-
-function normalizePhoneDigits(phone?: string): string {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2);
-  return digits;
-}
-
-function phonesMatch(a?: string, b?: string): boolean {
-  const na = normalizePhoneDigits(a);
-  const nb = normalizePhoneDigits(b);
-  if (!na || !nb) return false;
-  return na === nb || na.endsWith(nb) || nb.endsWith(na);
-}
 
 /**
  * GET /api/realtime/events

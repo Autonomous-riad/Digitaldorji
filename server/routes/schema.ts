@@ -490,13 +490,32 @@ schemaRouter.get('/notifications', (req: Request, res: Response) => {
 function escapeSqlString(str: any): string {
   if (str === null || str === undefined) return 'NULL';
   if (typeof str === 'boolean') return str ? '1' : '0';
-  if (typeof str === 'number') return isNaN(str) ? '0' : String(str);
+  if (typeof str === 'number') return Number.isFinite(str) ? String(str) : '0';
   if (typeof str === 'object') {
-    const json = JSON.stringify(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const json = JSON.stringify(str)
+      .replace(/\0/g, '')
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'");
     return `'${json}'`;
   }
-  const clean = String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r');
+  const clean = String(str)
+    .replace(/\0/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r');
   return `'${clean}'`;
+}
+
+function escapeSqlNumber(val: any, fallback: number | null = 0): string {
+  if (val === null || val === undefined || val === '') {
+    return fallback === null ? 'NULL' : String(fallback);
+  }
+  const num = Number(val);
+  if (!Number.isFinite(num)) {
+    return fallback === null ? 'NULL' : String(fallback);
+  }
+  return String(num);
 }
 
 function generateHostingerSqlDump(): string {
@@ -532,7 +551,7 @@ function generateHostingerSqlDump(): string {
   if (data.users && data.users.length > 0) {
     sql += `INSERT INTO \`users\` (\`id\`, \`name\`, \`email\`, \`password\`, \`role\`, \`phone\`, \`address\`, \`city\`, \`gender\`, \`avatar\`, \`createdAt\`) VALUES\n`;
     sql += data.users.map(u => 
-      `(${escapeSqlString(u.id)}, ${escapeSqlString(u.name)}, ${escapeSqlString(u.email)}, ${escapeSqlString(u.password)}, ${escapeSqlString(u.role)}, ${escapeSqlString(u.phone)}, ${escapeSqlString(u.address)}, ${escapeSqlString(u.city)}, ${escapeSqlString(u.gender)}, ${escapeSqlString(u.avatar)}, ${escapeSqlString(u.createdAt)})`
+      `(${escapeSqlString(u.id)}, ${escapeSqlString(u.name)}, ${escapeSqlString(u.email)}, ${escapeSqlString('[REDACTED_RESET_ON_IMPORT]')}, ${escapeSqlString(u.role)}, ${escapeSqlString(u.phone)}, ${escapeSqlString(u.address)}, ${escapeSqlString(u.city)}, ${escapeSqlString(u.gender)}, ${escapeSqlString(u.avatar)}, ${escapeSqlString(u.createdAt)})`
     ).join(',\n') + `;\n\n`;
   }
 
@@ -595,7 +614,7 @@ function generateHostingerSqlDump(): string {
   if (data.garments && data.garments.length > 0) {
     sql += `INSERT INTO \`garments\` (\`id\`, \`slug\`, \`name_bn\`, \`name_en\`, \`gender\`, \`base_price\`, \`fabric_yards\`, \`delivery_days\`, \`measurement_schema\`, \`image_url\`, \`is_active\`) VALUES\n`;
     sql += data.garments.map(g => 
-      `(${escapeSqlString(g.id)}, ${escapeSqlString(g.slug)}, ${escapeSqlString(g.name_bn)}, ${escapeSqlString(g.name_en)}, ${escapeSqlString(g.gender)}, ${g.base_price}, ${g.fabric_yards}, ${g.delivery_days}, ${escapeSqlString(g.measurement_schema)}, ${escapeSqlString(g.image_url)}, ${g.is_active ? 1 : 0})`
+      `(${escapeSqlString(g.id)}, ${escapeSqlString(g.slug)}, ${escapeSqlString(g.name_bn)}, ${escapeSqlString(g.name_en)}, ${escapeSqlString(g.gender)}, ${escapeSqlNumber(g.base_price, 0)}, ${escapeSqlNumber(g.fabric_yards, 2.5)}, ${escapeSqlNumber(g.delivery_days, 4)}, ${escapeSqlString(g.measurement_schema)}, ${escapeSqlString(g.image_url)}, ${g.is_active ? 1 : 0})`
     ).join(',\n') + `;\n\n`;
   }
 
@@ -625,7 +644,7 @@ function generateHostingerSqlDump(): string {
   if (data.relational_orders && data.relational_orders.length > 0) {
     sql += `INSERT INTO \`relational_orders\` (\`id\`, \`order_number\`, \`customer_id\`, \`guest_phone\`, \`status\`, \`payment_status\`, \`payment_method\`, \`subtotal\`, \`delivery_charge\`, \`total\`, \`pickup_address_id\`, \`delivery_address_id\`, \`pickup_date\`, \`pickup_time_slot\`, \`expected_delivery_date\`, \`special_instructions\`, \`created_at\`, \`updated_at\`) VALUES\n`;
     sql += data.relational_orders.map(ro => 
-      `(${escapeSqlString(ro.id)}, ${escapeSqlString(ro.order_number)}, ${escapeSqlString(ro.customer_id)}, ${escapeSqlString(ro.guest_phone)}, ${escapeSqlString(ro.status)}, ${escapeSqlString(ro.payment_status)}, ${escapeSqlString(ro.payment_method)}, ${ro.subtotal}, ${ro.delivery_charge}, ${ro.total}, ${escapeSqlString(ro.pickup_address_id)}, ${escapeSqlString(ro.delivery_address_id)}, ${escapeSqlString(ro.pickup_date)}, ${escapeSqlString(ro.pickup_time_slot)}, ${escapeSqlString(ro.expected_delivery_date)}, ${escapeSqlString(ro.special_instructions)}, ${escapeSqlString(ro.created_at)}, ${escapeSqlString(ro.updated_at)})`
+      `(${escapeSqlString(ro.id)}, ${escapeSqlString(ro.order_number)}, ${escapeSqlString(ro.customer_id)}, ${escapeSqlString(ro.guest_phone)}, ${escapeSqlString(ro.status)}, ${escapeSqlString(ro.payment_status)}, ${escapeSqlString(ro.payment_method)}, ${escapeSqlNumber(ro.subtotal, 0)}, ${escapeSqlNumber(ro.delivery_charge, 0)}, ${escapeSqlNumber(ro.total, 0)}, ${escapeSqlString(ro.pickup_address_id)}, ${escapeSqlString(ro.delivery_address_id)}, ${escapeSqlString(ro.pickup_date)}, ${escapeSqlString(ro.pickup_time_slot)}, ${escapeSqlString(ro.expected_delivery_date)}, ${escapeSqlString(ro.special_instructions)}, ${escapeSqlString(ro.created_at)}, ${escapeSqlString(ro.updated_at)})`
     ).join(',\n') + `;\n\n`;
   }
 
@@ -645,7 +664,7 @@ function generateHostingerSqlDump(): string {
   if (data.payments && data.payments.length > 0) {
     sql += `INSERT INTO \`payments\` (\`id\`, \`order_id\`, \`provider\`, \`provider_txn_id\`, \`amount\`, \`status\`, \`raw_response\`, \`created_at\`) VALUES\n`;
     sql += data.payments.map(p => 
-      `(${escapeSqlString(p.id)}, ${escapeSqlString(p.order_id)}, ${escapeSqlString(p.provider)}, ${escapeSqlString(p.provider_txn_id)}, ${p.amount}, ${escapeSqlString(p.status)}, ${escapeSqlString(p.raw_response)}, ${escapeSqlString(p.created_at)})`
+      `(${escapeSqlString(p.id)}, ${escapeSqlString(p.order_id)}, ${escapeSqlString(p.provider)}, ${escapeSqlString(p.provider_txn_id)}, ${escapeSqlNumber(p.amount, 0)}, ${escapeSqlString(p.status)}, ${escapeSqlString(p.raw_response)}, ${escapeSqlString(p.created_at)})`
     ).join(',\n') + `;\n\n`;
   }
 
@@ -673,7 +692,7 @@ function generateHostingerSqlDump(): string {
   if (data.ready_made_products && data.ready_made_products.length > 0) {
     sql += `INSERT INTO \`ready_made_products\` (\`id\`, \`slug\`, \`category\`, \`category_slug\`, \`name_en\`, \`name_bn\`, \`description_en\`, \`description_bn\`, \`fabric_description\`, \`base_price\`, \`sale_price\`, \`status\`, \`featured\`, \`rating\`, \`created_at\`, \`updated_at\`) VALUES\n`;
     sql += data.ready_made_products.map(rmp => 
-      `(${escapeSqlString(rmp.id)}, ${escapeSqlString(rmp.slug)}, ${escapeSqlString(rmp.category)}, ${escapeSqlString(rmp.category_slug)}, ${escapeSqlString(rmp.name_en)}, ${escapeSqlString(rmp.name_bn)}, ${escapeSqlString(rmp.description_en)}, ${escapeSqlString(rmp.description_bn)}, ${escapeSqlString(rmp.fabric_description)}, ${rmp.base_price}, ${rmp.sale_price !== null ? rmp.sale_price : 'NULL'}, ${escapeSqlString(rmp.status)}, ${rmp.featured ? 1 : 0}, ${rmp.rating || 5.0}, ${escapeSqlString(rmp.created_at)}, ${escapeSqlString(rmp.updated_at)})`
+      `(${escapeSqlString(rmp.id)}, ${escapeSqlString(rmp.slug)}, ${escapeSqlString(rmp.category)}, ${escapeSqlString(rmp.category_slug)}, ${escapeSqlString(rmp.name_en)}, ${escapeSqlString(rmp.name_bn)}, ${escapeSqlString(rmp.description_en)}, ${escapeSqlString(rmp.description_bn)}, ${escapeSqlString(rmp.fabric_description)}, ${escapeSqlNumber(rmp.base_price, 0)}, ${escapeSqlNumber(rmp.sale_price, null)}, ${escapeSqlString(rmp.status)}, ${rmp.featured ? 1 : 0}, ${escapeSqlNumber(rmp.rating, 5.0)}, ${escapeSqlString(rmp.created_at)}, ${escapeSqlString(rmp.updated_at)})`
     ).join(',\n') + `;\n\n`;
   }
 

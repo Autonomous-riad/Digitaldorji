@@ -271,7 +271,7 @@ const AppRouterContent: React.FC = () => {
       }
     }
     return (
-      <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#115E59]" /></div>}>
+      <Suspense fallback={<div className="min-h-screen bg-[#F4F1EA] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#1E293B]" /></div>}>
         <SEOHead title="Staff & Delivery Portal Login | Digital Dorji" />
         <StaffLogin />
       </Suspense>
@@ -281,9 +281,9 @@ const AppRouterContent: React.FC = () => {
   if (lowerPath.startsWith('/staff/')) {
     if (isLoading) {
       return (
-        <div className="min-h-screen bg-[#F4F6F5] flex flex-col items-center justify-center p-4">
-          <Loader2 className="w-8 h-8 animate-spin text-[#115E59] mb-2" />
-          <p className="text-xs text-slate-600 font-medium">Verifying staff credentials...</p>
+        <div className="min-h-screen bg-[#F4F1EA] flex flex-col items-center justify-center p-4">
+          <Loader2 className="w-8 h-8 animate-spin text-[#1E293B] mb-2" />
+          <p className="text-xs text-[#475569] font-medium">Verifying staff credentials...</p>
         </div>
       );
     }
@@ -303,9 +303,7 @@ const AppRouterContent: React.FC = () => {
     const staffPath = currentPath.split('?')[0];
     const renderStaffPage = () => {
       if (staffPath === '/staff/dashboard') return <StaffDashboard />;
-      if (staffPath === '/staff/local-logistics') return <StaffLocalLogistics />;
-      if (staffPath === '/staff/pickups') return <AdminPickups />;
-      if (staffPath === '/staff/delivery') return <AdminDelivery />;
+      if (staffPath === '/staff/local-logistics' || staffPath === '/staff/pickups' || staffPath === '/staff/delivery') return <StaffLocalLogistics />;
       if (staffPath === '/staff/orders' || staffPath.startsWith('/staff/orders/')) return <AdminOrders />;
       if (staffPath === '/staff/production') return <AdminProduction />;
       if (staffPath === '/staff/products' || staffPath === '/staff/ready-made' || staffPath === '/staff/catalog') return <ProductStudio />;

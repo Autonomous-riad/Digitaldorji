@@ -1,19 +1,19 @@
 import { Router, Response } from 'express';
 import { db } from '../db';
 import { requireCustomer, optionalAuth, AuthenticatedRequest, hashPassword } from '../auth';
+import { phonesMatchStrict } from '../lib/security';
 import { handleCreateOrder } from './orders';
 
 export const customerRouter = Router();
 
 function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string) {
-  const normUserPhone = userPhone ? userPhone.replace(/[\s-]/g, '') : '';
   const normUserEmail = userEmail ? userEmail.trim().toLowerCase() : '';
 
   const bespokeOrders = db.getData().orders.filter(o => {
-    const oPhone = (o.customerPhone || o.pickupAddress?.phone || '').replace(/[\s-]/g, '');
+    const oPhone = o.customerPhone || o.pickupAddress?.phone || '';
     const oEmail = (o.customerEmail || '').trim().toLowerCase();
-    return o.userId === userId || 
-      (normUserPhone && oPhone && (oPhone === normUserPhone || oPhone.endsWith(normUserPhone) || normUserPhone.endsWith(oPhone))) ||
+    return o.userId === userId ||
+      phonesMatchStrict(userPhone, oPhone) ||
       (normUserEmail && oEmail && oEmail === normUserEmail);
   }).map(o => {
     const orderType = o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric');
@@ -38,10 +38,10 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
   });
 
   const readyMadeOrders = db.getReadyMadeOrders().filter(ro => {
-    const roPhone = (ro.customer_phone || '').replace(/[\s-]/g, '');
+    const roPhone = ro.customer_phone || '';
     const roEmail = (ro.customer_email || '').trim().toLowerCase();
     return ro.customer_id === userId ||
-      (normUserPhone && roPhone && (roPhone === normUserPhone || roPhone.endsWith(normUserPhone) || normUserPhone.endsWith(roPhone))) ||
+      phonesMatchStrict(userPhone, roPhone) ||
       (normUserEmail && roEmail && roEmail === normUserEmail);
   }).map(ro => {
     const stageMap: Record<string, string> = {

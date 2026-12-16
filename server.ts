@@ -85,6 +85,7 @@ async function startServer() {
   app.use('/api/auth/admin-login', loginRateLimiter);
   app.use('/api/auth/staff-login', loginRateLimiter);
   app.use('/api/auth/phone-otp', loginRateLimiter);
+  app.use('/api/admin/login', loginRateLimiter);
   app.use('/api/auth', authRouter);
 
   app.post('/api/orders', orderPlacementRateLimiter);
@@ -117,10 +118,12 @@ async function startServer() {
     }
     console.error('Server error:', err);
     if (req.path.startsWith('/api/')) {
-      return res.status(err.status || 500).json({
+      const status = typeof err.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+      const safeMessage = status >= 500 ? 'Internal Server Error' : (err.message || 'Request Error');
+      return res.status(status).json({
         success: false,
-        error: err.message || 'Internal Server Error',
-        code: err.code || 'INTERNAL_ERROR'
+        error: safeMessage,
+        code: err.code || (status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR')
       });
     }
     next(err);

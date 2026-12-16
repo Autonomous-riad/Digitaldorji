@@ -393,7 +393,7 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     }
 
     const resolvedFabricCost = isShopFabric ? pricing.fabricCost : 0;
-    const resolvedLiningFee = fabricDetails.needLiningAstra ? (pricing.liningFee || 180) : 0;
+    const resolvedLiningFee = fabricDetails.needLiningAstra ? (pricing.liningFee || 150) : 0;
 
     const tailorCartDetails: TailoredCartDetails = {
       garmentId: garment.id,
@@ -634,7 +634,8 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       couponError,
       subtotal,
       customizationSubtotal,
-      fabrics
+      fabrics,
+      shopSettings
     ]
   );
 

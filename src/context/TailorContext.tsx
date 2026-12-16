@@ -202,7 +202,7 @@ interface TailorContextType {
   updateDeliveryAddress: (address: Partial<DeliveryAddress>) => void;
   setDeliveryUrgency: (urgency: DeliveryUrgency) => void;
   setPaymentMethod: (pm: PaymentMethod) => void;
-  applyPromo: (code: string) => { success: boolean; message: string };
+  applyPromo: (code: string) => Promise<{ success: boolean; message: string }>;
   removePromo: () => void;
   
   // Cost calculations
@@ -1483,14 +1483,52 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     setDeliveryAddress(prev => ({ ...prev, ...address }));
   };
 
-  const applyPromo = (code: string) => {
+  const applyPromo = async (code: string): Promise<{ success: boolean; message: string }> => {
     const clean = code.trim().toUpperCase();
-    if (clean === 'DORJI100' || clean === 'NEWDARZI' || clean === 'EID2026') {
-      setAppliedPromoCode(clean);
-      setPromoDiscount(100);
-      return { success: true, message: t('Promo code applied: ৳100 Discount!', 'প্রোমো কোড যুক্ত হয়েছে: ৳১০০ ছাড়!') };
+    if (!clean) {
+      return {
+        success: false,
+        message: t('Please enter a coupon code.', 'অনুগ্রহ করে একটি কুপন কোড লিখুন।')
+      };
     }
-    return { success: false, message: t('Invalid promo code. Try "DORJI100"', 'ভুল প্রোমো কোড। "DORJI100" চেষ্টা করুন।') };
+
+    const currentPricing = calculatePricing();
+    const orderSubtotal =
+      currentPricing.basePrice +
+      currentPricing.customizationTotal +
+      currentPricing.fabricCost +
+      currentPricing.liningFee;
+
+    try {
+      const res = await fetch('/api/ready-made/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: clean, subtotal: orderSubtotal })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.data) {
+        return {
+          success: false,
+          message: data.message || t('Invalid or expired coupon code.', 'ভুল বা মেয়াদোত্তীর্ণ কুপন কোড।')
+        };
+      }
+
+      const discountAmount = Math.max(0, Number(data.data.discount_amount) || 0);
+      setAppliedPromoCode(data.data.code || clean);
+      setPromoDiscount(discountAmount);
+      return {
+        success: true,
+        message: t(
+          `Coupon "${data.data.code || clean}" applied: ৳${discountAmount} Discount!`,
+          `কুপন "${data.data.code || clean}" যুক্ত হয়েছে: ৳${discountAmount} ছাড়!`
+        )
+      };
+    } catch {
+      return {
+        success: false,
+        message: t('Could not verify coupon right now. Please try again.', 'এই মুহূর্তে কুপন যাচাই করা যায়নি। আবার চেষ্টা করুন।')
+      };
+    }
   };
 
   const removePromo = () => {

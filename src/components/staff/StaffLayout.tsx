@@ -2,312 +2,700 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
+import { adminApi } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
+import { toBengaliNumerals } from '../../utils/currency';
 import {
   canAccessStaffRoute,
   getStaffRoleTier,
   isDeliveryStaffUser,
 } from '../../utils/permissions';
 import {
-  LayoutDashboard,
+  Home,
   ShoppingBag,
-  Scissors,
   Truck,
-  PackageCheck,
-  Navigation,
   Shirt,
-  Ruler,
-  Users,
   UserCircle,
   LogOut,
   Menu,
   X,
-  Briefcase,
+  Scissors,
   Lock,
   ExternalLink,
+  ChevronRight,
+  Search,
+  ArrowRight,
 } from 'lucide-react';
+
+interface StaffNavItem {
+  id: string;
+  path: string;
+  matchPaths: string[];
+  icon: React.ComponentType<{ className?: string }>;
+  labelEn: string;
+  labelBn: string;
+  shortEn: string;
+  shortBn: string;
+  badgeCount?: number;
+  badgeTone?: 'amber' | 'slate';
+}
 
 export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout } = useAuth();
   const { lang, setLang, t } = useTailor();
   const { currentPath, navigate } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [badges, setBadges] = useState({
+    logisticsPending: 0,
+    activeWorkOrders: 0,
+  });
 
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileMenuOpen]);
+  const isBn = lang === 'bn';
+  const fmtNum = (val: number) => (isBn ? toBengaliNumerals(val) : String(val));
 
   const activeRoute = currentPath.split('?')[0];
   const roleTier = getStaffRoleTier(user);
   const isDeliveryStaff = isDeliveryStaffUser(user);
   const canAccessCurrent = canAccessStaffRoute(user, activeRoute);
 
+  const canOrders = canAccessStaffRoute(user, '/staff/orders');
+  const canProduction = canAccessStaffRoute(user, '/staff/production');
+  const canCustomers = canAccessStaffRoute(user, '/staff/customers');
+  const canLogistics = canAccessStaffRoute(user, '/staff/local-logistics');
+  const canProducts = !isDeliveryStaff && canAccessStaffRoute(user, '/staff/products');
+  const canWorkHub = !isDeliveryStaff && (canOrders || canProduction || canCustomers);
+  const canQuickSearch = !isDeliveryStaff && (canOrders || canCustomers);
+
+  useEffect(() => {
+    if (!mobileMenuOpen && !quickSearchOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        setQuickSearchOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen, quickSearchOpen]);
+
+  // Quietly refresh live pending task counters for sidebar & mobile bottom bar
+  useEffect(() => {
+    let active = true;
+    const loadCounts = async () => {
+      if (!user || user.role !== 'staff') return;
+      try {
+        const [pickupsRes, deliveryRes, ordersRes] = await Promise.all([
+          canLogistics ? adminApi.getPickups().catch(() => ({ pickups: [] })) : Promise.resolve({ pickups: [] }),
+          canLogistics ? adminApi.getDelivery().catch(() => ({})) : Promise.resolve({}),
+          canOrders ? adminApi.getOrders().catch(() => ({ orders: [] })) : Promise.resolve({ orders: [] }),
+        ]);
+
+        if (!active) return;
+
+        const pickups = pickupsRes.pickups || [];
+        const pendingPickups = pickups.filter(
+          (p: any) => p.status !== 'completed' && p.status !== 'collected'
+        ).length;
+
+        const d: any = deliveryRes || {};
+        const readyList: any[] = d.readyForDelivery || d.pendingDelivery || [];
+        const outList: any[] = d.enrouteDelivery || d.outForDelivery || [];
+        const activeDeliveries = isDeliveryStaff
+          ? [...readyList, ...outList].filter((o) => (o.deliveryMode || 'local_rider') === 'local_rider').length
+          : readyList.length + outList.length;
+
+        const allOrders = ordersRes.orders || [];
+        const activeWorkOrders = allOrders.filter((o: any) => {
+          const st = o.currentStage || o.status || '';
+          return st !== 'delivered' && st !== 'cancelled';
+        }).length;
+
+        setBadges({
+          logisticsPending: pendingPickups + activeDeliveries,
+          activeWorkOrders,
+        });
+      } catch {
+        // Keep shell calm if background counter fetch fails
+      }
+    };
+
+    loadCounts();
+    return () => {
+      active = false;
+    };
+  }, [user?.id, activeRoute, canLogistics, canOrders, isDeliveryStaff]);
+
   const handleLogout = async () => {
     await logout();
     navigate('/staff');
   };
 
-  const allStaffNavItems = [
+  const workHubPath = canOrders
+    ? '/staff/orders'
+    : canProduction
+    ? '/staff/production'
+    : '/staff/customers';
+
+  const navItems: StaffNavItem[] = [
     {
+      id: 'home',
       path: '/staff/dashboard',
-      icon: LayoutDashboard,
-      labelEn: isDeliveryStaff ? 'Delivery Workbench' : 'Staff Workbench',
-      labelBn: isDeliveryStaff ? 'ডেলিভারি ড্যাশবোর্ড' : 'স্টাফ ওয়ার্কবেঞ্চ',
+      matchPaths: ['/staff', '/staff/dashboard'],
+      icon: Home,
+      labelEn: 'Today',
+      labelBn: 'আজকের কাজ',
+      shortEn: 'Today',
+      shortBn: 'আজ',
     },
+    ...(canWorkHub
+      ? [
+          {
+            id: 'work',
+            path: workHubPath,
+            matchPaths: ['/staff/orders', '/staff/production', '/staff/customers'],
+            icon: ShoppingBag,
+            labelEn: 'Orders & Work',
+            labelBn: 'অর্ডার ও কাজ',
+            shortEn: 'Orders',
+            shortBn: 'অর্ডার',
+            badgeCount: badges.activeWorkOrders,
+            badgeTone: 'slate' as const,
+          },
+        ]
+      : []),
+    ...(canLogistics
+      ? [
+          {
+            id: 'logistics',
+            path: '/staff/local-logistics',
+            matchPaths: ['/staff/local-logistics', '/staff/pickups', '/staff/delivery'],
+            icon: Truck,
+            labelEn: 'Pickups & Delivery',
+            labelBn: 'পিকআপ ও ডেলিভারি',
+            shortEn: 'Delivery',
+            shortBn: 'ডেলিভারি',
+            badgeCount: badges.logisticsPending,
+            badgeTone: 'amber' as const,
+          },
+        ]
+      : []),
+    ...(canProducts
+      ? [
+          {
+            id: 'products',
+            path: '/staff/products',
+            matchPaths: ['/staff/products', '/staff/catalog', '/staff/ready-made'],
+            icon: Shirt,
+            labelEn: 'Shop Products',
+            labelBn: 'পণ্য ও স্টক',
+            shortEn: 'Products',
+            shortBn: 'পণ্য',
+          },
+        ]
+      : []),
     {
-      path: '/staff/local-logistics',
-      icon: Navigation,
-      labelEn: 'Local Pickup & Delivery',
-      labelBn: 'লোকাল পিকআপ ও ডেলিভারি',
-      highlight: isDeliveryStaff,
-    },
-    {
-      path: '/staff/pickups',
-      icon: Truck,
-      labelEn: '3km Fabric Pickups',
-      labelBn: '৩ কি.মি. কাপড় পিকআপ',
-    },
-    {
-      path: '/staff/delivery',
-      icon: PackageCheck,
-      labelEn: 'Delivery Dispatch',
-      labelBn: 'ডেলিভারি ডিসপ্যাচ',
-    },
-    {
-      path: '/staff/orders',
-      icon: ShoppingBag,
-      labelEn: 'Orders Follow-up',
-      labelBn: 'অর্ডার ফলো-আপ',
-    },
-    {
-      path: '/staff/production',
-      icon: Scissors,
-      labelEn: 'Tailoring Queue',
-      labelBn: 'দর্জিদের কাজের তালিকা',
-    },
-    {
-      path: '/staff/products',
-      icon: Shirt,
-      labelEn: 'Product Studio',
-      labelBn: 'প্রোডাক্ট স্টুডিও',
-      highlight: roleTier === 'manager',
-    },
-    {
-      path: '/staff/customers',
-      icon: Users,
-      labelEn: 'Customer Directory',
-      labelBn: 'কাস্টমার তালিকা',
-    },
-    {
+      id: 'profile',
       path: '/staff/profile',
+      matchPaths: ['/staff/profile'],
       icon: UserCircle,
-      labelEn: 'My Profile & Access',
-      labelBn: 'আমার প্রোফাইল ও এক্সেস',
+      labelEn: 'My Profile',
+      labelBn: 'আমার প্রোফাইল',
+      shortEn: 'Profile',
+      shortBn: 'প্রোফাইল',
     },
   ];
 
-  const navItems = allStaffNavItems.filter((item) => canAccessStaffRoute(user, item.path));
+  const isItemActive = (item: StaffNavItem) =>
+    item.matchPaths.some(
+      (p) => activeRoute === p || (p !== '/staff' && activeRoute.startsWith(`${p}/`))
+    );
 
-  const badgeInfo = roleTier === 'manager'
-    ? {
-        label: t('Manager', 'ম্যানেজার'),
-        className: 'bg-purple-100 text-purple-900 border-purple-300',
-      }
-    : isDeliveryStaff
-    ? {
-        label: t('Delivery & Pickup Staff', 'ডেলিভারি ও পিকআপ স্টাফ'),
-        className: 'bg-teal-100 text-teal-900 border-teal-300',
-      }
-    : roleTier === 'viewer'
-    ? {
-        label: t('View-Only Staff', 'ভিউ-অনলি স্টাফ'),
-        className: 'bg-amber-100 text-amber-900 border-amber-300',
-      }
-    : {
-        label: t('Workshop Staff', 'ওয়ার্কশপ স্টাফ'),
-        className: 'bg-sky-100 text-sky-900 border-sky-300',
-      };
+  const activeNavItem = navItems.find(isItemActive);
 
-  const renderSidebarLinks = (onItemClick?: () => void) => (
-    <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
-      {navItems.map((item) => {
-        const Icon = item.icon;
-        const isActive =
-          activeRoute === item.path ||
-          (item.path === '/staff/products' &&
-            (activeRoute === '/staff/catalog' || activeRoute === '/staff/ready-made')) ||
-          (item.path !== '/staff/dashboard' && activeRoute.startsWith(item.path + '/'));
-        return (
-          <button
-            key={item.path}
-            type="button"
-            onClick={() => {
-              navigate(item.path);
-              onItemClick?.();
-            }}
-            className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer text-left ${
-              isActive
-                ? 'bg-[#115E59] text-white shadow-xs font-bold'
-                : 'text-slate-700 hover:bg-teal-50/70 hover:text-teal-950'
-            }`}
-          >
-            <Icon
-              className={`w-4 h-4 shrink-0 ${
-                isActive ? 'text-white' : item.highlight ? 'text-teal-700' : 'text-slate-500'
-              }`}
-            />
-            <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
-          </button>
-        );
-      })}
-    </nav>
-  );
+  const roleLabel =
+    roleTier === 'manager'
+      ? t('Manager', 'ম্যানেজার')
+      : isDeliveryStaff
+      ? t('Delivery Rider', 'ডেলিভারি রাইডার')
+      : roleTier === 'viewer'
+      ? t('View-Only', 'ভিউ-অনলি')
+      : t('Workshop Staff', 'ওয়ার্কশপ স্টাফ');
+
+  const getBadgeClasses = (tone: StaffNavItem['badgeTone'], isActive: boolean) => {
+    if (isActive) return 'bg-[#FCFBF8]/20 text-[#FCFBF8]';
+    if (tone === 'amber') return 'bg-[#FEF3C7] text-[#92400E]';
+    return 'bg-[#EFECE6] text-[#1E293B]';
+  };
+
+  const handleQuickJump = (target: 'orders' | 'customers') => {
+    const q = quickQuery.trim();
+    setQuickSearchOpen(false);
+    setQuickQuery('');
+    if (target === 'customers') {
+      navigate(q ? `/staff/customers?search=${encodeURIComponent(q)}` : '/staff/customers');
+    } else {
+      navigate(q ? `/staff/orders?order=${encodeURIComponent(q)}` : '/staff/orders');
+    }
+  };
+
+  const mobileGridClass =
+    navItems.length <= 3
+      ? 'grid-cols-3'
+      : navItems.length === 4
+      ? 'grid-cols-4'
+      : 'grid-cols-5';
 
   return (
-    <div className="h-screen w-full bg-[#F4F6F5] flex flex-col font-sans overflow-hidden">
+    <div className="h-screen w-full bg-[#F4F1EA] text-[#0F172A] flex flex-col font-sans overflow-hidden">
       {/* Top Staff Header */}
-      <header className="h-16 w-full bg-white border-b border-slate-200 flex items-center justify-between px-3 sm:px-6 shrink-0 z-20">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <header className="h-14 sm:h-16 w-full bg-[#FCFBF8] border-b border-[#DCE0E6] flex items-center justify-between px-3 sm:px-6 shrink-0 z-20 gap-2">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(true)}
-            className="lg:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100 cursor-pointer"
-            aria-label="Open staff menu"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className="lg:hidden min-w-[44px] min-h-[44px] -ml-1.5 flex items-center justify-center text-[#1E293B] hover:bg-[#EFECE6] rounded-xl transition-colors shrink-0 cursor-pointer"
+            aria-label={t('Open staff menu', 'স্টাফ মেনু খুলুন')}
           >
-            <Menu className="w-5 h-5" />
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
           <button
             type="button"
             onClick={() => navigate('/staff/dashboard')}
-            className="flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+            className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#115E59] text-white flex items-center justify-center shrink-0 shadow-xs">
-              {isDeliveryStaff ? <Truck className="w-4 h-4" /> : <Briefcase className="w-4 h-4" />}
+            <div className="w-9 h-9 rounded-xl bg-[#1E293B] flex items-center justify-center text-[#FCFBF8] shrink-0">
+              {isDeliveryStaff ? <Truck className="w-4 h-4" /> : <Scissors className="w-4 h-4" />}
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-sm sm:text-base text-slate-950 font-serif-title truncate">
-                  {t('Digital Dorji Staff', 'ডিজিটাল দর্জি স্টাফ')}
-                </span>
-                <span
-                  className={`hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeInfo.className}`}
-                >
-                  {badgeInfo.label}
-                </span>
-              </div>
-              <span className="text-[11px] text-slate-500 block truncate">
-                {user?.name} {user?.title ? `• ${user.title}` : ''}
+              <span className="text-sm sm:text-base font-bold tracking-tight text-[#0F172A] font-serif-title block truncate whitespace-nowrap">
+                {t('Digital Dorji Staff', 'ডিজিটাল দর্জি স্টাফ')}
+              </span>
+              <span className="text-[11px] text-[#475569] hidden sm:block truncate">
+                {activeNavItem ? t(activeNavItem.labelEn, activeNavItem.labelBn) : roleLabel}
               </span>
             </div>
           </button>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setLang(lang === 'en' ? 'bn' : 'en')}
-            className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer"
-          >
-            {lang === 'en' ? 'বাংলা' : 'EN'}
-          </button>
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Quick Jump Search Trigger (Non-Delivery Staff) */}
+          {canQuickSearch && (
+            <button
+              type="button"
+              onClick={() => setQuickSearchOpen(true)}
+              className="min-w-[40px] min-h-[40px] sm:px-3 bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#334155] rounded-xl border border-[#DCE0E6] flex items-center justify-center gap-2 text-xs font-medium cursor-pointer transition-colors shrink-0"
+              aria-label={t('Find order or customer', 'অর্ডার বা গ্রাহক খুঁজুন')}
+            >
+              <Search className="w-4 h-4 text-[#475569] shrink-0" />
+              <span className="hidden md:inline text-[#64748B] whitespace-nowrap">
+                {t('Find order or customer...', 'অর্ডার বা গ্রাহক খুঁজুন...')}
+              </span>
+            </button>
+          )}
 
+          {/* Language Switcher */}
+          <div className="flex items-center bg-[#EFECE6] rounded-xl p-0.5 border border-[#DCE0E6] text-xs shrink-0">
+            <button
+              type="button"
+              onClick={() => setLang('en')}
+              className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg font-semibold cursor-pointer transition-colors ${
+                lang === 'en' ? 'bg-[#FCFBF8] text-[#0F172A] shadow-2xs' : 'text-[#475569] hover:text-[#0F172A]'
+              }`}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang('bn')}
+              className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg font-semibold font-bengali cursor-pointer transition-colors ${
+                lang === 'bn' ? 'bg-[#FCFBF8] text-[#0F172A] shadow-2xs' : 'text-[#475569] hover:text-[#0F172A]'
+              }`}
+            >
+              বাংলা
+            </button>
+          </div>
+
+          {/* Visit Storefront */}
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] text-xs font-semibold rounded-xl border border-[#C5CBD4] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>{t('Storefront', 'স্টোরফ্রন্ট')}</span>
+            <ExternalLink className="w-3.5 h-3.5 text-[#334155]" />
+            <span>{t('Storefront', 'দোকান দেখুন')}</span>
           </button>
 
+          {/* Profile Quick Button */}
+          <button
+            type="button"
+            onClick={() => navigate('/staff/profile')}
+            className="flex items-center gap-2 min-h-[40px] px-2 sm:px-3 py-1 bg-[#FCFBF8] hover:bg-[#EFECE6] rounded-xl border border-[#DCE0E6] transition-colors text-left cursor-pointer shrink-0"
+            title={roleLabel}
+          >
+            <div className="w-7 h-7 rounded-full bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center text-xs font-bold shrink-0">
+              {(user?.name || 'S').trim().charAt(0).toUpperCase()}
+            </div>
+            <div className="hidden md:block min-w-0">
+              <span className="text-xs font-semibold text-[#0F172A] block leading-tight truncate max-w-[120px]">
+                {user?.name || t('Staff', 'স্টাফ')}
+              </span>
+              <span className="text-[11px] text-[#475569] block leading-tight">
+                {roleLabel}
+              </span>
+            </div>
+          </button>
+
+          {/* Sign Out */}
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-xs font-bold cursor-pointer"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#334155] hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer shrink-0"
+            title={t('Sign Out', 'লগআউট')}
+            aria-label={t('Sign Out', 'লগআউট')}
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">{t('Sign Out', 'লগআউট')}</span>
+            <LogOut className="w-4 h-4" />
           </button>
         </div>
       </header>
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* Desktop Sidebar */}
-        <aside className="hidden lg:flex flex-col w-64 bg-white border-r border-slate-200 shrink-0">
-          {renderSidebarLinks()}
-          <div className="p-3 border-t border-slate-200 bg-slate-50/70">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-              {t('Staff Portal', 'স্টাফ পোর্টাল')}
+        {/* Desktop Sidebar — Role-Based 3 to 5 Sections */}
+        <aside className="hidden lg:flex flex-col w-64 bg-[#FCFBF8] border-r border-[#DCE0E6] p-4 shrink-0 overflow-y-auto">
+          <div className="space-y-1.5">
+            <div className="px-3 pb-1 text-xs font-semibold text-[#475569]">
+              {isDeliveryStaff
+                ? t('Field Workspace', 'ফিল্ড ডেলিভারি')
+                : t('Staff Workspace', 'স্টাফ ওয়ার্কস্পেস')}
             </div>
-            <div className="text-[11px] text-slate-600 font-mono mt-0.5 truncate">
+
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = isItemActive(item);
+              const showBadge = Boolean(item.badgeCount && item.badgeCount > 0);
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigate(item.path)}
+                  className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold transition-colors cursor-pointer ${
+                    isActive
+                      ? 'bg-[#1E293B] text-[#FCFBF8]'
+                      : 'text-[#1E293B] hover:bg-[#EFECE6]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#FCFBF8]' : 'text-[#475569]'}`} />
+                    <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {showBadge && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-bold leading-none ${getBadgeClasses(
+                          item.badgeTone,
+                          isActive
+                        )}`}
+                      >
+                        {fmtNum(item.badgeCount || 0)}
+                      </span>
+                    )}
+                    {isActive && <ChevronRight className="w-3.5 h-3.5 text-[#FCFBF8]/80 shrink-0" />}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-auto pt-4 border-t border-[#DCE0E6] space-y-2">
+            <div className="px-3 text-[11px] text-[#475569] truncate font-mono">
               {user?.email}
             </div>
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              className="w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] transition-colors cursor-pointer"
+            >
+              <ExternalLink className="w-4 h-4 shrink-0" />
+              <span>{t('Visit Customer Storefront', 'গ্রাহক দোকানে যান')}</span>
+            </button>
           </div>
         </aside>
 
-        {/* Mobile Slide-Over Drawer */}
+        {/* Mobile Slide-Over Quick Menu */}
         {mobileMenuOpen && (
           <ViewportPortal>
             <div className="fixed inset-0 z-50 lg:hidden flex overscroll-contain" role="dialog" aria-modal="true">
               <div
-                className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs animate-fadeIn"
+                className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-xs animate-fadeIn"
                 onClick={() => setMobileMenuOpen(false)}
               />
-              <aside className="relative w-72 max-w-[85vw] bg-white h-full flex flex-col shadow-2xl z-10">
-                <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between">
-                  <span className="font-bold text-sm text-slate-950 font-serif-title">
-                    {t('Staff Navigation', 'স্টাফ মেনু')}
-                  </span>
+              <aside className="relative flex-1 flex flex-col max-w-[300px] w-full bg-[#FCFBF8] border-r border-[#DCE0E6] p-4 space-y-4 z-50 overflow-y-auto shadow-xl">
+                <div className="flex items-center justify-between pb-3 border-b border-[#DCE0E6]">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center shrink-0">
+                      {isDeliveryStaff ? <Truck className="w-4 h-4" /> : <Scissors className="w-4 h-4" />}
+                    </div>
+                    <div className="min-w-0">
+                      <span className="font-bold text-sm text-[#0F172A] font-serif-title block leading-tight truncate">
+                        {t('Digital Dorji Staff', 'ডিজিটাল দর্জি স্টাফ')}
+                      </span>
+                      <span className="text-[11px] text-[#475569] block leading-tight truncate">
+                        {user?.name} · {roleLabel}
+                      </span>
+                    </div>
+                  </div>
                   <button
                     type="button"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
-                    aria-label="Close navigation menu"
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#334155] hover:bg-[#EFECE6] rounded-xl cursor-pointer"
+                    aria-label={t('Close menu', 'মেনু বন্ধ করুন')}
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
-                {renderSidebarLinks(() => setMobileMenuOpen(false))}
+
+                <div className="space-y-1.5">
+                  {navItems.map((item) => {
+                    const Icon = item.icon;
+                    const isActive = isItemActive(item);
+                    const showBadge = Boolean(item.badgeCount && item.badgeCount > 0);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          navigate(item.path);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[#1E293B] text-[#FCFBF8]'
+                            : 'text-[#1E293B] hover:bg-[#EFECE6]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
+                        </div>
+                        {showBadge && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-bold ${getBadgeClasses(
+                              item.badgeTone,
+                              isActive
+                            )}`}
+                          >
+                            {fmtNum(item.badgeCount || 0)}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-auto pt-4 border-t border-[#DCE0E6] space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      navigate('/');
+                    }}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-[#1E293B] bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#DCE0E6] cursor-pointer"
+                  >
+                    <ExternalLink className="w-4 h-4 shrink-0" />
+                    <span>{t('Visit Customer Storefront', 'গ্রাহক দোকানে যান')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4 shrink-0" />
+                    <span>{t('Sign Out', 'লগআউট')}</span>
+                  </button>
+                </div>
               </aside>
             </div>
           </ViewportPortal>
         )}
 
-        {/* Main Workspace Content */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          {canAccessCurrent ? (
-            <div className="max-w-7xl mx-auto">{children}</div>
-          ) : (
-            <div className="max-w-md mx-auto my-12 bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3 shadow-xs">
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center mx-auto">
-                <Lock className="w-6 h-6" />
-              </div>
-              <h2 className="text-base font-bold text-slate-950">
-                {t('Access Restricted for Your Role', 'এই বিভাগে আপনার এক্সেস নেই')}
-              </h2>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {t(
-                  'Your current staff permissions do not include this module. Contact the Shop Master Administrator if you need access.',
-                  'আপনার বর্তমান স্টাফ পারমিশনে এই বিভাগটি অন্তর্ভুক্ত নয়। প্রয়োজনে শপ মাস্টার অ্যাডমিনের সাথে যোগাযোগ করুন।'
-                )}
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate('/staff/dashboard')}
-                className="px-4 py-2 bg-[#115E59] text-white text-xs font-bold rounded-xl cursor-pointer"
+        {/* Quick Jump Search Modal (Non-Delivery Staff) */}
+        {quickSearchOpen && canQuickSearch && (
+          <ViewportPortal>
+            <div
+              className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-xs flex items-start justify-center p-4 pt-16 sm:pt-24"
+              onClick={() => setQuickSearchOpen(false)}
+              role="dialog"
+              aria-modal="true"
+            >
+              <div
+                className="w-full max-w-lg bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xl overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
               >
-                {t('Return to Workbench', 'ড্যাশবোর্ডে ফিরে যান')}
-              </button>
+                <div className="p-3.5 border-b border-[#DCE0E6] flex items-center gap-2.5">
+                  <Search className="w-4 h-4 text-[#475569] shrink-0" />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={quickQuery}
+                    onChange={(e) => setQuickQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        handleQuickJump(canOrders ? 'orders' : 'customers');
+                      }
+                    }}
+                    placeholder={t(
+                      'Type order number (DD-...) or customer phone / name...',
+                      'অর্ডার নম্বর (DD-...) অথবা গ্রাহকের ফোন বা নাম লিখুন...'
+                    )}
+                    className="flex-1 bg-transparent text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none min-h-[38px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setQuickSearchOpen(false)}
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-[#475569] hover:bg-[#EFECE6] cursor-pointer"
+                    aria-label={t('Close search', 'বন্ধ করুন')}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-3.5 space-y-2.5 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {canOrders && (
+                      <button
+                        type="button"
+                        onClick={() => handleQuickJump('orders')}
+                        className="min-h-[44px] px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl font-semibold flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span>
+                          {quickQuery.trim()
+                            ? t(`Search Orders: "${quickQuery.trim()}"`, `অর্ডারে খুঁজুন: "${quickQuery.trim()}"`)
+                            : t('Open All Orders', 'সকল অর্ডার খুলুন')}
+                        </span>
+                        <ArrowRight className="w-4 h-4 shrink-0" />
+                      </button>
+                    )}
+
+                    {canCustomers && (
+                      <button
+                        type="button"
+                        onClick={() => handleQuickJump('customers')}
+                        className="min-h-[44px] px-3.5 py-2 bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] font-semibold flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span>
+                          {quickQuery.trim()
+                            ? t(`Search Customers: "${quickQuery.trim()}"`, `গ্রাহকে খুঁজুন: "${quickQuery.trim()}"`)
+                            : t('Open Customers', 'গ্রাহক তালিকা খুলুন')}
+                        </span>
+                        <ArrowRight className="w-4 h-4 shrink-0" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap gap-1.5">
+                    {[
+                      { label: t('Tailoring Workshop', 'সেলাই ওয়ার্কশপ'), path: '/staff/production', show: canProduction },
+                      { label: t('Pickups & Delivery', 'পিকআপ ও ডেলিভারি'), path: '/staff/local-logistics', show: canLogistics },
+                      { label: t('Shop Products', 'পণ্য ও স্টক'), path: '/staff/products', show: canProducts },
+                    ]
+                      .filter((q) => q.show)
+                      .map((q) => (
+                        <button
+                          key={q.path}
+                          type="button"
+                          onClick={() => {
+                            setQuickSearchOpen(false);
+                            setQuickQuery('');
+                            navigate(q.path);
+                          }}
+                          className="min-h-[36px] px-3 py-1.5 bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#334155] rounded-lg border border-[#DCE0E6] font-semibold cursor-pointer"
+                        >
+                          {q.label}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              </div>
             </div>
-          )}
+          </ViewportPortal>
+        )}
+
+        {/* Main Workspace Content */}
+        <main className="flex-1 min-w-0 overflow-y-auto px-3.5 pt-4 pb-24 sm:px-6 sm:pt-6 lg:p-8 bg-[#F4F1EA]">
+          <div className="max-w-7xl w-full mx-auto space-y-6 min-w-0">
+            {canAccessCurrent ? (
+              children
+            ) : (
+              <div className="bg-[#FCFBF8] rounded-2xl border border-rose-200 p-7 sm:p-10 text-center max-w-xl mx-auto my-8 space-y-4">
+                <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center mx-auto">
+                  <Lock className="w-7 h-7" />
+                </div>
+                <div>
+                  <h2 className="text-lg sm:text-xl font-bold text-[#0F172A] font-serif-title">
+                    {t('Access Restricted for Your Role', 'এই বিভাগে আপনার অনুমতি নেই')}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-[#475569] mt-2 leading-relaxed">
+                    {t(
+                      'Your current staff permissions do not include this section. Please contact the shop owner if you need access.',
+                      'আপনার বর্তমান স্টাফ পারমিশনে এই বিভাগটি অন্তর্ভুক্ত নয়। প্রয়োজনে দোকানের মালিকের সাথে যোগাযোগ করুন।'
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/staff/dashboard')}
+                  className="min-h-[44px] px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+                >
+                  {t('Back to Today', 'আজকের কাজে ফিরুন')}
+                </button>
+              </div>
+            )}
+          </div>
         </main>
       </div>
+
+      {/* Fixed Mobile Bottom Navigation Bar — 1-to-1 Parity with Sidebar */}
+      <nav
+        aria-label={t('Staff mobile navigation', 'স্টাফ মোবাইল নেভিগেশন')}
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#FCFBF8]/95 backdrop-blur-md border-t border-[#DCE0E6]"
+      >
+        <div className={`grid ${mobileGridClass} h-16 max-w-xl mx-auto`}>
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = isItemActive(item);
+            const showBadge = Boolean(item.badgeCount && item.badgeCount > 0);
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navigate(item.path)}
+                className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[44px] px-1 cursor-pointer transition-colors ${
+                  isActive ? 'text-[#0F172A]' : 'text-[#64748B] hover:text-[#1E293B]'
+                }`}
+              >
+                {isActive && (
+                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-[#1E293B]" />
+                )}
+                <div className="relative">
+                  <Icon className="w-5 h-5" />
+                  {showBadge && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#1E293B] text-[#FCFBF8] text-[9px] font-mono tabular-nums font-bold flex items-center justify-center leading-none">
+                      {item.badgeCount && item.badgeCount > 99 ? '99+' : fmtNum(item.badgeCount || 0)}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] font-semibold truncate max-w-full whitespace-nowrap">
+                  {t(item.shortEn, item.shortBn)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 };

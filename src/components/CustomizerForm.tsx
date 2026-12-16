@@ -74,7 +74,6 @@ export const CustomizerForm: React.FC = () => {
   };
 
   const [activeGuideModal, setActiveGuideModal] = useState<StylePreviewOptionData | null>(null);
-  const [activeCompareGroup, setActiveCompareGroup] = useState<GarmentCustomizationGroup | null>(null);
   const [activeSeeMoreGroup, setActiveSeeMoreGroup] = useState<GarmentCustomizationGroup | null>(null);
   const [selectedGroupTab, setSelectedGroupTab] = useState<string>('all');
   const [showQuickCartModal, setShowQuickCartModal] = useState(false);
@@ -94,7 +93,6 @@ export const CustomizerForm: React.FC = () => {
   // Reset selected category tab & open modals whenever the customer switches garments
   useEffect(() => {
     setSelectedGroupTab('all');
-    setActiveCompareGroup(null);
     setActiveSeeMoreGroup(null);
     setActiveGuideModal(null);
   }, [activeGarment?.id]);
@@ -583,19 +581,6 @@ export const CustomizerForm: React.FC = () => {
                           · {t('Choose cut and finish', 'কাট ও ফিনিশিং নির্বাচন করুন')}
                         </span>
                       </div>
-
-                      <div className="flex items-center gap-1.5 flex-wrap justify-end shrink-0">
-                        {/* Compare Button */}
-                        <button
-                          type="button"
-                          onClick={() => setActiveCompareGroup(group)}
-                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C3A52] bg-[#EFECE6] hover:bg-[#E8ECF2] border border-[#C5CBD4] transition-all cursor-pointer"
-                          title={t('Compare all options in this category side-by-side', 'এক নজরে সব অপশন তুলনা করুন')}
-                        >
-                          <Sparkles className="w-3 h-3 text-[#2C3A52]" />
-                          <span className="text-[11px]">{t('Compare', 'তুলনা')}</span>
-                        </button>
-                      </div>
                     </div>
 
                     {/* Options Grid (Capped at 4 boxes inline) */}
@@ -695,120 +680,6 @@ export const CustomizerForm: React.FC = () => {
         onAddToCart={editingCartItemId ? handleOpenQuickCartModal : undefined}
         addToCartLabel={editingCartItemId ? t('Save', 'সেভ') : undefined}
       />
-
-      {/* Category Side-by-Side Comparison Modal */}
-      {activeCompareGroup && (
-        <ModalShell
-          onClose={() => {
-            if (!activeGuideModal) setActiveCompareGroup(null);
-          }}
-          maxWidthClass="max-w-2xl"
-          backdropClassName="modal-backdrop-dorji"
-          panelClassName="bg-[#FCFBF8] border-[#C5CBD4] text-[#1E2530]"
-          headerClassName="border-[#DCE0E6] bg-[#FCFBF8]"
-          closeButtonClassName="text-[#434C5E] hover:text-[#1E2530] hover:bg-[#EFECE6]"
-          icon={
-            <div className="w-9 h-9 rounded-xl bg-[#E8ECF2] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] font-bold">
-              <Sparkles className="w-4 h-4 text-[#2C3A52]" />
-            </div>
-          }
-          title={
-            <div>
-              <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4] mb-0.5">
-                {t('Side-by-Side Comparison', 'পাশাপাশি তুলনা')}
-              </span>
-              <div className="font-serif-title text-[#1E2530]">
-                {t(activeCompareGroup.titleEn, activeCompareGroup.titleBn)} {t('Options', 'অপশন')}
-              </div>
-            </div>
-          }
-          bodyClassName="p-4 sm:p-6"
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {activeCompareGroup.options.map((opt) => {
-              const isSelected = (selectedCustomizations[activeCompareGroup.id] || activeCompareGroup.defaultOptionId) === opt.id;
-              const guide = CUSTOMIZATION_GUIDES[opt.id];
-
-              return (
-                <div
-                  key={opt.id}
-                  className={`p-3 rounded-xl border transition-all flex flex-col justify-between gap-2.5 ${
-                    isSelected
-                      ? 'border-[#2C3A52] bg-[#E8ECF2]/60 ring-2 ring-[#2C3A52]/20'
-                      : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2 min-w-0">
-                    <span className="text-xs font-bold text-[#1E2530] min-w-0 break-words leading-snug">
-                      {t(opt.labelEn, opt.labelBn)}
-                    </span>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <span className={`text-[11px] font-bold font-mono tabular-nums whitespace-nowrap ${
-                        (opt.priceDelta || 0) > 0
-                          ? 'text-[#2C3A52]'
-                          : (opt.priceDelta || 0) < 0
-                          ? 'text-emerald-700'
-                          : 'text-[#5C6677]'
-                      }`}>
-                        {formatDelta(opt.priceDelta, 'included')}
-                      </span>
-                      {isSelected && (
-                        <span className="text-[10px] font-bold bg-[#2C3A52] text-[#FCFBF8] px-1.5 py-0.5 rounded-md whitespace-nowrap">
-                          {t('Selected', 'নির্বাচিত')}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="w-full h-24 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] flex items-center justify-center overflow-hidden relative group/art">
-                    <CustomizationOptionArt optionId={opt.id} customImage={opt.image} isSelected={isSelected} />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveGuideModal({
-                          groupId: activeCompareGroup.id,
-                          optionId: opt.id,
-                          customImage: opt.image,
-                          priceDelta: opt.priceDelta || 0,
-                          labelEn: opt.labelEn,
-                          labelBn: opt.labelBn,
-                          guide
-                        });
-                      }}
-                      className="absolute bottom-1.5 right-1.5 p-1 rounded-full bg-[#FCFBF8]/95 hover:bg-[#2C3A52] hover:text-[#FCFBF8] text-[#1E2530] shadow-xs border border-[#C5CBD4] transition-colors cursor-pointer"
-                      title={t('Zoom preview', 'বড় করে দেখুন')}
-                      aria-label={t('Preview option', 'অপশন প্রিভিউ')}
-                    >
-                      <ZoomIn className="w-3 h-3" />
-                    </button>
-                  </div>
-
-                  {guide && (
-                    <p className="text-[11px] text-[#434C5E] leading-relaxed">
-                      {t(guide.simpleExplanation, guide.simpleExplanationBn)}
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      updateCustomization(activeCompareGroup.id, opt.id);
-                      setActiveCompareGroup(null);
-                    }}
-                    className={`w-full py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      isSelected
-                        ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
-                        : 'bg-[#EFECE6] hover:bg-[#2C3A52] text-[#1E2530] hover:text-[#FCFBF8] border border-[#C5CBD4]'
-                    }`}
-                  >
-                    {isSelected ? t('Keep Selected', 'নির্বাচিত রাখা হয়েছে') : t('Choose This Style', 'এই স্টাইল বেছে নিন')}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </ModalShell>
-      )}
 
       {/* Full-Screen Fitted Scrollable "See More Styles" Preview Window */}
       {activeSeeMoreGroup && (() => {

@@ -118,6 +118,28 @@ export function revokeSession(token: string) {
   saveSessionsToDb();
 }
 
+export function revokeAllSessionsForUser(userId: string) {
+  syncSessionsFromDb();
+  let removed = false;
+  for (const [token, session] of sessions.entries()) {
+    if (session.userId === userId) {
+      sessions.delete(token);
+      removed = true;
+    }
+  }
+  const data = db.getData();
+  if (Array.isArray(data.sessions)) {
+    const before = data.sessions.length;
+    data.sessions = data.sessions.filter((s: Session) => s.userId !== userId);
+    if (data.sessions.length !== before) {
+      removed = true;
+    }
+  }
+  if (removed) {
+    saveSessionsToDb();
+  }
+}
+
 export interface AuthenticatedRequest extends Request {
   user?: User;
   sessionToken?: string;
@@ -134,7 +156,7 @@ export function extractToken(req: Request): string | null {
 }
 
 /**
- * Middleware: Verify user is authenticated
+ * Middleware: Verify user is authenticated and account is active
  */
 export function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const token = extractToken(req);
@@ -149,7 +171,16 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
 
   const user = db.getData().users.find(u => u.id === session.userId);
   if (!user) {
+    revokeSession(token);
     return res.status(401).json({ error: 'User account not found' });
+  }
+
+  if (user.active === false) {
+    revokeAllSessionsForUser(user.id);
+    return res.status(401).json({
+      error: 'Account has been deactivated. Please contact the administrator.',
+      code: 'ACCOUNT_DEACTIVATED'
+    });
   }
 
   req.user = user;
@@ -217,7 +248,7 @@ export function optionalAuth(req: AuthenticatedRequest, _res: Response, next: Ne
   const session = getSession(token);
   if (session) {
     const user = db.getData().users.find(u => u.id === session.userId);
-    if (user) {
+    if (user && user.active !== false) {
       req.user = user;
       req.sessionToken = token;
     }

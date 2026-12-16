@@ -30,14 +30,15 @@ export function createRateLimiter(options: {
   const { windowMs, max, message } = options;
 
   return (req: Request, res: Response, next: NextFunction) => {
-    const ip = req.headers['x-forwarded-for'] || req.socket.remoteAddress || '127.0.0.1';
-    const key = `${req.baseUrl || req.path}:${ip}`;
+    const ip = req.ip || req.socket.remoteAddress || '127.0.0.1';
+    const routeKey = `${req.baseUrl || ''}${req.path || ''}` || 'root';
+    const key = `${routeKey}:${ip}`;
     const now = Date.now();
 
-    const record = rateLimitStore.get(key as string);
+    const record = rateLimitStore.get(key);
 
     if (!record || now > record.resetTime) {
-      rateLimitStore.set(key as string, {
+      rateLimitStore.set(key, {
         count: 1,
         resetTime: now + windowMs,
       });
@@ -57,6 +58,33 @@ export function createRateLimiter(options: {
     record.count++;
     next();
   };
+}
+
+/**
+ * Normalize Bangladeshi & international phone numbers to canonical digits.
+ * +8801712345678 / 8801712345678 / 1712345678 -> 01712345678
+ */
+export function normalizePhoneDigits(phone?: string): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('880') && digits.length >= 13) {
+    return digits.slice(2, 13);
+  }
+  if (digits.startsWith('1') && digits.length === 10) {
+    return '0' + digits;
+  }
+  return digits;
+}
+
+/**
+ * Strict phone equality requiring at least 10 normalized digits.
+ * Prevents single-digit or short-suffix privacy bypasses.
+ */
+export function phonesMatchStrict(a?: string, b?: string): boolean {
+  const na = normalizePhoneDigits(a);
+  const nb = normalizePhoneDigits(b);
+  if (na.length < 10 || nb.length < 10) return false;
+  return na === nb;
 }
 
 // Pre-configured rate limiters

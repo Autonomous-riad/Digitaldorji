@@ -29,6 +29,10 @@ authRouter.post('/login', (req: Request, res: Response) => {
     return res.status(401).json({ error: 'Invalid email or password' });
   }
 
+  if (user.active === false) {
+    return res.status(403).json({ error: 'This account has been deactivated. Please contact support.' });
+  }
+
   if (check.needsRehash) {
     db.mutate(data => {
       const target = data.users.find(u => u.id === user.id);
@@ -299,6 +303,39 @@ authRouter.get('/me', requireAuth, (req: AuthenticatedRequest, res: Response) =>
   });
 });
 
+// Update currently authenticated user's profile (works for customer, staff, and admin)
+authRouter.put('/profile', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  const userId = req.user.id;
+  const { name, phone, address, city, gender } = req.body || {};
+  let updatedUser: User | undefined;
+
+  db.mutate(data => {
+    const user = data.users.find(u => u.id === userId);
+    if (user) {
+      if (typeof name === 'string' && name.trim().length >= 2) user.name = name.trim();
+      if (typeof phone === 'string') user.phone = phone.trim();
+      if (typeof address === 'string') user.address = address.trim();
+      if (typeof city === 'string' && city.trim()) user.city = city.trim();
+      if (gender === 'men' || gender === 'women') user.gender = gender;
+      updatedUser = user;
+    }
+  });
+
+  if (!updatedUser) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
+  const { password: _, ...safeUser } = updatedUser;
+  res.json({
+    message: 'Profile updated successfully',
+    user: safeUser,
+    profile: safeUser
+  });
+});
+
 // Verify Master Admin Session strictly on the server side
 authRouter.get('/verify-admin', requireAuth, (req: AuthenticatedRequest, res: Response) => {
   if (!req.user || req.user.role !== 'admin' || req.user.active === false) {
@@ -398,17 +435,27 @@ authRouter.post('/phone-otp/send', (req: Request, res: Response) => {
     });
   }
 
-  // Cryptographically random 6-digit OTP in production; predictable sandbox code only in non-production
+  // In production without an SMS provider configured, fail cleanly instead of generating an undeliverable code
   const isProd = process.env.NODE_ENV === 'production';
+  const hasSmsProvider = Boolean(process.env.SMS_API_KEY && process.env.SMS_API_URL);
+  if (isProd && !hasSmsProvider) {
+    return res.status(503).json({
+      error: 'SMS verification is not configured yet. Please sign in with your email and password.',
+      code: 'SMS_PROVIDER_NOT_CONFIGURED'
+    });
+  }
+
+  // Cryptographically random 6-digit OTP when SMS provider is live; predictable dev test code in non-production
   const code = isProd ? String(crypto.randomInt(100000, 1000000)) : '123456';
   otpStore.set(digits, { code, expiresAt: now + OTP_TTL_MS, attempts: 0, sentAt: now });
 
   res.json({
     success: true,
     phone: formattedPhone,
+    devMode: !isProd,
     message: isProd
       ? `Verification code sent to ${formattedPhone}. Valid for 5 minutes.`
-      : `OTP sent to ${formattedPhone} (Preview code: ${code})`
+      : `OTP sent to ${formattedPhone} (Dev test code: ${code})`
   });
 });
 
@@ -423,20 +470,23 @@ authRouter.post('/phone-otp/verify', (req: Request, res: Response) => {
   }
 
   const record = otpStore.get(digits);
-  const isProd = process.env.NODE_ENV === 'production';
 
-  if (record && record.attempts >= MAX_OTP_ATTEMPTS) {
+  if (!record) {
+    return res.status(401).json({ error: 'No active verification code found. Please request an OTP first.' });
+  }
+
+  if (record.attempts >= MAX_OTP_ATTEMPTS) {
     otpStore.delete(digits);
     return res.status(429).json({ error: 'Too many invalid OTP attempts. Please request a new code.' });
   }
 
-  const isValidStoredOtp = Boolean(record && record.expiresAt > Date.now() && record.code === otpToken);
-  const isDemoFallback = !isProd && otpToken === '123456';
+  if (record.expiresAt <= Date.now()) {
+    otpStore.delete(digits);
+    return res.status(401).json({ error: 'Verification code expired. Please request a new code.' });
+  }
 
-  if (!isValidStoredOtp && !isDemoFallback) {
-    if (record) {
-      record.attempts += 1;
-    }
+  if (record.code !== otpToken) {
+    record.attempts += 1;
     return res.status(401).json({ error: 'Invalid or expired OTP verification code.' });
   }
 
@@ -449,6 +499,12 @@ authRouter.post('/phone-otp/verify', (req: Request, res: Response) => {
   if (user && (user.role === 'admin' || user.role === 'staff')) {
     return res.status(401).json({
       error: 'Unable to sign in with this mobile number.'
+    });
+  }
+
+  if (user && user.active === false) {
+    return res.status(403).json({
+      error: 'This account has been deactivated. Please contact support.'
     });
   }
 

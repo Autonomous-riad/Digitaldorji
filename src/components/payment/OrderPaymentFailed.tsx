@@ -18,12 +18,13 @@ interface OrderPaymentFailedProps {
 
 export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNumber }) => {
   const { navigate } = useRouter();
-  const { lang, t, setActiveStep } = useTailor();
+  const { lang, t, setActiveStep, pickupAddress } = useTailor();
   const isBn = lang === 'bn';
 
   const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const reason = query.get('reason') || 'payment_declined';
   const rawErrorMsg = query.get('error') || '';
+  const orderPhone = query.get('phone') || pickupAddress?.phone || '';
 
   const [isSwitchingCod, setIsSwitchingCod] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
@@ -71,6 +72,7 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
       const res = await paymentApi.initiatePayment({
         orderNumber,
         payment_method: 'cod',
+        phone: orderPhone || undefined,
       });
       if (res.redirectUrl) {
         navigate(res.redirectUrl);

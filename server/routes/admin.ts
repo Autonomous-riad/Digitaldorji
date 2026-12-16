@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { db, restoreBespokeOrderInventory, restoreReadyMadeOrderInventory } from '../db';
-import { requireAdmin, requireStaffOrAdmin, AuthenticatedRequest, hashPassword } from '../auth';
+import { requireAdmin, requireStaffOrAdmin, AuthenticatedRequest, hashPassword, revokeAllSessionsForUser } from '../auth';
 import {
   requirePermission,
   requireAnyPermission,
@@ -20,9 +20,8 @@ import { renderSmsTemplate } from '../lib/smsTemplates';
 
 export const adminRouter = Router();
 
-// Unauthenticated Admin / Shop Master Login Route
+// Unauthenticated Admin / Shop Master Login Route (POST only, rate-limited at mount)
 adminRouter.post('/login', handleAdminLogin);
-adminRouter.all('/login', handleAdminLogin);
 
 // Apply requireStaffOrAdmin to ALL protected workshop admin API endpoints
 adminRouter.use(requireStaffOrAdmin);
@@ -693,6 +692,11 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
           restoreReadyMadeOrderInventory(data, rmOrder, note || 'Order Cancelled by Admin');
         }
         updatedOrder = mapReadyMadeOrderToAdminOrder(rmOrder);
+        createdNotif = createAdminOrderNotification(
+          updatedOrder,
+          updatedOrder.currentStage || status,
+          note || `Order status updated to ${nextRmStatus}`
+        );
       }
     }
   });
@@ -1293,6 +1297,14 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
     return res.status(404).json({ error: 'User not found' });
   }
 
+  // Immediately revoke all active sessions if account was suspended or password was reset
+  const shouldRevokeSessions =
+    updatedUser.active === false ||
+    (Boolean(password) && String(password).trim().length > 0);
+  if (shouldRevokeSessions) {
+    revokeAllSessionsForUser(id);
+  }
+
   const { password: _, ...safeUser } = updatedUser;
   res.json({ message: 'User updated successfully', user: safeUser });
 });
@@ -1321,6 +1333,8 @@ adminRouter.delete('/users/:id', requirePermission('staff', 'delete'), (req: Aut
   if (!deleted) {
     return res.status(404).json({ error: 'User not found' });
   }
+
+  revokeAllSessionsForUser(id);
 
   res.json({ message: 'User removed successfully' });
 });
@@ -1364,16 +1378,25 @@ adminRouter.post('/products', requirePermission('catalog', 'create'), (req: Auth
   res.status(201).json({ message: 'Garment added successfully', garment: newGarment });
 });
 
-// PUT /api/admin/products/:id - Update product/garment
+// PUT /api/admin/products/:id - Update product/garment (allowlisted fields only)
 adminRouter.put('/products/:id', requirePermission('catalog', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const updates = req.body;
+  const updates = req.body || {};
 
   let updatedGarment: any = null;
   db.mutate(data => {
     const g = (data.garments || []).find(item => item.id === id);
     if (g) {
-      Object.assign(g, updates);
+      if (typeof updates.name_en === 'string' && updates.name_en.trim()) g.name_en = updates.name_en.trim();
+      if (typeof updates.name_bn === 'string') g.name_bn = updates.name_bn.trim();
+      if (typeof updates.slug === 'string' && updates.slug.trim()) g.slug = updates.slug.trim();
+      if (updates.gender === 'men' || updates.gender === 'women') g.gender = updates.gender;
+      if (updates.base_price !== undefined && Number.isFinite(Number(updates.base_price))) g.base_price = Math.max(0, Number(updates.base_price));
+      if (updates.fabric_yards !== undefined && Number.isFinite(Number(updates.fabric_yards))) g.fabric_yards = Math.max(0.5, Number(updates.fabric_yards));
+      if (updates.delivery_days !== undefined && Number.isFinite(Number(updates.delivery_days))) g.delivery_days = Math.max(0, Number(updates.delivery_days));
+      if (Array.isArray(updates.measurement_schema)) g.measurement_schema = updates.measurement_schema;
+      if (typeof updates.image_url === 'string') g.image_url = updates.image_url.trim();
+      if (typeof updates.is_active === 'boolean') g.is_active = updates.is_active;
       updatedGarment = g;
     }
   });
@@ -1528,16 +1551,22 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
     (o) => o.stage !== 'cancelled' && o.stage !== 'returned' && o.paymentStatus !== 'refunded'
   );
 
-  // Date boundaries
+  // Date boundaries aligned to Bangladesh Standard Time (UTC+6) to match Dashboard
   const now = new Date();
-  const todayStr = now.toISOString().split('T')[0];
+  const todayStr = toDhakaDateKey(now);
   const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
   const monthAgo = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
 
   const matchesTimeframe = (dateStr: string | undefined, tf: 'daily' | 'weekly' | 'monthly' | 'lifetime'): boolean => {
     if (tf === 'lifetime') return true;
     if (!dateStr) return false;
-    if (tf === 'daily') return dateStr.startsWith(todayStr);
+    if (tf === 'daily') {
+      // Handle YYYY-MM-DD date-only strings (e.g. expenses) and full ISO timestamps consistently in Dhaka time
+      if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) {
+        return dateStr.trim() === todayStr;
+      }
+      return toDhakaDateKey(dateStr) === todayStr;
+    }
     const parsed = new Date(dateStr);
     if (Number.isNaN(parsed.getTime())) return false;
     return tf === 'weekly' ? parsed >= weekAgo : parsed >= monthAgo;
@@ -2632,6 +2661,7 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
           timestamp: new Date().toISOString(),
           note: dispatchNote
         });
+        createdNotif = createAdminOrderNotification(mapReadyMadeOrderToAdminOrder(rmOrder), currentStage, dispatchNote);
       }
       updatedOrder = rmOrder;
     }
@@ -2804,6 +2834,18 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
         timestamp: nowIso,
         note: cleanNote || `Logistics status updated to ${LOGISTICS_STATUS_LABELS[resolvedStatus].en}`,
       });
+      const mappedRmForNotif = mapReadyMadeOrderToAdminOrder(rmOrder);
+      const rmStageForNotif =
+        resolvedStatus === 'delivered'
+          ? 'delivered'
+          : resolvedStatus === 'on_the_way'
+          ? 'out_for_delivery'
+          : mappedRmForNotif.currentStage;
+      createdNotif = createAdminOrderNotification(
+        mappedRmForNotif,
+        rmStageForNotif,
+        cleanNote || `Logistics status: ${LOGISTICS_STATUS_LABELS[resolvedStatus].en}`
+      );
       updatedOrder = rmOrder;
     }
   });
@@ -2822,7 +2864,7 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
   });
 });
 
-// PUT /api/admin/orders/:id/route-metrics - Persist operational route distance/ETA summary on an order
+// PUT /api/admin/orders/:id/route-metrics - Persist operational route distance/ETA summary on an order (Bespoke + Ready-Made)
 adminRouter.put('/orders/:id/route-metrics', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { pickupRouteSummary, deliveryRouteSummary } = req.body || {};
@@ -2853,20 +2895,30 @@ adminRouter.put('/orders/:id/route-metrics', requirePermission('orders', 'edit')
   let updatedOrder: any = null;
   db.mutate(data => {
     const order: any = (data.orders || []).find(o => o.id === id || o.orderNumber === id);
-    if (!order) return;
-    if (validPickup) {
-      order.pickupRouteSummary = validPickup;
-      if (order.pickupAddress) order.pickupAddress.routeSummary = validPickup;
-      const linkedPickup: any = (data.pickups || []).find(
-        p => p.orderId === order.id || p.order_id === order.id || p.orderNumber === order.orderNumber
-      );
-      if (linkedPickup) linkedPickup.pickupRouteSummary = validPickup;
+    if (order) {
+      if (validPickup) {
+        order.pickupRouteSummary = validPickup;
+        if (order.pickupAddress) order.pickupAddress.routeSummary = validPickup;
+        const linkedPickup: any = (data.pickups || []).find(
+          p => p.orderId === order.id || p.order_id === order.id || p.orderNumber === order.orderNumber
+        );
+        if (linkedPickup) linkedPickup.pickupRouteSummary = validPickup;
+      }
+      if (validDelivery) {
+        order.deliveryRouteSummary = validDelivery;
+        if (order.deliveryAddress) order.deliveryAddress.routeSummary = validDelivery;
+      }
+      updatedOrder = order;
+      return;
     }
-    if (validDelivery) {
-      order.deliveryRouteSummary = validDelivery;
-      if (order.deliveryAddress) order.deliveryAddress.routeSummary = validDelivery;
+
+    const rmOrder: any = (data.ready_made_orders || []).find(ro => ro.id === id || ro.order_number === id);
+    if (rmOrder) {
+      if (validPickup) rmOrder.pickupRouteSummary = validPickup;
+      if (validDelivery) rmOrder.deliveryRouteSummary = validDelivery;
+      rmOrder.updated_at = new Date().toISOString();
+      updatedOrder = rmOrder;
     }
-    updatedOrder = order;
   });
 
   if (!updatedOrder) {

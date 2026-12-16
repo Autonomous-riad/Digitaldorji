@@ -1,7 +1,16 @@
 import { Router, Request, Response } from 'express';
-import { db, Payment, Notification, restoreBespokeOrderInventory, restoreReadyMadeOrderInventory } from '../db';
+import {
+  db,
+  Payment,
+  Notification,
+  restoreBespokeOrderInventory,
+  restoreReadyMadeOrderInventory,
+  redeductBespokeOrderInventory,
+  redeductReadyMadeOrderInventory
+} from '../db';
 import { sslcommerz } from '../sslcommerz';
-import { AuthenticatedRequest } from '../auth';
+import { AuthenticatedRequest, optionalAuth } from '../auth';
+import { phonesMatchStrict } from '../lib/security';
 import { requirePermission } from '../lib/permissions';
 import { broadcastServerNotification } from './realtime';
 
@@ -70,16 +79,17 @@ function getAppBaseUrl(req: Request): string {
  * Initiates an SSLCommerz payment session for an order.
  * Accepts order_id and optional order_data.
  */
-paymentRouter.post('/initiate', async (req: Request, res: Response) => {
+paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   const { order_id, orderId, orderNumber, order_data } = req.body;
 
   const targetId = order_id || orderId;
   const targetNumber = orderNumber || order_data?.orderNumber;
 
   let order: any = null;
+  let isReadyMadeTarget = false;
   const data = db.getData();
 
-  // Find existing order
+  // Find existing bespoke order
   if (targetId) {
     order = data.orders.find(o => o.id === targetId || o.orderNumber === targetId);
   }
@@ -94,13 +104,17 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
       (targetNumber && ro.order_number === targetNumber)
     );
     if (rmo) {
+      isReadyMadeTarget = true;
       order = {
         id: rmo.id,
         orderNumber: rmo.order_number,
+        userId: rmo.customer_id,
         customerName: rmo.customer_name,
         customerPhone: rmo.customer_phone,
         customerEmail: rmo.customer_email,
         grandTotal: rmo.total,
+        paymentMethod: rmo.payment_method,
+        paymentStatus: rmo.payment_status,
         currentStage: 'ready_made_confirmed',
         pickupAddress: {
           fullName: rmo.customer_name,
@@ -115,52 +129,76 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
     }
   }
 
-  // If order does not exist yet but client sent order_data, upsert it with proper stage & stock handling
-  if (!order && order_data) {
-    const isShopFabric = order_data.fabricDetails?.fabricSource === 'shop_fabric' || order_data.fabricSource === 'shop_fabric';
-    const initialStage = isShopFabric ? 'fabric_received_at_shop' : 'pickup_scheduled';
-    order = {
-      ...order_data,
-      id: order_data.id || `ord-${Date.now().toString(36)}`,
-      orderNumber: order_data.orderNumber || `DB-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-      orderType: isShopFabric ? 'fabric_and_tailoring' : 'custom_own_fabric',
-      fabricSource: isShopFabric ? 'shop_fabric' : 'customer_provided',
-      createdAt: order_data.createdAt || new Date().toISOString(),
-      currentStage: order_data.currentStage || initialStage,
-      statusHistory: order_data.statusHistory || [],
-    };
-    db.mutate(d => {
-      d.orders.unshift(order);
+  if (!order) {
+    return res.status(404).json({ error: 'Order not found. Please place the order before initiating payment.' });
+  }
+
+  const orderPaymentStatus = String(order.paymentStatus || '').toLowerCase();
+  if (orderPaymentStatus === 'paid' || orderPaymentStatus === 'cod_collected') {
+    return res.status(409).json({
+      error: 'This order has already been paid.',
+      code: 'ORDER_ALREADY_PAID'
     });
   }
 
-  if (!order) {
-    return res.status(404).json({ error: 'Order not found. Please provide valid order_id or order_data.' });
-  }
-
-  // Handle COD flow directly if requested
+  // Handle COD flow directly if requested — requires ownership verification
   if (req.body.payment_method === 'cod' || order.paymentMethod === 'cod') {
+    const orderPhone = order.customerPhone || order.pickupAddress?.phone || '';
+    const suppliedPhone = String(
+      req.body.phone || req.body.customerPhone || req.body.customer_phone || order_data?.customerPhone || order_data?.pickupAddress?.phone || ''
+    );
+    const isStaffOrAdmin = Boolean(req.user && (req.user.role === 'admin' || req.user.role === 'staff'));
+    const isOwner = Boolean(req.user && order.userId && req.user.id === order.userId);
+    const phoneAuthorized =
+      phonesMatchStrict(req.user?.phone, orderPhone) ||
+      phonesMatchStrict(suppliedPhone, orderPhone);
+
+    // If order is switching from non-COD or reactivating from cancelled, require ownership verification
+    if (!isStaffOrAdmin && !isOwner && !phoneAuthorized) {
+      return res.status(403).json({
+        error: 'Verification required: please authenticate or provide the matching order phone number to update payment method.',
+        code: 'PAYMENT_OWNERSHIP_REQUIRED'
+      });
+    }
+
+    let stockError: string | null = null;
     db.mutate(d => {
-      const o = d.orders.find(item => item.id === order.id);
-      if (o) {
-        const isShopFab = o.fabricSource === 'shop_fabric' || o.fabricDetails?.fabricSource === 'shop_fabric';
-        if (o.currentStage === 'cancelled' || o.status === 'cancelled') {
-          o.currentStage = isShopFab ? 'fabric_received_at_shop' : 'pickup_scheduled';
-          o.status = 'active';
+      if (!isReadyMadeTarget) {
+        const o = d.orders.find(item => item.id === order.id);
+        if (o) {
+          if (o.inventoryRestocked) {
+            const rededuct = redeductBespokeOrderInventory(d, o, 'Order Reactivated (Switched to COD)');
+            if (!rededuct.ok) {
+              stockError = rededuct.error || 'Insufficient inventory to reactivate order.';
+              return;
+            }
+          }
+          const isShopFab = o.fabricSource === 'shop_fabric' || o.fabricDetails?.fabricSource === 'shop_fabric';
+          if (o.currentStage === 'cancelled' || o.status === 'cancelled') {
+            o.currentStage = isShopFab ? 'fabric_received_at_shop' : 'pickup_scheduled';
+            o.status = 'active';
+          }
+          o.paymentMethod = 'cod';
+          o.paymentStatus = 'cod_pending';
+          o.balanceDue = o.grandTotal;
+          if (!o.statusHistory) o.statusHistory = [];
+          o.statusHistory.push({
+            stage: o.currentStage,
+            timestamp: new Date().toISOString(),
+            noteEn: `Cash on Delivery selected. ৳${o.grandTotal} to be collected upon physical delivery.`,
+            noteBn: `ক্যাশ অন ডেলিভারি নির্বাচিত। ডেলিভারির সময় ৳${o.grandTotal} সংগ্রহ করা হবে।`,
+          });
         }
-        o.paymentMethod = 'cod';
-        o.paymentStatus = 'cod_pending';
-        o.balanceDue = o.grandTotal;
-        if (!o.statusHistory) o.statusHistory = [];
-        o.statusHistory.push({
-          stage: o.currentStage,
-          timestamp: new Date().toISOString(),
-          noteEn: `Cash on Delivery selected. ৳${o.grandTotal} to be collected upon physical delivery.`,
-          noteBn: `ক্যাশ অন ডেলিভারি নির্বাচিত। ডেলিভারির সময় ৳${o.grandTotal} সংগ্রহ করা হবে।`,
-        });
       } else if (d.ready_made_orders) {
         const rmo = d.ready_made_orders.find(item => item.id === order.id || item.order_number === order.orderNumber);
         if (rmo) {
+          if ((rmo as any).inventoryRestocked) {
+            const rededuct = redeductReadyMadeOrderInventory(d, rmo, 'Order Reactivated (Switched to COD)');
+            if (!rededuct.ok) {
+              stockError = rededuct.error || 'Insufficient inventory to reactivate order.';
+              return;
+            }
+          }
           rmo.payment_method = 'cod';
           rmo.payment_status = 'pending';
           rmo.order_status = 'Confirmed';
@@ -185,6 +223,10 @@ paymentRouter.post('/initiate', async (req: Request, res: Response) => {
         }
       }
     });
+
+    if (stockError) {
+      return res.status(409).json({ error: stockError, code: 'INSUFFICIENT_STOCK_ON_RETRY' });
+    }
 
     const codPhone = order.customerPhone || order.pickupAddress?.phone || '';
     return res.json({
@@ -346,6 +388,10 @@ async function processSuccessfulPayment(payload: any, res: Response) {
     }
 
     if (matchedOrder) {
+      if (matchedOrder.inventoryRestocked) {
+        redeductBespokeOrderInventory(d, matchedOrder, 'Online Payment Retry Succeeded');
+      }
+
       matchedOrder.paymentStatus = 'paid';
       matchedOrder.advancePaid = verifiedAmount;
       matchedOrder.balanceDue = 0;
@@ -409,6 +455,10 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         relOrder.updated_at = new Date().toISOString();
       }
     } else if (matchedReadyMadeOrder) {
+      if ((matchedReadyMadeOrder as any).inventoryRestocked) {
+        redeductReadyMadeOrderInventory(d, matchedReadyMadeOrder, 'Online Payment Retry Succeeded');
+      }
+
       matchedReadyMadeOrder.payment_status = 'paid';
       matchedReadyMadeOrder.order_status = 'Confirmed';
       matchedReadyMadeOrder.payment_method = valData.card_type || payload.card_type || 'sslcommerz';
@@ -539,62 +589,71 @@ paymentRouter.post('/fail', (req: Request, res: Response) => {
   const { tran_id, value_a, error } = req.body;
   const orderNumber = value_a;
 
-  db.mutate(d => {
-    const order = d.orders.find(o => (orderNumber && o.orderNumber === orderNumber) || (tran_id && o.latestTranId === tran_id));
-    if (order) {
-      order.paymentStatus = 'failed';
-      order.currentStage = 'cancelled';
-      order.status = 'cancelled';
-      restoreBespokeOrderInventory(d, order, 'Online Payment Failed');
-      if (!order.statusHistory) order.statusHistory = [];
-      order.statusHistory.push({
-        stage: 'cancelled',
-        timestamp: new Date().toISOString(),
-        noteEn: `Online payment attempt failed via SSLCommerz: ${error || 'Declined'}. Inventory restored.`,
-        noteBn: `এসএসএলকমার্জ পেমেন্ট ব্যর্থ হয়েছে: ${error || 'প্রত্যাখ্যাত'}। স্টক পুনরুদ্ধার করা হয়েছে।`,
-      });
+  // Require matching active tran_id and never cancel an already-paid order
+  if (tran_id && typeof tran_id === 'string') {
+    db.mutate(d => {
+      const order = d.orders.find(o => o.latestTranId && o.latestTranId === tran_id);
+      if (order) {
+        if (order.paymentStatus === 'paid' || order.paymentStatus === 'cod_collected') {
+          return;
+        }
+        order.paymentStatus = 'failed';
+        order.currentStage = 'cancelled';
+        order.status = 'cancelled';
+        restoreBespokeOrderInventory(d, order, 'Online Payment Failed');
+        if (!order.statusHistory) order.statusHistory = [];
+        order.statusHistory.push({
+          stage: 'cancelled',
+          timestamp: new Date().toISOString(),
+          noteEn: `Online payment attempt failed via SSLCommerz: ${error || 'Declined'}. Inventory restored.`,
+          noteBn: `এসএসএলকমার্জ পেমেন্ট ব্যর্থ হয়েছে: ${error || 'প্রত্যাখ্যাত'}। স্টক পুনরুদ্ধার করা হয়েছে।`,
+        });
 
-      d.payments.unshift({
-        id: `pay-${Date.now().toString(36)}`,
-        order_id: order.id,
-        provider: 'sslcommerz',
-        provider_txn_id: tran_id || null,
-        amount: Number(req.body.amount || order.grandTotal || 0),
-        status: 'failed',
-        raw_response: req.body,
-        created_at: new Date().toISOString(),
-      });
-    } else if (d.ready_made_orders) {
-      const rmo = d.ready_made_orders.find(ro => (orderNumber && ro.order_number === orderNumber) || (tran_id && (ro as any).latest_tran_id === tran_id));
-      if (rmo) {
-        rmo.payment_status = 'failed';
-        rmo.order_status = 'Cancelled';
-        restoreReadyMadeOrderInventory(d, rmo, 'Online Payment Failed');
-        for (const childOrder of d.orders) {
-          if (childOrder.parentCartOrderNumber === rmo.order_number) {
-            childOrder.paymentStatus = 'failed';
-            childOrder.currentStage = 'cancelled';
-            childOrder.status = 'cancelled';
-            restoreBespokeOrderInventory(d, childOrder, 'Parent Cart Online Payment Failed');
-            if (!childOrder.statusHistory) childOrder.statusHistory = [];
-            childOrder.statusHistory.push({
-              stage: 'cancelled',
-              timestamp: new Date().toISOString(),
-              noteEn: `Parent cart payment failed for #${rmo.order_number}. Order cancelled and inventory restored.`,
-              noteBn: `প্যারেন্ট কার্ট অর্ডার #${rmo.order_number}-এর পেমেন্ট ব্যর্থ হওয়ায় অর্ডার বাতিল ও স্টক পুনরুদ্ধার করা হয়েছে।`,
-            });
+        d.payments.unshift({
+          id: `pay-${Date.now().toString(36)}`,
+          order_id: order.id,
+          provider: 'sslcommerz',
+          provider_txn_id: tran_id,
+          amount: Number(req.body.amount || order.grandTotal || 0),
+          status: 'failed',
+          raw_response: req.body,
+          created_at: new Date().toISOString(),
+        });
+      } else if (d.ready_made_orders) {
+        const rmo = d.ready_made_orders.find(ro => (ro as any).latest_tran_id && (ro as any).latest_tran_id === tran_id);
+        if (rmo) {
+          if (rmo.payment_status === 'paid') {
+            return;
+          }
+          rmo.payment_status = 'failed';
+          rmo.order_status = 'Cancelled';
+          restoreReadyMadeOrderInventory(d, rmo, 'Online Payment Failed');
+          for (const childOrder of d.orders) {
+            if (childOrder.parentCartOrderNumber === rmo.order_number) {
+              childOrder.paymentStatus = 'failed';
+              childOrder.currentStage = 'cancelled';
+              childOrder.status = 'cancelled';
+              restoreBespokeOrderInventory(d, childOrder, 'Parent Cart Online Payment Failed');
+              if (!childOrder.statusHistory) childOrder.statusHistory = [];
+              childOrder.statusHistory.push({
+                stage: 'cancelled',
+                timestamp: new Date().toISOString(),
+                noteEn: `Parent cart payment failed for #${rmo.order_number}. Order cancelled and inventory restored.`,
+                noteBn: `প্যারেন্ট কার্ট অর্ডার #${rmo.order_number}-এর পেমেন্ট ব্যর্থ হওয়ায় অর্ডার বাতিল ও স্টক পুনরুদ্ধার করা হয়েছে।`,
+              });
+            }
           }
         }
       }
-    }
-  });
+    });
+  }
 
-  const redirectNumber = orderNumber || (tran_id ? tran_id.split('-')[0] : 'failed');
+  const redirectNumber = orderNumber || (tran_id ? String(tran_id).split('-')[0] : 'failed');
   res.redirect(`/order/${redirectNumber}/failed?reason=payment_failed&error=${encodeURIComponent(error || 'Transaction Declined')}`);
 });
 
 paymentRouter.get('/fail', (req: Request, res: Response) => {
-  const { tran_id, value_a, error } = req.query;
+  const { value_a, error } = req.query;
   const redirectNumber = (value_a as string) || 'failed';
   res.redirect(`/order/${redirectNumber}/failed?reason=payment_failed&error=${encodeURIComponent((error as string) || 'Transaction Declined')}`);
 });
@@ -607,57 +666,66 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
   const { tran_id, value_a } = req.body;
   const orderNumber = value_a;
 
-  db.mutate(d => {
-    const order = d.orders.find(o => (orderNumber && o.orderNumber === orderNumber) || (tran_id && o.latestTranId === tran_id));
-    if (order) {
-      order.paymentStatus = 'cancelled';
-      order.currentStage = 'cancelled';
-      order.status = 'cancelled';
-      restoreBespokeOrderInventory(d, order, 'Online Payment Cancelled by Customer');
-      if (!order.statusHistory) order.statusHistory = [];
-      order.statusHistory.push({
-        stage: 'cancelled',
-        timestamp: new Date().toISOString(),
-        noteEn: 'Online payment cancelled by customer at payment gateway. Inventory restored.',
-        noteBn: 'গ্রাহক দ্বারা পেমেন্ট গেটওয়েতে লেনদেন বাতিল করা হয়েছে। স্টক পুনরুদ্ধার করা হয়েছে।',
-      });
+  // Require matching active tran_id and never cancel an already-paid order
+  if (tran_id && typeof tran_id === 'string') {
+    db.mutate(d => {
+      const order = d.orders.find(o => o.latestTranId && o.latestTranId === tran_id);
+      if (order) {
+        if (order.paymentStatus === 'paid' || order.paymentStatus === 'cod_collected') {
+          return;
+        }
+        order.paymentStatus = 'cancelled';
+        order.currentStage = 'cancelled';
+        order.status = 'cancelled';
+        restoreBespokeOrderInventory(d, order, 'Online Payment Cancelled by Customer');
+        if (!order.statusHistory) order.statusHistory = [];
+        order.statusHistory.push({
+          stage: 'cancelled',
+          timestamp: new Date().toISOString(),
+          noteEn: 'Online payment cancelled by customer at payment gateway. Inventory restored.',
+          noteBn: 'গ্রাহক দ্বারা পেমেন্ট গেটওয়েতে লেনদেন বাতিল করা হয়েছে। স্টক পুনরুদ্ধার করা হয়েছে।',
+        });
 
-      d.payments.unshift({
-        id: `pay-${Date.now().toString(36)}`,
-        order_id: order.id,
-        provider: 'sslcommerz',
-        provider_txn_id: tran_id || null,
-        amount: Number(req.body.amount || order.grandTotal || 0),
-        status: 'cancelled',
-        raw_response: req.body,
-        created_at: new Date().toISOString(),
-      });
-    } else if (d.ready_made_orders) {
-      const rmo = d.ready_made_orders.find(ro => (orderNumber && ro.order_number === orderNumber) || (tran_id && (ro as any).latest_tran_id === tran_id));
-      if (rmo) {
-        rmo.payment_status = 'failed';
-        rmo.order_status = 'Cancelled';
-        restoreReadyMadeOrderInventory(d, rmo, 'Online Payment Cancelled by Customer');
-        for (const childOrder of d.orders) {
-          if (childOrder.parentCartOrderNumber === rmo.order_number) {
-            childOrder.paymentStatus = 'cancelled';
-            childOrder.currentStage = 'cancelled';
-            childOrder.status = 'cancelled';
-            restoreBespokeOrderInventory(d, childOrder, 'Parent Cart Online Payment Cancelled by Customer');
-            if (!childOrder.statusHistory) childOrder.statusHistory = [];
-            childOrder.statusHistory.push({
-              stage: 'cancelled',
-              timestamp: new Date().toISOString(),
-              noteEn: `Parent cart payment cancelled by customer for #${rmo.order_number}. Inventory restored.`,
-              noteBn: `গ্রাহক প্যারেন্ট কার্ট অর্ডার #${rmo.order_number}-এর পেমেন্ট বাতিল করায় স্টক পুনরুদ্ধার করা হয়েছে।`,
-            });
+        d.payments.unshift({
+          id: `pay-${Date.now().toString(36)}`,
+          order_id: order.id,
+          provider: 'sslcommerz',
+          provider_txn_id: tran_id,
+          amount: Number(req.body.amount || order.grandTotal || 0),
+          status: 'cancelled',
+          raw_response: req.body,
+          created_at: new Date().toISOString(),
+        });
+      } else if (d.ready_made_orders) {
+        const rmo = d.ready_made_orders.find(ro => (ro as any).latest_tran_id && (ro as any).latest_tran_id === tran_id);
+        if (rmo) {
+          if (rmo.payment_status === 'paid') {
+            return;
+          }
+          rmo.payment_status = 'failed';
+          rmo.order_status = 'Cancelled';
+          restoreReadyMadeOrderInventory(d, rmo, 'Online Payment Cancelled by Customer');
+          for (const childOrder of d.orders) {
+            if (childOrder.parentCartOrderNumber === rmo.order_number) {
+              childOrder.paymentStatus = 'cancelled';
+              childOrder.currentStage = 'cancelled';
+              childOrder.status = 'cancelled';
+              restoreBespokeOrderInventory(d, childOrder, 'Parent Cart Online Payment Cancelled by Customer');
+              if (!childOrder.statusHistory) childOrder.statusHistory = [];
+              childOrder.statusHistory.push({
+                stage: 'cancelled',
+                timestamp: new Date().toISOString(),
+                noteEn: `Parent cart payment cancelled by customer for #${rmo.order_number}. Inventory restored.`,
+                noteBn: `গ্রাহক প্যারেন্ট কার্ট অর্ডার #${rmo.order_number}-এর পেমেন্ট বাতিল করায় স্টক পুনরুদ্ধার করা হয়েছে।`,
+              });
+            }
           }
         }
       }
-    }
-  });
+    });
+  }
 
-  const redirectNumber = orderNumber || (tran_id ? tran_id.split('-')[0] : 'cancelled');
+  const redirectNumber = orderNumber || (tran_id ? String(tran_id).split('-')[0] : 'cancelled');
   res.redirect(`/order/${redirectNumber}/failed?reason=payment_cancelled`);
 });
 
@@ -669,19 +737,123 @@ paymentRouter.get('/cancel', (req: Request, res: Response) => {
 /**
  * POST /api/payment/ipn
  * Instant Payment Notification webhook from SSLCommerz.
+ * Handles both bespoke orders and Ready-Made / mixed-cart orders (plus linked child orders).
  */
 paymentRouter.post('/ipn', async (req: Request, res: Response) => {
-  const { val_id, tran_id, status } = req.body;
+  const { val_id, tran_id, status, value_a, value_b, amount } = req.body;
   console.log(`[SSLCommerz IPN] received for tran_id: ${tran_id}, status: ${status}, val_id: ${val_id}`);
 
   if (val_id && (status === 'VALID' || status === 'VALIDATED')) {
-    const validation = await sslcommerz.validatePayment(val_id);
+    const validation = await sslcommerz.validatePayment(val_id, amount);
     if (validation.isValid) {
+      const valData = validation.data;
+      const effectiveTrxId = valData.bank_tran_id || valData.tran_id || tran_id;
+      const verifiedAmount = parseFloat(valData.amount || amount || '0') || 0;
+
       db.mutate(d => {
-        const order = d.orders.find(o => o.latestTranId === tran_id || tran_id?.startsWith(o.orderNumber));
-        if (order && order.paymentStatus !== 'paid') {
+        const order = d.orders.find(
+          o =>
+            (tran_id && o.latestTranId === tran_id) ||
+            (value_a && o.orderNumber === value_a) ||
+            (value_b && o.id === value_b)
+        );
+        const rmo = !order
+          ? (d.ready_made_orders || []).find(
+              ro =>
+                (tran_id && (ro as any).latest_tran_id === tran_id) ||
+                (value_a && ro.order_number.toUpperCase() === String(value_a).toUpperCase()) ||
+                (value_b && ro.id === value_b)
+            )
+          : null;
+
+        const targetId = order ? order.id : rmo?.id;
+        if (!targetId) return;
+
+        const alreadyRecorded = d.payments.some(
+          p =>
+            p.order_id === targetId &&
+            (p.status === 'paid' || p.status === 'advance_paid') &&
+            ((effectiveTrxId && p.provider_txn_id === effectiveTrxId) || (val_id && p.raw_response?.val_id === val_id))
+        );
+        if (alreadyRecorded) return;
+
+        if (order) {
+          if (order.inventoryRestocked) {
+            redeductBespokeOrderInventory(d, order, 'IPN Payment Confirmation');
+          }
+          const isShopFab = order.fabricSource === 'shop_fabric' || order.fabricDetails?.fabricSource === 'shop_fabric';
+          if (order.currentStage === 'cancelled' || order.status === 'cancelled') {
+            order.currentStage = isShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
+            order.status = isShopFab ? 'cutting_in_progress' : 'active';
+          }
           order.paymentStatus = 'paid';
-          order.paymentTrxId = validation.data.bank_tran_id || tran_id;
+          order.paymentMethod = 'sslcommerz';
+          order.paymentTrxId = effectiveTrxId;
+          order.advancePaid = verifiedAmount || order.grandTotal;
+          order.balanceDue = 0;
+
+          d.payments.unshift({
+            id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`,
+            order_id: order.id,
+            provider: 'sslcommerz',
+            provider_txn_id: effectiveTrxId,
+            amount: verifiedAmount || Number(order.grandTotal || 0),
+            status: 'paid',
+            raw_response: valData,
+            created_at: new Date().toISOString(),
+          });
+          const relOrder = d.relational_orders?.find(ro => ro.order_number === order.orderNumber || ro.id === order.id);
+          if (relOrder) {
+            relOrder.payment_status = 'paid';
+            relOrder.updated_at = new Date().toISOString();
+          }
+        } else if (rmo) {
+          if ((rmo as any).inventoryRestocked) {
+            redeductReadyMadeOrderInventory(d, rmo, 'IPN Payment Confirmation');
+          }
+          rmo.payment_status = 'paid';
+          rmo.order_status = 'Confirmed';
+          const rawCardType = String(valData.card_type || '').toLowerCase();
+          rmo.payment_method = rawCardType.includes('bkash')
+            ? 'bkash'
+            : rawCardType.includes('nagad')
+              ? 'nagad'
+              : 'card';
+          (rmo as any).payment_gateway = valData.card_type || 'sslcommerz';
+          (rmo as any).payment_trx_id = effectiveTrxId;
+          rmo.updated_at = new Date().toISOString();
+          rmo.status_history = rmo.status_history || [];
+          rmo.status_history.push({
+            status: 'Confirmed',
+            timestamp: new Date().toISOString(),
+            note: `Online payment confirmed via SSLCommerz IPN (TrxID: ${effectiveTrxId})`
+          });
+
+          for (const childOrder of d.orders) {
+            if (childOrder.parentCartOrderNumber === rmo.order_number) {
+              const isChildShopFab = childOrder.fabricSource === 'shop_fabric' || childOrder.fabricDetails?.fabricSource === 'shop_fabric';
+              if (childOrder.currentStage === 'cancelled' || childOrder.status === 'cancelled') {
+                childOrder.currentStage = isChildShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
+                childOrder.status = isChildShopFab ? 'cutting_in_progress' : 'active';
+              }
+              childOrder.paymentStatus = 'paid';
+              childOrder.paymentMethod = 'sslcommerz';
+              childOrder.paymentTrxId = effectiveTrxId;
+              childOrder.advancePaid = childOrder.grandTotal;
+              childOrder.balanceDue = 0;
+            }
+          }
+
+          d.payments.unshift({
+            id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`,
+            order_id: rmo.id,
+            provider: 'sslcommerz',
+            provider_txn_id: effectiveTrxId,
+            amount: verifiedAmount || Number(rmo.total || 0),
+            status: 'paid',
+            raw_response: valData,
+            created_at: new Date().toISOString(),
+          });
         }
       });
     }
@@ -766,6 +938,23 @@ paymentRouter.post('/refund', requirePermission('orders', 'edit'), async (req: A
               note: `Refund of ৳${refundAmount} processed via SSLCommerz (Ref ID: ${refundResult.refund_ref_id || 'N/A'}). Reason: ${reason || 'Customer request'}`,
             });
             ro.updated_at = new Date().toISOString();
+
+            // Sync linked child tailoring orders created from a mixed cart
+            for (const childOrder of d.orders) {
+              if (childOrder.parentCartOrderNumber === ro.order_number) {
+                childOrder.paymentStatus = 'refunded';
+                childOrder.currentStage = 'cancelled';
+                childOrder.status = 'cancelled';
+                childOrder.inventoryRestocked = true;
+                if (!childOrder.statusHistory) childOrder.statusHistory = [];
+                childOrder.statusHistory.push({
+                  stage: 'cancelled',
+                  timestamp: new Date().toISOString(),
+                  noteEn: `Parent cart order #${ro.order_number} refunded via SSLCommerz. Child tailoring order marked refunded.`,
+                  noteBn: `প্যারেন্ট কার্ট অর্ডার #${ro.order_number} রিফান্ড হওয়ায় সংযুক্ত টেইলারিং অর্ডারটি রিফান্ডেড হিসেবে চিহ্নিত হয়েছে।`,
+                });
+              }
+            }
           }
         }
 

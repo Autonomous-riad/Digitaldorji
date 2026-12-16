@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { db, RelationalOrder } from '../db';
 import { optionalAuth, AuthenticatedRequest } from '../auth';
+import { phonesMatchStrict } from '../lib/security';
 import {
   validatePickupEligibility,
   evaluateStoreFreeZone,
@@ -11,18 +12,6 @@ import {
 import { renderSmsTemplate } from '../lib/smsTemplates';
 
 export const ordersRouter = Router();
-
-// Helper to normalize phone numbers for comparison
-function normalizePhone(phone: string): string {
-  if (!phone) return '';
-  // Remove non-digit characters
-  const digits = phone.replace(/\D/g, '');
-  // If starts with 880 (Bangladesh country code), strip 88
-  if (digits.startsWith('880')) {
-    return digits.slice(2);
-  }
-  return digits;
-}
 
 function sanitizeFormattedAddress(value: unknown, fallbackParts: Array<string | undefined>): string {
   if (typeof value === 'string' && value.trim().length > 0) {
@@ -186,7 +175,6 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
 
   const samplePickupBlocked =
     isSampleRunnerPickup &&
-    !orderData.isDemo &&
     (sampleMapEval.hasCoordinates
       ? !sampleMapEval.isInsideFreeZone
       : !matchedSamplePickupFreeZone);
@@ -207,7 +195,7 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     matchedConfiguredPickupZone?.approxDistanceKm ??
     orderData.pickupAddress?.distanceFromShopKm;
 
-  if (orderType === 'custom_own_fabric' && !orderData.isDemo) {
+  if (orderType === 'custom_own_fabric') {
     if (pickupMapEval.hasCoordinates) {
       if (!pickupMapEval.isInsideFreeZone) {
         return res.status(400).json({
@@ -398,6 +386,109 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
         routeSummary: separateDeliveryRouteSummary,
       };
 
+  // Authoritative server-side pricing & coupon recalculation (never trust client totals or paymentStatus)
+  const catalogGarment = db.getGarmentsCatalog().find((g: any) => g.id === orderData.garment?.id);
+  const catalogFabric = isShopFabric && selectedFabricId
+    ? db.getFabricsCatalog().find((f: any) => f.id === selectedFabricId)
+    : undefined;
+
+  const resolvedBasePrice = catalogGarment
+    ? Math.max(0, Number(catalogGarment.basePrice) || 0)
+    : Math.max(0, Number(orderData.garment?.basePrice) || 0);
+
+  let resolvedCustomizationTotal = 0;
+  const selectedCustoms = orderData.selectedCustomizations && typeof orderData.selectedCustomizations === 'object'
+    ? orderData.selectedCustomizations
+    : {};
+  if (catalogGarment && Array.isArray(catalogGarment.customizationGroups)) {
+    for (const grp of catalogGarment.customizationGroups) {
+      const chosenOptId = selectedCustoms[grp.id];
+      if (chosenOptId) {
+        const matchedOpt = (grp.options || []).find((o: any) => o.id === chosenOptId);
+        if (matchedOpt) {
+          resolvedCustomizationTotal += Math.max(0, Number(matchedOpt.priceDelta) || 0);
+        }
+      }
+    }
+  }
+  const hasMonogram = Boolean(orderData.stitchingSpecs?.hasMonogram || orderData.fabricDetails?.stitchingSpecs?.hasMonogram);
+  if (hasMonogram) {
+    resolvedCustomizationTotal += 80;
+  }
+
+  const resolvedFabricCost = isShopFabric && catalogFabric
+    ? Math.round(requiredGaz * Math.max(0, Number(catalogFabric.pricePerGaz) || 0))
+    : 0;
+
+  const resolvedLiningFee = Boolean(orderData.fabricDetails?.needLiningAstra) ? 150 : 0;
+
+  const urgency = orderData.deliveryUrgency === 'urgent'
+    ? 'urgent'
+    : orderData.deliveryUrgency === 'express'
+    ? 'express'
+    : 'standard';
+  const expressFlat = Math.max(0, typeof settings.expressFee === 'number' ? settings.expressFee : 0);
+  const expressMarkup = Math.round(resolvedBasePrice * (Math.max(0, Number(settings.expressMarkupPercent) || 0) / 100));
+  const resolvedDeliverySpeedFee = urgency === 'urgent'
+    ? (expressFlat * 2) + expressMarkup
+    : urgency === 'express'
+    ? expressFlat + expressMarkup
+    : 0;
+
+  const subtotalBeforePickup =
+    resolvedBasePrice + resolvedCustomizationTotal + resolvedFabricCost + resolvedLiningFee;
+
+  const defaultPickupFee = deliveryMapEval.isInsideFreeZone
+    ? (settings.localPickupFee ?? settings.standardPickupFee ?? 60)
+    : isDeliveryChattogram
+    ? (settings.chattogramCityDeliveryFee ?? settings.standardPickupFee ?? 80)
+    : (settings.nationwideCourierFee ?? settings.standardPickupFee ?? 120);
+
+  const resolvedDoorstepPickupFee = (() => {
+    if (settings.standardPickupFee === 0) return 0;
+    const freeThreshold = settings.freePickupMinAmount;
+    if (typeof freeThreshold === 'number' && freeThreshold >= 0 && subtotalBeforePickup >= freeThreshold) {
+      return 0;
+    }
+    if (matchedConfiguredDeliveryZone) {
+      return resolveZoneDeliveryFee(matchedConfiguredDeliveryZone, defaultPickupFee);
+    }
+    return Math.max(0, Number(defaultPickupFee) || 0);
+  })();
+
+  let resolvedDiscountAmount = 0;
+  let resolvedPromoCode: string | undefined = undefined;
+  const rawPromo = typeof orderData.appliedPromoCode === 'string' ? orderData.appliedPromoCode.trim().toUpperCase() : '';
+  if (rawPromo) {
+    const matchedCoupon = db.getCoupons().find(c => c.code.toUpperCase() === rawPromo && c.active);
+    const notExpired = !matchedCoupon?.expires_at || new Date(matchedCoupon.expires_at).getTime() >= Date.now();
+    const underLimit = !matchedCoupon?.usage_limit || (matchedCoupon.used_count || 0) < matchedCoupon.usage_limit;
+    if (matchedCoupon && notExpired && underLimit && subtotalBeforePickup >= (matchedCoupon.min_order_amount || 0)) {
+      resolvedPromoCode = matchedCoupon.code;
+      if (matchedCoupon.discount_type === 'percentage') {
+        resolvedDiscountAmount = Math.round((subtotalBeforePickup * matchedCoupon.discount_value) / 100);
+        if (matchedCoupon.max_discount && resolvedDiscountAmount > matchedCoupon.max_discount) {
+          resolvedDiscountAmount = matchedCoupon.max_discount;
+        }
+      } else {
+        resolvedDiscountAmount = matchedCoupon.discount_value;
+      }
+      resolvedDiscountAmount = Math.max(0, Math.min(subtotalBeforePickup, resolvedDiscountAmount));
+    }
+  }
+
+  const resolvedGrandTotal = Math.max(
+    0,
+    subtotalBeforePickup + resolvedDeliverySpeedFee + resolvedDoorstepPickupFee - resolvedDiscountAmount
+  );
+
+  const allowedPaymentMethods = new Set(['cod', 'pay_after_pickup', 'sslcommerz', 'bkash', 'nagad', 'rocket', 'card']);
+  const resolvedPaymentMethod = allowedPaymentMethods.has(orderData.paymentMethod) ? orderData.paymentMethod : 'cod';
+  const resolvedPaymentStatus =
+    resolvedPaymentMethod === 'cod' || resolvedPaymentMethod === 'pay_after_pickup'
+      ? 'pay_on_delivery'
+      : 'pending';
+
   // Create unified order record
   const newOrder = {
     id: orderId,
@@ -415,7 +506,7 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     measurements: orderData.measurements || {},
     selectedSizePreset: orderData.selectedSizePreset,
     referenceClothDetails: orderData.referenceClothDetails,
-    selectedCustomizations: orderData.selectedCustomizations || {},
+    selectedCustomizations: selectedCustoms,
     fabricDetails: orderData.fabricDetails || {
       fabricSource: 'customer_provided',
       hasFabricAtHome: true,
@@ -428,50 +519,25 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     deliveryAddress: normalizedDeliveryAddress,
     distanceFromShopKm: calculatedDistanceKm,
     deliveryMode: deliveryMapEval.isInsideFreeZone || isDeliveryChattogram ? 'local_rider' : 'nationwide_courier',
-    deliveryUrgency: orderData.deliveryUrgency || 'standard',
+    deliveryUrgency: urgency,
     estimatedDeliveryDate,
-    
-    // Pricing (preserve explicit 0 / Free fees cleanly & zone customFee)
-    basePrice: orderData.basePrice ?? orderData.garment.basePrice ?? 0,
-    customizationTotal: orderData.customizationTotal ?? 0,
-    fabricCost: orderData.fabricCost ?? 0,
-    liningFee: orderData.liningFee ?? 0,
-    deliverySpeedFee: orderData.deliverySpeedFee ?? 0,
-    doorstepPickupFee: (() => {
-      if (settings.standardPickupFee === 0) {
-        return 0;
-      }
-      const subtotalBeforePickup =
-        Number(orderData.basePrice ?? orderData.garment.basePrice ?? 0) +
-        Number(orderData.customizationTotal ?? 0) +
-        Number(orderData.fabricCost ?? 0) +
-        Number(orderData.liningFee ?? 0);
-      const freeThreshold = settings.freePickupMinAmount;
-      if (typeof freeThreshold === 'number' && freeThreshold >= 0 && subtotalBeforePickup >= freeThreshold) {
-        return 0;
-      }
-      if (matchedConfiguredDeliveryZone) {
-        return resolveZoneDeliveryFee(matchedConfiguredDeliveryZone, orderData.doorstepPickupFee ?? 0);
-      }
-      return orderData.doorstepPickupFee ?? 0;
-    })(),
-    discountAmount: orderData.discountAmount ?? 0,
-    appliedPromoCode: orderData.appliedPromoCode,
-    grandTotal: (() => {
-      const clientFee = Number(orderData.doorstepPickupFee ?? 0);
-      if (matchedConfiguredDeliveryZone) {
-        const expectedZoneFee = resolveZoneDeliveryFee(matchedConfiguredDeliveryZone, clientFee);
-        if (clientFee !== expectedZoneFee) {
-          return Math.max(0, Number(orderData.grandTotal ?? 0) - clientFee + expectedZoneFee);
-        }
-      }
-      return orderData.grandTotal ?? 0;
-    })(),
 
-    // Payment details
-    paymentMethod: orderData.paymentMethod || 'cod',
-    paymentStatus: orderData.paymentStatus || (orderData.paymentMethod === 'cod' || orderData.paymentMethod === 'pay_after_pickup' ? 'pay_on_delivery' : 'paid'),
-    paymentTrxId: orderData.paymentTrxId,
+    // Server-verified pricing
+    basePrice: resolvedBasePrice,
+    customizationTotal: resolvedCustomizationTotal,
+    fabricCost: resolvedFabricCost,
+    liningFee: resolvedLiningFee,
+    deliverySpeedFee: resolvedDeliverySpeedFee,
+    doorstepPickupFee: resolvedDoorstepPickupFee,
+    discountAmount: resolvedDiscountAmount,
+    appliedPromoCode: resolvedPromoCode,
+    grandTotal: resolvedGrandTotal,
+
+    // Payment details (online orders always start pending until gateway validation)
+    paymentMethod: resolvedPaymentMethod,
+    paymentStatus: resolvedPaymentStatus,
+    balanceDue: resolvedGrandTotal,
+    paymentTrxId: undefined,
 
     // Workshop & manual logistics status
     currentStage: isShopFabric ? 'cutting_in_progress' : 'pickup_scheduled',
@@ -633,6 +699,14 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       }
     }
 
+    // Increment coupon usage count if an Admin Coupon was applied
+    if (resolvedPromoCode && Array.isArray(data.coupons)) {
+      const usedCoupon = data.coupons.find(c => c.code.toUpperCase() === resolvedPromoCode.toUpperCase());
+      if (usedCoupon) {
+        usedCoupon.used_count = (usedCoupon.used_count || 0) + 1;
+      }
+    }
+
     // Create pickup record for customer own-fabric OR Sample Runner Pickup
     if (
       newOrder.fabricDetails.fabricSource === 'customer_own' ||
@@ -722,12 +796,11 @@ function handleTrackOrder(req: Request, res: Response) {
   }
 
   const cleanOrderId = orderIdQuery.trim().toLowerCase();
-  const cleanPhone = normalizePhone(phoneQuery);
 
   const orders = db.getData().orders;
   const readyMadeOrders = db.getReadyMadeOrders();
 
-  // Check exact match on master unified/ready-made orders first so RM-... does not match child RM-...-T1
+  // Require exact orderNumber or ID match (no partial substring matching)
   const exactRM = readyMadeOrders.find(ro => {
     const num = (ro.order_number || '').toLowerCase();
     const id = (ro.id || '').toLowerCase();
@@ -739,23 +812,14 @@ function handleTrackOrder(req: Request, res: Response) {
     : orders.find(o => {
         const num = (o.orderNumber || '').toLowerCase();
         const id = (o.id || '').toLowerCase();
-        return num === cleanOrderId || id === cleanOrderId || num.includes(cleanOrderId);
+        return num === cleanOrderId || id === cleanOrderId;
       });
 
   if (!matchedOrder) {
-    const matchedRM =
-      exactRM ||
-      readyMadeOrders.find(ro => {
-        const num = (ro.order_number || '').toLowerCase();
-        const id = (ro.id || '').toLowerCase();
-        return num === cleanOrderId || id === cleanOrderId || num.includes(cleanOrderId);
-      });
+    const matchedRM = exactRM;
 
     if (matchedRM) {
-      const rmPhone = normalizePhone(matchedRM.customer_phone || '');
-      const phoneMatches = Boolean(
-        cleanPhone && rmPhone && (rmPhone === cleanPhone || rmPhone.endsWith(cleanPhone) || cleanPhone.endsWith(rmPhone))
-      );
+      const phoneMatches = phonesMatchStrict(phoneQuery, matchedRM.customer_phone);
       if (!phoneMatches) {
         return res.status(403).json({
           error: 'Security Verification Failed: The phone number entered does not match the contact number for this Order ID.',
@@ -865,13 +929,10 @@ function handleTrackOrder(req: Request, res: Response) {
       : 'custom_own_fabric';
   }
 
-  // Verify customer phone number for both bespoke and ready-made orders
-  const orderPhone1 = normalizePhone(matchedOrder.customerPhone || '');
-  const orderPhone2 = normalizePhone(matchedOrder.pickupAddress?.phone || '');
-
+  // Verify customer phone number strictly (min 10 normalized digits)
   const phoneMatches =
-    Boolean(cleanPhone && orderPhone1 && (orderPhone1 === cleanPhone || orderPhone1.endsWith(cleanPhone) || cleanPhone.endsWith(orderPhone1))) ||
-    Boolean(cleanPhone && orderPhone2 && (orderPhone2 === cleanPhone || orderPhone2.endsWith(cleanPhone) || cleanPhone.endsWith(orderPhone2)));
+    phonesMatchStrict(phoneQuery, matchedOrder.customerPhone) ||
+    phonesMatchStrict(phoneQuery, matchedOrder.pickupAddress?.phone);
 
   if (!phoneMatches) {
     return res.status(403).json({
@@ -930,17 +991,14 @@ ordersRouter.get('/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res:
   }
 
   // 4. Authenticated customer whose registered phone matches
-  const targetPhone = normalizePhone(targetOrder.customerPhone || targetOrder.pickupAddress?.phone || targetOrder.customer_phone || '');
-  if (req.user && req.user.phone) {
-    const userPhone = normalizePhone(req.user.phone);
-    if (userPhone && targetPhone && (userPhone === targetPhone || targetPhone.endsWith(userPhone) || userPhone.endsWith(targetPhone))) {
-      return res.json({ success: true, order: targetOrder, isReadyMade: !!rmOrder });
-    }
+  const targetPhone = targetOrder.customerPhone || targetOrder.pickupAddress?.phone || targetOrder.customer_phone || '';
+  if (req.user && req.user.phone && phonesMatchStrict(req.user.phone, targetPhone)) {
+    return res.json({ success: true, order: targetOrder, isReadyMade: !!rmOrder });
   }
 
-  // 5. Unauthenticated guest or phone-based verification
-  const providedPhone = normalizePhone((req.query.phone || req.headers['x-order-phone'] || '') as string);
-  if (providedPhone && targetPhone && (providedPhone === targetPhone || targetPhone.endsWith(providedPhone) || providedPhone.endsWith(targetPhone))) {
+  // 5. Unauthenticated guest or phone-based verification (strict full phone match)
+  const providedPhone = String(req.query.phone || req.headers['x-order-phone'] || '');
+  if (phonesMatchStrict(providedPhone, targetPhone)) {
     return res.json({ success: true, order: targetOrder, isReadyMade: !!rmOrder });
   }
 

@@ -289,10 +289,13 @@ export const CheckoutModal: React.FC = () => {
       return;
     }
 
+    if (isSubmitting) return;
     setIsSubmitting(true);
 
     try {
+      const idempotencyKey = `rm_idemp_${cleanPhone}_${cart.map(i => `${i.variant_id}x${i.quantity}`).join('_')}_${Math.floor(Date.now() / 15000)}`;
       const payload = {
+        idempotency_key: idempotencyKey,
         customer_name: customerName.trim(),
         customer_phone: cleanPhone,
         customer_email: customerEmail.trim(),
@@ -342,7 +345,10 @@ export const CheckoutModal: React.FC = () => {
       };
 
       const token = getStoredToken();
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': idempotencyKey
+      };
       if (token) {
         headers['Authorization'] = `Bearer ${token}`;
       }
@@ -363,12 +369,13 @@ export const CheckoutModal: React.FC = () => {
       if (paymentMethod !== 'cod') {
         const initRes = await fetch('/api/payment/initiate', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             order_id: data.data.id,
             orderNumber: data.data.order_number,
             payment_method: paymentMethod,
-            advance_type: 'full'
+            advance_type: 'full',
+            phone: cleanPhone
           })
         });
 

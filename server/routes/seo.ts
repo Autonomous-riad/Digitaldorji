@@ -9,6 +9,15 @@ function getBaseUrl(req: Request): string {
   return `${protocol}://${host}`;
 }
 
+function escapeXml(value: string): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 /**
  * GET /sitemap.xml
  * Generates XML Sitemap including all pages, categories, and garment styles
@@ -34,30 +43,28 @@ seoRouter.get('/sitemap.xml', (req: Request, res: Response) => {
     { loc: `${baseUrl}/contact`, priority: '0.5', changefreq: 'monthly' },
   ];
 
-  // Dynamic garment catalog routes
-  const garments = db.getGarmentsCatalog();
-  const garmentRoutes = garments.map((g: any) => ({
-    loc: `${baseUrl}/catalog`,
-    priority: '0.8',
-    changefreq: 'weekly',
-  }));
-
   // Dynamic ready-made products routes
-  const readyMadeProducts = db.getReadyMadeProducts().filter(p => p.status === 'published');
+  const readyMadeProducts = db.getReadyMadeProducts().filter(p => p.status === 'published' && p.slug);
   const productRoutes = readyMadeProducts.map(p => ({
-    loc: `${baseUrl}/ready-made/${p.slug}`,
+    loc: `${baseUrl}/ready-made/${encodeURIComponent(p.slug)}`,
     priority: '0.8',
     changefreq: 'weekly',
   }));
 
-  const allUrls = [...staticRoutes, ...garmentRoutes, ...productRoutes];
+  // Deduplicate all sitemap URLs cleanly
+  const seen = new Set<string>();
+  const allUrls = [...staticRoutes, ...productRoutes].filter(u => {
+    if (seen.has(u.loc)) return false;
+    seen.add(u.loc);
+    return true;
+  });
 
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${allUrls
   .map(
     url => `  <url>
-    <loc>${url.loc}</loc>
+    <loc>${escapeXml(url.loc)}</loc>
     <lastmod>${currentDate}</lastmod>
     <changefreq>${url.changefreq}</changefreq>
     <priority>${url.priority}</priority>
@@ -79,6 +86,8 @@ seoRouter.get('/robots.txt', (req: Request, res: Response) => {
 Allow: /
 Disallow: /admin
 Disallow: /admin/*
+Disallow: /staff
+Disallow: /staff/*
 Disallow: /api/*
 
 Sitemap: ${baseUrl}/sitemap.xml

@@ -2,7 +2,7 @@ import React from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
-import { canAccessRoute } from '../../utils/permissions';
+import { canAccessRoute, canAccessStaffRoute, isDeliveryStaffUser } from '../../utils/permissions';
 import { ShoppingBag, Scissors, Truck, Users } from 'lucide-react';
 
 export const AdminOrdersHubBar: React.FC = () => {
@@ -11,43 +11,72 @@ export const AdminOrdersHubBar: React.FC = () => {
   const { t } = useTailor();
 
   const basePath = currentPath.split('?')[0];
-  // Never show the admin hub bar inside the dedicated Staff Portal
-  if (basePath.startsWith('/staff')) return null;
+  const isStaffPortal = basePath.startsWith('/staff');
 
-  const tabs = [
-    {
-      id: 'orders',
-      path: '/admin/orders',
-      matchPaths: ['/admin/orders'],
-      icon: ShoppingBag,
-      labelEn: 'All Orders',
-      labelBn: 'সকল অর্ডার'
-    },
-    {
-      id: 'workshop',
-      path: '/admin/production',
-      matchPaths: ['/admin/production'],
-      icon: Scissors,
-      labelEn: 'Workshop',
-      labelBn: 'সেলাই ওয়ার্কশপ'
-    },
-    {
-      id: 'logistics',
-      path: '/admin/logistics',
-      matchPaths: ['/admin/logistics', '/admin/pickups', '/admin/delivery'],
-      icon: Truck,
-      labelEn: 'Pickups & Delivery',
-      labelBn: 'পিকআপ ও ডেলিভারি'
-    },
-    {
-      id: 'customers',
-      path: '/admin/customers',
-      matchPaths: ['/admin/customers', '/admin/measurements'],
-      icon: Users,
-      labelEn: 'Customers & Sizing',
-      labelBn: 'গ্রাহক ও মাপ'
-    }
-  ].filter((tab) => canAccessRoute(user, tab.path));
+  // Delivery riders use the dedicated Pickups & Delivery hub instead of the Orders/Workshop switcher
+  if (isStaffPortal && isDeliveryStaffUser(user)) return null;
+
+  const tabs = isStaffPortal
+    ? [
+        {
+          id: 'orders',
+          path: '/staff/orders',
+          matchPaths: ['/staff/orders'],
+          icon: ShoppingBag,
+          labelEn: 'All Orders',
+          labelBn: 'সকল অর্ডার'
+        },
+        {
+          id: 'workshop',
+          path: '/staff/production',
+          matchPaths: ['/staff/production'],
+          icon: Scissors,
+          labelEn: 'Tailoring Workshop',
+          labelBn: 'সেলাই ওয়ার্কশপ'
+        },
+        {
+          id: 'customers',
+          path: '/staff/customers',
+          matchPaths: ['/staff/customers'],
+          icon: Users,
+          labelEn: 'Customers & Sizing',
+          labelBn: 'গ্রাহক ও মাপ'
+        }
+      ].filter((tab) => canAccessStaffRoute(user, tab.path))
+    : [
+        {
+          id: 'orders',
+          path: '/admin/orders',
+          matchPaths: ['/admin/orders'],
+          icon: ShoppingBag,
+          labelEn: 'All Orders',
+          labelBn: 'সকল অর্ডার'
+        },
+        {
+          id: 'workshop',
+          path: '/admin/production',
+          matchPaths: ['/admin/production'],
+          icon: Scissors,
+          labelEn: 'Workshop',
+          labelBn: 'সেলাই ওয়ার্কশপ'
+        },
+        {
+          id: 'logistics',
+          path: '/admin/logistics',
+          matchPaths: ['/admin/logistics', '/admin/pickups', '/admin/delivery'],
+          icon: Truck,
+          labelEn: 'Pickups & Delivery',
+          labelBn: 'পিকআপ ও ডেলিভারি'
+        },
+        {
+          id: 'customers',
+          path: '/admin/customers',
+          matchPaths: ['/admin/customers', '/admin/measurements'],
+          icon: Users,
+          labelEn: 'Customers & Sizing',
+          labelBn: 'গ্রাহক ও মাপ'
+        }
+      ].filter((tab) => canAccessRoute(user, tab.path));
 
   if (tabs.length <= 1) return null;
 

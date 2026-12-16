@@ -161,6 +161,12 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setUser(res.profile);
         return;
       }
+    } else {
+      const res = await authApi.updateProfile(data);
+      if (res.user || res.profile) {
+        setUser(res.user || res.profile);
+        return;
+      }
     }
     const updated = {
       ...user,
