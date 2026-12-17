@@ -1969,7 +1969,7 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
         const customFee =
           z.customFee !== undefined && z.customFee !== '' && z.customFee !== null && Number.isFinite(Number(z.customFee))
             ? Math.max(0, Number(z.customFee))
-            : 0;
+            : undefined;
         const zoneRadiusKm =
           z.zoneRadiusKm !== undefined && z.zoneRadiusKm !== '' && z.zoneRadiusKm !== null && Number.isFinite(Number(z.zoneRadiusKm))
             ? Math.min(25, Math.max(0.2, Number(z.zoneRadiusKm)))
@@ -1982,7 +1982,7 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
           districtId,
           thanaId,
           enabled: z.enabled !== false,
-          customFee,
+          ...(customFee !== undefined ? { customFee } : {}),
           zoneRadiusKm,
           ...(lat !== undefined ? { lat } : {}),
           ...(lng !== undefined ? { lng } : {}),
@@ -1990,12 +1990,19 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
         };
       });
 
+    const effectiveLocalFee =
+      typeof updates.localPickupFee === 'number'
+        ? updates.localPickupFee
+        : typeof existingSettings.localPickupFee === 'number'
+        ? existingSettings.localPickupFee
+        : 0;
     updates.freePickupZones = sanitizedZones;
     updates.activeZones = sanitizedZones
       .filter((z: any) => z.enabled)
       .map((z: any) => {
         const distPart = typeof z.approxDistanceKm === 'number' ? ` (${z.approxDistanceKm.toFixed(1)} km)` : '';
-        const feePart = z.customFee > 0 ? ` · ৳${z.customFee}` : ' · Free';
+        const zoneFee = typeof z.customFee === 'number' ? z.customFee : effectiveLocalFee;
+        const feePart = zoneFee > 0 ? ` · ৳${zoneFee}` : ' · Free';
         return `${z.nameEn}${distPart}${feePart}`;
       });
   }

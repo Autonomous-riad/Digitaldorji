@@ -1120,18 +1120,14 @@ export function getDeliveryChargeForDistrict(
     standardPickupFee?: number;
   }
 ): number {
-  if (feeOverrides?.standardPickupFee === 0) {
-    return 0;
-  }
   if (typeof distanceFromShopKm === 'number' && !Number.isNaN(distanceFromShopKm) && distanceFromShopKm <= maxRadiusKm) {
-    return feeOverrides?.localPickupFee ?? feeOverrides?.standardPickupFee ?? 60; // Within local service zone
+    return typeof feeOverrides?.localPickupFee === 'number' ? feeOverrides.localPickupFee : 0; // Within local service zone
   }
   const district = getDistrictById(districtIdOrName);
-  if (!district) return feeOverrides?.chattogramCityDeliveryFee ?? feeOverrides?.standardPickupFee ?? 80;
-  if (district.id === 'chattogram') {
-    return feeOverrides?.chattogramCityDeliveryFee ?? feeOverrides?.standardPickupFee ?? 80; // Chattogram city outside radius
+  if (district?.id === 'chattogram') {
+    return typeof feeOverrides?.chattogramCityDeliveryFee === 'number' ? feeOverrides.chattogramCityDeliveryFee : 60; // Within Chattogram district outside local zone
   }
-  return feeOverrides?.nationwideCourierFee ?? feeOverrides?.standardPickupFee ?? district.deliveryCharge ?? 120; // Nationwide courier outside Chattogram
+  return typeof feeOverrides?.nationwideCourierFee === 'number' ? feeOverrides.nationwideCourierFee : 130; // Outside Chattogram district (nationwide)
 }
 
 export function getThanasForDistrict(districtIdOrName: string): ThanaArea[] {

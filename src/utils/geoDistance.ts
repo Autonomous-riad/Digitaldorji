@@ -473,6 +473,27 @@ export function validatePickupEligibility(
   };
 }
 
+export const DEFAULT_LOCAL_DELIVERY_FEE = 0;
+export const DEFAULT_CHATTOGRAM_DISTRICT_FEE = 60;
+export const DEFAULT_OUTSIDE_CHATTOGRAM_FEE = 130;
+
+export type DeliveryPricingTier =
+  | 'local_zone'
+  | 'chattogram_district'
+  | 'outside_chattogram';
+
+export function isChattogramDistrictValue(district?: string | null): boolean {
+  const norm = (district || '').toLowerCase().trim();
+  if (!norm) return false;
+  return (
+    norm === 'chattogram' ||
+    norm === 'chittagong' ||
+    norm === 'চট্টগ্রাম' ||
+    norm === 'chattogram district' ||
+    norm === 'chittagong district'
+  );
+}
+
 export const DEFAULT_FREE_PICKUP_ZONES: FreePickupZone[] = OXYGEN_CHATTOGRAM_ZONES.filter(
   (z) => z.approxDistanceKm <= DEFAULT_SERVICE_RADIUS_KM
 ).map((z) => ({
@@ -485,7 +506,6 @@ export const DEFAULT_FREE_PICKUP_ZONES: FreePickupZone[] = OXYGEN_CHATTOGRAM_ZON
   lat: z.lat,
   lng: z.lng,
   approxDistanceKm: z.approxDistanceKm,
-  customFee: 0,
   zoneRadiusKm: 1.0,
 }));
 
@@ -507,7 +527,7 @@ export function resolveZoneDeliveryFee(
   if (typeof zone.customFee === 'number' && Number.isFinite(zone.customFee) && zone.customFee >= 0) {
     return zone.customFee;
   }
-  return 0;
+  return fallbackFee;
 }
 
 export function findMatchingConfiguredZone(
@@ -522,9 +542,22 @@ export function findMatchingConfiguredZone(
   },
   options?: { freeOnly?: boolean }
 ): FreePickupZone | undefined {
+  if (
+    criteria.freePickupZoneId === '__outside_local__' ||
+    criteria.oxygenZoneId === '__outside_local__'
+  ) {
+    return undefined;
+  }
+
   const allEnabled = resolveConfiguredFreePickupZones(configured).filter((z) => z.enabled !== false);
   const zones = options?.freeOnly ? allEnabled.filter(isFreePickupEligibleZone) : allEnabled;
   if (zones.length === 0) return undefined;
+
+  const rawDistNorm = (criteria.district || '').trim().toLowerCase();
+  const distNorm =
+    rawDistNorm === 'chittagong' || rawDistNorm === 'চট্টগ্রাম' ? 'chattogram' : rawDistNorm;
+  const districtMatches = (z: FreePickupZone) =>
+    !distNorm || z.districtId.toLowerCase() === distNorm;
 
   const candidateIds = [
     criteria.freePickupZoneId,
@@ -535,20 +568,28 @@ export function findMatchingConfiguredZone(
     .filter(Boolean);
 
   for (const id of candidateIds) {
-    const byId = zones.find((z) => z.id === id);
+    const byId = zones.find((z) => z.id === id && districtMatches(z));
     if (byId) return byId;
   }
 
-  // Fallback exact area name match within same district if customer typed/kept zone name cleanly
+  // Fallback exact area name match within same district
   const areaNorm = (criteria.area || '').trim().toLowerCase();
-  const distNorm = (criteria.district || '').trim().toLowerCase();
   if (areaNorm) {
     const byName = zones.find(
       (z) =>
-        (!distNorm || z.districtId.toLowerCase() === distNorm) &&
+        districtMatches(z) &&
         (z.nameEn.toLowerCase() === areaNorm || z.nameBn === criteria.area)
     );
     if (byName) return byName;
+  }
+
+  // Fallback thana match within same district when customer selected a local-zone thana
+  const thanaNorm = (criteria.thana || '').trim().toLowerCase();
+  if (thanaNorm && candidateIds.length === 0) {
+    const byThana = zones.find(
+      (z) => districtMatches(z) && (z.thanaId || '').toLowerCase() === thanaNorm
+    );
+    if (byThana) return byThana;
   }
 
   return undefined;
@@ -567,4 +608,171 @@ export function findMatchingFreePickupZone(
 ): FreePickupZone | undefined {
   return findMatchingConfiguredZone(configured, criteria, { freeOnly: true });
 }
+
+export interface DeliveryPricingInput {
+  district?: string | null;
+  thana?: string | null;
+  area?: string | null;
+  freePickupZoneId?: string | null;
+  selectedPickupZoneId?: string | null;
+  oxygenZoneId?: string | null;
+  customerLat?: number | null;
+  customerLng?: number | null;
+  orderSubtotal?: number;
+  settings?: {
+    shopLat?: number | null;
+    shopLng?: number | null;
+    pickupServiceRadiusKm?: number | null;
+    freePickupZones?: FreePickupZone[] | null;
+    localPickupFee?: number | null;
+    chattogramCityDeliveryFee?: number | null;
+    nationwideCourierFee?: number | null;
+    freePickupMinAmount?: number | null;
+  } | null;
+}
+
+export interface DeliveryPricingResolution {
+  tier: DeliveryPricingTier;
+  isInsideLocalZone: boolean;
+  isChattogramDistrict: boolean;
+  fee: number;
+  baseTierFee: number;
+  waivedByFreeMin: boolean;
+  localFee: number;
+  chattogramDistrictFee: number;
+  outsideChattogramFee: number;
+  distanceKm: number | null;
+  matchedZone?: FreePickupZone;
+}
+
+/**
+ * Unified 3-tier delivery charge resolver shared by Shop Fabric Tailoring,
+ * Ready-Made Garments checkout, and authoritative server-side order creation:
+ *  1) Inside Admin Local Delivery Zone -> localPickupFee (default ৳0, customizable; free-min applies here only)
+ *  2) Outside Local Zone, Within Chittagong District -> chattogramCityDeliveryFee (default ৳60, always charged)
+ *  3) Outside Local Zone, Outside Chittagong District -> nationwideCourierFee (default ৳130, always charged)
+ */
+export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPricingResolution {
+  const settings = input.settings;
+  const localFee =
+    typeof settings?.localPickupFee === 'number' &&
+    Number.isFinite(settings.localPickupFee) &&
+    settings.localPickupFee >= 0
+      ? settings.localPickupFee
+      : DEFAULT_LOCAL_DELIVERY_FEE;
+  const chattogramDistrictFee =
+    typeof settings?.chattogramCityDeliveryFee === 'number' &&
+    Number.isFinite(settings.chattogramCityDeliveryFee) &&
+    settings.chattogramCityDeliveryFee >= 0
+      ? settings.chattogramCityDeliveryFee
+      : DEFAULT_CHATTOGRAM_DISTRICT_FEE;
+  const outsideChattogramFee =
+    typeof settings?.nationwideCourierFee === 'number' &&
+    Number.isFinite(settings.nationwideCourierFee) &&
+    settings.nationwideCourierFee >= 0
+      ? settings.nationwideCourierFee
+      : DEFAULT_OUTSIDE_CHATTOGRAM_FEE;
+
+  const enabledZones = resolveConfiguredFreePickupZones(settings?.freePickupZones).filter(
+    (z) => z.enabled !== false
+  );
+
+  const mapEval = evaluateAdminServiceArea(
+    input.customerLat,
+    input.customerLng,
+    settings?.shopLat,
+    settings?.shopLng,
+    settings?.pickupServiceRadiusKm,
+    enabledZones
+  );
+
+  let isInsideLocalZone = false;
+  let matchedZone: FreePickupZone | undefined;
+  let distanceKm: number | null = mapEval.distanceKm;
+
+  if (mapEval.hasCoordinates) {
+    // Priority 1: Map pin coordinates are authoritative when provided
+    isInsideLocalZone = mapEval.isInsideFreeZone;
+    if (mapEval.matchedCustomZone) {
+      matchedZone = enabledZones.find((z) => z.id === mapEval.matchedCustomZone?.id);
+    }
+  } else {
+    // Priority 2: Match enabled Admin local zone via dropdown/area/thana
+    matchedZone = findMatchingConfiguredZone(settings?.freePickupZones, {
+      freePickupZoneId: input.freePickupZoneId,
+      selectedPickupZoneId: input.selectedPickupZoneId,
+      oxygenZoneId: input.oxygenZoneId,
+      district: input.district,
+      thana: input.thana,
+      area: input.area,
+    });
+    if (matchedZone) {
+      isInsideLocalZone = true;
+      if (typeof matchedZone.approxDistanceKm === 'number') {
+        distanceKm = matchedZone.approxDistanceKm;
+      }
+    }
+  }
+
+  const isChattogramDistrict = isInsideLocalZone || isChattogramDistrictValue(input.district);
+
+  if (isInsideLocalZone) {
+    const baseLocalFee = matchedZone
+      ? resolveZoneDeliveryFee(matchedZone, localFee)
+      : localFee;
+    const freeMin = settings?.freePickupMinAmount;
+    const qualifiesForLocalFreeMin =
+      baseLocalFee > 0 &&
+      typeof input.orderSubtotal === 'number' &&
+      Number.isFinite(input.orderSubtotal) &&
+      typeof freeMin === 'number' &&
+      Number.isFinite(freeMin) &&
+      freeMin >= 0 &&
+      input.orderSubtotal >= freeMin;
+
+    return {
+      tier: 'local_zone',
+      isInsideLocalZone: true,
+      isChattogramDistrict: true,
+      fee: qualifiesForLocalFreeMin ? 0 : baseLocalFee,
+      baseTierFee: baseLocalFee,
+      waivedByFreeMin: qualifiesForLocalFreeMin,
+      localFee,
+      chattogramDistrictFee,
+      outsideChattogramFee,
+      distanceKm,
+      matchedZone,
+    };
+  }
+
+  // Outside Admin Local Delivery Zone -> ALWAYS charge applicable district/nationwide fee
+  if (isChattogramDistrict) {
+    return {
+      tier: 'chattogram_district',
+      isInsideLocalZone: false,
+      isChattogramDistrict: true,
+      fee: chattogramDistrictFee,
+      baseTierFee: chattogramDistrictFee,
+      waivedByFreeMin: false,
+      localFee,
+      chattogramDistrictFee,
+      outsideChattogramFee,
+      distanceKm,
+    };
+  }
+
+  return {
+    tier: 'outside_chattogram',
+    isInsideLocalZone: false,
+    isChattogramDistrict: false,
+    fee: outsideChattogramFee,
+    baseTierFee: outsideChattogramFee,
+    waivedByFreeMin: false,
+    localFee,
+    chattogramDistrictFee,
+    outsideChattogramFee,
+    distanceKm,
+  };
+}
+
 

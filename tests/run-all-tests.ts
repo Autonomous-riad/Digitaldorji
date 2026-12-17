@@ -15,6 +15,7 @@ import {
 } from '../server/db';
 import { createSession, revokeAllSessionsForUser } from '../server/auth';
 import { authRouter } from '../server/routes/auth';
+import { adminRouter } from '../server/routes/admin';
 import { ordersRouter } from '../server/routes/orders';
 import { customerRouter } from '../server/routes/customer';
 import { paymentRouter } from '../server/routes/payment';
@@ -63,6 +64,7 @@ async function runTests() {
   app.use(express.json({ limit: '5mb' }));
   app.use(express.urlencoded({ extended: true }));
   app.use('/api/auth', authRouter);
+  app.use('/api/admin', adminRouter);
   app.use('/api/orders', ordersRouter);
   app.use('/api/customer', customerRouter);
   app.use('/api/payment', paymentRouter);
@@ -1009,6 +1011,323 @@ async function runTests() {
       'POST /api/orders accepts Stitch-only order with valid in-zone Pickup & separate Delivery pins',
       `Expected 201, received ${stitchValidSeparateRes.status}`
     );
+
+    // 6.9 Unified 3-Tier Delivery Pricing (Shop Fabric + Ready-Made + Admin Customization)
+    const sampleShopFabric = (db.getFabricsCatalog() || []).find((f: any) => f.inStock && (f.stockGaz ?? 50) >= 10);
+    const rmProducts = db.getReadyMadeProducts();
+    const rmVariants = db.getProductVariants();
+    const rmTestVariant = rmVariants.find((v: any) => v.active && v.stock_quantity >= 10);
+    const rmTestProduct = rmTestVariant ? rmProducts.find((p: any) => p.id === rmTestVariant.product_id) : undefined;
+
+    if (sampleShopFabric && rmTestProduct && rmTestVariant) {
+      // Ensure clean default 0 / 60 / 130 fees with freePickupMinAmount = 1500 for deterministic verification
+      const adminUserForTier = (db.getData().users || []).find((u: any) => u.role === 'admin' && u.active !== false);
+      const tierAdminToken = adminUserForTier ? createSession(adminUserForTier as any) : '';
+
+      const resetDefaultsRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tierAdminToken}`
+        },
+        body: JSON.stringify({
+          localPickupFee: 0,
+          chattogramCityDeliveryFee: 60,
+          nationwideCourierFee: 130,
+          freePickupMinAmount: 1500
+        })
+      });
+      assert(
+        resetDefaultsRes.status === 200,
+        'PUT /api/admin/settings accepts 3-tier default delivery rates (0 / 60 / 130)',
+        `Expected 200, received ${resetDefaultsRes.status}`
+      );
+
+      // 6.9a Shop Fabric inside Local Zone -> ৳0
+      const sfLocalRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'SF Local',
+          customerPhone: '01733001101',
+          garment: { id: sampleGarment.id, nameEn: sampleGarment.nameEn, basePrice: sampleGarment.basePrice },
+          gender: sampleGarment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: {
+            fabricSource: 'shop_fabric',
+            hasFabricAtHome: false,
+            selectedShopFabricId: sampleShopFabric.id,
+            lengthGaz: 3
+          },
+          pickupAddress: {
+            fullName: 'SF Local',
+            phone: '01733001101',
+            division: 'Chattogram',
+            district: 'Chattogram',
+            thana: 'oxygen_bayazid',
+            area: 'Oxygen Mor',
+            freePickupZoneId: 'oxygen_mor',
+            streetAddress: 'House 1, Oxygen Mor'
+          },
+          deliverySameAsPickup: true,
+          deliveryUrgency: 'standard',
+          paymentMethod: 'cod'
+        })
+      });
+      const sfLocalJson = await sfLocalRes.json();
+      assert(
+        sfLocalRes.status === 201 && sfLocalJson.order?.doorstepPickupFee === 0,
+        'Shop Fabric inside Admin Local Zone charges ৳0 delivery fee',
+        `status=${sfLocalRes.status}, fee=${sfLocalJson.order?.doorstepPickupFee}`
+      );
+
+      // 6.9b Shop Fabric outside Local Zone, WITHIN Chattogram District (Agrabad, high subtotal >= 1500) -> ৳60 (NOT waived!)
+      const sfCtgRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'SF Agrabad',
+          customerPhone: '01733001102',
+          garment: { id: sampleGarment.id, nameEn: sampleGarment.nameEn, basePrice: sampleGarment.basePrice },
+          gender: sampleGarment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: {
+            fabricSource: 'shop_fabric',
+            hasFabricAtHome: false,
+            selectedShopFabricId: sampleShopFabric.id,
+            lengthGaz: 4
+          },
+          pickupAddress: {
+            fullName: 'SF Agrabad',
+            phone: '01733001102',
+            division: 'Chattogram',
+            district: 'Chattogram',
+            thana: 'agrabad',
+            area: 'Agrabad C/A',
+            freePickupZoneId: '__outside_local__',
+            streetAddress: 'Plot 10, Agrabad C/A'
+          },
+          deliverySameAsPickup: true,
+          deliveryUrgency: 'standard',
+          paymentMethod: 'cod'
+        })
+      });
+      const sfCtgJson = await sfCtgRes.json();
+      assert(
+        sfCtgRes.status === 201 && sfCtgJson.order?.doorstepPickupFee === 60,
+        'Shop Fabric outside Local Zone within Chittagong District charges ৳60 even above ৳1,500 subtotal',
+        `status=${sfCtgRes.status}, fee=${sfCtgJson.order?.doorstepPickupFee}`
+      );
+
+      // 6.9c Shop Fabric in Cox's Bazar (Chattogram Division, NOT Chattogram District!) -> ৳130 (NOT 60 and NOT 0!)
+      const sfCoxRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'SF Coxs Bazar',
+          customerPhone: '01733001103',
+          garment: { id: sampleGarment.id, nameEn: sampleGarment.nameEn, basePrice: sampleGarment.basePrice },
+          gender: sampleGarment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: {
+            fabricSource: 'shop_fabric',
+            hasFabricAtHome: false,
+            selectedShopFabricId: sampleShopFabric.id,
+            lengthGaz: 4
+          },
+          pickupAddress: {
+            fullName: 'SF Coxs Bazar',
+            phone: '01733001103',
+            division: 'Chattogram',
+            district: "Cox's Bazar",
+            thana: "Cox's Bazar Sadar",
+            area: 'Kolatoli',
+            streetAddress: 'Hotel Motel Zone, Kolatoli'
+          },
+          deliverySameAsPickup: true,
+          deliveryUrgency: 'standard',
+          paymentMethod: 'cod'
+        })
+      });
+      const sfCoxJson = await sfCoxRes.json();
+      assert(
+        sfCoxRes.status === 201 && sfCoxJson.order?.doorstepPickupFee === 130,
+        "Shop Fabric in Cox's Bazar (Chattogram Division, outside Chattogram District) charges ৳130",
+        `status=${sfCoxRes.status}, fee=${sfCoxJson.order?.doorstepPickupFee}`
+      );
+
+      // 6.9d Ready-Made inside Local Zone -> ৳0; Outside Local in Chattogram District -> ৳60; Outside Chattogram -> ৳130
+      const rmQtyForHighTotal = Math.max(2, Math.ceil(2000 / Math.max(1, rmTestProduct.sale_price ?? rmTestProduct.base_price)));
+
+      const rmLocalRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'RM Local',
+          customer_phone: '01733001104',
+          delivery_address: 'House 2, Oxygen Mor, Chattogram',
+          district: 'Chattogram',
+          thana: 'oxygen_bayazid',
+          area: 'Oxygen Mor',
+          free_pickup_zone_id: 'oxygen_mor',
+          delivery_method: 'standard',
+          payment_method: 'cod',
+          items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: 1 }]
+        })
+      });
+      const rmLocalJson = await rmLocalRes.json();
+      assert(
+        rmLocalRes.status === 200 && rmLocalJson.data?.delivery_fee === 0,
+        'Ready-Made order inside Admin Local Zone charges ৳0 delivery fee',
+        `status=${rmLocalRes.status}, fee=${rmLocalJson.data?.delivery_fee}`
+      );
+
+      const rmCtgRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'RM Agrabad',
+          customer_phone: '01733001105',
+          delivery_address: 'House 14, Agrabad Access Road, Chattogram',
+          district: 'Chattogram',
+          thana: 'Agrabad',
+          area: 'Agrabad',
+          free_pickup_zone_id: '__outside_local__',
+          delivery_method: 'standard',
+          payment_method: 'cod',
+          items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: rmQtyForHighTotal }]
+        })
+      });
+      const rmCtgJson = await rmCtgRes.json();
+      assert(
+        rmCtgRes.status === 200 && rmCtgJson.data?.delivery_fee === 60,
+        'Ready-Made order outside Local Zone within Chittagong District charges ৳60 even above ৳1,500 subtotal',
+        `status=${rmCtgRes.status}, fee=${rmCtgJson.data?.delivery_fee}`
+      );
+
+      const rmDhakaRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'RM Dhaka',
+          customer_phone: '01733001106',
+          delivery_address: 'Road 27, Dhanmondi, Dhaka',
+          district: 'Dhaka',
+          thana: 'Dhanmondi',
+          area: 'Dhanmondi',
+          delivery_method: 'standard',
+          payment_method: 'cod',
+          items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: rmQtyForHighTotal }]
+        })
+      });
+      const rmDhakaJson = await rmDhakaRes.json();
+      assert(
+        rmDhakaRes.status === 200 && rmDhakaJson.data?.delivery_fee === 130,
+        'Ready-Made order outside Chittagong District (Dhaka) charges ৳130 even above ৳1,500 subtotal',
+        `status=${rmDhakaRes.status}, fee=${rmDhakaJson.data?.delivery_fee}`
+      );
+
+      // 6.9e Admin customizes all 3 delivery tier rates (25 / 75 / 150) & sets high local free min (10000)
+      const customRatesRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${tierAdminToken}`
+        },
+        body: JSON.stringify({
+          localPickupFee: 25,
+          chattogramCityDeliveryFee: 75,
+          nationwideCourierFee: 150,
+          freePickupMinAmount: 10000
+        })
+      });
+      assert(
+        customRatesRes.status === 200,
+        'PUT /api/admin/settings updates custom 3-tier delivery fees (25 / 75 / 150)',
+        `Expected 200, received ${customRatesRes.status}`
+      );
+
+      const rmCustomLocalRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'RM Custom Local',
+          customer_phone: '01733001107',
+          delivery_address: 'House 3, Oxygen Mor',
+          district: 'Chattogram',
+          area: 'Oxygen Mor',
+          free_pickup_zone_id: 'oxygen_mor',
+          delivery_method: 'standard',
+          payment_method: 'cod',
+          items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: 1 }]
+        })
+      });
+      const rmCustomLocalJson = await rmCustomLocalRes.json();
+
+      const sfCustomCtgRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'SF Custom Ctg',
+          customerPhone: '01733001108',
+          garment: { id: sampleGarment.id, nameEn: sampleGarment.nameEn, basePrice: sampleGarment.basePrice },
+          gender: sampleGarment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: {
+            fabricSource: 'shop_fabric',
+            hasFabricAtHome: false,
+            selectedShopFabricId: sampleShopFabric.id,
+            lengthGaz: 2.5
+          },
+          pickupAddress: {
+            fullName: 'SF Custom Ctg',
+            phone: '01733001108',
+            division: 'Chattogram',
+            district: 'Chattogram',
+            thana: 'halishahar',
+            area: 'Halishahar',
+            freePickupZoneId: '__outside_local__',
+            streetAddress: 'Block G, Halishahar'
+          },
+          deliverySameAsPickup: true,
+          deliveryUrgency: 'standard',
+          paymentMethod: 'cod'
+        })
+      });
+      const sfCustomCtgJson = await sfCustomCtgRes.json();
+
+      const rmCustomOutRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'RM Custom Sylhet',
+          customer_phone: '01733001109',
+          delivery_address: 'Zindabazar, Sylhet',
+          district: 'Sylhet',
+          area: 'Zindabazar',
+          delivery_method: 'standard',
+          payment_method: 'cod',
+          items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: 1 }]
+        })
+      });
+      const rmCustomOutJson = await rmCustomOutRes.json();
+
+      assert(
+        rmCustomLocalJson.data?.delivery_fee === 25 &&
+          sfCustomCtgJson.order?.doorstepPickupFee === 75 &&
+          rmCustomOutJson.data?.delivery_fee === 150,
+        'Admin custom 3-tier delivery fees (25 / 75 / 150) apply live to both Shop Fabric and Ready-Made orders',
+        `local=${rmCustomLocalJson.data?.delivery_fee}, ctg=${sfCustomCtgJson.order?.doorstepPickupFee}, out=${rmCustomOutJson.data?.delivery_fee}`
+      );
+    }
 
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);

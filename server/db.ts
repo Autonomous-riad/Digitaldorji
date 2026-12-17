@@ -374,10 +374,10 @@ const INITIAL_DB: DatabaseSchema = {
     measurementFee: 150,
     expressMarkupPercent: 30,
     freePickupMinAmount: 1500,
-    standardPickupFee: 80,
-    localPickupFee: 60,
-    chattogramCityDeliveryFee: 80,
-    nationwideCourierFee: 120,
+    standardPickupFee: 60,
+    localPickupFee: 0,
+    chattogramCityDeliveryFee: 60,
+    nationwideCourierFee: 130,
     activeZones: [
       'Oxygen Mor & Bayazid Bostami (0–1.5 km)',
       'Shershah Colony & Journalist Housing (0.6 km)',
@@ -594,10 +594,33 @@ class Database {
           if (typeof merged.settings.measurementFee !== 'number') merged.settings.measurementFee = 150;
           if (typeof merged.settings.expressMarkupPercent !== 'number') merged.settings.expressMarkupPercent = 30;
           if (typeof merged.settings.freePickupMinAmount !== 'number') merged.settings.freePickupMinAmount = 1500;
-          if (typeof merged.settings.standardPickupFee !== 'number') merged.settings.standardPickupFee = 80;
-          if (typeof merged.settings.localPickupFee !== 'number') merged.settings.localPickupFee = 60;
-          if (typeof merged.settings.chattogramCityDeliveryFee !== 'number') merged.settings.chattogramCityDeliveryFee = 80;
-          if (typeof merged.settings.nationwideCourierFee !== 'number') merged.settings.nationwideCourierFee = 120;
+          if (typeof merged.settings.standardPickupFee !== 'number') merged.settings.standardPickupFee = 60;
+          if (typeof merged.settings.localPickupFee !== 'number') merged.settings.localPickupFee = 0;
+          if (typeof merged.settings.chattogramCityDeliveryFee !== 'number') merged.settings.chattogramCityDeliveryFee = 60;
+          if (typeof merged.settings.nationwideCourierFee !== 'number') merged.settings.nationwideCourierFee = 130;
+          // One-time upgrade for untouched legacy seed defaults (60/80/120 -> 0/60/130)
+          if (!(merged.settings as any).deliveryTierPricingMigrated) {
+            if (
+              merged.settings.localPickupFee === 60 &&
+              merged.settings.chattogramCityDeliveryFee === 80 &&
+              merged.settings.nationwideCourierFee === 120
+            ) {
+              merged.settings.localPickupFee = 0;
+              merged.settings.chattogramCityDeliveryFee = 60;
+              merged.settings.nationwideCourierFee = 130;
+              merged.settings.standardPickupFee = 60;
+            }
+            if (Array.isArray(merged.settings.freePickupZones)) {
+              merged.settings.freePickupZones = merged.settings.freePickupZones.map((z: any) => {
+                if (z && z.customFee === 0) {
+                  const { customFee: _legacyZero, ...rest } = z;
+                  return rest;
+                }
+                return z;
+              });
+            }
+            (merged.settings as any).deliveryTierPricingMigrated = true;
+          }
           if (!Array.isArray(merged.settings.freePickupZones)) {
             merged.settings.freePickupZones = [...(INITIAL_DB.settings.freePickupZones || [])];
           }

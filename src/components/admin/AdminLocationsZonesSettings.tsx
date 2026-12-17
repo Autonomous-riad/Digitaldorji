@@ -78,7 +78,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
   const [newZoneNameBn, setNewZoneNameBn] = useState('');
   const [newZoneDistrictId, setNewZoneDistrictId] = useState('chattogram');
   const [newZoneThanaId, setNewZoneThanaId] = useState('oxygen_bayazid');
-  const [newZoneCustomFee, setNewZoneCustomFee] = useState<number>(0);
+  const [newZoneCustomFee, setNewZoneCustomFee] = useState<string>('');
   const [newZoneRadiusKm, setNewZoneRadiusKm] = useState<number>(1.0);
   const [newZoneLat, setNewZoneLat] = useState<string>('');
   const [newZoneLng, setNewZoneLng] = useState<string>('');
@@ -96,13 +96,13 @@ export const AdminLocationsZonesSettings: React.FC = () => {
         freePickupZones: Array.isArray(raw.freePickupZones) ? raw.freePickupZones : [],
         standardDays: raw.standardDays ?? 4,
         expressFee: raw.expressFee ?? 250,
-        standardPickupFee: raw.standardPickupFee ?? 80,
+        standardPickupFee: raw.standardPickupFee ?? 60,
         measurementFee: raw.measurementFee ?? 150,
         expressMarkupPercent: raw.expressMarkupPercent ?? 30,
         freePickupMinAmount: raw.freePickupMinAmount ?? 1500,
-        localPickupFee: raw.localPickupFee ?? 60,
-        chattogramCityDeliveryFee: raw.chattogramCityDeliveryFee ?? 80,
-        nationwideCourierFee: raw.nationwideCourierFee ?? 120,
+        localPickupFee: raw.localPickupFee ?? 0,
+        chattogramCityDeliveryFee: raw.chattogramCityDeliveryFee ?? 60,
+        nationwideCourierFee: raw.nationwideCourierFee ?? 130,
       });
     } catch {
       return '';
@@ -187,10 +187,12 @@ export const AdminLocationsZonesSettings: React.FC = () => {
     }
     if (Array.isArray(next.freePickupZones)) {
       next.freePickupZones = next.freePickupZones.map((z: FreePickupZone) => {
-        const feeVal =
-          z.customFee === undefined || z.customFee === null || Number.isNaN(Number(z.customFee))
-            ? 0
-            : Math.max(0, Number(z.customFee));
+        const hasCustomFee =
+          z.customFee !== undefined &&
+          z.customFee !== null &&
+          (z.customFee as unknown) !== '' &&
+          Number.isFinite(Number(z.customFee));
+        const feeVal = hasCustomFee ? Math.max(0, Number(z.customFee)) : undefined;
         const radVal =
           z.zoneRadiusKm === undefined || z.zoneRadiusKm === null || Number.isNaN(Number(z.zoneRadiusKm))
             ? 1.0
@@ -199,12 +201,17 @@ export const AdminLocationsZonesSettings: React.FC = () => {
           typeof z.lat === 'number' && typeof z.lng === 'number'
             ? calculateHaversineDistanceKm(nextShopLat, nextShopLng, z.lat, z.lng)
             : z.approxDistanceKm;
-        return {
+        const cleanedZone: FreePickupZone = {
           ...z,
-          customFee: feeVal,
           zoneRadiusKm: radVal,
           ...(typeof distVal === 'number' ? { approxDistanceKm: distVal } : {}),
         };
+        if (feeVal !== undefined) {
+          cleanedZone.customFee = feeVal;
+        } else {
+          delete cleanedZone.customFee;
+        }
+        return cleanedZone;
       });
     }
     return next;
@@ -341,6 +348,10 @@ export const AdminLocationsZonesSettings: React.FC = () => {
 
     const slug = finalEn.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
     const id = `custom_${slug || Date.now()}_${Date.now().toString(36).slice(-4)}`;
+    const parsedCustomFee =
+      newZoneCustomFee.trim() !== '' && Number.isFinite(Number(newZoneCustomFee))
+        ? Math.max(0, Number(newZoneCustomFee))
+        : undefined;
     const nextZone: FreePickupZone = {
       id,
       nameEn: finalEn,
@@ -348,7 +359,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
       districtId: newZoneDistrictId,
       thanaId: newZoneThanaId,
       enabled: true,
-      customFee: Math.max(0, Number(newZoneCustomFee) || 0),
+      ...(parsedCustomFee !== undefined ? { customFee: parsedCustomFee } : {}),
       zoneRadiusKm: Math.min(25, Math.max(0.2, Number(newZoneRadiusKm) || 1.0)),
       ...(parsedLat !== undefined ? { lat: parsedLat } : {}),
       ...(parsedLng !== undefined ? { lng: parsedLng } : {}),
@@ -362,7 +373,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
     setSelectedZoneId(id);
     setNewZoneNameEn('');
     setNewZoneNameBn('');
-    setNewZoneCustomFee(0);
+    setNewZoneCustomFee('');
     setNewZoneRadiusKm(1.0);
     setNewZoneLat('');
     setNewZoneLng('');
@@ -816,15 +827,19 @@ export const AdminLocationsZonesSettings: React.FC = () => {
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-[#334155] block mb-1">
-                  {t('Zone Fee (৳0 = Free)', 'জোন ফি (৳০ = ফ্রি)')}
+                  {t('Zone Fee Override (blank = Local Tier)', 'জোন ফি ওভাররাইড (খালি = লোকাল ফি)')}
                 </label>
-                <NumericInput
+                <input
+                  type="number"
                   min={0}
                   step={1}
-                  fallbackOnBlur={0}
                   value={newZoneCustomFee}
-                  onValueChange={(val) => setNewZoneCustomFee(Math.max(0, val))}
-                  className="w-full min-h-[44px] px-3 py-2 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums"
+                  onChange={(e) => setNewZoneCustomFee(e.target.value)}
+                  placeholder={t(
+                    `Default (৳${settings?.localPickupFee ?? 0})`,
+                    `ডিফল্ট (৳${fmtNum(settings?.localPickupFee ?? 0)})`
+                  )}
+                  className="w-full min-h-[44px] px-3 py-2 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B]"
                 />
               </div>
               <div>
@@ -1038,14 +1053,28 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                     </div>
                     <div>
                       <label className="text-[11px] font-semibold text-[#334155] block mb-1">
-                        {t('Custom Fee (৳0 = Free)', 'কাস্টম চার্জ (৳০ = ফ্রি)')}
+                        {t('Zone Fee Override (blank = Local Tier)', 'জোন ফি ওভাররাইড (খালি = লোকাল ফি)')}
                       </label>
-                      <NumericInput
+                      <input
+                        type="number"
                         min={0}
                         step={1}
-                        fallbackOnBlur={0}
-                        value={zone.customFee ?? 0}
-                        onValueChange={(val) => handleUpdateZoneField(zone.id, { customFee: Math.max(0, val) })}
+                        value={zone.customFee === undefined || zone.customFee === null ? '' : zone.customFee}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          if (raw === '') {
+                            handleUpdateZoneField(zone.id, { customFee: undefined });
+                            return;
+                          }
+                          const parsed = Number(raw);
+                          if (Number.isFinite(parsed)) {
+                            handleUpdateZoneField(zone.id, { customFee: Math.max(0, parsed) });
+                          }
+                        }}
+                        placeholder={t(
+                          `Default (৳${settings?.localPickupFee ?? 0})`,
+                          `ডিফল্ট (৳${fmtNum(settings?.localPickupFee ?? 0)})`
+                        )}
                         className="w-full min-h-[44px] px-3 py-2 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums"
                       />
                     </div>
@@ -1160,7 +1189,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                 <label className="block text-[#0F172A] font-semibold">
                   {t('Standard Doorstep Fee (৳)', 'সাধারণ ডোরস্টেপ ফি (৳)')}
                 </label>
-                {isZeroSetting(settings.standardPickupFee ?? 80) && (
+                {isZeroSetting(settings.standardPickupFee ?? 60) && (
                   <span className="text-[11px] font-mono font-bold text-emerald-700">
                     {t('Free (৳0)', 'ফ্রি (৳০)')}
                   </span>
@@ -1171,7 +1200,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                 min={0}
                 step={1}
                 disabled={!canEdit}
-                value={settings.standardPickupFee === '' ? '' : (settings.standardPickupFee ?? 80)}
+                value={settings.standardPickupFee === '' ? '' : (settings.standardPickupFee ?? 60)}
                 onChange={(e) => handleNumericDraftChange('standardPickupFee', e.target.value)}
                 onBlur={() => handleNumericBlur('standardPickupFee')}
                 className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
@@ -1227,11 +1256,11 @@ export const AdminLocationsZonesSettings: React.FC = () => {
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <label className="block text-[#0F172A] font-semibold">
-                  {t('Free Delivery Min Order (৳)', 'ফ্রি ডেলিভারির ন্যূনতম অর্ডার (৳)')}
+                  {t('Local Free-Delivery Min (৳)', 'লোকাল ফ্রি ডেলিভারির ন্যূনতম (৳)')}
                 </label>
                 {isZeroSetting(settings.freePickupMinAmount ?? 1500) && (
                   <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Free All Orders', 'সব অর্ডারে ফ্রি')}
+                    {t('Free Local', 'লোকাল ফ্রি')}
                   </span>
                 )}
               </div>
@@ -1245,6 +1274,12 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                 onBlur={() => handleNumericBlur('freePickupMinAmount')}
                 className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
               />
+              <p className="text-[10px] text-[#64748B] mt-1 leading-snug">
+                {t(
+                  'Applies inside local zone only. Out-of-local-zone fees are always charged.',
+                  'শুধুমাত্র লোকাল জোনের ভেতরে প্রযোজ্য। লোকাল জোনের বাইরে চার্জ সবসময় প্রযোজ্য।'
+                )}
+              </p>
             </div>
           </div>
         </div>
@@ -1310,12 +1345,9 @@ export const AdminLocationsZonesSettings: React.FC = () => {
             <div>
               <div className="flex items-center justify-between gap-1 mb-1">
                 <label className="block text-[#0F172A] font-semibold">
-                  {t(
-                    `Local Delivery (${serviceRadiusKm.toFixed(1)}km, ৳)`,
-                    `লোকাল ডেলিভারি (${fmtNum(serviceRadiusKm.toFixed(1))} কি.মি., ৳)`
-                  )}
+                  {t('Local Delivery Zone (৳)', 'লোকাল ডেলিভারি জোন (৳)')}
                 </label>
-                {isZeroSetting(settings.localPickupFee ?? 60) && (
+                {isZeroSetting(settings.localPickupFee ?? 0) && (
                   <span className="text-[11px] font-mono font-bold text-emerald-700">{t('Free', 'ফ্রি')}</span>
                 )}
               </div>
@@ -1324,7 +1356,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                 min={0}
                 step={1}
                 disabled={!canEdit}
-                value={settings.localPickupFee === '' ? '' : (settings.localPickupFee ?? 60)}
+                value={settings.localPickupFee === '' ? '' : (settings.localPickupFee ?? 0)}
                 onChange={(e) => handleNumericDraftChange('localPickupFee', e.target.value)}
                 onBlur={() => handleNumericBlur('localPickupFee')}
                 className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
@@ -1333,14 +1365,14 @@ export const AdminLocationsZonesSettings: React.FC = () => {
 
             <div>
               <label className="block text-[#0F172A] font-semibold mb-1">
-                {t('Chattogram City Fee (৳)', 'চট্টগ্রাম সিটি চার্জ (৳)')}
+                {t('Within Chittagong District (৳)', 'চট্টগ্রাম জেলার ভেতরে (৳)')}
               </label>
               <input
                 type="number"
                 min={0}
                 step={1}
                 disabled={!canEdit}
-                value={settings.chattogramCityDeliveryFee === '' ? '' : (settings.chattogramCityDeliveryFee ?? 80)}
+                value={settings.chattogramCityDeliveryFee === '' ? '' : (settings.chattogramCityDeliveryFee ?? 60)}
                 onChange={(e) => handleNumericDraftChange('chattogramCityDeliveryFee', e.target.value)}
                 onBlur={() => handleNumericBlur('chattogramCityDeliveryFee')}
                 className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
@@ -1349,14 +1381,14 @@ export const AdminLocationsZonesSettings: React.FC = () => {
 
             <div>
               <label className="block text-[#0F172A] font-semibold mb-1">
-                {t('Nationwide Courier (৳)', 'সারাদেশে কুরিয়ার (৳)')}
+                {t('Outside Chittagong District (৳)', 'চট্টগ্রাম জেলার বাইরে (৳)')}
               </label>
               <input
                 type="number"
                 min={0}
                 step={1}
                 disabled={!canEdit}
-                value={settings.nationwideCourierFee === '' ? '' : (settings.nationwideCourierFee ?? 120)}
+                value={settings.nationwideCourierFee === '' ? '' : (settings.nationwideCourierFee ?? 130)}
                 onChange={(e) => handleNumericDraftChange('nationwideCourierFee', e.target.value)}
                 onBlur={() => handleNumericBlur('nationwideCourierFee')}
                 className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
@@ -1366,8 +1398,8 @@ export const AdminLocationsZonesSettings: React.FC = () => {
 
           <p className="text-[11px] text-[#475569] leading-relaxed">
             {t(
-              'Inside the green radius circle, Sample Pickup is always ৳0 Free while garment delivery uses the Local Delivery fee above (set ৳0 for free local delivery).',
-              'সবুজ বৃত্তের ভেতরে স্যাম্পল পিকআপ সবসময় ফ্রি (৳০) এবং পোশাক ডেলিভারিতে উপরের লোকাল ডেলিভারি চার্জ প্রযোজ্য হবে (ফ্রি করতে ৳০ দিন)।'
+              'Applies to both Shop Fabric + Tailoring and Ready-Made Garments. Addresses inside your Local Zone use the Local Delivery fee (default ৳0 Free); addresses outside the Local Zone automatically charge Within Chittagong District (default ৳60) or Outside Chittagong District (default ৳130) regardless of order total.',
+              'ওয়েবসাইটের ফেব্রিক + সেলাই এবং রেডিমেড পোশাক উভয় অর্ডারেই এই ৩-স্তরের নিয়ম প্রযোজ্য। লোকাল জোনের ভেতরে লোকাল ডেলিভারি ফি (ডিফল্ট ৳০ ফ্রি) এবং লোকাল জোনের বাইরে চট্টগ্রাম জেলার ভেতরে (ডিফল্ট ৳৬০) বা চট্টগ্রাম জেলার বাইরে (ডিফল্ট ৳১৩০) ডেলিভারি চার্জ অর্ডারের পরিমাণ নির্বিশেষে সর্বদা প্রযোজ্য হবে।'
             )}
           </p>
         </div>

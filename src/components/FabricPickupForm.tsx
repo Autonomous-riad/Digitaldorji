@@ -19,7 +19,7 @@ import {
   resolveConfiguredFreePickupZones,
   findMatchingFreePickupZone,
   findMatchingConfiguredZone,
-  resolveZoneDeliveryFee
+  resolveDeliveryPricing
 } from '../utils/geoDistance';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { StoreFreeZoneMap, StoreFreeZoneSelection } from './maps/StoreFreeZoneMap';
@@ -373,28 +373,41 @@ export const FabricPickupForm: React.FC = () => {
     });
   }, [pickupMapEval, matchedFreeZone, pickupAddress, shopLat, shopLng, storeRadiusKm]);
 
-  const fallbackDeliveryCharge = getDeliveryChargeForDistrict(
-    effectiveDeliveryDistrict.id,
-    effectiveDeliveryMapEval.distanceKm ?? effectiveDeliveryAddr.distanceFromShopKm,
-    storeRadiusKm,
-    {
-      localPickupFee: shopSettings?.localPickupFee,
-      chattogramCityDeliveryFee: shopSettings?.chattogramCityDeliveryFee,
-      nationwideCourierFee: shopSettings?.nationwideCourierFee,
-      standardPickupFee: shopSettings?.standardPickupFee
-    }
-  );
-  const configuredLocalFee = Math.max(0, shopSettings?.localPickupFee ?? 60);
-  const localOrFallbackFee = effectiveDeliveryMapEval.isInsideFreeZone
-    ? configuredLocalFee
-    : fallbackDeliveryCharge;
-  const rawDeliveryCharge = shopSettings?.standardPickupFee === 0
-    ? 0
-    : matchedConfiguredZone
-    ? resolveZoneDeliveryFee(matchedConfiguredZone, localOrFallbackFee)
-    : localOrFallbackFee;
   const currentPricing = calculatePricing();
-  const deliveryCharge = currentPricing?.doorstepPickupFee ?? rawDeliveryCharge;
+  const deliveryPricing = useMemo(
+    () =>
+      resolveDeliveryPricing({
+        district: effectiveDeliveryAddr.district || effectiveDeliveryDistrict.id,
+        thana: effectiveDeliveryAddr.thana,
+        area: effectiveDeliveryAddr.area,
+        freePickupZoneId: effectiveDeliveryAddr.freePickupZoneId,
+        selectedPickupZoneId: isSampleDefaultDelivery
+          ? referenceClothDetails.selectedPickupZoneId
+          : undefined,
+        oxygenZoneId: effectiveDeliveryAddr.oxygenZoneId,
+        customerLat: effectiveDeliveryAddr.customerLat,
+        customerLng: effectiveDeliveryAddr.customerLng,
+        orderSubtotal:
+          currentPricing.basePrice +
+          currentPricing.customizationTotal +
+          currentPricing.fabricCost +
+          currentPricing.liningFee,
+        settings: shopSettings,
+      }),
+    [
+      effectiveDeliveryAddr,
+      effectiveDeliveryDistrict.id,
+      isSampleDefaultDelivery,
+      referenceClothDetails.selectedPickupZoneId,
+      currentPricing.basePrice,
+      currentPricing.customizationTotal,
+      currentPricing.fabricCost,
+      currentPricing.liningFee,
+      shopSettings,
+    ]
+  );
+  const configuredLocalFee = deliveryPricing.localFee;
+  const deliveryCharge = currentPricing?.doorstepPickupFee ?? deliveryPricing.fee;
 
   const syncSamplePickupAddress = (patch: Partial<typeof pickupAddress>) => {
     if (!isSampleRunnerActive) return;
@@ -601,12 +614,7 @@ export const FabricPickupForm: React.FC = () => {
   const handleDistrictChange = (newDistrictId: string) => {
     const thanas = getThanasForDistrict(newDistrictId);
     const firstThana = thanas[0] || { id: '', nameEn: '', nameBn: '' };
-    const matchedZone =
-      newDistrictId === 'chattogram'
-        ? OXYGEN_CHATTOGRAM_ZONES.find(z => z.thanaId === firstThana.id)
-        : undefined;
-    const matched = findMatchingFreePickupZone(shopSettings?.freePickupZones, {
-      oxygenZoneId: matchedZone?.id,
+    const matched = findMatchingConfiguredZone(shopSettings?.freePickupZones, {
       district: newDistrictId,
       thana: firstThana.id,
       area: firstThana.nameEn,
@@ -620,7 +628,7 @@ export const FabricPickupForm: React.FC = () => {
       thana: firstThana.id,
       area: firstThana.nameEn,
       freePickupZoneId: matched?.id,
-      oxygenZoneId: matchedZone?.id,
+      oxygenZoneId: matched?.id,
       ...(preservePin
         ? {}
         : {
@@ -628,11 +636,8 @@ export const FabricPickupForm: React.FC = () => {
             customerLng: undefined,
             formattedAddress: undefined,
             routeSummary: undefined,
-            distanceFromShopKm: matchedZone
-              ? matchedZone.approxDistanceKm
-              : newDistrictId === 'chattogram'
-              ? 8.0
-              : 180.0,
+            distanceFromShopKm: matched?.approxDistanceKm
+              ?? (newDistrictId === 'chattogram' ? 8.0 : 180.0),
           }),
     };
     updatePickupAddress(patch);
@@ -644,12 +649,7 @@ export const FabricPickupForm: React.FC = () => {
 
   const handleThanaChange = (newThanaId: string) => {
     const thanaObj = availableThanas.find(t => t.id === newThanaId);
-    const matchedZone =
-      currentDistrict.id === 'chattogram'
-        ? OXYGEN_CHATTOGRAM_ZONES.find(z => z.thanaId === newThanaId)
-        : undefined;
-    const matchedFree = findMatchingFreePickupZone(shopSettings?.freePickupZones, {
-      oxygenZoneId: matchedZone?.id,
+    const matched = findMatchingConfiguredZone(shopSettings?.freePickupZones, {
       district: currentDistrict.id,
       thana: newThanaId,
       area: thanaObj ? thanaObj.nameEn : newThanaId,
@@ -660,16 +660,13 @@ export const FabricPickupForm: React.FC = () => {
     const patch = {
       thana: newThanaId,
       area: thanaObj ? thanaObj.nameEn : newThanaId,
-      freePickupZoneId: matchedFree?.id,
-      oxygenZoneId: matchedZone ? matchedZone.id : undefined,
+      freePickupZoneId: matched?.id,
+      oxygenZoneId: matched?.id,
       ...(hasPinnedCoords
         ? {}
         : {
-            distanceFromShopKm: matchedZone
-              ? matchedZone.approxDistanceKm
-              : currentDistrict.id === 'chattogram'
-              ? 8.0
-              : 180.0,
+            distanceFromShopKm: matched?.approxDistanceKm
+              ?? (currentDistrict.id === 'chattogram' ? 8.0 : 180.0),
           }),
     };
     updatePickupAddress(patch);
@@ -872,12 +869,7 @@ export const FabricPickupForm: React.FC = () => {
   const handleDeliveryDistrictChange = (newDistrictId: string) => {
     const thanas = getThanasForDistrict(newDistrictId);
     const firstThana = thanas[0] || { id: '', nameEn: '', nameBn: '' };
-    const matchedZone =
-      newDistrictId === 'chattogram'
-        ? OXYGEN_CHATTOGRAM_ZONES.find(z => z.thanaId === firstThana.id)
-        : undefined;
-    const matched = findMatchingFreePickupZone(shopSettings?.freePickupZones, {
-      oxygenZoneId: matchedZone?.id,
+    const matched = findMatchingConfiguredZone(shopSettings?.freePickupZones, {
       district: newDistrictId,
       thana: firstThana.id,
       area: firstThana.nameEn,
@@ -891,7 +883,7 @@ export const FabricPickupForm: React.FC = () => {
       thana: firstThana.id,
       area: firstThana.nameEn,
       freePickupZoneId: matched?.id,
-      oxygenZoneId: matchedZone?.id,
+      oxygenZoneId: matched?.id,
       ...(preservePin
         ? {}
         : {
@@ -899,11 +891,8 @@ export const FabricPickupForm: React.FC = () => {
             customerLng: undefined,
             formattedAddress: undefined,
             routeSummary: undefined,
-            distanceFromShopKm: matchedZone
-              ? matchedZone.approxDistanceKm
-              : newDistrictId === 'chattogram'
-              ? 8.0
-              : 180.0,
+            distanceFromShopKm: matched?.approxDistanceKm
+              ?? (newDistrictId === 'chattogram' ? 8.0 : 180.0),
           }),
     });
     setFieldErrors(prev => ({ ...prev, delivery_district: '', delivery_thana: '' }));
@@ -911,12 +900,7 @@ export const FabricPickupForm: React.FC = () => {
 
   const handleDeliveryThanaChange = (newThanaId: string) => {
     const thanaObj = deliveryAvailableThanas.find(th => th.id === newThanaId);
-    const matchedZone =
-      deliveryCurrentDistrict.id === 'chattogram'
-        ? OXYGEN_CHATTOGRAM_ZONES.find(z => z.thanaId === newThanaId)
-        : undefined;
-    const matchedFree = findMatchingFreePickupZone(shopSettings?.freePickupZones, {
-      oxygenZoneId: matchedZone?.id,
+    const matched = findMatchingConfiguredZone(shopSettings?.freePickupZones, {
       district: deliveryCurrentDistrict.id,
       thana: newThanaId,
       area: thanaObj ? thanaObj.nameEn : newThanaId,
@@ -927,16 +911,13 @@ export const FabricPickupForm: React.FC = () => {
     updateDeliveryAddress({
       thana: newThanaId,
       area: thanaObj ? thanaObj.nameEn : newThanaId,
-      freePickupZoneId: matchedFree?.id,
-      oxygenZoneId: matchedZone ? matchedZone.id : undefined,
+      freePickupZoneId: matched?.id,
+      oxygenZoneId: matched?.id,
       ...(hasPinnedCoords
         ? {}
         : {
-            distanceFromShopKm: matchedZone
-              ? matchedZone.approxDistanceKm
-              : deliveryCurrentDistrict.id === 'chattogram'
-              ? 8.0
-              : 180.0,
+            distanceFromShopKm: matched?.approxDistanceKm
+              ?? (deliveryCurrentDistrict.id === 'chattogram' ? 8.0 : 180.0),
           }),
     });
     if (fieldErrors.delivery_thana) {
@@ -1473,42 +1454,77 @@ export const FabricPickupForm: React.FC = () => {
               </button>
             </div>
 
-            {selectedShopFabric && (
-              <div className="bg-[#FCFBF8] p-4 rounded-xl border border-[#DCE0E6] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 overflow-hidden">
-                <div className="flex items-center gap-3 w-full sm:w-auto flex-1 min-w-0">
-                  <img
-                    src={selectedShopFabric.image}
-                    alt={selectedShopFabric.nameEn}
-                    loading="lazy"
-                    className="w-16 h-16 rounded-xl object-cover border border-[#DCE0E6] shrink-0"
-                    referrerPolicy="no-referrer"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 text-xs text-[#434C5E] flex-wrap">
-                      <span
-                        className="w-3 h-3 rounded-full border border-[#9BA3B0] shrink-0"
-                        style={{ backgroundColor: selectedShopFabric.colorHex }}
-                      />
-                      <span className="font-bold text-[#1E2530]">{selectedShopFabric.colorName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{selectedShopFabric.pattern}</span>
+            {selectedShopFabric && (() => {
+              const effectiveGaz = fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz;
+              const fabricSubtotal = Math.round(effectiveGaz * selectedShopFabric.pricePerGaz);
+              const stitchingSubtotal =
+                currentPricing.basePrice + currentPricing.customizationTotal + currentPricing.liningFee;
+              const hasStitchingExtras =
+                currentPricing.customizationTotal > 0 || currentPricing.liningFee > 0;
+              const combinedGarmentTotal = fabricSubtotal + stitchingSubtotal;
+
+              return (
+                <div className="bg-[#FCFBF8] p-3 sm:p-4 rounded-xl border border-[#DCE0E6] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4 overflow-hidden">
+                  <div className="flex items-center gap-3 w-full sm:w-auto flex-1 min-w-0">
+                    <img
+                      src={selectedShopFabric.image}
+                      alt={selectedShopFabric.nameEn}
+                      loading="lazy"
+                      className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl object-cover border border-[#DCE0E6] shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs text-[#434C5E] flex-wrap min-w-0">
+                        <span
+                          className="w-3 h-3 rounded-full border border-[#9BA3B0] shrink-0"
+                          style={{ backgroundColor: selectedShopFabric.colorHex }}
+                        />
+                        <span className="font-bold text-[#1E2530] truncate">{selectedShopFabric.colorName}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="truncate">{selectedShopFabric.pattern}</span>
+                      </div>
+                      <p className="text-xs text-[#434C5E] mt-1 line-clamp-2 sm:line-clamp-1">
+                        {selectedShopFabric.materialComposition} · {selectedShopFabric.weightGsm} GSM ({selectedShopFabric.yarnCount})
+                      </p>
                     </div>
-                    <p className="text-xs text-[#434C5E] mt-1">
-                      {selectedShopFabric.materialComposition} · {selectedShopFabric.weightGsm} GSM ({selectedShopFabric.yarnCount})
-                    </p>
+                  </div>
+
+                  <div className="w-full sm:w-auto sm:min-w-[235px] shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-[#DCE0E6] sm:pl-4 flex flex-col justify-center gap-0.5">
+                    <div className="flex items-center justify-between gap-3 text-[11px] leading-[1.25] text-[#434C5E]">
+                      <span className="whitespace-nowrap">
+                        {t('Fabric', 'কাপড়')}{' '}
+                        <span className="font-mono tabular-nums text-[#5C6677]">
+                          ({fmtNum(effectiveGaz)} {t('Gaz', 'গজ')} × {fmtMoney(selectedShopFabric.pricePerGaz)})
+                        </span>
+                      </span>
+                      <span className="font-mono tabular-nums font-semibold text-[#1E2530] whitespace-nowrap">
+                        {fmtMoney(fabricSubtotal)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 text-[11px] leading-[1.25] text-[#434C5E]">
+                      <span className="whitespace-nowrap">
+                        {hasStitchingExtras
+                          ? t('Stitching & Extras', 'সেলাই ও অতিরিক্ত')
+                          : t('Stitching', 'সেলাই')}
+                      </span>
+                      <span className="font-mono tabular-nums font-semibold text-[#1E2530] whitespace-nowrap">
+                        {fmtMoney(stitchingSubtotal)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-3 mt-1 pt-1 border-t border-[#E6E3DC] leading-none">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#2C3A52] whitespace-nowrap">
+                        {t('Total', 'মোট')}
+                      </span>
+                      <span className="text-base sm:text-lg font-black text-[#1E2530] font-mono tabular-nums whitespace-nowrap leading-none">
+                        {fmtMoney(combinedGarmentTotal)}
+                      </span>
+                    </div>
                   </div>
                 </div>
-
-                <div className="text-right sm:border-l sm:border-[#DCE0E6] sm:pl-4">
-                  <span className="text-[11px] text-[#434C5E] block font-mono tabular-nums">
-                    {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} × {fmtMoney(selectedShopFabric.pricePerGaz)}
-                  </span>
-                  <span className="text-lg font-black text-[#1E2530] font-mono tabular-nums">
-                    {fmtMoney(Math.round((fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz) * selectedShopFabric.pricePerGaz))}
-                  </span>
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Sample Garment Pickup Date & Time Slot when Store Fabric + Sample Runner is active */}
             {isSampleRunnerActive && (
@@ -2395,11 +2411,18 @@ export const FabricPickupForm: React.FC = () => {
                   : t('2. Garment Delivery Address', '২. পোশাক ডেলিভারির ঠিকানা')}
               </span>
             </h3>
-            {needsPickup && (
+            {needsPickup ? (
               <p className="text-xs text-[#434C5E] mt-1">
                 {t(
                   `Step 1: Pin your pickup spot inside the green ${storeRadiusKm.toFixed(1)} km circle on the map. Step 2: Enter your doorstep contact and house details.`,
                   `ধাপ ১: ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. বৃত্তের ভেতরে আপনার পিকআপ অবস্থান পিন করুন। ধাপ ২: যোগাযোগ ও বাসার বিস্তারিত ঠিকানা লিখুন।`
+                )}
+              </p>
+            ) : (
+              <p className="text-[11px] text-[#5C6677] mt-1 font-mono tabular-nums">
+                {t(
+                  `Local Zone: ${deliveryPricing.localFee === 0 ? 'Free (৳0)' : `৳${deliveryPricing.localFee}`} · Within Chittagong District: ৳${deliveryPricing.chattogramDistrictFee} · Outside Chittagong: ৳${deliveryPricing.outsideChattogramFee}`,
+                  `লোকাল জোন: ${deliveryPricing.localFee === 0 ? 'ফ্রি (৳০)' : formatBDT(deliveryPricing.localFee, { useBanglaNumerals: true })} · চট্টগ্রাম জেলা: ${formatBDT(deliveryPricing.chattogramDistrictFee, { useBanglaNumerals: true })} · চট্টগ্রামের বাইরে: ${formatBDT(deliveryPricing.outsideChattogramFee, { useBanglaNumerals: true })}`
                 )}
               </p>
             )}
@@ -2407,9 +2430,13 @@ export const FabricPickupForm: React.FC = () => {
           <span className={`text-xs font-bold font-mono tabular-nums self-start sm:self-auto shrink-0 ${
             deliveryCharge === 0 ? 'text-emerald-800' : 'text-[#2C3A52]'
           }`}>
-            {deliveryCharge === 0
-              ? `${t(effectiveDeliveryDistrict.nameEn, effectiveDeliveryDistrict.nameBn)} · ${t('FREE Delivery (৳0)', 'ফ্রি ডেলিভারি (৳০)')}`
-              : `${t(effectiveDeliveryDistrict.nameEn, effectiveDeliveryDistrict.nameBn)} · ${fmtMoney(deliveryCharge)} ${t('Delivery Fee', 'ডেলিভারি চার্জ')}`}
+            {deliveryPricing.tier === 'local_zone'
+              ? deliveryCharge === 0
+                ? t('Inside Local Zone · FREE (৳0)', 'লোকাল জোনের ভেতরে · ফ্রি (৳০)')
+                : `${t('Local Zone', 'লোকাল জোন')} · ${fmtMoney(deliveryCharge)}`
+              : deliveryPricing.tier === 'chattogram_district'
+              ? `${t('Within Chittagong District', 'চট্টগ্রাম জেলার ভেতরে')} · ${fmtMoney(deliveryCharge)}`
+              : `${t(effectiveDeliveryDistrict.nameEn, effectiveDeliveryDistrict.nameBn)} (${t('Outside Chittagong', 'চট্টগ্রামের বাইরে')}) · ${fmtMoney(deliveryCharge)}`}
           </span>
         </div>
 
@@ -2483,6 +2510,7 @@ export const FabricPickupForm: React.FC = () => {
               shopLng={shopLng}
               shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
               radiusKm={storeRadiusKm}
+              zones={enabledAdminZones}
               selectedLat={pickupAddress.customerLat}
               selectedLng={pickupAddress.customerLng}
               selectedFormattedAddress={pickupAddress.formattedAddress}
@@ -2948,6 +2976,7 @@ export const FabricPickupForm: React.FC = () => {
                     shopLng={shopLng}
                     shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
                     radiusKm={storeRadiusKm}
+                    zones={enabledAdminZones}
                     selectedLat={deliveryAddress.customerLat}
                     selectedLng={deliveryAddress.customerLng}
                     selectedFormattedAddress={deliveryAddress.formattedAddress}

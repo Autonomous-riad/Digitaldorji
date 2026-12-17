@@ -774,25 +774,22 @@ export const CartDrawer: React.FC = () => {
                     </div>
                   )}
 
-                  <div className="flex justify-between text-[11px] text-[#434C5E]">
+                  <div className="flex justify-between items-center gap-2 text-[11px] text-[#434C5E]">
                     <span>{t('Single Order Delivery Fee', 'একক ডেলিভারি চার্জ')}</span>
                     {(() => {
-                      const itemsSubtotal = subtotal + customizationSubtotal;
-                      const freeMin = shopSettings.freePickupMinAmount;
-                      const minFee = Math.min(
-                        shopSettings.localPickupFee ?? 60,
-                        shopSettings.chattogramCityDeliveryFee ?? 80,
-                        shopSettings.nationwideCourierFee ?? 120
-                      );
-                      const isFree =
-                        shopSettings.standardPickupFee === 0 ||
-                        (typeof freeMin === 'number' && freeMin >= 0 && itemsSubtotal >= freeMin) ||
-                        minFee === 0;
-                      return isFree ? (
-                        <span className="font-bold text-[#166534]">{t('FREE standard (৳0)', 'ফ্রি স্ট্যান্ডার্ড (৳০)')}</span>
-                      ) : (
-                        <span>
-                          {t(`From ${formatPrice(minFee)} at checkout`, `চেকআউটে ${formatPrice(minFee)} থেকে`)}
+                      const localFee = shopSettings.localPickupFee ?? 0;
+                      const ctgFee = shopSettings.chattogramCityDeliveryFee ?? 60;
+                      const natFee = shopSettings.nationwideCourierFee ?? 130;
+                      return (
+                        <span className="font-mono tabular-nums text-right">
+                          {localFee === 0 ? (
+                            <span className="font-bold text-[#166534]">{t('Local Free', 'লোকাল ফ্রি')}</span>
+                          ) : (
+                            <span>{t('Local', 'লোকাল')} {formatPrice(localFee)}</span>
+                          )}
+                          <span className="text-[#5C6677]">
+                            {' · '}{t('Ctg', 'চট্ট.')} {formatPrice(ctgFee)} · {t('Outside', 'বাইরে')} {formatPrice(natFee)}
+                          </span>
                         </span>
                       );
                     })()}

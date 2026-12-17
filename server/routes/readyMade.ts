@@ -19,7 +19,20 @@ import {
   ReadyMadeOrderItem,
   InventoryTransaction
 } from '../../src/types/readyMade';
-import { validatePickupEligibility } from '../../src/utils/geoDistance';
+import {
+  validatePickupEligibility,
+  evaluateAdminServiceArea,
+  resolveConfiguredFreePickupZones,
+  findMatchingConfiguredZone,
+  resolveDeliveryPricing,
+} from '../../src/utils/geoDistance';
+
+function sanitizeCoordinate(val: unknown, min: number, max: number): number | undefined {
+  if (val === undefined || val === null || val === '') return undefined;
+  const n = Number(val);
+  if (!Number.isFinite(n) || n < min || n > max) return undefined;
+  return Number(n.toFixed(6));
+}
 
 const router = Router();
 
@@ -426,6 +439,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       district,
       thana,
       area,
+      free_pickup_zone_id,
       oxygen_zone_id,
       customer_lat,
       customer_lng,
@@ -777,6 +791,17 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       }
     }
 
+    const safeCustomerLat = sanitizeCoordinate(customer_lat, -90, 90);
+    const safeCustomerLng = sanitizeCoordinate(customer_lng, -180, 180);
+    const cleanFreePickupZoneId =
+      typeof free_pickup_zone_id === 'string' && free_pickup_zone_id.trim()
+        ? free_pickup_zone_id.trim()
+        : undefined;
+    const cleanOxygenZoneId =
+      typeof oxygen_zone_id === 'string' && oxygen_zone_id.trim()
+        ? oxygen_zone_id.trim()
+        : undefined;
+
     // 4. Validate Home Pickup Eligibility against active pickup address (only when own fabric or sample pickup is required)
     const activePickupDistrict = sanitizedPickupSchedule?.differentPickupAddress
       ? sanitizedPickupSchedule.pickupDistrict
@@ -789,65 +814,73 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       : cleanDeliveryAddress;
     const activePickupZoneId = sanitizedPickupSchedule?.differentPickupAddress
       ? sanitizedPickupSchedule.pickupZoneId
-      : oxygen_zone_id;
+      : (cleanFreePickupZoneId || cleanOxygenZoneId);
 
     if (requiresHomePickup) {
-      const pickupEligibility = validatePickupEligibility({
-        division: activePickupDistrict,
+      const enabledAdminZones = resolveConfiguredFreePickupZones(settings.freePickupZones).filter(
+        (z) => z.enabled !== false
+      );
+      const adminMapEval = !sanitizedPickupSchedule?.differentPickupAddress
+        ? evaluateAdminServiceArea(
+            safeCustomerLat,
+            safeCustomerLng,
+            settings.shopLat,
+            settings.shopLng,
+            settings.pickupServiceRadiusKm,
+            enabledAdminZones
+          )
+        : { hasCoordinates: false, isInsideFreeZone: false };
+      const matchedAdminPickupZone = findMatchingConfiguredZone(settings.freePickupZones, {
+        freePickupZoneId: activePickupZoneId,
+        oxygenZoneId: activePickupZoneId,
         district: activePickupDistrict,
         thana,
         area: activePickupArea,
-        streetAddress: activePickupStreet,
-        customerLat: sanitizedPickupSchedule?.differentPickupAddress ? undefined : (typeof customer_lat === 'number' ? customer_lat : undefined),
-        customerLng: sanitizedPickupSchedule?.differentPickupAddress ? undefined : (typeof customer_lng === 'number' ? customer_lng : undefined),
-        zoneId: activePickupZoneId,
-        shopLat: settings.shopLat,
-        shopLng: settings.shopLng,
-        maxRadiusKm: settings.pickupServiceRadiusKm
       });
-      if (!pickupEligibility.eligible) {
-        return res.status(400).json({
-          success: false,
-          message: pickupEligibility.reasonEn,
-          code: 'OUTSIDE_SERVICE_RADIUS'
+
+      const eligibleByAdminZones = adminMapEval.hasCoordinates
+        ? adminMapEval.isInsideFreeZone
+        : Boolean(matchedAdminPickupZone);
+
+      if (!eligibleByAdminZones) {
+        const pickupEligibility = validatePickupEligibility({
+          division: activePickupDistrict,
+          district: activePickupDistrict,
+          thana,
+          area: activePickupArea,
+          streetAddress: activePickupStreet,
+          customerLat: sanitizedPickupSchedule?.differentPickupAddress ? undefined : safeCustomerLat,
+          customerLng: sanitizedPickupSchedule?.differentPickupAddress ? undefined : safeCustomerLng,
+          zoneId: activePickupZoneId,
+          shopLat: settings.shopLat,
+          shopLng: settings.shopLng,
+          maxRadiusKm: settings.pickupServiceRadiusKm
         });
+        if (!pickupEligibility.eligible) {
+          return res.status(400).json({
+            success: false,
+            message: pickupEligibility.reasonEn,
+            code: 'OUTSIDE_SERVICE_RADIUS'
+          });
+        }
       }
     }
 
-    // 5. Calculate single delivery fee based on delivery address
-    const isChattogram =
-      (district || '').toLowerCase().includes('chattogram') ||
-      (district || '').toLowerCase().includes('chittagong') ||
-      cleanDeliveryAddress.toLowerCase().includes('chattogram') ||
-      cleanDeliveryAddress.toLowerCase().includes('oxygen');
-
-    const geoCheck = validatePickupEligibility({
-      division: district,
+    // 5. Calculate authoritative 3-tier delivery fee based on Admin local zones & delivery district
+    const itemsSubtotal = subtotal + customization_total;
+    const deliveryPricing = resolveDeliveryPricing({
       district,
       thana,
       area,
-      streetAddress: cleanDeliveryAddress,
-      customerLat: typeof customer_lat === 'number' ? customer_lat : undefined,
-      customerLng: typeof customer_lng === 'number' ? customer_lng : undefined,
-      zoneId: oxygen_zone_id,
-      shopLat: settings.shopLat,
-      shopLng: settings.shopLng,
-      maxRadiusKm: settings.pickupServiceRadiusKm
+      freePickupZoneId: cleanFreePickupZoneId,
+      oxygenZoneId: cleanOxygenZoneId,
+      customerLat: safeCustomerLat,
+      customerLng: safeCustomerLng,
+      orderSubtotal: itemsSubtotal,
+      settings,
     });
 
-    let delivery_fee = settings.standardPickupFee === 0
-      ? 0
-      : geoCheck.eligible
-      ? (settings.localPickupFee ?? settings.standardPickupFee ?? 60)
-      : isChattogram
-      ? (settings.chattogramCityDeliveryFee ?? settings.standardPickupFee ?? 80)
-      : (settings.nationwideCourierFee ?? settings.standardPickupFee ?? 120);
-
-    const itemsSubtotal = subtotal + customization_total;
-    const freeMinAmount = settings.freePickupMinAmount;
-    if (typeof freeMinAmount === 'number' && freeMinAmount >= 0 && itemsSubtotal >= freeMinAmount) {
-      delivery_fee = 0;
-    }
+    let delivery_fee = deliveryPricing.fee;
 
     if (delivery_method === 'express') {
       const expressSurcharge = typeof settings.expressFee === 'number' ? settings.expressFee : 50;
@@ -897,7 +930,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       customer_email: customer_email ? String(customer_email).trim() : '',
       customer_phone: cleanPhone,
       delivery_address: cleanDeliveryAddress,
-      district: district || (isChattogram ? 'Chattogram' : 'Dhaka'),
+      district: district || (deliveryPricing.isChattogramDistrict ? 'Chattogram' : 'Dhaka'),
       area: area ? String(area).trim() : '',
       delivery_method: delivery_method === 'express' ? 'express' : 'standard',
       delivery_preference: normalizedDeliveryPref,
@@ -1082,7 +1115,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               pickupDate: pDate,
               pickupSlot: pSlot,
               oxygenZoneId: activePickupZoneId,
-              distanceFromShopKm: geoCheck.distanceKm ?? undefined
+              distanceFromShopKm: deliveryPricing.distanceKm ?? undefined
             },
             deliverySameAsPickup: !sanitizedPickupSchedule?.differentPickupAddress,
             deliveryAddress: {
@@ -1095,8 +1128,8 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               streetAddress: cleanDeliveryAddress,
               apartmentFloor: ''
             },
-            distanceFromShopKm: geoCheck.distanceKm ?? undefined,
-            deliveryMode: isChattogram ? 'local_rider' : 'nationwide_courier',
+            distanceFromShopKm: deliveryPricing.distanceKm ?? undefined,
+            deliveryMode: deliveryPricing.isChattogramDistrict ? 'local_rider' : 'nationwide_courier',
             deliveryUrgency: delivery_method === 'express' ? 'express' : 'standard',
             estimatedDeliveryDate: estDeliveryIso,
             basePrice: Number(tDetails.stitchingBasePrice) || item.unit_price,

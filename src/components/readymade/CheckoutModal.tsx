@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   X,
   MapPin,
@@ -15,42 +15,39 @@ import {
   Clock,
   Package,
   Scissors,
-  BookmarkCheck
+  BookmarkCheck,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { useReadyMadeCart } from '../../context/ReadyMadeCartContext';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { DeliveryPreference, ReadyMadeOrder } from '../../types/readyMade';
 import { OrderSuccessModal } from './OrderSuccessModal';
-import { OXYGEN_CHATTOGRAM_ZONES, validatePickupEligibility } from '../../utils/geoDistance';
+import {
+  OXYGEN_CHATTOGRAM_ZONES,
+  DEFAULT_SHOP_LAT,
+  DEFAULT_SHOP_LNG,
+  DEFAULT_SERVICE_RADIUS_KM,
+  validatePickupEligibility,
+  resolveConfiguredFreePickupZones,
+  resolveDeliveryPricing,
+  evaluateAdminServiceArea
+} from '../../utils/geoDistance';
+import { BANGLADESH_64_DISTRICTS } from '../../data/bangladeshGeo';
+import { StoreFreeZoneMap, StoreFreeZoneSelection } from '../maps/StoreFreeZoneMap';
 import { getStoredToken } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 
+const PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
 const BD_DISTRICTS = [
-  'Chattogram',
-  'Dhaka',
-  'Gazipur',
-  'Narayanganj',
-  'Sylhet',
-  'Rajshahi',
-  'Khulna',
-  'Barisal',
-  'Rangpur',
-  'Mymensingh',
-  'Comilla',
-  'Bogra',
-  'Jessore',
-  "Cox's Bazar",
-  'Tangail',
-  'Dinajpur',
-  'Faridpur',
-  'Kushtia',
-  'Pabna',
-  'Noakhali',
-  'Feni',
-  'Brahmanbaria',
-  'Narsingdi'
+  ...PRIORITY_DISTRICTS.filter((name) =>
+    BANGLADESH_64_DISTRICTS.some((d) => d.nameEn.toLowerCase() === name.toLowerCase())
+  ),
+  ...BANGLADESH_64_DISTRICTS.map((d) => d.nameEn).filter(
+    (name) => !PRIORITY_DISTRICTS.some((p) => p.toLowerCase() === name.toLowerCase())
+  )
 ];
 
 interface SavedAddressItem {
@@ -94,13 +91,27 @@ export const CheckoutModal: React.FC = () => {
   const { user } = useAuth();
 
   // Contact & Delivery Address State
+  const enabledAdminZones = useMemo(
+    () =>
+      resolveConfiguredFreePickupZones(shopSettings?.freePickupZones).filter(
+        (z) => z.enabled !== false
+      ),
+    [shopSettings?.freePickupZones]
+  );
+  const firstLocalZone = enabledAdminZones[0];
+
   const [customerName, setCustomerName] = useState(user?.name || '');
   const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
   const [customerEmail, setCustomerEmail] = useState(user?.email || '');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [district, setDistrict] = useState('Chattogram');
-  const [area, setArea] = useState('Oxygen Mor, Bayazid Bostami');
-  const [oxygenZoneId, setOxygenZoneId] = useState('oxygen_mor');
+  const [area, setArea] = useState(firstLocalZone?.nameEn || 'Oxygen Mor & Bayazid Bostami Center');
+  const [oxygenZoneId, setOxygenZoneId] = useState(firstLocalZone?.id || 'oxygen_mor');
+  const [showDeliveryMap, setShowDeliveryMap] = useState(false);
+  const [deliveryLat, setDeliveryLat] = useState<number | undefined>(undefined);
+  const [deliveryLng, setDeliveryLng] = useState<number | undefined>(undefined);
+  const [deliveryFormattedAddress, setDeliveryFormattedAddress] = useState<string | undefined>(undefined);
+  const [deliveryRouteSummary, setDeliveryRouteSummary] = useState<StoreFreeZoneSelection['routeSummary']>(undefined);
   const [isExpress, setIsExpress] = useState(false);
 
   // Mixed Order Delivery Coordination State
@@ -110,8 +121,8 @@ export const CheckoutModal: React.FC = () => {
   const [pickupDate, setPickupDate] = useState<string>(getTomorrowDateStr);
   const [pickupSlot, setPickupSlot] = useState<'morning' | 'afternoon' | 'evening'>('morning');
   const [differentPickupAddress, setDifferentPickupAddress] = useState(false);
-  const [pickupZoneId, setPickupZoneId] = useState('oxygen_mor');
-  const [pickupArea, setPickupArea] = useState('Oxygen Mor, Bayazid Bostami');
+  const [pickupZoneId, setPickupZoneId] = useState(firstLocalZone?.id || 'oxygen_mor');
+  const [pickupArea, setPickupArea] = useState(firstLocalZone?.nameEn || 'Oxygen Mor & Bayazid Bostami Center');
   const [pickupAddress, setPickupAddress] = useState('');
 
   // Saved Addresses State (for logged-in users)
@@ -132,24 +143,37 @@ export const CheckoutModal: React.FC = () => {
 
   const applySavedAddress = useCallback((addr: SavedAddressItem) => {
     setSelectedAddressId(addr.id);
+    setDeliveryLat(undefined);
+    setDeliveryLng(undefined);
+    setDeliveryFormattedAddress(undefined);
+    setDeliveryRouteSummary(undefined);
+    const normDist = (addr.district || '').toLowerCase();
     const matchedDistrict =
-      BD_DISTRICTS.find((d) => d.toLowerCase() === (addr.district || '').toLowerCase()) || 'Chattogram';
+      normDist === 'chittagong'
+        ? 'Chattogram'
+        : normDist === 'comilla'
+        ? 'Cumilla'
+        : BD_DISTRICTS.find((d) => d.toLowerCase() === normDist) || 'Chattogram';
     setDistrict(matchedDistrict);
     setArea(addr.area || '');
     const streetFull = [addr.street, addr.landmark].filter(Boolean).join(', ');
     setDeliveryAddress(streetFull);
     if (matchedDistrict === 'Chattogram') {
       const areaLower = (addr.area || '').toLowerCase();
-      const matchedZone = OXYGEN_CHATTOGRAM_ZONES.find(
+      const matchedZone = enabledAdminZones.find(
         (z) =>
           z.nameEn.toLowerCase().includes(areaLower) ||
-          areaLower.includes(z.nameEn.toLowerCase().split(',')[0])
+          (areaLower && areaLower.includes(z.nameEn.toLowerCase().split(',')[0]))
       );
       if (matchedZone) {
         setOxygenZoneId(matchedZone.id);
+      } else {
+        setOxygenZoneId('__outside_local__');
       }
+    } else {
+      setOxygenZoneId('');
     }
-  }, []);
+  }, [enabledAdminZones]);
 
   // Sync user profile
   useEffect(() => {
@@ -207,15 +231,49 @@ export const CheckoutModal: React.FC = () => {
     );
   }
 
-  // Delivery zone check for delivery fee pricing
+  const shopLat =
+    typeof shopSettings?.shopLat === 'number' && Number.isFinite(shopSettings.shopLat)
+      ? shopSettings.shopLat
+      : DEFAULT_SHOP_LAT;
+  const shopLng =
+    typeof shopSettings?.shopLng === 'number' && Number.isFinite(shopSettings.shopLng)
+      ? shopSettings.shopLng
+      : DEFAULT_SHOP_LNG;
+  const storeRadiusKm =
+    typeof shopSettings?.pickupServiceRadiusKm === 'number' && shopSettings.pickupServiceRadiusKm > 0
+      ? shopSettings.pickupServiceRadiusKm
+      : DEFAULT_SERVICE_RADIUS_KM;
+
+  // Unified 3-tier delivery pricing synced with Admin local zones & optional Map Pin
+  const deliveryLocationDetails = {
+    area: area.trim(),
+    freePickupZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
+    oxygenZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
+    customerLat: deliveryLat,
+    customerLng: deliveryLng,
+  };
+  const deliveryPricing = resolveDeliveryPricing({
+    district,
+    area: area.trim(),
+    freePickupZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
+    oxygenZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
+    customerLat: deliveryLat,
+    customerLng: deliveryLng,
+    orderSubtotal: subtotal + customizationSubtotal,
+    settings: shopSettings,
+  });
+
+  // Delivery zone check for own-fabric/sample pickup eligibility
   const deliveryZoneCheck = validatePickupEligibility({
     district,
     area,
     streetAddress: deliveryAddress,
-    zoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
-    shopLat: shopSettings?.shopLat,
-    shopLng: shopSettings?.shopLng,
-    maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0
+    customerLat: deliveryLat,
+    customerLng: deliveryLng,
+    zoneId: district === 'Chattogram' && oxygenZoneId !== '__outside_local__' ? oxygenZoneId : undefined,
+    shopLat,
+    shopLng,
+    maxRadiusKm: storeRadiusKm
   });
 
   // Active pickup zone check (uses separate pickup address when enabled)
@@ -225,18 +283,70 @@ export const CheckoutModal: React.FC = () => {
         area: pickupArea,
         streetAddress: pickupAddress,
         zoneId: pickupZoneId,
-        shopLat: shopSettings?.shopLat,
-        shopLng: shopSettings?.shopLng,
-        maxRadiusKm: shopSettings?.pickupServiceRadiusKm ?? 3.0
+        shopLat,
+        shopLng,
+        maxRadiusKm: storeRadiusKm
       })
-    : deliveryZoneCheck;
+    : {
+        ...deliveryZoneCheck,
+        eligible: deliveryPricing.isInsideLocalZone || deliveryZoneCheck.eligible,
+      };
 
-  const standardDeliveryFee = getDeliveryFee(district, false, deliveryZoneCheck.eligible);
-  const expressDeliveryFee = getDeliveryFee(district, true, deliveryZoneCheck.eligible);
+  const standardDeliveryFee = getDeliveryFee(
+    district,
+    false,
+    deliveryPricing.isInsideLocalZone,
+    deliveryLocationDetails
+  );
+  const expressDeliveryFee = getDeliveryFee(
+    district,
+    true,
+    deliveryPricing.isInsideLocalZone,
+    deliveryLocationDetails
+  );
   const deliveryFee = isExpress ? expressDeliveryFee : standardDeliveryFee;
-  const grandTotal = getGrandTotal(district, isExpress, deliveryZoneCheck.eligible);
+  const grandTotal = getGrandTotal(
+    district,
+    isExpress,
+    deliveryPricing.isInsideLocalZone,
+    deliveryLocationDetails
+  );
   const formatPrice = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
   const fmtNum = (val: number | string) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
+
+  const handleDeliveryMapSelect = (sel: StoreFreeZoneSelection) => {
+    setSelectedAddressId(null);
+    setDeliveryLat(sel.lat);
+    setDeliveryLng(sel.lng);
+    setDeliveryFormattedAddress(sel.formattedAddress || sel.displayName || undefined);
+    setDeliveryRouteSummary(sel.routeSummary);
+
+    const adminEval = evaluateAdminServiceArea(
+      sel.lat,
+      sel.lng,
+      shopLat,
+      shopLng,
+      storeRadiusKm,
+      enabledAdminZones
+    );
+    if (adminEval.isInsideFreeZone) {
+      setDistrict('Chattogram');
+      if (adminEval.matchedCustomZone) {
+        setOxygenZoneId(adminEval.matchedCustomZone.id);
+        setArea(adminEval.matchedCustomZone.nameEn);
+      } else if (sel.displayName) {
+        setArea(sel.displayName);
+      }
+    } else if (district === 'Chattogram') {
+      setOxygenZoneId('__outside_local__');
+      if (sel.displayName && !area.trim()) {
+        setArea(sel.displayName);
+      }
+    }
+    if (sel.source === 'place_autocomplete' && sel.formattedAddress && !deliveryAddress.trim()) {
+      setDeliveryAddress(sel.formattedAddress);
+    }
+  };
 
   const showFormError = (msg: string) => {
     setErrorMessage(msg);
@@ -303,6 +413,10 @@ export const CheckoutModal: React.FC = () => {
         district,
         area: area.trim(),
         oxygen_zone_id: district === 'Chattogram' ? oxygenZoneId : undefined,
+        free_pickup_zone_id:
+          district === 'Chattogram' && oxygenZoneId !== '__outside_local__' ? oxygenZoneId : undefined,
+        customer_lat: deliveryLat,
+        customer_lng: deliveryLng,
         delivery_method: isExpress ? 'express' : 'standard',
         delivery_preference: isMixedOrder ? deliveryPreference : 'combined',
         pickup_schedule: hasOwnFabricOrSampleInCart
@@ -559,42 +673,159 @@ export const CheckoutModal: React.FC = () => {
 
             {/* Section 2: Delivery Address */}
             <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#2C3A52]" />
-                  <span>{t('2. Delivery Address', '২. ডেলিভারি ঠিকানা')}</span>
-                </h3>
-                {savedAddresses.length > 0 && (
+              <div className="flex items-start sm:items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    <span>{t('2. Delivery Address', '২. ডেলিভারি ঠিকানা')}</span>
+                  </h3>
+                  <p className="text-[11px] text-[#5C6677] mt-0.5 font-mono tabular-nums">
+                    {t(
+                      `Local Zone: ${deliveryPricing.localFee === 0 ? 'Free (৳0)' : formatPrice(deliveryPricing.localFee)} · Within Chittagong District: ${formatPrice(deliveryPricing.chattogramDistrictFee)} · Outside Chittagong: ${formatPrice(deliveryPricing.outsideChattogramFee)}`,
+                      `লোকাল জোন: ${deliveryPricing.localFee === 0 ? 'ফ্রি (৳০)' : formatPrice(deliveryPricing.localFee)} · চট্টগ্রাম জেলা: ${formatPrice(deliveryPricing.chattogramDistrictFee)} · চট্টগ্রামের বাইরে: ${formatPrice(deliveryPricing.outsideChattogramFee)}`
+                    )}
+                  </p>
+                </div>
+                <span
+                  className={`text-xs font-mono font-bold tabular-nums shrink-0 ${
+                    standardDeliveryFee === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                  }`}
+                >
+                  {deliveryPricing.tier === 'local_zone'
+                    ? standardDeliveryFee === 0
+                      ? t('Local Zone · FREE (৳0)', 'লোকাল জোন · ফ্রি (৳০)')
+                      : `${t('Local Zone', 'লোকাল জোন')} · ${formatPrice(standardDeliveryFee)}`
+                    : deliveryPricing.tier === 'chattogram_district'
+                    ? `${t('Chittagong District', 'চট্টগ্রাম জেলা')} · ${formatPrice(standardDeliveryFee)}`
+                    : `${district} · ${formatPrice(standardDeliveryFee)}`}
+                </span>
+              </div>
+
+              {/* Optional Map Pin Toggle Bar */}
+              <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <MapPin className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#1E2530]">
+                      {t('Pin Location on Map (Optional)', 'ম্যাপে অবস্থান পিন করুন (ঐচ্ছিক)')}
+                    </p>
+                    <p className="text-[11px] text-[#5C6677] tabular-nums truncate">
+                      {typeof deliveryLat === 'number' && typeof deliveryLng === 'number'
+                        ? deliveryPricing.isInsideLocalZone
+                          ? t(
+                              `Pinned inside Local Zone (${(deliveryPricing.distanceKm ?? 0).toFixed(2)} km)`,
+                              `লোকাল জোনের ভেতরে পিন করা হয়েছে (${fmtNum((deliveryPricing.distanceKm ?? 0).toFixed(2))} কি.মি.)`
+                            )
+                          : t(
+                              `Pinned outside Local Zone (${(deliveryPricing.distanceKm ?? 0).toFixed(2)} km)`,
+                              `লোকাল জোনের বাইরে পিন করা হয়েছে (${fmtNum((deliveryPricing.distanceKm ?? 0).toFixed(2))} কি.মি.)`
+                            )
+                        : t(
+                            `Pin to check ${storeRadiusKm.toFixed(1)} km Local Zone or select District & Area below`,
+                            `${fmtNum(storeRadiusKm.toFixed(1))} কি.মি. লোকাল জোন যাচাই করতে পিন করুন বা নিচে জেলা ও এলাকা বেছে নিন`
+                          )}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {typeof deliveryLat === 'number' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDeliveryLat(undefined);
+                        setDeliveryLng(undefined);
+                        setDeliveryFormattedAddress(undefined);
+                        setDeliveryRouteSummary(undefined);
+                      }}
+                      className="px-2 py-1 text-[11px] font-semibold text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
+                    >
+                      {t('Clear Pin', 'পিন মুছুন')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowDeliveryMap((prev) => !prev)}
+                    aria-expanded={showDeliveryMap}
+                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FCFBF8] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border border-[#C5CBD4] hover:border-[#2C3A52] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <span>{showDeliveryMap ? t('Hide Map', 'ম্যাপ লুকান') : t('Open Map', 'ম্যাপ খুলুন')}</span>
+                    {showDeliveryMap ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+              </div>
+
+              {showDeliveryMap && (
+                <StoreFreeZoneMap
+                  mode="customer"
+                  shopLat={shopLat}
+                  shopLng={shopLng}
+                  shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
+                  radiusKm={storeRadiusKm}
+                  zones={enabledAdminZones}
+                  selectedLat={deliveryLat}
+                  selectedLng={deliveryLng}
+                  selectedFormattedAddress={deliveryFormattedAddress}
+                  selectedRouteSummary={deliveryRouteSummary}
+                  onSelectLocation={handleDeliveryMapSelect}
+                  t={t}
+                  locationTitleEn="Delivery Area & Location"
+                  locationTitleBn="ডেলিভারি এলাকা ও অবস্থান"
+                  pinTooltipEn="Your order will be delivered here"
+                  pinTooltipBn="আপনার অর্ডারটি এখানে ডেলিভারি হবে"
+                  confirmButtonLabelEn="Confirm Location & Use This Pin"
+                  confirmButtonLabelBn="অবস্থান নিশ্চিত করে পিন ব্যবহার করুন"
+                  legendCircleLabelEn={`Local Delivery Zone (${storeRadiusKm.toFixed(1)} km)`}
+                  legendCircleLabelBn={`লোকাল ডেলিভারি জোন (${fmtNum(storeRadiusKm.toFixed(1))} কি.মি.)`}
+                  inZoneLabelEn={
+                    deliveryPricing.localFee === 0
+                      ? 'Inside Local Free Delivery Zone'
+                      : 'Inside Local Delivery Zone'
+                  }
+                  inZoneLabelBn={
+                    deliveryPricing.localFee === 0
+                      ? 'লোকাল ফ্রি ডেলিভারি জোনের ভেতরে'
+                      : 'লোকাল ডেলিভারি জোনের ভেতরে'
+                  }
+                  inZoneFeeLabelEn={
+                    standardDeliveryFee === 0 ? '৳0 FREE' : `Local ${formatPrice(standardDeliveryFee)}`
+                  }
+                  inZoneFeeLabelBn={
+                    standardDeliveryFee === 0 ? '৳০ ফ্রি' : `লোকাল ${formatPrice(standardDeliveryFee)}`
+                  }
+                  outOfZoneMessageEn={`Outside our ${storeRadiusKm.toFixed(1)} km local delivery zone. Delivery fee: ${formatPrice(standardDeliveryFee)}.`}
+                  outOfZoneMessageBn={`আমাদের ${fmtNum(storeRadiusKm.toFixed(1))} কি.মি. লোকাল ডেলিভারি জোনের বাইরে। ডেলিভারি চার্জ: ${formatPrice(standardDeliveryFee)}।`}
+                />
+              )}
+
+              {/* 1-Click Saved Addresses */}
+              {savedAddresses.length > 0 && (
+                <div className="space-y-1.5">
                   <span className="text-[11px] font-medium text-[#434C5E] flex items-center gap-1">
                     <BookmarkCheck className="w-3.5 h-3.5 text-[#2C3A52]" />
                     {t('Quick fill saved address:', 'সংরক্ষিত ঠিকানা বেছে নিন:')}
                   </span>
-                )}
-              </div>
-
-              {/* 1-Click Saved Addresses */}
-              {savedAddresses.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {savedAddresses.map((addr) => {
-                    const active = selectedAddressId === addr.id;
-                    return (
-                      <button
-                        type="button"
-                        key={addr.id}
-                        onClick={() => applySavedAddress(addr)}
-                        className={`px-3 py-2 rounded-xl border text-left text-xs transition-all cursor-pointer ${
-                          active
-                            ? 'border-[#2C3A52] bg-[#EFECE6] text-[#1E2530] font-bold'
-                            : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
-                        }`}
-                      >
-                        <span className="block font-bold text-[#1E2530]">{addr.label}</span>
-                        <span className="block text-[10px] text-[#434C5E] truncate max-w-[180px]">
-                          {addr.area}, {addr.district}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <div className="flex flex-wrap gap-2">
+                    {savedAddresses.map((addr) => {
+                      const active = selectedAddressId === addr.id;
+                      return (
+                        <button
+                          type="button"
+                          key={addr.id}
+                          onClick={() => applySavedAddress(addr)}
+                          className={`px-3 py-2 rounded-xl border text-left text-xs transition-all cursor-pointer ${
+                            active
+                              ? 'border-[#2C3A52] bg-[#EFECE6] text-[#1E2530] font-bold'
+                              : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
+                          }`}
+                        >
+                          <span className="block font-bold text-[#1E2530]">{addr.label}</span>
+                          <span className="block text-[10px] text-[#434C5E] truncate max-w-[180px]">
+                            {addr.area}, {addr.district}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 
@@ -609,10 +840,21 @@ export const CheckoutModal: React.FC = () => {
                       const nextDist = e.target.value;
                       setSelectedAddressId(null);
                       setDistrict(nextDist);
+                      setDeliveryLat(undefined);
+                      setDeliveryLng(undefined);
+                      setDeliveryFormattedAddress(undefined);
+                      setDeliveryRouteSummary(undefined);
                       if (nextDist === 'Chattogram') {
-                        setOxygenZoneId('oxygen_mor');
-                        setArea('Oxygen Mor, Bayazid Bostami');
+                        const firstZ = enabledAdminZones[0];
+                        if (firstZ) {
+                          setOxygenZoneId(firstZ.id);
+                          setArea(firstZ.nameEn);
+                        } else {
+                          setOxygenZoneId('__outside_local__');
+                          setArea('');
+                        }
                       } else {
+                        setOxygenZoneId('');
                         setArea('');
                       }
                     }}
@@ -629,7 +871,7 @@ export const CheckoutModal: React.FC = () => {
                 {district === 'Chattogram' ? (
                   <div>
                     <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                      {t('Chattogram / Oxygen Area *', 'চট্টগ্রাম / অক্সিজেন এলাকা *')}
+                      {t('Delivery Area (Chattogram) *', 'ডেলিভারি এলাকা (চট্টগ্রাম) *')}
                     </label>
                     <select
                       value={oxygenZoneId}
@@ -637,16 +879,36 @@ export const CheckoutModal: React.FC = () => {
                         const zId = e.target.value;
                         setSelectedAddressId(null);
                         setOxygenZoneId(zId);
-                        const zObj = OXYGEN_CHATTOGRAM_ZONES.find((z) => z.id === zId);
-                        if (zObj) setArea(zObj.nameEn);
+                        setDeliveryLat(undefined);
+                        setDeliveryLng(undefined);
+                        setDeliveryFormattedAddress(undefined);
+                        setDeliveryRouteSummary(undefined);
+                        if (zId === '__outside_local__') {
+                          setArea('');
+                        } else {
+                          const zObj = enabledAdminZones.find((z) => z.id === zId);
+                          if (zObj) setArea(zObj.nameEn);
+                        }
                       }}
                       className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                     >
-                      {OXYGEN_CHATTOGRAM_ZONES.map((z) => (
-                        <option key={z.id} value={z.id}>
-                          {t(z.nameEn, z.nameBn)} (~{z.approxDistanceKm} km)
+                      {enabledAdminZones.length > 0 && (
+                        <optgroup label={t('Inside Local Delivery Zone', 'লোকাল ডেলিভারি জোনের ভেতরে')}>
+                          {enabledAdminZones.map((z) => (
+                            <option key={z.id} value={z.id}>
+                              {t(z.nameEn, z.nameBn)}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+                      <optgroup label={t('Outside Local Zone (Within Chittagong District)', 'লোকাল জোনের বাইরে (চট্টগ্রাম জেলা)')}>
+                        <option value="__outside_local__">
+                          {t(
+                            `Other Area in Chittagong District (+${formatPrice(deliveryPricing.chattogramDistrictFee)})`,
+                            `চট্টগ্রাম জেলার অন্যান্য এলাকা (+${formatPrice(deliveryPricing.chattogramDistrictFee)})`
+                          )}
                         </option>
-                      ))}
+                      </optgroup>
                     </select>
                   </div>
                 ) : (
@@ -668,6 +930,25 @@ export const CheckoutModal: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {district === 'Chattogram' && oxygenZoneId === '__outside_local__' && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                    {t('Thana / Area in Chittagong District *', 'চট্টগ্রাম জেলার থানা / এলাকা *')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={area}
+                    onChange={(e) => {
+                      setSelectedAddressId(null);
+                      setArea(e.target.value);
+                    }}
+                    placeholder={t('e.g. Agrabad, GEC Circle, Halishahar, Patenga, Patiya', 'যেমন: আগ্রাবাদ, জিইসি, হালিশহর, পতেঙ্গা, পটিয়া')}
+                    className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-[#1E2530] mb-1">

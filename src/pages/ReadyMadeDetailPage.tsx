@@ -325,18 +325,10 @@ export const ReadyMadeDetailPage: React.FC = () => {
   const liveUnitPrice = basePrice + variantAdjustment + customizationAdjustment;
   const liveTotalPrice = liveUnitPrice * quantity;
 
-  // Live store delivery info
-  const minDeliveryFee = Math.min(
-    shopSettings.localPickupFee ?? shopSettings.standardPickupFee ?? 60,
-    shopSettings.chattogramCityDeliveryFee ?? shopSettings.standardPickupFee ?? 80,
-    shopSettings.nationwideCourierFee ?? shopSettings.standardPickupFee ?? 120
-  );
-  const isDeliveryFree =
-    shopSettings.standardPickupFee === 0 ||
-    minDeliveryFee === 0 ||
-    (typeof shopSettings.freePickupMinAmount === 'number' &&
-      shopSettings.freePickupMinAmount >= 0 &&
-      liveTotalPrice >= shopSettings.freePickupMinAmount);
+  // Live store 3-tier delivery info
+  const localDeliveryFee = shopSettings.localPickupFee ?? 0;
+  const chattogramDeliveryFee = shopSettings.chattogramCityDeliveryFee ?? 60;
+  const outsideDeliveryFee = shopSettings.nationwideCourierFee ?? 130;
 
   const deliveryTimeLabel =
     lang === 'bn'
@@ -913,13 +905,11 @@ export const ReadyMadeDetailPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-cream-200 text-[11px] text-purple-950/75">
                 <div className="flex items-center gap-1.5">
                   <Truck className="w-3.5 h-3.5 text-purple-800 shrink-0" />
-                  <span>
-                    {isDeliveryFree
-                      ? t('FREE standard delivery included', 'ফ্রি স্ট্যান্ডার্ড ডেলিভারি প্রযোজ্য')
-                      : t(
-                          `Standard delivery from ${formatPrice(minDeliveryFee)}`,
-                          `ডেলিভারি চার্জ ${formatPrice(minDeliveryFee)} থেকে`
-                        )}
+                  <span className="tabular-nums">
+                    {t(
+                      `Local ${localDeliveryFee === 0 ? 'Free' : formatPrice(localDeliveryFee)} · Ctg ${formatPrice(chattogramDeliveryFee)} · Outside ${formatPrice(outsideDeliveryFee)}`,
+                      `লোকাল ${localDeliveryFee === 0 ? 'ফ্রি' : formatPrice(localDeliveryFee)} · চট্টগ্রাম ${formatPrice(chattogramDeliveryFee)} · বাইরে ${formatPrice(outsideDeliveryFee)}`
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">

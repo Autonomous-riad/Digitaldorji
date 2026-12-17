@@ -18,6 +18,7 @@ import {
   ReferenceClothDetails
 } from '../types/tailor';
 import { useTailor } from './TailorContext';
+import { resolveDeliveryPricing } from '../utils/geoDistance';
 
 export interface TailoredCartInput {
   garment: GarmentItem;
@@ -73,8 +74,32 @@ interface ReadyMadeCartContextType {
   removeCoupon: () => void;
   subtotal: number;
   customizationSubtotal: number;
-  getDeliveryFee: (district: string, isExpress: boolean, isLocalZone?: boolean) => number;
-  getGrandTotal: (district: string, isExpress: boolean, isLocalZone?: boolean) => number;
+  getDeliveryFee: (
+    district: string,
+    isExpress: boolean,
+    isLocalZone?: boolean,
+    locationDetails?: {
+      thana?: string;
+      area?: string;
+      freePickupZoneId?: string;
+      oxygenZoneId?: string;
+      customerLat?: number;
+      customerLng?: number;
+    }
+  ) => number;
+  getGrandTotal: (
+    district: string,
+    isExpress: boolean,
+    isLocalZone?: boolean,
+    locationDetails?: {
+      thana?: string;
+      area?: string;
+      freePickupZoneId?: string;
+      oxygenZoneId?: string;
+      customerLat?: number;
+      customerLng?: number;
+    }
+  ) => number;
 }
 
 const ReadyMadeCartContext = createContext<ReadyMadeCartContextType | undefined>(undefined);
@@ -183,21 +208,46 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     return appliedCoupon.discount_value;
   }, [appliedCoupon, subtotal, customizationSubtotal]);
 
-  const getDeliveryFee = (district: string, isExpress: boolean, isLocalZone?: boolean) => {
-    const d = (district || '').toLowerCase();
-    const isChattogram = d.includes('chattogram') || d.includes('chittagong') || d.includes('oxygen');
-    let fee = shopSettings.standardPickupFee === 0
-      ? 0
-      : isLocalZone
-      ? (shopSettings.localPickupFee ?? shopSettings.standardPickupFee ?? 60)
-      : isChattogram
-      ? (shopSettings.chattogramCityDeliveryFee ?? shopSettings.standardPickupFee ?? 80)
-      : (shopSettings.nationwideCourierFee ?? shopSettings.standardPickupFee ?? 120);
-
+  const getDeliveryFee = (
+    district: string,
+    isExpress: boolean,
+    isLocalZone?: boolean,
+    locationDetails?: {
+      thana?: string;
+      area?: string;
+      freePickupZoneId?: string;
+      oxygenZoneId?: string;
+      customerLat?: number;
+      customerLng?: number;
+    }
+  ) => {
     const itemsSubtotal = subtotal + customizationSubtotal;
-    const freeMin = shopSettings.freePickupMinAmount;
-    if (typeof freeMin === 'number' && freeMin >= 0 && itemsSubtotal >= freeMin) {
-      fee = 0;
+    const resolved = resolveDeliveryPricing({
+      district,
+      thana: locationDetails?.thana,
+      area: locationDetails?.area,
+      freePickupZoneId:
+        locationDetails?.freePickupZoneId ?? (isLocalZone === false ? '__outside_local__' : undefined),
+      oxygenZoneId:
+        locationDetails?.oxygenZoneId ?? (isLocalZone === false ? '__outside_local__' : undefined),
+      customerLat: locationDetails?.customerLat,
+      customerLng: locationDetails?.customerLng,
+      orderSubtotal: itemsSubtotal,
+      settings: shopSettings,
+    });
+
+    let fee = resolved.fee;
+    if (
+      isLocalZone === true &&
+      !resolved.isInsideLocalZone &&
+      typeof locationDetails?.customerLat !== 'number'
+    ) {
+      const freeMin = shopSettings.freePickupMinAmount;
+      const baseLocal = resolved.localFee;
+      fee =
+        baseLocal > 0 && typeof freeMin === 'number' && freeMin >= 0 && itemsSubtotal >= freeMin
+          ? 0
+          : baseLocal;
     }
 
     if (isExpress) {
@@ -206,8 +256,20 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     return fee;
   };
 
-  const getGrandTotal = (district: string, isExpress: boolean, isLocalZone?: boolean) => {
-    const delivery = getDeliveryFee(district, isExpress, isLocalZone);
+  const getGrandTotal = (
+    district: string,
+    isExpress: boolean,
+    isLocalZone?: boolean,
+    locationDetails?: {
+      thana?: string;
+      area?: string;
+      freePickupZoneId?: string;
+      oxygenZoneId?: string;
+      customerLat?: number;
+      customerLng?: number;
+    }
+  ) => {
+    const delivery = getDeliveryFee(district, isExpress, isLocalZone, locationDetails);
     const total = subtotal + customizationSubtotal + delivery - couponDiscount;
     return Math.max(0, total);
   };

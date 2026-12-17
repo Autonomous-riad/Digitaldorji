@@ -3,13 +3,13 @@ import { db, RelationalOrder } from '../db';
 import { optionalAuth, AuthenticatedRequest } from '../auth';
 import { phonesMatchStrict } from '../lib/security';
 import {
-  validatePickupEligibility,
   evaluateStoreFreeZone,
   evaluateAdminServiceArea,
   resolveConfiguredFreePickupZones,
   findMatchingFreePickupZone,
   findMatchingConfiguredZone,
-  resolveZoneDeliveryFee
+  isChattogramDistrictValue,
+  resolveDeliveryPricing
 } from '../../src/utils/geoDistance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 
@@ -300,10 +300,7 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
 
   const delivDistrict = effectiveDeliveryInput?.district || district;
   const delivDivision = effectiveDeliveryInput?.division || division;
-  const isDeliveryChattogram =
-    (delivDistrict || '').toLowerCase().includes('chattogram') ||
-    (delivDistrict || '').toLowerCase().includes('chittagong') ||
-    (delivDivision || '').toLowerCase().includes('chattogram');
+  const isDeliveryChattogram = isChattogramDistrictValue(delivDistrict);
 
   const pickupFormattedAddress = sanitizeFormattedAddress(orderData.pickupAddress?.formattedAddress, [
     streetAddress,
@@ -447,23 +444,22 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   const subtotalBeforePickup =
     resolvedBasePrice + resolvedCustomizationTotal + resolvedFabricCost + resolvedLiningFee;
 
-  const defaultPickupFee = deliveryMapEval.isInsideFreeZone
-    ? (settings.localPickupFee ?? settings.standardPickupFee ?? 60)
-    : isDeliveryChattogram
-    ? (settings.chattogramCityDeliveryFee ?? settings.standardPickupFee ?? 80)
-    : (settings.nationwideCourierFee ?? settings.standardPickupFee ?? 120);
+  const resolvedDeliveryPricing = resolveDeliveryPricing({
+    district: delivDistrict,
+    thana: effectiveDeliveryInput?.thana || (deliverySameAsPickup ? thana : undefined),
+    area: effectiveDeliveryInput?.area || (deliverySameAsPickup ? area : undefined),
+    freePickupZoneId: effectiveDeliveryInput?.freePickupZoneId,
+    selectedPickupZoneId: isSampleDefaultDelivery
+      ? orderData.referenceClothDetails?.selectedPickupZoneId
+      : undefined,
+    oxygenZoneId: effectiveDeliveryInput?.oxygenZoneId,
+    customerLat: sanitizeCoordinate(effectiveDeliveryInput?.customerLat, -90, 90),
+    customerLng: sanitizeCoordinate(effectiveDeliveryInput?.customerLng, -180, 180),
+    orderSubtotal: subtotalBeforePickup,
+    settings,
+  });
 
-  const resolvedDoorstepPickupFee = (() => {
-    if (settings.standardPickupFee === 0) return 0;
-    const freeThreshold = settings.freePickupMinAmount;
-    if (typeof freeThreshold === 'number' && freeThreshold >= 0 && subtotalBeforePickup >= freeThreshold) {
-      return 0;
-    }
-    if (matchedConfiguredDeliveryZone) {
-      return resolveZoneDeliveryFee(matchedConfiguredDeliveryZone, defaultPickupFee);
-    }
-    return Math.max(0, Number(defaultPickupFee) || 0);
-  })();
+  const resolvedDoorstepPickupFee = resolvedDeliveryPricing.fee;
 
   let resolvedDiscountAmount = 0;
   let resolvedPromoCode: string | undefined = undefined;

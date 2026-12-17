@@ -19,12 +19,10 @@ import {
 } from '../types/tailor';
 import { GARMENTS_DATA, DELIVERY_SPEED_OPTIONS } from '../data/garments';
 import { DIGITAL_FABRICS_DATA } from '../data/fabrics';
-import { getDeliveryChargeForDistrict } from '../data/bangladeshGeo';
 import {
   DEFAULT_FREE_PICKUP_ZONES,
   evaluateStoreFreeZone,
-  findMatchingConfiguredZone,
-  resolveZoneDeliveryFee
+  resolveDeliveryPricing
 } from '../utils/geoDistance';
 import { ordersApi, adminApi } from '../services/api';
 import { createMeasurementsSnapshot } from '../utils/measurementConverter';
@@ -551,13 +549,13 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     pickupServiceRadiusKm: 3.0,
     standardDays: 4,
     expressFee: 250,
-    standardPickupFee: 80,
+    standardPickupFee: 60,
     measurementFee: 150,
     expressMarkupPercent: 30,
     freePickupMinAmount: 1500,
-    localPickupFee: 60,
-    chattogramCityDeliveryFee: 80,
-    nationwideCourierFee: 120,
+    localPickupFee: 0,
+    chattogramCityDeliveryFee: 60,
+    nationwideCourierFee: 130,
     freePickupZones: DEFAULT_FREE_PICKUP_ZONES
   });
 
@@ -1602,60 +1600,24 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const needsPickup = isOwnFabricOrder || isSampleRunnerActive;
     const effectiveDelivery = needsPickup && !deliverySameAsPickup ? deliveryAddress : pickupAddress;
 
-    const rawPickupFee = shopSettings.standardPickupFee === 0
-      ? 0
-      : effectiveDelivery.district
-      ? getDeliveryChargeForDistrict(
-          effectiveDelivery.district,
-          effectiveDelivery.distanceFromShopKm,
-          shopSettings.pickupServiceRadiusKm,
-          {
-            localPickupFee: shopSettings.localPickupFee,
-            chattogramCityDeliveryFee: shopSettings.chattogramCityDeliveryFee,
-            nationwideCourierFee: shopSettings.nationwideCourierFee,
-            standardPickupFee: shopSettings.standardPickupFee
-          }
-        )
-      : (effectiveDelivery.division === 'Chattogram'
-          ? (shopSettings.chattogramCityDeliveryFee ?? shopSettings.standardPickupFee ?? 80)
-          : (shopSettings.nationwideCourierFee ?? shopSettings.standardPickupFee ?? 120));
-
     const subtotalBeforePickup = activeGarment.basePrice + customizationTotal + fabricCost + liningFee;
-    const freeMinAmount = shopSettings.freePickupMinAmount;
     const isSampleDefaultDelivery = isSampleRunnerActive && deliverySameAsPickup;
 
-    const deliveryMapEval = evaluateStoreFreeZone(
-      effectiveDelivery.customerLat,
-      effectiveDelivery.customerLng,
-      shopSettings.shopLat,
-      shopSettings.shopLng,
-      shopSettings.pickupServiceRadiusKm
-    );
-
-    const matchedConfiguredZone = findMatchingConfiguredZone(shopSettings.freePickupZones, {
+    const deliveryResolution = resolveDeliveryPricing({
+      district: effectiveDelivery.district,
+      thana: effectiveDelivery.thana,
+      area: effectiveDelivery.area,
       freePickupZoneId: effectiveDelivery.freePickupZoneId,
       selectedPickupZoneId: isSampleDefaultDelivery
         ? referenceClothDetails.selectedPickupZoneId
         : undefined,
       oxygenZoneId: effectiveDelivery.oxygenZoneId,
-      district: effectiveDelivery.district,
-      thana: effectiveDelivery.thana,
-      area: effectiveDelivery.area,
+      customerLat: effectiveDelivery.customerLat,
+      customerLng: effectiveDelivery.customerLng,
+      orderSubtotal: subtotalBeforePickup,
+      settings: shopSettings,
     });
-    const configuredLocalFee = Math.max(0, shopSettings.localPickupFee ?? 60);
-    const localOrStandardFee = deliveryMapEval.isInsideFreeZone
-      ? configuredLocalFee
-      : rawPickupFee;
-    const zoneResolvedFee =
-      shopSettings.standardPickupFee === 0
-        ? 0
-        : matchedConfiguredZone
-        ? resolveZoneDeliveryFee(matchedConfiguredZone, localOrStandardFee)
-        : localOrStandardFee;
-    const doorstepPickupFee =
-      (typeof freeMinAmount === 'number' && freeMinAmount >= 0 && subtotalBeforePickup >= freeMinAmount)
-        ? 0
-        : zoneResolvedFee;
+    const doorstepPickupFee = deliveryResolution.fee;
 
     const subTotal = subtotalBeforePickup + deliverySpeedFee + doorstepPickupFee;
     const discountAmount = Math.min(subTotal, promoDiscount);
