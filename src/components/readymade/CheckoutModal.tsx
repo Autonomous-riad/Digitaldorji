@@ -118,7 +118,6 @@ export const CheckoutModal: React.FC = () => {
   const [deliveryFormattedAddress, setDeliveryFormattedAddress] = useState<string | undefined>(undefined);
   const [deliveryRouteSummary, setDeliveryRouteSummary] = useState<StoreFreeZoneSelection['routeSummary']>(undefined);
   const [deliveryMapFocusTarget, setDeliveryMapFocusTarget] = useState<MapFocusTarget | null>(null);
-  const [isExpress, setIsExpress] = useState(false);
 
   // Mixed Order Delivery Coordination State
   const [deliveryPreference, setDeliveryPreference] = useState<DeliveryPreference>('combined');
@@ -333,16 +332,10 @@ export const CheckoutModal: React.FC = () => {
     deliveryPricing.isInsideLocalZone,
     deliveryLocationDetails
   );
-  const expressDeliveryFee = getDeliveryFee(
-    district,
-    true,
-    deliveryPricing.isInsideLocalZone,
-    deliveryLocationDetails
-  );
-  const deliveryFee = isExpress ? expressDeliveryFee : standardDeliveryFee;
+  const deliveryFee = standardDeliveryFee;
   const grandTotal = getGrandTotal(
     district,
-    isExpress,
+    false,
     deliveryPricing.isInsideLocalZone,
     deliveryLocationDetails
   );
@@ -514,7 +507,7 @@ export const CheckoutModal: React.FC = () => {
           district === 'Chattogram' && oxygenZoneId !== '__outside_local__' ? oxygenZoneId : undefined,
         customer_lat: deliveryLat,
         customer_lng: deliveryLng,
-        delivery_method: isExpress ? 'express' : 'standard',
+        delivery_method: 'standard',
         delivery_preference: isMixedOrder ? deliveryPreference : 'combined',
         pickup_schedule: hasOwnFabricOrSampleInCart
           ? {
@@ -1076,65 +1069,29 @@ export const CheckoutModal: React.FC = () => {
                 />
               </div>
 
-              {/* Delivery Speed */}
+              {/* Standard Delivery Summary */}
               <div className="bg-[#F6F4EF] p-3.5 rounded-xl border border-[#DCE0E6] space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-bold text-[#1E2530]">
-                    {t('Delivery Speed (Single Order Charge)', 'ডেলিভারি গতি (একক ডেলিভারি চার্জ)')}
+                    {t('Delivery Method (Single Order Charge)', 'ডেলিভারি পদ্ধতি (একক ডেলিভারি চার্জ)')}
                   </label>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setIsExpress(false)}
-                    className={`p-3 rounded-xl text-left border text-xs transition-all cursor-pointer ${
-                      !isExpress
-                        ? 'border-[#2C3A52] bg-[#FCFBF8] ring-1 ring-[#2C3A52] text-[#1E2530]'
-                        : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
-                    }`}
-                  >
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-bold text-[#1E2530]">{t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')}</span>
-                      <span
-                        className={`font-mono text-xs tabular-nums ${
-                          standardDeliveryFee === 0 ? 'font-bold text-[#166534]' : 'font-bold text-[#1E2530]'
-                        }`}
-                      >
-                        {standardDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(standardDeliveryFee)}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#434C5E]">
-                      {district.toLowerCase().includes('chattogram')
-                        ? t('1–2 Days (Chattogram)', '১–২ দিন (চট্টগ্রাম)')
-                        : t('3–5 Days (Nationwide Courier)', '৩–৫ দিন (সারাদেশে কুরিয়ার)')}
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setIsExpress(true)}
-                    className={`p-3 rounded-xl text-left border text-xs transition-all cursor-pointer ${
-                      isExpress
-                        ? 'border-[#2C3A52] bg-[#FCFBF8] ring-1 ring-[#2C3A52] text-[#1E2530]'
-                        : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
-                    }`}
-                  >
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-bold text-[#1E2530]">
-                        {t('Express Dispatch · 24H', 'এক্সপ্রেস ডিসপ্যাচ · ২৪ ঘণ্টা')}
-                      </span>
-                      <span
-                        className={`font-mono text-xs tabular-nums ${
-                          expressDeliveryFee === 0 ? 'font-bold text-[#166534]' : 'font-bold text-[#1E2530]'
-                        }`}
-                      >
-                        {expressDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(expressDeliveryFee)}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-[#434C5E]">
-                      {t('Priority 24–48 hours dispatch', '২৪–৪৮ ঘণ্টার মধ্যে অগ্রাধিকার ডিসপ্যাচ')}
-                    </p>
-                  </button>
+                <div className="p-3 rounded-xl text-left border border-[#2C3A52] bg-[#FCFBF8] text-xs text-[#1E2530]">
+                  <div className="flex justify-between items-center mb-1">
+                    <span className="font-bold text-[#1E2530]">{t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')}</span>
+                    <span
+                      className={`font-mono text-xs tabular-nums ${
+                        standardDeliveryFee === 0 ? 'font-bold text-[#166534]' : 'font-bold text-[#1E2530]'
+                      }`}
+                    >
+                      {standardDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(standardDeliveryFee)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#434C5E]">
+                    {district.toLowerCase().includes('chattogram')
+                      ? t('1–2 Days (Chattogram)', '১–২ দিন (চট্টগ্রাম)')
+                      : t('3–5 Days (Nationwide Courier)', '৩–৫ দিন (সারাদেশে কুরিয়ার)')}
+                  </p>
                 </div>
               </div>
             </div>
