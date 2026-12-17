@@ -15,6 +15,8 @@ import {
   calculateHaversineDistanceKm,
 } from '../../utils/geoDistance';
 import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from '../maps/StoreFreeZoneMap';
+import { AdminCodDistrictsCard } from './AdminCodDistrictsCard';
+import { resolveEffectiveCodAllowedDistricts } from '../../utils/codEligibility';
 import { toast } from 'sonner';
 import {
   MapPin,
@@ -46,7 +48,7 @@ const FEE_AND_DAY_FIELDS = [
   'nationwideCourierFee',
 ] as const;
 
-type MobileZoneSection = 'map' | 'zones' | 'fees';
+type MobileZoneSection = 'map' | 'zones' | 'fees' | 'cod';
 
 export const AdminLocationsZonesSettings: React.FC = () => {
   const { user } = useAuth();
@@ -103,6 +105,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
         localPickupFee: raw.localPickupFee ?? 0,
         chattogramCityDeliveryFee: raw.chattogramCityDeliveryFee ?? 60,
         nationwideCourierFee: raw.nationwideCourierFee ?? 130,
+        codAllowedDistricts: resolveEffectiveCodAllowedDistricts(raw.codAllowedDistricts),
       });
     } catch {
       return '';
@@ -214,6 +217,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
         return cleanedZone;
       });
     }
+    next.codAllowedDistricts = resolveEffectiveCodAllowedDistricts(next.codAllowedDistricts);
     return next;
   };
 
@@ -443,6 +447,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
   const showMap = mobileSection === 'map';
   const showZones = mobileSection === 'zones';
   const showFees = mobileSection === 'fees';
+  const showCod = mobileSection === 'cod';
 
   const freeZoneCount = currentFreeZones.filter(
     (z) => z.enabled !== false && (!z.customFee || Number(z.customFee) === 0)
@@ -450,6 +455,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
   const customFeeZoneCount = currentFreeZones.filter(
     (z) => z.enabled !== false && Number(z.customFee) > 0
   ).length;
+  const codEnabledDistrictCount = resolveEffectiveCodAllowedDistricts(settings?.codAllowedDistricts).length;
 
   return (
     <div className="space-y-5 sm:space-y-6 pb-4">
@@ -474,6 +480,10 @@ export const AdminLocationsZonesSettings: React.FC = () => {
             label: `${t('Zones', 'পিকআপ জোন')} (${fmtNum(currentFreeZones.length)})`,
           },
           { id: 'fees' as const, label: t('Times & Fees', 'সময় ও চার্জ') },
+          {
+            id: 'cod' as const,
+            label: `${t('COD Districts', 'COD জেলা')} (${fmtNum(codEnabledDistrictCount)})`,
+          },
         ].map((sec) => (
           <button
             key={sec.id}
@@ -1405,6 +1415,22 @@ export const AdminLocationsZonesSettings: React.FC = () => {
         </div>
       </div>
 
+      {/* Section 4: District-wise Cash on Delivery (COD) Control */}
+      <div className={showCod ? 'block' : 'hidden lg:block'}>
+        <AdminCodDistrictsCard
+          codAllowedDistricts={settings.codAllowedDistricts}
+          canEdit={canEdit}
+          isBn={isBn}
+          t={t}
+          onChange={(nextAllowedDistrictIds) =>
+            setSettings((prev: any) => ({
+              ...prev,
+              codAllowedDistricts: nextAllowedDistrictIds,
+            }))
+          }
+        />
+      </div>
+
       {/* Sticky Save Bar when Unsaved Changes Exist, or Clean Footer Save Button */}
       {canEdit && (
         <div
@@ -1420,8 +1446,8 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                 <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
                 <span className="font-semibold text-[#0F172A]">
                   {t(
-                    'You have unsaved changes to zones or delivery fees.',
-                    'জোন বা ডেলিভারি চার্জে অসংরক্ষিত পরিবর্তন রয়েছে।'
+                    'You have unsaved changes to zones, delivery fees, or COD districts.',
+                    'জোন, ডেলিভারি চার্জ বা COD জেলায় অসংরক্ষিত পরিবর্তন রয়েছে।'
                   )}
                 </span>
               </>
@@ -1429,14 +1455,14 @@ export const AdminLocationsZonesSettings: React.FC = () => {
               <>
                 <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span className="font-semibold text-emerald-800">
-                  {t('All location & fee rules are saved live.', 'সব জোন ও ডেলিভারি নিয়ম সংরক্ষিত আছে।')}
+                  {t('All location, fee & COD rules are saved live.', 'সব জোন, ডেলিভারি চার্জ ও COD নিয়ম সংরক্ষিত আছে।')}
                 </span>
               </>
             ) : (
               <span className="text-[#475569]">
                 {t(
-                  'Changes to zones, radius, or fees take effect live once saved.',
-                  'জোন, রেডিয়াস বা চার্জ পরিবর্তন করলে নিচের বাটনে সংরক্ষণ করুন।'
+                  'Changes to zones, radius, fees, or COD districts take effect live once saved.',
+                  'জোন, রেডিয়াস, চার্জ বা COD জেলা পরিবর্তন করলে নিচের বাটনে সংরক্ষণ করুন।'
                 )}
               </span>
             )}

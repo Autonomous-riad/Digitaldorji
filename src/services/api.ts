@@ -73,9 +73,11 @@ export async function apiRequest<T = any>(
 
   if (!response.ok) {
     let errorMessage = `Request failed (${response.status})`;
+    let errorJson: any = null;
     try {
-      const errorJson = await response.json();
-      if (errorJson.error) errorMessage = errorJson.error;
+      errorJson = await response.json();
+      if (errorJson?.error) errorMessage = errorJson.error;
+      else if (errorJson?.message) errorMessage = errorJson.message;
     } catch {
       // fallback to status text
     }
@@ -87,6 +89,10 @@ export async function apiRequest<T = any>(
 
     const err = new Error(errorMessage) as any;
     err.status = response.status;
+    if (errorJson && typeof errorJson === 'object') {
+      err.code = errorJson.code;
+      err.data = errorJson;
+    }
     throw err;
   }
 

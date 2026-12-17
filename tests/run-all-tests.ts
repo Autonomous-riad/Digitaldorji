@@ -30,6 +30,11 @@ import {
   getCoordinatesForBangladeshSelection,
 } from '../src/utils/bangladeshGeoResolver';
 import { resolveDeliveryPricing } from '../src/utils/geoDistance';
+import {
+  ALL_BANGLADESH_DISTRICT_IDS,
+  evaluateCodEligibility,
+  sanitizeCodAllowedDistricts,
+} from '../src/utils/codEligibility';
 import { GARMENTS_DATA } from '../src/data/garments';
 import { DIGITAL_FABRICS_DATA } from '../src/data/fabrics';
 import { INITIAL_PRODUCTS, INITIAL_COUPONS } from '../server/readyMadeData';
@@ -1559,6 +1564,217 @@ async function runTests() {
       'Both POST /api/orders and POST /api/ready-made/orders reject pins outside Bangladesh with 400 OUTSIDE_BANGLADESH',
       `tailor=${outsideTailorRes.status}/${outsideTailorJson.code}, rm=${outsideRmRes.status}/${outsideRmJson.code}`
     );
+
+    // =========================================================================
+    // 8. ADMIN 64-DISTRICT CASH ON DELIVERY (COD) CUSTOMIZATION & ENFORCEMENT
+    // =========================================================================
+    console.log('\n📋 Section 8: Admin District-wise COD Control & Checkout Enforcement');
+
+    // 8.1 Default all-64 enabled, Bangla/English/legacy spelling normalization, and explicit empty [] disable-all
+    const defaultCodDhaka = evaluateCodEligibility('Dhaka', undefined);
+    const defaultCodRangpur = evaluateCodEligibility('রংপুর', null);
+    const restrictedCodLegacyCtg = evaluateCodEligibility('Chittagong', ['chattogram']);
+    const restrictedCodBanglaCtg = evaluateCodEligibility('চট্টগ্রাম', ['chattogram']);
+    const restrictedCodComillaOff = evaluateCodEligibility('Comilla', ['chattogram', 'dhaka']);
+    const emptyCodAllOff = evaluateCodEligibility('chattogram', []);
+    assert(
+      ALL_BANGLADESH_DISTRICT_IDS.length === 64 &&
+        defaultCodDhaka.allowed &&
+        defaultCodRangpur.allowed &&
+        restrictedCodLegacyCtg.allowed &&
+        restrictedCodBanglaCtg.allowed &&
+        !restrictedCodComillaOff.allowed &&
+        !emptyCodAllOff.allowed &&
+        emptyCodAllOff.enabledCount === 0,
+      'COD eligibility defaults to all 64 districts enabled, normalizes Bangla/legacy spellings, and supports disabling all 64',
+      `total=${ALL_BANGLADESH_DISTRICT_IDS.length}, ctgLegacy=${restrictedCodLegacyCtg.allowed}, comilla=${restrictedCodComillaOff.allowed}, empty=${emptyCodAllOff.allowed}`
+    );
+
+    // 8.2 Admin settings PUT validates & sanitizes codAllowedDistricts
+    const codAdminUser = (db.getData().users || []).find((u: any) => u.role === 'admin' && u.active !== false);
+    const codAdminToken = codAdminUser ? createSession(codAdminUser as any) : '';
+
+    const badCodSettingsRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${codAdminToken}`,
+      },
+      body: JSON.stringify({ codAllowedDistricts: 'chattogram' }),
+    });
+    const saveCodSettingsRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${codAdminToken}`,
+      },
+      body: JSON.stringify({ codAllowedDistricts: ['Chittagong', 'চট্টগ্রাম', 'not_a_real_district'] }),
+    });
+    const saveCodSettingsJson = await saveCodSettingsRes.json();
+    const sanitizedDirect = sanitizeCodAllowedDistricts(['Chittagong', 'Comilla', 'invalid']);
+    assert(
+      badCodSettingsRes.status === 400 &&
+        saveCodSettingsRes.status === 200 &&
+        Array.isArray(saveCodSettingsJson.settings?.codAllowedDistricts) &&
+        saveCodSettingsJson.settings.codAllowedDistricts.length === 1 &&
+        saveCodSettingsJson.settings.codAllowedDistricts[0] === 'chattogram' &&
+        sanitizedDirect?.length === 2 &&
+        sanitizedDirect.includes('chattogram') &&
+        sanitizedDirect.includes('cumilla'),
+      'PUT /api/admin/settings rejects non-array codAllowedDistricts (400) and persists deduplicated canonical district IDs',
+      `bad=${badCodSettingsRes.status}, save=${saveCodSettingsRes.status}, saved=${JSON.stringify(saveCodSettingsJson.settings?.codAllowedDistricts)}`
+    );
+
+    // 8.3 Custom Tailoring POST /api/orders blocks COD in disabled district (Dhaka), allows online payment in Dhaka & COD in Chattogram
+    const codBlockedTailorRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'COD Blocked Dhaka',
+        customerPhone: '01744001101',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: {
+          fabricSource: 'shop_fabric',
+          hasFabricAtHome: false,
+          selectedShopFabricId: bdSampleFabric.id,
+          lengthGaz: 2.5,
+        },
+        pickupAddress: {
+          fullName: 'COD Blocked Dhaka',
+          phone: '01744001101',
+          division: 'Dhaka',
+          district: 'dhaka',
+          thana: 'gulshan',
+          area: 'Gulshan 1',
+          streetAddress: 'Road 12, Gulshan 1, Dhaka',
+        },
+        deliverySameAsPickup: true,
+        deliveryUrgency: 'standard',
+        paymentMethod: 'cod',
+      }),
+    });
+    const codBlockedTailorJson = await codBlockedTailorRes.json();
+
+    const onlineAllowedTailorRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'Online Allowed Dhaka',
+        customerPhone: '01744001102',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: {
+          fabricSource: 'shop_fabric',
+          hasFabricAtHome: false,
+          selectedShopFabricId: bdSampleFabric.id,
+          lengthGaz: 2.5,
+        },
+        pickupAddress: {
+          fullName: 'Online Allowed Dhaka',
+          phone: '01744001102',
+          division: 'Dhaka',
+          district: 'dhaka',
+          thana: 'gulshan',
+          area: 'Gulshan 1',
+          streetAddress: 'Road 12, Gulshan 1, Dhaka',
+        },
+        deliverySameAsPickup: true,
+        deliveryUrgency: 'standard',
+        paymentMethod: 'sslcommerz',
+      }),
+    });
+    const onlineAllowedTailorJson = await onlineAllowedTailorRes.json();
+
+    assert(
+      codBlockedTailorRes.status === 400 &&
+        codBlockedTailorJson.code === 'COD_NOT_AVAILABLE_FOR_DISTRICT' &&
+        onlineAllowedTailorRes.status === 201,
+      'POST /api/orders rejects COD for Admin-disabled district (400 COD_NOT_AVAILABLE_FOR_DISTRICT) while allowing online payment',
+      `codStatus=${codBlockedTailorRes.status}/${codBlockedTailorJson.code}, onlineStatus=${onlineAllowedTailorRes.status}`
+    );
+
+    // 8.4 Switching a Dhaka online order to COD via POST /api/payment/initiate is also rejected (400)
+    const switchCodBlockedRes = await fetch(`${baseUrl}/api/payment/initiate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderNumber: onlineAllowedTailorJson.order?.orderNumber,
+        payment_method: 'cod',
+        phone: '01744001102',
+      }),
+    });
+    const switchCodBlockedJson = await switchCodBlockedRes.json();
+    assert(
+      switchCodBlockedRes.status === 400 && switchCodBlockedJson.code === 'COD_NOT_AVAILABLE_FOR_DISTRICT',
+      'POST /api/payment/initiate rejects switching a disabled-district order to COD (400 COD_NOT_AVAILABLE_FOR_DISTRICT)',
+      `status=${switchCodBlockedRes.status}, code=${switchCodBlockedJson.code}`
+    );
+
+    // 8.5 Ready-Made POST /api/ready-made/orders blocks COD in disabled district (Sylhet), allows bKash in Sylhet & COD in Chattogram
+    if (bdRmProd && bdRmVar) {
+      const rmCodBlockedRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'RM COD Blocked Sylhet',
+          customer_phone: '01744001103',
+          delivery_address: 'Zindabazar Main Road, Sylhet',
+          district: 'Sylhet',
+          area: 'Zindabazar',
+          delivery_method: 'standard',
+          payment_method: 'cod',
+          items: [{ product_id: bdRmProd.id, variant_id: bdRmVar.id, quantity: 1 }],
+        }),
+      });
+      const rmCodBlockedJson = await rmCodBlockedRes.json();
+
+      const rmOnlineSylhetRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'RM bKash Sylhet',
+          customer_phone: '01744001104',
+          delivery_address: 'Zindabazar Main Road, Sylhet',
+          district: 'Sylhet',
+          area: 'Zindabazar',
+          delivery_method: 'standard',
+          payment_method: 'bkash',
+          items: [{ product_id: bdRmProd.id, variant_id: bdRmVar.id, quantity: 1 }],
+        }),
+      });
+
+      const rmCodCtgRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'RM COD Allowed CTG',
+          customer_phone: '01744001105',
+          delivery_address: 'House 8, Oxygen Mor, Chattogram',
+          district: 'Chattogram',
+          area: 'Oxygen Mor',
+          free_pickup_zone_id: 'oxygen_mor',
+          delivery_method: 'standard',
+          payment_method: 'cod',
+          items: [{ product_id: bdRmProd.id, variant_id: bdRmVar.id, quantity: 1 }],
+        }),
+      });
+
+      assert(
+        rmCodBlockedRes.status === 400 &&
+          rmCodBlockedJson.code === 'COD_NOT_AVAILABLE_FOR_DISTRICT' &&
+          rmOnlineSylhetRes.status === 200 &&
+          rmCodCtgRes.status === 200,
+        'POST /api/ready-made/orders rejects COD for disabled district (Sylhet), allows bKash in Sylhet and COD in enabled Chattogram',
+        `blocked=${rmCodBlockedRes.status}/${rmCodBlockedJson.code}, online=${rmOnlineSylhetRes.status}, ctgCod=${rmCodCtgRes.status}`
+      );
+    }
 
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);

@@ -27,6 +27,7 @@ import {
   resolveDeliveryPricing,
 } from '../../src/utils/geoDistance';
 import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
+import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 
 function sanitizeCoordinate(val: unknown, min: number, max: number): number | undefined {
   if (val === undefined || val === null || val === '') return undefined;
@@ -804,6 +805,21 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         message: 'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
         code: 'OUTSIDE_BANGLADESH',
       });
+    }
+
+    // Enforce Admin district-level Cash on Delivery (COD) availability
+    const requestedPaymentMethod = String(payment_method || 'cod').toLowerCase();
+    if (requestedPaymentMethod === 'cod') {
+      const codCheck = evaluateCodEligibility(district, settings.codAllowedDistricts);
+      if (!codCheck.allowed) {
+        return res.status(400).json({
+          success: false,
+          message: codCheck.messageEn,
+          messageBn: codCheck.messageBn,
+          code: 'COD_NOT_AVAILABLE_FOR_DISTRICT',
+          district: codCheck.districtNameEn,
+        });
+      }
     }
     const cleanFreePickupZoneId =
       typeof free_pickup_zone_id === 'string' && free_pickup_zone_id.trim()

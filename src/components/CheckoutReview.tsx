@@ -10,6 +10,7 @@ import { Analytics } from '../utils/analytics';
 import { toast } from 'sonner';
 import { BANGLADESH_DIVISIONS, getDistrictById } from '../data/bangladeshGeo';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
+import { evaluateCodEligibility } from '../utils/codEligibility';
 import {
   Wallet,
   Banknote,
@@ -82,6 +83,7 @@ export const CheckoutReview: React.FC = () => {
     setEditingCartItemId,
     clearActiveWizardDraft,
     setActiveStep,
+    shopSettings,
   } = useTailor();
 
   const { addTailoredGarmentToCart, setIsCartOpen, cartCount } = useReadyMadeCart();
@@ -96,6 +98,27 @@ export const CheckoutReview: React.FC = () => {
   const promoInputRef = useRef<HTMLInputElement>(null);
   const [promoFeedback, setPromoFeedback] = useState<{ success: boolean; message: string } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+
+  const isPhotoOnlySample =
+    measurementMethod === 'reference_sample' &&
+    (referenceClothDetails.pickupMode === 'photo_only' || Boolean(referenceClothDetails.usePhotoAndDimensionsOnly));
+  const isSampleRunnerActive =
+    measurementMethod === 'reference_sample' && !isPhotoOnlySample;
+  const needsPickup = fabricDetails.fabricSource === 'customer_provided' || isSampleRunnerActive;
+  const isSeparateDelivery = needsPickup && !deliverySameAsPickup;
+  const effectiveDelivery = isSeparateDelivery ? deliveryAddress : pickupAddress;
+
+  const codEligibility = evaluateCodEligibility(
+    effectiveDelivery?.district,
+    shopSettings?.codAllowedDistricts
+  );
+  const isCodAllowed = codEligibility.allowed;
+
+  useEffect(() => {
+    if (!isCodAllowed && paymentMethod === 'cod') {
+      setPaymentMethod('sslcommerz');
+    }
+  }, [isCodAllowed, paymentMethod, setPaymentMethod]);
 
   useEffect(() => {
     if (!showPostAddModal) return;
@@ -185,14 +208,6 @@ export const CheckoutReview: React.FC = () => {
   };
 
   const pricing = calculatePricing();
-  const isPhotoOnlySample =
-    measurementMethod === 'reference_sample' &&
-    (referenceClothDetails.pickupMode === 'photo_only' || Boolean(referenceClothDetails.usePhotoAndDimensionsOnly));
-  const isSampleRunnerActive =
-    measurementMethod === 'reference_sample' && !isPhotoOnlySample;
-  const needsPickup = fabricDetails.fabricSource === 'customer_provided' || isSampleRunnerActive;
-  const isSeparateDelivery = needsPickup && !deliverySameAsPickup;
-  const effectiveDelivery = isSeparateDelivery ? deliveryAddress : pickupAddress;
 
   const districtObj = getDistrictById(pickupAddress.district);
   const thanaObj = districtObj?.thanas.find((tOpt) => tOpt.id === pickupAddress.thana);
@@ -337,6 +352,12 @@ export const CheckoutReview: React.FC = () => {
           : `Please complete in Step 3 before placing order: ${missingAddressFields.join(', ')}`
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (paymentMethod === 'cod' && !isCodAllowed) {
+      setPaymentMethod('sslcommerz');
+      toast.error(t(codEligibility.messageEn, codEligibility.messageBn));
       return;
     }
 
@@ -1151,27 +1172,67 @@ export const CheckoutReview: React.FC = () => {
               {/* Cash on Delivery (COD) */}
               <button
                 type="button"
-                onClick={() => setPaymentMethod('cod')}
-                className={`p-3 sm:p-4 rounded-xl border text-left transition-all flex items-start gap-3 cursor-pointer active:scale-[0.99] ${
-                  paymentMethod === 'cod'
-                    ? 'border-[#2C3A52] bg-[#F6F4EF] ring-2 ring-[#2C3A52]/15'
-                    : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
+                disabled={!isCodAllowed}
+                aria-disabled={!isCodAllowed}
+                onClick={() => {
+                  if (!isCodAllowed) return;
+                  setPaymentMethod('cod');
+                }}
+                className={`p-3 sm:p-4 rounded-xl border text-left transition-all flex items-start gap-3 ${
+                  !isCodAllowed
+                    ? 'border-[#DCE0E6] bg-[#F6F4EF] opacity-65 cursor-not-allowed'
+                    : paymentMethod === 'cod'
+                    ? 'border-[#2C3A52] bg-[#F6F4EF] ring-2 ring-[#2C3A52]/15 cursor-pointer active:scale-[0.99]'
+                    : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF] cursor-pointer active:scale-[0.99]'
                 }`}
               >
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] flex items-center justify-center shrink-0">
-                  <Banknote className="w-5 h-5 text-[#2C3A52]" />
+                <div
+                  className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                    !isCodAllowed
+                      ? 'bg-[#EFECE6] border-[#DCE0E6] text-[#64748B]'
+                      : 'bg-[#EFECE6] border-[#C5CBD4] text-[#2C3A52]'
+                  }`}
+                >
+                  <Banknote className={`w-5 h-5 ${!isCodAllowed ? 'text-[#64748B]' : 'text-[#2C3A52]'}`} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2">
-                    <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
+                    <h4
+                      className={`text-xs sm:text-sm font-bold leading-snug ${
+                        !isCodAllowed ? 'text-[#5C6677]' : 'text-[#1E2530]'
+                      }`}
+                    >
                       {t('Cash on Delivery (COD)', 'ক্যাশ অন ডেলিভারি (হাতে পেয়ে পেমেন্ট)')}
                     </h4>
-                    <span className="text-xs font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap">
-                      {fmtMoney(pricing.grandTotal)} · {t('On Delivery', 'ডেলিভারিতে')}
-                    </span>
+                    {!isCodAllowed ? (
+                      <span className="text-[11px] font-bold text-[#9A5B06] shrink-0 whitespace-nowrap">
+                        {t('Not available in this district', 'এই জেলায় বন্ধ রয়েছে')}
+                      </span>
+                    ) : (
+                      <span className="text-xs font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap">
+                        {fmtMoney(pricing.grandTotal)} · {t('On Delivery', 'ডেলিভারিতে')}
+                      </span>
+                    )}
                   </div>
+                  {!isCodAllowed && (
+                    <p className="text-[11px] text-[#7A4704] mt-1 leading-snug">
+                      {t(codEligibility.messageEn, codEligibility.messageBn)}
+                    </p>
+                  )}
                 </div>
               </button>
+
+              {!isCodAllowed && (
+                <div
+                  role="status"
+                  className="p-3 rounded-xl bg-[#FFF8EB] border border-[#EBC685] text-xs text-[#7A4704] flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 text-[#9A5B06] shrink-0 mt-0.5" />
+                  <span className="leading-snug">
+                    {t(codEligibility.messageEn, codEligibility.messageBn)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </div>

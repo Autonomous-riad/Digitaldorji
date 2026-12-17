@@ -113,6 +113,7 @@ export interface ShopSettings {
   nationwideCourierFee?: number;
   activeZones: string[];
   freePickupZones?: FreePickupZone[];
+  codAllowedDistricts?: string[];
   smsTemplateConfirmation?: string;
   smsTemplateFabricPicked?: string;
   smsTemplateInStitching?: string;

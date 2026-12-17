@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
 import { paymentApi } from '../../services/api';
+import { evaluateCodEligibility } from '../../utils/codEligibility';
 import { toast } from 'sonner';
 import {
   AlertCircle,
@@ -18,7 +19,7 @@ interface OrderPaymentFailedProps {
 
 export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNumber }) => {
   const { navigate } = useRouter();
-  const { lang, t, setActiveStep, pickupAddress } = useTailor();
+  const { lang, t, setActiveStep, pickupAddress, deliverySameAsPickup, deliveryAddress, shopSettings } = useTailor();
   const isBn = lang === 'bn';
 
   const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -28,6 +29,14 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
 
   const [isSwitchingCod, setIsSwitchingCod] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [codBlockedReason, setCodBlockedReason] = useState<string | null>(null);
+
+  const effectiveDistrict = deliverySameAsPickup ? pickupAddress?.district : deliveryAddress?.district || pickupAddress?.district;
+  const localCodEligibility = evaluateCodEligibility(effectiveDistrict, shopSettings?.codAllowedDistricts);
+  const isCodGloballyDisabled = localCodEligibility.enabledCount === 0;
+  const isCodDisabledOnPage = Boolean(codBlockedReason) || isCodGloballyDisabled || (!localCodEligibility.allowed && Boolean(effectiveDistrict));
+  const codDisabledMessage =
+    codBlockedReason || t(localCodEligibility.messageEn, localCodEligibility.messageBn);
 
   const isBusy = isSwitchingCod || isRetrying;
   const isCancelled = reason === 'payment_cancelled';
@@ -66,7 +75,7 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
 
   // Switch order to Cash on Delivery
   const handleSwitchToCod = async () => {
-    if (isBusy) return;
+    if (isBusy || isCodDisabledOnPage) return;
     setIsSwitchingCod(true);
     try {
       const res = await paymentApi.initiatePayment({
@@ -81,13 +90,18 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
       }
     } catch (err: any) {
       console.error('Failed to switch to COD:', err);
-      toast.error(
+      const errCode = err?.code || err?.data?.code;
+      const errMsg =
+        (isBn ? err?.data?.errorBn : err?.data?.error) ||
         err?.message ||
-          t(
-            'Could not switch to Cash on Delivery. Please return to checkout.',
-            'ক্যাশ অন ডেলিভারিতে পরিবর্তন করা যায়নি। অনুগ্রহ করে চেকআউটে ফিরে যান।'
-          )
-      );
+        t(
+          'Could not switch to Cash on Delivery. Please return to checkout.',
+          'ক্যাশ অন ডেলিভারিতে পরিবর্তন করা যায়নি। অনুগ্রহ করে চেকআউটে ফিরে যান।'
+        );
+      if (errCode === 'COD_NOT_AVAILABLE_FOR_DISTRICT' || /cash on delivery is not available/i.test(String(errMsg))) {
+        setCodBlockedReason(errMsg);
+      }
+      toast.error(errMsg);
     } finally {
       setIsSwitchingCod(false);
     }
@@ -178,27 +192,39 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
           </div>
 
           {/* Switch to COD */}
-          <div className="p-4 bg-[#EFECE6]/70 rounded-xl border border-[#C5CBD4] space-y-3 flex flex-col justify-between">
+          <div
+            className={`p-4 rounded-xl border space-y-3 flex flex-col justify-between ${
+              isCodDisabledOnPage
+                ? 'bg-[#F6F4EF] border-[#DCE0E6] opacity-75'
+                : 'bg-[#EFECE6]/70 border-[#C5CBD4]'
+            }`}
+          >
             <div className="space-y-1">
               <span className="text-xs sm:text-sm font-bold text-[#1E2530] flex items-center gap-1.5">
                 <Banknote className="w-4 h-4 text-[#2C3A52] shrink-0" />
                 {t('Switch to Cash on Delivery', 'ক্যাশ অন ডেলিভারি নিন')}
               </span>
-              <p className="text-xs text-[#5A6475] leading-relaxed">
-                {t(
-                  'Confirm your order now and pay cash when your order is delivered.',
-                  'এখনই অর্ডারটি কনফার্ম করুন এবং পোশাক হাতে পাওয়ার পর নগদ পরিশোধ করুন।'
-                )}
+              <p className={`text-xs leading-relaxed ${isCodDisabledOnPage ? 'text-[#7A4704] font-medium' : 'text-[#5A6475]'}`}>
+                {isCodDisabledOnPage
+                  ? codDisabledMessage
+                  : t(
+                      'Confirm your order now and pay cash when your order is delivered.',
+                      'এখনই অর্ডারটি কনফার্ম করুন এবং পোশাক হাতে পাওয়ার পর নগদ পরিশোধ করুন।'
+                    )}
               </p>
             </div>
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isBusy || isCodDisabledOnPage}
               onClick={handleSwitchToCod}
               className="w-full min-h-[46px] px-4 py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] border border-[#2C3A52] text-[#2C3A52] font-semibold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
             >
               {isSwitchingCod ? <Loader2 className="w-4 h-4 animate-spin" /> : <Banknote className="w-4 h-4" />}
-              <span>{t('Confirm with COD', 'ক্যাশ অন ডেলিভারি কনফার্ম করুন')}</span>
+              <span>
+                {isCodDisabledOnPage
+                  ? t('COD Unavailable for District', 'এই জেলায় COD বন্ধ রয়েছে')
+                  : t('Confirm with COD', 'ক্যাশ অন ডেলিভারি কনফার্ম করুন')}
+              </span>
             </button>
           </div>
         </div>

@@ -12,6 +12,7 @@ import {
   resolveDeliveryPricing
 } from '../../src/utils/geoDistance';
 import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
+import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 
 export const ordersRouter = Router();
@@ -209,6 +210,24 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       errorBn: 'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে বাংলাদেশের ভেতরের একটি অবস্থান পিন করুন।',
       code: 'OUTSIDE_BANGLADESH',
     });
+  }
+
+  // Enforce Admin district-level Cash on Delivery (COD) availability
+  const requestedPaymentMethod = String(orderData.paymentMethod || 'cod').toLowerCase();
+  if (requestedPaymentMethod === 'cod') {
+    const effectiveDeliveryDistrict =
+      effectiveDeliveryInput?.district ||
+      orderData.deliveryAddress?.district ||
+      orderData.pickupAddress?.district;
+    const codCheck = evaluateCodEligibility(effectiveDeliveryDistrict, settings.codAllowedDistricts);
+    if (!codCheck.allowed) {
+      return res.status(400).json({
+        error: codCheck.messageEn,
+        errorBn: codCheck.messageBn,
+        code: 'COD_NOT_AVAILABLE_FOR_DISTRICT',
+        district: codCheck.districtNameEn,
+      });
+    }
   }
 
   const samplePickupBlocked =

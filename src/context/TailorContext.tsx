@@ -144,6 +144,7 @@ interface TailorContextType {
     chattogramCityDeliveryFee: number;
     nationwideCourierFee: number;
     freePickupZones?: FreePickupZone[];
+    codAllowedDistricts?: string[];
     homepageCustomization?: HomepageCustomizationConfig;
   };
   updateShopSettingsState: (newSettings: Record<string, any>) => void;
@@ -535,6 +536,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     chattogramCityDeliveryFee: number;
     nationwideCourierFee: number;
     freePickupZones?: FreePickupZone[];
+    codAllowedDistricts?: string[];
     homepageCustomization?: HomepageCustomizationConfig;
   }>({
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
@@ -580,7 +582,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       localPickupFee: typeof newSettings.localPickupFee === 'number' ? newSettings.localPickupFee : prev.localPickupFee,
       chattogramCityDeliveryFee: typeof newSettings.chattogramCityDeliveryFee === 'number' ? newSettings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
       nationwideCourierFee: typeof newSettings.nationwideCourierFee === 'number' ? newSettings.nationwideCourierFee : prev.nationwideCourierFee,
-      freePickupZones: Array.isArray(newSettings.freePickupZones) ? newSettings.freePickupZones : prev.freePickupZones
+      freePickupZones: Array.isArray(newSettings.freePickupZones) ? newSettings.freePickupZones : prev.freePickupZones,
+      codAllowedDistricts: Array.isArray(newSettings.codAllowedDistricts) ? newSettings.codAllowedDistricts : prev.codAllowedDistricts
     }));
   };
 
@@ -638,7 +641,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               localPickupFee: typeof sData.settings.localPickupFee === 'number' ? sData.settings.localPickupFee : prev.localPickupFee,
               chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
               nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee,
-              freePickupZones: Array.isArray(sData.settings.freePickupZones) ? sData.settings.freePickupZones : prev.freePickupZones
+              freePickupZones: Array.isArray(sData.settings.freePickupZones) ? sData.settings.freePickupZones : prev.freePickupZones,
+              codAllowedDistricts: Array.isArray(sData.settings.codAllowedDistricts) ? sData.settings.codAllowedDistricts : prev.codAllowedDistricts
             }));
           }
         }

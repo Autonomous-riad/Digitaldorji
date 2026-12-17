@@ -17,6 +17,7 @@ import {
   DEFAULT_SHOP_LNG
 } from '../../src/utils/geoDistance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
+import { sanitizeCodAllowedDistricts } from '../../src/utils/codEligibility';
 
 export const adminRouter = Router();
 
@@ -2005,6 +2006,13 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
         const feePart = zoneFee > 0 ? ` · ৳${zoneFee}` : ' · Free';
         return `${z.nameEn}${distPart}${feePart}`;
       });
+  }
+
+  if (updates.codAllowedDistricts !== undefined) {
+    if (!Array.isArray(updates.codAllowedDistricts)) {
+      return res.status(400).json({ error: 'codAllowedDistricts must be an array of Bangladesh district IDs.' });
+    }
+    updates.codAllowedDistricts = sanitizeCodAllowedDistricts(updates.codAllowedDistricts) ?? [];
   }
 
   let updatedSettings: any = null;

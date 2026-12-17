@@ -13,6 +13,7 @@ import { AuthenticatedRequest, optionalAuth } from '../auth';
 import { phonesMatchStrict } from '../lib/security';
 import { requirePermission } from '../lib/permissions';
 import { broadcastServerNotification } from './realtime';
+import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 
 export const paymentRouter = Router();
 
@@ -121,6 +122,7 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
           phone: rmo.customer_phone,
           streetAddress: rmo.delivery_address,
           area: rmo.area || 'Dhaka',
+          district: rmo.district || 'Dhaka',
           division: rmo.district || 'Dhaka',
           pickupDate: new Date().toISOString().split('T')[0],
           pickupTimeSlot: 'standard'
@@ -158,6 +160,21 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
       return res.status(403).json({
         error: 'Verification required: please authenticate or provide the matching order phone number to update payment method.',
         code: 'PAYMENT_OWNERSHIP_REQUIRED'
+      });
+    }
+
+    // Enforce Admin district-level COD restriction (even when switching from failed online payment)
+    const orderDeliveryDistrict =
+      order.deliverySameAsPickup === false && order.deliveryAddress?.district
+        ? order.deliveryAddress.district
+        : order.deliveryAddress?.district || order.pickupAddress?.district || order.pickupAddress?.division;
+    const codCheck = evaluateCodEligibility(orderDeliveryDistrict, data.settings?.codAllowedDistricts);
+    if (!codCheck.allowed) {
+      return res.status(400).json({
+        error: codCheck.messageEn,
+        errorBn: codCheck.messageBn,
+        code: 'COD_NOT_AVAILABLE_FOR_DISTRICT',
+        district: codCheck.districtNameEn,
       });
     }
 

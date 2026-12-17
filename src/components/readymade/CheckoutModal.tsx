@@ -43,6 +43,7 @@ import {
 import { getStoredToken } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
+import { evaluateCodEligibility } from '../../utils/codEligibility';
 
 const PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
 const BD_DISTRICTS = [
@@ -145,6 +146,19 @@ export const CheckoutModal: React.FC = () => {
   const formRef = useRef<HTMLFormElement>(null);
 
   const isMixedOrder = hasReadyMadeItems && hasTailoredItems;
+
+  const codEligibility = useMemo(
+    () => evaluateCodEligibility(district, shopSettings?.codAllowedDistricts),
+    [district, shopSettings?.codAllowedDistricts]
+  );
+  const isCodAllowed = codEligibility.allowed;
+
+  // Auto-switch from COD to online payment whenever selected district disallows COD
+  useEffect(() => {
+    if (!isCodAllowed && paymentMethod === 'cod') {
+      setPaymentMethod('bkash');
+    }
+  }, [isCodAllowed, paymentMethod]);
 
   const applySavedAddress = useCallback((addr: SavedAddressItem) => {
     setSelectedAddressId(addr.id);
@@ -473,6 +487,12 @@ export const CheckoutModal: React.FC = () => {
 
     if (cart.length === 0) {
       showFormError(t('Your cart is empty', 'আপনার কার্ট খালি রয়েছে'));
+      return;
+    }
+
+    if (paymentMethod === 'cod' && !isCodAllowed) {
+      setPaymentMethod('bkash');
+      showFormError(t(codEligibility.messageEn, codEligibility.messageBn));
       return;
     }
 
@@ -1299,26 +1319,54 @@ export const CheckoutModal: React.FC = () => {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
-                  { id: 'cod', label: t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি'), sub: t('Pay on delivery', 'হাতে পেয়ে পরিশোধ') },
-                  { id: 'bkash', label: 'bKash', sub: t('100% Online', '১০০% অনলাইন') },
-                  { id: 'nagad', label: 'Nagad', sub: t('100% Online', '১০০% অনলাইন') },
-                  { id: 'card', label: t('Debit / Credit', 'কার্ড পেমেন্ট'), sub: 'Visa · Master' }
+                  {
+                    id: 'cod' as const,
+                    label: t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি'),
+                    sub: isCodAllowed ? t('Pay on delivery', 'হাতে পেয়ে পরিশোধ') : t('Unavailable', 'বন্ধ রয়েছে'),
+                    disabled: !isCodAllowed,
+                  },
+                  { id: 'bkash' as const, label: 'bKash', sub: t('100% Online', '১০০% অনলাইন'), disabled: false },
+                  { id: 'nagad' as const, label: 'Nagad', sub: t('100% Online', '১০০% অনলাইন'), disabled: false },
+                  { id: 'card' as const, label: t('Debit / Credit', 'কার্ড পেমেন্ট'), sub: 'Visa · Master', disabled: false }
                 ].map((m) => (
                   <button
                     type="button"
                     key={m.id}
-                    onClick={() => setPaymentMethod(m.id as 'cod' | 'bkash' | 'nagad' | 'card')}
-                    className={`min-h-[56px] p-3 rounded-xl border text-center transition-all cursor-pointer ${
-                      paymentMethod === m.id
-                        ? 'border-[#2C3A52] bg-[#EFECE6] ring-1 ring-[#2C3A52] text-[#1E2530]'
-                        : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
+                    disabled={m.disabled}
+                    aria-disabled={m.disabled}
+                    onClick={() => {
+                      if (m.disabled) return;
+                      setPaymentMethod(m.id);
+                    }}
+                    className={`min-h-[56px] p-3 rounded-xl border text-center transition-all ${
+                      m.disabled
+                        ? 'border-[#DCE0E6] bg-[#F6F4EF] text-[#94A3B8] opacity-60 cursor-not-allowed'
+                        : paymentMethod === m.id
+                        ? 'border-[#2C3A52] bg-[#EFECE6] ring-1 ring-[#2C3A52] text-[#1E2530] cursor-pointer'
+                        : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50 cursor-pointer'
                     }`}
                   >
-                    <p className="text-xs font-bold leading-tight text-[#1E2530]">{m.label}</p>
-                    <span className="text-[10px] text-[#434C5E] block mt-1">{m.sub}</span>
+                    <p className={`text-xs font-bold leading-tight ${m.disabled ? 'text-[#64748B]' : 'text-[#1E2530]'}`}>
+                      {m.label}
+                    </p>
+                    <span className={`text-[10px] block mt-1 ${m.disabled ? 'text-[#9A5B06] font-semibold' : 'text-[#434C5E]'}`}>
+                      {m.sub}
+                    </span>
                   </button>
                 ))}
               </div>
+
+              {!isCodAllowed && (
+                <div
+                  role="status"
+                  className="bg-[#FFF8EB] p-3 rounded-xl border border-[#EBC685] text-xs text-[#7A4704] flex items-start gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 text-[#9A5B06] shrink-0 mt-0.5" />
+                  <span className="leading-snug">
+                    {t(codEligibility.messageEn, codEligibility.messageBn)}
+                  </span>
+                </div>
+              )}
 
               {paymentMethod !== 'cod' && (
                 <div className="bg-[#F6F4EF] p-3 rounded-xl border border-[#DCE0E6] text-xs text-[#2C3A52] flex items-center gap-2">
