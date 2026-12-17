@@ -769,9 +769,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     customerLat: src.customerLat,
     customerLng: src.customerLng,
     distanceFromShopKm: src.distanceFromShopKm,
+    formattedAddress: src.formattedAddress,
+    routeSummary: src.routeSummary,
   });
 
-  // Pickup Address in Bangladesh with division, district, thana (defaults to Oxygen, Chattogram service area)
+  // Pickup Address in Bangladesh with division, district, thana (fresh orders require explicit map pin)
   const [pickupAddress, setPickupAddress] = useState<PickupAddress>(
     () => initialDraft?.pickupAddress ?? {
       fullName: '',
@@ -779,24 +781,31 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       division: 'Chattogram',
       district: 'chattogram',
       thana: 'oxygen_bayazid',
-      area: 'Oxygen Mor & Bayazid Bostami',
+      area: '',
       streetAddress: '',
       apartmentFloor: '',
       landmark: '',
       pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0], // Tomorrow
       pickupSlot: 'morning',
-      oxygenZoneId: 'oxygen_mor',
-      customerLat: 22.3918,
-      customerLng: 91.8215,
-      distanceFromShopKm: 0.2
+      oxygenZoneId: undefined,
+      customerLat: undefined,
+      customerLng: undefined,
+      distanceFromShopKm: undefined
     }
   );
 
+  // For Stitch / সেলাই (customer_provided), "Same as Pickup" starts unselected by default so the Delivery box is visibly open.
   const [deliverySameAsPickup, setDeliverySameAsPickupState] = useState<boolean>(
-    () =>
-      typeof initialDraft?.deliverySameAsPickup === 'boolean'
-        ? initialDraft.deliverySameAsPickup
-        : initialDraft?.referenceClothDetails?.useAsDefaultDelivery !== false
+    () => {
+      if (typeof initialDraft?.deliverySameAsPickup === 'boolean') {
+        return initialDraft.deliverySameAsPickup;
+      }
+      const initialSource = initialDraft?.fabricDetails?.fabricSource ?? 'customer_provided';
+      if (initialSource === 'customer_provided') {
+        return false;
+      }
+      return initialDraft?.referenceClothDetails?.useAsDefaultDelivery !== false;
+    }
   );
   const deliverySameAsPickupRef = useRef<boolean>(deliverySameAsPickup);
   deliverySameAsPickupRef.current = deliverySameAsPickup;
@@ -811,16 +820,16 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       division: 'Chattogram',
       district: 'chattogram',
       thana: 'oxygen_bayazid',
-      area: 'Oxygen Mor & Bayazid Bostami',
+      area: '',
       streetAddress: '',
       apartmentFloor: '',
       landmark: '',
       pickupDate: new Date(Date.now() + 86400000).toISOString().split('T')[0],
       pickupSlot: 'morning' as const,
-      oxygenZoneId: 'oxygen_mor',
-      customerLat: 22.3918,
-      customerLng: 91.8215,
-      distanceFromShopKm: 0.2,
+      oxygenZoneId: undefined,
+      customerLat: undefined,
+      customerLng: undefined,
+      distanceFromShopKm: undefined,
     };
     return toDeliveryAddress(base);
   });

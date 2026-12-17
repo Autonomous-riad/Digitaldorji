@@ -902,6 +902,114 @@ async function runTests() {
       `total=${locMatches.length}, unique=${uniqueLocs.size}`
     );
 
+    // 6.8 Stitch-only (customer_provided) mandatory admin-zone Pickup & separate Delivery pin checks
+    const shopLatVal = db.getData().settings?.shopLat ?? 22.3918;
+    const shopLngVal = db.getData().settings?.shopLng ?? 91.8215;
+
+    const stitchNoPinRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'Stitch No Pin',
+        customerPhone: '01722334455',
+        garment: { id: sampleGarment.id, nameEn: sampleGarment.nameEn, basePrice: sampleGarment.basePrice },
+        gender: sampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: { fabricSource: 'customer_provided', hasFabricAtHome: true, lengthGaz: 2.5 },
+        pickupAddress: {
+          fullName: 'Stitch No Pin',
+          phone: '01722334455',
+          streetAddress: 'House 5, Road 2, Oxygen'
+        },
+        deliverySameAsPickup: true,
+        deliveryUrgency: 'standard',
+        paymentMethod: 'cod'
+      })
+    });
+    const stitchNoPinJson = await stitchNoPinRes.json();
+    assert(
+      stitchNoPinRes.status === 400 && stitchNoPinJson.code === 'PICKUP_PIN_REQUIRED',
+      'POST /api/orders rejects Stitch-only order missing Pickup map pin with 400 PICKUP_PIN_REQUIRED',
+      `Got status=${stitchNoPinRes.status}, code=${stitchNoPinJson.code}`
+    );
+
+    const stitchOutDeliveryRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'Stitch Out Delivery',
+        customerPhone: '01722334456',
+        garment: { id: sampleGarment.id, nameEn: sampleGarment.nameEn, basePrice: sampleGarment.basePrice },
+        gender: sampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: { fabricSource: 'customer_provided', hasFabricAtHome: true, lengthGaz: 2.5 },
+        pickupAddress: {
+          fullName: 'Stitch Out Delivery',
+          phone: '01722334456',
+          streetAddress: 'House 5, Road 2, Oxygen',
+          customerLat: shopLatVal + 0.002,
+          customerLng: shopLngVal + 0.002
+        },
+        deliverySameAsPickup: false,
+        deliveryAddress: {
+          fullName: 'Outside Recipient',
+          phone: '01722334457',
+          streetAddress: 'Dhanmondi 27, Dhaka',
+          customerLat: 23.7465,
+          customerLng: 90.3765
+        },
+        deliveryUrgency: 'standard',
+        paymentMethod: 'cod'
+      })
+    });
+    const stitchOutDeliveryJson = await stitchOutDeliveryRes.json();
+    assert(
+      stitchOutDeliveryRes.status === 400 && stitchOutDeliveryJson.code === 'DELIVERY_OUTSIDE_SERVICE_RADIUS',
+      'POST /api/orders rejects Stitch-only separate Delivery pin outside admin zone with 400 DELIVERY_OUTSIDE_SERVICE_RADIUS',
+      `Got status=${stitchOutDeliveryRes.status}, code=${stitchOutDeliveryJson.code}`
+    );
+
+    const stitchValidSeparateRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'Stitch Valid Separate',
+        customerPhone: '01722334458',
+        garment: { id: sampleGarment.id, nameEn: sampleGarment.nameEn, basePrice: sampleGarment.basePrice },
+        gender: sampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: { fabricSource: 'customer_provided', hasFabricAtHome: true, lengthGaz: 2.5 },
+        pickupAddress: {
+          fullName: 'Stitch Valid Separate',
+          phone: '01722334458',
+          streetAddress: 'House 5, Road 2, Oxygen',
+          customerLat: shopLatVal + 0.002,
+          customerLng: shopLngVal + 0.002
+        },
+        deliverySameAsPickup: false,
+        deliveryAddress: {
+          fullName: 'Nearby Office Recipient',
+          phone: '01722334459',
+          streetAddress: 'House 12, Shershah Colony',
+          customerLat: shopLatVal - 0.002,
+          customerLng: shopLngVal - 0.002
+        },
+        deliveryUrgency: 'standard',
+        paymentMethod: 'cod'
+      })
+    });
+    assert(
+      stitchValidSeparateRes.status === 201,
+      'POST /api/orders accepts Stitch-only order with valid in-zone Pickup & separate Delivery pins',
+      `Expected 201, received ${stitchValidSeparateRes.status}`
+    );
+
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);
     console.log('======================================================\n');

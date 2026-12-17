@@ -15,13 +15,15 @@ import {
   DEFAULT_SHOP_LNG,
   DEFAULT_SERVICE_RADIUS_KM,
   evaluateStoreFreeZone,
+  evaluateAdminServiceArea,
+  resolveConfiguredFreePickupZones,
   findMatchingFreePickupZone,
   findMatchingConfiguredZone,
   resolveZoneDeliveryFee
 } from '../utils/geoDistance';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { StoreFreeZoneMap, StoreFreeZoneSelection } from './maps/StoreFreeZoneMap';
-import { PickupAddressSchema, formatZodErrors, formatBDPhoneInput, normalizeBDPhone } from '../utils/validation';
+import { PickupAddressSchema, MinimalLocationSchema, formatZodErrors, formatBDPhoneInput, normalizeBDPhone } from '../utils/validation';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
 import { toast } from 'sonner';
 import { 
@@ -101,6 +103,7 @@ export const FabricPickupForm: React.FC = () => {
   }>>([]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [showOwnFabricPinError, setShowOwnFabricPinError] = useState(false);
+  const [showDeliveryPinError, setShowDeliveryPinError] = useState(false);
 
   const authUserId = user?.id || '';
   const authUserRole = user?.role || '';
@@ -230,28 +233,38 @@ export const FabricPickupForm: React.FC = () => {
       ? shopSettings.pickupServiceRadiusKm
       : DEFAULT_SERVICE_RADIUS_KM;
 
+  const enabledAdminZones = useMemo(
+    () =>
+      resolveConfiguredFreePickupZones(shopSettings?.freePickupZones).filter(
+        (z) => z.enabled !== false
+      ),
+    [shopSettings?.freePickupZones]
+  );
+
   const pickupMapEval = useMemo(
     () =>
-      evaluateStoreFreeZone(
+      evaluateAdminServiceArea(
         pickupAddress.customerLat,
         pickupAddress.customerLng,
         shopLat,
         shopLng,
-        storeRadiusKm
+        storeRadiusKm,
+        enabledAdminZones
       ),
-    [pickupAddress.customerLat, pickupAddress.customerLng, shopLat, shopLng, storeRadiusKm]
+    [pickupAddress.customerLat, pickupAddress.customerLng, shopLat, shopLng, storeRadiusKm, enabledAdminZones]
   );
 
   const separateDeliveryMapEval = useMemo(
     () =>
-      evaluateStoreFreeZone(
+      evaluateAdminServiceArea(
         deliveryAddress.customerLat,
         deliveryAddress.customerLng,
         shopLat,
         shopLng,
-        storeRadiusKm
+        storeRadiusKm,
+        enabledAdminZones
       ),
-    [deliveryAddress.customerLat, deliveryAddress.customerLng, shopLat, shopLng, storeRadiusKm]
+    [deliveryAddress.customerLat, deliveryAddress.customerLng, shopLat, shopLng, storeRadiusKm, enabledAdminZones]
   );
 
   const [pickupDetailsUnlockedBySaved, setPickupDetailsUnlockedBySaved] = useState(false);
@@ -668,6 +681,7 @@ export const FabricPickupForm: React.FC = () => {
 
   const handleToggleSameAsPickup = (checked: boolean) => {
     setDeliverySameAsPickup(checked);
+    setShowDeliveryPinError(false);
     if (checked) {
       setFieldErrors(prev => {
         const next = { ...prev };
@@ -684,29 +698,49 @@ export const FabricPickupForm: React.FC = () => {
       );
     } else {
       toast.info(
-        t(
-          'Separate delivery enabled — enter delivery details and pin anywhere in Bangladesh.',
-          'আলাদা ডেলিভারি অপশন চালু হয়েছে — বাংলাদেশের যেকোনো ঠিকানা ও ম্যাপ পিন দিন।'
-        )
+        isOwnFabric
+          ? t(
+              `Separate delivery open — pin your delivery spot inside our ${storeRadiusKm.toFixed(1)} km service area and enter details below.`,
+              `আলাদা ডেলিভারি বক্স খোলা হয়েছে — আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে পিন করে তথ্য দিন।`
+            )
+          : t(
+              'Separate delivery enabled — enter delivery details and pin anywhere in Bangladesh.',
+              'আলাদা ডেলিভারি অপশন চালু হয়েছে — বাংলাদেশের যেকোনো ঠিকানা ও ম্যাপ পিন দিন।'
+            )
       );
     }
   };
 
   const handlePickupMapSelect = (sel: StoreFreeZoneSelection) => {
     setShowOwnFabricPinError(false);
+    const adminEval = evaluateAdminServiceArea(
+      sel.lat,
+      sel.lng,
+      shopLat,
+      shopLng,
+      storeRadiusKm,
+      enabledAdminZones
+    );
+    const matchedZoneObj = adminEval.matchedCustomZone
+      ? enabledAdminZones.find((z) => z.id === adminEval.matchedCustomZone?.id)
+      : undefined;
+
     // Keep customer-entered street/area/district fields separate from GPS & pin coordinates.
-    // Only prefill streetAddress or area when chosen via Places Autocomplete and the field is currently blank.
+    // Only prefill streetAddress when chosen via Places Autocomplete and the field is currently blank.
     const nextStreet =
       sel.source === 'place_autocomplete' && !pickupAddress.streetAddress?.trim() && sel.formattedAddress
         ? sel.formattedAddress
         : pickupAddress.streetAddress;
-    const nextArea =
-      sel.source === 'place_autocomplete' && !pickupAddress.area?.trim() && sel.displayName
-        ? sel.displayName
-        : pickupAddress.area;
+    const derivedArea =
+      sel.displayName ||
+      matchedZoneObj?.nameEn ||
+      pickupAddress.area ||
+      shopSettings?.shopArea ||
+      'Oxygen, Chattogram';
     const nextFormatted =
       sel.formattedAddress ||
       sel.displayName ||
+      matchedZoneObj?.nameEn ||
       (sel.routeSummary ? pickupAddress.formattedAddress : undefined);
 
     const patch = {
@@ -715,9 +749,12 @@ export const FabricPickupForm: React.FC = () => {
       distanceFromShopKm: sel.distanceKm,
       formattedAddress: nextFormatted,
       routeSummary: sel.routeSummary ?? (sel.lat === pickupAddress.customerLat && sel.lng === pickupAddress.customerLng ? pickupAddress.routeSummary : undefined),
-      area: nextArea,
+      division: isOwnFabric ? (pickupAddress.division || 'Chattogram') : pickupAddress.division,
+      district: isOwnFabric ? (matchedZoneObj?.districtId || pickupAddress.district || 'chattogram') : pickupAddress.district,
+      thana: isOwnFabric ? (matchedZoneObj?.thanaId || pickupAddress.thana || 'oxygen_bayazid') : pickupAddress.thana,
+      area: isOwnFabric ? derivedArea : (sel.source === 'place_autocomplete' && !pickupAddress.area?.trim() && sel.displayName ? sel.displayName : pickupAddress.area),
       streetAddress: nextStreet,
-      freePickupZoneId: undefined,
+      freePickupZoneId: matchedZoneObj?.id,
       oxygenZoneId: undefined,
     };
     updatePickupAddress(patch);
@@ -735,17 +772,33 @@ export const FabricPickupForm: React.FC = () => {
   };
 
   const handleDeliveryOnlyMapSelect = (sel: StoreFreeZoneSelection) => {
+    setShowDeliveryPinError(false);
+    const adminEval = evaluateAdminServiceArea(
+      sel.lat,
+      sel.lng,
+      shopLat,
+      shopLng,
+      storeRadiusKm,
+      enabledAdminZones
+    );
+    const matchedZoneObj = adminEval.matchedCustomZone
+      ? enabledAdminZones.find((z) => z.id === adminEval.matchedCustomZone?.id)
+      : undefined;
+
     const nextStreet =
       sel.source === 'place_autocomplete' && !deliveryAddress.streetAddress?.trim() && sel.formattedAddress
         ? sel.formattedAddress
         : deliveryAddress.streetAddress;
-    const nextArea =
-      sel.source === 'place_autocomplete' && !deliveryAddress.area?.trim() && sel.displayName
-        ? sel.displayName
-        : deliveryAddress.area;
+    const derivedArea =
+      sel.displayName ||
+      matchedZoneObj?.nameEn ||
+      deliveryAddress.area ||
+      shopSettings?.shopArea ||
+      'Oxygen, Chattogram';
     const nextFormatted =
       sel.formattedAddress ||
       sel.displayName ||
+      matchedZoneObj?.nameEn ||
       (sel.routeSummary ? deliveryAddress.formattedAddress : undefined);
 
     updateDeliveryAddress({
@@ -754,13 +807,16 @@ export const FabricPickupForm: React.FC = () => {
       distanceFromShopKm: sel.distanceKm,
       formattedAddress: nextFormatted,
       routeSummary: sel.routeSummary ?? (sel.lat === deliveryAddress.customerLat && sel.lng === deliveryAddress.customerLng ? deliveryAddress.routeSummary : undefined),
-      area: nextArea,
+      division: isOwnFabric ? (deliveryAddress.division || 'Chattogram') : deliveryAddress.division,
+      district: isOwnFabric ? (matchedZoneObj?.districtId || deliveryAddress.district || 'chattogram') : deliveryAddress.district,
+      thana: isOwnFabric ? (matchedZoneObj?.thanaId || deliveryAddress.thana || 'oxygen_bayazid') : deliveryAddress.thana,
+      area: isOwnFabric ? derivedArea : (sel.source === 'place_autocomplete' && !deliveryAddress.area?.trim() && sel.displayName ? sel.displayName : deliveryAddress.area),
       streetAddress: nextStreet,
-      freePickupZoneId: undefined,
+      freePickupZoneId: matchedZoneObj?.id,
       oxygenZoneId: undefined,
     });
 
-    if (!sel.routeSummary) {
+    if (!sel.routeSummary && (!isOwnFabric || sel.isInsideFreeZone)) {
       focusRevealedDetails(
         partBDetailsRef.current,
         partBNameInputRef.current,
@@ -983,7 +1039,12 @@ export const FabricPickupForm: React.FC = () => {
 
   const handleSelectFabricSource = (mode: 'shop_fabric' | 'customer_provided') => {
     setShowOwnFabricPinError(false);
+    setShowDeliveryPinError(false);
     if (mode === 'customer_provided') {
+      // When switching into Stitch / সেলাই, ensure the middle "Same as Pickup" box starts unselected so Delivery box is open
+      if (fabricDetails.fabricSource !== 'customer_provided') {
+        setDeliverySameAsPickup(false);
+      }
       updateFabricDetails({
         fabricSource: 'customer_provided',
         hasFabricAtHome: true,
@@ -1001,6 +1062,143 @@ export const FabricPickupForm: React.FC = () => {
   const validatePickupStep = (): boolean => {
     setFieldErrors({});
 
+    // =========================================================================
+    // BRANCH A: STITCH / সেলাই (OWN FABRIC) — Mandatory Admin-Zone Pins + 4 Minimal Fields
+    // =========================================================================
+    if (isOwnFabric) {
+      // 1. Mandatory Pickup pin inside admin-configured service area
+      if (!pickupMapEval.hasCoordinates || !pickupMapEval.isInsideFreeZone) {
+        setShowOwnFabricPinError(true);
+        toast.error(
+          pickupMapEval.hasCoordinates && !pickupMapEval.isInsideFreeZone
+            ? t(
+                `Out of Pickup Area: Your pickup pin is ${pickupMapEval.distanceKm?.toFixed(2)} km away (limit: ${storeRadiusKm.toFixed(1)} km). Move your pin inside the green service area or switch to Website Fabric + Tailoring.`,
+                `পিকআপ এরিয়ার বাইরে: আপনার পিকআপ পিন স্টোর থেকে ${toBengaliNumerals(pickupMapEval.distanceKm?.toFixed(2) || '0')} কি.মি. দূরে (সীমা: ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)। সবুজ এরিয়ার ভেতরে পিন করুন অথবা ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`
+              )
+            : t(
+                `Please pin your pickup location inside the green ${storeRadiusKm.toFixed(1)} km admin service area on the map first.`,
+                `অনুগ্রহ করে প্রথমে ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে আপনার পিকআপ অবস্থান পিন করুন।`
+              )
+        );
+        document.getElementById('stitch-pickup-box')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+        return false;
+      }
+
+      // 2. Validate 4 minimum Pickup fields (Name, Mobile, House/Road, optional Flat/Landmark)
+      const normalizedPickupPhone = normalizeBDPhone(pickupAddress.phone);
+      const pickupMinResult = MinimalLocationSchema.safeParse({
+        fullName: pickupAddress.fullName || '',
+        phone: normalizedPickupPhone,
+        streetAddress: pickupAddress.streetAddress || '',
+        apartmentFloor: pickupAddress.apartmentFloor || '',
+      });
+      if (!pickupMinResult.success) {
+        const errors = formatZodErrors(pickupMinResult.error);
+        setFieldErrors(errors);
+        toast.error(
+          t(
+            'Please fill in required Pickup contact name, mobile number, and house/road address.',
+            'অনুগ্রহ করে আবশ্যক পিকআপ নাম, মোবাইল নম্বর এবং বাড়ি/রোডের ঠিকানা পূরণ করুন।'
+          )
+        );
+        document.getElementById('stitch-pickup-box')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+        return false;
+      }
+      setShowOwnFabricPinError(false);
+
+      // Ensure background geo metadata is cleanly populated for downstream Admin/Rider records
+      updatePickupAddress({
+        division: pickupAddress.division || 'Chattogram',
+        district: pickupAddress.district || 'chattogram',
+        thana: pickupAddress.thana || 'oxygen_bayazid',
+        area:
+          pickupAddress.area ||
+          pickupAddress.formattedAddress ||
+          pickupMapEval.matchedCustomZone?.nameEn ||
+          shopSettings?.shopArea ||
+          'Oxygen, Chattogram',
+        distanceFromShopKm: pickupMapEval.distanceKm ?? undefined,
+      });
+
+      // 3. If Delivery is separate (middle Same-as-Pickup box NOT checked):
+      //    Require Delivery map pin inside admin-configured service area + 4 minimum fields
+      if (!deliverySameAsPickup) {
+        if (!separateDeliveryMapEval.hasCoordinates || !separateDeliveryMapEval.isInsideFreeZone) {
+          setShowDeliveryPinError(true);
+          toast.error(
+            separateDeliveryMapEval.hasCoordinates && !separateDeliveryMapEval.isInsideFreeZone
+              ? t(
+                  `Out of Delivery Area: Your delivery pin is ${separateDeliveryMapEval.distanceKm?.toFixed(2)} km away (limit: ${storeRadiusKm.toFixed(1)} km). Move your delivery pin inside the green service area or tick "Same as Pickup".`,
+                  `ডেলিভারি এরিয়ার বাইরে: আপনার ডেলিভারি পিন স্টোর থেকে ${toBengaliNumerals(separateDeliveryMapEval.distanceKm?.toFixed(2) || '0')} কি.মি. দূরে (সীমা: ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)। সবুজ এরিয়ার ভেতরে পিন করুন অথবা "পিকআপের মতোই একই" নির্বাচন করুন।`
+                )
+              : t(
+                  `Please pin your delivery location inside the green ${storeRadiusKm.toFixed(1)} km service area, or tick "Same as Pickup" above.`,
+                  `অনুগ্রহ করে ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে ডেলিভারি অবস্থান পিন করুন, অথবা উপরে "পিকআপের মতোই একই" টিক দিন।`
+                )
+          );
+          document.getElementById('separate-delivery-section')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'start',
+          });
+          return false;
+        }
+
+        const normalizedDelivPhone = normalizeBDPhone(deliveryAddress.phone);
+        const delivMinResult = MinimalLocationSchema.safeParse({
+          fullName: deliveryAddress.fullName || '',
+          phone: normalizedDelivPhone,
+          streetAddress: deliveryAddress.streetAddress || '',
+          apartmentFloor: deliveryAddress.apartmentFloor || '',
+        });
+        if (!delivMinResult.success) {
+          const rawErrors = formatZodErrors(delivMinResult.error);
+          const prefixed: Record<string, string> = {};
+          Object.entries(rawErrors).forEach(([k, v]) => {
+            prefixed[`delivery_${k}`] = v;
+          });
+          setFieldErrors(prefixed);
+          toast.error(
+            t(
+              'Please fill in required Delivery recipient name, mobile number, and house/road address.',
+              'অনুগ্রহ করে আবশ্যক ডেলিভারি প্রাপকের নাম, মোবাইল নম্বর এবং বাড়ি/রোডের ঠিকানা পূরণ করুন।'
+            )
+          );
+          document.getElementById('separate-delivery-section')?.scrollIntoView({
+            behavior: 'smooth',
+            block: 'center',
+          });
+          return false;
+        }
+        setShowDeliveryPinError(false);
+
+        updateDeliveryAddress({
+          division: deliveryAddress.division || 'Chattogram',
+          district: deliveryAddress.district || 'chattogram',
+          thana: deliveryAddress.thana || 'oxygen_bayazid',
+          area:
+            deliveryAddress.area ||
+            deliveryAddress.formattedAddress ||
+            separateDeliveryMapEval.matchedCustomZone?.nameEn ||
+            shopSettings?.shopArea ||
+            'Oxygen, Chattogram',
+          distanceFromShopKm: separateDeliveryMapEval.distanceKm ?? undefined,
+        });
+      } else {
+        setShowDeliveryPinError(false);
+      }
+
+      return true;
+    }
+
+    // =========================================================================
+    // BRANCH B: WEBSITE FABRIC + TAILORING (Unchanged existing validation)
+    // =========================================================================
     if (needsPickup && !showPartADetails) {
       setShowOwnFabricPinError(true);
       toast.error(
@@ -1068,31 +1266,6 @@ export const FabricPickupForm: React.FC = () => {
       }
     }
 
-    if (isOwnFabric) {
-      const ownFabricZoneOk = pickupMapEval.hasCoordinates
-        ? pickupMapEval.isInsideFreeZone
-        : Boolean(matchedFreeZone);
-
-      if (!ownFabricZoneOk || !pickupEligibility.eligible) {
-        setShowOwnFabricPinError(true);
-        toast.error(
-          pickupMapEval.hasCoordinates && !pickupMapEval.isInsideFreeZone
-            ? t(
-                `Out of Pickup Zone: Your pickup pin is ${pickupMapEval.distanceKm?.toFixed(2)} km away (limit: ${storeRadiusKm.toFixed(1)} km). Move your pin inside the green circle or switch to Website Fabric + Tailoring.`,
-                `পিকআপ জোনের বাইরে: আপনার পিকআপ পিন স্টোর থেকে ${toBengaliNumerals(pickupMapEval.distanceKm?.toFixed(2) || '0')} কি.মি. দূরে (সীমা: ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)। সবুজ বৃত্তের ভেতরে পিন করুন অথবা ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`
-              )
-            : t(
-                `Please pin your fabric pickup location inside the green ${storeRadiusKm.toFixed(1)} km circle on Google Maps, or switch to Website Fabric + Tailoring.`,
-                `অনুগ্রহ করে গুগল ম্যাপের সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. বৃত্তের ভেতরে আপনার পিকআপ লোকেশন পিন করুন অথবা ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`
-              )
-        );
-        document.getElementById('pickup-delivery-location-section')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-        return false;
-      }
-    }
     setShowOwnFabricPinError(false);
 
     // Validate separate delivery address when the customer unticked "Same as Pickup"
@@ -1633,7 +1806,581 @@ export const FabricPickupForm: React.FC = () => {
         </div>
       </div>
 
-      {/* SECTION 2: UNIFIED PICKUP & DELIVERY ADDRESS + SAME-AS-PICKUP TICK MARK */}
+      {/* SECTION 2: PICKUP & DELIVERY LOCATION */}
+      {isOwnFabric ? (
+        /* =======================================================================
+         * STITCH / সেলাই ONLY:
+         * 1) Pickup Box (Mandatory Admin-Zone Map Pin + 4 Minimal Address Fields)
+         * 2) Middle Box ("Same as Pickup" Option — Unselected by Default)
+         * 3) Similar Delivery Box (Mandatory Admin-Zone Map Pin + 4 Minimal Fields;
+         *    Auto-Folds when Middle Box is selected)
+         * ======================================================================= */
+        <div id="pickup-delivery-location-section" className="space-y-4">
+          {/* BOX 1: PICKUP LOCATION & MINIMUM ADDRESS DETAILS */}
+          <div
+            id="stitch-pickup-box"
+            className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-5 sm:p-6 shadow-xs space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#DCE0E6]">
+              <div>
+                <h3 className="text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
+                  <MapPin className="w-5 h-5 text-[#2C3A52] shrink-0" />
+                  <span>{t('2A. Pickup Location & Details', '২ক. পিকআপ অবস্থান ও ঠিকানা')}</span>
+                </h3>
+                <p className="text-xs text-[#5C6677] mt-1 tabular-nums">
+                  {t(
+                    `Pin your cloth pickup spot inside our ${storeRadiusKm.toFixed(1)} km admin service area · Required`,
+                    `আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে কাপড় পিকআপের অবস্থান পিন করুন · আবশ্যক`
+                  )}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 text-xs font-mono font-bold tabular-nums self-start sm:self-auto shrink-0">
+                {pickupMapEval.hasCoordinates && pickupMapEval.isInsideFreeZone ? (
+                  <span className="text-emerald-800">
+                    {t('Pinned', 'পিন যুক্ত')} · {fmtNum((pickupMapEval.distanceKm ?? 0).toFixed(2))} km
+                  </span>
+                ) : (
+                  <span className="text-[#2C3A52]">
+                    {t('Pin Required', 'পিন আবশ্যক')} · {fmtNum(storeRadiusKm.toFixed(1))} km
+                  </span>
+                )}
+                {isSampleRunnerActive && (
+                  <>
+                    <span className="text-[#C5CBD4]" aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveStep('measurements')}
+                      className="font-sans text-xs font-semibold text-[#2C3A52] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      {t('Edit Sample', 'স্যাম্পল পরিবর্তন')}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Live Admin-Zone Map for Pickup (Mandatory Pin) */}
+            <StoreFreeZoneMap
+              mode="customer"
+              shopLat={shopLat}
+              shopLng={shopLng}
+              shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
+              radiusKm={storeRadiusKm}
+              zones={enabledAdminZones}
+              blockOutOfZoneConfirm={true}
+              selectedLat={pickupAddress.customerLat}
+              selectedLng={pickupAddress.customerLng}
+              selectedFormattedAddress={pickupAddress.formattedAddress}
+              selectedRouteSummary={pickupAddress.routeSummary}
+              onSelectLocation={handlePickupMapSelect}
+              t={t}
+              locationTitleEn="Pickup Location Pin (Required)"
+              locationTitleBn="পিকআপ লোকেশন পিন (আবশ্যক)"
+              pinTooltipEn="Rider will collect your cloth here"
+              pinTooltipBn="রাইডার এখান থেকে আপনার কাপড় সংগ্রহ করবেন"
+              confirmButtonLabelEn="Confirm Pickup Pin"
+              confirmButtonLabelBn="পিকআপ পিন নিশ্চিত করুন"
+              legendCircleLabelEn={`Pickup Service Area (${storeRadiusKm.toFixed(1)} km)`}
+              legendCircleLabelBn={`পিকআপ সার্ভিস এরিয়া (${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)`}
+              emptyHintEn={`Tap the map or use GPS to pin your pickup spot inside our ${storeRadiusKm.toFixed(1)} km service area.`}
+              emptyHintBn={`আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে পিন করতে ম্যাপে ট্যাপ করুন বা জিপিএস ব্যবহার করুন।`}
+              inZoneLabelEn="Inside Admin Pickup Area"
+              inZoneLabelBn="পিকআপ সার্ভিস এরিয়ার ভেতরে"
+              inZoneFeeLabelEn={
+                configuredLocalFee === 0
+                  ? 'Pickup ৳0 FREE'
+                  : `Local Rider ৳${configuredLocalFee}`
+              }
+              inZoneFeeLabelBn={
+                configuredLocalFee === 0
+                  ? 'পিকআপ ৳০ ফ্রি'
+                  : `লোকাল রাইডার ${formatBDT(configuredLocalFee, { useBanglaNumerals: true })}`
+              }
+              outOfZoneMessageEn={`Cloth pickup is available only inside our ${storeRadiusKm.toFixed(1)} km service area. Move your pin inside the green circle or switch to Website Fabric + Tailoring.`}
+              outOfZoneMessageBn={`নিজস্ব কাপড় পিকআপ শুধুমাত্র আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে প্রযোজ্য। সবুজ বৃত্তের ভেতরে পিন করুন অথবা ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`}
+            />
+
+            {/* Missing or Out-of-Zone Pickup Alert */}
+            {((pickupMapEval.hasCoordinates && !pickupMapEval.isInsideFreeZone) ||
+              (showOwnFabricPinError && (!pickupMapEval.hasCoordinates || !pickupMapEval.isInsideFreeZone))) && (
+              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2 text-xs text-red-900">
+                  <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>
+                    {!pickupMapEval.hasCoordinates
+                      ? t(
+                          `Please pin your pickup location inside the green ${storeRadiusKm.toFixed(1)} km service area on the map above, or switch to Website Fabric + Tailoring for nationwide delivery.`,
+                          `অনুগ্রহ করে উপরের ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে আপনার পিকআপ অবস্থান পিন করুন, অথবা সারাদেশে ডেলিভারির জন্য ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`
+                        )
+                      : t(
+                          `Your pickup pin is ${pickupMapEval.distanceKm?.toFixed(2)} km away, outside our ${storeRadiusKm.toFixed(1)} km pickup area. Move the pin inside the green area or switch to Website Fabric + Tailoring.`,
+                          `আপনার পিকআপ পিন স্টোর থেকে ${toBengaliNumerals(pickupMapEval.distanceKm?.toFixed(2) || '0')} কি.মি. দূরে, যা আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. পিকআপ সীমার বাইরে। সবুজ এরিয়ার ভেতরে পিন করুন অথবা ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`
+                        )}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectFabricSource('shop_fabric')}
+                  className="min-h-[40px] py-2 px-3.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs whitespace-nowrap shrink-0"
+                >
+                  <Store className="w-3.5 h-3.5" />
+                  <span>{t('Switch to Website Fabric', 'ওয়েবসাইটের কাপড় বেছে নিন')}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Quick-Fill from Saved Addresses (Signed-in Customers) */}
+            {savedAddresses.length > 0 && (
+              <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#1E2530] shrink-0">
+                  <Bookmark className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>{t('Quick-Fill Saved Pickup:', 'সংরক্ষিত ঠিকানা থেকে পূরণ:')}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {savedAddresses.map((addr) => (
+                    <button
+                      key={`stitch-pick-${addr.id}`}
+                      type="button"
+                      onClick={() => applySavedAddress(addr, 'pickup')}
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border border-[#C5CBD4] hover:border-[#2C3A52] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {addr.label}
+                      {addr.area ? ` · ${addr.area}` : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Minimum 4 Pickup Address Fields */}
+            <div ref={partADetailsRef} className="pt-3 border-t border-[#DCE0E6] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
+                  <Home className="w-3.5 h-3.5 text-[#2C3A52]" />
+                  <span>{t('Minimum Pickup Address Details', 'ন্যূনতম পিকআপ ঠিকানা ও যোগাযোগ')}</span>
+                </span>
+                {pickupAddress.formattedAddress && (
+                  <span className="text-[11px] text-[#5C6677] truncate max-w-[220px]">
+                    {pickupAddress.formattedAddress}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                {/* 1. Pickup Contact Name */}
+                <div>
+                  <label className="text-xs font-bold text-[#1E2530] block mb-1.5">
+                    {t('Pickup Contact Name', 'পিকআপ যোগাযোগকারীর নাম')} <span className="text-[#991B1B]">*</span>
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-[#5C6677] absolute left-3.5 top-3.5" />
+                    <input
+                      ref={partANameInputRef}
+                      type="text"
+                      autoComplete="name"
+                      value={pickupAddress.fullName}
+                      onChange={(e) => {
+                        updatePickupAddress({ fullName: e.target.value });
+                        syncSamplePickupAddress({ fullName: e.target.value });
+                        if (fieldErrors.fullName) setFieldErrors(prev => ({ ...prev, fullName: '' }));
+                      }}
+                      placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
+                      className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                        fieldErrors.fullName ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
+                      } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
+                    />
+                  </div>
+                  {fieldErrors.fullName && (
+                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.fullName}</p>
+                  )}
+                </div>
+
+                {/* 2. Pickup Mobile Number */}
+                <div>
+                  <label className="text-xs font-bold text-[#1E2530] block mb-1.5">
+                    {t('Pickup Mobile Number', 'পিকআপ মোবাইল নম্বর')} <span className="text-[#991B1B]">*</span>
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-[#5C6677] absolute left-3.5 top-3.5" />
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel"
+                      value={pickupAddress.phone.replace(/\D/g, '').replace(/^880/, '0').slice(0, 11)}
+                      onChange={(e) => handlePhoneInputChange(e.target.value)}
+                      placeholder="01712345678"
+                      maxLength={14}
+                      className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                        fieldErrors.phone ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
+                      } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-mono tabular-nums font-bold`}
+                    />
+                  </div>
+                  {fieldErrors.phone && (
+                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.phone}</p>
+                  )}
+                </div>
+
+                {/* 3. House / Road / Area */}
+                <div>
+                  <label className="text-xs font-bold text-[#1E2530] block mb-1.5">
+                    {t('House #, Road #, Area', 'বাড়ি নং, রোড নং, এলাকা')} <span className="text-[#991B1B]">*</span>
+                  </label>
+                  <input
+                    ref={partAStreetInputRef}
+                    type="text"
+                    value={pickupAddress.streetAddress}
+                    onChange={(e) => {
+                      updatePickupAddress({ streetAddress: e.target.value });
+                      syncSamplePickupAddress({ streetAddress: e.target.value });
+                      if (fieldErrors.streetAddress) setFieldErrors(prev => ({ ...prev, streetAddress: '' }));
+                    }}
+                    placeholder={t('e.g. House 24, Road 5/A, Oxygen', 'যেমন: বাড়ি ২৪, রোড ৫/এ, অক্সিজেন')}
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                      fieldErrors.streetAddress ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
+                    } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]`}
+                  />
+                  {fieldErrors.streetAddress && (
+                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.streetAddress}</p>
+                  )}
+                </div>
+
+                {/* 4. Flat / Floor & Nearby Landmark (Optional) */}
+                <div>
+                  <label className="text-xs font-bold text-[#1E2530] block mb-1.5">
+                    {t('Flat / Floor & Nearby Landmark', 'ফ্ল্যাট / তলা ও পরিচিত স্থান')}{' '}
+                    <span className="font-normal text-[#5C6677]">({t('Optional', 'ঐচ্ছিক')})</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={pickupAddress.apartmentFloor}
+                    onChange={(e) => {
+                      updatePickupAddress({ apartmentFloor: e.target.value });
+                      syncSamplePickupAddress({ apartmentFloor: e.target.value });
+                    }}
+                    placeholder={t('e.g. Flat 5B, Near Bayazid Gate', 'যেমন: ফ্ল্যাট ৫বি, বায়েজিদ গেটের পাশে')}
+                    className="w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* MIDDLE BOX: DELIVERY LOCATION SAME AS PICKUP OPTION (UNSELECTED BY DEFAULT) */}
+          <label
+            id="same-as-pickup-toggle-box"
+            htmlFor="delivery-same-as-pickup-checkbox"
+            className={`flex items-start gap-3.5 p-4 sm:p-5 rounded-2xl border cursor-pointer transition-colors min-h-[56px] shadow-xs ${
+              deliverySameAsPickup
+                ? 'bg-[#F6F4EF] border-[#2C3A52]'
+                : 'bg-[#FCFBF8] border-[#C5CBD4] hover:border-[#2C3A52]/70'
+            }`}
+          >
+            <input
+              id="delivery-same-as-pickup-checkbox"
+              type="checkbox"
+              checked={deliverySameAsPickup}
+              onChange={(e) => handleToggleSameAsPickup(e.target.checked)}
+              className="mt-0.5 h-5 w-5 rounded border-[#9BA3B0] text-[#2C3A52] focus:ring-2 focus:ring-[#2C3A52] cursor-pointer shrink-0 accent-[#2C3A52]"
+            />
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-bold text-[#1E2530]">
+                  {t('Delivery location is same as Pickup', 'ডেলিভারি অবস্থান পিকআপের মতোই একই')}
+                </span>
+                <span className="text-xs font-mono font-bold text-[#2C3A52] tabular-nums">
+                  {deliveryCharge === 0
+                    ? t('Delivery ৳0 FREE', 'ডেলিভারি ৳০ ফ্রি')
+                    : `${t('Delivery', 'ডেলিভারি')} ${fmtMoney(deliveryCharge)}`}
+                </span>
+              </div>
+              <span className="text-xs text-[#5C6677] block mt-0.5">
+                {deliverySameAsPickup
+                  ? t(
+                      'Selected — your Pickup pin and address are synced for Delivery, and the Delivery box below is folded.',
+                      'নির্বাচিত — আপনার পিকআপ পিন ও ঠিকানা ডেলিভারিতে যুক্ত হয়েছে এবং নিচের ডেলিভারি বক্সটি ভাঁজ হয়ে গেছে।'
+                    )
+                  : t(
+                      'Tick this box to deliver the stitched garment back to the same Pickup location — the Delivery details box below will fold automatically.',
+                      'সেলাই শেষে পোশাকটি একই পিকআপ ঠিকানায় ডেলিভারি নিতে এখানে টিক দিন — নিচের ডেলিভারি বক্সটি স্বয়ংক্রিয়ভাবে ভাঁজ হয়ে যাবে।'
+                    )}
+              </span>
+            </div>
+          </label>
+
+          {/* BOX 2: MATCHING DELIVERY LOCATION & MINIMUM ADDRESS DETAILS (AUTO-FOLDS WHEN SAME-AS-PICKUP IS SELECTED) */}
+          <div
+            id="separate-delivery-section"
+            className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden transition-all duration-200"
+          >
+            {deliverySameAsPickup ? (
+              /* FOLDED DELIVERY SUMMARY STRIP */
+              <div className="p-4 sm:px-6 sm:py-4 bg-emerald-50/55 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5 sm:mt-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-emerald-950">
+                      {t('2B. Delivery Location & Details (Same as Pickup)', '২খ. ডেলিভারি অবস্থান ও ঠিকানা (পিকআপের মতোই একই)')}
+                    </p>
+                    <p className="text-xs text-emerald-900/85 truncate mt-0.5 tabular-nums">
+                      {[
+                        pickupAddress.fullName?.trim(),
+                        pickupAddress.streetAddress?.trim() || pickupAddress.formattedAddress,
+                        deliveryCharge === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : fmtMoney(deliveryCharge),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleToggleSameAsPickup(false)}
+                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border border-emerald-300 hover:border-[#2C3A52] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+                >
+                  <span>{t('Use Different Delivery', 'আলাদা ডেলিভারি দিন')}</span>
+                  <ChevronDown className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              /* OPEN DELIVERY BOX (MATCHING BOX 1 DESIGN & MANDATORY ADMIN-ZONE PIN) */
+              <div className="p-5 sm:p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#DCE0E6]">
+                  <div>
+                    <h3 className="text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
+                      <Truck className="w-5 h-5 text-[#2C3A52] shrink-0" />
+                      <span>{t('2B. Delivery Location & Details', '২খ. ডেলিভারি অবস্থান ও ঠিকানা')}</span>
+                    </h3>
+                    <p className="text-xs text-[#5C6677] mt-1 tabular-nums">
+                      {t(
+                        `Pin your garment delivery spot inside our ${storeRadiusKm.toFixed(1)} km admin service area · Required`,
+                        `আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে ডেলিভারির অবস্থান পিন করুন · আবশ্যক`
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 self-start sm:self-auto shrink-0">
+                    {separateDeliveryMapEval.hasCoordinates && separateDeliveryMapEval.isInsideFreeZone ? (
+                      <span className="text-xs font-mono font-bold text-emerald-800 tabular-nums">
+                        {t('Pinned', 'পিন যুক্ত')} · {fmtNum((separateDeliveryMapEval.distanceKm ?? 0).toFixed(2))} km
+                      </span>
+                    ) : (
+                      <span className="text-xs font-mono font-bold text-[#2C3A52] tabular-nums">
+                        {t('Pin Required', 'পিন আবশ্যক')}
+                      </span>
+                    )}
+                    <span className="text-[#C5CBD4]" aria-hidden="true">·</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        updateDeliveryAddress({
+                          fullName: pickupAddress.fullName,
+                          phone: pickupAddress.phone,
+                        });
+                        setFieldErrors(prev => ({ ...prev, delivery_fullName: '', delivery_phone: '' }));
+                        toast.success(t('Copied name & mobile from Pickup.', 'পিকআপ থেকে নাম ও মোবাইল নম্বর কপি হয়েছে।'));
+                      }}
+                      className="text-xs font-semibold text-[#2C3A52] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      {t('Copy Pickup Name & Phone', 'পিকআপের নাম ও নম্বর কপি')}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live Admin-Zone Map for Delivery (Open by Default & Mandatory Pin Inside Admin Zone) */}
+                <StoreFreeZoneMap
+                  mode="customer"
+                  shopLat={shopLat}
+                  shopLng={shopLng}
+                  shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
+                  radiusKm={storeRadiusKm}
+                  zones={enabledAdminZones}
+                  blockOutOfZoneConfirm={true}
+                  selectedLat={deliveryAddress.customerLat}
+                  selectedLng={deliveryAddress.customerLng}
+                  selectedFormattedAddress={deliveryAddress.formattedAddress}
+                  selectedRouteSummary={deliveryAddress.routeSummary}
+                  onSelectLocation={handleDeliveryOnlyMapSelect}
+                  t={t}
+                  locationTitleEn="Delivery Location Pin (Required)"
+                  locationTitleBn="ডেলিভারি লোকেশন পিন (আবশ্যক)"
+                  pinTooltipEn="Rider will deliver your stitched garment here"
+                  pinTooltipBn="রাইডার এখানে আপনার তৈরি পোশাক ডেলিভারি করবেন"
+                  confirmButtonLabelEn="Confirm Delivery Pin"
+                  confirmButtonLabelBn="ডেলিভারি পিন নিশ্চিত করুন"
+                  legendCircleLabelEn={`Delivery Service Area (${storeRadiusKm.toFixed(1)} km)`}
+                  legendCircleLabelBn={`ডেলিভারি সার্ভিস এরিয়া (${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)`}
+                  emptyHintEn={`Tap the map or use GPS to pin your delivery spot inside our ${storeRadiusKm.toFixed(1)} km service area.`}
+                  emptyHintBn={`আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে ডেলিভারি পিন করতে ম্যাপে ট্যাপ করুন বা জিপিএস ব্যবহার করুন।`}
+                  inZoneLabelEn="Inside Admin Delivery Area"
+                  inZoneLabelBn="ডেলিভারি সার্ভিস এরিয়ার ভেতরে"
+                  inZoneFeeLabelEn={
+                    deliveryCharge === 0
+                      ? '৳0 FREE'
+                      : `Local Delivery ৳${deliveryCharge}`
+                  }
+                  inZoneFeeLabelBn={
+                    deliveryCharge === 0
+                      ? '৳০ ফ্রি'
+                      : `লোকাল ডেলিভারি ${formatBDT(deliveryCharge, { useBanglaNumerals: true })}`
+                  }
+                  outOfZoneMessageEn={`Stitch-only rider delivery is limited to our ${storeRadiusKm.toFixed(1)} km admin service area. Move your pin inside the green circle or tick "Same as Pickup" above.`}
+                  outOfZoneMessageBn={`শুধু সেলাই অর্ডারের রাইডার ডেলিভারি আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে সীমাবদ্ধ। সবুজ বৃত্তের ভেতরে পিন করুন অথবা উপরে "পিকআপের মতোই একই" টিক দিন।`}
+                />
+
+                {/* Missing or Out-of-Zone Delivery Alert */}
+                {((separateDeliveryMapEval.hasCoordinates && !separateDeliveryMapEval.isInsideFreeZone) ||
+                  (showDeliveryPinError && (!separateDeliveryMapEval.hasCoordinates || !separateDeliveryMapEval.isInsideFreeZone))) && (
+                  <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-900">
+                    <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>
+                      {!separateDeliveryMapEval.hasCoordinates
+                        ? t(
+                            `Please pin your delivery location inside the green ${storeRadiusKm.toFixed(1)} km service area on the map above, or tick "Delivery location is same as Pickup".`,
+                            `অনুগ্রহ করে উপরের ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে ডেলিভারি অবস্থান পিন করুন, অথবা "ডেলিভারি অবস্থান পিকআপের মতোই একই" টিক দিন।`
+                          )
+                        : t(
+                            `Your delivery pin is ${separateDeliveryMapEval.distanceKm?.toFixed(2)} km away, outside our ${storeRadiusKm.toFixed(1)} km service area. Move the pin inside the green area.`,
+                            `আপনার ডেলিভারি পিন স্টোর থেকে ${toBengaliNumerals(separateDeliveryMapEval.distanceKm?.toFixed(2) || '0')} কি.মি. দূরে, যা আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার বাইরে। সবুজ এরিয়ার ভেতরে পিন করুন।`
+                          )}
+                    </span>
+                  </div>
+                )}
+
+                {/* Quick-Fill from Saved Addresses (Signed-in Customers) */}
+                {savedAddresses.length > 0 && (
+                  <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#1E2530] shrink-0">
+                      <Bookmark className="w-3.5 h-3.5 text-[#2C3A52]" />
+                      <span>{t('Quick-Fill Saved Delivery:', 'সংরক্ষিত ডেলিভারি ঠিকানা:')}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {savedAddresses.map((addr) => (
+                        <button
+                          key={`stitch-del-${addr.id}`}
+                          type="button"
+                          onClick={() => applySavedAddress(addr, 'delivery')}
+                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border border-[#C5CBD4] hover:border-[#2C3A52] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          {addr.label}
+                          {addr.area ? ` · ${addr.area}` : ''}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Minimum 4 Delivery Address Fields */}
+                <div ref={partBDetailsRef} className="pt-3 border-t border-[#DCE0E6] space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
+                      <Home className="w-3.5 h-3.5 text-[#2C3A52]" />
+                      <span>{t('Minimum Delivery Address Details', 'ন্যূনতম ডেলিভারি ঠিকানা ও প্রাপক')}</span>
+                    </span>
+                    {deliveryAddress.formattedAddress && (
+                      <span className="text-[11px] text-[#5C6677] truncate max-w-[220px]">
+                        {deliveryAddress.formattedAddress}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+                    {/* 1. Delivery Recipient Name */}
+                    <div>
+                      <label className="text-xs font-bold text-[#1E2530] block mb-1.5">
+                        {t('Delivery Recipient Name', 'ডেলিভারি প্রাপকের নাম')} <span className="text-[#991B1B]">*</span>
+                      </label>
+                      <div className="relative">
+                        <User className="w-4 h-4 text-[#5C6677] absolute left-3.5 top-3.5" />
+                        <input
+                          ref={partBNameInputRef}
+                          type="text"
+                          autoComplete="name"
+                          value={deliveryAddress.fullName}
+                          onChange={(e) => {
+                            updateDeliveryAddress({ fullName: e.target.value });
+                            if (fieldErrors.delivery_fullName) setFieldErrors(prev => ({ ...prev, delivery_fullName: '' }));
+                          }}
+                          placeholder={t('e.g. Tanvir Ahmed (Office)', 'যেমন: তানভীর আহমেদ (অফিস)')}
+                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                            fieldErrors.delivery_fullName ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
+                          } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
+                        />
+                      </div>
+                      {fieldErrors.delivery_fullName && (
+                        <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_fullName}</p>
+                      )}
+                    </div>
+
+                    {/* 2. Delivery Mobile Number */}
+                    <div>
+                      <label className="text-xs font-bold text-[#1E2530] block mb-1.5">
+                        {t('Delivery Mobile Number', 'ডেলিভারি মোবাইল নম্বর')} <span className="text-[#991B1B]">*</span>
+                      </label>
+                      <div className="relative">
+                        <Phone className="w-4 h-4 text-[#5C6677] absolute left-3.5 top-3.5" />
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          autoComplete="tel"
+                          value={deliveryAddress.phone.replace(/\D/g, '').replace(/^880/, '0').slice(0, 11)}
+                          onChange={(e) => handleDeliveryPhoneInputChange(e.target.value)}
+                          placeholder="01712345678"
+                          maxLength={14}
+                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                            fieldErrors.delivery_phone ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
+                          } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-mono tabular-nums font-bold`}
+                        />
+                      </div>
+                      {fieldErrors.delivery_phone && (
+                        <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_phone}</p>
+                      )}
+                    </div>
+
+                    {/* 3. Delivery House / Road / Area */}
+                    <div>
+                      <label className="text-xs font-bold text-[#1E2530] block mb-1.5">
+                        {t('Delivery House #, Road #, Area', 'ডেলিভারি বাড়ি নং, রোড নং, এলাকা')} <span className="text-[#991B1B]">*</span>
+                      </label>
+                      <input
+                        ref={partBStreetInputRef}
+                        type="text"
+                        value={deliveryAddress.streetAddress}
+                        onChange={(e) => {
+                          updateDeliveryAddress({ streetAddress: e.target.value });
+                          if (fieldErrors.delivery_streetAddress) setFieldErrors(prev => ({ ...prev, delivery_streetAddress: '' }));
+                        }}
+                        placeholder={t('e.g. House 12, Road 3, Oxygen Mor', 'যেমন: বাড়ি ১২, রোড ৩, অক্সিজেন মোড়')}
+                        className={`w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                          fieldErrors.delivery_streetAddress ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
+                        } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]`}
+                      />
+                      {fieldErrors.delivery_streetAddress && (
+                        <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_streetAddress}</p>
+                      )}
+                    </div>
+
+                    {/* 4. Delivery Flat / Floor & Nearby Landmark (Optional) */}
+                    <div>
+                      <label className="text-xs font-bold text-[#1E2530] block mb-1.5">
+                        {t('Delivery Flat / Floor & Landmark', 'ডেলিভারি ফ্ল্যাট / তলা ও পরিচিত স্থান')}{' '}
+                        <span className="font-normal text-[#5C6677]">({t('Optional', 'ঐচ্ছিক')})</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={deliveryAddress.apartmentFloor}
+                        onChange={(e) => updateDeliveryAddress({ apartmentFloor: e.target.value })}
+                        placeholder={t('e.g. Level 4, Reception Desk', 'যেমন: ৪র্থ তলা, রিসেপশন ডেস্ক')}
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+      /* SECTION 2 (WEBSITE FABRIC + TAILORING): UNCHANGED NATIONWIDE DELIVERY FLOW */
       <div
         id="pickup-delivery-location-section"
         className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-5 sm:p-6 shadow-xs space-y-6"
@@ -2426,6 +3173,7 @@ export const FabricPickupForm: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Navigation Footer (Desktop) */}
       <div className="hidden md:flex items-center justify-between pt-4">

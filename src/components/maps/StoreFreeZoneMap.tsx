@@ -28,6 +28,7 @@ import {
   DEFAULT_SHOP_LNG,
   DEFAULT_SERVICE_RADIUS_KM,
   evaluateStoreFreeZone,
+  evaluateAdminServiceArea,
 } from '../../utils/geoDistance';
 import type { RouteMetricsSummary } from '../../types/tailor';
 import { computeDrivingRouteOnce, formatRouteDuration } from '../../utils/googleMapsLinks';
@@ -115,6 +116,8 @@ export interface StoreFreeZoneMapProps {
   legendCircleLabelBn?: string;
   /** Whether to show the built-in status banner under the map */
   showStatusBanner?: boolean;
+  /** When true, customer cannot confirm a pin outside the admin-configured service area */
+  blockOutOfZoneConfirm?: boolean;
 }
 
 const defaultTranslate = (en: string) => en;
@@ -408,6 +411,8 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   pinTooltipBn,
   confirmButtonLabelEn,
   confirmButtonLabelBn,
+  zones = [],
+  blockOutOfZoneConfirm = false,
 }) => {
   const safeShopLat = Number.isFinite(shopLat) ? shopLat : DEFAULT_SHOP_LAT;
   const safeShopLng = Number.isFinite(shopLng) ? shopLng : DEFAULT_SHOP_LNG;
@@ -501,20 +506,22 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
     [safeShopLat, safeShopLng, routesLib, geometryLib]
   );
 
-  const evaluation = evaluateStoreFreeZone(
+  const evaluation = evaluateAdminServiceArea(
     selectedLat,
     selectedLng,
     safeShopLat,
     safeShopLng,
-    safeRadiusKm
+    safeRadiusKm,
+    zones
   );
 
-  const draftEvaluation = evaluateStoreFreeZone(
+  const draftEvaluation = evaluateAdminServiceArea(
     draftLocation.lat,
     draftLocation.lng,
     safeShopLat,
     safeShopLng,
-    safeRadiusKm
+    safeRadiusKm,
+    zones
   );
 
   const openPickerModal = () => {
@@ -573,12 +580,13 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
         const cleanLng = Number(pos.coords.longitude.toFixed(6));
 
         if (commitImmediately) {
-          const evalNow = evaluateStoreFreeZone(
+          const evalNow = evaluateAdminServiceArea(
             cleanLat,
             cleanLng,
             safeShopLat,
             safeShopLng,
-            safeRadiusKm
+            safeRadiusKm,
+            zones
           );
           setConfirmedPlaceLabel('');
           setConfirmedRouteSummary(null);
@@ -713,15 +721,20 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   const handleConfirmLocation = () => {
     const cleanLat = Number(draftLocation.lat.toFixed(6));
     const cleanLng = Number(draftLocation.lng.toFixed(6));
-    const evalNow = evaluateStoreFreeZone(
+    const evalNow = evaluateAdminServiceArea(
       cleanLat,
       cleanLng,
       safeShopLat,
       safeShopLng,
-      safeRadiusKm
+      safeRadiusKm,
+      zones
     );
 
-    const nextLabel = draftLocation.formattedAddress || draftLocation.displayName || '';
+    if (blockOutOfZoneConfirm && !evalNow.isInsideFreeZone) {
+      return;
+    }
+
+    const nextLabel = draftLocation.formattedAddress || draftLocation.displayName || evalNow.matchedCustomZone?.nameEn || '';
     setConfirmedPlaceLabel(nextLabel);
     setConfirmedRouteSummary(null);
     lastEmittedCoordsRef.current = { lat: cleanLat, lng: cleanLng };
@@ -732,8 +745,8 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       distanceKm: evalNow.distanceKm ?? 0,
       isInsideFreeZone: evalNow.isInsideFreeZone,
       source: draftLocation.source,
-      formattedAddress: draftLocation.formattedAddress,
-      displayName: draftLocation.displayName,
+      formattedAddress: draftLocation.formattedAddress || evalNow.matchedCustomZone?.nameEn,
+      displayName: draftLocation.displayName || evalNow.matchedCustomZone?.nameEn,
     };
     onSelectRef.current(selection);
     computeAndAttachRoute(selection);
@@ -1234,15 +1247,26 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
 
               <button
                 type="button"
+                disabled={blockOutOfZoneConfirm && !draftEvaluation.isInsideFreeZone}
                 onClick={handleConfirmLocation}
-                className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                className={`w-full min-h-[48px] py-3 px-4 rounded-2xl text-sm font-bold flex items-center justify-center gap-2 transition-colors shadow-xs ${
+                  blockOutOfZoneConfirm && !draftEvaluation.isInsideFreeZone
+                    ? 'bg-[#C5CBD4] text-[#5C6677] cursor-not-allowed'
+                    : 'bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] cursor-pointer'
+                }`}
               >
-                <Check className="w-4 h-4 shrink-0" />
+                {blockOutOfZoneConfirm && !draftEvaluation.isInsideFreeZone ? (
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                ) : (
+                  <Check className="w-4 h-4 shrink-0" />
+                )}
                 <span>
-                  {t(
-                    confirmButtonLabelEn || 'Confirm Location & Enter Details',
-                    confirmButtonLabelBn || 'অবস্থান নিশ্চিত করে বিস্তারিত লিখুন'
-                  )}
+                  {blockOutOfZoneConfirm && !draftEvaluation.isInsideFreeZone
+                    ? t('Move Pin Inside Green Service Area', 'সবুজ সার্ভিস এরিয়ার ভেতরে পিন সরান')
+                    : t(
+                        confirmButtonLabelEn || 'Confirm Location & Enter Details',
+                        confirmButtonLabelBn || 'অবস্থান নিশ্চিত করে বিস্তারিত লিখুন'
+                      )}
                 </span>
               </button>
             </div>

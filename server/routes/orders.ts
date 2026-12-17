@@ -5,6 +5,8 @@ import { phonesMatchStrict } from '../lib/security';
 import {
   validatePickupEligibility,
   evaluateStoreFreeZone,
+  evaluateAdminServiceArea,
+  resolveConfiguredFreePickupZones,
   findMatchingFreePickupZone,
   findMatchingConfiguredZone,
   resolveZoneDeliveryFee
@@ -157,20 +159,26 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     settings.pickupServiceRadiusKm
   );
 
-  const pickupMapEval = evaluateStoreFreeZone(
+  const enabledAdminZones = resolveConfiguredFreePickupZones(settings.freePickupZones).filter(
+    (z) => z.enabled !== false
+  );
+
+  const pickupMapEval = evaluateAdminServiceArea(
     orderData.pickupAddress?.customerLat,
     orderData.pickupAddress?.customerLng,
     settings.shopLat,
     settings.shopLng,
-    settings.pickupServiceRadiusKm
+    settings.pickupServiceRadiusKm,
+    enabledAdminZones
   );
 
-  const deliveryMapEval = evaluateStoreFreeZone(
+  const deliveryMapEval = evaluateAdminServiceArea(
     effectiveDeliveryInput?.customerLat,
     effectiveDeliveryInput?.customerLng,
     settings.shopLat,
     settings.shopLng,
-    settings.pickupServiceRadiusKm
+    settings.pickupServiceRadiusKm,
+    enabledAdminZones
   );
 
   const samplePickupBlocked =
@@ -189,49 +197,50 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     });
   }
 
-  // Enforce Store Service Radius strictly against Pickup location when customer provides their own fabric
+  // Enforce Admin-Customized Service Area strictly on Stitch-only (custom_own_fabric) orders:
+  // 1) Mandatory Pickup pin inside admin service area
+  // 2) If deliverySameAsPickup === false, mandatory Delivery pin inside admin service area
   let calculatedDistanceKm: number | undefined =
     pickupMapEval.distanceKm ??
     matchedConfiguredPickupZone?.approxDistanceKm ??
     orderData.pickupAddress?.distanceFromShopKm;
 
   if (orderType === 'custom_own_fabric') {
-    if (pickupMapEval.hasCoordinates) {
-      if (!pickupMapEval.isInsideFreeZone) {
-        return res.status(400).json({
-          error: `Your pinned pickup location is ${pickupMapEval.distanceKm?.toFixed(2)} km from our store, which exceeds our ${pickupMapEval.radiusKm.toFixed(1)} km pickup radius. Please choose Website Fabric + Tailoring for courier delivery.`,
-          errorBn: `আপনার পিন করা পিকআপ অবস্থান আমাদের স্টোর থেকে ${pickupMapEval.distanceKm?.toFixed(2)} কি.মি. দূরে, যা আমাদের ${pickupMapEval.radiusKm.toFixed(1)} কি.মি. পিকআপ সীমার বাইরে। কুরিয়ার ডেলিভারির জন্য ওয়েবসাইটের ফেব্রিক + টেইলারিং বেছে নিন।`,
-          code: 'OUTSIDE_SERVICE_RADIUS',
-          distanceKm: pickupMapEval.distanceKm,
-          maxRadiusKm: pickupMapEval.radiusKm,
-        });
-      }
-    } else if (!matchedConfiguredPickupZone) {
-      const eligibility = validatePickupEligibility({
-        division,
-        district: orderData.pickupAddress?.district,
-        thana,
-        area,
-        streetAddress,
-        customerLat: orderData.pickupAddress?.customerLat,
-        customerLng: orderData.pickupAddress?.customerLng,
-        zoneId: orderData.pickupAddress?.oxygenZoneId,
-        shopLat: settings.shopLat,
-        shopLng: settings.shopLng,
-        maxRadiusKm: settings.pickupServiceRadiusKm
+    if (!pickupMapEval.hasCoordinates) {
+      return res.status(400).json({
+        error: `Please pin your pickup location inside our ${pickupMapEval.radiusKm.toFixed(1)} km admin service area on the map.`,
+        errorBn: `অনুগ্রহ করে ম্যাপে আমাদের ${pickupMapEval.radiusKm.toFixed(1)} কি.মি. সার্ভিস এরিয়ার ভেতরে আপনার পিকআপ অবস্থান পিন করুন।`,
+        code: 'PICKUP_PIN_REQUIRED',
+        maxRadiusKm: pickupMapEval.radiusKm,
       });
+    }
+    if (!pickupMapEval.isInsideFreeZone) {
+      return res.status(400).json({
+        error: `Your pinned pickup location is ${pickupMapEval.distanceKm?.toFixed(2)} km from our store, which exceeds our ${pickupMapEval.radiusKm.toFixed(1)} km pickup radius. Please choose Website Fabric + Tailoring for courier delivery.`,
+        errorBn: `আপনার পিন করা পিকআপ অবস্থান আমাদের স্টোর থেকে ${pickupMapEval.distanceKm?.toFixed(2)} কি.মি. দূরে, যা আমাদের ${pickupMapEval.radiusKm.toFixed(1)} কি.মি. পিকআপ সীমার বাইরে। কুরিয়ার ডেলিভারির জন্য ওয়েবসাইটের ফেব্রিক + টেইলারিং বেছে নিন।`,
+        code: 'OUTSIDE_SERVICE_RADIUS',
+        distanceKm: pickupMapEval.distanceKm,
+        maxRadiusKm: pickupMapEval.radiusKm,
+      });
+    }
 
-      if (!eligibility.eligible) {
+    if (!deliverySameAsPickup) {
+      if (!deliveryMapEval.hasCoordinates) {
         return res.status(400).json({
-          error: eligibility.reasonEn,
-          errorBn: eligibility.reasonBn,
-          code: 'OUTSIDE_SERVICE_RADIUS',
-          distanceKm: eligibility.distanceKm,
-          maxRadiusKm: eligibility.maxRadiusKm
+          error: `Please pin your delivery location inside our ${deliveryMapEval.radiusKm.toFixed(1)} km admin service area on the map, or select "Same as Pickup".`,
+          errorBn: `অনুগ্রহ করে ম্যাপে আমাদের ${deliveryMapEval.radiusKm.toFixed(1)} কি.মি. সার্ভিস এরিয়ার ভেতরে ডেলিভারি অবস্থান পিন করুন অথবা "পিকআপের মতোই একই" নির্বাচন করুন।`,
+          code: 'DELIVERY_PIN_REQUIRED',
+          maxRadiusKm: deliveryMapEval.radiusKm,
         });
       }
-      if (typeof eligibility.distanceKm === 'number') {
-        calculatedDistanceKm = eligibility.distanceKm;
+      if (!deliveryMapEval.isInsideFreeZone) {
+        return res.status(400).json({
+          error: `Your pinned delivery location is ${deliveryMapEval.distanceKm?.toFixed(2)} km from our store, outside our ${deliveryMapEval.radiusKm.toFixed(1)} km admin service area.`,
+          errorBn: `আপনার পিন করা ডেলিভারি অবস্থান আমাদের স্টোর থেকে ${deliveryMapEval.distanceKm?.toFixed(2)} কি.মি. দূরে, যা আমাদের ${deliveryMapEval.radiusKm.toFixed(1)} কি.মি. সার্ভিস এরিয়ার বাইরে।`,
+          code: 'DELIVERY_OUTSIDE_SERVICE_RADIUS',
+          distanceKm: deliveryMapEval.distanceKm,
+          maxRadiusKm: deliveryMapEval.radiusKm,
+        });
       }
     }
   }

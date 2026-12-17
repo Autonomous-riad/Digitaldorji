@@ -124,6 +124,28 @@ export const PickupAddressSchema = z.object({
 });
 
 /**
+ * Minimal 4-field address validation for Stitch (সেলাই) Pickup & Delivery boxes
+ * where geo coordinates, district, and zone are captured directly from the map pin.
+ */
+export const MinimalLocationSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, { message: 'অনুগ্রহ করে নাম লিখুন (কমপক্ষে ২ অক্ষর)' }),
+  phone: z
+    .string()
+    .refine((val) => {
+      const cleaned = val.replace(/\s|-/g, '');
+      return bdPhoneRegex.test(cleaned);
+    }, { message: 'সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01712345678)' }),
+  streetAddress: z
+    .string()
+    .trim()
+    .min(3, { message: 'বাড়ি/রোড/এলাকার ঠিকানা লিখুন (কমপক্ষে ৩ অক্ষর)' }),
+  apartmentFloor: z.string().optional(),
+});
+
+/**
  * Customer Login Schema
  */
 export const LoginValidationSchema = z.object({

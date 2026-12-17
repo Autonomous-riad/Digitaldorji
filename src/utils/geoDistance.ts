@@ -275,6 +275,79 @@ export function evaluateStoreFreeZone(
   };
 }
 
+export interface AdminServiceAreaEvaluation extends StoreFreeZoneEvaluation {
+  matchedCustomZone?: {
+    id: string;
+    nameEn: string;
+    nameBn?: string;
+    customFee?: number;
+  };
+}
+
+/**
+ * Evaluates whether a pinned coordinate falls inside the admin-customized service area:
+ * either inside the store's main radius OR inside any admin-enabled custom pickup zone circle.
+ */
+export function evaluateAdminServiceArea(
+  customerLat: number | undefined | null,
+  customerLng: number | undefined | null,
+  shopLat?: number | null,
+  shopLng?: number | null,
+  radiusKm?: number | null,
+  configuredZones?: Array<{
+    id: string;
+    nameEn: string;
+    nameBn?: string;
+    lat?: number;
+    lng?: number;
+    enabled?: boolean;
+    zoneRadiusKm?: number;
+    customFee?: number;
+  }> | null
+): AdminServiceAreaEvaluation {
+  const base = evaluateStoreFreeZone(customerLat, customerLng, shopLat, shopLng, radiusKm);
+  if (!base.hasCoordinates || typeof customerLat !== 'number' || typeof customerLng !== 'number') {
+    return base;
+  }
+
+  const enabledZones = Array.isArray(configuredZones)
+    ? configuredZones.filter(
+        (z) =>
+          z.enabled !== false &&
+          typeof z.lat === 'number' &&
+          Number.isFinite(z.lat) &&
+          typeof z.lng === 'number' &&
+          Number.isFinite(z.lng)
+      )
+    : [];
+
+  let matchedCustomZone: AdminServiceAreaEvaluation['matchedCustomZone'];
+  let bestZoneDist = Infinity;
+
+  for (const z of enabledZones) {
+    const zRadius =
+      typeof z.zoneRadiusKm === 'number' && Number.isFinite(z.zoneRadiusKm) && z.zoneRadiusKm > 0
+        ? z.zoneRadiusKm
+        : 1.0;
+    const distToZone = calculateHaversineDistanceKm(z.lat!, z.lng!, customerLat, customerLng);
+    if (distToZone <= zRadius && distToZone < bestZoneDist) {
+      bestZoneDist = distToZone;
+      matchedCustomZone = {
+        id: z.id,
+        nameEn: z.nameEn,
+        nameBn: z.nameBn,
+        customFee: z.customFee,
+      };
+    }
+  }
+
+  return {
+    ...base,
+    isInsideFreeZone: base.isInsideFreeZone || Boolean(matchedCustomZone),
+    matchedCustomZone,
+  };
+}
+
 export interface PickupValidationInput {
   division?: string;
   district?: string;
