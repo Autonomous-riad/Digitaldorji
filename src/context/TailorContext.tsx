@@ -1026,11 +1026,16 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       specialInstructions: ''
     });
 
-    if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/order')) {
-      const liveEntry = `${window.location.pathname || '/fabric-catalog'}${window.location.search || ''}`;
+    if (typeof window !== 'undefined') {
+      const currentPath = window.location.pathname || '';
+      const liveEntry = currentPath === '/fabric-catalog'
+        ? `${currentPath}${window.location.search || ''}`
+        : '/fabric-catalog';
       setWizardEntryUrl(liveEntry);
-      setWizardEntryOrigin(resolveEntryOrigin(window.location.pathname));
+    } else {
+      setWizardEntryUrl('/fabric-catalog');
     }
+    setWizardEntryOrigin('fabric_catalog');
 
     setEditingCartItemId(null);
     setFabricPickerState((prev) => (prev.active ? { ...prev, active: false } : prev));
@@ -1238,8 +1243,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
     if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/order')) {
       const liveEntry = `${window.location.pathname || '/catalog'}${window.location.search || ''}`;
+      const resolved = resolveEntryOrigin(window.location.pathname);
       setWizardEntryUrl(liveEntry);
-      setWizardEntryOrigin(resolveEntryOrigin(window.location.pathname));
+      setWizardEntryOrigin(resolved === 'fabric_catalog' ? 'catalog' : resolved);
+    } else if (wizardEntryOrigin === 'fabric_catalog') {
+      setWizardEntryOrigin('catalog');
     }
 
     setMaxReachedWizardStep(0);

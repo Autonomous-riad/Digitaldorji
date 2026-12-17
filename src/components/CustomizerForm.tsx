@@ -829,34 +829,36 @@ export const CustomizerForm: React.FC = () => {
               {t('Select Fabric Option', 'কাপড়ের উৎস নির্বাচন করুন')}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() =>
-                  updateFabricDetails({
-                    fabricSource: 'customer_provided',
-                    hasFabricAtHome: true,
-                    fabricCost: 0,
-                  })
-                }
-                className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                  fabricDetails.fabricSource !== 'shop_fabric'
-                    ? 'border-[#2C3A52] bg-[#E8ECF2]/60 ring-1 ring-[#2C3A52]/25'
-                    : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-[#1E2530] flex items-center gap-1.5">
-                    <Scissors className="w-3.5 h-3.5 text-[#2C3A52]" />
-                    {t('Use Own Fabric', 'নিজস্ব কাপড়')}
-                  </span>
-                  {fabricDetails.fabricSource !== 'shop_fabric' && (
-                    <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
-                  )}
-                </div>
-                <p className="text-[11px] text-[#434C5E] mt-1">
-                  {t('Rider picks up your cloth from home at checkout.', 'চেকআউটে পিকআপ স্লট দিলে রাইডার বাসা থেকে কাপড় নেবেন।')}
-                </p>
-              </button>
+              {wizardEntryOrigin !== 'fabric_catalog' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateFabricDetails({
+                      fabricSource: 'customer_provided',
+                      hasFabricAtHome: true,
+                      fabricCost: 0,
+                    })
+                  }
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                    fabricDetails.fabricSource !== 'shop_fabric'
+                      ? 'border-[#2C3A52] bg-[#E8ECF2]/60 ring-1 ring-[#2C3A52]/25'
+                      : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#1E2530] flex items-center gap-1.5">
+                      <Scissors className="w-3.5 h-3.5 text-[#2C3A52]" />
+                      {t('Use Own Fabric', 'নিজস্ব কাপড়')}
+                    </span>
+                    {fabricDetails.fabricSource !== 'shop_fabric' && (
+                      <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[#434C5E] mt-1">
+                    {t('Rider picks up your cloth from home at checkout.', 'চেকআউটে পিকআপ স্লট দিলে রাইডার বাসা থেকে কাপড় নেবেন।')}
+                  </p>
+                </button>
+              )}
 
               <button
                 type="button"

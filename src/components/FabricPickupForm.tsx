@@ -80,6 +80,7 @@ export const FabricPickupForm: React.FC = () => {
     referenceClothDetails,
     updateReferenceClothDetails,
     registerStepValidator,
+    wizardEntryOrigin,
     setActiveStep, 
     calculatePricing 
   } = useTailor();
@@ -181,7 +182,8 @@ export const FabricPickupForm: React.FC = () => {
     return getThanasForDistrict(deliveryCurrentDistrict.id);
   }, [deliveryCurrentDistrict]);
 
-  const isOwnFabric = fabricDetails.fabricSource === 'customer_provided';
+  const isStartedFromFabrics = wizardEntryOrigin === 'fabric_catalog';
+  const isOwnFabric = !isStartedFromFabrics && fabricDetails.fabricSource === 'customer_provided';
 
   const isSampleRunnerActive =
     measurementMethod === 'reference_sample' &&
@@ -1022,6 +1024,7 @@ export const FabricPickupForm: React.FC = () => {
     setShowOwnFabricPinError(false);
     setShowDeliveryPinError(false);
     if (mode === 'customer_provided') {
+      if (isStartedFromFabrics) return;
       // When switching into Stitch / সেলাই, ensure the middle "Same as Pickup" box starts unselected so Delivery box is open
       if (fabricDetails.fabricSource !== 'customer_provided') {
         setDeliverySameAsPickup(false);
@@ -1370,32 +1373,34 @@ export const FabricPickupForm: React.FC = () => {
 
         {/* 2-Tab Mode Switcher */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => handleSelectFabricSource('customer_provided')}
-            className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 min-w-0 w-full overflow-hidden ${
-              isOwnFabric
-                ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-2 ring-[#2C3A52]/15 shadow-xs'
-                : 'border-[#DCE0E6] bg-[#F6F4EF]/60 hover:bg-[#EFECE6]/70 text-[#434C5E]'
-            }`}
-          >
-            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
-              isOwnFabric ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]' : 'bg-[#FCFBF8] text-[#434C5E] border-[#C5CBD4]'
-            }`}>
-              <Home className="w-5 h-5" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between gap-2 min-w-0">
-                <span className="text-xs sm:text-sm font-bold text-[#1E2530] whitespace-normal break-words leading-snug">
-                  {t('I Have My Own Fabric at Home', 'আমার নিজের কাপড় বাসায় আছে')}
-                </span>
-                {isOwnFabric && <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />}
+          {!isStartedFromFabrics && (
+            <button
+              type="button"
+              onClick={() => handleSelectFabricSource('customer_provided')}
+              className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 min-w-0 w-full overflow-hidden ${
+                isOwnFabric
+                  ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-2 ring-[#2C3A52]/15 shadow-xs'
+                  : 'border-[#DCE0E6] bg-[#F6F4EF]/60 hover:bg-[#EFECE6]/70 text-[#434C5E]'
+              }`}
+            >
+              <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                isOwnFabric ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]' : 'bg-[#FCFBF8] text-[#434C5E] border-[#C5CBD4]'
+              }`}>
+                <Home className="w-5 h-5" />
               </div>
-              <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed whitespace-normal break-words">
-                {t('Pay for stitching only. Our rider will collect your fabric from your doorstep.', 'শুধুমাত্র সেলাই মজুরি প্রযোজ্য। আমাদের রাইডার আপনার বাসা থেকে কাপড় সংগ্রহ করবে।')}
-              </p>
-            </div>
-          </button>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2 min-w-0">
+                  <span className="text-xs sm:text-sm font-bold text-[#1E2530] whitespace-normal break-words leading-snug">
+                    {t('I Have My Own Fabric at Home', 'আমার নিজের কাপড় বাসায় আছে')}
+                  </span>
+                  {isOwnFabric && <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />}
+                </div>
+                <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed whitespace-normal break-words">
+                  {t('Pay for stitching only. Our rider will collect your fabric from your doorstep.', 'শুধুমাত্র সেলাই মজুরি প্রযোজ্য। আমাদের রাইডার আপনার বাসা থেকে কাপড় সংগ্রহ করবে।')}
+                </p>
+              </div>
+            </button>
+          )}
 
           <button
             type="button"
