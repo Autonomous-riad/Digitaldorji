@@ -11,6 +11,7 @@ import {
   isChattogramDistrictValue,
   resolveDeliveryPricing
 } from '../../src/utils/geoDistance';
+import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 
 export const ordersRouter = Router();
@@ -180,6 +181,35 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     settings.pickupServiceRadiusKm,
     enabledAdminZones
   );
+
+  // Strict Bangladesh-only service guard for any supplied map pin coordinates
+  const rawPickupLat = sanitizeCoordinate(orderData.pickupAddress?.customerLat, -90, 90);
+  const rawPickupLng = sanitizeCoordinate(orderData.pickupAddress?.customerLng, -180, 180);
+  if (
+    rawPickupLat !== undefined &&
+    rawPickupLng !== undefined &&
+    !isPointInsideBangladesh(rawPickupLat, rawPickupLng)
+  ) {
+    return res.status(400).json({
+      error: 'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
+      errorBn: 'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে বাংলাদেশের ভেতরের একটি অবস্থান পিন করুন।',
+      code: 'OUTSIDE_BANGLADESH',
+    });
+  }
+
+  const rawDeliveryLat = sanitizeCoordinate(effectiveDeliveryInput?.customerLat, -90, 90);
+  const rawDeliveryLng = sanitizeCoordinate(effectiveDeliveryInput?.customerLng, -180, 180);
+  if (
+    rawDeliveryLat !== undefined &&
+    rawDeliveryLng !== undefined &&
+    !isPointInsideBangladesh(rawDeliveryLat, rawDeliveryLng)
+  ) {
+    return res.status(400).json({
+      error: 'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
+      errorBn: 'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে বাংলাদেশের ভেতরের একটি অবস্থান পিন করুন।',
+      code: 'OUTSIDE_BANGLADESH',
+    });
+  }
 
   const samplePickupBlocked =
     isSampleRunnerPickup &&

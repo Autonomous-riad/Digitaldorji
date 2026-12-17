@@ -22,7 +22,11 @@ import {
   resolveDeliveryPricing
 } from '../utils/geoDistance';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
-import { StoreFreeZoneMap, StoreFreeZoneSelection } from './maps/StoreFreeZoneMap';
+import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from './maps/StoreFreeZoneMap';
+import {
+  getCoordinatesForBangladeshSelection,
+  resolveBangladeshLocationFromPin,
+} from '../utils/bangladeshGeoResolver';
 import { PickupAddressSchema, MinimalLocationSchema, formatZodErrors, formatBDPhoneInput, normalizeBDPhone } from '../utils/validation';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
 import { toast } from 'sonner';
@@ -105,6 +109,8 @@ export const FabricPickupForm: React.FC = () => {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [showOwnFabricPinError, setShowOwnFabricPinError] = useState(false);
   const [showDeliveryPinError, setShowDeliveryPinError] = useState(false);
+  const [pickupMapFocusTarget, setPickupMapFocusTarget] = useState<MapFocusTarget | null>(null);
+  const [deliveryMapFocusTarget, setDeliveryMapFocusTarget] = useState<MapFocusTarget | null>(null);
 
   const authUserId = user?.id || '';
   const authUserRole = user?.role || '';
@@ -566,50 +572,86 @@ export const FabricPickupForm: React.FC = () => {
     }
   };
 
+  const focusPickupMapOnSelection = (params: {
+    division?: string;
+    district?: string;
+    thana?: string;
+    freePickupZoneId?: string;
+  }) => {
+    const coords = getCoordinatesForBangladeshSelection({
+      ...params,
+      configuredZones: enabledAdminZones,
+    });
+    if (coords) {
+      setPickupMapFocusTarget((prev) => ({
+        lat: coords.lat,
+        lng: coords.lng,
+        zoom: coords.zoom,
+        seq: (prev?.seq || 0) + 1,
+      }));
+    }
+  };
+
+  const focusDeliveryMapOnSelection = (params: {
+    division?: string;
+    district?: string;
+    thana?: string;
+    freePickupZoneId?: string;
+  }) => {
+    const coords = getCoordinatesForBangladeshSelection({
+      ...params,
+      configuredZones: enabledAdminZones,
+    });
+    if (coords) {
+      setDeliveryMapFocusTarget((prev) => ({
+        lat: coords.lat,
+        lng: coords.lng,
+        zoom: coords.zoom,
+        seq: (prev?.seq || 0) + 1,
+      }));
+    }
+  };
+
   const handleDivisionChange = (newDiv: string) => {
-    const districtsInDiv = BANGLADESH_64_DISTRICTS.filter(d => d.divisionEn.toLowerCase() === newDiv.toLowerCase());
+    const districtsInDiv = BANGLADESH_64_DISTRICTS.filter(
+      (d) => d.divisionEn.toLowerCase() === newDiv.toLowerCase()
+    );
     const firstDistrict = districtsInDiv[0] || BANGLADESH_64_DISTRICTS[0];
     const thanas = getThanasForDistrict(firstDistrict.id);
     const firstThana = thanas[0] || { id: '', nameEn: '', nameBn: '' };
-    const matchedZone =
-      firstDistrict.id === 'chattogram'
-        ? OXYGEN_CHATTOGRAM_ZONES.find(z => z.thanaId === firstThana.id)
-        : undefined;
-    const matched = findMatchingFreePickupZone(shopSettings?.freePickupZones, {
-      oxygenZoneId: matchedZone?.id,
+    const matched = findMatchingConfiguredZone(shopSettings?.freePickupZones, {
       district: firstDistrict.id,
       thana: firstThana.id,
       area: firstThana.nameEn,
     });
 
-    const isSameDistrict = firstDistrict.id === pickupAddress.district;
-    const preservePin = isSameDistrict && typeof pickupAddress.customerLat === 'number' && typeof pickupAddress.customerLng === 'number';
+    const nextZoneId =
+      matched?.id ?? (firstDistrict.id === 'chattogram' ? '__outside_local__' : undefined);
 
     const patch = {
       division: newDiv,
       district: firstDistrict.id,
       thana: firstThana.id,
       area: firstThana.nameEn,
-      freePickupZoneId: matched?.id,
-      oxygenZoneId: matchedZone?.id,
-      ...(preservePin
-        ? {}
-        : {
-            customerLat: undefined,
-            customerLng: undefined,
-            formattedAddress: undefined,
-            routeSummary: undefined,
-            distanceFromShopKm: matchedZone
-              ? matchedZone.approxDistanceKm
-              : firstDistrict.id === 'chattogram'
-              ? 8.0
-              : 180.0,
-          }),
+      freePickupZoneId: nextZoneId,
+      oxygenZoneId: matched?.id,
+      customerLat: undefined,
+      customerLng: undefined,
+      formattedAddress: undefined,
+      routeSummary: undefined,
+      distanceFromShopKm:
+        matched?.approxDistanceKm ?? (firstDistrict.id === 'chattogram' ? 8.0 : 180.0),
     };
     updatePickupAddress(patch);
     syncSamplePickupAddress(patch);
+    focusPickupMapOnSelection({
+      division: newDiv,
+      district: firstDistrict.id,
+      thana: firstThana.id,
+      freePickupZoneId: matched?.id,
+    });
     if (fieldErrors.division || fieldErrors.district || fieldErrors.thana) {
-      setFieldErrors(prev => ({ ...prev, division: '', district: '', thana: '' }));
+      setFieldErrors((prev) => ({ ...prev, division: '', district: '', thana: '' }));
     }
   };
 
@@ -622,59 +664,68 @@ export const FabricPickupForm: React.FC = () => {
       area: firstThana.nameEn,
     });
 
-    const isSameDistrict = newDistrictId === pickupAddress.district;
-    const preservePin = isSameDistrict && typeof pickupAddress.customerLat === 'number' && typeof pickupAddress.customerLng === 'number';
+    const nextZoneId =
+      matched?.id ?? (newDistrictId === 'chattogram' ? '__outside_local__' : undefined);
 
     const patch = {
       district: newDistrictId,
       thana: firstThana.id,
       area: firstThana.nameEn,
-      freePickupZoneId: matched?.id,
+      freePickupZoneId: nextZoneId,
       oxygenZoneId: matched?.id,
-      ...(preservePin
-        ? {}
-        : {
-            customerLat: undefined,
-            customerLng: undefined,
-            formattedAddress: undefined,
-            routeSummary: undefined,
-            distanceFromShopKm: matched?.approxDistanceKm
-              ?? (newDistrictId === 'chattogram' ? 8.0 : 180.0),
-          }),
+      customerLat: undefined,
+      customerLng: undefined,
+      formattedAddress: undefined,
+      routeSummary: undefined,
+      distanceFromShopKm:
+        matched?.approxDistanceKm ?? (newDistrictId === 'chattogram' ? 8.0 : 180.0),
     };
     updatePickupAddress(patch);
     syncSamplePickupAddress(patch);
+    focusPickupMapOnSelection({
+      division: pickupAddress.division,
+      district: newDistrictId,
+      thana: firstThana.id,
+      freePickupZoneId: matched?.id,
+    });
     if (fieldErrors.district || fieldErrors.thana) {
-      setFieldErrors(prev => ({ ...prev, district: '', thana: '' }));
+      setFieldErrors((prev) => ({ ...prev, district: '', thana: '' }));
     }
   };
 
   const handleThanaChange = (newThanaId: string) => {
-    const thanaObj = availableThanas.find(t => t.id === newThanaId);
+    const thanaObj = availableThanas.find((th) => th.id === newThanaId);
     const matched = findMatchingConfiguredZone(shopSettings?.freePickupZones, {
       district: currentDistrict.id,
       thana: newThanaId,
       area: thanaObj ? thanaObj.nameEn : newThanaId,
     });
-    const hasPinnedCoords =
-      typeof pickupAddress.customerLat === 'number' && typeof pickupAddress.customerLng === 'number';
+
+    const nextZoneId =
+      matched?.id ?? (currentDistrict.id === 'chattogram' ? '__outside_local__' : undefined);
 
     const patch = {
       thana: newThanaId,
       area: thanaObj ? thanaObj.nameEn : newThanaId,
-      freePickupZoneId: matched?.id,
+      freePickupZoneId: nextZoneId,
       oxygenZoneId: matched?.id,
-      ...(hasPinnedCoords
-        ? {}
-        : {
-            distanceFromShopKm: matched?.approxDistanceKm
-              ?? (currentDistrict.id === 'chattogram' ? 8.0 : 180.0),
-          }),
+      customerLat: undefined,
+      customerLng: undefined,
+      formattedAddress: undefined,
+      routeSummary: undefined,
+      distanceFromShopKm:
+        matched?.approxDistanceKm ?? (currentDistrict.id === 'chattogram' ? 8.0 : 180.0),
     };
     updatePickupAddress(patch);
     syncSamplePickupAddress(patch);
+    focusPickupMapOnSelection({
+      division: currentDistrict.divisionEn,
+      district: currentDistrict.id,
+      thana: newThanaId,
+      freePickupZoneId: matched?.id,
+    });
     if (fieldErrors.thana) {
-      setFieldErrors(prev => ({ ...prev, thana: '' }));
+      setFieldErrors((prev) => ({ ...prev, thana: '' }));
     }
   };
 
@@ -711,6 +762,29 @@ export const FabricPickupForm: React.FC = () => {
   };
 
   const handlePickupMapSelect = (sel: StoreFreeZoneSelection) => {
+    const resolvedBD =
+      sel.resolvedBangladeshLocation ||
+      resolveBangladeshLocationFromPin({
+        lat: sel.lat,
+        lng: sel.lng,
+        formattedAddress: sel.formattedAddress,
+        displayName: sel.displayName,
+        shopLat,
+        shopLng,
+        radiusKm: storeRadiusKm,
+        configuredZones: enabledAdminZones,
+      });
+
+    if (!resolvedBD.isInsideBangladesh) {
+      toast.error(
+        t(
+          'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
+          'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে বাংলাদেশের ভেতরের একটি অবস্থান পিন করুন।'
+        )
+      );
+      return;
+    }
+
     setShowOwnFabricPinError(false);
     const adminEval = evaluateAdminServiceArea(
       sel.lat,
@@ -724,13 +798,13 @@ export const FabricPickupForm: React.FC = () => {
       ? enabledAdminZones.find((z) => z.id === adminEval.matchedCustomZone?.id)
       : undefined;
 
-    // Keep customer-entered street/area/district fields separate from GPS & pin coordinates.
     // Only prefill streetAddress when chosen via Places Autocomplete and the field is currently blank.
     const nextStreet =
       sel.source === 'place_autocomplete' && !pickupAddress.streetAddress?.trim() && sel.formattedAddress
         ? sel.formattedAddress
         : pickupAddress.streetAddress;
     const derivedArea =
+      resolvedBD.areaName ||
       sel.displayName ||
       matchedZoneObj?.nameEn ||
       pickupAddress.area ||
@@ -742,22 +816,39 @@ export const FabricPickupForm: React.FC = () => {
       matchedZoneObj?.nameEn ||
       (sel.routeSummary ? pickupAddress.formattedAddress : undefined);
 
+    const syncedDivision = resolvedBD.divisionEn || pickupAddress.division || 'Chattogram';
+    const syncedDistrict = resolvedBD.districtId || pickupAddress.district || 'chattogram';
+    const syncedThana = resolvedBD.thanaId || pickupAddress.thana || '';
+    const syncedFreePickupZoneId = adminEval.isInsideFreeZone
+      ? matchedZoneObj?.id
+      : syncedDistrict === 'chattogram'
+      ? '__outside_local__'
+      : undefined;
+
     const patch = {
       customerLat: sel.lat,
       customerLng: sel.lng,
       distanceFromShopKm: sel.distanceKm,
       formattedAddress: nextFormatted,
-      routeSummary: sel.routeSummary ?? (sel.lat === pickupAddress.customerLat && sel.lng === pickupAddress.customerLng ? pickupAddress.routeSummary : undefined),
-      division: isOwnFabric ? (pickupAddress.division || 'Chattogram') : pickupAddress.division,
-      district: isOwnFabric ? (matchedZoneObj?.districtId || pickupAddress.district || 'chattogram') : pickupAddress.district,
-      thana: isOwnFabric ? (matchedZoneObj?.thanaId || pickupAddress.thana || 'oxygen_bayazid') : pickupAddress.thana,
-      area: isOwnFabric ? derivedArea : (sel.source === 'place_autocomplete' && !pickupAddress.area?.trim() && sel.displayName ? sel.displayName : pickupAddress.area),
+      routeSummary:
+        sel.routeSummary ??
+        (sel.lat === pickupAddress.customerLat && sel.lng === pickupAddress.customerLng
+          ? pickupAddress.routeSummary
+          : undefined),
+      division: syncedDivision,
+      district: syncedDistrict,
+      thana: syncedThana,
+      area: derivedArea,
       streetAddress: nextStreet,
-      freePickupZoneId: matchedZoneObj?.id,
-      oxygenZoneId: undefined,
+      freePickupZoneId: syncedFreePickupZoneId,
+      oxygenZoneId: adminEval.isInsideFreeZone ? matchedZoneObj?.id : undefined,
     };
     updatePickupAddress(patch);
     syncSamplePickupAddress(patch);
+
+    if (fieldErrors.division || fieldErrors.district || fieldErrors.thana) {
+      setFieldErrors((prev) => ({ ...prev, division: '', district: '', thana: '' }));
+    }
 
     // Only auto-focus when the customer actively confirmed the pin (not on async routeSummary enrichment)
     if (!sel.routeSummary && (!needsPickup || sel.isInsideFreeZone)) {
@@ -771,6 +862,29 @@ export const FabricPickupForm: React.FC = () => {
   };
 
   const handleDeliveryOnlyMapSelect = (sel: StoreFreeZoneSelection) => {
+    const resolvedBD =
+      sel.resolvedBangladeshLocation ||
+      resolveBangladeshLocationFromPin({
+        lat: sel.lat,
+        lng: sel.lng,
+        formattedAddress: sel.formattedAddress,
+        displayName: sel.displayName,
+        shopLat,
+        shopLng,
+        radiusKm: storeRadiusKm,
+        configuredZones: enabledAdminZones,
+      });
+
+    if (!resolvedBD.isInsideBangladesh) {
+      toast.error(
+        t(
+          'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
+          'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে বাংলাদেশের ভেতরের একটি অবস্থান পিন করুন।'
+        )
+      );
+      return;
+    }
+
     setShowDeliveryPinError(false);
     const adminEval = evaluateAdminServiceArea(
       sel.lat,
@@ -789,6 +903,7 @@ export const FabricPickupForm: React.FC = () => {
         ? sel.formattedAddress
         : deliveryAddress.streetAddress;
     const derivedArea =
+      resolvedBD.areaName ||
       sel.displayName ||
       matchedZoneObj?.nameEn ||
       deliveryAddress.area ||
@@ -800,20 +915,42 @@ export const FabricPickupForm: React.FC = () => {
       matchedZoneObj?.nameEn ||
       (sel.routeSummary ? deliveryAddress.formattedAddress : undefined);
 
+    const syncedDivision = resolvedBD.divisionEn || deliveryAddress.division || 'Chattogram';
+    const syncedDistrict = resolvedBD.districtId || deliveryAddress.district || 'chattogram';
+    const syncedThana = resolvedBD.thanaId || deliveryAddress.thana || '';
+    const syncedFreePickupZoneId = adminEval.isInsideFreeZone
+      ? matchedZoneObj?.id
+      : syncedDistrict === 'chattogram'
+      ? '__outside_local__'
+      : undefined;
+
     updateDeliveryAddress({
       customerLat: sel.lat,
       customerLng: sel.lng,
       distanceFromShopKm: sel.distanceKm,
       formattedAddress: nextFormatted,
-      routeSummary: sel.routeSummary ?? (sel.lat === deliveryAddress.customerLat && sel.lng === deliveryAddress.customerLng ? deliveryAddress.routeSummary : undefined),
-      division: isOwnFabric ? (deliveryAddress.division || 'Chattogram') : deliveryAddress.division,
-      district: isOwnFabric ? (matchedZoneObj?.districtId || deliveryAddress.district || 'chattogram') : deliveryAddress.district,
-      thana: isOwnFabric ? (matchedZoneObj?.thanaId || deliveryAddress.thana || 'oxygen_bayazid') : deliveryAddress.thana,
-      area: isOwnFabric ? derivedArea : (sel.source === 'place_autocomplete' && !deliveryAddress.area?.trim() && sel.displayName ? sel.displayName : deliveryAddress.area),
+      routeSummary:
+        sel.routeSummary ??
+        (sel.lat === deliveryAddress.customerLat && sel.lng === deliveryAddress.customerLng
+          ? deliveryAddress.routeSummary
+          : undefined),
+      division: syncedDivision,
+      district: syncedDistrict,
+      thana: syncedThana,
+      area: derivedArea,
       streetAddress: nextStreet,
-      freePickupZoneId: matchedZoneObj?.id,
-      oxygenZoneId: undefined,
+      freePickupZoneId: syncedFreePickupZoneId,
+      oxygenZoneId: adminEval.isInsideFreeZone ? matchedZoneObj?.id : undefined,
     });
+
+    if (fieldErrors.delivery_division || fieldErrors.delivery_district || fieldErrors.delivery_thana) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        delivery_division: '',
+        delivery_district: '',
+        delivery_thana: '',
+      }));
+    }
 
     if (!sel.routeSummary && (!isOwnFabric || sel.isInsideFreeZone)) {
       focusRevealedDetails(
@@ -826,46 +963,47 @@ export const FabricPickupForm: React.FC = () => {
   };
 
   const handleDeliveryDivisionChange = (newDiv: string) => {
-    const districtsInDiv = BANGLADESH_64_DISTRICTS.filter(d => d.divisionEn.toLowerCase() === newDiv.toLowerCase());
+    const districtsInDiv = BANGLADESH_64_DISTRICTS.filter(
+      (d) => d.divisionEn.toLowerCase() === newDiv.toLowerCase()
+    );
     const firstDistrict = districtsInDiv[0] || BANGLADESH_64_DISTRICTS[0];
     const thanas = getThanasForDistrict(firstDistrict.id);
     const firstThana = thanas[0] || { id: '', nameEn: '', nameBn: '' };
-    const matchedZone =
-      firstDistrict.id === 'chattogram'
-        ? OXYGEN_CHATTOGRAM_ZONES.find(z => z.thanaId === firstThana.id)
-        : undefined;
-    const matched = findMatchingFreePickupZone(shopSettings?.freePickupZones, {
-      oxygenZoneId: matchedZone?.id,
+    const matched = findMatchingConfiguredZone(shopSettings?.freePickupZones, {
       district: firstDistrict.id,
       thana: firstThana.id,
       area: firstThana.nameEn,
     });
 
-    const isSameDistrict = firstDistrict.id === deliveryAddress.district;
-    const preservePin = isSameDistrict && typeof deliveryAddress.customerLat === 'number' && typeof deliveryAddress.customerLng === 'number';
+    const nextZoneId =
+      matched?.id ?? (firstDistrict.id === 'chattogram' ? '__outside_local__' : undefined);
 
     updateDeliveryAddress({
       division: newDiv,
       district: firstDistrict.id,
       thana: firstThana.id,
       area: firstThana.nameEn,
-      freePickupZoneId: matched?.id,
-      oxygenZoneId: matchedZone?.id,
-      ...(preservePin
-        ? {}
-        : {
-            customerLat: undefined,
-            customerLng: undefined,
-            formattedAddress: undefined,
-            routeSummary: undefined,
-            distanceFromShopKm: matchedZone
-              ? matchedZone.approxDistanceKm
-              : firstDistrict.id === 'chattogram'
-              ? 8.0
-              : 180.0,
-          }),
+      freePickupZoneId: nextZoneId,
+      oxygenZoneId: matched?.id,
+      customerLat: undefined,
+      customerLng: undefined,
+      formattedAddress: undefined,
+      routeSummary: undefined,
+      distanceFromShopKm:
+        matched?.approxDistanceKm ?? (firstDistrict.id === 'chattogram' ? 8.0 : 180.0),
     });
-    setFieldErrors(prev => ({ ...prev, delivery_division: '', delivery_district: '', delivery_thana: '' }));
+    focusDeliveryMapOnSelection({
+      division: newDiv,
+      district: firstDistrict.id,
+      thana: firstThana.id,
+      freePickupZoneId: matched?.id,
+    });
+    setFieldErrors((prev) => ({
+      ...prev,
+      delivery_division: '',
+      delivery_district: '',
+      delivery_thana: '',
+    }));
   };
 
   const handleDeliveryDistrictChange = (newDistrictId: string) => {
@@ -877,53 +1015,62 @@ export const FabricPickupForm: React.FC = () => {
       area: firstThana.nameEn,
     });
 
-    const isSameDistrict = newDistrictId === deliveryAddress.district;
-    const preservePin = isSameDistrict && typeof deliveryAddress.customerLat === 'number' && typeof deliveryAddress.customerLng === 'number';
+    const nextZoneId =
+      matched?.id ?? (newDistrictId === 'chattogram' ? '__outside_local__' : undefined);
 
     updateDeliveryAddress({
       district: newDistrictId,
       thana: firstThana.id,
       area: firstThana.nameEn,
-      freePickupZoneId: matched?.id,
+      freePickupZoneId: nextZoneId,
       oxygenZoneId: matched?.id,
-      ...(preservePin
-        ? {}
-        : {
-            customerLat: undefined,
-            customerLng: undefined,
-            formattedAddress: undefined,
-            routeSummary: undefined,
-            distanceFromShopKm: matched?.approxDistanceKm
-              ?? (newDistrictId === 'chattogram' ? 8.0 : 180.0),
-          }),
+      customerLat: undefined,
+      customerLng: undefined,
+      formattedAddress: undefined,
+      routeSummary: undefined,
+      distanceFromShopKm:
+        matched?.approxDistanceKm ?? (newDistrictId === 'chattogram' ? 8.0 : 180.0),
     });
-    setFieldErrors(prev => ({ ...prev, delivery_district: '', delivery_thana: '' }));
+    focusDeliveryMapOnSelection({
+      division: deliveryAddress.division,
+      district: newDistrictId,
+      thana: firstThana.id,
+      freePickupZoneId: matched?.id,
+    });
+    setFieldErrors((prev) => ({ ...prev, delivery_district: '', delivery_thana: '' }));
   };
 
   const handleDeliveryThanaChange = (newThanaId: string) => {
-    const thanaObj = deliveryAvailableThanas.find(th => th.id === newThanaId);
+    const thanaObj = deliveryAvailableThanas.find((th) => th.id === newThanaId);
     const matched = findMatchingConfiguredZone(shopSettings?.freePickupZones, {
       district: deliveryCurrentDistrict.id,
       thana: newThanaId,
       area: thanaObj ? thanaObj.nameEn : newThanaId,
     });
-    const hasPinnedCoords =
-      typeof deliveryAddress.customerLat === 'number' && typeof deliveryAddress.customerLng === 'number';
+
+    const nextZoneId =
+      matched?.id ?? (deliveryCurrentDistrict.id === 'chattogram' ? '__outside_local__' : undefined);
 
     updateDeliveryAddress({
       thana: newThanaId,
       area: thanaObj ? thanaObj.nameEn : newThanaId,
-      freePickupZoneId: matched?.id,
+      freePickupZoneId: nextZoneId,
       oxygenZoneId: matched?.id,
-      ...(hasPinnedCoords
-        ? {}
-        : {
-            distanceFromShopKm: matched?.approxDistanceKm
-              ?? (deliveryCurrentDistrict.id === 'chattogram' ? 8.0 : 180.0),
-          }),
+      customerLat: undefined,
+      customerLng: undefined,
+      formattedAddress: undefined,
+      routeSummary: undefined,
+      distanceFromShopKm:
+        matched?.approxDistanceKm ?? (deliveryCurrentDistrict.id === 'chattogram' ? 8.0 : 180.0),
+    });
+    focusDeliveryMapOnSelection({
+      division: deliveryCurrentDistrict.divisionEn,
+      district: deliveryCurrentDistrict.id,
+      thana: newThanaId,
+      freePickupZoneId: matched?.id,
     });
     if (fieldErrors.delivery_thana) {
-      setFieldErrors(prev => ({ ...prev, delivery_thana: '' }));
+      setFieldErrors((prev) => ({ ...prev, delivery_thana: '' }));
     }
   };
 
@@ -2528,6 +2675,7 @@ export const FabricPickupForm: React.FC = () => {
               shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
               radiusKm={storeRadiusKm}
               zones={enabledAdminZones}
+              focusTarget={pickupMapFocusTarget}
               selectedLat={pickupAddress.customerLat}
               selectedLng={pickupAddress.customerLng}
               selectedFormattedAddress={pickupAddress.formattedAddress}
@@ -2994,6 +3142,7 @@ export const FabricPickupForm: React.FC = () => {
                     shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
                     radiusKm={storeRadiusKm}
                     zones={enabledAdminZones}
+                    focusTarget={deliveryMapFocusTarget}
                     selectedLat={deliveryAddress.customerLat}
                     selectedLng={deliveryAddress.customerLng}
                     selectedFormattedAddress={deliveryAddress.formattedAddress}

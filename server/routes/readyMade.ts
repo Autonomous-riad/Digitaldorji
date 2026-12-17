@@ -26,6 +26,7 @@ import {
   findMatchingConfiguredZone,
   resolveDeliveryPricing,
 } from '../../src/utils/geoDistance';
+import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
 
 function sanitizeCoordinate(val: unknown, min: number, max: number): number | undefined {
   if (val === undefined || val === null || val === '') return undefined;
@@ -793,6 +794,17 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
 
     const safeCustomerLat = sanitizeCoordinate(customer_lat, -90, 90);
     const safeCustomerLng = sanitizeCoordinate(customer_lng, -180, 180);
+    if (
+      safeCustomerLat !== undefined &&
+      safeCustomerLng !== undefined &&
+      !isPointInsideBangladesh(safeCustomerLat, safeCustomerLng)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
+        code: 'OUTSIDE_BANGLADESH',
+      });
+    }
     const cleanFreePickupZoneId =
       typeof free_pickup_zone_id === 'string' && free_pickup_zone_id.trim()
         ? free_pickup_zone_id.trim()

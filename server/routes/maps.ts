@@ -200,3 +200,197 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
     });
   }
 });
+
+const reverseGeocodeRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000, // 1 minute
+  max: 60,
+  message: 'Too many location lookup requests. Please try again shortly.',
+});
+
+interface CachedReverseGeocodeEntry {
+  countryCode?: string;
+  division?: string;
+  district?: string;
+  thana?: string;
+  locality?: string;
+  formattedAddress?: string;
+  addressComponents?: Array<{
+    long_name?: string;
+    short_name?: string;
+    types?: string[];
+  }>;
+  expiresAt: number;
+}
+
+// Short-lived in-memory operational deduplication cache (15 mins, never persisted to disk)
+const REVERSE_GEOCODE_CACHE_TTL_MS = 15 * 60 * 1000;
+const reverseGeocodeMemoryCache = new Map<string, CachedReverseGeocodeEntry>();
+
+function pruneReverseGeocodeCacheIfNeeded() {
+  const now = Date.now();
+  for (const [key, entry] of reverseGeocodeMemoryCache.entries()) {
+    if (now >= entry.expiresAt) {
+      reverseGeocodeMemoryCache.delete(key);
+    }
+  }
+  while (reverseGeocodeMemoryCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = reverseGeocodeMemoryCache.keys().next().value;
+    if (!oldestKey) break;
+    reverseGeocodeMemoryCache.delete(oldestKey);
+  }
+}
+
+/**
+ * POST /api/maps/reverse-geocode
+ * Server-side Google Geocoding REST API proxy using GOOGLE_MAPS_SERVER_API_KEY.
+ * Never exposed to client CORS or legacy JS google.maps.Geocoder.
+ * When no dedicated server key is configured, returns { available: false } so the
+ * client uses its deterministic Bangladesh polygon & 64-district/thana centroid resolver.
+ */
+mapsRouter.post(
+  '/reverse-geocode',
+  reverseGeocodeRateLimiter,
+  async (req: Request, res: Response) => {
+    const { lat, lng } = req.body || {};
+
+    if (!isValidLatLng(lat, lng)) {
+      return res.status(400).json({
+        error: 'Valid numeric lat and lng coordinates are required.',
+        code: 'INVALID_COORDINATES',
+      });
+    }
+
+    const serverApiKey = (process.env.GOOGLE_MAPS_SERVER_API_KEY || '').trim();
+    if (!serverApiKey) {
+      return res.status(200).json({
+        available: false,
+      });
+    }
+
+    // Round to 4 decimals (~11m) for short-lived session deduplication
+    const cacheKey = `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`;
+    const cached = reverseGeocodeMemoryCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt) {
+      return res.json({
+        available: true,
+        cached: true,
+        geocode: {
+          countryCode: cached.countryCode,
+          division: cached.division,
+          district: cached.district,
+          thana: cached.thana,
+          locality: cached.locality,
+          formattedAddress: cached.formattedAddress,
+          addressComponents: cached.addressComponents,
+        },
+      });
+    }
+
+    try {
+      const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+      url.searchParams.set('latlng', `${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`);
+      url.searchParams.set('language', 'en');
+      url.searchParams.set('key', serverApiKey);
+
+      const response = await fetch(url.toString(), { method: 'GET' });
+      // Halt without auto-retry on 429 / 403 / 400 per GMP safety guardrails
+      if (!response.ok) {
+        return res.status(200).json({
+          available: false,
+          upstreamStatus: response.status,
+        });
+      }
+
+      const payload = (await response.json()) as {
+        status?: string;
+        results?: Array<{
+          formatted_address?: string;
+          address_components?: Array<{
+            long_name?: string;
+            short_name?: string;
+            types?: string[];
+          }>;
+        }>;
+      };
+
+      if (payload.status !== 'OK' || !Array.isArray(payload.results) || payload.results.length === 0) {
+        return res.status(200).json({
+          available: false,
+          upstreamStatus: payload.status || 'ZERO_RESULTS',
+        });
+      }
+
+      // Merge components across top results to capture country + admin_level_1/2/3 + sublocality reliably
+      let countryCode: string | undefined;
+      let division: string | undefined;
+      let district: string | undefined;
+      let thana: string | undefined;
+      let locality: string | undefined;
+      const mergedComponents: Array<{ long_name?: string; short_name?: string; types?: string[] }> = [];
+
+      for (const result of payload.results.slice(0, 4)) {
+        const comps = Array.isArray(result.address_components) ? result.address_components : [];
+        for (const c of comps) {
+          const types = Array.isArray(c.types) ? c.types : [];
+          if (mergedComponents.length < 24) {
+            mergedComponents.push(c);
+          }
+          if (!countryCode && types.includes('country')) {
+            countryCode = (c.short_name || c.long_name || '').toUpperCase();
+          }
+          if (!division && types.includes('administrative_area_level_1')) {
+            division = c.long_name;
+          }
+          if (!district && types.includes('administrative_area_level_2')) {
+            district = c.long_name;
+          }
+          if (!thana && types.includes('administrative_area_level_3')) {
+            thana = c.long_name;
+          }
+          if (
+            !locality &&
+            (types.includes('sublocality_level_1') ||
+              types.includes('sublocality') ||
+              types.includes('neighborhood') ||
+              types.includes('locality'))
+          ) {
+            locality = c.long_name;
+          }
+        }
+      }
+
+      const formattedAddress = payload.results[0]?.formatted_address || undefined;
+
+      pruneReverseGeocodeCacheIfNeeded();
+      reverseGeocodeMemoryCache.set(cacheKey, {
+        countryCode,
+        division,
+        district,
+        thana,
+        locality,
+        formattedAddress,
+        addressComponents: mergedComponents,
+        expiresAt: Date.now() + REVERSE_GEOCODE_CACHE_TTL_MS,
+      });
+
+      return res.json({
+        available: true,
+        cached: false,
+        geocode: {
+          countryCode,
+          division,
+          district,
+          thana,
+          locality,
+          formattedAddress,
+          addressComponents: mergedComponents,
+        },
+      });
+    } catch {
+      return res.status(200).json({
+        available: false,
+      });
+    }
+  }
+);
+

@@ -21,7 +21,15 @@ import { customerRouter } from '../server/routes/customer';
 import { paymentRouter } from '../server/routes/payment';
 import readyMadeRouter from '../server/routes/readyMade';
 import { uploadRouter } from '../server/routes/upload';
+import { mapsRouter } from '../server/routes/maps';
 import { seoRouter } from '../server/routes/seo';
+import {
+  isPointInsideBangladesh,
+  resolveBangladeshLocationFromPin,
+  matchBangladeshDistrictByName,
+  getCoordinatesForBangladeshSelection,
+} from '../src/utils/bangladeshGeoResolver';
+import { resolveDeliveryPricing } from '../src/utils/geoDistance';
 import { GARMENTS_DATA } from '../src/data/garments';
 import { DIGITAL_FABRICS_DATA } from '../src/data/fabrics';
 import { INITIAL_PRODUCTS, INITIAL_COUPONS } from '../server/readyMadeData';
@@ -70,6 +78,7 @@ async function runTests() {
   app.use('/api/payment', paymentRouter);
   app.use('/api/ready-made', readyMadeRouter);
   app.use('/api/upload', uploadRouter);
+  app.use('/api/maps', mapsRouter);
   app.use('/', seoRouter);
 
   // Helper for internal requests
@@ -1328,6 +1337,228 @@ async function runTests() {
         `local=${rmCustomLocalJson.data?.delivery_fee}, ctg=${sfCustomCtgJson.order?.doorstepPickupFee}, out=${rmCustomOutJson.data?.delivery_fee}`
       );
     }
+
+    // ----------------------------------------------------
+    // PRIORITY 7: BANGLADESH-ONLY BOUNDARY & MAP PIN SYNC
+    // ----------------------------------------------------
+    console.log('\n--- Priority 7: Bangladesh-Only Boundary & Map Pin Synchronization ---');
+
+    // 7.1 Bangladesh border polygon accepts major BD cities & rejects neighboring/foreign cities
+    const bdPoints = [
+      { name: 'Chattogram', lat: 22.3918, lng: 91.8215 },
+      { name: 'Dhaka', lat: 23.8103, lng: 90.4125 },
+      { name: 'Sylhet', lat: 24.8949, lng: 91.8687 },
+      { name: "Cox's Bazar", lat: 21.4272, lng: 92.0058 },
+      { name: 'Teknaf', lat: 20.8624, lng: 92.2977 },
+      { name: 'Rangpur', lat: 25.7439, lng: 89.2752 },
+      { name: 'Panchagarh', lat: 26.3411, lng: 88.5542 },
+      { name: 'Khulna', lat: 22.8456, lng: 89.5403 },
+      { name: 'Rajshahi', lat: 24.3745, lng: 88.6042 },
+      { name: 'Barishal', lat: 22.7010, lng: 90.3535 },
+      { name: 'Cumilla', lat: 23.4607, lng: 91.1809 },
+    ];
+    const outsidePoints = [
+      { name: 'Kolkata (IN)', lat: 22.5726, lng: 88.3639 },
+      { name: 'Agartala (IN)', lat: 23.8315, lng: 91.2868 },
+      { name: 'Siliguri (IN)', lat: 26.7271, lng: 88.3953 },
+      { name: 'Shillong (IN)', lat: 25.5788, lng: 91.8933 },
+      { name: 'London (UK)', lat: 51.5074, lng: -0.1278 },
+      { name: 'New York (US)', lat: 40.7128, lng: -74.0060 },
+    ];
+    const failedInside = bdPoints.filter((p) => !isPointInsideBangladesh(p.lat, p.lng)).map((p) => p.name);
+    const failedOutside = outsidePoints.filter((p) => isPointInsideBangladesh(p.lat, p.lng)).map((p) => p.name);
+    assert(
+      failedInside.length === 0 && failedOutside.length === 0,
+      'Bangladesh border polygon accepts all 11 major BD regions and rejects Kolkata, Agartala, Siliguri, Shillong, London, New York',
+      `failedInside=${failedInside.join(',')}, failedOutside=${failedOutside.join(',')}`
+    );
+
+    // 7.2 Pin -> District/Thana/Local Zone -> 3-tier delivery charge sync
+    const defaultSettings = {
+      shopLat: 22.3918,
+      shopLng: 91.8215,
+      pickupServiceRadiusKm: 3.0,
+      localPickupFee: 0,
+      chattogramCityDeliveryFee: 60,
+      nationwideCourierFee: 130,
+    };
+
+    const pinLocal = resolveBangladeshLocationFromPin({
+      lat: 22.3918,
+      lng: 91.8215,
+      shopLat: 22.3918,
+      shopLng: 91.8215,
+      radiusKm: 3.0,
+    });
+    const priceLocal = resolveDeliveryPricing({
+      district: pinLocal.districtId,
+      thana: pinLocal.thanaId,
+      freePickupZoneId: pinLocal.matchedAdminZoneId,
+      customerLat: 22.3918,
+      customerLng: 91.8215,
+      settings: defaultSettings,
+    });
+    assert(
+      pinLocal.isInsideBangladesh &&
+        pinLocal.districtId === 'chattogram' &&
+        pinLocal.thanaId === 'oxygen_bayazid' &&
+        priceLocal.fee === 0 &&
+        priceLocal.tier === 'local_zone',
+      'Pin at Oxygen Mor syncs to Chattogram / oxygen_bayazid and resolves ৳0 local zone fee',
+      `dist=${pinLocal.districtId}, thana=${pinLocal.thanaId}, fee=${priceLocal.fee}`
+    );
+
+    const pinAgrabad = resolveBangladeshLocationFromPin({
+      lat: 22.3265,
+      lng: 91.8115,
+      shopLat: 22.3918,
+      shopLng: 91.8215,
+      radiusKm: 3.0,
+    });
+    const priceAgrabad = resolveDeliveryPricing({
+      district: pinAgrabad.districtId,
+      thana: pinAgrabad.thanaId,
+      freePickupZoneId: '__outside_local__',
+      customerLat: 22.3265,
+      customerLng: 91.8115,
+      settings: defaultSettings,
+    });
+    assert(
+      pinAgrabad.isInsideBangladesh &&
+        pinAgrabad.districtId === 'chattogram' &&
+        pinAgrabad.thanaId === 'agrabad' &&
+        priceAgrabad.fee === 60 &&
+        priceAgrabad.tier === 'chattogram_district',
+      'Pin at Agrabad syncs to Chattogram / agrabad and resolves ৳60 Chittagong District fee',
+      `dist=${pinAgrabad.districtId}, thana=${pinAgrabad.thanaId}, fee=${priceAgrabad.fee}`
+    );
+
+    const pinDhaka = resolveBangladeshLocationFromPin({
+      lat: 23.7925,
+      lng: 90.4078,
+      formattedAddress: 'Gulshan 2, Dhaka, Bangladesh',
+      shopLat: 22.3918,
+      shopLng: 91.8215,
+      radiusKm: 3.0,
+    });
+    const priceDhaka = resolveDeliveryPricing({
+      district: pinDhaka.districtId,
+      thana: pinDhaka.thanaId,
+      customerLat: 23.7925,
+      customerLng: 90.4078,
+      settings: defaultSettings,
+    });
+    assert(
+      pinDhaka.isInsideBangladesh &&
+        pinDhaka.divisionEn === 'Dhaka' &&
+        pinDhaka.districtId === 'dhaka' &&
+        pinDhaka.thanaId === 'gulshan' &&
+        priceDhaka.fee === 130 &&
+        priceDhaka.tier === 'outside_chattogram',
+      'Pin at Gulshan, Dhaka syncs to Dhaka Division / Dhaka / Gulshan and resolves ৳130 nationwide fee',
+      `div=${pinDhaka.divisionEn}, dist=${pinDhaka.districtId}, thana=${pinDhaka.thanaId}, fee=${priceDhaka.fee}`
+    );
+
+    // 7.3 Legacy English spelling normalization + Dropdown -> Map target coordinates (Two-Way Sync)
+    const aliasesMatch =
+      matchBangladeshDistrictByName('Chittagong')?.id === 'chattogram' &&
+      matchBangladeshDistrictByName('Comilla District')?.id === 'cumilla' &&
+      matchBangladeshDistrictByName('Jessore')?.id === 'jashore' &&
+      matchBangladeshDistrictByName('Bogra')?.id === 'bogura' &&
+      matchBangladeshDistrictByName('Barisal')?.id === 'barishal';
+    const sylhetTarget = getCoordinatesForBangladeshSelection({ division: 'Sylhet', district: 'sylhet', thana: 'amberkhana' });
+    assert(
+      aliasesMatch &&
+        Boolean(sylhetTarget) &&
+        isPointInsideBangladesh(sylhetTarget!.lat, sylhetTarget!.lng),
+      'Google Maps spelling variants normalize cleanly and Dropdown -> Map lookup returns valid Bangladesh coordinates',
+      `aliasesMatch=${aliasesMatch}, sylhetTarget=${JSON.stringify(sylhetTarget)}`
+    );
+
+    // 7.4 Reverse-geocode proxy validates coordinates and responds cleanly
+    const badRevRes = await fetch(`${baseUrl}/api/maps/reverse-geocode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: 999, lng: 90 }),
+    });
+    const okRevRes = await fetch(`${baseUrl}/api/maps/reverse-geocode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: 23.7925, lng: 90.4078 }),
+    });
+    const okRevJson = await okRevRes.json();
+    assert(
+      badRevRes.status === 400 && okRevRes.status === 200 && typeof okRevJson.available === 'boolean',
+      'POST /api/maps/reverse-geocode rejects invalid coordinates (400) and responds cleanly for valid Bangladesh coordinates',
+      `badStatus=${badRevRes.status}, okStatus=${okRevRes.status}`
+    );
+
+    // 7.5 Backend orders endpoints reject pinned coordinates outside Bangladesh (400 OUTSIDE_BANGLADESH)
+    const bdSampleGarment = GARMENTS_DATA[0];
+    const bdSampleFabric = DIGITAL_FABRICS_DATA[0];
+    const outsideTailorRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'Outside BD Test',
+        customerPhone: '01733009901',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: {
+          fabricSource: 'shop_fabric',
+          hasFabricAtHome: false,
+          selectedShopFabricId: bdSampleFabric.id,
+          lengthGaz: 2.5,
+        },
+        pickupAddress: {
+          fullName: 'Outside BD Test',
+          phone: '01733009901',
+          division: 'Dhaka',
+          district: 'dhaka',
+          thana: 'gulshan',
+          area: 'Kolkata',
+          streetAddress: 'Park Street, Kolkata',
+          customerLat: 22.5726,
+          customerLng: 88.3639,
+        },
+        deliverySameAsPickup: true,
+        deliveryUrgency: 'standard',
+        paymentMethod: 'cod',
+      }),
+    });
+    const outsideTailorJson = await outsideTailorRes.json();
+
+    const bdRmProd = db.getReadyMadeProducts().find((p) => p.status === 'published');
+    const bdRmVar = bdRmProd ? db.getProductVariants().find((v) => v.product_id === bdRmProd.id && v.active) : null;
+    const outsideRmRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customer_name: 'Outside BD RM',
+        customer_phone: '01733009902',
+        delivery_address: 'Agartala Center, Tripura',
+        district: 'Cumilla',
+        area: 'Agartala',
+        customer_lat: 23.8315,
+        customer_lng: 91.2868,
+        delivery_method: 'standard',
+        payment_method: 'cod',
+        items: bdRmProd && bdRmVar ? [{ product_id: bdRmProd.id, variant_id: bdRmVar.id, quantity: 1 }] : [],
+      }),
+    });
+    const outsideRmJson = await outsideRmRes.json();
+
+    assert(
+      outsideTailorRes.status === 400 &&
+        outsideTailorJson.code === 'OUTSIDE_BANGLADESH' &&
+        outsideRmRes.status === 400 &&
+        outsideRmJson.code === 'OUTSIDE_BANGLADESH',
+      'Both POST /api/orders and POST /api/ready-made/orders reject pins outside Bangladesh with 400 OUTSIDE_BANGLADESH',
+      `tailor=${outsideTailorRes.status}/${outsideTailorJson.code}, rm=${outsideRmRes.status}/${outsideRmJson.code}`
+    );
 
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);

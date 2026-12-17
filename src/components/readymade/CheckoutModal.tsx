@@ -35,7 +35,11 @@ import {
   evaluateAdminServiceArea
 } from '../../utils/geoDistance';
 import { BANGLADESH_64_DISTRICTS } from '../../data/bangladeshGeo';
-import { StoreFreeZoneMap, StoreFreeZoneSelection } from '../maps/StoreFreeZoneMap';
+import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from '../maps/StoreFreeZoneMap';
+import {
+  getCoordinatesForBangladeshSelection,
+  resolveBangladeshLocationFromPin,
+} from '../../utils/bangladeshGeoResolver';
 import { getStoredToken } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
@@ -112,6 +116,7 @@ export const CheckoutModal: React.FC = () => {
   const [deliveryLng, setDeliveryLng] = useState<number | undefined>(undefined);
   const [deliveryFormattedAddress, setDeliveryFormattedAddress] = useState<string | undefined>(undefined);
   const [deliveryRouteSummary, setDeliveryRouteSummary] = useState<StoreFreeZoneSelection['routeSummary']>(undefined);
+  const [deliveryMapFocusTarget, setDeliveryMapFocusTarget] = useState<MapFocusTarget | null>(null);
   const [isExpress, setIsExpress] = useState(false);
 
   // Mixed Order Delivery Coordination State
@@ -158,6 +163,7 @@ export const CheckoutModal: React.FC = () => {
     setArea(addr.area || '');
     const streetFull = [addr.street, addr.landmark].filter(Boolean).join(', ');
     setDeliveryAddress(streetFull);
+    let nextZoneId = '';
     if (matchedDistrict === 'Chattogram') {
       const areaLower = (addr.area || '').toLowerCase();
       const matchedZone = enabledAdminZones.find(
@@ -166,12 +172,27 @@ export const CheckoutModal: React.FC = () => {
           (areaLower && areaLower.includes(z.nameEn.toLowerCase().split(',')[0]))
       );
       if (matchedZone) {
+        nextZoneId = matchedZone.id;
         setOxygenZoneId(matchedZone.id);
       } else {
+        nextZoneId = '__outside_local__';
         setOxygenZoneId('__outside_local__');
       }
     } else {
       setOxygenZoneId('');
+    }
+    const targetCoords = getCoordinatesForBangladeshSelection({
+      district: matchedDistrict,
+      freePickupZoneId: nextZoneId && nextZoneId !== '__outside_local__' ? nextZoneId : undefined,
+      configuredZones: enabledAdminZones,
+    });
+    if (targetCoords) {
+      setDeliveryMapFocusTarget((prev) => ({
+        lat: targetCoords.lat,
+        lng: targetCoords.lng,
+        zoom: targetCoords.zoom,
+        seq: (prev?.seq || 0) + 1,
+      }));
     }
   }, [enabledAdminZones]);
 
@@ -314,7 +335,50 @@ export const CheckoutModal: React.FC = () => {
   const formatPrice = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
   const fmtNum = (val: number | string) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
 
+  const focusDeliveryMapOnSelection = (params: {
+    district?: string;
+    thana?: string;
+    freePickupZoneId?: string;
+  }) => {
+    const targetCoords = getCoordinatesForBangladeshSelection({
+      ...params,
+      configuredZones: enabledAdminZones,
+    });
+    if (targetCoords) {
+      setDeliveryMapFocusTarget((prev) => ({
+        lat: targetCoords.lat,
+        lng: targetCoords.lng,
+        zoom: targetCoords.zoom,
+        seq: (prev?.seq || 0) + 1,
+      }));
+    }
+  };
+
   const handleDeliveryMapSelect = (sel: StoreFreeZoneSelection) => {
+    const resolvedBD =
+      sel.resolvedBangladeshLocation ||
+      resolveBangladeshLocationFromPin({
+        lat: sel.lat,
+        lng: sel.lng,
+        formattedAddress: sel.formattedAddress,
+        displayName: sel.displayName,
+        shopLat,
+        shopLng,
+        radiusKm: storeRadiusKm,
+        configuredZones: enabledAdminZones,
+      });
+
+    if (!resolvedBD.isInsideBangladesh) {
+      showFormError(
+        t(
+          'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
+          'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে বাংলাদেশের ভেতরের একটি অবস্থান পিন করুন।'
+        )
+      );
+      return;
+    }
+
+    setErrorMessage(null);
     setSelectedAddressId(null);
     setDeliveryLat(sel.lat);
     setDeliveryLng(sel.lng);
@@ -329,20 +393,33 @@ export const CheckoutModal: React.FC = () => {
       storeRadiusKm,
       enabledAdminZones
     );
+
+    const matchedBdDistrictName =
+      BD_DISTRICTS.find(
+        (d) => d.toLowerCase() === (resolvedBD.districtNameEn || '').toLowerCase()
+      ) ||
+      resolvedBD.districtNameEn ||
+      'Chattogram';
+
     if (adminEval.isInsideFreeZone) {
       setDistrict('Chattogram');
       if (adminEval.matchedCustomZone) {
         setOxygenZoneId(adminEval.matchedCustomZone.id);
         setArea(adminEval.matchedCustomZone.nameEn);
-      } else if (sel.displayName) {
-        setArea(sel.displayName);
+      } else {
+        setOxygenZoneId(enabledAdminZones[0]?.id || 'oxygen_mor');
+        setArea(resolvedBD.areaName || resolvedBD.thanaNameEn || sel.displayName || 'Oxygen Mor');
       }
-    } else if (district === 'Chattogram') {
+    } else if (resolvedBD.districtId === 'chattogram') {
+      setDistrict('Chattogram');
       setOxygenZoneId('__outside_local__');
-      if (sel.displayName && !area.trim()) {
-        setArea(sel.displayName);
-      }
+      setArea(resolvedBD.thanaNameEn || resolvedBD.areaName || sel.displayName || '');
+    } else {
+      setDistrict(matchedBdDistrictName);
+      setOxygenZoneId('');
+      setArea(resolvedBD.thanaNameEn || resolvedBD.areaName || sel.displayName || '');
     }
+
     if (sel.source === 'place_autocomplete' && sel.formattedAddress && !deliveryAddress.trim()) {
       setDeliveryAddress(sel.formattedAddress);
     }
@@ -762,6 +839,7 @@ export const CheckoutModal: React.FC = () => {
                   shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
                   radiusKm={storeRadiusKm}
                   zones={enabledAdminZones}
+                  focusTarget={deliveryMapFocusTarget}
                   selectedLat={deliveryLat}
                   selectedLng={deliveryLng}
                   selectedFormattedAddress={deliveryFormattedAddress}
@@ -849,13 +927,19 @@ export const CheckoutModal: React.FC = () => {
                         if (firstZ) {
                           setOxygenZoneId(firstZ.id);
                           setArea(firstZ.nameEn);
+                          focusDeliveryMapOnSelection({
+                            district: nextDist,
+                            freePickupZoneId: firstZ.id,
+                          });
                         } else {
                           setOxygenZoneId('__outside_local__');
                           setArea('');
+                          focusDeliveryMapOnSelection({ district: nextDist });
                         }
                       } else {
                         setOxygenZoneId('');
                         setArea('');
+                        focusDeliveryMapOnSelection({ district: nextDist });
                       }
                     }}
                     className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
@@ -885,9 +969,14 @@ export const CheckoutModal: React.FC = () => {
                         setDeliveryRouteSummary(undefined);
                         if (zId === '__outside_local__') {
                           setArea('');
+                          focusDeliveryMapOnSelection({ district: 'Chattogram' });
                         } else {
                           const zObj = enabledAdminZones.find((z) => z.id === zId);
                           if (zObj) setArea(zObj.nameEn);
+                          focusDeliveryMapOnSelection({
+                            district: 'Chattogram',
+                            freePickupZoneId: zId,
+                          });
                         }
                       }}
                       className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
