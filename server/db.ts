@@ -114,6 +114,8 @@ export interface ShopSettings {
   activeZones: string[];
   freePickupZones?: FreePickupZone[];
   codAllowedDistricts?: string[];
+  shopFabricAdvanceEnabled?: boolean;
+  shopFabricAdvancePercent?: number;
   smsTemplateConfirmation?: string;
   smsTemplateFabricPicked?: string;
   smsTemplateInStitching?: string;
@@ -400,7 +402,9 @@ const INITIAL_DB: DatabaseSchema = {
       { id: 'ruby_gate_2no_gate', nameEn: 'Ruby Gate & 2 No. Gate North', nameBn: 'রুবি গেট ও ২ নং গেট উত্তর', districtId: 'chattogram', thanaId: 'muradpur_2nogate', enabled: true, lat: 22.3712, lng: 91.8235, approxDistanceKm: 2.30 },
       { id: 'atrar_depot_hamjarbag', nameEn: 'Aturar Depot & Hamjarbag', nameBn: 'আতুরার ডিপো ও হামজারবাগ', districtId: 'chattogram', thanaId: 'muradpur_2nogate', enabled: true, lat: 22.3755, lng: 91.8355, approxDistanceKm: 2.31 },
       { id: 'chandranagar_hillview', nameEn: 'Chandranagar & Hillview R/A', nameBn: 'চন্দ্রনগর ও হিলভিউ আবাসিক এলাকা', districtId: 'chattogram', thanaId: 'panchlaish', enabled: true, lat: 22.3735, lng: 91.8140, approxDistanceKm: 2.18 }
-    ]
+    ],
+    shopFabricAdvanceEnabled: true,
+    shopFabricAdvancePercent: 50
   },
   orders: [],
   savedMeasurements: [],
@@ -624,6 +628,15 @@ class Database {
           }
           if (!Array.isArray(merged.settings.freePickupZones)) {
             merged.settings.freePickupZones = [...(INITIAL_DB.settings.freePickupZones || [])];
+          }
+          if (typeof merged.settings.shopFabricAdvanceEnabled !== 'boolean') {
+            merged.settings.shopFabricAdvanceEnabled = true;
+          }
+          if (
+            typeof merged.settings.shopFabricAdvancePercent !== 'number' ||
+            !Number.isFinite(merged.settings.shopFabricAdvancePercent)
+          ) {
+            merged.settings.shopFabricAdvancePercent = 50;
           }
         }
 

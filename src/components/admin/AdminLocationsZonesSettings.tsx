@@ -16,7 +16,9 @@ import {
 } from '../../utils/geoDistance';
 import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from '../maps/StoreFreeZoneMap';
 import { AdminCodDistrictsCard } from './AdminCodDistrictsCard';
+import { AdminShopFabricAdvanceCard } from './AdminShopFabricAdvanceCard';
 import { resolveEffectiveCodAllowedDistricts } from '../../utils/codEligibility';
+import { resolveShopFabricAdvanceConfig } from '../../utils/shopFabricAdvance';
 import { toast } from 'sonner';
 import {
   MapPin,
@@ -106,6 +108,13 @@ export const AdminLocationsZonesSettings: React.FC = () => {
         chattogramCityDeliveryFee: raw.chattogramCityDeliveryFee ?? 60,
         nationwideCourierFee: raw.nationwideCourierFee ?? 130,
         codAllowedDistricts: resolveEffectiveCodAllowedDistricts(raw.codAllowedDistricts),
+        ...(() => {
+          const adv = resolveShopFabricAdvanceConfig(raw);
+          return {
+            shopFabricAdvanceEnabled: adv.enabled,
+            shopFabricAdvancePercent: adv.percent,
+          };
+        })(),
       });
     } catch {
       return '';
@@ -218,6 +227,9 @@ export const AdminLocationsZonesSettings: React.FC = () => {
       });
     }
     next.codAllowedDistricts = resolveEffectiveCodAllowedDistricts(next.codAllowedDistricts);
+    const resolvedAdv = resolveShopFabricAdvanceConfig(next);
+    next.shopFabricAdvanceEnabled = resolvedAdv.enabled;
+    next.shopFabricAdvancePercent = resolvedAdv.percent;
     return next;
   };
 
@@ -1415,8 +1427,23 @@ export const AdminLocationsZonesSettings: React.FC = () => {
         </div>
       </div>
 
-      {/* Section 4: District-wise Cash on Delivery (COD) Control */}
-      <div className={showCod ? 'block' : 'hidden lg:block'}>
+      {/* Section 4: Shop-Fabric Advance Payment & District-wise Cash on Delivery (COD) Control */}
+      <div className={showCod ? 'block space-y-5' : 'hidden lg:block lg:space-y-5'}>
+        <AdminShopFabricAdvanceCard
+          enabled={settings.shopFabricAdvanceEnabled}
+          percent={settings.shopFabricAdvancePercent}
+          canEdit={canEdit}
+          isBn={isBn}
+          t={t}
+          onChange={({ shopFabricAdvanceEnabled, shopFabricAdvancePercent }) =>
+            setSettings((prev: any) => ({
+              ...prev,
+              shopFabricAdvanceEnabled,
+              shopFabricAdvancePercent,
+            }))
+          }
+        />
+
         <AdminCodDistrictsCard
           codAllowedDistricts={settings.codAllowedDistricts}
           canEdit={canEdit}

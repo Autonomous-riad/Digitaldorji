@@ -145,6 +145,8 @@ interface TailorContextType {
     nationwideCourierFee: number;
     freePickupZones?: FreePickupZone[];
     codAllowedDistricts?: string[];
+    shopFabricAdvanceEnabled: boolean;
+    shopFabricAdvancePercent: number;
     homepageCustomization?: HomepageCustomizationConfig;
   };
   updateShopSettingsState: (newSettings: Record<string, any>) => void;
@@ -537,6 +539,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     nationwideCourierFee: number;
     freePickupZones?: FreePickupZone[];
     codAllowedDistricts?: string[];
+    shopFabricAdvanceEnabled: boolean;
+    shopFabricAdvancePercent: number;
     homepageCustomization?: HomepageCustomizationConfig;
   }>({
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
@@ -558,7 +562,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     localPickupFee: 0,
     chattogramCityDeliveryFee: 60,
     nationwideCourierFee: 130,
-    freePickupZones: DEFAULT_FREE_PICKUP_ZONES
+    freePickupZones: DEFAULT_FREE_PICKUP_ZONES,
+    shopFabricAdvanceEnabled: true,
+    shopFabricAdvancePercent: 50
   });
 
   const homepageConfig = useMemo<HomepageCustomizationConfig>(
@@ -583,7 +589,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       chattogramCityDeliveryFee: typeof newSettings.chattogramCityDeliveryFee === 'number' ? newSettings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
       nationwideCourierFee: typeof newSettings.nationwideCourierFee === 'number' ? newSettings.nationwideCourierFee : prev.nationwideCourierFee,
       freePickupZones: Array.isArray(newSettings.freePickupZones) ? newSettings.freePickupZones : prev.freePickupZones,
-      codAllowedDistricts: Array.isArray(newSettings.codAllowedDistricts) ? newSettings.codAllowedDistricts : prev.codAllowedDistricts
+      codAllowedDistricts: Array.isArray(newSettings.codAllowedDistricts) ? newSettings.codAllowedDistricts : prev.codAllowedDistricts,
+      shopFabricAdvanceEnabled: typeof newSettings.shopFabricAdvanceEnabled === 'boolean' ? newSettings.shopFabricAdvanceEnabled : prev.shopFabricAdvanceEnabled,
+      shopFabricAdvancePercent: typeof newSettings.shopFabricAdvancePercent === 'number' ? newSettings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent
     }));
   };
 
@@ -642,7 +650,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
               nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee,
               freePickupZones: Array.isArray(sData.settings.freePickupZones) ? sData.settings.freePickupZones : prev.freePickupZones,
-              codAllowedDistricts: Array.isArray(sData.settings.codAllowedDistricts) ? sData.settings.codAllowedDistricts : prev.codAllowedDistricts
+              codAllowedDistricts: Array.isArray(sData.settings.codAllowedDistricts) ? sData.settings.codAllowedDistricts : prev.codAllowedDistricts,
+              shopFabricAdvanceEnabled: typeof sData.settings.shopFabricAdvanceEnabled === 'boolean' ? sData.settings.shopFabricAdvanceEnabled : prev.shopFabricAdvanceEnabled,
+              shopFabricAdvancePercent: typeof sData.settings.shopFabricAdvancePercent === 'number' ? sData.settings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent
             }));
           }
         }
@@ -1742,6 +1752,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       paymentStatus: overrides?.paymentStatus || (isCod ? 'cod_pending' : 'pending'),
       paymentTrxId: overrides?.paymentTrxId,
       advanceOption: overrides?.advanceOption,
+      advancePercent: overrides?.advancePercent,
       advancePaid: overrides?.advancePaid,
       balanceDue: overrides?.balanceDue !== undefined ? overrides.balanceDue : (isCod ? pricing.grandTotal : 0),
       payableAmount: overrides?.payableAmount || pricing.grandTotal,

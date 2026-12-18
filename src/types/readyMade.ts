@@ -226,7 +226,7 @@ export type ReadyMadeOrderStatus =
   | 'Cancelled';
 
 export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'card';
-export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
+export type PaymentStatus = 'pending' | 'paid' | 'advance_paid' | 'failed' | 'refunded';
 
 export type DeliveryPreference = 'combined' | 'split';
 
@@ -316,6 +316,11 @@ export interface ReadyMadeOrder {
   }[];
   payment_trx_id?: string;
   latest_tran_id?: string;
+  advance_option?: 'full' | 'advance';
+  advance_percent?: number;
+  advance_paid?: number;
+  balance_due?: number;
+  payable_amount?: number;
   created_at: string;
   updated_at: string;
 }

@@ -28,6 +28,7 @@ import {
 } from '../../src/utils/geoDistance';
 import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
+import { calculateCartShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 
 function sanitizeCoordinate(val: unknown, min: number, max: number): number | undefined {
   if (val === undefined || val === null || val === '') return undefined;
@@ -449,6 +450,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       delivery_preference,
       pickup_schedule,
       payment_method,
+      advance_option,
       items,
       coupon_code,
       notes
@@ -949,6 +951,48 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       ? payment_method
       : 'cod';
 
+    // Authoritative Shop-Fabric Advance Payment Enforcement for Pure & Mixed Cart Orders
+    const codCheckForAdvance = evaluateCodEligibility(district, settings.codAllowedDistricts);
+    const advanceCalc = calculateCartShopFabricAdvance({
+      items: computedItems,
+      grandTotal: total,
+      discount,
+      settings,
+      isCodAllowedInDistrict: codCheckForAdvance.allowed,
+    });
+
+    if (advanceCalc.advanceRequired && allowedPaymentMethod === 'cod') {
+      return res.status(400).json({
+        success: false,
+        message: `Orders with Shop-Fabric tailoring require a ${advanceCalc.percent}% online advance payment (৳${advanceCalc.advanceAmount}) before cutting. Please pay the advance or 100% online.`,
+        messageBn: `দোকানের ফেব্রিক দিয়ে সেলাই আইটেম থাকায় কাটিং শুরু করার আগে ${advanceCalc.percent}% (৳${advanceCalc.advanceAmount}) অগ্রিম অনলাইন পেমেন্ট বাধ্যতামূলক।`,
+        code: 'ADVANCE_PAYMENT_REQUIRED',
+        advancePercent: advanceCalc.percent,
+        advanceAmount: advanceCalc.advanceAmount,
+        remainingCodAmount: advanceCalc.remainingCodAmount,
+      });
+    }
+
+    const requestedAdvanceOption = advance_option === 'advance' ? 'advance' : 'full';
+    if (advanceCalc.advanceRequired && requestedAdvanceOption === 'advance' && !codCheckForAdvance.allowed) {
+      return res.status(400).json({
+        success: false,
+        message: codCheckForAdvance.messageEn,
+        messageBn: codCheckForAdvance.messageBn,
+        code: 'COD_NOT_AVAILABLE_FOR_DISTRICT',
+        district: codCheckForAdvance.districtNameEn,
+      });
+    }
+
+    const resolvedAdvanceOption: 'advance' | 'full' =
+      advanceCalc.advanceRequired && requestedAdvanceOption === 'advance' && advanceCalc.canUseAdvancePlusCod
+        ? 'advance'
+        : 'full';
+    const resolvedPayableAmount =
+      advanceCalc.advanceRequired && resolvedAdvanceOption === 'advance'
+        ? advanceCalc.advanceAmount
+        : total;
+
     const newOrder: ReadyMadeOrder & { idempotency_key?: string } = {
       id: orderId,
       order_number,
@@ -973,6 +1017,11 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       discount,
       coupon_code: appliedCouponCode,
       total,
+      advance_option: resolvedAdvanceOption,
+      ...(advanceCalc.advanceRequired ? { advance_percent: advanceCalc.percent } : {}),
+      advance_paid: 0,
+      balance_due: total,
+      payable_amount: resolvedPayableAmount,
       notes: notes ? String(notes).trim() : '',
       status_history: [
         {
@@ -980,6 +1029,8 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
           timestamp: now.toISOString(),
           note: allowedPaymentMethod === 'cod'
             ? 'Order confirmed (Cash on Delivery).'
+            : advanceCalc.advanceRequired && resolvedAdvanceOption === 'advance'
+            ? `Order placed. Awaiting ${advanceCalc.percent}% online advance payment (৳${resolvedPayableAmount}).`
             : 'Order placed. Awaiting online payment confirmation.'
         }
       ],

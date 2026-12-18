@@ -35,6 +35,11 @@ import {
   evaluateCodEligibility,
   sanitizeCodAllowedDistricts,
 } from '../src/utils/codEligibility';
+import {
+  calculateDirectShopFabricAdvance,
+  calculateCartShopFabricAdvance,
+  sanitizeShopFabricAdvancePercent,
+} from '../src/utils/shopFabricAdvance';
 import { GARMENTS_DATA } from '../src/data/garments';
 import { DIGITAL_FABRICS_DATA } from '../src/data/fabrics';
 import { INITIAL_PRODUCTS, INITIAL_COUPONS } from '../server/readyMadeData';
@@ -1087,7 +1092,8 @@ async function runTests() {
           },
           deliverySameAsPickup: true,
           deliveryUrgency: 'standard',
-          paymentMethod: 'cod'
+          paymentMethod: 'sslcommerz',
+          advanceOption: 'advance'
         })
       });
       const sfLocalJson = await sfLocalRes.json();
@@ -1127,7 +1133,8 @@ async function runTests() {
           },
           deliverySameAsPickup: true,
           deliveryUrgency: 'standard',
-          paymentMethod: 'cod'
+          paymentMethod: 'sslcommerz',
+          advanceOption: 'advance'
         })
       });
       const sfCtgJson = await sfCtgRes.json();
@@ -1166,7 +1173,8 @@ async function runTests() {
           },
           deliverySameAsPickup: true,
           deliveryUrgency: 'standard',
-          paymentMethod: 'cod'
+          paymentMethod: 'sslcommerz',
+          advanceOption: 'advance'
         })
       });
       const sfCoxJson = await sfCoxRes.json();
@@ -1313,7 +1321,8 @@ async function runTests() {
           },
           deliverySameAsPickup: true,
           deliveryUrgency: 'standard',
-          paymentMethod: 'cod'
+          paymentMethod: 'sslcommerz',
+          advanceOption: 'advance'
         })
       });
       const sfCustomCtgJson = await sfCustomCtgRes.json();
@@ -1773,6 +1782,416 @@ async function runTests() {
           rmCodCtgRes.status === 200,
         'POST /api/ready-made/orders rejects COD for disabled district (Sylhet), allows bKash in Sylhet and COD in enabled Chattogram',
         `blocked=${rmCodBlockedRes.status}/${rmCodBlockedJson.code}, online=${rmOnlineSylhetRes.status}, ctgCod=${rmCodCtgRes.status}`
+      );
+    }
+
+    // =========================================================================
+    // 9. SHOP-FABRIC ADVANCE PAYMENT POLICY & MIXED CART / COD SYNERGY
+    // =========================================================================
+    console.log('\n📋 Section 9: Shop-Fabric Advance Payment Control, Enforcement & Partial Lifecycle');
+
+    // 9.1 Unit calculations: default 50% on direct total, custom 30% & 100%, clamping, and mixed cart split
+    const directDefault50 = calculateDirectShopFabricAdvance({
+      isShopFabric: true,
+      grandTotal: 2130,
+      settings: { shopFabricAdvanceEnabled: true, shopFabricAdvancePercent: 50 },
+      isCodAllowedInDistrict: true,
+    });
+    const directCustom30 = calculateDirectShopFabricAdvance({
+      isShopFabric: true,
+      grandTotal: 2000,
+      settings: { shopFabricAdvanceEnabled: true, shopFabricAdvancePercent: 30 },
+      isCodAllowedInDistrict: true,
+    });
+    const directCustom100 = calculateDirectShopFabricAdvance({
+      isShopFabric: true,
+      grandTotal: 2000,
+      settings: { shopFabricAdvanceEnabled: true, shopFabricAdvancePercent: 100 },
+      isCodAllowedInDistrict: true,
+    });
+    const directOwnFabric = calculateDirectShopFabricAdvance({
+      isShopFabric: false,
+      grandTotal: 1500,
+      settings: { shopFabricAdvanceEnabled: true, shopFabricAdvancePercent: 50 },
+      isCodAllowedInDistrict: true,
+    });
+    const mixedCartSplit = calculateCartShopFabricAdvance({
+      items: [
+        {
+          item_type: 'tailored',
+          total_price: 2000,
+          tailor_details: { fabricSource: 'shop_fabric', isOwnFabric: false },
+        },
+        {
+          item_type: 'ready_made',
+          total_price: 1500,
+        },
+      ],
+      grandTotal: 3630, // 2000 + 1500 + 130 delivery
+      discount: 0,
+      settings: { shopFabricAdvanceEnabled: true, shopFabricAdvancePercent: 50 },
+      isCodAllowedInDistrict: true,
+    });
+
+    assert(
+      directDefault50.advanceRequired &&
+        directDefault50.advanceAmount === 1065 &&
+        directDefault50.remainingCodAmount === 1065 &&
+        directDefault50.canUseAdvancePlusCod &&
+        directCustom30.advanceAmount === 600 &&
+        directCustom30.remainingCodAmount === 1400 &&
+        directCustom100.advanceAmount === 2000 &&
+        directCustom100.remainingCodAmount === 0 &&
+        !directCustom100.canUseAdvancePlusCod &&
+        !directOwnFabric.advanceRequired &&
+        sanitizeShopFabricAdvancePercent(5) === 10 &&
+        sanitizeShopFabricAdvancePercent(150) === 100 &&
+        mixedCartSplit.advanceRequired &&
+        mixedCartSplit.isMixedCart &&
+        mixedCartSplit.advanceAmount === 1000 &&
+        mixedCartSplit.remainingCodAmount === 2630,
+      'Shared Shop-Fabric advance calculator handles 50%/30%/100%, clamping (10-100), own-fabric bypass, and mixed-cart split',
+      `d50=${directDefault50.advanceAmount}/${directDefault50.remainingCodAmount}, d30=${directCustom30.advanceAmount}, d100=${directCustom100.canUseAdvancePlusCod}, mixed=${mixedCartSplit.advanceAmount}/${mixedCartSplit.remainingCodAmount}`
+    );
+
+    // 9.2 Admin settings API: rejects non-boolean toggle (400), persists custom 30%, toggles OFF -> allows COD, then restores 50% ON
+    const badAdvToggleRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${codAdminToken}`,
+      },
+      body: JSON.stringify({ shopFabricAdvanceEnabled: 'yes' }),
+    });
+    const setAdv30Res = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${codAdminToken}`,
+      },
+      body: JSON.stringify({ shopFabricAdvanceEnabled: true, shopFabricAdvancePercent: 30 }),
+    });
+    const setAdv30Json = await setAdv30Res.json();
+
+    const setAdvOffRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${codAdminToken}`,
+      },
+      body: JSON.stringify({ shopFabricAdvanceEnabled: false }),
+    });
+    // With toggle OFF and Chattogram COD enabled, Shop-Fabric pure COD is allowed
+    const sfCodWhenOffRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'SF COD Allowed When Toggle Off',
+        customerPhone: '01755001100',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: {
+          fabricSource: 'shop_fabric',
+          hasFabricAtHome: false,
+          selectedShopFabricId: bdSampleFabric.id,
+          lengthGaz: 2.5,
+        },
+        pickupAddress: {
+          fullName: 'SF COD Allowed When Toggle Off',
+          phone: '01755001100',
+          division: 'Chattogram',
+          district: 'Chattogram',
+          thana: 'oxygen_bayazid',
+          area: 'Oxygen Mor',
+          freePickupZoneId: 'oxygen_mor',
+          streetAddress: 'House 5, Oxygen Mor',
+        },
+        deliverySameAsPickup: true,
+        deliveryUrgency: 'standard',
+        paymentMethod: 'cod',
+      }),
+    });
+
+    // Restore default 50% ON
+    const restoreAdv50Res = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${codAdminToken}`,
+      },
+      body: JSON.stringify({ shopFabricAdvanceEnabled: true, shopFabricAdvancePercent: 50 }),
+    });
+    assert(
+      badAdvToggleRes.status === 400 &&
+        setAdv30Res.status === 200 &&
+        setAdv30Json.settings?.shopFabricAdvancePercent === 30 &&
+        setAdvOffRes.status === 200 &&
+        sfCodWhenOffRes.status === 201 &&
+        restoreAdv50Res.status === 200,
+      'PUT /api/admin/settings validates advance toggle, saves custom percentage (30%), allows COD when OFF, and restores 50% ON',
+      `bad=${badAdvToggleRes.status}, set30=${setAdv30Json.settings?.shopFabricAdvancePercent}, codOff=${sfCodWhenOffRes.status}`
+    );
+
+    // 9.3 Custom Tailoring POST /api/orders: blocks pure COD with ADVANCE_PAYMENT_REQUIRED, accepts sslcommerz + advance
+    const sfPureCodBlockedRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'SF Pure COD Blocked',
+        customerPhone: '01755001101',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: {
+          fabricSource: 'shop_fabric',
+          hasFabricAtHome: false,
+          selectedShopFabricId: bdSampleFabric.id,
+          lengthGaz: 2.5,
+        },
+        pickupAddress: {
+          fullName: 'SF Pure COD Blocked',
+          phone: '01755001101',
+          division: 'Chattogram',
+          district: 'Chattogram',
+          thana: 'oxygen_bayazid',
+          area: 'Oxygen Mor',
+          freePickupZoneId: 'oxygen_mor',
+          streetAddress: 'House 7, Oxygen Mor',
+        },
+        deliverySameAsPickup: true,
+        deliveryUrgency: 'standard',
+        paymentMethod: 'cod',
+      }),
+    });
+    const sfPureCodBlockedJson = await sfPureCodBlockedRes.json();
+
+    const sfAdvanceOrderRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'SF Advance 50',
+        customerPhone: '01755001102',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: {
+          fabricSource: 'shop_fabric',
+          hasFabricAtHome: false,
+          selectedShopFabricId: bdSampleFabric.id,
+          lengthGaz: 2.5,
+        },
+        pickupAddress: {
+          fullName: 'SF Advance 50',
+          phone: '01755001102',
+          division: 'Chattogram',
+          district: 'Chattogram',
+          thana: 'oxygen_bayazid',
+          area: 'Oxygen Mor',
+          freePickupZoneId: 'oxygen_mor',
+          streetAddress: 'House 9, Oxygen Mor',
+        },
+        deliverySameAsPickup: true,
+        deliveryUrgency: 'standard',
+        paymentMethod: 'sslcommerz',
+        advanceOption: 'advance',
+      }),
+    });
+    const sfAdvanceOrderJson = await sfAdvanceOrderRes.json();
+    const expectedSfAdvanceAmt = Math.round(Number(sfAdvanceOrderJson.order?.grandTotal || 0) * 0.5);
+
+    assert(
+      sfPureCodBlockedRes.status === 400 &&
+        sfPureCodBlockedJson.code === 'ADVANCE_PAYMENT_REQUIRED' &&
+        sfAdvanceOrderRes.status === 201 &&
+        sfAdvanceOrderJson.order?.advanceOption === 'advance' &&
+        sfAdvanceOrderJson.order?.payableAmount === expectedSfAdvanceAmt,
+      'POST /api/orders rejects pure COD on Shop-Fabric (400 ADVANCE_PAYMENT_REQUIRED) and computes 50% advance payableAmount',
+      `cod=${sfPureCodBlockedRes.status}/${sfPureCodBlockedJson.code}, advStatus=${sfAdvanceOrderRes.status}, payable=${sfAdvanceOrderJson.order?.payableAmount}/${expectedSfAdvanceAmt}`
+    );
+
+    // 9.4 Payment initiate + block COD switch + partial advance success callback -> paymentStatus='advance_paid' & balanceDue
+    const advOrderNum = sfAdvanceOrderJson.order?.orderNumber;
+    const advOrderId = sfAdvanceOrderJson.order?.id;
+    const advGrandTotal = Number(sfAdvanceOrderJson.order?.grandTotal || 0);
+
+    const switchSfToCodRes = await fetch(`${baseUrl}/api/payment/initiate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderNumber: advOrderNum,
+        payment_method: 'cod',
+        phone: '01755001102',
+      }),
+    });
+    const switchSfToCodJson = await switchSfToCodRes.json();
+
+    const initAdvRes = await fetch(`${baseUrl}/api/payment/initiate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderNumber: advOrderNum,
+        advance_type: 'advance',
+      }),
+    });
+    const initAdvJson = await initAdvRes.json();
+
+    const successAdvRes = await fetch(`${baseUrl}/api/payment/success`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        val_id: `SIM_VAL_${Date.now()}`,
+        tran_id: initAdvJson.tran_id,
+        status: 'VALID',
+        amount: String(initAdvJson.payableAmount),
+        value_a: advOrderNum,
+        value_b: advOrderId,
+        value_c: 'advance',
+        value_d: String(initAdvJson.payableAmount),
+      }),
+    });
+    const updatedAdvOrder = db.getData().orders.find((o: any) => o.orderNumber === advOrderNum);
+    const successLocation = successAdvRes.headers.get('location') || '';
+    const expectedAdvBalance = Math.max(0, Math.round(advGrandTotal - expectedSfAdvanceAmt));
+
+    assert(
+      switchSfToCodRes.status === 400 &&
+        switchSfToCodJson.code === 'ADVANCE_PAYMENT_REQUIRED' &&
+        initAdvRes.status === 200 &&
+        initAdvJson.advanceType === 'advance' &&
+        initAdvJson.payableAmount === expectedSfAdvanceAmt &&
+        updatedAdvOrder?.paymentStatus === 'advance_paid' &&
+        updatedAdvOrder?.advancePaid === expectedSfAdvanceAmt &&
+        updatedAdvOrder?.balanceDue === expectedAdvBalance &&
+        successLocation.includes('advance_type=advance'),
+      'SSLCommerz partial advance lifecycle blocks COD switch, initiates 50% payable, and marks order advance_paid with remaining balanceDue',
+      `switch=${switchSfToCodRes.status}/${switchSfToCodJson.code}, init=${initAdvJson.advanceType}/${initAdvJson.payableAmount}, status=${updatedAdvOrder?.paymentStatus}, paid=${updatedAdvOrder?.advancePaid}, due=${updatedAdvOrder?.balanceDue}, loc=${successLocation}`
+    );
+
+    // 9.5 Mixed Cart (Shop-Fabric Tailoring + Ready-Made) & District COD Synergy
+    if (bdRmProd && bdRmVar) {
+      const mixedTailoredUnitPrice = 2000;
+      const mixedItemsPayload = [
+        {
+          product_id: bdRmProd.id,
+          variant_id: bdRmVar.id,
+          quantity: 1,
+        },
+        {
+          item_type: 'tailored',
+          product_name: 'Custom Shop-Fabric Panjabi',
+          unit_price: mixedTailoredUnitPrice,
+          quantity: 1,
+          tailor_details: {
+            garmentId: bdSampleGarment.id,
+            garmentNameEn: bdSampleGarment.nameEn,
+            fabricSource: 'shop_fabric',
+            isOwnFabric: false,
+            selectedShopFabricId: bdSampleFabric.id,
+            fabricLengthGaz: 2.5,
+          },
+        },
+      ];
+
+      // Pure COD rejected on mixed cart in COD-enabled Chattogram
+      const mixedPureCodRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Mixed Pure COD',
+          customer_phone: '01755001103',
+          delivery_address: 'House 12, Oxygen Mor, Chattogram',
+          district: 'Chattogram',
+          area: 'Oxygen Mor',
+          free_pickup_zone_id: 'oxygen_mor',
+          delivery_method: 'standard',
+          payment_method: 'cod',
+          items: mixedItemsPayload,
+        }),
+      });
+      const mixedPureCodJson = await mixedPureCodRes.json();
+
+      // Advance + COD accepted in Chattogram: advance applies ONLY to ৳2,000 Shop-Fabric item -> ৳1,000 online
+      const mixedAdvanceRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Mixed Advance CTG',
+          customer_phone: '01755001104',
+          delivery_address: 'House 14, Oxygen Mor, Chattogram',
+          district: 'Chattogram',
+          area: 'Oxygen Mor',
+          free_pickup_zone_id: 'oxygen_mor',
+          delivery_method: 'standard',
+          payment_method: 'bkash',
+          advance_option: 'advance',
+          items: mixedItemsPayload,
+        }),
+      });
+      const mixedAdvanceJson = await mixedAdvanceRes.json();
+      const serverTailoredItem = (mixedAdvanceJson.data?.items || []).find(
+        (it: any) => it.item_type === 'tailored' || Boolean(it.tailor_details)
+      );
+      const serverTailoredPrice = Number(serverTailoredItem?.total_price || 0);
+      const expectedMixedAdvance = Math.round(serverTailoredPrice * 0.5);
+
+      // District COD synergy: Dhaka has COD OFF -> advance_option: 'advance' is rejected, while 'full' succeeds
+      const mixedDhakaAdvanceRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Mixed Advance Dhaka Blocked',
+          customer_phone: '01755001105',
+          delivery_address: 'Road 7, Dhanmondi, Dhaka',
+          district: 'Dhaka',
+          area: 'Dhanmondi',
+          delivery_method: 'standard',
+          payment_method: 'bkash',
+          advance_option: 'advance',
+          items: mixedItemsPayload,
+        }),
+      });
+      const mixedDhakaAdvanceJson = await mixedDhakaAdvanceRes.json();
+
+      const mixedDhakaFullRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Mixed Full Dhaka Allowed',
+          customer_phone: '01755001106',
+          delivery_address: 'Road 7, Dhanmondi, Dhaka',
+          district: 'Dhaka',
+          area: 'Dhanmondi',
+          delivery_method: 'standard',
+          payment_method: 'bkash',
+          advance_option: 'full',
+          items: mixedItemsPayload,
+        }),
+      });
+      const mixedDhakaFullJson = await mixedDhakaFullRes.json();
+
+      assert(
+        mixedPureCodRes.status === 400 &&
+          mixedPureCodJson.code === 'ADVANCE_PAYMENT_REQUIRED' &&
+          mixedAdvanceRes.status === 200 &&
+          mixedAdvanceJson.data?.advance_option === 'advance' &&
+          serverTailoredPrice > 0 &&
+          mixedAdvanceJson.data?.payable_amount === expectedMixedAdvance &&
+          mixedAdvanceJson.data?.payable_amount < Math.round(Number(mixedAdvanceJson.data?.total || 0) * 0.5) &&
+          mixedDhakaAdvanceRes.status === 400 &&
+          mixedDhakaAdvanceJson.code === 'COD_NOT_AVAILABLE_FOR_DISTRICT' &&
+          mixedDhakaFullRes.status === 200 &&
+          mixedDhakaFullJson.data?.advance_option === 'full' &&
+          mixedDhakaFullJson.data?.payable_amount === mixedDhakaFullJson.data?.total,
+        'Mixed cart enforces advance ONLY on Shop-Fabric tailored item and blocks Advance+COD in COD-disabled districts while allowing 100% Online',
+        `cod=${mixedPureCodRes.status}/${mixedPureCodJson.code}, advPayable=${mixedAdvanceJson.data?.payable_amount}/${expectedMixedAdvance}, total=${mixedAdvanceJson.data?.total}, dhakaAdv=${mixedDhakaAdvanceRes.status}/${mixedDhakaAdvanceJson.code}, dhakaFull=${mixedDhakaFullRes.status}/${mixedDhakaFullJson.data?.advance_option}`
       );
     }
 

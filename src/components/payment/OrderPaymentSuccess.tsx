@@ -27,6 +27,8 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
   const tranId = query.get('tran_id') || '';
   const queryAmount = query.get('amount');
   const queryPhone = query.get('phone') || '';
+  const queryAdvanceType = query.get('advance_type') || '';
+  const queryBalanceDue = query.get('balance_due');
   const isCod = query.get('method') === 'cod';
 
   const localOrder =
@@ -65,12 +67,39 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
   }, [orderNumber, queryPhone]);
 
   const displayOrderNum = order?.orderNumber || order?.order_number || orderNumber;
-  const grandTotal = Number(order?.grandTotal ?? order?.total ?? (queryAmount ? Number(queryAmount) : 0)) || 0;
+  const isAdvancePaid =
+    !isCod &&
+    (order?.paymentStatus === 'advance_paid' ||
+      order?.payment_status === 'advance_paid' ||
+      queryAdvanceType === 'advance');
+
+  const rawGrandTotal = Number(order?.grandTotal ?? order?.total ?? 0) || 0;
   const paidAmount = isCod
     ? 0
-    : Number(order?.advancePaid ?? (queryAmount ? Number(queryAmount) : grandTotal)) || grandTotal;
+    : Number(
+        order?.advancePaid ??
+          order?.advance_paid ??
+          (queryAmount ? Number(queryAmount) : rawGrandTotal)
+      ) || 0;
+  const balanceDue = isCod
+    ? rawGrandTotal
+    : isAdvancePaid
+    ? Math.max(
+        0,
+        Number(
+          order?.balanceDue ??
+            order?.balance_due ??
+            (queryBalanceDue !== null && queryBalanceDue !== ''
+              ? Number(queryBalanceDue)
+              : Math.max(0, rawGrandTotal - paidAmount))
+        ) || 0
+      )
+    : 0;
+  const grandTotal = rawGrandTotal > 0 ? rawGrandTotal : paidAmount + balanceDue;
   const displayAmount = isCod ? grandTotal : paidAmount;
   const formattedAmount = formatBDT(displayAmount, { useBanglaNumerals: isBn });
+  const formattedGrandTotal = formatBDT(grandTotal, { useBanglaNumerals: isBn });
+  const formattedBalanceDue = formatBDT(balanceDue, { useBanglaNumerals: isBn });
 
   const customerPhone =
     order?.customerPhone || order?.customer_phone || order?.pickupAddress?.phone || queryPhone || '';
@@ -119,6 +148,8 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
             {isCod
               ? t('Cash on Delivery Confirmed', 'ক্যাশ অন ডেলিভারি অর্ডার নিশ্চিত')
+              : isAdvancePaid
+              ? t('Advance Payment Confirmed via SSLCommerz', 'এসএসএলকমার্জ অ্যাডভান্স পেমেন্ট সফল')
               : t('Payment Confirmed via SSLCommerz', 'এসএসএলকমার্জ পেমেন্ট সফল')}
           </p>
 
@@ -162,13 +193,21 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
               {t('Payment Status', 'পেমেন্ট স্ট্যাটাস')}
             </span>
             <span className="text-xs sm:text-sm font-bold text-emerald-700 block mt-0.5">
-              {isCod ? t('Pay on Delivery', 'ডেলিভারিতে পরিশোধ') : t('Fully Paid', 'সম্পূর্ণ পরিশোধিত')}
+              {isCod
+                ? t('Pay on Delivery', 'ডেলিভারিতে পরিশোধ')
+                : isAdvancePaid
+                ? t('Advance Paid (COD Due)', 'অ্যাডভান্স পরিশোধিত (বাকি COD)')
+                : t('Fully Paid', 'সম্পূর্ণ পরিশোধিত')}
             </span>
           </div>
 
           <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
             <span className="text-[11px] text-[#5A6475] block font-medium">
-              {isCod ? t('Payable Amount', 'পরিশোধযোগ্য টাকা') : t('Amount Paid', 'পরিশোধিত টাকা')}
+              {isCod
+                ? t('Payable Amount', 'পরিশোধযোগ্য টাকা')
+                : isAdvancePaid
+                ? t('Advance Paid Online', 'অনলাইনে অ্যাডভান্স')
+                : t('Amount Paid', 'পরিশোধিত টাকা')}
             </span>
             <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#2C3A52] block mt-0.5">
               {formattedAmount}
@@ -187,6 +226,36 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
             </span>
           </div>
         </div>
+
+        {/* Advance Payment Split Breakdown */}
+        {isAdvancePaid && balanceDue > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left p-3.5 bg-[#EFECE6]/70 rounded-xl border border-[#C5CBD4]">
+            <div>
+              <span className="text-[11px] text-[#5A6475] block font-medium">
+                {t('Total Order Bill', 'সর্বমোট অর্ডার বিল')}
+              </span>
+              <span className="text-sm font-bold font-mono tabular-nums text-[#1E2530] block mt-0.5">
+                {formattedGrandTotal}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] text-emerald-800 block font-medium">
+                {t('Advance Paid Online', 'অনলাইনে অগ্রিম পরিশোধিত')}
+              </span>
+              <span className="text-sm font-bold font-mono tabular-nums text-emerald-700 block mt-0.5">
+                {formattedAmount}
+              </span>
+            </div>
+            <div>
+              <span className="text-[11px] text-[#7A4704] block font-medium">
+                {t('Remaining COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')}
+              </span>
+              <span className="text-sm font-bold font-mono tabular-nums text-[#7A4704] block mt-0.5">
+                {formattedBalanceDue}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* SMS Confirmation Preview */}
@@ -208,6 +277,8 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
             <div className="p-2.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-[12px] text-[#434C5E] leading-relaxed">
               {isCod
                 ? `অর্ডার কনফার্ম হয়েছে (ক্যাশ অন ডেলিভারি ${formattedAmount})। অর্ডার নং: ${displayOrderNum}। ডিজিটাল দর্জিতে আপনার অর্ডারটি প্রসেসিং শুরু হয়েছে।`
+                : isAdvancePaid && balanceDue > 0
+                ? `অ্যাডভান্স পেমেন্ট সফল হয়েছে (${formattedAmount} পরিশোধিত, ডেলিভারিতে বাকি ${formattedBalanceDue} COD)। অর্ডার নং: ${displayOrderNum}। ডিজিটাল দর্জিতে আপনার অর্ডারটি এখন প্রসেসিং শুরু হয়েছে।`
                 : `পেমেন্ট সফল হয়েছে ${formattedAmount}। অর্ডার নং: ${displayOrderNum}। ডিজিটাল দর্জিতে আপনার অর্ডারটি এখন প্রসেসিং শুরু হয়েছে।`}
             </div>
           </div>

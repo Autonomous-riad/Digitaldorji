@@ -18,6 +18,7 @@ import {
 } from '../../src/utils/geoDistance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 import { sanitizeCodAllowedDistricts } from '../../src/utils/codEligibility';
+import { sanitizeShopFabricAdvancePercent } from '../../src/utils/shopFabricAdvance';
 
 export const adminRouter = Router();
 
@@ -2013,6 +2014,20 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
       return res.status(400).json({ error: 'codAllowedDistricts must be an array of Bangladesh district IDs.' });
     }
     updates.codAllowedDistricts = sanitizeCodAllowedDistricts(updates.codAllowedDistricts) ?? [];
+  }
+
+  if (updates.shopFabricAdvanceEnabled !== undefined) {
+    if (typeof updates.shopFabricAdvanceEnabled !== 'boolean') {
+      return res.status(400).json({ error: 'shopFabricAdvanceEnabled must be a boolean.' });
+    }
+  }
+
+  if (updates.shopFabricAdvancePercent !== undefined) {
+    const rawPct = Number(updates.shopFabricAdvancePercent);
+    if (!Number.isFinite(rawPct)) {
+      return res.status(400).json({ error: 'shopFabricAdvancePercent must be a valid number between 10 and 100.' });
+    }
+    updates.shopFabricAdvancePercent = sanitizeShopFabricAdvancePercent(rawPct);
   }
 
   let updatedSettings: any = null;

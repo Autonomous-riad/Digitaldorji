@@ -44,6 +44,11 @@ import { getStoredToken } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { evaluateCodEligibility } from '../../utils/codEligibility';
+import {
+  calculateCartShopFabricAdvance,
+  isCartItemShopFabricTailoring,
+  resolveShopFabricAdvanceConfig,
+} from '../../utils/shopFabricAdvance';
 
 const PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
 const BD_DISTRICTS = [
@@ -136,6 +141,7 @@ export const CheckoutModal: React.FC = () => {
 
   // Payment & Notes
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'bkash' | 'nagad' | 'card'>('cod');
+  const [paymentPlan, setPaymentPlan] = useState<'advance_cod' | 'full_online'>('advance_cod');
   const [notes, setNotes] = useState('');
 
   // Submission State
@@ -146,18 +152,40 @@ export const CheckoutModal: React.FC = () => {
 
   const isMixedOrder = hasReadyMadeItems && hasTailoredItems;
 
+  const hasShopFabricTailoringInCart = useMemo(
+    () => cart.some((item) => isCartItemShopFabricTailoring(item)),
+    [cart]
+  );
+  const shopFabricAdvanceConfig = useMemo(
+    () => resolveShopFabricAdvanceConfig(shopSettings),
+    [shopSettings]
+  );
+  const cartRequiresShopFabricAdvance =
+    shopFabricAdvanceConfig.enabled && hasShopFabricTailoringInCart;
+
   const codEligibility = useMemo(
     () => evaluateCodEligibility(district, shopSettings?.codAllowedDistricts),
     [district, shopSettings?.codAllowedDistricts]
   );
   const isCodAllowed = codEligibility.allowed;
 
-  // Auto-switch from COD to online payment whenever selected district disallows COD
+  // Auto-switch from COD to online payment whenever district disallows COD or Shop-Fabric advance is required
   useEffect(() => {
-    if (!isCodAllowed && paymentMethod === 'cod') {
+    if ((!isCodAllowed || cartRequiresShopFabricAdvance) && paymentMethod === 'cod') {
       setPaymentMethod('bkash');
     }
-  }, [isCodAllowed, paymentMethod]);
+  }, [isCodAllowed, cartRequiresShopFabricAdvance, paymentMethod]);
+
+  // Force 100% online plan when COD is disabled in the selected district or advance % is 100%
+  useEffect(() => {
+    if (
+      cartRequiresShopFabricAdvance &&
+      (!isCodAllowed || shopFabricAdvanceConfig.percent >= 100) &&
+      paymentPlan !== 'full_online'
+    ) {
+      setPaymentPlan('full_online');
+    }
+  }, [cartRequiresShopFabricAdvance, isCodAllowed, shopFabricAdvanceConfig.percent, paymentPlan]);
 
   const applySavedAddress = useCallback((addr: SavedAddressItem) => {
     setSelectedAddressId(addr.id);
@@ -339,6 +367,30 @@ export const CheckoutModal: React.FC = () => {
     deliveryPricing.isInsideLocalZone,
     deliveryLocationDetails
   );
+  const advanceCalc = calculateCartShopFabricAdvance({
+    items: cart,
+    grandTotal,
+    discount: couponDiscount,
+    settings: shopSettings,
+    isCodAllowedInDistrict: isCodAllowed,
+  });
+  const effectiveAdvanceOption: 'advance' | 'full' = advanceCalc.advanceRequired
+    ? advanceCalc.canUseAdvancePlusCod && paymentPlan === 'advance_cod'
+      ? 'advance'
+      : 'full'
+    : 'full';
+  const effectiveOnlineMethod: 'bkash' | 'nagad' | 'card' =
+    paymentMethod === 'cod' ? 'bkash' : paymentMethod;
+  const payableOnlineNow =
+    advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance'
+      ? advanceCalc.advanceAmount
+      : grandTotal;
+  const dueOnDeliveryCod =
+    advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance'
+      ? advanceCalc.remainingCodAmount
+      : !advanceCalc.advanceRequired && paymentMethod === 'cod'
+      ? grandTotal
+      : 0;
   const formatPrice = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
   const fmtNum = (val: number | string) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
 
@@ -483,7 +535,7 @@ export const CheckoutModal: React.FC = () => {
       return;
     }
 
-    if (paymentMethod === 'cod' && !isCodAllowed) {
+    if (!advanceCalc.advanceRequired && paymentMethod === 'cod' && !isCodAllowed) {
       setPaymentMethod('bkash');
       showFormError(t(codEligibility.messageEn, codEligibility.messageBn));
       return;
@@ -493,6 +545,7 @@ export const CheckoutModal: React.FC = () => {
     setIsSubmitting(true);
 
     try {
+      const submitPaymentMethod = advanceCalc.advanceRequired ? effectiveOnlineMethod : paymentMethod;
       const idempotencyKey = `rm_idemp_${cleanPhone}_${cart.map(i => `${i.variant_id}x${i.quantity}`).join('_')}_${Math.floor(Date.now() / 15000)}`;
       const payload = {
         idempotency_key: idempotencyKey,
@@ -524,7 +577,8 @@ export const CheckoutModal: React.FC = () => {
               pickupAddress: differentPickupAddress ? pickupAddress.trim() : deliveryAddress.trim()
             }
           : null,
-        payment_method: paymentMethod,
+        payment_method: submitPaymentMethod,
+        advance_option: advanceCalc.advanceRequired ? effectiveAdvanceOption : 'full',
         items: cart.map((item) => ({
           product_id: item.product_id,
           variant_id: item.variant_id,
@@ -569,16 +623,16 @@ export const CheckoutModal: React.FC = () => {
         throw new Error(data.message || t('Failed to place order', 'অর্ডার সম্পন্ন করতে সমস্যা হয়েছে'));
       }
 
-      // 100% Online Payment via SSLCommerz
-      if (paymentMethod !== 'cod') {
+      // Online Payment via SSLCommerz (Advance + COD or 100% Full Online)
+      if (submitPaymentMethod !== 'cod') {
         const initRes = await fetch('/api/payment/initiate', {
           method: 'POST',
           headers,
           body: JSON.stringify({
             order_id: data.data.id,
             orderNumber: data.data.order_number,
-            payment_method: paymentMethod,
-            advance_type: 'full',
+            payment_method: submitPaymentMethod,
+            advance_type: advanceCalc.advanceRequired ? effectiveAdvanceOption : 'full',
             phone: cleanPhone
           })
         });
@@ -1267,74 +1321,219 @@ export const CheckoutModal: React.FC = () => {
               </div>
             )}
 
-            {/* Section 3: Payment Method (COD or 100% Online Payment) */}
+            {/* Section 3: Payment Method (Shop-Fabric Advance or COD/Online) */}
             <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
               <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
                 <CreditCard className="w-3.5 h-3.5 text-[#2C3A52]" />
                 <span>{t('3. Payment Method', '৩. পেমেন্ট পদ্ধতি')}</span>
               </h3>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {[
-                  {
-                    id: 'cod' as const,
-                    label: t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি'),
-                    sub: isCodAllowed ? t('Pay on delivery', 'হাতে পেয়ে পরিশোধ') : t('Unavailable', 'বন্ধ রয়েছে'),
-                    disabled: !isCodAllowed,
-                  },
-                  { id: 'bkash' as const, label: 'bKash', sub: t('100% Online', '১০০% অনলাইন'), disabled: false },
-                  { id: 'nagad' as const, label: 'Nagad', sub: t('100% Online', '১০০% অনলাইন'), disabled: false },
-                  { id: 'card' as const, label: t('Debit / Credit', 'কার্ড পেমেন্ট'), sub: 'Visa · Master', disabled: false }
-                ].map((m) => (
-                  <button
-                    type="button"
-                    key={m.id}
-                    disabled={m.disabled}
-                    aria-disabled={m.disabled}
-                    onClick={() => {
-                      if (m.disabled) return;
-                      setPaymentMethod(m.id);
-                    }}
-                    className={`min-h-[56px] p-3 rounded-xl border text-center transition-all ${
-                      m.disabled
-                        ? 'border-[#DCE0E6] bg-[#F6F4EF] text-[#94A3B8] opacity-60 cursor-not-allowed'
-                        : paymentMethod === m.id
-                        ? 'border-[#2C3A52] bg-[#EFECE6] ring-1 ring-[#2C3A52] text-[#1E2530] cursor-pointer'
-                        : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50 cursor-pointer'
-                    }`}
-                  >
-                    <p className={`text-xs font-bold leading-tight ${m.disabled ? 'text-[#64748B]' : 'text-[#1E2530]'}`}>
-                      {m.label}
+              {advanceCalc.advanceRequired ? (
+                <div className="space-y-3">
+                  {/* Explanation Banner */}
+                  <div className="bg-[#F6F4EF] p-3 rounded-xl border border-[#C5CBD4] text-xs text-[#1E2530] flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
+                    <p className="leading-relaxed">
+                      {advanceCalc.isMixedCart
+                        ? t(
+                            `Shop-Fabric Advance Rule: ${advanceCalc.percent}% advance (${formatPrice(advanceCalc.advanceAmount)}) applies only to your Shop-Fabric tailored item(s). Ready-Made items & remaining balance stay Cash on Delivery.`,
+                            `দোকানের ফেব্রিক অগ্রিম নিয়ম: ${fmtNum(advanceCalc.percent)}% অগ্রিম (${formatPrice(advanceCalc.advanceAmount)}) শুধুমাত্র শপ-ফেব্রিক সেলাই আইটেমে প্রযোজ্য। রেডিমেড পোশাক ও বাকি টাকা ক্যাশ অন ডেলিভারি থাকবে।`
+                          )
+                        : t(
+                            `Shop-Fabric Advance Rule: ${advanceCalc.percent}% upfront online payment (${formatPrice(advanceCalc.advanceAmount)}) is required before cutting your cloth.`,
+                            `দোকানের ফেব্রিক অগ্রিম নিয়ম: কাপড় কাটার আগে ${fmtNum(advanceCalc.percent)}% অগ্রিম অনলাইন পেমেন্ট (${formatPrice(advanceCalc.advanceAmount)}) প্রয়োজন।`
+                          )}
                     </p>
-                    <span className={`text-[10px] block mt-1 ${m.disabled ? 'text-[#9A5B06] font-semibold' : 'text-[#434C5E]'}`}>
-                      {m.sub}
+                  </div>
+
+                  {/* Plan Selector: Advance + COD vs 100% Online */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      disabled={!advanceCalc.canUseAdvancePlusCod}
+                      aria-disabled={!advanceCalc.canUseAdvancePlusCod}
+                      onClick={() => {
+                        if (!advanceCalc.canUseAdvancePlusCod) return;
+                        setPaymentPlan('advance_cod');
+                        if (paymentMethod === 'cod') setPaymentMethod('bkash');
+                      }}
+                      className={`p-3 rounded-xl border text-left transition-all ${
+                        !advanceCalc.canUseAdvancePlusCod
+                          ? 'border-[#DCE0E6] bg-[#F6F4EF] opacity-60 cursor-not-allowed'
+                          : effectiveAdvanceOption === 'advance'
+                          ? 'border-[#2C3A52] bg-[#EFECE6]/80 ring-1 ring-[#2C3A52] cursor-pointer'
+                          : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50 cursor-pointer'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#1E2530]">
+                          {t(
+                            `Pay ${advanceCalc.percent}% Advance + COD`,
+                            `${fmtNum(advanceCalc.percent)}% অগ্রিম + বাকি COD`
+                          )}
+                        </span>
+                        <span className="text-xs font-mono tabular-nums font-bold text-[#166534] shrink-0">
+                          {formatPrice(advanceCalc.advanceAmount)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#434C5E] mt-1 font-mono tabular-nums leading-snug">
+                        {advanceCalc.canUseAdvancePlusCod
+                          ? t(
+                              `Online now: ${formatPrice(advanceCalc.advanceAmount)} · Due on delivery: ${formatPrice(advanceCalc.remainingCodAmount)}`,
+                              `এখন অনলাইনে: ${formatPrice(advanceCalc.advanceAmount)} · ডেলিভারিতে বাকি: ${formatPrice(advanceCalc.remainingCodAmount)}`
+                            )
+                          : !isCodAllowed
+                          ? t('COD is disabled in this district', 'এই জেলায় ক্যাশ অন ডেলিভারি বন্ধ')
+                          : t('100% online payment required', '১০০% অনলাইন পেমেন্ট প্রযোজ্য')}
+                      </p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentPlan('full_online');
+                        if (paymentMethod === 'cod') setPaymentMethod('bkash');
+                      }}
+                      className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                        effectiveAdvanceOption === 'full'
+                          ? 'border-[#2C3A52] bg-[#EFECE6]/80 ring-1 ring-[#2C3A52]'
+                          : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#1E2530]">
+                          {t('Pay 100% Online', '১০০% সম্পূর্ণ অনলাইন')}
+                        </span>
+                        <span className="text-xs font-mono tabular-nums font-bold text-[#1E2530] shrink-0">
+                          {formatPrice(grandTotal)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#434C5E] mt-1 leading-snug">
+                        {t(
+                          'Pay the full bill now — nothing to pay on delivery.',
+                          'সম্পূর্ণ বিল এখনই পরিশোধ করুন — ডেলিভারিতে কোনো বাকি থাকবে না।'
+                        )}
+                      </p>
+                    </button>
+                  </div>
+
+                  {/* Online Payment Channel Selector */}
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-semibold text-[#434C5E]">
+                      {t('Choose Online Payment Channel:', 'অনলাইন পেমেন্ট মাধ্যম বেছে নিন:')}
                     </span>
-                  </button>
-                ))}
-              </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        {
+                          id: 'bkash' as const,
+                          label: 'bKash',
+                          sub: effectiveAdvanceOption === 'advance' ? t('Advance Online', 'অনলাইন অগ্রিম') : t('100% Online', '১০০% অনলাইন'),
+                        },
+                        {
+                          id: 'nagad' as const,
+                          label: 'Nagad',
+                          sub: effectiveAdvanceOption === 'advance' ? t('Advance Online', 'অনলাইন অগ্রিম') : t('100% Online', '১০০% অনলাইন'),
+                        },
+                        {
+                          id: 'card' as const,
+                          label: t('Debit / Credit', 'কার্ড পেমেন্ট'),
+                          sub: 'Visa · Master',
+                        },
+                      ].map((m) => (
+                        <button
+                          type="button"
+                          key={m.id}
+                          onClick={() => setPaymentMethod(m.id)}
+                          className={`min-h-[54px] p-2.5 rounded-xl border text-center transition-all cursor-pointer ${
+                            effectiveOnlineMethod === m.id
+                              ? 'border-[#2C3A52] bg-[#EFECE6] ring-1 ring-[#2C3A52] text-[#1E2530]'
+                              : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
+                          }`}
+                        >
+                          <p className="text-xs font-bold leading-tight text-[#1E2530]">{m.label}</p>
+                          <span className="text-[10px] block mt-1 text-[#434C5E]">{m.sub}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
 
-              {!isCodAllowed && (
-                <div
-                  role="status"
-                  className="bg-[#FFF8EB] p-3 rounded-xl border border-[#EBC685] text-xs text-[#7A4704] flex items-start gap-2"
-                >
-                  <AlertCircle className="w-4 h-4 text-[#9A5B06] shrink-0 mt-0.5" />
-                  <span className="leading-snug">
-                    {t(codEligibility.messageEn, codEligibility.messageBn)}
-                  </span>
+                  {!isCodAllowed && (
+                    <div
+                      role="status"
+                      className="bg-[#FFF8EB] p-3 rounded-xl border border-[#EBC685] text-xs text-[#7A4704] flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 text-[#9A5B06] shrink-0 mt-0.5" />
+                      <span className="leading-snug">
+                        {t(codEligibility.messageEn, codEligibility.messageBn)}
+                      </span>
+                    </div>
+                  )}
                 </div>
-              )}
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[
+                      {
+                        id: 'cod' as const,
+                        label: t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি'),
+                        sub: isCodAllowed ? t('Pay on delivery', 'হাতে পেয়ে পরিশোধ') : t('Unavailable', 'বন্ধ রয়েছে'),
+                        disabled: !isCodAllowed,
+                      },
+                      { id: 'bkash' as const, label: 'bKash', sub: t('100% Online', '১০০% অনলাইন'), disabled: false },
+                      { id: 'nagad' as const, label: 'Nagad', sub: t('100% Online', '১০০% অনলাইন'), disabled: false },
+                      { id: 'card' as const, label: t('Debit / Credit', 'কার্ড পেমেন্ট'), sub: 'Visa · Master', disabled: false }
+                    ].map((m) => (
+                      <button
+                        type="button"
+                        key={m.id}
+                        disabled={m.disabled}
+                        aria-disabled={m.disabled}
+                        onClick={() => {
+                          if (m.disabled) return;
+                          setPaymentMethod(m.id);
+                        }}
+                        className={`min-h-[56px] p-3 rounded-xl border text-center transition-all ${
+                          m.disabled
+                            ? 'border-[#DCE0E6] bg-[#F6F4EF] text-[#94A3B8] opacity-60 cursor-not-allowed'
+                            : paymentMethod === m.id
+                            ? 'border-[#2C3A52] bg-[#EFECE6] ring-1 ring-[#2C3A52] text-[#1E2530] cursor-pointer'
+                            : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50 cursor-pointer'
+                        }`}
+                      >
+                        <p className={`text-xs font-bold leading-tight ${m.disabled ? 'text-[#64748B]' : 'text-[#1E2530]'}`}>
+                          {m.label}
+                        </p>
+                        <span className={`text-[10px] block mt-1 ${m.disabled ? 'text-[#9A5B06] font-semibold' : 'text-[#434C5E]'}`}>
+                          {m.sub}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
 
-              {paymentMethod !== 'cod' && (
-                <div className="bg-[#F6F4EF] p-3 rounded-xl border border-[#DCE0E6] text-xs text-[#2C3A52] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0" />
-                  <span>
-                    {t(
-                      'You will be securely redirected to complete 100% online payment for this order.',
-                      'এই অর্ডারের ১০০% অনলাইন পেমেন্ট সম্পন্ন করতে আপনাকে নিরাপদ পেমেন্ট গেটওয়েতে নিয়ে যাওয়া হবে।'
-                    )}
-                  </span>
-                </div>
+                  {!isCodAllowed && (
+                    <div
+                      role="status"
+                      className="bg-[#FFF8EB] p-3 rounded-xl border border-[#EBC685] text-xs text-[#7A4704] flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 text-[#9A5B06] shrink-0 mt-0.5" />
+                      <span className="leading-snug">
+                        {t(codEligibility.messageEn, codEligibility.messageBn)}
+                      </span>
+                    </div>
+                  )}
+
+                  {paymentMethod !== 'cod' && (
+                    <div className="bg-[#F6F4EF] p-3 rounded-xl border border-[#DCE0E6] text-xs text-[#2C3A52] flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                      <span>
+                        {t(
+                          'You will be securely redirected to complete 100% online payment for this order.',
+                          'এই অর্ডারের ১০০% অনলাইন পেমেন্ট সম্পন্ন করতে আপনাকে নিরাপদ পেমেন্ট গেটওয়েতে নিয়ে যাওয়া হবে।'
+                        )}
+                      </span>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
@@ -1397,6 +1596,24 @@ export const CheckoutModal: React.FC = () => {
                 <span>{t('Grand Total Payable', 'সর্বমোট প্রদেয়')}</span>
                 <span className="font-serif-title text-xl">{formatPrice(grandTotal)}</span>
               </div>
+
+              {advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance' && (
+                <div className="mt-2 p-2.5 rounded-xl bg-[#EDF7F0] border border-[#B8E1C6] space-y-1 text-xs">
+                  <div className="flex justify-between font-bold text-[#166534]">
+                    <span>
+                      {t(
+                        `Pay Online Now (${advanceCalc.percent}% Advance)`,
+                        `এখন অনলাইনে অগ্রিম (${fmtNum(advanceCalc.percent)}%)`
+                      )}
+                    </span>
+                    <span className="font-mono tabular-nums">{formatPrice(payableOnlineNow)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-[#1E2530]">
+                    <span>{t('Due on Delivery (COD)', 'ডেলিভারিতে বাকি (COD)')}</span>
+                    <span className="font-mono tabular-nums">{formatPrice(dueOnDeliveryCod)}</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Submit Button */}
@@ -1410,10 +1627,11 @@ export const CheckoutModal: React.FC = () => {
               ) : (
                 <>
                   <span>
-                    {paymentMethod === 'cod'
-                      ? t('Confirm & Place Order', 'অর্ডার নিশ্চিত করুন')
-                      : t('Proceed to 100% Online Payment', '১০০% অনলাইন পেমেন্টে যান')}{' '}
-                    · {formatPrice(grandTotal)}
+                    {!advanceCalc.advanceRequired && paymentMethod === 'cod'
+                      ? `${t('Confirm & Place Order', 'অর্ডার নিশ্চিত করুন')} · ${formatPrice(grandTotal)}`
+                      : advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance'
+                      ? `${t(`Pay ${advanceCalc.percent}% Advance Online`, `${fmtNum(advanceCalc.percent)}% অগ্রিম অনলাইন পেমেন্ট`)} · ${formatPrice(payableOnlineNow)}`
+                      : `${t('Proceed to 100% Online Payment', '১০০% অনলাইন পেমেন্টে যান')} · ${formatPrice(grandTotal)}`}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </>

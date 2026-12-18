@@ -98,7 +98,11 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
           'Could not switch to Cash on Delivery. Please return to checkout.',
           'ক্যাশ অন ডেলিভারিতে পরিবর্তন করা যায়নি। অনুগ্রহ করে চেকআউটে ফিরে যান।'
         );
-      if (errCode === 'COD_NOT_AVAILABLE_FOR_DISTRICT' || /cash on delivery is not available/i.test(String(errMsg))) {
+      if (
+        errCode === 'COD_NOT_AVAILABLE_FOR_DISTRICT' ||
+        errCode === 'ADVANCE_PAYMENT_REQUIRED' ||
+        /cash on delivery is not available|advance payment/i.test(String(errMsg))
+      ) {
         setCodBlockedReason(errMsg);
       }
       toast.error(errMsg);
@@ -107,14 +111,15 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
     }
   };
 
-  // Retry online payment with SSLCommerz
+  // Retry online payment with SSLCommerz (preserving the order's advance vs full choice)
   const handleRetryPayment = async () => {
     if (isBusy) return;
     setIsRetrying(true);
     try {
+      const requestedRetryType = query.get('advance_type') === 'advance' ? 'advance' : undefined;
       const res = await paymentApi.initiatePayment({
         orderNumber,
-        advance_type: 'full',
+        ...(requestedRetryType ? { advance_type: requestedRetryType } : {}),
       });
 
       if (res.GatewayPageURL) {
@@ -222,7 +227,9 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
               {isSwitchingCod ? <Loader2 className="w-4 h-4 animate-spin" /> : <Banknote className="w-4 h-4" />}
               <span>
                 {isCodDisabledOnPage
-                  ? t('COD Unavailable for District', 'এই জেলায় COD বন্ধ রয়েছে')
+                  ? codBlockedReason
+                    ? t('Pure COD Unavailable', 'সম্পূর্ণ COD প্রযোজ্য নয়')
+                    : t('COD Unavailable for District', 'এই জেলায় COD বন্ধ রয়েছে')
                   : t('Confirm with COD', 'ক্যাশ অন ডেলিভারি কনফার্ম করুন')}
               </span>
             </button>

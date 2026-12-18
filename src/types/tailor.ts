@@ -345,7 +345,8 @@ export interface TailorOrder {
   paymentMethod: PaymentMethod;
   paymentStatus: 'pending' | 'paid' | 'advance_paid' | 'pay_on_delivery' | 'cod_pending' | 'cod_collected' | 'failed' | 'cancelled' | 'refunded' | string;
   paymentTrxId?: string;
-  advanceOption?: 'full';
+  advanceOption?: 'full' | 'advance';
+  advancePercent?: number;
   advancePaid?: number;
   balanceDue?: number;
   payableAmount?: number;

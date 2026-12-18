@@ -13,6 +13,7 @@ import {
 } from '../../src/utils/geoDistance';
 import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
+import { calculateDirectShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 
 export const ordersRouter = Router();
@@ -538,6 +539,46 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
 
   const allowedPaymentMethods = new Set(['cod', 'pay_after_pickup', 'sslcommerz', 'bkash', 'nagad', 'rocket', 'card']);
   const resolvedPaymentMethod = allowedPaymentMethods.has(orderData.paymentMethod) ? orderData.paymentMethod : 'cod';
+
+  // Authoritative Shop-Fabric Advance Payment Enforcement
+  const delivCodEligibility = evaluateCodEligibility(delivDistrict, settings.codAllowedDistricts);
+  const advanceCalc = calculateDirectShopFabricAdvance({
+    isShopFabric,
+    grandTotal: resolvedGrandTotal,
+    settings,
+    isCodAllowedInDistrict: delivCodEligibility.allowed,
+  });
+
+  if (advanceCalc.advanceRequired && (resolvedPaymentMethod === 'cod' || resolvedPaymentMethod === 'pay_after_pickup')) {
+    return res.status(400).json({
+      error: `Shop-fabric tailoring orders require a ${advanceCalc.percent}% online advance payment (৳${advanceCalc.advanceAmount}) before cutting. Please pay the advance or 100% online.`,
+      errorBn: `দোকানের ফেব্রিক দিয়ে সেলাই অর্ডারে কাটিং শুরু করার আগে ${advanceCalc.percent}% (৳${advanceCalc.advanceAmount}) অগ্রিম অনলাইন পেমেন্ট বাধ্যতামূলক। অনুগ্রহ করে অগ্রিম অথবা ১০০% অনলাইন পেমেন্ট বেছে নিন।`,
+      code: 'ADVANCE_PAYMENT_REQUIRED',
+      advancePercent: advanceCalc.percent,
+      advanceAmount: advanceCalc.advanceAmount,
+      remainingCodAmount: advanceCalc.remainingCodAmount,
+    });
+  }
+
+  const requestedAdvanceOption = orderData.advanceOption === 'advance' ? 'advance' : 'full';
+  if (advanceCalc.advanceRequired && requestedAdvanceOption === 'advance' && !delivCodEligibility.allowed) {
+    return res.status(400).json({
+      error: delivCodEligibility.messageEn,
+      errorBn: delivCodEligibility.messageBn,
+      code: 'COD_NOT_AVAILABLE_FOR_DISTRICT',
+      district: delivCodEligibility.districtNameEn,
+    });
+  }
+
+  const resolvedAdvanceOption: 'advance' | 'full' =
+    advanceCalc.advanceRequired && requestedAdvanceOption === 'advance' && advanceCalc.canUseAdvancePlusCod
+      ? 'advance'
+      : 'full';
+  const resolvedPayableAmount =
+    advanceCalc.advanceRequired && resolvedAdvanceOption === 'advance'
+      ? advanceCalc.advanceAmount
+      : resolvedGrandTotal;
+
   const resolvedPaymentStatus =
     resolvedPaymentMethod === 'cod' || resolvedPaymentMethod === 'pay_after_pickup'
       ? 'pay_on_delivery'
@@ -590,6 +631,10 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     // Payment details (online orders always start pending until gateway validation)
     paymentMethod: resolvedPaymentMethod,
     paymentStatus: resolvedPaymentStatus,
+    advanceOption: resolvedAdvanceOption,
+    ...(advanceCalc.advanceRequired ? { advancePercent: advanceCalc.percent } : {}),
+    payableAmount: resolvedPayableAmount,
+    advancePaid: 0,
     balanceDue: resolvedGrandTotal,
     paymentTrxId: undefined,
 

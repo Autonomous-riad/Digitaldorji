@@ -14,6 +14,10 @@ import { phonesMatchStrict } from '../lib/security';
 import { requirePermission } from '../lib/permissions';
 import { broadcastServerNotification } from './realtime';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
+import {
+  calculateDirectShopFabricAdvance,
+  calculateCartShopFabricAdvance,
+} from '../../src/utils/shopFabricAdvance';
 
 export const paymentRouter = Router();
 
@@ -81,12 +85,13 @@ function getAppBaseUrl(req: Request): string {
  * Accepts order_id and optional order_data.
  */
 paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
-  const { order_id, orderId, orderNumber, order_data } = req.body;
+  const { order_id, orderId, orderNumber, order_data, advance_type } = req.body;
 
   const targetId = order_id || orderId;
   const targetNumber = orderNumber || order_data?.orderNumber;
 
   let order: any = null;
+  let matchedRmo: any = null;
   let isReadyMadeTarget = false;
   const data = db.getData();
 
@@ -106,6 +111,7 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
     );
     if (rmo) {
       isReadyMadeTarget = true;
+      matchedRmo = rmo;
       order = {
         id: rmo.id,
         orderNumber: rmo.order_number,
@@ -116,6 +122,7 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
         grandTotal: rmo.total,
         paymentMethod: rmo.payment_method,
         paymentStatus: rmo.payment_status,
+        advanceOption: rmo.advance_option,
         currentStage: 'ready_made_confirmed',
         pickupAddress: {
           fullName: rmo.customer_name,
@@ -175,6 +182,36 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
         errorBn: codCheck.messageBn,
         code: 'COD_NOT_AVAILABLE_FOR_DISTRICT',
         district: codCheck.districtNameEn,
+      });
+    }
+
+    // Block switching Shop-Fabric tailoring orders to pure 0%-advance COD when advance rule is active
+    const codSwitchAdvanceCheck = isReadyMadeTarget && matchedRmo
+      ? calculateCartShopFabricAdvance({
+          items: matchedRmo.items || [],
+          grandTotal: Number(matchedRmo.total || 0),
+          discount: Number(matchedRmo.discount || 0),
+          settings: data.settings,
+          isCodAllowedInDistrict: codCheck.allowed,
+        })
+      : calculateDirectShopFabricAdvance({
+          isShopFabric:
+            order.fabricSource === 'shop_fabric' ||
+            order.fabricDetails?.fabricSource === 'shop_fabric' ||
+            order.orderType === 'fabric_and_tailoring',
+          grandTotal: Number(order.grandTotal || 0),
+          settings: data.settings,
+          isCodAllowedInDistrict: codCheck.allowed,
+        });
+
+    if (codSwitchAdvanceCheck.advanceRequired) {
+      return res.status(400).json({
+        error: `Shop-fabric tailoring orders require a ${codSwitchAdvanceCheck.percent}% online advance payment (৳${codSwitchAdvanceCheck.advanceAmount}). Pure Cash on Delivery is not available.`,
+        errorBn: `দোকানের ফেব্রিক দিয়ে সেলাই অর্ডারে ${codSwitchAdvanceCheck.percent}% (৳${codSwitchAdvanceCheck.advanceAmount}) অগ্রিম অনলাইন পেমেন্ট প্রয়োজন। সম্পূর্ণ ক্যাশ অন ডেলিভারি প্রযোজ্য নয়।`,
+        code: 'ADVANCE_PAYMENT_REQUIRED',
+        advancePercent: codSwitchAdvanceCheck.percent,
+        advanceAmount: codSwitchAdvanceCheck.advanceAmount,
+        remainingCodAmount: codSwitchAdvanceCheck.remainingCodAmount,
       });
     }
 
@@ -256,9 +293,53 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
     });
   }
 
-  // Online payments always charge the full order amount
+  // Authoritative online payable calculation (supports Shop-Fabric Advance + COD or 100% Full Online)
   const totalAmount = Number(order.grandTotal || 0);
-  const payableAmount = totalAmount;
+  const onlineDeliveryDistrict =
+    order.deliverySameAsPickup === false && order.deliveryAddress?.district
+      ? order.deliveryAddress.district
+      : order.deliveryAddress?.district || order.pickupAddress?.district || order.pickupAddress?.division;
+  const onlineCodCheck = evaluateCodEligibility(onlineDeliveryDistrict, data.settings?.codAllowedDistricts);
+  const onlineAdvanceCalc = isReadyMadeTarget && matchedRmo
+    ? calculateCartShopFabricAdvance({
+        items: matchedRmo.items || [],
+        grandTotal: totalAmount,
+        discount: Number(matchedRmo.discount || 0),
+        settings: data.settings,
+        isCodAllowedInDistrict: onlineCodCheck.allowed,
+      })
+    : calculateDirectShopFabricAdvance({
+        isShopFabric:
+          order.fabricSource === 'shop_fabric' ||
+          order.fabricDetails?.fabricSource === 'shop_fabric' ||
+          order.orderType === 'fabric_and_tailoring',
+        grandTotal: totalAmount,
+        settings: data.settings,
+        isCodAllowedInDistrict: onlineCodCheck.allowed,
+      });
+
+  const requestedAdvanceType =
+    advance_type === 'advance' || (!advance_type && order.advanceOption === 'advance')
+      ? 'advance'
+      : 'full';
+
+  if (requestedAdvanceType === 'advance' && onlineAdvanceCalc.advanceRequired && !onlineCodCheck.allowed) {
+    return res.status(400).json({
+      error: onlineCodCheck.messageEn,
+      errorBn: onlineCodCheck.messageBn,
+      code: 'COD_NOT_AVAILABLE_FOR_DISTRICT',
+      district: onlineCodCheck.districtNameEn,
+    });
+  }
+
+  const effectiveAdvanceType: 'advance' | 'full' =
+    requestedAdvanceType === 'advance' && onlineAdvanceCalc.advanceRequired && onlineAdvanceCalc.canUseAdvancePlusCod
+      ? 'advance'
+      : 'full';
+
+  const payableAmount =
+    effectiveAdvanceType === 'advance' ? onlineAdvanceCalc.advanceAmount : totalAmount;
+  const remainingCodAmount = Math.max(0, Math.round(totalAmount - payableAmount));
 
   const appBaseUrl = getAppBaseUrl(req);
   const tran_id = `${order.orderNumber}-${Date.now().toString(36)}`;
@@ -288,7 +369,7 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
       product_profile: 'general',
       value_a: order.orderNumber,
       value_b: order.id,
-      value_c: 'full',
+      value_c: effectiveAdvanceType,
       value_d: String(payableAmount),
     });
 
@@ -298,13 +379,21 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
         const o = d.orders.find(item => item.id === order.id);
         if (o) {
           o.latestTranId = tran_id;
-          o.advanceOption = 'full';
+          o.advanceOption = effectiveAdvanceType;
+          if (onlineAdvanceCalc.advanceRequired) {
+            o.advancePercent = onlineAdvanceCalc.percent;
+          }
           o.payableAmount = payableAmount;
           o.paymentMethod = 'sslcommerz';
         }
         const rmo = (d.ready_made_orders || []).find(item => item.id === order.id || item.order_number === order.orderNumber);
         if (rmo) {
           (rmo as any).latest_tran_id = tran_id;
+          rmo.advance_option = effectiveAdvanceType;
+          if (onlineAdvanceCalc.advanceRequired) {
+            rmo.advance_percent = onlineAdvanceCalc.percent;
+          }
+          rmo.payable_amount = payableAmount;
         }
       });
 
@@ -316,7 +405,9 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
         orderId: order.id,
         payableAmount,
         totalAmount,
-        advanceType: 'full',
+        remainingCodAmount,
+        advanceType: effectiveAdvanceType,
+        advancePercent: onlineAdvanceCalc.advanceRequired ? onlineAdvanceCalc.percent : undefined,
         isSimulated: initResult.isSimulated || false,
       });
     }
@@ -367,6 +458,8 @@ async function processSuccessfulPayment(payload: any, res: Response) {
   let matchedOrder: any = null;
   let matchedReadyMadeOrder: any = null;
   let notFound = false;
+  let wasAdvancePaid = false;
+  let finalBalanceDue = 0;
 
   db.mutate(d => {
     // 1. Find bespoke order
@@ -401,6 +494,13 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         ((effectiveTrxId && p.provider_txn_id === effectiveTrxId) || (val_id && p.raw_response?.val_id === val_id))
     );
     if (alreadyRecorded) {
+      if (matchedOrder) {
+        wasAdvancePaid = matchedOrder.paymentStatus === 'advance_paid';
+        finalBalanceDue = Number(matchedOrder.balanceDue || 0);
+      } else if (matchedReadyMadeOrder) {
+        wasAdvancePaid = matchedReadyMadeOrder.payment_status === 'advance_paid';
+        finalBalanceDue = Number(matchedReadyMadeOrder.balance_due || 0);
+      }
       return;
     }
 
@@ -409,9 +509,21 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         redeductBespokeOrderInventory(d, matchedOrder, 'Online Payment Retry Succeeded');
       }
 
-      matchedOrder.paymentStatus = 'paid';
+      const orderGrandTotal = Number(matchedOrder.grandTotal || 0);
+      const isPartialAdvance =
+        (advanceType === 'advance' || matchedOrder.advanceOption === 'advance') &&
+        verifiedAmount > 0 &&
+        verifiedAmount < orderGrandTotal;
+      const nextPayStatus = isPartialAdvance ? 'advance_paid' : 'paid';
+      const nextBalance = isPartialAdvance ? Math.max(0, Math.round(orderGrandTotal - verifiedAmount)) : 0;
+
+      wasAdvancePaid = isPartialAdvance;
+      finalBalanceDue = nextBalance;
+
+      matchedOrder.paymentStatus = nextPayStatus;
       matchedOrder.advancePaid = verifiedAmount;
-      matchedOrder.balanceDue = 0;
+      matchedOrder.balanceDue = nextBalance;
+      matchedOrder.advanceOption = isPartialAdvance ? 'advance' : 'full';
 
       matchedOrder.paymentMethod = 'sslcommerz';
       matchedOrder.paymentTrxId = effectiveTrxId;
@@ -428,7 +540,6 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         isShopFabricOrder &&
         (matchedOrder.currentStage === 'fabric_received' || matchedOrder.currentStage === 'fabric_received_at_shop')
       ) {
-        // If website fabric order was waiting at fabric_received_at_shop for online payment, advance to cutting_in_progress
         matchedOrder.currentStage = 'cutting_in_progress';
         matchedOrder.status = 'cutting_in_progress';
       }
@@ -438,8 +549,12 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       matchedOrder.statusHistory.push({
         stage: matchedOrder.currentStage,
         timestamp: new Date().toISOString(),
-        noteEn: `Online payment of ৳${verifiedAmount} confirmed via SSLCommerz (${valData.card_type || 'Payment Gateway'}, TrxID: ${matchedOrder.paymentTrxId})`,
-        noteBn: `পেমেন্ট সফল হয়েছে ৳${verifiedAmount} (এসএসএলকমার্জ ট্রানজেকশন: ${matchedOrder.paymentTrxId})`,
+        noteEn: isPartialAdvance
+          ? `Online advance of ৳${verifiedAmount} confirmed via SSLCommerz (Remaining COD: ৳${nextBalance}, TrxID: ${matchedOrder.paymentTrxId})`
+          : `Online payment of ৳${verifiedAmount} confirmed via SSLCommerz (${valData.card_type || 'Payment Gateway'}, TrxID: ${matchedOrder.paymentTrxId})`,
+        noteBn: isPartialAdvance
+          ? `অগ্রিম অনলাইন পেমেন্ট ৳${verifiedAmount} সফল হয়েছে (ডেলিভারিতে বাকি COD: ৳${nextBalance}, TrxID: ${matchedOrder.paymentTrxId})`
+          : `পেমেন্ট সফল হয়েছে ৳${verifiedAmount} (এসএসএলকমার্জ ট্রানজেকশন: ${matchedOrder.paymentTrxId})`,
       });
 
       const paymentRow: Payment = {
@@ -448,13 +563,15 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         provider: 'sslcommerz',
         provider_txn_id: effectiveTrxId,
         amount: verifiedAmount,
-        status: 'paid',
+        status: nextPayStatus,
         raw_response: valData,
         created_at: new Date().toISOString(),
       };
       d.payments.unshift(paymentRow);
 
-      const smsTemplate = `পেমেন্ট সফল হয়েছে ৳${verifiedAmount}। অর্ডার নং: ${matchedOrder.orderNumber}। ডিজিটাল দর্জিতে আপনার অর্ডারটি এখন প্রস্তুত করা হচ্ছে।`;
+      const smsTemplate = isPartialAdvance
+        ? `অগ্রিম পেমেন্ট সফল হয়েছে ৳${verifiedAmount}। ডেলিভারির সময় বাকি ৳${nextBalance} (COD)। অর্ডার নং: ${matchedOrder.orderNumber}। ডিজিটাল দর্জিতে আপনার অর্ডারটি এখন প্রস্তুত করা হচ্ছে।`
+        : `পেমেন্ট সফল হয়েছে ৳${verifiedAmount}। অর্ডার নং: ${matchedOrder.orderNumber}। ডিজিটাল দর্জিতে আপনার অর্ডারটি এখন প্রস্তুত করা হচ্ছে।`;
       const notification: Notification = {
         id: `notif-${Date.now().toString(36)}`,
         order_id: matchedOrder.id,
@@ -468,7 +585,7 @@ async function processSuccessfulPayment(payload: any, res: Response) {
 
       const relOrder = d.relational_orders?.find(ro => ro.order_number === matchedOrder.orderNumber || ro.id === matchedOrder.id);
       if (relOrder) {
-        relOrder.payment_status = 'paid';
+        relOrder.payment_status = nextPayStatus;
         relOrder.updated_at = new Date().toISOString();
       }
     } else if (matchedReadyMadeOrder) {
@@ -476,7 +593,21 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         redeductReadyMadeOrderInventory(d, matchedReadyMadeOrder, 'Online Payment Retry Succeeded');
       }
 
-      matchedReadyMadeOrder.payment_status = 'paid';
+      const rmGrandTotal = Number(matchedReadyMadeOrder.total || 0);
+      const isPartialAdvance =
+        (advanceType === 'advance' || matchedReadyMadeOrder.advance_option === 'advance') &&
+        verifiedAmount > 0 &&
+        verifiedAmount < rmGrandTotal;
+      const nextPayStatus = isPartialAdvance ? 'advance_paid' : 'paid';
+      const nextBalance = isPartialAdvance ? Math.max(0, Math.round(rmGrandTotal - verifiedAmount)) : 0;
+
+      wasAdvancePaid = isPartialAdvance;
+      finalBalanceDue = nextBalance;
+
+      matchedReadyMadeOrder.payment_status = nextPayStatus;
+      matchedReadyMadeOrder.advance_paid = verifiedAmount;
+      matchedReadyMadeOrder.balance_due = nextBalance;
+      matchedReadyMadeOrder.advance_option = isPartialAdvance ? 'advance' : 'full';
       matchedReadyMadeOrder.order_status = 'Confirmed';
       matchedReadyMadeOrder.payment_method = valData.card_type || payload.card_type || 'sslcommerz';
       matchedReadyMadeOrder.payment_trx_id = effectiveTrxId;
@@ -486,10 +617,13 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       matchedReadyMadeOrder.status_history.push({
         status: 'Confirmed',
         timestamp: new Date().toISOString(),
-        note: `Online payment of ৳${verifiedAmount} confirmed via SSLCommerz (${valData.card_type || 'Payment Gateway'}, TrxID: ${matchedReadyMadeOrder.payment_trx_id})`
+        note: isPartialAdvance
+          ? `Online advance of ৳${verifiedAmount} confirmed via SSLCommerz (Remaining COD: ৳${nextBalance}, TrxID: ${matchedReadyMadeOrder.payment_trx_id})`
+          : `Online payment of ৳${verifiedAmount} confirmed via SSLCommerz (${valData.card_type || 'Payment Gateway'}, TrxID: ${matchedReadyMadeOrder.payment_trx_id})`
       });
 
       // Synchronize any linked child workshop tailoring orders created from a Mixed Cart
+      const advancePct = Number(matchedReadyMadeOrder.advance_percent || 50);
       for (const childOrder of d.orders) {
         if (childOrder.parentCartOrderNumber === matchedReadyMadeOrder.order_number) {
           const isChildShopFab =
@@ -498,17 +632,41 @@ async function processSuccessfulPayment(payload: any, res: Response) {
             childOrder.currentStage = isChildShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
             childOrder.status = isChildShopFab ? 'cutting_in_progress' : 'active';
           }
-          childOrder.paymentStatus = 'paid';
-          childOrder.paymentMethod = 'sslcommerz';
-          childOrder.paymentTrxId = effectiveTrxId;
-          childOrder.advancePaid = childOrder.grandTotal;
-          childOrder.balanceDue = 0;
+          if (isPartialAdvance) {
+            if (isChildShopFab) {
+              const childAdv = Math.min(
+                Number(childOrder.grandTotal || 0),
+                Math.round((Number(childOrder.grandTotal || 0) * advancePct) / 100)
+              );
+              childOrder.paymentStatus = 'advance_paid';
+              childOrder.paymentMethod = 'sslcommerz';
+              childOrder.paymentTrxId = effectiveTrxId;
+              childOrder.advanceOption = 'advance';
+              childOrder.advancePaid = childAdv;
+              childOrder.balanceDue = Math.max(0, Number(childOrder.grandTotal || 0) - childAdv);
+            } else {
+              childOrder.paymentStatus = 'cod_pending';
+              childOrder.paymentMethod = 'cod';
+              childOrder.advancePaid = 0;
+              childOrder.balanceDue = Number(childOrder.grandTotal || 0);
+            }
+          } else {
+            childOrder.paymentStatus = 'paid';
+            childOrder.paymentMethod = 'sslcommerz';
+            childOrder.paymentTrxId = effectiveTrxId;
+            childOrder.advancePaid = childOrder.grandTotal;
+            childOrder.balanceDue = 0;
+          }
           if (!childOrder.statusHistory) childOrder.statusHistory = [];
           childOrder.statusHistory.push({
             stage: childOrder.currentStage,
             timestamp: new Date().toISOString(),
-            noteEn: `Online payment confirmed via parent cart order #${matchedReadyMadeOrder.order_number} (TrxID: ${effectiveTrxId})`,
-            noteBn: `প্যারেন্ট কার্ট অর্ডার #${matchedReadyMadeOrder.order_number}-এর মাধ্যমে অনলাইন পেমেন্ট নিশ্চিত হয়েছে।`
+            noteEn: isPartialAdvance && isChildShopFab
+              ? `Online advance confirmed via parent cart order #${matchedReadyMadeOrder.order_number} (TrxID: ${effectiveTrxId})`
+              : `Online payment confirmed via parent cart order #${matchedReadyMadeOrder.order_number} (TrxID: ${effectiveTrxId})`,
+            noteBn: isPartialAdvance && isChildShopFab
+              ? `প্যারেন্ট কার্ট অর্ডার #${matchedReadyMadeOrder.order_number}-এর মাধ্যমে অগ্রিম পেমেন্ট নিশ্চিত হয়েছে।`
+              : `প্যারেন্ট কার্ট অর্ডার #${matchedReadyMadeOrder.order_number}-এর মাধ্যমে অনলাইন পেমেন্ট নিশ্চিত হয়েছে।`
           });
         }
       }
@@ -519,13 +677,15 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         provider: 'sslcommerz',
         provider_txn_id: effectiveTrxId,
         amount: verifiedAmount,
-        status: 'paid',
+        status: nextPayStatus,
         raw_response: valData,
         created_at: new Date().toISOString(),
       };
       d.payments.unshift(paymentRow);
 
-      const smsTemplate = `পেমেন্ট সফল হয়েছে ৳${verifiedAmount}। অর্ডার নং: ${matchedReadyMadeOrder.order_number}। ডিজিটাল দর্জিতে আপনার অর্ডারটি কনফার্ম করা হয়েছে।`;
+      const smsTemplate = isPartialAdvance
+        ? `অগ্রিম পেমেন্ট সফল হয়েছে ৳${verifiedAmount}। ডেলিভারির সময় বাকি ৳${nextBalance} (COD)। অর্ডার নং: ${matchedReadyMadeOrder.order_number}। ডিজিটাল দর্জিতে আপনার অর্ডারটি কনফার্ম করা হয়েছে।`
+        : `পেমেন্ট সফল হয়েছে ৳${verifiedAmount}। অর্ডার নং: ${matchedReadyMadeOrder.order_number}। ডিজিটাল দর্জিতে আপনার অর্ডারটি কনফার্ম করা হয়েছে।`;
       const notification: Notification = {
         id: `notif-${Date.now().toString(36)}`,
         order_id: matchedReadyMadeOrder.id,
@@ -555,10 +715,14 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         customerEmail: liveOrder.customerEmail || liveOrder.customer_email,
         customerName: liveOrder.customerName || liveOrder.customer_name,
         stage: liveStage,
-        stageTitleEn: 'Payment Confirmed',
-        stageTitleBn: 'পেমেন্ট নিশ্চিত হয়েছে',
-        messageEn: `Online payment of ৳${verifiedAmount} confirmed for order #${liveOrder.orderNumber || liveOrder.order_number}.`,
-        messageBn: `অর্ডার #${liveOrder.orderNumber || liveOrder.order_number}-এর জন্য ৳${verifiedAmount} পেমেন্ট নিশ্চিত হয়েছে।`,
+        stageTitleEn: wasAdvancePaid ? 'Advance Payment Confirmed' : 'Payment Confirmed',
+        stageTitleBn: wasAdvancePaid ? 'অগ্রিম পেমেন্ট নিশ্চিত হয়েছে' : 'পেমেন্ট নিশ্চিত হয়েছে',
+        messageEn: wasAdvancePaid
+          ? `Online advance of ৳${verifiedAmount} confirmed for order #${liveOrder.orderNumber || liveOrder.order_number} (COD due: ৳${finalBalanceDue}).`
+          : `Online payment of ৳${verifiedAmount} confirmed for order #${liveOrder.orderNumber || liveOrder.order_number}.`,
+        messageBn: wasAdvancePaid
+          ? `অর্ডার #${liveOrder.orderNumber || liveOrder.order_number}-এর জন্য ৳${verifiedAmount} অগ্রিম পেমেন্ট নিশ্চিত হয়েছে (ডেলিভারিতে বাকি: ৳${finalBalanceDue})।`
+          : `অর্ডার #${liveOrder.orderNumber || liveOrder.order_number}-এর জন্য ৳${verifiedAmount} পেমেন্ট নিশ্চিত হয়েছে।`,
         timestamp: new Date().toISOString(),
         read: false,
         iconType: 'ready'
@@ -570,7 +734,8 @@ async function processSuccessfulPayment(payload: any, res: Response) {
   const redirectOrderNumber = matchedReadyMadeOrder?.order_number || matchedOrder?.orderNumber || orderNumber || 'success';
   const trxId = valData.bank_tran_id || valData.tran_id || tran_id || '';
   const redirectPhone = matchedReadyMadeOrder?.customer_phone || matchedOrder?.customerPhone || matchedOrder?.pickupAddress?.phone || '';
-  return res.redirect(`/order/${redirectOrderNumber}/success?tran_id=${encodeURIComponent(trxId)}&amount=${verifiedAmount}${redirectPhone ? `&phone=${encodeURIComponent(redirectPhone)}` : ''}`);
+  const advanceQuery = wasAdvancePaid ? `&advance_type=advance&balance_due=${finalBalanceDue}` : '';
+  return res.redirect(`/order/${redirectOrderNumber}/success?tran_id=${encodeURIComponent(trxId)}&amount=${verifiedAmount}${advanceQuery}${redirectPhone ? `&phone=${encodeURIComponent(redirectPhone)}` : ''}`);
 }
 
 /**
@@ -757,7 +922,7 @@ paymentRouter.get('/cancel', (req: Request, res: Response) => {
  * Handles both bespoke orders and Ready-Made / mixed-cart orders (plus linked child orders).
  */
 paymentRouter.post('/ipn', async (req: Request, res: Response) => {
-  const { val_id, tran_id, status, value_a, value_b, amount } = req.body;
+  const { val_id, tran_id, status, value_a, value_b, value_c, amount } = req.body;
   console.log(`[SSLCommerz IPN] received for tran_id: ${tran_id}, status: ${status}, val_id: ${val_id}`);
 
   if (val_id && (status === 'VALID' || status === 'VALIDATED')) {
@@ -803,32 +968,50 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
             order.currentStage = isShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
             order.status = isShopFab ? 'cutting_in_progress' : 'active';
           }
-          order.paymentStatus = 'paid';
+          const orderGrandTotal = Number(order.grandTotal || 0);
+          const isPartialAdvance =
+            (value_c === 'advance' || order.advanceOption === 'advance') &&
+            verifiedAmount > 0 &&
+            verifiedAmount < orderGrandTotal;
+          const nextPayStatus = isPartialAdvance ? 'advance_paid' : 'paid';
+          const nextBalance = isPartialAdvance ? Math.max(0, Math.round(orderGrandTotal - verifiedAmount)) : 0;
+
+          order.paymentStatus = nextPayStatus;
           order.paymentMethod = 'sslcommerz';
           order.paymentTrxId = effectiveTrxId;
-          order.advancePaid = verifiedAmount || order.grandTotal;
-          order.balanceDue = 0;
+          order.advancePaid = verifiedAmount || orderGrandTotal;
+          order.balanceDue = nextBalance;
 
           d.payments.unshift({
             id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`,
             order_id: order.id,
             provider: 'sslcommerz',
             provider_txn_id: effectiveTrxId,
-            amount: verifiedAmount || Number(order.grandTotal || 0),
-            status: 'paid',
+            amount: verifiedAmount || orderGrandTotal,
+            status: nextPayStatus,
             raw_response: valData,
             created_at: new Date().toISOString(),
           });
           const relOrder = d.relational_orders?.find(ro => ro.order_number === order.orderNumber || ro.id === order.id);
           if (relOrder) {
-            relOrder.payment_status = 'paid';
+            relOrder.payment_status = nextPayStatus;
             relOrder.updated_at = new Date().toISOString();
           }
         } else if (rmo) {
           if ((rmo as any).inventoryRestocked) {
             redeductReadyMadeOrderInventory(d, rmo, 'IPN Payment Confirmation');
           }
-          rmo.payment_status = 'paid';
+          const rmGrandTotal = Number(rmo.total || 0);
+          const isPartialAdvance =
+            (value_c === 'advance' || rmo.advance_option === 'advance') &&
+            verifiedAmount > 0 &&
+            verifiedAmount < rmGrandTotal;
+          const nextPayStatus = isPartialAdvance ? 'advance_paid' : 'paid';
+          const nextBalance = isPartialAdvance ? Math.max(0, Math.round(rmGrandTotal - verifiedAmount)) : 0;
+
+          rmo.payment_status = nextPayStatus;
+          rmo.advance_paid = verifiedAmount || rmGrandTotal;
+          rmo.balance_due = nextBalance;
           rmo.order_status = 'Confirmed';
           const rawCardType = String(valData.card_type || '').toLowerCase();
           rmo.payment_method = rawCardType.includes('bkash')
@@ -843,9 +1026,12 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
           rmo.status_history.push({
             status: 'Confirmed',
             timestamp: new Date().toISOString(),
-            note: `Online payment confirmed via SSLCommerz IPN (TrxID: ${effectiveTrxId})`
+            note: isPartialAdvance
+              ? `Online advance of ৳${verifiedAmount} confirmed via SSLCommerz IPN (Remaining COD: ৳${nextBalance}, TrxID: ${effectiveTrxId})`
+              : `Online payment confirmed via SSLCommerz IPN (TrxID: ${effectiveTrxId})`
           });
 
+          const advancePct = Number(rmo.advance_percent || 50);
           for (const childOrder of d.orders) {
             if (childOrder.parentCartOrderNumber === rmo.order_number) {
               const isChildShopFab = childOrder.fabricSource === 'shop_fabric' || childOrder.fabricDetails?.fabricSource === 'shop_fabric';
@@ -853,11 +1039,31 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
                 childOrder.currentStage = isChildShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
                 childOrder.status = isChildShopFab ? 'cutting_in_progress' : 'active';
               }
-              childOrder.paymentStatus = 'paid';
-              childOrder.paymentMethod = 'sslcommerz';
-              childOrder.paymentTrxId = effectiveTrxId;
-              childOrder.advancePaid = childOrder.grandTotal;
-              childOrder.balanceDue = 0;
+              if (isPartialAdvance) {
+                if (isChildShopFab) {
+                  const childAdv = Math.min(
+                    Number(childOrder.grandTotal || 0),
+                    Math.round((Number(childOrder.grandTotal || 0) * advancePct) / 100)
+                  );
+                  childOrder.paymentStatus = 'advance_paid';
+                  childOrder.paymentMethod = 'sslcommerz';
+                  childOrder.paymentTrxId = effectiveTrxId;
+                  childOrder.advanceOption = 'advance';
+                  childOrder.advancePaid = childAdv;
+                  childOrder.balanceDue = Math.max(0, Number(childOrder.grandTotal || 0) - childAdv);
+                } else {
+                  childOrder.paymentStatus = 'cod_pending';
+                  childOrder.paymentMethod = 'cod';
+                  childOrder.advancePaid = 0;
+                  childOrder.balanceDue = Number(childOrder.grandTotal || 0);
+                }
+              } else {
+                childOrder.paymentStatus = 'paid';
+                childOrder.paymentMethod = 'sslcommerz';
+                childOrder.paymentTrxId = effectiveTrxId;
+                childOrder.advancePaid = childOrder.grandTotal;
+                childOrder.balanceDue = 0;
+              }
             }
           }
 
@@ -866,8 +1072,8 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
             order_id: rmo.id,
             provider: 'sslcommerz',
             provider_txn_id: effectiveTrxId,
-            amount: verifiedAmount || Number(rmo.total || 0),
-            status: 'paid',
+            amount: verifiedAmount || rmGrandTotal,
+            status: nextPayStatus,
             raw_response: valData,
             created_at: new Date().toISOString(),
           });
