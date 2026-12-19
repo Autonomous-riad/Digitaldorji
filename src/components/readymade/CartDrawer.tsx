@@ -52,14 +52,8 @@ export const CartDrawer: React.FC = () => {
         window.clearTimeout(clearTimerRef.current);
         clearTimerRef.current = null;
       }
-      return;
     }
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsCartOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCartOpen, setIsCartOpen]);
+  }, [isCartOpen]);
 
   useEffect(() => {
     if (cart.length === 0) {
@@ -173,7 +167,7 @@ export const CartDrawer: React.FC = () => {
   }
 
   return (
-    <ViewportPortal>
+    <ViewportPortal onClose={() => setIsCartOpen(false)}>
       <div className="fixed inset-0 z-[60] overflow-hidden overscroll-contain">
         {/* Backdrop */}
         <div

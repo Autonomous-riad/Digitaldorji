@@ -146,6 +146,11 @@ interface TailorContextType {
     nationwideCourierFee: number;
     freePickupZones?: FreePickupZone[];
     codAllowedDistricts?: string[];
+    disabledDistricts?: string[];
+    disabledThanas?: string[];
+    disabledLocalZoneIds?: string[];
+    disabledAreaNoticeEn?: string;
+    disabledAreaNoticeBn?: string;
     shopFabricAdvanceEnabled: boolean;
     shopFabricAdvancePercent: number;
     homepageCustomization?: HomepageCustomizationConfig;
@@ -540,6 +545,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     nationwideCourierFee: number;
     freePickupZones?: FreePickupZone[];
     codAllowedDistricts?: string[];
+    disabledDistricts?: string[];
+    disabledThanas?: string[];
+    disabledLocalZoneIds?: string[];
+    disabledAreaNoticeEn?: string;
+    disabledAreaNoticeBn?: string;
     shopFabricAdvanceEnabled: boolean;
     shopFabricAdvancePercent: number;
     homepageCustomization?: HomepageCustomizationConfig;
@@ -564,6 +574,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     chattogramCityDeliveryFee: 60,
     nationwideCourierFee: 130,
     freePickupZones: DEFAULT_FREE_PICKUP_ZONES,
+    disabledDistricts: [],
+    disabledThanas: [],
+    disabledLocalZoneIds: [],
+    disabledAreaNoticeEn: '',
+    disabledAreaNoticeBn: '',
     shopFabricAdvanceEnabled: true,
     shopFabricAdvancePercent: 50
   });
@@ -591,6 +606,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       nationwideCourierFee: typeof newSettings.nationwideCourierFee === 'number' ? newSettings.nationwideCourierFee : prev.nationwideCourierFee,
       freePickupZones: Array.isArray(newSettings.freePickupZones) ? newSettings.freePickupZones : prev.freePickupZones,
       codAllowedDistricts: Array.isArray(newSettings.codAllowedDistricts) ? newSettings.codAllowedDistricts : prev.codAllowedDistricts,
+      disabledDistricts: Array.isArray(newSettings.disabledDistricts) ? newSettings.disabledDistricts : prev.disabledDistricts,
+      disabledThanas: Array.isArray(newSettings.disabledThanas) ? newSettings.disabledThanas : prev.disabledThanas,
+      disabledLocalZoneIds: Array.isArray(newSettings.disabledLocalZoneIds) ? newSettings.disabledLocalZoneIds : prev.disabledLocalZoneIds,
+      disabledAreaNoticeEn: typeof newSettings.disabledAreaNoticeEn === 'string' ? newSettings.disabledAreaNoticeEn : prev.disabledAreaNoticeEn,
+      disabledAreaNoticeBn: typeof newSettings.disabledAreaNoticeBn === 'string' ? newSettings.disabledAreaNoticeBn : prev.disabledAreaNoticeBn,
       shopFabricAdvanceEnabled: typeof newSettings.shopFabricAdvanceEnabled === 'boolean' ? newSettings.shopFabricAdvanceEnabled : prev.shopFabricAdvanceEnabled,
       shopFabricAdvancePercent: typeof newSettings.shopFabricAdvancePercent === 'number' ? newSettings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent
     }));
@@ -652,6 +672,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee,
               freePickupZones: Array.isArray(sData.settings.freePickupZones) ? sData.settings.freePickupZones : prev.freePickupZones,
               codAllowedDistricts: Array.isArray(sData.settings.codAllowedDistricts) ? sData.settings.codAllowedDistricts : prev.codAllowedDistricts,
+              disabledDistricts: Array.isArray(sData.settings.disabledDistricts) ? sData.settings.disabledDistricts : prev.disabledDistricts,
+              disabledThanas: Array.isArray(sData.settings.disabledThanas) ? sData.settings.disabledThanas : prev.disabledThanas,
+              disabledLocalZoneIds: Array.isArray(sData.settings.disabledLocalZoneIds) ? sData.settings.disabledLocalZoneIds : prev.disabledLocalZoneIds,
+              disabledAreaNoticeEn: typeof sData.settings.disabledAreaNoticeEn === 'string' ? sData.settings.disabledAreaNoticeEn : prev.disabledAreaNoticeEn,
+              disabledAreaNoticeBn: typeof sData.settings.disabledAreaNoticeBn === 'string' ? sData.settings.disabledAreaNoticeBn : prev.disabledAreaNoticeBn,
               shopFabricAdvanceEnabled: typeof sData.settings.shopFabricAdvanceEnabled === 'boolean' ? sData.settings.shopFabricAdvanceEnabled : prev.shopFabricAdvanceEnabled,
               shopFabricAdvancePercent: typeof sData.settings.shopFabricAdvancePercent === 'number' ? sData.settings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent
             }));

@@ -17,7 +17,9 @@ import {
 import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from '../maps/StoreFreeZoneMap';
 import { AdminCodDistrictsCard } from './AdminCodDistrictsCard';
 import { AdminShopFabricAdvanceCard } from './AdminShopFabricAdvanceCard';
+import { AdminServiceAreaControlCard } from './AdminServiceAreaControlCard';
 import { resolveEffectiveCodAllowedDistricts } from '../../utils/codEligibility';
+import { resolveEffectiveAreaAvailabilityConfig } from '../../utils/areaAvailability';
 import { resolveShopFabricAdvanceConfig } from '../../utils/shopFabricAdvance';
 import { toast } from 'sonner';
 import {
@@ -50,7 +52,7 @@ const FEE_AND_DAY_FIELDS = [
   'nationwideCourierFee',
 ] as const;
 
-type MobileZoneSection = 'map' | 'zones' | 'fees' | 'cod';
+type MobileZoneSection = 'map' | 'zones' | 'availability' | 'fees' | 'cod';
 
 export const AdminLocationsZonesSettings: React.FC = () => {
   const { user } = useAuth();
@@ -108,6 +110,16 @@ export const AdminLocationsZonesSettings: React.FC = () => {
         chattogramCityDeliveryFee: raw.chattogramCityDeliveryFee ?? 60,
         nationwideCourierFee: raw.nationwideCourierFee ?? 130,
         codAllowedDistricts: resolveEffectiveCodAllowedDistricts(raw.codAllowedDistricts),
+        ...(() => {
+          const areaCfg = resolveEffectiveAreaAvailabilityConfig(raw);
+          return {
+            disabledDistricts: areaCfg.disabledDistricts,
+            disabledThanas: areaCfg.disabledThanas,
+            disabledLocalZoneIds: areaCfg.disabledLocalZoneIds,
+            disabledAreaNoticeEn: areaCfg.disabledAreaNoticeEn,
+            disabledAreaNoticeBn: areaCfg.disabledAreaNoticeBn,
+          };
+        })(),
         ...(() => {
           const adv = resolveShopFabricAdvanceConfig(raw);
           return {
@@ -227,6 +239,12 @@ export const AdminLocationsZonesSettings: React.FC = () => {
       });
     }
     next.codAllowedDistricts = resolveEffectiveCodAllowedDistricts(next.codAllowedDistricts);
+    const resolvedAreaCfg = resolveEffectiveAreaAvailabilityConfig(next);
+    next.disabledDistricts = resolvedAreaCfg.disabledDistricts;
+    next.disabledThanas = resolvedAreaCfg.disabledThanas;
+    next.disabledLocalZoneIds = resolvedAreaCfg.disabledLocalZoneIds;
+    next.disabledAreaNoticeEn = resolvedAreaCfg.disabledAreaNoticeEn;
+    next.disabledAreaNoticeBn = resolvedAreaCfg.disabledAreaNoticeBn;
     const resolvedAdv = resolveShopFabricAdvanceConfig(next);
     next.shopFabricAdvanceEnabled = resolvedAdv.enabled;
     next.shopFabricAdvancePercent = resolvedAdv.percent;
@@ -300,7 +318,13 @@ export const AdminLocationsZonesSettings: React.FC = () => {
     if (!canEdit || !pendingDeleteZone) return;
     const zoneId = pendingDeleteZone.id;
     const nextZones = currentFreeZones.filter((z) => z.id !== zoneId);
-    setSettings((prev: any) => ({ ...prev, freePickupZones: nextZones }));
+    setSettings((prev: any) => ({
+      ...prev,
+      freePickupZones: nextZones,
+      disabledLocalZoneIds: Array.isArray(prev?.disabledLocalZoneIds)
+        ? prev.disabledLocalZoneIds.filter((id: string) => id !== zoneId)
+        : [],
+    }));
     if (selectedZoneId === zoneId) setSelectedZoneId(nextZones[0]?.id || null);
     if (editingZoneId === zoneId) setEditingZoneId(null);
     setPendingDeleteZone(null);
@@ -458,6 +482,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
 
   const showMap = mobileSection === 'map';
   const showZones = mobileSection === 'zones';
+  const showAvailability = mobileSection === 'availability';
   const showFees = mobileSection === 'fees';
   const showCod = mobileSection === 'cod';
 
@@ -468,6 +493,11 @@ export const AdminLocationsZonesSettings: React.FC = () => {
     (z) => z.enabled !== false && Number(z.customFee) > 0
   ).length;
   const codEnabledDistrictCount = resolveEffectiveCodAllowedDistricts(settings?.codAllowedDistricts).length;
+  const effectiveAreaCfg = resolveEffectiveAreaAvailabilityConfig(settings);
+  const disabledAreasTotalCount =
+    effectiveAreaCfg.disabledDistricts.length +
+    effectiveAreaCfg.disabledThanas.length +
+    effectiveAreaCfg.disabledLocalZoneIds.length;
 
   return (
     <div className="space-y-5 sm:space-y-6 pb-4">
@@ -490,6 +520,13 @@ export const AdminLocationsZonesSettings: React.FC = () => {
           {
             id: 'zones' as const,
             label: `${t('Zones', 'পিকআপ জোন')} (${fmtNum(currentFreeZones.length)})`,
+          },
+          {
+            id: 'availability' as const,
+            label:
+              disabledAreasTotalCount > 0
+                ? `${t('Area Control', 'এলাকা নিয়ন্ত্রণ')} (${fmtNum(disabledAreasTotalCount)} ${t('off', 'বন্ধ')})`
+                : t('Area Control', 'এলাকা নিয়ন্ত্রণ'),
           },
           { id: 'fees' as const, label: t('Times & Fees', 'সময় ও চার্জ') },
           {
@@ -1425,6 +1462,27 @@ export const AdminLocationsZonesSettings: React.FC = () => {
             )}
           </p>
         </div>
+      </div>
+
+      {/* Section 3B: Service Area Availability (Disable / Enable Districts, Thanas & Local Zones) */}
+      <div className={showAvailability ? 'block' : 'hidden lg:block'}>
+        <AdminServiceAreaControlCard
+          disabledDistricts={settings.disabledDistricts}
+          disabledThanas={settings.disabledThanas}
+          disabledLocalZoneIds={settings.disabledLocalZoneIds}
+          disabledAreaNoticeEn={settings.disabledAreaNoticeEn}
+          disabledAreaNoticeBn={settings.disabledAreaNoticeBn}
+          freePickupZones={currentFreeZones}
+          canEdit={canEdit}
+          isBn={isBn}
+          t={t}
+          onChange={(patch) =>
+            setSettings((prev: any) => ({
+              ...prev,
+              ...patch,
+            }))
+          }
+        />
       </div>
 
       {/* Section 4: Shop-Fabric Advance Payment & District-wise Cash on Delivery (COD) Control */}

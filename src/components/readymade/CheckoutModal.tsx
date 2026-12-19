@@ -50,6 +50,13 @@ import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { evaluateCodEligibility } from '../../utils/codEligibility';
 import {
+  evaluateAreaServiceability,
+  isDistrictDisabled,
+  isThanaDisabled,
+  isLocalZoneDisabled,
+} from '../../utils/areaAvailability';
+import { AreaUnavailableBanner } from '../common/AreaUnavailableBanner';
+import {
   calculateCartShopFabricAdvance,
   isCartItemShopFabricTailoring,
   resolveShopFabricAdvanceConfig,
@@ -739,15 +746,6 @@ export const CheckoutModal: React.FC = () => {
     };
   }, [isCheckoutOpen, user, applySavedAddress, deliveryAddress]);
 
-  useEffect(() => {
-    if (!isCheckoutOpen || completedOrder) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsCheckoutOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isCheckoutOpen, completedOrder, setIsCheckoutOpen]);
-
   const shopLat =
     typeof shopSettings?.shopLat === 'number' && Number.isFinite(shopSettings.shopLat)
       ? shopSettings.shopLat
@@ -797,6 +795,76 @@ export const CheckoutModal: React.FC = () => {
       setDeliveryPreference('combined');
     }
   }, [splitPolicy.canSplitReadyMadeFirst, deliveryPreference]);
+
+  // Evaluate Admin disabled service areas for delivery & (when applicable) separate pickup
+  const deliveryAreaAvailability = useMemo(
+    () =>
+      evaluateAreaServiceability(
+        {
+          district,
+          thana: effectiveThanaPayload || thana,
+          area: area.trim(),
+          localZoneId:
+            district === 'Chattogram' && oxygenZoneId && oxygenZoneId !== '__outside_local__'
+              ? oxygenZoneId
+              : undefined,
+          lat: deliveryLat,
+          lng: deliveryLng,
+        },
+        shopSettings
+      ),
+    [district, effectiveThanaPayload, thana, area, oxygenZoneId, deliveryLat, deliveryLng, shopSettings]
+  );
+
+  const pickupAreaAvailability = useMemo(
+    () =>
+      hasOwnFabricOrSampleInCart
+        ? evaluateAreaServiceability(
+            {
+              district: differentPickupAddress ? 'Chattogram' : district,
+              thana: differentPickupAddress ? undefined : effectiveThanaPayload || thana,
+              area: differentPickupAddress ? pickupArea.trim() : area.trim(),
+              localZoneId: differentPickupAddress
+                ? pickupZoneId
+                : district === 'Chattogram' && oxygenZoneId && oxygenZoneId !== '__outside_local__'
+                ? oxygenZoneId
+                : undefined,
+              lat: differentPickupAddress ? undefined : deliveryLat,
+              lng: differentPickupAddress ? undefined : deliveryLng,
+            },
+            shopSettings
+          )
+        : deliveryAreaAvailability,
+    [
+      hasOwnFabricOrSampleInCart,
+      differentPickupAddress,
+      district,
+      effectiveThanaPayload,
+      thana,
+      pickupArea,
+      area,
+      pickupZoneId,
+      oxygenZoneId,
+      deliveryLat,
+      deliveryLng,
+      shopSettings,
+      deliveryAreaAvailability,
+    ]
+  );
+
+  const isCheckoutAreaBlocked =
+    !deliveryAreaAvailability.allowed ||
+    (hasOwnFabricOrSampleInCart && !pickupAreaAvailability.allowed);
+  const blockedCheckoutAreaResult = !deliveryAreaAvailability.allowed
+    ? deliveryAreaAvailability
+    : pickupAreaAvailability;
+
+  // Auto-expand delivery section if a prefilled/saved address is currently disabled
+  useEffect(() => {
+    if (isCheckoutAreaBlocked && isContactDeliveryCollapsed) {
+      setIsContactDeliveryCollapsed(false);
+    }
+  }, [isCheckoutAreaBlocked, isContactDeliveryCollapsed]);
 
   const deliveryEstimate = resolveEstimatedDeliveryDays({
     hasTailoredItems,
@@ -1083,6 +1151,15 @@ export const CheckoutModal: React.FC = () => {
       return;
     }
 
+    if (isCheckoutAreaBlocked) {
+      setIsContactDeliveryCollapsed(false);
+      showFormError(t(blockedCheckoutAreaResult.messageEn, blockedCheckoutAreaResult.messageBn));
+      window.setTimeout(() => {
+        deliveryMapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
+      return;
+    }
+
     if (hasOwnFabricOrSampleInCart) {
       if (!pickupDate) {
         showFormError(t('Please select a pickup date for your fabric/sample', 'কাপড় বা স্যাম্পল পিকআপের তারিখ নির্বাচন করুন'));
@@ -1275,7 +1352,7 @@ export const CheckoutModal: React.FC = () => {
   );
 
   return (
-    <ViewportPortal>
+    <ViewportPortal onClose={() => setIsCheckoutOpen(false)}>
       <div
         className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
         onClick={(e) => {
@@ -1599,18 +1676,37 @@ export const CheckoutModal: React.FC = () => {
                   <div className="flex flex-wrap gap-2">
                     {savedAddresses.map((addr) => {
                       const active = selectedAddressId === addr.id;
+                      const savedAvail = evaluateAreaServiceability(
+                        {
+                          district: addr.district,
+                          thana: addr.thana,
+                          area: addr.area,
+                        },
+                        shopSettings
+                      );
                       return (
                         <button
                           type="button"
                           key={addr.id}
                           onClick={() => applySavedAddress(addr)}
                           className={`px-3 py-2 rounded-xl border text-left text-xs transition-all cursor-pointer ${
-                            active
+                            !savedAvail.allowed
+                              ? active
+                                ? 'border-red-400 bg-red-50 text-red-950 font-bold'
+                                : 'border-red-200 bg-red-50/50 text-red-900 hover:border-red-300'
+                              : active
                               ? 'border-[#2C3A52] bg-[#EFECE6] text-[#1E2530] font-bold'
                               : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
                           }`}
                         >
-                          <span className="block font-bold text-[#1E2530]">{addr.label}</span>
+                          <span className="flex items-center gap-1.5 font-bold text-[#1E2530]">
+                            <span>{addr.label}</span>
+                            {!savedAvail.allowed && (
+                              <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-800 text-[9px] font-bold">
+                                {t('Unavailable', 'সার্ভিস বন্ধ')}
+                              </span>
+                            )}
+                          </span>
                           <span className="block text-[10px] text-[#434C5E] truncate max-w-[180px]">
                             {addr.area}, {addr.district}
                           </span>
@@ -1670,11 +1766,15 @@ export const CheckoutModal: React.FC = () => {
                     }}
                     className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                   >
-                    {ORDERED_BD_DISTRICTS.map((d) => (
-                      <option key={d.id} value={d.nameEn}>
-                        {lang === 'bn' ? d.nameBn : d.nameEn}
-                      </option>
-                    ))}
+                    {ORDERED_BD_DISTRICTS.map((d) => {
+                      const distBlocked = isDistrictDisabled(d.id, shopSettings);
+                      return (
+                        <option key={d.id} value={d.nameEn}>
+                          {lang === 'bn' ? d.nameBn : d.nameEn}
+                          {distBlocked ? (lang === 'bn' ? ' (সার্ভিস বন্ধ)' : ' (Unavailable)') : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
@@ -1723,11 +1823,17 @@ export const CheckoutModal: React.FC = () => {
                     >
                       {enabledAdminZones.length > 0 && (
                         <optgroup label={t('Inside Local Delivery Zone', 'লোকাল ডেলিভারি জোনের ভেতরে')}>
-                          {enabledAdminZones.map((z) => (
-                            <option key={z.id} value={`zone:${z.id}`}>
-                              {t(z.nameEn, z.nameBn)}
-                            </option>
-                          ))}
+                          {enabledAdminZones.map((z) => {
+                            const zoneBlocked =
+                              isLocalZoneDisabled(z.id, shopSettings) ||
+                              isDistrictDisabled('chattogram', shopSettings);
+                            return (
+                              <option key={z.id} value={`zone:${z.id}`}>
+                                {t(z.nameEn, z.nameBn)}
+                                {zoneBlocked ? (lang === 'bn' ? ' (সার্ভিস বন্ধ)' : ' (Unavailable)') : ''}
+                              </option>
+                            );
+                          })}
                         </optgroup>
                       )}
                       <optgroup
@@ -1736,11 +1842,15 @@ export const CheckoutModal: React.FC = () => {
                           `চট্টগ্রাম জেলার অন্যান্য থানা (${formatPrice(deliveryPricing.chattogramDistrictFee)})`
                         )}
                       >
-                        {chattogramOutsideThanas.map((th) => (
-                          <option key={th.id} value={`thana:${th.id}`}>
-                            {lang === 'bn' ? th.nameBn : th.nameEn}
-                          </option>
-                        ))}
+                        {chattogramOutsideThanas.map((th) => {
+                          const thBlocked = isThanaDisabled('chattogram', th.id, shopSettings);
+                          return (
+                            <option key={th.id} value={`thana:${th.id}`}>
+                              {lang === 'bn' ? th.nameBn : th.nameEn}
+                              {thBlocked ? (lang === 'bn' ? ' (সার্ভিস বন্ধ)' : ' (Unavailable)') : ''}
+                            </option>
+                          );
+                        })}
                         <option value="__other__">
                           {t('Other Area in Chattogram District...', 'চট্টগ্রাম জেলার অন্য এলাকা লিখুন...')}
                         </option>
@@ -1774,11 +1884,15 @@ export const CheckoutModal: React.FC = () => {
                       }}
                       className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                     >
-                      {selectedDistrictGeo.thanas.map((th) => (
-                        <option key={th.id} value={th.id}>
-                          {lang === 'bn' ? th.nameBn : th.nameEn}
-                        </option>
-                      ))}
+                      {selectedDistrictGeo.thanas.map((th) => {
+                        const thBlocked = isThanaDisabled(selectedDistrictGeo.id, th.id, shopSettings);
+                        return (
+                          <option key={th.id} value={th.id}>
+                            {lang === 'bn' ? th.nameBn : th.nameEn}
+                            {thBlocked ? (lang === 'bn' ? ' (সার্ভিস বন্ধ)' : ' (Unavailable)') : ''}
+                          </option>
+                        );
+                      })}
                       <option value="__other__">
                         {t('Other / Custom Area...', 'অন্যান্য এলাকা লিখুন...')}
                       </option>
@@ -1786,6 +1900,15 @@ export const CheckoutModal: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {!deliveryAreaAvailability.allowed && (
+                <AreaUnavailableBanner
+                  result={deliveryAreaAvailability}
+                  lang={lang}
+                  contextLabelEn="Delivery Area"
+                  contextLabelBn="ডেলিভারি এলাকা"
+                />
+              )}
 
               {((district === 'Chattogram' && chattogramSelectValue === '__other__') ||
                 (district !== 'Chattogram' && nonCtgSelectValue === '__other__')) && (
@@ -2395,14 +2518,24 @@ export const CheckoutModal: React.FC = () => {
               )}
             </div>
 
+            {isCheckoutAreaBlocked && (
+              <AreaUnavailableBanner
+                result={blockedCheckoutAreaResult}
+                lang={lang}
+                compact={true}
+              />
+            )}
+
             <button
               type="submit"
               form="unified-checkout-form"
-              disabled={isSubmitting || cart.length === 0}
-              className="w-full min-h-[48px] py-3 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] active:scale-[0.99] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer tabular-nums"
+              disabled={isSubmitting || cart.length === 0 || isCheckoutAreaBlocked}
+              className="w-full min-h-[48px] py-3 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed text-[#FCFBF8] rounded-xl text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer tabular-nums"
             >
               {isSubmitting ? (
                 <span>{t('Confirming Order & Reserving Stock...', 'অর্ডার কনফার্ম হচ্ছে...')}</span>
+              ) : isCheckoutAreaBlocked ? (
+                <span>{t('Service Unavailable in Selected Area', 'নির্বাচিত এলাকায় সার্ভিস বন্ধ রয়েছে')}</span>
               ) : (
                 <>
                   <span>

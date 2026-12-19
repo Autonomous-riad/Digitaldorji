@@ -65,18 +65,6 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const isBn = lang === 'bn';
   const fmtNum = (val: number) => (isBn ? toBengaliNumerals(val) : String(val));
 
-  useEffect(() => {
-    if (!mobileMenuOpen && !quickSearchOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileMenuOpen(false);
-        setQuickSearchOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileMenuOpen, quickSearchOpen]);
-
   const activeRoute = currentPath.split('?')[0];
 
   // Refresh lightweight live counters from dashboard summary quietly on route transitions
@@ -438,8 +426,8 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
         {/* Mobile Slide-Over Quick Menu */}
         {mobileMenuOpen && (
-          <ViewportPortal>
-            <div className="fixed inset-0 z-50 lg:hidden flex overscroll-contain" role="dialog" aria-modal="true">
+          <ViewportPortal onClose={() => setMobileMenuOpen(false)}>
+            <div className="fixed inset-0 z-[60] lg:hidden flex overscroll-contain" role="dialog" aria-modal="true">
               <div
                 className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-xs animate-fadeIn"
                 onClick={() => setMobileMenuOpen(false)}
@@ -587,9 +575,9 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
         {/* Quick Jump Search Modal */}
         {quickSearchOpen && (
-          <ViewportPortal>
+          <ViewportPortal onClose={() => setQuickSearchOpen(false)}>
             <div
-              className="fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4"
+              className="fixed inset-0 z-[60] flex items-start justify-center pt-16 sm:pt-24 px-4"
               role="dialog"
               aria-modal="true"
             >

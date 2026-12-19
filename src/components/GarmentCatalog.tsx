@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { GarmentItem, GenderCategory } from '../types/tailor';
+import { consumeModalPopstate } from '../utils/modalStack';
 import {
   buildDynamicPriceBrackets,
   countFacetValues,
@@ -82,7 +83,8 @@ export const GarmentCatalog: React.FC = () => {
 
   // Sync state with browser back/forward navigation
   useEffect(() => {
-    const handlePopState = () => {
+    const handlePopState = (event: PopStateEvent) => {
+      if (consumeModalPopstate(event)) return;
       if (window.location.pathname !== '/catalog') return;
       const params = new URLSearchParams(window.location.search);
       const g = (params.get('gender') || 'all').toLowerCase();

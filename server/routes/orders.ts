@@ -14,6 +14,7 @@ import {
 } from '../../src/utils/geoDistance';
 import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
+import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
 import { calculateDirectShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 
@@ -234,6 +235,81 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       errorBn: 'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে বাংলাদেশের ভেতরের একটি অবস্থান পিন করুন।',
       code: 'OUTSIDE_BANGLADESH',
     });
+  }
+
+  // Enforce Admin disabled service areas (Districts, Thanas/Upazilas, Local Zones)
+  const pickupAvailability = evaluateAreaServiceability(
+    {
+      district: orderData.pickupAddress?.district,
+      thana: orderData.pickupAddress?.thana,
+      area: orderData.pickupAddress?.area,
+      localZoneId: orderData.pickupAddress?.freePickupZoneId || orderData.pickupAddress?.oxygenZoneId,
+      lat: rawPickupLat,
+      lng: rawPickupLng,
+    },
+    settings
+  );
+  if (!pickupAvailability.allowed) {
+    return res.status(400).json({
+      error: pickupAvailability.messageEn,
+      errorBn: pickupAvailability.messageBn,
+      code: 'AREA_SERVICE_DISABLED',
+      reasonType: pickupAvailability.reasonType,
+      blockedAreaEn: pickupAvailability.areaLabelEn,
+      blockedAreaBn: pickupAvailability.areaLabelBn,
+    });
+  }
+
+  const deliveryAvailability = evaluateAreaServiceability(
+    {
+      district: effectiveDeliveryInput?.district,
+      thana: effectiveDeliveryInput?.thana,
+      area: effectiveDeliveryInput?.area,
+      localZoneId: effectiveDeliveryInput?.freePickupZoneId || effectiveDeliveryInput?.oxygenZoneId,
+      lat: rawDeliveryLat,
+      lng: rawDeliveryLng,
+    },
+    settings
+  );
+  if (!deliveryAvailability.allowed) {
+    return res.status(400).json({
+      error: deliveryAvailability.messageEn,
+      errorBn: deliveryAvailability.messageBn,
+      code: 'AREA_SERVICE_DISABLED',
+      reasonType: deliveryAvailability.reasonType,
+      blockedAreaEn: deliveryAvailability.areaLabelEn,
+      blockedAreaBn: deliveryAvailability.areaLabelBn,
+    });
+  }
+
+  if (isSampleRunnerPickup) {
+    const sampleAddr = orderData.referenceClothDetails?.samplePickupAddress;
+    const rawSampleLat = sanitizeCoordinate(sampleAddr?.customerLat, -90, 90);
+    const rawSampleLng = sanitizeCoordinate(sampleAddr?.customerLng, -180, 180);
+    const sampleAvailability = evaluateAreaServiceability(
+      {
+        district: sampleAddr?.district || orderData.pickupAddress?.district,
+        thana: sampleAddr?.thana || orderData.pickupAddress?.thana,
+        area: sampleAddr?.area || orderData.pickupAddress?.area,
+        localZoneId:
+          sampleAddr?.freePickupZoneId ||
+          orderData.referenceClothDetails?.selectedPickupZoneId ||
+          orderData.pickupAddress?.freePickupZoneId,
+        lat: rawSampleLat,
+        lng: rawSampleLng,
+      },
+      settings
+    );
+    if (!sampleAvailability.allowed) {
+      return res.status(400).json({
+        error: sampleAvailability.messageEn,
+        errorBn: sampleAvailability.messageBn,
+        code: 'AREA_SERVICE_DISABLED',
+        reasonType: sampleAvailability.reasonType,
+        blockedAreaEn: sampleAvailability.areaLabelEn,
+        blockedAreaBn: sampleAvailability.areaLabelBn,
+      });
+    }
   }
 
   // Enforce Admin district-level Cash on Delivery (COD) availability

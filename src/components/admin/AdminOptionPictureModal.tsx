@@ -54,15 +54,6 @@ export const AdminOptionPictureModal: React.FC<AdminOptionPictureModalProps> = (
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   const t = (en: string, bn: string) => (lang === 'bn' ? bn : en);
@@ -151,9 +142,9 @@ export const AdminOptionPictureModal: React.FC<AdminOptionPictureModalProps> = (
   };
 
   return (
-    <ViewportPortal>
+    <ViewportPortal onClose={onClose}>
       <div
-        className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-stone-950/70 backdrop-blur-xs overscroll-contain animate-fadeIn"
+        className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-stone-950/70 backdrop-blur-xs overscroll-contain animate-fadeIn"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}

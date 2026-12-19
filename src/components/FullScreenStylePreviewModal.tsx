@@ -103,18 +103,10 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
     setShowInfo(false);
   }, [option.groupId, option.optionId]);
 
-  // Keyboard shortcuts: Esc closes Info first then modal, +/- to zoom, 0 to reset
+  // Keyboard shortcuts: +/- to zoom, 0 to reset (Escape & Back handled by ViewportPortal stack)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-        if (showInfo) {
-          setShowInfo(false);
-        } else {
-          onClose();
-        }
-      } else if (e.key === '+' || e.key === '=') {
+      if (e.key === '+' || e.key === '=') {
         e.preventDefault();
         applyScale(scale + ZOOM_STEP);
       } else if (e.key === '-' || e.key === '_') {
@@ -127,7 +119,7 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [onClose, applyScale, handleResetZoom, scale, showInfo]);
+  }, [applyScale, handleResetZoom, scale]);
 
   const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
     if (showInfo) return;
@@ -218,12 +210,21 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
       : `+${formattedAbsDelta}`;
 
   return (
-    <ViewportPortal>
+    <ViewportPortal
+      onClose={onClose}
+      onEscape={() => {
+        if (showInfo) {
+          setShowInfo(false);
+        } else {
+          onClose();
+        }
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t(option.labelEn, option.labelBn)}
-        className="fixed inset-0 z-[70] h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col bg-[#0F172A]/95 backdrop-blur-xs select-none"
+        className="fixed inset-0 z-[80] h-[100dvh] max-h-[100dvh] w-full overflow-hidden flex flex-col bg-[#0F172A]/95 backdrop-blur-xs select-none"
       >
         {/* Single-Row Compact Lightbox Header */}
         <div className="px-3 sm:px-5 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] bg-[#1E2530]/95 border-b border-white/10 flex flex-nowrap items-center justify-between gap-2 shrink-0">

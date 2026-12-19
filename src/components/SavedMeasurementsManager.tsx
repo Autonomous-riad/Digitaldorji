@@ -39,15 +39,6 @@ export const SavedMeasurementsManager: React.FC = () => {
   const [createdSuccess, setCreatedSuccess] = useState(false);
   const personNameInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!showCreateModal) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowCreateModal(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showCreateModal]);
-
   const handleCreateProfile = () => {
     if (!personName.trim()) {
       personNameInputRef.current?.focus();
@@ -247,9 +238,9 @@ export const SavedMeasurementsManager: React.FC = () => {
 
       {/* Modal: Create Size Profile */}
       {showCreateModal && (
-        <ViewportPortal>
+        <ViewportPortal onClose={() => setShowCreateModal(false)}>
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-purple-50/70 backdrop-blur-xs overscroll-contain animate-fadeIn"
+            className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-purple-50/70 backdrop-blur-xs overscroll-contain animate-fadeIn"
             onClick={(e) => {
               if (e.target === e.currentTarget) setShowCreateModal(false);
             }}

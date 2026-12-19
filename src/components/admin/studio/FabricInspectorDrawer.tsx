@@ -77,22 +77,6 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   const mainFileRef = useRef<HTMLInputElement>(null);
   const swatchFileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (manageModal) {
-          setManageModal(null);
-        } else if (previewImage) {
-          setPreviewImage(null);
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [manageModal, previewImage, onClose]);
-
   const fabricCategories = useMemo(
     () =>
       (libraries.categories || [])
@@ -293,8 +277,8 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   ];
 
   return (
-    <ViewportPortal>
-      <div className="fixed inset-0 z-50 flex justify-end overscroll-contain">
+    <ViewportPortal onClose={onClose}>
+      <div className="fixed inset-0 z-[60] flex justify-end overscroll-contain">
       <div className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-[1px]" onClick={onClose} />
       <div className="relative z-10 w-full max-w-3xl bg-[#FCFBF8] h-full flex flex-col border-l border-[#C5CBD4] shadow-2xl">
         {/* Live Preview Header */}
@@ -1071,12 +1055,13 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
 
       {/* Fabric Photo Lightbox Preview */}
       {previewImage && (
-        <div
-          className="fixed inset-0 z-[60] bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
-          onClick={() => setPreviewImage(null)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <ViewportPortal onClose={() => setPreviewImage(null)}>
+          <div
+            className="fixed inset-0 z-[70] bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+            onClick={() => setPreviewImage(null)}
+            role="dialog"
+            aria-modal="true"
+          >
           <div
             className="w-full max-w-xl bg-[#FCFBF8] border border-[#C5CBD4] rounded-2xl overflow-hidden shadow-2xl animate-modalPop"
             onClick={(e) => e.stopPropagation()}
@@ -1115,7 +1100,8 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </ViewportPortal>
       )}
       {/* Inline Library Options Manager Modal */}
       {manageModal && (

@@ -22,15 +22,6 @@ export const SizeChartModal: React.FC<SizeChartModalProps> = ({
   const { t } = useTailor();
   const [unit, setUnit] = useState<'in' | 'cm'>('in');
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   // Convert measurement string (e.g. 40" or 40)
@@ -47,9 +38,9 @@ export const SizeChartModal: React.FC<SizeChartModalProps> = ({
   };
 
   return (
-    <ViewportPortal>
+    <ViewportPortal onClose={onClose}>
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
+        className="fixed inset-0 z-[60] flex items-center justify-center p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}

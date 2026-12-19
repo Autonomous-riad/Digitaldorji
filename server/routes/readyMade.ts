@@ -29,6 +29,7 @@ import {
 } from '../../src/utils/geoDistance';
 import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
+import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
 import { calculateCartShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 
 function sanitizeCoordinate(val: unknown, min: number, max: number): number | undefined {
@@ -519,6 +520,67 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
             pickupAddress: String(pickup_schedule.pickupAddress || cleanDeliveryAddress).trim()
           }
         : null;
+
+    // Enforce Admin disabled service areas (Districts, Thanas/Upazilas, Local Zones)
+    const rawOrderLat = sanitizeCoordinate(customer_lat, -90, 90);
+    const rawOrderLng = sanitizeCoordinate(customer_lng, -180, 180);
+    const deliveryAreaAvailability = evaluateAreaServiceability(
+      {
+        district: district ? String(district).trim() : '',
+        thana: cleanThana,
+        area: area ? String(area).trim() : '',
+        localZoneId: free_pickup_zone_id
+          ? String(free_pickup_zone_id).trim()
+          : oxygen_zone_id
+          ? String(oxygen_zone_id).trim()
+          : '',
+        lat: rawOrderLat,
+        lng: rawOrderLng,
+      },
+      settings
+    );
+    if (!deliveryAreaAvailability.allowed) {
+      return res.status(400).json({
+        success: false,
+        code: 'AREA_SERVICE_DISABLED',
+        message: deliveryAreaAvailability.messageEn,
+        messageBn: deliveryAreaAvailability.messageBn,
+        error: deliveryAreaAvailability.messageEn,
+        errorBn: deliveryAreaAvailability.messageBn,
+        reasonType: deliveryAreaAvailability.reasonType,
+        blockedAreaEn: deliveryAreaAvailability.areaLabelEn,
+        blockedAreaBn: deliveryAreaAvailability.areaLabelBn,
+      });
+    }
+
+    if (sanitizedPickupSchedule) {
+      const rawPickupSchedLat = sanitizeCoordinate(pickup_schedule?.pickupLat, -90, 90);
+      const rawPickupSchedLng = sanitizeCoordinate(pickup_schedule?.pickupLng, -180, 180);
+      const pickupAreaAvailability = evaluateAreaServiceability(
+        {
+          district: sanitizedPickupSchedule.pickupDistrict,
+          thana: pickup_schedule?.pickupThana ? String(pickup_schedule.pickupThana).trim() : '',
+          area: sanitizedPickupSchedule.pickupArea,
+          localZoneId: sanitizedPickupSchedule.pickupZoneId || '',
+          lat: rawPickupSchedLat,
+          lng: rawPickupSchedLng,
+        },
+        settings
+      );
+      if (!pickupAreaAvailability.allowed) {
+        return res.status(400).json({
+          success: false,
+          code: 'AREA_SERVICE_DISABLED',
+          message: pickupAreaAvailability.messageEn,
+          messageBn: pickupAreaAvailability.messageBn,
+          error: pickupAreaAvailability.messageEn,
+          errorBn: pickupAreaAvailability.messageBn,
+          reasonType: pickupAreaAvailability.reasonType,
+          blockedAreaEn: pickupAreaAvailability.areaLabelEn,
+          blockedAreaBn: pickupAreaAvailability.areaLabelBn,
+        });
+      }
+    }
 
     // 1. Aggregate stock checks, pickup zone eligibility, and authoritative server-side pricing
     const requestedVariantQty = new Map<string, number>();

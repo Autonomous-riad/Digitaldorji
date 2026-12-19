@@ -1155,7 +1155,7 @@ export const AdminProduction: React.FC = () => {
 
       {/* Isolated Printable Cutting & Tailor Slip */}
       {selectedJob && (
-        <ViewportPortal>
+        <ViewportPortal lockScroll={false}>
           <div id="printable-tailor-slip" className="hidden print:block text-black bg-white text-sm space-y-4">
             <div className="flex items-start justify-between border-b-2 border-black pb-3">
               <div>

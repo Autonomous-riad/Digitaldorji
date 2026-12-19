@@ -297,15 +297,6 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
     );
   }, [isOpen, activeCategory, defaultPrimaryInch, unit]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
-
   const handleSetUnit = (nextUnit: 'inch' | 'cm') => {
     if (nextUnit === unit) return;
     const parsed = parseFloat(userPrimaryInput);
@@ -450,9 +441,9 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
 
       {/* Interactive Size Guide Modal Dialog */}
       {isOpen && (
-        <ViewportPortal>
+        <ViewportPortal onClose={() => setIsOpen(false)}>
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#1E2530]/65 backdrop-blur-xs overscroll-contain animate-fadeIn"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-[#1E2530]/65 backdrop-blur-xs overscroll-contain animate-fadeIn"
             onClick={(e) => {
               if (e.target === e.currentTarget) setIsOpen(false);
             }}

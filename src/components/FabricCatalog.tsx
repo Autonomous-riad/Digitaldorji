@@ -3,6 +3,7 @@ import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { FabricProduct, GarmentItem, GenderCategory } from '../types/tailor';
 import { formatBDT } from '../utils/currency';
+import { consumeModalPopstate } from '../utils/modalStack';
 import { getFabricAvailabilityStatus } from '../utils/stockAvailability';
 import {
   buildDynamicPriceBrackets,
@@ -176,7 +177,8 @@ export const FabricCatalog: React.FC = () => {
 
   // Sync state with browser back/forward navigation
   useEffect(() => {
-    const handlePopState = () => {
+    const handlePopState = (event: PopStateEvent) => {
+      if (consumeModalPopstate(event)) return;
       if (window.location.pathname !== '/fabric-catalog') return;
       const params = new URLSearchParams(window.location.search);
       const g = (params.get('gender') || 'all').toLowerCase();

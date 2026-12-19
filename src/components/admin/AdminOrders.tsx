@@ -1669,8 +1669,8 @@ export const AdminOrders: React.FC = () => {
 
       {/* Mobile Slide-Up Order Detail Sheet */}
       {mobileDrawerOpen && selectedOrder && (
-        <ViewportPortal>
-          <div className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end" role="dialog" aria-modal="true">
+        <ViewportPortal onClose={() => setMobileDrawerOpen(false)}>
+          <div className="fixed inset-0 z-[60] lg:hidden flex flex-col justify-end" role="dialog" aria-modal="true">
             <div
               className="fixed inset-0 bg-[#0F172A]/50 backdrop-blur-xs animate-fadeIn"
               onClick={() => setMobileDrawerOpen(false)}
@@ -1860,7 +1860,7 @@ export const AdminOrders: React.FC = () => {
 
       {/* Clean Printable Order & Tailor Slip (Hidden on screen, isolated via @media print #printable-tailor-slip) */}
       {selectedOrder && (
-        <ViewportPortal>
+        <ViewportPortal lockScroll={false}>
           <div id="printable-tailor-slip" className="hidden print:block text-black bg-white text-sm space-y-4">
             <div className="flex items-start justify-between border-b-2 border-black pb-3">
               <div>

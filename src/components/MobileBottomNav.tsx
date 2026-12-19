@@ -152,7 +152,7 @@ export const MobileBottomNav: React.FC = () => {
         backgroundColor: hCfg.bgColor,
         borderColor: hCfg.borderColor,
       }}
-      className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-[#FCFBF8]/96 backdrop-blur-lg border-t border-[#DCE0E6] px-2 py-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(30,37,48,0.06)]"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-[45] bg-[#FCFBF8]/96 backdrop-blur-lg border-t border-[#DCE0E6] px-2 py-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(30,37,48,0.06)]"
     >
       {/* If customer has an active garment in progress but navigated away to fabrics or ready-made */}
       {showResumeBanner && activeGarment && (

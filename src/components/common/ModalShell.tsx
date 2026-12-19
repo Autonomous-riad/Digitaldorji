@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { X } from 'lucide-react';
 import { ViewportPortal } from './ViewportPortal';
 
@@ -29,7 +29,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   subtitle,
   icon,
   maxWidthClass = 'max-w-lg',
-  zIndexClass = 'z-50',
+  zIndexClass = 'z-[60]',
   backdropClassName = 'bg-slate-950/60 backdrop-blur-xs',
   panelClassName = 'bg-white border-slate-200',
   headerClassName = 'border-slate-100 bg-white',
@@ -43,16 +43,6 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   closeButtonClassName = 'text-slate-400 hover:text-slate-700 hover:bg-slate-100',
   children,
 }) => {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
-
   const showHeader = Boolean(title || subtitle || icon);
 
   const content = (
@@ -69,7 +59,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
   );
 
   return (
-    <ViewportPortal>
+    <ViewportPortal onClose={onClose}>
       <div
         className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn ${backdropClassName}`}
         onClick={(e) => {

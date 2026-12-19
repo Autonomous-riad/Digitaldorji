@@ -97,17 +97,6 @@ export const CustomizerForm: React.FC = () => {
     setActiveGuideModal(null);
   }, [activeGarment?.id]);
 
-  useEffect(() => {
-    if (!isSeeMoreOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isGuideModalOpen) {
-        setActiveSeeMoreGroup(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSeeMoreOpen, isGuideModalOpen]);
-
   const openStylePreview = (
     group: GarmentCustomizationGroup,
     option: GarmentCustomizationGroup['options'][number]
@@ -685,12 +674,12 @@ export const CustomizerForm: React.FC = () => {
       {activeSeeMoreGroup && (() => {
         const currentSelected = selectedCustomizations[activeSeeMoreGroup.id] || activeSeeMoreGroup.defaultOptionId;
         return (
-          <ViewportPortal>
+          <ViewportPortal onClose={() => setActiveSeeMoreGroup(null)}>
             <div
               role="dialog"
               aria-modal="true"
               aria-label={t(activeSeeMoreGroup.titleEn, activeSeeMoreGroup.titleBn)}
-              className="fixed inset-0 z-50 h-[100dvh] w-full bg-[#F6F4EF] text-[#1E2530] flex flex-col overflow-hidden animate-fadeIn"
+              className="fixed inset-0 z-[60] h-[100dvh] w-full bg-[#F6F4EF] text-[#1E2530] flex flex-col overflow-hidden animate-fadeIn"
             >
               {/* Clean Sticky Full-Screen Header */}
               <div className="shrink-0 bg-[#FCFBF8] border-b border-[#DCE0E6] px-3 sm:px-6 py-3 flex items-center justify-between gap-3 shadow-2xs">

@@ -1019,9 +1019,9 @@ export const StaffLocalLogistics: React.FC = () => {
         const currentMeta = getLogisticsStatusMeta(currentLogistics);
 
         return (
-          <ViewportPortal>
+          <ViewportPortal onClose={() => setActiveRouteStop(null)}>
             <div
-              className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-xs flex justify-end"
+              className="fixed inset-0 z-[60] bg-[#0F172A]/45 backdrop-blur-xs flex justify-end"
               onClick={() => setActiveRouteStop(null)}
             >
               <div

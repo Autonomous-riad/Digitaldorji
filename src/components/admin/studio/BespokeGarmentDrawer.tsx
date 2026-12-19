@@ -194,23 +194,6 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   const pendingOptTargetRef = useRef<{ groupIdx: number; optIdx: number; optId: string } | null>(null);
   const pendingMeasureTargetIdRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (manageCategoryOpen) {
-        setManageCategoryOpen(false);
-      } else if (measureImageModalId) {
-        setMeasureImageModalId(null);
-      } else if (previewOption) {
-        setPreviewOption(null);
-      } else {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [manageCategoryOpen, measureImageModalId, previewOption, onClose]);
-
   const availableCategories = useMemo(
     () =>
       (libraries.categories || [])
@@ -792,8 +775,8 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
   ];
 
   return (
-    <ViewportPortal>
-      <div className="fixed inset-0 z-50 flex justify-end overscroll-contain animate-fadeIn">
+    <ViewportPortal onClose={onClose}>
+      <div className="fixed inset-0 z-[60] flex justify-end overscroll-contain animate-fadeIn">
         <div className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-[1px]" onClick={onClose} />
         <div className="relative z-10 w-full max-w-3xl bg-[#FCFBF8] h-full flex flex-col border-l border-[#C5CBD4] shadow-2xl">
         {/* Live Preview Header */}
@@ -1903,9 +1886,9 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
         const isUploadingThis = uploadingOptId === activeOpt.id;
 
         return (
-          <ViewportPortal>
+          <ViewportPortal onClose={() => setPreviewOption(null)}>
             <div
-              className="fixed inset-0 z-[60] bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+              className="fixed inset-0 z-[70] bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
               onClick={() => setPreviewOption(null)}
               role="dialog"
               aria-modal="true"
@@ -2003,9 +1986,9 @@ export const BespokeGarmentDrawer: React.FC<BespokeGarmentDrawerProps> = ({
         const currentImgSrc = hasCustomImg ? activeRow.image : `/diagrams/${activeRow.diagram || 'shoulder'}.svg`;
 
         return (
-          <ViewportPortal>
+          <ViewportPortal onClose={() => setMeasureImageModalId(null)}>
             <div
-              className="fixed inset-0 z-[60] bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+              className="fixed inset-0 z-[70] bg-[#0F172A]/65 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
               onClick={() => setMeasureImageModalId(null)}
               role="dialog"
               aria-modal="true"

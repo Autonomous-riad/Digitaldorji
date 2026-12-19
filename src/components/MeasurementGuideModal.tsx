@@ -14,15 +14,6 @@ export const MeasurementGuideModal: React.FC<Props> = ({ isOpen, onClose, garmen
   const { t } = useTailor();
   const [activeTab, setActiveTab] = useState<'men' | 'women'>('women');
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
   if (!isOpen) return null;
 
   const menGuides = [
@@ -114,9 +105,9 @@ export const MeasurementGuideModal: React.FC<Props> = ({ isOpen, onClose, garmen
   const guides = activeTab === 'men' ? menGuides : womenGuides;
 
   return (
-    <ViewportPortal>
+    <ViewportPortal onClose={onClose}>
       <div
-        className="fixed inset-0 z-50 modal-backdrop-dorji flex items-center justify-center p-3 sm:p-6 overscroll-contain animate-fadeIn"
+        className="fixed inset-0 z-[60] modal-backdrop-dorji flex items-center justify-center p-3 sm:p-6 overscroll-contain animate-fadeIn"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}

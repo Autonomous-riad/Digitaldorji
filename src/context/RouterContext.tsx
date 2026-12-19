@@ -7,6 +7,11 @@ import React, {
   useCallback,
   ReactNode,
 } from 'react';
+import {
+  consumeModalPopstate,
+  ensureBodyScrollUnlockedIfIdle,
+  notifyRouteNavigationStarted,
+} from '../utils/modalStack';
 
 export type CatalogBasePath = '/catalog' | '/fabric-catalog' | '/ready-made';
 
@@ -198,6 +203,10 @@ export const RouterProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
+      if (consumeModalPopstate(event)) {
+        return;
+      }
+
       const next = splitUrl(`${window.location.pathname || '/'}${window.location.search || ''}`);
       const stateIdx =
         typeof event.state?.__ddNavIdx === 'number' ? event.state.__ddNavIdx : null;
@@ -230,6 +239,7 @@ export const RouterProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       setCurrentPath(next.cleanPath);
       setSearch(next.searchPart);
       refreshNavMeta();
+      ensureBodyScrollUnlockedIfIdle();
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -255,6 +265,8 @@ export const RouterProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         return;
       }
 
+      notifyRouteNavigationStarted();
+
       if (options?.replace) {
         const idx = stackIndexRef.current;
         window.history.replaceState(
@@ -262,6 +274,7 @@ export const RouterProvider: React.FC<{ children: ReactNode }> = ({ children }) 
             ...(window.history.state && typeof window.history.state === 'object'
               ? window.history.state
               : {}),
+            __ddModalId: undefined,
             __ddNavIdx: idx,
             __ddUrl: target.fullUrl,
           },

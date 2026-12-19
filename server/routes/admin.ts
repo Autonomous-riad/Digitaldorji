@@ -18,6 +18,12 @@ import {
 } from '../../src/utils/geoDistance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 import { sanitizeCodAllowedDistricts } from '../../src/utils/codEligibility';
+import {
+  sanitizeDisabledDistricts,
+  sanitizeDisabledThanas,
+  sanitizeDisabledLocalZoneIds,
+  sanitizeDisabledAreaNotice,
+} from '../../src/utils/areaAvailability';
 import { sanitizeShopFabricAdvancePercent } from '../../src/utils/shopFabricAdvance';
 
 export const adminRouter = Router();
@@ -1934,11 +1940,12 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     updates.shopLng = Number(lng.toFixed(6));
   }
 
+  const existingSettings: Record<string, any> = db.getData().settings || {};
+
   if (updates.freePickupZones !== undefined) {
     if (!Array.isArray(updates.freePickupZones)) {
       return res.status(400).json({ error: 'freePickupZones must be an array.' });
     }
-    const existingSettings: Record<string, any> = db.getData().settings || {};
     const refLat =
       typeof updates.shopLat === 'number' && Number.isFinite(updates.shopLat)
         ? updates.shopLat
@@ -2014,6 +2021,50 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
       return res.status(400).json({ error: 'codAllowedDistricts must be an array of Bangladesh district IDs.' });
     }
     updates.codAllowedDistricts = sanitizeCodAllowedDistricts(updates.codAllowedDistricts) ?? [];
+  }
+
+  const effectiveZonesForCleanup = Array.isArray(updates.freePickupZones)
+    ? updates.freePickupZones
+    : Array.isArray(existingSettings.freePickupZones)
+    ? existingSettings.freePickupZones
+    : undefined;
+
+  if (updates.disabledDistricts !== undefined) {
+    if (!Array.isArray(updates.disabledDistricts)) {
+      return res.status(400).json({ error: 'disabledDistricts must be an array of Bangladesh district IDs.' });
+    }
+    updates.disabledDistricts = sanitizeDisabledDistricts(updates.disabledDistricts);
+  }
+
+  if (updates.disabledThanas !== undefined) {
+    if (!Array.isArray(updates.disabledThanas)) {
+      return res.status(400).json({ error: 'disabledThanas must be an array of canonical district:thana keys.' });
+    }
+    updates.disabledThanas = sanitizeDisabledThanas(updates.disabledThanas);
+  }
+
+  if (updates.disabledLocalZoneIds !== undefined) {
+    if (!Array.isArray(updates.disabledLocalZoneIds)) {
+      return res.status(400).json({ error: 'disabledLocalZoneIds must be an array of local zone IDs.' });
+    }
+    updates.disabledLocalZoneIds = sanitizeDisabledLocalZoneIds(
+      updates.disabledLocalZoneIds,
+      effectiveZonesForCleanup
+    );
+  } else if (Array.isArray(updates.freePickupZones) && Array.isArray(existingSettings.disabledLocalZoneIds)) {
+    // Auto-clean stale IDs when an Admin deletes a local zone without resending disabledLocalZoneIds
+    updates.disabledLocalZoneIds = sanitizeDisabledLocalZoneIds(
+      existingSettings.disabledLocalZoneIds,
+      updates.freePickupZones
+    );
+  }
+
+  if (updates.disabledAreaNoticeEn !== undefined) {
+    updates.disabledAreaNoticeEn = sanitizeDisabledAreaNotice(updates.disabledAreaNoticeEn);
+  }
+
+  if (updates.disabledAreaNoticeBn !== undefined) {
+    updates.disabledAreaNoticeBn = sanitizeDisabledAreaNotice(updates.disabledAreaNoticeBn);
   }
 
   if (updates.shopFabricAdvanceEnabled !== undefined) {

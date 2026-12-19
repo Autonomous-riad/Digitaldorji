@@ -184,15 +184,6 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
   const [showAdvancedPerms, setShowAdvancedPerms] = useState(false);
   const [selectedRoleCard, setSelectedRoleCard] = useState<'manager' | 'delivery' | 'followup' | 'editor' | 'viewer' | 'admin'>('editor');
 
-  useEffect(() => {
-    if (!showUserModal) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowUserModal(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showUserModal]);
-
   const generateQuickPassword = () => {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
     let suffix = '';
@@ -1608,9 +1599,9 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
           USER ADD / EDIT MODAL (Cream-Slate & Mobile Friendly)
       ======================================================== */}
       {showUserModal && (
-        <ViewportPortal>
+        <ViewportPortal onClose={() => setShowUserModal(false)}>
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs overscroll-contain animate-fadeIn"
+            className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs overscroll-contain animate-fadeIn"
             onClick={(e) => {
               if (e.target === e.currentTarget) setShowUserModal(false);
             }}

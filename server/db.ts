@@ -114,6 +114,11 @@ export interface ShopSettings {
   activeZones: string[];
   freePickupZones?: FreePickupZone[];
   codAllowedDistricts?: string[];
+  disabledDistricts?: string[];
+  disabledThanas?: string[];
+  disabledLocalZoneIds?: string[];
+  disabledAreaNoticeEn?: string;
+  disabledAreaNoticeBn?: string;
   shopFabricAdvanceEnabled?: boolean;
   shopFabricAdvancePercent?: number;
   smsTemplateConfirmation?: string;

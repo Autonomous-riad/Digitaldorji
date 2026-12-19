@@ -11,6 +11,8 @@ import { toast } from 'sonner';
 import { BANGLADESH_DIVISIONS, getDistrictById } from '../data/bangladeshGeo';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
 import { evaluateCodEligibility } from '../utils/codEligibility';
+import { evaluateAreaServiceability } from '../utils/areaAvailability';
+import { AreaUnavailableBanner } from './common/AreaUnavailableBanner';
 import { calculateDirectShopFabricAdvance } from '../utils/shopFabricAdvance';
 import {
   Wallet,
@@ -116,6 +118,36 @@ export const CheckoutReview: React.FC = () => {
   );
   const isCodAllowed = codEligibility.allowed;
 
+  const pickupAreaAvailability = evaluateAreaServiceability(
+    {
+      district: pickupAddress?.district,
+      thana: pickupAddress?.thana,
+      area: pickupAddress?.area,
+      localZoneId: pickupAddress?.freePickupZoneId || pickupAddress?.oxygenZoneId,
+      lat: pickupAddress?.customerLat,
+      lng: pickupAddress?.customerLng,
+    },
+    shopSettings
+  );
+  const deliveryAreaAvailability = isSeparateDelivery
+    ? evaluateAreaServiceability(
+        {
+          district: effectiveDelivery?.district,
+          thana: effectiveDelivery?.thana,
+          area: effectiveDelivery?.area,
+          localZoneId: effectiveDelivery?.freePickupZoneId || effectiveDelivery?.oxygenZoneId,
+          lat: effectiveDelivery?.customerLat,
+          lng: effectiveDelivery?.customerLng,
+        },
+        shopSettings
+      )
+    : pickupAreaAvailability;
+  const isReviewAreaBlocked =
+    !pickupAreaAvailability.allowed || !deliveryAreaAvailability.allowed;
+  const blockedReviewAreaResult = !pickupAreaAvailability.allowed
+    ? pickupAreaAvailability
+    : deliveryAreaAvailability;
+
   const livePricing = activeGarment ? calculatePricing() : null;
   const advanceCalc = calculateDirectShopFabricAdvance({
     isShopFabric: isShopFabricOrder,
@@ -137,15 +169,6 @@ export const CheckoutReview: React.FC = () => {
       setAdvanceChoice('full');
     }
   }, [advanceCalc.advanceRequired, advanceCalc.canUseAdvancePlusCod, advanceChoice]);
-
-  useEffect(() => {
-    if (!showPostAddModal) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowPostAddModal(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showPostAddModal]);
 
   if (!activeGarment) {
     return (
@@ -384,6 +407,11 @@ export const CheckoutReview: React.FC = () => {
           : `Please complete in Step 3 before placing order: ${missingAddressFields.join(', ')}`
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (isReviewAreaBlocked) {
+      toast.error(t(blockedReviewAreaResult.messageEn, blockedReviewAreaResult.messageBn));
       return;
     }
 
@@ -1629,16 +1657,26 @@ export const CheckoutReview: React.FC = () => {
                 <Plus className="w-4 h-4 text-[#2C3A52] shrink-0" />
               </button>
 
+              {isReviewAreaBlocked && (
+                <AreaUnavailableBanner
+                  result={blockedReviewAreaResult}
+                  lang={lang}
+                  compact={true}
+                />
+              )}
+
               <button
                 type="button"
-                disabled={isProcessing}
+                disabled={isProcessing || isReviewAreaBlocked}
                 onClick={handlePlaceOrder}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                className="w-full py-3.5 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Lock className="w-4 h-4 shrink-0" />
                 <span>
                   {isProcessing
                     ? t('Processing Order...', 'অর্ডার প্রক্রিয়া চলছে...')
+                    : isReviewAreaBlocked
+                    ? t('Service Unavailable in Selected Area', 'নির্বাচিত এলাকায় সার্ভিস বন্ধ রয়েছে')
                     : !advanceCalc.advanceRequired && paymentMethod === 'cod'
                     ? fabricDetails.fabricSource === 'shop_fabric'
                       ? t('Confirm Order (Cash on Delivery)', 'অর্ডার কনফার্ম করুন (ক্যাশ অন ডেলিভারি)')
@@ -1653,7 +1691,9 @@ export const CheckoutReview: React.FC = () => {
                         `অনলাইনে পরিশোধ করুন (${fmtMoney(payableNow)})`
                       )}
                 </span>
-                {!isProcessing && <ArrowRight className="w-4 h-4 text-[#FCFBF8] shrink-0" />}
+                {!isProcessing && !isReviewAreaBlocked && (
+                  <ArrowRight className="w-4 h-4 text-[#FCFBF8] shrink-0" />
+                )}
               </button>
             </div>
           </div>
@@ -1674,9 +1714,9 @@ export const CheckoutReview: React.FC = () => {
 
       {/* Post Add to Cart Choice Modal */}
       {showPostAddModal && (
-        <ViewportPortal>
+        <ViewportPortal onClose={() => setShowPostAddModal(false)}>
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
+            className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
             onClick={(e) => {
               if (e.target === e.currentTarget) setShowPostAddModal(false);
             }}

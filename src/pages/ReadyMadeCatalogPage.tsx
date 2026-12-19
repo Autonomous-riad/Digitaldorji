@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { consumeModalPopstate } from '../utils/modalStack';
 import {
   Search,
   ArrowUpDown,
@@ -233,7 +234,8 @@ export const ReadyMadeCatalogPage: React.FC = () => {
 
   // Sync state when browser back/forward buttons are clicked
   useEffect(() => {
-    const handlePopState = () => {
+    const handlePopState = (event: PopStateEvent) => {
+      if (consumeModalPopstate(event)) return;
       if (window.location.pathname !== '/ready-made') return;
       const params = new URLSearchParams(window.location.search);
       const g = (params.get('gender') || 'all').toLowerCase();

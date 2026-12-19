@@ -34,15 +34,6 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   const { navigate } = useRouter();
   const [copied, setCopied] = React.useState(false);
 
-  React.useEffect(() => {
-    if (!order) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [order, onClose]);
-
   if (!order) return null;
 
   const copyOrderNumber = () => {
@@ -171,7 +162,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   const remainingCodAmount = Number(order.balance_due ?? Math.max(0, order.total - advancePaidAmount));
 
   return (
-    <ViewportPortal>
+    <ViewportPortal onClose={onClose}>
       <div
         className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
         onClick={(e) => {

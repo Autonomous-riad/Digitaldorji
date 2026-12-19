@@ -68,18 +68,6 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const canWorkHub = !isDeliveryStaff && (canOrders || canProduction || canCustomers);
   const canQuickSearch = !isDeliveryStaff && (canOrders || canCustomers);
 
-  useEffect(() => {
-    if (!mobileMenuOpen && !quickSearchOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileMenuOpen(false);
-        setQuickSearchOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileMenuOpen, quickSearchOpen]);
-
   // Quietly refresh live pending task counters for sidebar & mobile bottom bar
   useEffect(() => {
     let active = true;
@@ -426,8 +414,8 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
         {/* Mobile Slide-Over Quick Menu */}
         {mobileMenuOpen && (
-          <ViewportPortal>
-            <div className="fixed inset-0 z-50 lg:hidden flex overscroll-contain" role="dialog" aria-modal="true">
+          <ViewportPortal onClose={() => setMobileMenuOpen(false)}>
+            <div className="fixed inset-0 z-[60] lg:hidden flex overscroll-contain" role="dialog" aria-modal="true">
               <div
                 className="fixed inset-0 bg-[#0F172A]/45 backdrop-blur-xs animate-fadeIn"
                 onClick={() => setMobileMenuOpen(false)}
@@ -523,9 +511,9 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
         {/* Quick Jump Search Modal (Non-Delivery Staff) */}
         {quickSearchOpen && canQuickSearch && (
-          <ViewportPortal>
+          <ViewportPortal onClose={() => setQuickSearchOpen(false)}>
             <div
-              className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-xs flex items-start justify-center p-4 pt-16 sm:pt-24"
+              className="fixed inset-0 z-[60] bg-[#0F172A]/45 backdrop-blur-xs flex items-start justify-center p-4 pt-16 sm:pt-24"
               onClick={() => setQuickSearchOpen(false)}
               role="dialog"
               aria-modal="true"

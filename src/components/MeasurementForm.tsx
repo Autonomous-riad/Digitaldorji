@@ -152,17 +152,6 @@ export const MeasurementForm: React.FC = () => {
     return () => registerStepValidator('measurements', null);
   }, [registerStepValidator]);
 
-  useEffect(() => {
-    if (!activeInteractiveModalField) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setActiveInteractiveModalField(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeInteractiveModalField]);
-
   // Normalized schema fields: use synced measurement_schema.fields or measurementFields (or raw measurementSchema prompts)
   const schemaFields: MeasurementSchemaField[] = useMemo(() => {
     if (!activeGarment) return [];
@@ -1176,9 +1165,9 @@ export const MeasurementForm: React.FC = () => {
 
       {/* Interactive Step-by-Step 'How to Measure' Modal (Triggered by Guide button) */}
       {activeInteractiveModalField && (
-        <ViewportPortal>
+        <ViewportPortal onClose={() => setActiveInteractiveModalField(null)}>
           <div
-            className="fixed inset-0 z-50 bg-[#1E2530]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn"
+            className="fixed inset-0 z-[60] bg-[#1E2530]/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overscroll-contain animate-fadeIn"
             onClick={(e) => { if (e.target === e.currentTarget) setActiveInteractiveModalField(null); }}
             role="dialog"
             aria-modal="true"

@@ -107,22 +107,6 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   const lastAddedSizeRowIdRef = useRef<string | null>(null);
   const lastAddedVariantRowIdRef = useRef<string | null>(null);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (manageCategoryOpen) {
-          setManageCategoryOpen(false);
-        } else if (previewImage) {
-          setPreviewImage(null);
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [manageCategoryOpen, previewImage, onClose]);
-
   const availableCategories = useMemo(
     () =>
       (libraries.categories || [])
@@ -426,9 +410,9 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   };
 
   return (
-    <ViewportPortal>
+    <ViewportPortal onClose={onClose}>
       <div
-        className="fixed inset-0 z-50 flex justify-end bg-slate-950/45 backdrop-blur-[1px] overscroll-contain animate-fadeIn"
+        className="fixed inset-0 z-[60] flex justify-end bg-slate-950/45 backdrop-blur-[1px] overscroll-contain animate-fadeIn"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
@@ -1361,12 +1345,13 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 
       {/* Product Gallery Lightbox Preview */}
       {previewImage && (
-        <div
-          className="fixed inset-0 z-[60] bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
-          onClick={() => setPreviewImage(null)}
-          role="dialog"
-          aria-modal="true"
-        >
+        <ViewportPortal onClose={() => setPreviewImage(null)}>
+          <div
+            className="fixed inset-0 z-[70] bg-slate-950/70 backdrop-blur-[2px] flex items-center justify-center p-4 overscroll-contain animate-fadeIn"
+            onClick={() => setPreviewImage(null)}
+            role="dialog"
+            aria-modal="true"
+          >
           <div
             className="w-full max-w-xl bg-[#FCFBF8] border border-[#C5CBD4] rounded-2xl overflow-hidden shadow-2xl animate-modalPop"
             onClick={(e) => e.stopPropagation()}
@@ -1403,7 +1388,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               </button>
             </div>
           </div>
-        </div>
+          </div>
+        </ViewportPortal>
       )}
       {/* Inline Category Manager Modal */}
       {manageCategoryOpen && (

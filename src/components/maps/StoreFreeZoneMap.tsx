@@ -14,6 +14,7 @@ import {
   Loader2,
   CheckCircle2,
   AlertTriangle,
+  Ban,
   Store,
   Crosshair,
   X,
@@ -21,6 +22,7 @@ import {
   ChevronLeft,
 } from 'lucide-react';
 import { ViewportPortal } from '../common/ViewportPortal';
+import { useTailor } from '../../context/TailorContext';
 import {
   DEFAULT_SHOP_LAT,
   DEFAULT_SHOP_LNG,
@@ -32,12 +34,18 @@ import {
   ResolvedBangladeshLocation,
   resolveBangladeshLocationFromPin,
 } from '../../utils/bangladeshGeoResolver';
+import {
+  AreaAvailabilitySettings,
+  evaluateAreaServiceability,
+  resolveEffectiveAreaAvailabilityConfig,
+} from '../../utils/areaAvailability';
 import type { FreePickupZone, RouteMetricsSummary } from '../../types/tailor';
 import { computeDrivingRouteOnce } from '../../utils/googleMapsLinks';
 
 async function fetchReverseGeocodeOnce(
   lat: number,
-  lng: number
+  lng: number,
+  externalSignal?: AbortSignal
 ): Promise<{
   countryCode?: string;
   division?: string;
@@ -47,7 +55,10 @@ async function fetchReverseGeocodeOnce(
   formattedAddress?: string;
   addressComponents?: AddressComponentLike[];
 } | null> {
+  if (externalSignal?.aborted) return null;
   const controller = new AbortController();
+  const handleExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener('abort', handleExternalAbort, { once: true });
   const timeout = window.setTimeout(() => controller.abort(), 2500);
   try {
     const res = await fetch('/api/maps/reverse-geocode', {
@@ -66,6 +77,7 @@ async function fetchReverseGeocodeOnce(
     return null;
   } finally {
     window.clearTimeout(timeout);
+    externalSignal?.removeEventListener('abort', handleExternalAbort);
   }
 }
 
@@ -168,6 +180,8 @@ export interface StoreFreeZoneMapProps {
   /** Calm single-line confirmation label when pinned outside local zone for valid nationwide/city delivery */
   outOfZoneConfirmedLabelEn?: string;
   outOfZoneConfirmedLabelBn?: string;
+  /** Optional explicit disabled-area configuration override (defaults to live Admin shopSettings) */
+  areaAvailabilitySettings?: AreaAvailabilitySettings;
 }
 
 const defaultTranslate = (en: string) => en;
@@ -215,6 +229,64 @@ const FreeZoneCircleOverlay: React.FC<{
     circle.setCenter({ lat: shopLat, lng: shopLng });
     circle.setRadius(Math.max(0.1, radiusKm) * 1000);
   }, [shopLat, shopLng, radiusKm]);
+
+  return null;
+};
+
+/**
+ * Renders muted crimson circles for Admin-disabled Local Zones on the customer map
+ * so customers can visually recognize blocked zones while panning.
+ */
+const DisabledLocalZoneCirclesOverlay: React.FC<{
+  zones: StoreZoneMarker[];
+  disabledLocalZoneIds: string[];
+}> = ({ zones, disabledLocalZoneIds }) => {
+  const map = useMap();
+  const circlesRef = useRef<google.maps.Circle[]>([]);
+
+  useEffect(() => {
+    circlesRef.current.forEach((c) => c.setMap(null));
+    circlesRef.current = [];
+
+    if (!map || typeof google === 'undefined' || !google.maps?.Circle) return;
+    if (!disabledLocalZoneIds || disabledLocalZoneIds.length === 0) return;
+
+    const disabledSet = new Set(disabledLocalZoneIds);
+    const created: google.maps.Circle[] = [];
+    for (const z of zones) {
+      if (!disabledSet.has(z.id)) continue;
+      if (
+        typeof z.lat !== 'number' ||
+        typeof z.lng !== 'number' ||
+        !Number.isFinite(z.lat) ||
+        !Number.isFinite(z.lng)
+      ) {
+        continue;
+      }
+      const radiusM =
+        (typeof z.zoneRadiusKm === 'number' && Number.isFinite(z.zoneRadiusKm) && z.zoneRadiusKm > 0
+          ? z.zoneRadiusKm
+          : 1.0) * 1000;
+      const circle = new google.maps.Circle({
+        map,
+        center: { lat: z.lat, lng: z.lng },
+        radius: radiusM,
+        strokeColor: '#DC2626',
+        strokeOpacity: 0.85,
+        strokeWeight: 2,
+        fillColor: '#EF4444',
+        fillOpacity: 0.16,
+        clickable: false,
+      });
+      created.push(circle);
+    }
+    circlesRef.current = created;
+
+    return () => {
+      created.forEach((c) => c.setMap(null));
+      circlesRef.current = [];
+    };
+  }, [map, zones, disabledLocalZoneIds]);
 
   return null;
 };
@@ -476,7 +548,12 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   restrictToBangladesh = true,
   required = false,
   hasError = false,
+  areaAvailabilitySettings,
 }) => {
+  const { shopSettings } = useTailor();
+  const effectiveAreaSettings: AreaAvailabilitySettings = areaAvailabilitySettings ?? shopSettings;
+  const effectiveAreaCfg = resolveEffectiveAreaAvailabilityConfig(effectiveAreaSettings);
+
   const safeShopLat = Number.isFinite(shopLat) ? shopLat : DEFAULT_SHOP_LAT;
   const safeShopLng = Number.isFinite(shopLng) ? shopLng : DEFAULT_SHOP_LNG;
   const safeRadiusKm =
@@ -508,6 +585,16 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   const lastEmittedCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
   const routeRequestSeqRef = useRef<number>(0);
   const lastExternalFocusSeqRef = useRef<number>(0);
+  const pickerSessionRef = useRef<number>(0);
+  const confirmAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      pickerSessionRef.current += 1;
+      confirmAbortRef.current?.abort();
+      confirmAbortRef.current = null;
+    };
+  }, []);
 
   // Two-way sync: when customer changes Division/District/Thana dropdown manually, re-center map
   useEffect(() => {
@@ -604,10 +691,41 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   });
 
   const isDraftOutsideBangladesh = restrictToBangladesh && !draftResolvedBD.isInsideBangladesh;
+  const draftAreaAvailability = evaluateAreaServiceability(
+    {
+      district: draftResolvedBD.districtId || draftResolvedBD.districtNameEn,
+      thana: draftResolvedBD.thanaId || draftResolvedBD.thanaNameEn,
+      area: draftResolvedBD.areaName,
+      localZoneId: draftResolvedBD.matchedAdminZoneId,
+      lat: draftLocation.lat,
+      lng: draftLocation.lng,
+    },
+    {
+      ...effectiveAreaSettings,
+      freePickupZones: configuredFreeZones.length > 0 ? configuredFreeZones : effectiveAreaSettings?.freePickupZones,
+    }
+  );
+  const isDraftAreaDisabled = !isDraftOutsideBangladesh && !draftAreaAvailability.allowed;
   const isConfirmBlocked =
-    isDraftOutsideBangladesh || (blockOutOfZoneConfirm && !draftEvaluation.isInsideFreeZone);
+    isDraftOutsideBangladesh ||
+    isDraftAreaDisabled ||
+    (blockOutOfZoneConfirm && !draftEvaluation.isInsideFreeZone);
+
+  const closePickerModal = useCallback(() => {
+    pickerSessionRef.current += 1;
+    confirmAbortRef.current?.abort();
+    confirmAbortRef.current = null;
+    setIsResolvingLocation(false);
+    setIsPanning(false);
+    setGpsError(null);
+    setIsPickerOpen(false);
+  }, []);
 
   const openPickerModal = () => {
+    pickerSessionRef.current += 1;
+    confirmAbortRef.current?.abort();
+    confirmAbortRef.current = null;
+    setIsResolvingLocation(false);
     setGpsError(null);
     const hasExisting =
       evaluation.hasCoordinates &&
@@ -635,24 +753,6 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
     setIsPanning(false);
     setIsPickerOpen(true);
   };
-
-  useEffect(() => {
-    if (!isPickerOpen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsPickerOpen(false);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isPickerOpen]);
 
   const handleUseMyGps = (commitImmediately: boolean) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) {
@@ -694,6 +794,28 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                 'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। আপনার জিপিএস অবস্থান বাংলাদেশের বাইরে দেখাচ্ছে — অনুগ্রহ করে বাংলাদেশের ভেতরের একটি ঠিকানা পিন করুন।'
               )
             );
+            return;
+          }
+
+          const gpsAreaCheck = evaluateAreaServiceability(
+            {
+              district: resolvedBD.districtId || resolvedBD.districtNameEn,
+              thana: resolvedBD.thanaId || resolvedBD.thanaNameEn,
+              area: resolvedBD.areaName,
+              localZoneId: resolvedBD.matchedAdminZoneId,
+              lat: cleanLat,
+              lng: cleanLng,
+            },
+            {
+              ...effectiveAreaSettings,
+              freePickupZones:
+                configuredFreeZones.length > 0
+                  ? configuredFreeZones
+                  : effectiveAreaSettings?.freePickupZones,
+            }
+          );
+          if (!gpsAreaCheck.allowed) {
+            setGpsError(t(gpsAreaCheck.messageEn, gpsAreaCheck.messageBn));
             return;
           }
 
@@ -873,19 +995,39 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       return;
     }
 
+    if (isDraftAreaDisabled) {
+      setGpsError(t(draftAreaAvailability.messageEn, draftAreaAvailability.messageBn));
+      return;
+    }
+
     if (blockOutOfZoneConfirm && !evalNow.isInsideFreeZone) {
       return;
     }
+
+    const sessionId = pickerSessionRef.current;
+    confirmAbortRef.current?.abort();
+    const controller = new AbortController();
+    confirmAbortRef.current = controller;
 
     setIsResolvingLocation(true);
     let reverseGeo: Awaited<ReturnType<typeof fetchReverseGeocodeOnce>> = null;
     try {
       // Skip reverse geocode call when Places Autocomplete already provided structured addressComponents
       if (!draftLocation.addressComponents || draftLocation.addressComponents.length === 0) {
-        reverseGeo = await fetchReverseGeocodeOnce(cleanLat, cleanLng);
+        reverseGeo = await fetchReverseGeocodeOnce(cleanLat, cleanLng, controller.signal);
       }
     } finally {
-      setIsResolvingLocation(false);
+      if (confirmAbortRef.current === controller) {
+        confirmAbortRef.current = null;
+      }
+      if (pickerSessionRef.current === sessionId) {
+        setIsResolvingLocation(false);
+      }
+    }
+
+    // Abort if the customer backed out or closed the map while reverse-geocoding was in flight
+    if (pickerSessionRef.current !== sessionId || controller.signal.aborted) {
+      return;
     }
 
     const resolvedBD = resolveBangladeshLocationFromPin({
@@ -908,6 +1050,28 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
           'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে পিনটি বাংলাদেশের ভেতরে সরান।'
         )
       );
+      return;
+    }
+
+    const finalAreaCheck = evaluateAreaServiceability(
+      {
+        district: resolvedBD.districtId || resolvedBD.districtNameEn,
+        thana: resolvedBD.thanaId || resolvedBD.thanaNameEn,
+        area: resolvedBD.areaName,
+        localZoneId: resolvedBD.matchedAdminZoneId,
+        lat: cleanLat,
+        lng: cleanLng,
+      },
+      {
+        ...effectiveAreaSettings,
+        freePickupZones:
+          configuredFreeZones.length > 0
+            ? configuredFreeZones
+            : effectiveAreaSettings?.freePickupZones,
+      }
+    );
+    if (!finalAreaCheck.allowed) {
+      setGpsError(t(finalAreaCheck.messageEn, finalAreaCheck.messageBn));
       return;
     }
 
@@ -938,7 +1102,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
     };
     onSelectRef.current(selection);
     computeAndAttachRoute(selection);
-    setIsPickerOpen(false);
+    closePickerModal();
   };
 
   const previewCenter =
@@ -1180,19 +1344,19 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
 
       {/* Full-Screen Confirm Location Map Picker (With Search Bar Inside) */}
       {isPickerOpen && (
-        <ViewportPortal>
+        <ViewportPortal onClose={closePickerModal}>
           <div
             role="dialog"
             aria-modal="true"
             aria-label={t('Confirm location', 'অবস্থান নিশ্চিত করুন')}
-            className="fixed inset-0 z-50 h-[100dvh] w-full bg-[#F6F4EF] text-[#1E2530] flex flex-col overflow-hidden animate-fadeIn"
+            className="fixed inset-0 z-[80] h-[100dvh] w-full bg-[#F6F4EF] text-[#1E2530] flex flex-col overflow-hidden animate-fadeIn"
           >
             {/* Top Header (< Confirm location + Embedded Places Search; no overflow-hidden) */}
             <div className="relative z-30 shrink-0 bg-[#FCFBF8] border-b border-[#DCE0E6] px-3.5 pt-3 pb-2.5 space-y-2.5 shadow-2xs">
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setIsPickerOpen(false)}
+                  onClick={closePickerModal}
                   aria-label={t('Back', 'পিছনে যান')}
                   className="w-10 h-10 rounded-full bg-white hover:bg-[#EFECE6] text-[#1E2530] border border-[#DCE0E6] flex items-center justify-center shrink-0 cursor-pointer shadow-2xs transition-colors"
                 >
@@ -1253,6 +1417,10 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                   shopLng={safeShopLng}
                   radiusKm={safeRadiusKm}
                 />
+                <DisabledLocalZoneCirclesOverlay
+                  zones={zones}
+                  disabledLocalZoneIds={effectiveAreaCfg.disabledLocalZoneIds}
+                />
                 <CameraActionController panRequest={panRequest} />
                 <CustomerCenterTracker
                   pendingSourceRef={pendingSourceRef}
@@ -1302,7 +1470,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                       className={`w-9 h-9 rounded-full rounded-bl-none -rotate-45 border-2 border-white shadow-[0_6px_14px_rgba(30,37,48,0.28)] flex items-center justify-center transition-transform duration-150 ease-out ${
                         isPanning ? '-translate-y-1.5 scale-105' : 'translate-y-0 scale-100'
                       } ${
-                        isDraftOutsideBangladesh
+                        isDraftOutsideBangladesh || isDraftAreaDisabled
                           ? 'bg-[#DC2626]'
                           : draftEvaluation.isInsideFreeZone
                           ? 'bg-[#059669]'
@@ -1348,7 +1516,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
             <div className="shrink-0 bg-[#FCFBF8] border-t border-[#DCE0E6] px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] space-y-2.5 shadow-[0_-6px_20px_rgba(30,37,48,0.08)]">
               <div
                 className={`rounded-xl border px-3 py-2 flex items-start gap-2 ${
-                  isDraftOutsideBangladesh
+                  isDraftOutsideBangladesh || isDraftAreaDisabled
                     ? 'bg-red-50 border-red-400 text-red-950'
                     : draftEvaluation.isInsideFreeZone
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
@@ -1359,6 +1527,8 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
               >
                 {isDraftOutsideBangladesh ? (
                   <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                ) : isDraftAreaDisabled ? (
+                  <Ban className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                 ) : draftEvaluation.isInsideFreeZone ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                 ) : blockOutOfZoneConfirm ? (
@@ -1378,6 +1548,18 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                           'Delivery is only available within Bangladesh. Please move the pin inside Bangladesh.',
                           'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে পিনটি বাংলাদেশের ভেতরে সরান।'
                         )}
+                      </p>
+                    </>
+                  ) : isDraftAreaDisabled ? (
+                    <>
+                      <div className="text-xs font-bold text-red-950">
+                        {t(
+                          `Service Unavailable — ${draftAreaAvailability.areaLabelEn}`,
+                          `সার্ভিস বন্ধ — ${draftAreaAvailability.areaLabelBn}`
+                        )}
+                      </div>
+                      <p className="text-[11px] text-red-900 leading-snug">
+                        {t(draftAreaAvailability.messageEn, draftAreaAvailability.messageBn)}
                       </p>
                     </>
                   ) : (
@@ -1474,6 +1656,8 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                     ? t('Syncing District & Thana...', 'জেলা ও থানা যাচাই হচ্ছে...')
                     : isDraftOutsideBangladesh
                     ? t('Location Must Be Inside Bangladesh', 'অবস্থান বাংলাদেশের ভেতরে হতে হবে')
+                    : isDraftAreaDisabled
+                    ? t('Service Unavailable in This Area', 'এই এলাকায় সার্ভিস বন্ধ রয়েছে')
                     : blockOutOfZoneConfirm && !draftEvaluation.isInsideFreeZone
                     ? t('Move Pin Inside Green Service Area', 'সবুজ সার্ভিস এরিয়ার ভেতরে পিন সরান')
                     : t(

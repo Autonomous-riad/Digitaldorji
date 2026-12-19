@@ -41,6 +41,12 @@ import {
   sanitizeCodAllowedDistricts,
 } from '../src/utils/codEligibility';
 import {
+  evaluateAreaServiceability,
+  sanitizeDisabledDistricts,
+  sanitizeDisabledThanas,
+  sanitizeDisabledLocalZoneIds,
+} from '../src/utils/areaAvailability';
+import {
   calculateDirectShopFabricAdvance,
   calculateCartShopFabricAdvance,
   sanitizeShopFabricAdvancePercent,
@@ -52,6 +58,17 @@ import { TailorOrder, GarmentItem, FabricDetails, PickupAddress } from '../src/t
 import { ReadyMadeCartItem } from '../src/types/readyMade';
 import { MEASUREMENT_GUIDE_DATABASE, DIAGRAM_GEOMETRY_DATABASE } from '../src/components/measurement/HowToMeasureInteractiveGuide';
 import { TrackOrderValidationSchema, convertBengaliDigitsToAscii } from '../src/utils/validation';
+import {
+  acquireScrollLock,
+  releaseScrollLock,
+  getActiveScrollLockCount,
+  ensureBodyScrollUnlockedIfIdle,
+  registerOverlay,
+  consumeModalPopstate,
+  notifyRouteNavigationStarted,
+  getActiveOverlayCount,
+  __resetModalStackForTests,
+} from '../src/utils/modalStack';
 
 // Color logging helpers
 const pass = (msg: string) => console.log(`  \x1b[32m✔ PASS:\x1b[0m ${msg}`);
@@ -3065,6 +3082,471 @@ async function runTests() {
           trackBespokeBadJson.code === 'PHONE_MISMATCH',
         'GET /api/orders/track verifies Bengali phone digits on bespoke orders (200 on match, 403 PHONE_MISMATCH on mismatch) with enriched payment/ETA fields',
         `ok=${trackBespokeOkRes.status}/eta=${trackBespokeOkJson.order?.estimatedDeliveryLabelEn}, bad=${trackBespokeBadRes.status}/${trackBespokeBadJson.code}`
+      );
+
+      // -----------------------------------------------------------------------
+      // SECTION 15: Centralized Overlay Stack, Safe Scroll Lock & Back-Button Coordination
+      // -----------------------------------------------------------------------
+      console.log('\n[15] Testing Centralized Overlay Stack, Safe Scroll Lock & Back-Button Coordination...');
+      {
+        const origDocument = (globalThis as any).document;
+        const origWindow = (globalThis as any).window;
+        try {
+          const listeners: Record<string, Array<(e: any) => void>> = {};
+          const historyEntries: Array<{ state: any; url: string }> = [
+            { state: { __ddNavIdx: 1, __ddUrl: '/order/pickup' }, url: '/order/pickup' },
+          ];
+          let historyIdx = 0;
+          let goCalls: number[] = [];
+
+          const dispatchMockEvent = (type: string, ev: any) => {
+            for (const fn of [...(listeners[type] || [])]) {
+              fn(ev);
+            }
+          };
+
+          const mockBodyStyle = { overflow: '', paddingRight: '' };
+          (globalThis as any).document = {
+            body: { style: mockBodyStyle },
+            documentElement: { clientWidth: 1000 },
+          };
+          (globalThis as any).window = {
+            innerWidth: 1016,
+            location: { pathname: '/order/pickup', search: '', hash: '' },
+            history: {
+              get state() {
+                return historyEntries[historyIdx]?.state ?? null;
+              },
+              pushState(state: any, _title: string, url?: string) {
+                historyEntries.splice(historyIdx + 1);
+                historyEntries.push({ state, url: url || '/order/pickup' });
+                historyIdx = historyEntries.length - 1;
+              },
+              go(delta: number) {
+                goCalls.push(delta);
+                historyIdx = Math.max(0, Math.min(historyEntries.length - 1, historyIdx + delta));
+                dispatchMockEvent('popstate', { state: historyEntries[historyIdx]?.state ?? null });
+              },
+            },
+            addEventListener(type: string, fn: (e: any) => void) {
+              listeners[type] = listeners[type] || [];
+              listeners[type].push(fn);
+            },
+            removeEventListener(type: string, fn: (e: any) => void) {
+              listeners[type] = (listeners[type] || []).filter((f) => f !== fn);
+            },
+          };
+
+          __resetModalStackForTests();
+
+          // 15.1 Scroll-lock race guard: pre-existing 'hidden' is NEVER captured as baseline; nested locks release cleanly
+          mockBodyStyle.overflow = 'hidden';
+          acquireScrollLock('checkout-1');
+          acquireScrollLock('map-1');
+          const countWhileNested = getActiveScrollLockCount();
+          releaseScrollLock('map-1');
+          const stillLockedAfterChild = mockBodyStyle.overflow === 'hidden';
+          releaseScrollLock('map-1'); // idempotent duplicate release
+          releaseScrollLock('checkout-1');
+          const unlockedAfterAll = mockBodyStyle.overflow === '' && getActiveScrollLockCount() === 0;
+          mockBodyStyle.overflow = 'hidden';
+          ensureBodyScrollUnlockedIfIdle();
+          const idleSafetyUnlocked = mockBodyStyle.overflow === '';
+
+          assert(
+            countWhileNested === 2 && stillLockedAfterChild && unlockedAfterAll && idleSafetyUnlocked,
+            'Scroll lock Set handles nested overlays, duplicate releases, never saves hidden as baseline, and unlocks idle leaks',
+            `nested=${countWhileNested}, stillLocked=${stillLockedAfterChild}, unlocked=${unlockedAfterAll}, idle=${idleSafetyUnlocked}`
+          );
+
+          // 15.2 LIFO Escape & hardware Back (popstate) dismiss ONLY topmost overlay without navigating away
+          let checkoutClosedCount = 0;
+          let mapClosedCount = 0;
+          let unregisterCheckout: (() => void) | null = null;
+          let unregisterMap: (() => void) | null = null;
+
+          unregisterCheckout = registerOverlay({
+            id: 'checkout-modal',
+            onClose: () => {
+              checkoutClosedCount += 1;
+              unregisterCheckout?.();
+              unregisterCheckout = null;
+            },
+          });
+          unregisterMap = registerOverlay({
+            id: 'map-picker-modal',
+            onClose: () => {
+              mapClosedCount += 1;
+              unregisterMap?.();
+              unregisterMap = null;
+            },
+          });
+
+          // Press Escape: ONLY map-picker closes, checkout stays open
+          dispatchMockEvent('keydown', {
+            key: 'Escape',
+            preventDefault: () => {},
+            stopPropagation: () => {},
+          });
+          await new Promise((r) => setTimeout(r, 0));
+
+          const escClosedOnlyChild =
+            mapClosedCount === 1 &&
+            checkoutClosedCount === 0 &&
+            getActiveOverlayCount() === 1;
+
+          // Re-open map picker, then press hardware Back (popstate)
+          unregisterMap = registerOverlay({
+            id: 'map-picker-modal-2',
+            onClose: () => {
+              mapClosedCount += 1;
+              unregisterMap?.();
+              unregisterMap = null;
+            },
+          });
+          historyIdx = Math.max(0, historyIdx - 1);
+          const backEvent = { state: historyEntries[historyIdx]?.state ?? null } as PopStateEvent;
+          const routerSawConsumed = consumeModalPopstate(backEvent);
+          const catalogSawConsumed = consumeModalPopstate(backEvent);
+
+          const backClosedOnlyChild =
+            routerSawConsumed === true &&
+            catalogSawConsumed === true &&
+            mapClosedCount === 2 &&
+            checkoutClosedCount === 0 &&
+            getActiveOverlayCount() === 1;
+
+          // Now simulate deliberate route navigation (e.g. checkout redirect) -> must NOT call history.go(-1)
+          const goCallsBeforeNav = goCalls.length;
+          notifyRouteNavigationStarted();
+          unregisterCheckout?.();
+          await new Promise((r) => setTimeout(r, 0));
+          const noBackStepAfterRouteNav =
+            goCalls.length === goCallsBeforeNav && getActiveOverlayCount() === 0;
+
+          assert(
+            escClosedOnlyChild && backClosedOnlyChild && noBackStepAfterRouteNav,
+            'Overlay stack closes only topmost modal on Escape & Back (idempotent popstate guard) and skips history.go on route navigation',
+            `escChild=${escClosedOnlyChild}, backChild=${backClosedOnlyChild}, noBackOnNav=${noBackStepAfterRouteNav}`
+          );
+
+          __resetModalStackForTests();
+        } finally {
+          (globalThis as any).document = origDocument;
+          (globalThis as any).window = origWindow;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 13. ADMIN SERVICE AREA AVAILABILITY (DISABLE / ENABLE DISTRICTS, THANAS & LOCAL ZONES)
+    // =========================================================================
+    console.log('\n📋 Section 13: Admin Service Area Availability & Order Blocking');
+    {
+      // 13.1 Pure engine evaluation across Districts, Thanas, Local Zones, Bangla/Legacy spellings & GPS radius
+      const testZones = [
+        {
+          id: 'zone_blocked_alpha',
+          nameEn: 'Oxygen Block A',
+          nameBn: 'অক্সিজেন ব্লক এ',
+          districtId: 'chattogram',
+          thanaId: 'oxygen_bayazid',
+          enabled: true,
+          lat: 22.3918,
+          lng: 91.8215,
+          zoneRadiusKm: 0.8,
+        },
+        {
+          id: 'zone_active_beta',
+          nameEn: 'Kulgaon Active Zone',
+          nameBn: 'কুলগাঁও চালু জোন',
+          districtId: 'chattogram',
+          thanaId: 'kulgaon_baluchara',
+          enabled: true,
+          lat: 22.415,
+          lng: 91.835,
+          zoneRadiusKm: 0.8,
+        },
+      ];
+
+      const defaultOpen = evaluateAreaServiceability(
+        { district: 'dhaka', thana: 'gulshan', lat: 23.7925, lng: 90.4078 },
+        { freePickupZones: testZones }
+      );
+      const areaRules = {
+        disabledDistricts: ['bandarban', 'cumilla'],
+        disabledThanas: ['dhaka:gulshan'],
+        disabledLocalZoneIds: ['zone_blocked_alpha'],
+        disabledAreaNoticeEn: 'Paused due to logistics maintenance.',
+        disabledAreaNoticeBn: 'লজিস্টিকস রক্ষণাবেক্ষণের জন্য সাময়িকভাবে বন্ধ।',
+        freePickupZones: testZones,
+      };
+      const blockedDistEn = evaluateAreaServiceability({ district: 'Bandarban' }, areaRules);
+      const blockedDistLegacy = evaluateAreaServiceability({ district: 'Comilla' }, areaRules);
+      const blockedDistBn = evaluateAreaServiceability({ district: 'বান্দরবান' }, areaRules);
+      const blockedThana = evaluateAreaServiceability(
+        { district: 'Dhaka', thana: 'Gulshan 1 & 2' },
+        areaRules
+      );
+      const allowedSiblingThana = evaluateAreaServiceability(
+        { district: 'Dhaka', thana: 'Dhanmondi' },
+        areaRules
+      );
+      const blockedZoneById = evaluateAreaServiceability(
+        { district: 'Chattogram', localZoneId: 'zone_blocked_alpha' },
+        areaRules
+      );
+      const blockedZoneByGps = evaluateAreaServiceability(
+        { district: 'Chattogram', lat: 22.392, lng: 91.8216 },
+        areaRules
+      );
+      const allowedNearbyZone = evaluateAreaServiceability(
+        { district: 'Chattogram', localZoneId: 'zone_active_beta', lat: 22.415, lng: 91.835 },
+        areaRules
+      );
+
+      assert(
+        defaultOpen.allowed &&
+          !blockedDistEn.allowed &&
+          blockedDistEn.reasonType === 'district' &&
+          !blockedDistLegacy.allowed &&
+          !blockedDistBn.allowed &&
+          !blockedThana.allowed &&
+          blockedThana.reasonType === 'thana' &&
+          allowedSiblingThana.allowed &&
+          !blockedZoneById.allowed &&
+          blockedZoneById.reasonType === 'local_zone' &&
+          !blockedZoneByGps.allowed &&
+          blockedZoneByGps.reasonType === 'local_zone' &&
+          allowedNearbyZone.allowed &&
+          blockedDistEn.messageEn.includes('Paused due to logistics maintenance.') &&
+          blockedDistEn.messageBn.includes('লজিস্টিকস রক্ষণাবেক্ষণের'),
+        'Area availability engine blocks disabled districts (EN/BN/legacy), specific thanas (allowing siblings), and local zones (ID & GPS radius) with custom bilingual notices',
+        `dist=${blockedDistEn.reasonType}, legacy=${blockedDistLegacy.allowed}, thana=${blockedThana.reasonType}, sibling=${allowedSiblingThana.allowed}, zoneGps=${blockedZoneByGps.reasonType}, nearby=${allowedNearbyZone.allowed}`
+      );
+
+      // 13.2 Sanitizer canonicalization & Admin settings API validation + stale local zone pruning
+      const sanitizedDist = sanitizeDisabledDistricts(['Comilla', 'চট্টগ্রাম', 'fake_district']);
+      const sanitizedTh = sanitizeDisabledThanas(['dhaka:gulshan', 'invalid_key', 'dhaka:nonexistent']);
+      const sanitizedZones = sanitizeDisabledLocalZoneIds(['zone_blocked_alpha', 'deleted_zone'], testZones);
+
+      const areaAdminUser = (db.getData().users || []).find(
+        (u: any) => u.role === 'admin' && u.active !== false
+      );
+      const areaAdminToken = areaAdminUser ? createSession(areaAdminUser as any) : '';
+
+      const badAreaSettingsRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${areaAdminToken}`,
+        },
+        body: JSON.stringify({ disabledDistricts: 'bandarban' }),
+      });
+
+      const currentZonesSnapshot = Array.isArray(db.getData().settings?.freePickupZones)
+        ? [...(db.getData().settings.freePickupZones as any[])]
+        : [];
+      const firstConfiguredZoneId = currentZonesSnapshot[0]?.id || 'oxygen_mor';
+
+      const saveAreaSettingsRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${areaAdminToken}`,
+        },
+        body: JSON.stringify({
+          disabledDistricts: ['Bandarban', 'Comilla', 'invalid_x'],
+          disabledThanas: ['dhaka:gulshan', 'bogus:thana'],
+          disabledLocalZoneIds: [firstConfiguredZoneId, 'nonexistent_zone_xyz'],
+          disabledAreaNoticeEn: 'Temporarily paused in this zone.',
+          disabledAreaNoticeBn: 'এই জোনে সাময়িকভাবে সার্ভিস বন্ধ আছে।',
+        }),
+      });
+      const saveAreaSettingsJson = await saveAreaSettingsRes.json();
+
+      assert(
+        sanitizedDist.includes('cumilla') &&
+          sanitizedDist.includes('chattogram') &&
+          sanitizedDist.length === 2 &&
+          sanitizedTh.length === 1 &&
+          sanitizedTh[0] === 'dhaka:gulshan' &&
+          sanitizedZones.length === 1 &&
+          sanitizedZones[0] === 'zone_blocked_alpha' &&
+          badAreaSettingsRes.status === 400 &&
+          saveAreaSettingsRes.status === 200 &&
+          saveAreaSettingsJson.settings?.disabledDistricts?.length === 2 &&
+          saveAreaSettingsJson.settings?.disabledThanas?.length === 1 &&
+          saveAreaSettingsJson.settings?.disabledLocalZoneIds?.includes(firstConfiguredZoneId) &&
+          !saveAreaSettingsJson.settings?.disabledLocalZoneIds?.includes('nonexistent_zone_xyz'),
+        'PUT /api/admin/settings validates & sanitizes disabledDistricts, disabledThanas, and disabledLocalZoneIds cleanly',
+        `bad=${badAreaSettingsRes.status}, save=${saveAreaSettingsRes.status}, dist=${JSON.stringify(saveAreaSettingsJson.settings?.disabledDistricts)}, zones=${JSON.stringify(saveAreaSettingsJson.settings?.disabledLocalZoneIds)}`
+      );
+
+      // 13.3 Server order endpoints reject disabled district, disabled thana, and disabled local zone (400 AREA_SERVICE_DISABLED)
+      const areaGarment = GARMENTS_DATA[0];
+      const areaFabric = DIGITAL_FABRICS_DATA[0];
+      const areaRmProd = db.getReadyMadeProducts().find((p) => p.status === 'published');
+      const areaRmVar = areaRmProd
+        ? db.getProductVariants().find((v) => v.product_id === areaRmProd.id && v.active && v.stock_quantity > 5)
+        : null;
+
+      const blockedTailorDistRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'Disabled Dist Tailor',
+          customerPhone: '01755001101',
+          garment: { id: areaGarment.id, nameEn: areaGarment.nameEn, basePrice: areaGarment.basePrice },
+          gender: areaGarment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: {
+            fabricSource: 'shop_fabric',
+            hasFabricAtHome: false,
+            selectedShopFabricId: areaFabric.id,
+            lengthGaz: 2.5,
+          },
+          pickupAddress: {
+            fullName: 'Disabled Dist Tailor',
+            phone: '01755001101',
+            division: 'Chattogram',
+            district: 'bandarban',
+            thana: 'bandarban_sadar',
+            area: 'Bandarban Sadar',
+            streetAddress: 'Main Road 12',
+          },
+          deliverySameAsPickup: true,
+          deliveryUrgency: 'standard',
+          paymentMethod: 'sslcommerz',
+        }),
+      });
+      const blockedTailorDistJson = await blockedTailorDistRes.json();
+
+      const blockedTailorThanaRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'Disabled Thana Tailor',
+          customerPhone: '01755001102',
+          garment: { id: areaGarment.id, nameEn: areaGarment.nameEn, basePrice: areaGarment.basePrice },
+          gender: areaGarment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: {
+            fabricSource: 'shop_fabric',
+            hasFabricAtHome: false,
+            selectedShopFabricId: areaFabric.id,
+            lengthGaz: 2.5,
+          },
+          pickupAddress: {
+            fullName: 'Disabled Thana Tailor',
+            phone: '01755001102',
+            division: 'Dhaka',
+            district: 'dhaka',
+            thana: 'gulshan',
+            area: 'Gulshan 1',
+            streetAddress: 'Road 45, Gulshan',
+          },
+          deliverySameAsPickup: true,
+          deliveryUrgency: 'standard',
+          paymentMethod: 'sslcommerz',
+        }),
+      });
+      const blockedTailorThanaJson = await blockedTailorThanaRes.json();
+
+      const blockedRmZoneRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Disabled Zone RM',
+          customer_phone: '01755001103',
+          delivery_address: 'House 8, Road 2',
+          district: 'Chattogram',
+          thana: 'oxygen_bayazid',
+          area: 'Oxygen Mor',
+          free_pickup_zone_id: firstConfiguredZoneId,
+          delivery_method: 'standard',
+          payment_method: 'bkash',
+          items: areaRmProd && areaRmVar ? [{ product_id: areaRmProd.id, variant_id: areaRmVar.id, quantity: 1 }] : [],
+        }),
+      });
+      const blockedRmZoneJson = await blockedRmZoneRes.json();
+
+      const allowedRmSiblingRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Allowed Sibling Thana RM',
+          customer_phone: '01755001104',
+          delivery_address: 'House 22, Road 9, Dhanmondi',
+          district: 'Dhaka',
+          thana: 'dhanmondi',
+          area: 'Dhanmondi',
+          customer_lat: 23.7461,
+          customer_lng: 90.3742,
+          delivery_method: 'standard',
+          payment_method: 'bkash',
+          items: areaRmProd && areaRmVar ? [{ product_id: areaRmProd.id, variant_id: areaRmVar.id, quantity: 1 }] : [],
+        }),
+      });
+      const allowedRmSiblingJson = await allowedRmSiblingRes.json();
+
+      assert(
+        blockedTailorDistRes.status === 400 &&
+          blockedTailorDistJson.code === 'AREA_SERVICE_DISABLED' &&
+          blockedTailorThanaRes.status === 400 &&
+          blockedTailorThanaJson.code === 'AREA_SERVICE_DISABLED' &&
+          blockedRmZoneRes.status === 400 &&
+          blockedRmZoneJson.code === 'AREA_SERVICE_DISABLED' &&
+          allowedRmSiblingRes.ok &&
+          allowedRmSiblingJson.success === true,
+        'POST /api/orders and POST /api/ready-made/orders reject disabled district/thana/local-zone with 400 AREA_SERVICE_DISABLED while allowing active sibling areas',
+        `tailorDist=${blockedTailorDistRes.status}/${blockedTailorDistJson.code}, tailorThana=${blockedTailorThanaRes.status}/${blockedTailorThanaJson.code}, rmZone=${blockedRmZoneRes.status}/${blockedRmZoneJson.code}, siblingRm=${allowedRmSiblingRes.status}`
+      );
+
+      // 13.4 Re-enabling all areas via Admin settings immediately allows orders in previously blocked district
+      const reenableRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${areaAdminToken}`,
+        },
+        body: JSON.stringify({
+          disabledDistricts: [],
+          disabledThanas: [],
+          disabledLocalZoneIds: [],
+          disabledAreaNoticeEn: '',
+          disabledAreaNoticeBn: '',
+        }),
+      });
+      const reenabledRmRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Reenabled Bandarban RM',
+          customer_phone: '01755001105',
+          delivery_address: 'Bazar Road 14, Bandarban',
+          district: 'Bandarban',
+          thana: 'bandarban_sadar',
+          area: 'Bandarban Sadar',
+          customer_lat: 22.1953,
+          customer_lng: 92.2184,
+          delivery_method: 'standard',
+          payment_method: 'bkash',
+          items: areaRmProd && areaRmVar ? [{ product_id: areaRmProd.id, variant_id: areaRmVar.id, quantity: 1 }] : [],
+        }),
+      });
+      const reenabledRmJson = await reenabledRmRes.json();
+
+      assert(
+        reenableRes.status === 200 &&
+          reenabledRmRes.ok &&
+          reenabledRmJson.success === true,
+        'Re-enabling areas in Admin settings immediately restores order placement for previously blocked districts',
+        `reenable=${reenableRes.status}, order=${reenabledRmRes.status}`
       );
     }
 

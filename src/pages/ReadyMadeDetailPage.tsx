@@ -81,15 +81,6 @@ export const ReadyMadeDetailPage: React.FC = () => {
     }, 3500);
   };
 
-  useEffect(() => {
-    if (!lightboxOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setLightboxOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [lightboxOpen]);
-
   // Load product detail & related
   useEffect(() => {
     async function fetchDetail() {
@@ -431,9 +422,9 @@ export const ReadyMadeDetailPage: React.FC = () => {
 
             {/* Viewport-Centered Gallery Lightbox */}
             {lightboxOpen && (
-              <ViewportPortal>
+              <ViewportPortal onClose={() => setLightboxOpen(false)}>
                 <div
-                  className="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overscroll-contain animate-fadeIn"
+                  className="fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overscroll-contain animate-fadeIn"
                   onClick={() => setLightboxOpen(false)}
                   role="dialog"
                   aria-modal="true"

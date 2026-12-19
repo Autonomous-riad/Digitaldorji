@@ -31,6 +31,12 @@ import {
 } from '../utils/bangladeshGeoResolver';
 import { PickupAddressSchema, MinimalLocationSchema, formatZodErrors, formatBDPhoneInput, normalizeBDPhone } from '../utils/validation';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
+import {
+  evaluateAreaServiceability,
+  isDistrictDisabled,
+  isThanaDisabled,
+} from '../utils/areaAvailability';
+import { AreaUnavailableBanner } from './common/AreaUnavailableBanner';
 import { toast } from 'sonner';
 import { 
   Truck, 
@@ -216,6 +222,45 @@ export const FabricPickupForm: React.FC = () => {
   );
 
   const effectiveDeliveryAddr = isSeparateDelivery ? deliveryAddress : pickupAddress;
+
+  const pickupAreaAvailability = useMemo(
+    () =>
+      evaluateAreaServiceability(
+        {
+          district: pickupAddress.district || currentDistrict.id,
+          thana: pickupAddress.thana,
+          area: pickupAddress.area,
+          localZoneId: pickupAddress.freePickupZoneId || pickupAddress.oxygenZoneId,
+          lat: pickupAddress.customerLat,
+          lng: pickupAddress.customerLng,
+        },
+        shopSettings
+      ),
+    [pickupAddress, currentDistrict.id, shopSettings]
+  );
+
+  const deliveryAreaAvailability = useMemo(
+    () =>
+      isSeparateDelivery
+        ? evaluateAreaServiceability(
+            {
+              district: deliveryAddress.district || deliveryCurrentDistrict.id,
+              thana: deliveryAddress.thana,
+              area: deliveryAddress.area,
+              localZoneId: deliveryAddress.freePickupZoneId || deliveryAddress.oxygenZoneId,
+              lat: deliveryAddress.customerLat,
+              lng: deliveryAddress.customerLng,
+            },
+            shopSettings
+          )
+        : pickupAreaAvailability,
+    [isSeparateDelivery, deliveryAddress, deliveryCurrentDistrict.id, shopSettings, pickupAreaAvailability]
+  );
+
+  const isFormAreaBlocked = !pickupAreaAvailability.allowed || !deliveryAreaAvailability.allowed;
+  const blockedFormAreaResult = !pickupAreaAvailability.allowed
+    ? pickupAreaAvailability
+    : deliveryAreaAvailability;
 
   const matchedConfiguredZone = useMemo(
     () =>
@@ -1211,6 +1256,23 @@ export const FabricPickupForm: React.FC = () => {
 
   const validatePickupStep = (): boolean => {
     setFieldErrors({});
+
+    if (!pickupAreaAvailability.allowed) {
+      toast.error(t(pickupAreaAvailability.messageEn, pickupAreaAvailability.messageBn));
+      document
+        .getElementById(isOwnFabric ? 'stitch-pickup-box' : 'pickup-delivery-location-section')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return false;
+    }
+
+    if (isSeparateDelivery && !deliveryAreaAvailability.allowed) {
+      toast.error(t(deliveryAreaAvailability.messageEn, deliveryAreaAvailability.messageBn));
+      document.getElementById('separate-delivery-section')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+      return false;
+    }
 
     // =========================================================================
     // BRANCH A: STITCH / সেলাই (OWN FABRIC) — Mandatory Admin-Zone Pins + 4 Minimal Fields
@@ -2922,11 +2984,15 @@ export const FabricPickupForm: React.FC = () => {
                     onChange={(e) => handleDistrictChange(e.target.value)}
                     className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                   >
-                    {availableDistricts.map(dist => (
-                      <option key={dist.id} value={dist.id}>
-                        {t(dist.nameEn, dist.nameBn)}
-                      </option>
-                    ))}
+                    {availableDistricts.map(dist => {
+                      const distBlocked = isDistrictDisabled(dist.id, shopSettings);
+                      return (
+                        <option key={dist.id} value={dist.id}>
+                          {t(dist.nameEn, dist.nameBn)}
+                          {distBlocked ? (lang === 'bn' ? ' (সার্ভিস বন্ধ)' : ' (Unavailable)') : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
@@ -2941,16 +3007,31 @@ export const FabricPickupForm: React.FC = () => {
                     className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                   >
                     <option value="">{t('-- Select Thana / Upazila --', '-- থানা/উপজেলা বেছে নিন --')}</option>
-                    {availableThanas.map(tOption => (
-                      <option key={tOption.id} value={tOption.id}>
-                        {t(tOption.nameEn, tOption.nameBn)}
-                      </option>
-                    ))}
+                    {availableThanas.map(tOption => {
+                      const thBlocked = isThanaDisabled(currentDistrict.id, tOption.id, shopSettings);
+                      return (
+                        <option key={tOption.id} value={tOption.id}>
+                          {t(tOption.nameEn, tOption.nameBn)}
+                          {thBlocked ? (lang === 'bn' ? ' (সার্ভিস বন্ধ)' : ' (Unavailable)') : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                   {fieldErrors.thana && (
                     <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.thana}</p>
                   )}
                 </div>
+
+                {!pickupAreaAvailability.allowed && (
+                  <div className="sm:col-span-2">
+                    <AreaUnavailableBanner
+                      result={pickupAreaAvailability}
+                      lang={lang}
+                      contextLabelEn={needsPickup ? 'Pickup Area' : 'Delivery Area'}
+                      contextLabelBn={needsPickup ? 'পিকআপ এলাকা' : 'ডেলিভারি এলাকা'}
+                    />
+                  </div>
+                )}
 
                 {/* Street & House Address */}
                 <div>
@@ -3275,11 +3356,15 @@ export const FabricPickupForm: React.FC = () => {
                           onChange={(e) => handleDeliveryDistrictChange(e.target.value)}
                           className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                         >
-                          {deliveryAvailableDistricts.map(dist => (
-                            <option key={dist.id} value={dist.id}>
-                              {t(dist.nameEn, dist.nameBn)}
-                            </option>
-                          ))}
+                          {deliveryAvailableDistricts.map(dist => {
+                            const distBlocked = isDistrictDisabled(dist.id, shopSettings);
+                            return (
+                              <option key={dist.id} value={dist.id}>
+                                {t(dist.nameEn, dist.nameBn)}
+                                {distBlocked ? (lang === 'bn' ? ' (সার্ভিস বন্ধ)' : ' (Unavailable)') : ''}
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
 
@@ -3294,16 +3379,31 @@ export const FabricPickupForm: React.FC = () => {
                           className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                         >
                           <option value="">{t('-- Select Thana / Upazila --', '-- থানা/উপজেলা বেছে নিন --')}</option>
-                          {deliveryAvailableThanas.map(tOption => (
-                            <option key={tOption.id} value={tOption.id}>
-                              {t(tOption.nameEn, tOption.nameBn)}
-                            </option>
-                          ))}
+                          {deliveryAvailableThanas.map(tOption => {
+                            const thBlocked = isThanaDisabled(deliveryCurrentDistrict.id, tOption.id, shopSettings);
+                            return (
+                              <option key={tOption.id} value={tOption.id}>
+                                {t(tOption.nameEn, tOption.nameBn)}
+                                {thBlocked ? (lang === 'bn' ? ' (সার্ভিস বন্ধ)' : ' (Unavailable)') : ''}
+                              </option>
+                            );
+                          })}
                         </select>
                         {fieldErrors.delivery_thana && (
                           <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_thana}</p>
                         )}
                       </div>
+
+                      {!deliveryAreaAvailability.allowed && (
+                        <div className="sm:col-span-2">
+                          <AreaUnavailableBanner
+                            result={deliveryAreaAvailability}
+                            lang={lang}
+                            contextLabelEn="Separate Delivery Area"
+                            contextLabelBn="আলাদা ডেলিভারি এলাকা"
+                          />
+                        </div>
+                      )}
 
                       {/* Delivery Street & House Address */}
                       <div>
@@ -3351,6 +3451,13 @@ export const FabricPickupForm: React.FC = () => {
       </div>
       )}
 
+      {isFormAreaBlocked && (
+        <AreaUnavailableBanner
+          result={blockedFormAreaResult}
+          lang={lang}
+        />
+      )}
+
       {/* Navigation Footer (Desktop) */}
       <div className="hidden md:flex items-center justify-between pt-4">
         <button
@@ -3366,10 +3473,15 @@ export const FabricPickupForm: React.FC = () => {
 
         <button
           onClick={validateAndProceed}
-          className="px-7 py-3.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer"
+          disabled={isFormAreaBlocked}
+          className="px-7 py-3.5 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 disabled:cursor-not-allowed text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all shadow-xs cursor-pointer"
         >
-          <span>{t('Proceed to Review & Checkout', 'রিভিউ ও পেমেন্টে যান')}</span>
-          <ArrowRight className="w-4 h-4" />
+          <span>
+            {isFormAreaBlocked
+              ? t('Service Unavailable in Selected Area', 'নির্বাচিত এলাকায় সার্ভিস বন্ধ রয়েছে')
+              : t('Proceed to Review & Checkout', 'রিভিউ ও পেমেন্টে যান')}
+          </span>
+          {!isFormAreaBlocked && <ArrowRight className="w-4 h-4" />}
         </button>
       </div>
 
