@@ -6,7 +6,9 @@ import {
   restoreBespokeOrderInventory,
   restoreReadyMadeOrderInventory,
   redeductBespokeOrderInventory,
-  redeductReadyMadeOrderInventory
+  redeductReadyMadeOrderInventory,
+  checkBespokeOrderInventoryAvailability,
+  checkReadyMadeOrderInventoryAvailability,
 } from '../db';
 import { sslcommerz } from '../sslcommerz';
 import { AuthenticatedRequest, optionalAuth } from '../auth';
@@ -79,6 +81,36 @@ function getAppBaseUrl(req: Request): string {
   return `${protocol}://${host}`;
 }
 
+function normalizeReadyMadePaymentMethod(cardType?: string | null): 'bkash' | 'nagad' | 'card' {
+  const raw = String(cardType || '').toLowerCase();
+  if (raw.includes('bkash')) return 'bkash';
+  if (raw.includes('nagad')) return 'nagad';
+  return 'card';
+}
+
+function isFinalizedPaymentStatus(status?: string | null): boolean {
+  const norm = String(status || '').toLowerCase();
+  return norm === 'paid' || norm === 'advance_paid' || norm === 'cod_collected';
+}
+
+function isOrderOwnershipAuthorized(req: AuthenticatedRequest, order: any, orderData?: any): boolean {
+  const orderPhone = order.customerPhone || order.pickupAddress?.phone || order.customer_phone || '';
+  const suppliedPhone = String(
+    req.body?.phone ||
+      req.body?.customerPhone ||
+      req.body?.customer_phone ||
+      orderData?.customerPhone ||
+      orderData?.pickupAddress?.phone ||
+      ''
+  );
+  const isStaffOrAdmin = Boolean(req.user && (req.user.role === 'admin' || req.user.role === 'staff'));
+  const isOwner = Boolean(req.user && order.userId && req.user.id === order.userId);
+  const phoneAuthorized =
+    phonesMatchStrict(req.user?.phone, orderPhone) ||
+    phonesMatchStrict(suppliedPhone, orderPhone);
+  return isStaffOrAdmin || isOwner || phoneAuthorized;
+}
+
 /**
  * POST /api/payment/initiate
  * Initiates an SSLCommerz payment session for an order.
@@ -142,33 +174,25 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
     return res.status(404).json({ error: 'Order not found. Please place the order before initiating payment.' });
   }
 
-  const orderPaymentStatus = String(order.paymentStatus || '').toLowerCase();
-  if (orderPaymentStatus === 'paid' || orderPaymentStatus === 'cod_collected') {
+  if (isFinalizedPaymentStatus(order.paymentStatus)) {
     return res.status(409).json({
       error: 'This order has already been paid.',
+      errorBn: 'এই অর্ডারের পেমেন্ট ইতিমধ্যেই সম্পন্ন হয়েছে।',
       code: 'ORDER_ALREADY_PAID'
     });
   }
 
-  // Handle COD flow directly if requested — requires ownership verification
-  if (req.body.payment_method === 'cod' || order.paymentMethod === 'cod') {
-    const orderPhone = order.customerPhone || order.pickupAddress?.phone || '';
-    const suppliedPhone = String(
-      req.body.phone || req.body.customerPhone || req.body.customer_phone || order_data?.customerPhone || order_data?.pickupAddress?.phone || ''
-    );
-    const isStaffOrAdmin = Boolean(req.user && (req.user.role === 'admin' || req.user.role === 'staff'));
-    const isOwner = Boolean(req.user && order.userId && req.user.id === order.userId);
-    const phoneAuthorized =
-      phonesMatchStrict(req.user?.phone, orderPhone) ||
-      phonesMatchStrict(suppliedPhone, orderPhone);
+  // Enforce ownership verification for both COD switching and online payment initiation
+  if (!isOrderOwnershipAuthorized(req, order, order_data)) {
+    return res.status(403).json({
+      error: 'Verification required: please authenticate or provide the matching order phone number to initiate or update payment.',
+      errorBn: 'যাচাই প্রয়োজন: পেমেন্ট শুরু বা পরিবর্তন করতে লগইন করুন অথবা অর্ডারের সঠিক মোবাইল নম্বর দিন।',
+      code: 'PAYMENT_OWNERSHIP_REQUIRED'
+    });
+  }
 
-    // If order is switching from non-COD or reactivating from cancelled, require ownership verification
-    if (!isStaffOrAdmin && !isOwner && !phoneAuthorized) {
-      return res.status(403).json({
-        error: 'Verification required: please authenticate or provide the matching order phone number to update payment method.',
-        code: 'PAYMENT_OWNERSHIP_REQUIRED'
-      });
-    }
+  // Handle COD flow directly if requested
+  if (req.body.payment_method === 'cod' || order.paymentMethod === 'cod') {
 
     // Enforce Admin district-level COD restriction (even when switching from failed online payment)
     const orderDeliveryDistrict =
@@ -256,6 +280,10 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
           rmo.payment_method = 'cod';
           rmo.payment_status = 'pending';
           rmo.order_status = 'Confirmed';
+          rmo.advance_option = 'full';
+          rmo.advance_paid = 0;
+          rmo.balance_due = rmo.total;
+          rmo.payable_amount = rmo.total;
           if (!rmo.status_history) rmo.status_history = [];
           rmo.status_history.push({
             status: 'Confirmed',
@@ -341,14 +369,31 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
     effectiveAdvanceType === 'advance' ? onlineAdvanceCalc.advanceAmount : totalAmount;
   const remainingCodAmount = Math.max(0, Math.round(totalAmount - payableAmount));
 
+  // Pre-payment stock verification for previously restocked orders before opening payment gateway
+  const preStockCheck = isReadyMadeTarget && matchedRmo
+    ? checkReadyMadeOrderInventoryAvailability(data, matchedRmo)
+    : checkBespokeOrderInventoryAvailability(data, order);
+  if (!preStockCheck.ok) {
+    return res.status(409).json({
+      status: 'FAILED',
+      error: preStockCheck.error || 'One or more items in this order are currently out of stock.',
+      errorBn: preStockCheck.errorBn || 'এই অর্ডারের এক বা একাধিক পণ্যের স্টক বর্তমানে শেষ হয়ে গেছে।',
+      code: 'INSUFFICIENT_STOCK_ON_RETRY',
+    });
+  }
+
   const appBaseUrl = getAppBaseUrl(req);
   const tran_id = `${order.orderNumber}-${Date.now().toString(36)}`;
 
-  const customerName = order.customerName || order.pickupAddress?.fullName || 'Valued Customer';
+  const effectiveAddressForGateway =
+    order.deliverySameAsPickup === false && order.deliveryAddress
+      ? order.deliveryAddress
+      : order.pickupAddress;
+  const customerName = order.customerName || effectiveAddressForGateway?.fullName || order.pickupAddress?.fullName || 'Valued Customer';
   const customerPhone = order.customerPhone || order.pickupAddress?.phone || '01700000000';
   const customerEmail = order.customerEmail || 'customer@digitaldorji.com';
-  const street = order.pickupAddress?.streetAddress || 'Customer Address';
-  const city = order.pickupAddress?.division || 'Dhaka';
+  const street = effectiveAddressForGateway?.streetAddress || order.pickupAddress?.streetAddress || 'Customer Address';
+  const city = effectiveAddressForGateway?.district || effectiveAddressForGateway?.division || order.pickupAddress?.division || 'Dhaka';
 
   try {
     const initResult = await sslcommerz.initSession({
@@ -458,6 +503,8 @@ async function processSuccessfulPayment(payload: any, res: Response) {
   let matchedOrder: any = null;
   let matchedReadyMadeOrder: any = null;
   let notFound = false;
+  let amountMismatch = false;
+  let stockRetryError: string | null = null;
   let wasAdvancePaid = false;
   let finalBalanceDue = 0;
 
@@ -493,7 +540,11 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         (p.status === 'paid' || p.status === 'advance_paid') &&
         ((effectiveTrxId && p.provider_txn_id === effectiveTrxId) || (val_id && p.raw_response?.val_id === val_id))
     );
-    if (alreadyRecorded) {
+    const alreadyFinalized = matchedOrder
+      ? isFinalizedPaymentStatus(matchedOrder.paymentStatus)
+      : isFinalizedPaymentStatus(matchedReadyMadeOrder?.payment_status);
+
+    if (alreadyRecorded || alreadyFinalized) {
       if (matchedOrder) {
         wasAdvancePaid = matchedOrder.paymentStatus === 'advance_paid';
         finalBalanceDue = Number(matchedOrder.balanceDue || 0);
@@ -504,9 +555,22 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       return;
     }
 
+    // Authoritative server-side amount verification (prevent underpayment / callback tampering)
+    const expectedPayable = matchedOrder
+      ? Number(matchedOrder.payableAmount || matchedOrder.grandTotal || 0)
+      : Number(matchedReadyMadeOrder.payable_amount || matchedReadyMadeOrder.total || 0);
+    if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0 || verifiedAmount + 1 < expectedPayable) {
+      amountMismatch = true;
+      return;
+    }
+
     if (matchedOrder) {
       if (matchedOrder.inventoryRestocked) {
-        redeductBespokeOrderInventory(d, matchedOrder, 'Online Payment Retry Succeeded');
+        const rededuct = redeductBespokeOrderInventory(d, matchedOrder, 'Online Payment Retry Succeeded');
+        if (!rededuct.ok) {
+          stockRetryError = rededuct.error || 'Insufficient inventory to complete order.';
+          return;
+        }
       }
 
       const orderGrandTotal = Number(matchedOrder.grandTotal || 0);
@@ -590,7 +654,11 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       }
     } else if (matchedReadyMadeOrder) {
       if ((matchedReadyMadeOrder as any).inventoryRestocked) {
-        redeductReadyMadeOrderInventory(d, matchedReadyMadeOrder, 'Online Payment Retry Succeeded');
+        const rededuct = redeductReadyMadeOrderInventory(d, matchedReadyMadeOrder, 'Online Payment Retry Succeeded');
+        if (!rededuct.ok) {
+          stockRetryError = rededuct.error || 'Insufficient inventory to complete order.';
+          return;
+        }
       }
 
       const rmGrandTotal = Number(matchedReadyMadeOrder.total || 0);
@@ -609,7 +677,12 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       matchedReadyMadeOrder.balance_due = nextBalance;
       matchedReadyMadeOrder.advance_option = isPartialAdvance ? 'advance' : 'full';
       matchedReadyMadeOrder.order_status = 'Confirmed';
-      matchedReadyMadeOrder.payment_method = valData.card_type || payload.card_type || 'sslcommerz';
+      const resolvedGatewayCardType =
+        payload.card_type && (!valData.card_type || valData.card_type === 'SSLCommerz Sandbox Test Gateway')
+          ? payload.card_type
+          : valData.card_type || payload.card_type;
+      matchedReadyMadeOrder.payment_method = normalizeReadyMadePaymentMethod(resolvedGatewayCardType);
+      (matchedReadyMadeOrder as any).payment_gateway = resolvedGatewayCardType || 'sslcommerz';
       matchedReadyMadeOrder.payment_trx_id = effectiveTrxId;
       matchedReadyMadeOrder.updated_at = new Date().toISOString();
 
@@ -703,6 +776,22 @@ async function processSuccessfulPayment(payload: any, res: Response) {
     return res.redirect(`/order/${orderNumber || 'unknown'}/failed?reason=order_not_found`);
   }
 
+  const failedRedirectNum = matchedReadyMadeOrder?.order_number || matchedOrder?.orderNumber || orderNumber || 'failed';
+  const failedRedirectPhone = matchedReadyMadeOrder?.customer_phone || matchedOrder?.customerPhone || matchedOrder?.pickupAddress?.phone || '';
+  const failedRedirectDistrict = matchedReadyMadeOrder?.district ||
+    (matchedOrder?.deliverySameAsPickup === false ? matchedOrder?.deliveryAddress?.district : matchedOrder?.pickupAddress?.district) || '';
+  const failedExtraQuery = `${failedRedirectPhone ? `&phone=${encodeURIComponent(failedRedirectPhone)}` : ''}${failedRedirectDistrict ? `&district=${encodeURIComponent(failedRedirectDistrict)}` : ''}`;
+
+  if (amountMismatch) {
+    console.error('Payment amount mismatch rejected for order:', failedRedirectNum, 'verifiedAmount:', verifiedAmount);
+    return res.redirect(`/order/${failedRedirectNum}/failed?reason=validation_rejected&error=${encodeURIComponent('Verified payment amount does not match the order payable total.')}${failedExtraQuery}`);
+  }
+
+  if (stockRetryError) {
+    console.error('Payment retry aborted due to insufficient stock for order:', failedRedirectNum, stockRetryError);
+    return res.redirect(`/order/${failedRedirectNum}/failed?reason=out_of_stock&error=${encodeURIComponent(stockRetryError)}${failedExtraQuery}`);
+  }
+
   const liveOrder = matchedOrder || matchedReadyMadeOrder;
   if (liveOrder) {
     const liveStage = matchedOrder ? matchedOrder.currentStage : 'fabric_received_at_shop';
@@ -770,13 +859,22 @@ paymentRouter.get('/success', async (req: Request, res: Response) => {
 paymentRouter.post('/fail', (req: Request, res: Response) => {
   const { tran_id, value_a, error } = req.body;
   const orderNumber = value_a;
+  let failPhone = '';
+  let failDistrict = '';
+  let failAdvanceType = '';
 
-  // Require matching active tran_id and never cancel an already-paid order
+  // Require matching active tran_id and never cancel an already-paid or advance-paid order
   if (tran_id && typeof tran_id === 'string') {
     db.mutate(d => {
       const order = d.orders.find(o => o.latestTranId && o.latestTranId === tran_id);
       if (order) {
-        if (order.paymentStatus === 'paid' || order.paymentStatus === 'cod_collected') {
+        failPhone = order.customerPhone || order.pickupAddress?.phone || '';
+        failDistrict =
+          order.deliverySameAsPickup === false && order.deliveryAddress?.district
+            ? order.deliveryAddress.district
+            : order.deliveryAddress?.district || order.pickupAddress?.district || '';
+        failAdvanceType = order.advanceOption || '';
+        if (isFinalizedPaymentStatus(order.paymentStatus)) {
           return;
         }
         order.paymentStatus = 'failed';
@@ -796,7 +894,7 @@ paymentRouter.post('/fail', (req: Request, res: Response) => {
           order_id: order.id,
           provider: 'sslcommerz',
           provider_txn_id: tran_id,
-          amount: Number(req.body.amount || order.grandTotal || 0),
+          amount: Number(req.body.amount || order.payableAmount || order.grandTotal || 0),
           status: 'failed',
           raw_response: req.body,
           created_at: new Date().toISOString(),
@@ -804,7 +902,10 @@ paymentRouter.post('/fail', (req: Request, res: Response) => {
       } else if (d.ready_made_orders) {
         const rmo = d.ready_made_orders.find(ro => (ro as any).latest_tran_id && (ro as any).latest_tran_id === tran_id);
         if (rmo) {
-          if (rmo.payment_status === 'paid') {
+          failPhone = rmo.customer_phone || '';
+          failDistrict = rmo.district || '';
+          failAdvanceType = rmo.advance_option || '';
+          if (isFinalizedPaymentStatus(rmo.payment_status)) {
             return;
           }
           rmo.payment_status = 'failed';
@@ -831,7 +932,14 @@ paymentRouter.post('/fail', (req: Request, res: Response) => {
   }
 
   const redirectNumber = orderNumber || (tran_id ? String(tran_id).split('-')[0] : 'failed');
-  res.redirect(`/order/${redirectNumber}/failed?reason=payment_failed&error=${encodeURIComponent(error || 'Transaction Declined')}`);
+  const queryParts = [
+    `reason=payment_failed`,
+    `error=${encodeURIComponent(error || 'Transaction Declined')}`,
+    ...(failPhone ? [`phone=${encodeURIComponent(failPhone)}`] : []),
+    ...(failDistrict ? [`district=${encodeURIComponent(failDistrict)}`] : []),
+    ...(failAdvanceType ? [`advance_type=${encodeURIComponent(failAdvanceType)}`] : []),
+  ];
+  res.redirect(`/order/${redirectNumber}/failed?${queryParts.join('&')}`);
 });
 
 paymentRouter.get('/fail', (req: Request, res: Response) => {
@@ -847,13 +955,22 @@ paymentRouter.get('/fail', (req: Request, res: Response) => {
 paymentRouter.post('/cancel', (req: Request, res: Response) => {
   const { tran_id, value_a } = req.body;
   const orderNumber = value_a;
+  let cancelPhone = '';
+  let cancelDistrict = '';
+  let cancelAdvanceType = '';
 
-  // Require matching active tran_id and never cancel an already-paid order
+  // Require matching active tran_id and never cancel an already-paid or advance-paid order
   if (tran_id && typeof tran_id === 'string') {
     db.mutate(d => {
       const order = d.orders.find(o => o.latestTranId && o.latestTranId === tran_id);
       if (order) {
-        if (order.paymentStatus === 'paid' || order.paymentStatus === 'cod_collected') {
+        cancelPhone = order.customerPhone || order.pickupAddress?.phone || '';
+        cancelDistrict =
+          order.deliverySameAsPickup === false && order.deliveryAddress?.district
+            ? order.deliveryAddress.district
+            : order.deliveryAddress?.district || order.pickupAddress?.district || '';
+        cancelAdvanceType = order.advanceOption || '';
+        if (isFinalizedPaymentStatus(order.paymentStatus)) {
           return;
         }
         order.paymentStatus = 'cancelled';
@@ -873,7 +990,7 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
           order_id: order.id,
           provider: 'sslcommerz',
           provider_txn_id: tran_id,
-          amount: Number(req.body.amount || order.grandTotal || 0),
+          amount: Number(req.body.amount || order.payableAmount || order.grandTotal || 0),
           status: 'cancelled',
           raw_response: req.body,
           created_at: new Date().toISOString(),
@@ -881,7 +998,10 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
       } else if (d.ready_made_orders) {
         const rmo = d.ready_made_orders.find(ro => (ro as any).latest_tran_id && (ro as any).latest_tran_id === tran_id);
         if (rmo) {
-          if (rmo.payment_status === 'paid') {
+          cancelPhone = rmo.customer_phone || '';
+          cancelDistrict = rmo.district || '';
+          cancelAdvanceType = rmo.advance_option || '';
+          if (isFinalizedPaymentStatus(rmo.payment_status)) {
             return;
           }
           rmo.payment_status = 'failed';
@@ -908,7 +1028,13 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
   }
 
   const redirectNumber = orderNumber || (tran_id ? String(tran_id).split('-')[0] : 'cancelled');
-  res.redirect(`/order/${redirectNumber}/failed?reason=payment_cancelled`);
+  const queryParts = [
+    `reason=payment_cancelled`,
+    ...(cancelPhone ? [`phone=${encodeURIComponent(cancelPhone)}`] : []),
+    ...(cancelDistrict ? [`district=${encodeURIComponent(cancelDistrict)}`] : []),
+    ...(cancelAdvanceType ? [`advance_type=${encodeURIComponent(cancelAdvanceType)}`] : []),
+  ];
+  res.redirect(`/order/${redirectNumber}/failed?${queryParts.join('&')}`);
 });
 
 paymentRouter.get('/cancel', (req: Request, res: Response) => {
@@ -957,11 +1083,27 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
             (p.status === 'paid' || p.status === 'advance_paid') &&
             ((effectiveTrxId && p.provider_txn_id === effectiveTrxId) || (val_id && p.raw_response?.val_id === val_id))
         );
-        if (alreadyRecorded) return;
+        const alreadyFinalized = order
+          ? isFinalizedPaymentStatus(order.paymentStatus)
+          : isFinalizedPaymentStatus(rmo?.payment_status);
+        if (alreadyRecorded || alreadyFinalized) return;
+
+        // Authoritative amount verification for IPN
+        const expectedIpnPayable = order
+          ? Number(order.payableAmount || order.grandTotal || 0)
+          : Number(rmo!.payable_amount || rmo!.total || 0);
+        if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0 || verifiedAmount + 1 < expectedIpnPayable) {
+          console.error('[SSLCommerz IPN] Amount mismatch rejected:', targetId, verifiedAmount, expectedIpnPayable);
+          return;
+        }
 
         if (order) {
           if (order.inventoryRestocked) {
-            redeductBespokeOrderInventory(d, order, 'IPN Payment Confirmation');
+            const rededuct = redeductBespokeOrderInventory(d, order, 'IPN Payment Confirmation');
+            if (!rededuct.ok) {
+              console.error('[SSLCommerz IPN] Stock rededuct failed for order:', order.orderNumber, rededuct.error);
+              return;
+            }
           }
           const isShopFab = order.fabricSource === 'shop_fabric' || order.fabricDetails?.fabricSource === 'shop_fabric';
           if (order.currentStage === 'cancelled' || order.status === 'cancelled') {
@@ -999,7 +1141,11 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
           }
         } else if (rmo) {
           if ((rmo as any).inventoryRestocked) {
-            redeductReadyMadeOrderInventory(d, rmo, 'IPN Payment Confirmation');
+            const rededuct = redeductReadyMadeOrderInventory(d, rmo, 'IPN Payment Confirmation');
+            if (!rededuct.ok) {
+              console.error('[SSLCommerz IPN] Stock rededuct failed for RM order:', rmo.order_number, rededuct.error);
+              return;
+            }
           }
           const rmGrandTotal = Number(rmo.total || 0);
           const isPartialAdvance =
@@ -1013,13 +1159,12 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
           rmo.advance_paid = verifiedAmount || rmGrandTotal;
           rmo.balance_due = nextBalance;
           rmo.order_status = 'Confirmed';
-          const rawCardType = String(valData.card_type || '').toLowerCase();
-          rmo.payment_method = rawCardType.includes('bkash')
-            ? 'bkash'
-            : rawCardType.includes('nagad')
-              ? 'nagad'
-              : 'card';
-          (rmo as any).payment_gateway = valData.card_type || 'sslcommerz';
+          const resolvedIpnCardType =
+            req.body?.card_type && (!valData.card_type || valData.card_type === 'SSLCommerz Sandbox Test Gateway')
+              ? req.body.card_type
+              : valData.card_type || req.body?.card_type;
+          rmo.payment_method = normalizeReadyMadePaymentMethod(resolvedIpnCardType);
+          (rmo as any).payment_gateway = resolvedIpnCardType || 'sslcommerz';
           (rmo as any).payment_trx_id = effectiveTrxId;
           rmo.updated_at = new Date().toISOString();
           rmo.status_history = rmo.status_history || [];
@@ -1301,17 +1446,26 @@ paymentRouter.put('/cod-collected/:orderId', requirePermission('orders', 'edit')
     const rmOrder: any = (d.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId);
     if (rmOrder) {
       const normalizedRmPay = String(rmOrder.payment_status || '').toLowerCase();
-      if (['paid', 'cod_collected', 'verified', 'completed'].includes(normalizedRmPay)) {
+      const existingRmDue = Number(rmOrder.balance_due ?? rmOrder.balanceDue ?? 0);
+      if (['paid', 'cod_collected', 'verified', 'completed'].includes(normalizedRmPay) && existingRmDue <= 0) {
         alreadyCollected = true;
         updatedOrder = rmOrder;
         return;
       }
 
       const rmTotal = Number(rmOrder.total || 0);
-      const existingRmPaid = Number(rmOrder.paidAmount ?? rmOrder.advancePaid ?? 0);
-      const amount = Number(amountCollected || Math.max(0, rmTotal - existingRmPaid) || rmTotal || 0);
+      const existingRmPaid = Number(rmOrder.advance_paid ?? rmOrder.paidAmount ?? rmOrder.advancePaid ?? 0);
+      const computedRmDue =
+        rmOrder.balance_due !== undefined && rmOrder.balance_due !== null
+          ? Math.max(0, Number(rmOrder.balance_due))
+          : Math.max(0, rmTotal - existingRmPaid);
+      const amount = Number(amountCollected || computedRmDue || rmTotal || 0);
+      const finalRmPaid = Math.max(rmTotal, existingRmPaid + amount);
+
       rmOrder.payment_status = 'paid';
-      rmOrder.paidAmount = Math.max(rmTotal, existingRmPaid + amount);
+      rmOrder.advance_paid = finalRmPaid;
+      rmOrder.balance_due = 0;
+      rmOrder.paidAmount = finalRmPaid;
       rmOrder.balanceDue = 0;
       rmOrder.status_history = rmOrder.status_history || [];
       rmOrder.status_history.push({
@@ -1320,6 +1474,24 @@ paymentRouter.put('/cod-collected/:orderId', requirePermission('orders', 'edit')
         note: `Cash on Delivery collected (৳${amount}) by ${req.user?.name || 'Staff'}. ${notes || ''}`
       });
       rmOrder.updated_at = new Date().toISOString();
+
+      // Synchronize linked child workshop tailoring orders created from a mixed cart
+      for (const childOrder of d.orders) {
+        if (childOrder.parentCartOrderNumber === rmOrder.order_number) {
+          const childTotal = Number(childOrder.grandTotal || 0);
+          childOrder.paymentStatus = 'cod_collected';
+          childOrder.balanceDue = 0;
+          childOrder.paidAmount = childTotal;
+          childOrder.collectedAmount = childTotal;
+          if (!childOrder.statusHistory) childOrder.statusHistory = [];
+          childOrder.statusHistory.push({
+            stage: childOrder.currentStage,
+            timestamp: new Date().toISOString(),
+            noteEn: `Remaining Cash on Delivery collected via parent order #${rmOrder.order_number}.`,
+            noteBn: `প্যারেন্ট অর্ডার #${rmOrder.order_number}-এর মাধ্যমে বাকি ক্যাশ অন ডেলিভারি সংগৃহীত হয়েছে।`,
+          });
+        }
+      }
 
       d.payments.unshift({
         id: `pay-${Date.now().toString(36)}`,

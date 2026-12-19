@@ -26,17 +26,32 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
   const reason = query.get('reason') || 'payment_declined';
   const rawErrorMsg = query.get('error') || '';
   const orderPhone = query.get('phone') || pickupAddress?.phone || '';
+  const queryDistrict = query.get('district') || '';
 
   const [isSwitchingCod, setIsSwitchingCod] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [codBlockedReason, setCodBlockedReason] = useState<string | null>(null);
+  const [stockBlockedReason, setStockBlockedReason] = useState<string | null>(
+    reason === 'out_of_stock' ? rawErrorMsg || 'out_of_stock' : null
+  );
 
-  const effectiveDistrict = deliverySameAsPickup ? pickupAddress?.district : deliveryAddress?.district || pickupAddress?.district;
+  const effectiveDistrict =
+    queryDistrict ||
+    (deliverySameAsPickup ? pickupAddress?.district : deliveryAddress?.district || pickupAddress?.district);
   const localCodEligibility = evaluateCodEligibility(effectiveDistrict, shopSettings?.codAllowedDistricts);
   const isCodGloballyDisabled = localCodEligibility.enabledCount === 0;
-  const isCodDisabledOnPage = Boolean(codBlockedReason) || isCodGloballyDisabled || (!localCodEligibility.allowed && Boolean(effectiveDistrict));
+  const isCodDisabledOnPage =
+    Boolean(stockBlockedReason) ||
+    Boolean(codBlockedReason) ||
+    isCodGloballyDisabled ||
+    (!localCodEligibility.allowed && Boolean(effectiveDistrict));
   const codDisabledMessage =
-    codBlockedReason || t(localCodEligibility.messageEn, localCodEligibility.messageBn);
+    stockBlockedReason
+      ? t(
+          'One or more items in this order are currently out of stock.',
+          'এই অর্ডারের এক বা একাধিক পণ্যের স্টক বর্তমানে শেষ হয়ে গেছে।'
+        )
+      : codBlockedReason || t(localCodEligibility.messageEn, localCodEligibility.messageBn);
 
   const isBusy = isSwitchingCod || isRetrying;
   const isCancelled = reason === 'payment_cancelled';
@@ -46,6 +61,13 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
       return t(
         'Your order details are safe. You can retry paying online or switch to Cash on Delivery.',
         'আপনার অর্ডারের তথ্য নিরাপদ রয়েছে। আপনি চাইলে পুনরায় অনলাইনে পেমেন্ট করতে পারেন অথবা ক্যাশ অন ডেলিভারি বেছে নিতে পারেন।'
+      );
+    }
+
+    if (reason === 'out_of_stock') {
+      return t(
+        'One or more items in this order ran out of stock before payment could be confirmed. Please check our catalog for available options.',
+        'পেমেন্ট নিশ্চিত হওয়ার আগেই এই অর্ডারের এক বা একাধিক পণ্যের স্টক শেষ হয়ে গেছে। অনুগ্রহ করে ক্যাটালগ থেকে উপলব্ধ পণ্য দেখুন।'
       );
     }
 
@@ -99,6 +121,11 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
           'ক্যাশ অন ডেলিভারিতে পরিবর্তন করা যায়নি। অনুগ্রহ করে চেকআউটে ফিরে যান।'
         );
       if (
+        errCode === 'INSUFFICIENT_STOCK_ON_RETRY' ||
+        /insufficient stock|out of stock/i.test(String(errMsg))
+      ) {
+        setStockBlockedReason(errMsg);
+      } else if (
         errCode === 'COD_NOT_AVAILABLE_FOR_DISTRICT' ||
         errCode === 'ADVANCE_PAYMENT_REQUIRED' ||
         /cash on delivery is not available|advance payment/i.test(String(errMsg))
@@ -113,12 +140,13 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
 
   // Retry online payment with SSLCommerz (preserving the order's advance vs full choice)
   const handleRetryPayment = async () => {
-    if (isBusy) return;
+    if (isBusy || stockBlockedReason) return;
     setIsRetrying(true);
     try {
       const requestedRetryType = query.get('advance_type') === 'advance' ? 'advance' : undefined;
       const res = await paymentApi.initiatePayment({
         orderNumber,
+        phone: orderPhone || undefined,
         ...(requestedRetryType ? { advance_type: requestedRetryType } : {}),
       });
 
@@ -133,9 +161,15 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
         );
       }
     } catch (err: any) {
-      toast.error(
-        err?.message || t('Error initializing payment gateway.', 'পেমেন্ট গেটওয়ে চালু করতে ত্রুটি হয়েছে।')
-      );
+      const errCode = err?.code || err?.data?.code;
+      const errMsg =
+        (isBn ? err?.data?.errorBn : err?.data?.error) ||
+        err?.message ||
+        t('Error initializing payment gateway.', 'পেমেন্ট গেটওয়ে চালু করতে ত্রুটি হয়েছে।');
+      if (errCode === 'INSUFFICIENT_STOCK_ON_RETRY') {
+        setStockBlockedReason(errMsg);
+      }
+      toast.error(errMsg);
     } finally {
       setIsRetrying(false);
     }
@@ -187,12 +221,16 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
             </div>
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isBusy || Boolean(stockBlockedReason)}
               onClick={handleRetryPayment}
               className="w-full min-h-[46px] px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1E2530] text-[#FCFBF8] font-semibold rounded-xl text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-colors disabled:opacity-55 disabled:cursor-not-allowed"
             >
               {isRetrying ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-              <span>{t('Retry Payment', 'পুনরায় পেমেন্ট করুন')}</span>
+              <span>
+                {stockBlockedReason
+                  ? t('Out of Stock', 'স্টক শেষ')
+                  : t('Retry Payment', 'পুনরায় পেমেন্ট করুন')}
+              </span>
             </button>
           </div>
 

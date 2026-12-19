@@ -29,7 +29,12 @@ import {
   matchBangladeshDistrictByName,
   getCoordinatesForBangladeshSelection,
 } from '../src/utils/bangladeshGeoResolver';
-import { resolveDeliveryPricing } from '../src/utils/geoDistance';
+import {
+  resolveDeliveryPricing,
+  validatePickupEligibility,
+  resolveMixedDeliverySplitPolicy,
+  resolveEstimatedDeliveryDays,
+} from '../src/utils/geoDistance';
 import {
   ALL_BANGLADESH_DISTRICT_IDS,
   evaluateCodEligibility,
@@ -2038,6 +2043,7 @@ async function runTests() {
       body: JSON.stringify({
         orderNumber: advOrderNum,
         advance_type: 'advance',
+        phone: '01755001102',
       }),
     });
     const initAdvJson = await initAdvRes.json();
@@ -2230,6 +2236,516 @@ async function runTests() {
           Number(bnCheckoutJson.data?.discount || 0) > 0,
         'POST /api/ready-made/orders normalizes Bengali-numeral hyphenated phone (০১৭৫৫-০০২২৩৩ -> 01755002233), persists thana, and applies coupon EID2026',
         `status=${bnCheckoutRes.status}, msg=${bnCheckoutJson.message}, phone=${bnCheckoutJson.data?.customer_phone}, thana=${bnCheckoutJson.data?.thana}, area=${bnCheckoutJson.data?.area}, coupon=${bnCheckoutJson.data?.coupon_code}, discount=${bnCheckoutJson.data?.discount}`
+      );
+      // =========================================================================
+      // 11. DELIVERY, LOCATION & PAYMENT HARDENING REGRESSION TESTS
+      // =========================================================================
+      console.log('\n🛡️ Section 11: Delivery, Location & Payment Hardening Regression Tests');
+
+      // 11.1 validatePickupEligibility accepts Bengali 'চট্টগ্রাম' and Admin custom zone outside default 3km
+      const customZones = [
+        {
+          id: 'custom-agrabad',
+          nameEn: 'Agrabad Custom Zone',
+          nameBn: 'আগ্রাবাদ কাস্টম জোন',
+          districtId: 'chattogram',
+          thanaId: 'double_mooring',
+          enabled: true,
+          lat: 22.3238,
+          lng: 91.8124,
+          approxDistanceKm: 6.5,
+          zoneRadiusKm: 1.5,
+        },
+      ];
+      const bnChattogramEligible = validatePickupEligibility({
+        district: 'চট্টগ্রাম',
+        zoneId: 'custom-agrabad',
+        customerLat: 22.3238,
+        customerLng: 91.8124,
+        configuredZones: customZones,
+      });
+      const outsideDistrictBlocked = validatePickupEligibility({
+        district: 'ঢাকা',
+        zoneId: 'custom-agrabad',
+        configuredZones: customZones,
+      });
+      assert(
+        bnChattogramEligible.eligible === true && outsideDistrictBlocked.eligible === false,
+        'validatePickupEligibility accepts Bengali চট্টগ্রাম + Admin custom pickup zone and blocks non-Chattogram districts',
+        `bnEligible=${bnChattogramEligible.eligible}, dhakaBlocked=${!outsideDistrictBlocked.eligible}`
+      );
+
+      // 11.2 Ready-Made ignores express surcharge, sets child liningFee=150 (not 180), and ignores blank monogramText
+      const sfGarment11 = db.getGarmentsCatalog()[0];
+      const sfFabric11 = db.getFabricsCatalog().find((f: any) => f.inStock && (f.stockGaz ?? 0) >= 10) || db.getFabricsCatalog()[0];
+      const rmNoExpressRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Pricing Hardening Tester',
+          customer_phone: '01755009911',
+          delivery_address: 'House 8, Oxygen, Chattogram',
+          district: 'Chattogram',
+          area: 'Oxygen',
+          delivery_method: 'express',
+          payment_method: 'bkash',
+          advance_option: 'advance',
+          items: [
+            { product_id: sec10Prod.id, variant_id: sec10Var.id, quantity: 1 },
+            {
+              item_type: 'tailored',
+              product_id: sfGarment11.id,
+              quantity: 1,
+              tailor_details: {
+                garmentId: sfGarment11.id,
+                fabricSource: 'shop_fabric',
+                selectedShopFabricId: sfFabric11.id,
+                lengthGaz: 2.5,
+                needLiningAstra: true,
+                stitchingSpecs: { hasMonogram: true, monogramText: '   ' },
+              },
+            },
+          ],
+        }),
+      });
+      const rmNoExpressJson = await rmNoExpressRes.json();
+      const childTailor11 = db
+        .getData()
+        .orders.find((o: any) => o.parentCartOrderNumber === rmNoExpressJson.data?.order_number);
+      assert(
+        rmNoExpressRes.status === 200 &&
+          rmNoExpressJson.data?.delivery_method === 'standard' &&
+          childTailor11?.liningFee === 150 &&
+          Number(childTailor11?.customizationTotal || 0) === 0,
+        'Ready-Made checkout removes express surcharge, enforces ৳150 lining fee on child order, and skips ৳80 monogram fee when text is blank',
+        `status=${rmNoExpressRes.status}, method=${rmNoExpressJson.data?.delivery_method}, lining=${childTailor11?.liningFee}, custom=${childTailor11?.customizationTotal}`
+      );
+
+      // 11.3 POST /api/orders rejects invalid BD phone (400 INVALID_PHONE)
+      const invalidPhoneRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          garment: sfGarment11,
+          fabricDetails: { fabricSource: 'shop_fabric', selectedShopFabricId: sfFabric11.id, lengthGaz: 2.5 },
+          pickupAddress: {
+            fullName: 'Bad Phone User',
+            phone: '12345',
+            division: 'Chattogram',
+            district: 'chattogram',
+            streetAddress: 'Oxygen Mor',
+          },
+          paymentMethod: 'sslcommerz',
+        }),
+      });
+      const invalidPhoneJson = await invalidPhoneRes.json();
+      assert(
+        invalidPhoneRes.status === 400 && invalidPhoneJson.code === 'INVALID_PHONE',
+        'POST /api/orders validates 11-digit BD mobile numbers and rejects invalid phones (400 INVALID_PHONE)',
+        `status=${invalidPhoneRes.status}, code=${invalidPhoneJson.code}`
+      );
+
+      // 11.4 Ownership guard on POST /api/payment/initiate, advance_paid protection, and amount tampering rejection
+      const unauthInitRes = await fetch(`${baseUrl}/api/payment/initiate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderNumber: rmNoExpressJson.data?.order_number }),
+      });
+      const unauthInitJson = await unauthInitRes.json();
+
+      // Re-initiating an already advance_paid order (advOrderNum from 9.4) must return 409 ORDER_ALREADY_PAID
+      const dupAdvInitRes = await fetch(`${baseUrl}/api/payment/initiate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderNumber: advOrderNum, phone: '01755001102' }),
+      });
+      const dupAdvInitJson = await dupAdvInitRes.json();
+
+      // Forged /fail against advance_paid order must not cancel or downgrade it
+      const advOrderRecord = db.getData().orders.find((o: any) => o.orderNumber === advOrderNum);
+      await fetch(`${baseUrl}/api/payment/fail`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tran_id: advOrderRecord?.latestTranId,
+          value_a: advOrderNum,
+          error: 'Simulated stale failure',
+        }),
+      });
+      const advAfterFail = db.getData().orders.find((o: any) => o.orderNumber === advOrderNum);
+
+      // Tampered underpayment on /api/payment/success must be rejected
+      const authInit11Res = await fetch(`${baseUrl}/api/payment/initiate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderNumber: rmNoExpressJson.data?.order_number,
+          advance_type: 'advance',
+          phone: '01755009911',
+        }),
+      });
+      const authInit11Json = await authInit11Res.json();
+      const tamperedSuccessRes = await fetch(`${baseUrl}/api/payment/success`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          val_id: `TAMPER_VAL_${Date.now()}`,
+          tran_id: authInit11Json.tran_id,
+          status: 'VALID',
+          amount: '1',
+          value_a: rmNoExpressJson.data?.order_number,
+          value_b: rmNoExpressJson.data?.id,
+          value_c: 'advance',
+          value_d: '1',
+        }),
+      });
+      const tamperedLoc = tamperedSuccessRes.headers.get('location') || '';
+      const rmAfterTamper = (db.getData().ready_made_orders || []).find(
+        (r: any) => r.order_number === rmNoExpressJson.data?.order_number
+      );
+      assert(
+        unauthInitRes.status === 403 &&
+          unauthInitJson.code === 'PAYMENT_OWNERSHIP_REQUIRED' &&
+          dupAdvInitRes.status === 409 &&
+          dupAdvInitJson.code === 'ORDER_ALREADY_PAID' &&
+          advAfterFail?.paymentStatus === 'advance_paid' &&
+          tamperedLoc.includes('reason=validation_rejected') &&
+          rmAfterTamper?.payment_status === 'pending',
+        'Payment initiation enforces ownership (403), protects advance_paid from re-init/fail, and rejects tampered underpaid callbacks',
+        `unauth=${unauthInitRes.status}/${unauthInitJson.code}, dupAdv=${dupAdvInitRes.status}/${dupAdvInitJson.code}, advStatus=${advAfterFail?.paymentStatus}, tamperLoc=${tamperedLoc}, rmPay=${rmAfterTamper?.payment_status}`
+      );
+
+      // 11.5 Pre-payment stock check blocks retrying online payment on a failed/restocked order when stock runs out
+      const fail11Res = await fetch(`${baseUrl}/api/payment/fail`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tran_id: authInit11Json.tran_id,
+          value_a: rmNoExpressJson.data?.order_number,
+          error: 'Bank declined',
+        }),
+      });
+      const fail11Loc = fail11Res.headers.get('location') || '';
+      const targetVar11 = db.getProductVariants().find((v: any) => v.id === sec10Var.id);
+      const savedStock11 = targetVar11?.stock_quantity ?? 5;
+      if (targetVar11) targetVar11.stock_quantity = 0;
+
+      const outOfStockRetryRes = await fetch(`${baseUrl}/api/payment/initiate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderNumber: rmNoExpressJson.data?.order_number,
+          advance_type: 'advance',
+          phone: '01755009911',
+        }),
+      });
+      const outOfStockRetryJson = await outOfStockRetryRes.json();
+
+      // Restore stock, retry succeeds, then Admin marks COD collected -> syncs parent balance_due=0 & child order cod_collected
+      if (targetVar11) targetVar11.stock_quantity = savedStock11;
+      const retryOkRes = await fetch(`${baseUrl}/api/payment/initiate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderNumber: rmNoExpressJson.data?.order_number,
+          advance_type: 'advance',
+          phone: '01755009911',
+        }),
+      });
+      const retryOkJson = await retryOkRes.json();
+      await fetch(`${baseUrl}/api/payment/success`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          val_id: `RETRY_OK_VAL_${Date.now()}`,
+          tran_id: retryOkJson.tran_id,
+          status: 'VALID',
+          card_type: 'BKASH-Online MFS',
+          amount: String(retryOkJson.payableAmount),
+          value_a: rmNoExpressJson.data?.order_number,
+          value_b: rmNoExpressJson.data?.id,
+          value_c: 'advance',
+          value_d: String(retryOkJson.payableAmount),
+        }),
+      });
+      const rmAfterAdvPay = (db.getData().ready_made_orders || []).find(
+        (r: any) => r.order_number === rmNoExpressJson.data?.order_number
+      );
+      const codCollectRes = await fetch(
+        `${baseUrl}/api/payment/cod-collected/${rmNoExpressJson.data?.order_number}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${codAdminToken}`,
+          },
+          body: JSON.stringify({ notes: 'Delivered & collected remaining COD' }),
+        }
+      );
+      const rmAfterCodCollect = (db.getData().ready_made_orders || []).find(
+        (r: any) => r.order_number === rmNoExpressJson.data?.order_number
+      );
+      const childAfterCodCollect = db
+        .getData()
+        .orders.find((o: any) => o.parentCartOrderNumber === rmNoExpressJson.data?.order_number);
+
+      assert(
+        fail11Loc.includes('phone=01755009911') &&
+          fail11Loc.includes('district=Chattogram') &&
+          outOfStockRetryRes.status === 409 &&
+          outOfStockRetryJson.code === 'INSUFFICIENT_STOCK_ON_RETRY' &&
+          retryOkRes.status === 200 &&
+          rmAfterAdvPay?.payment_method === 'bkash' &&
+          codCollectRes.status === 200 &&
+          rmAfterCodCollect?.payment_status === 'paid' &&
+          rmAfterCodCollect?.balance_due === 0 &&
+          childAfterCodCollect?.paymentStatus === 'cod_collected' &&
+          childAfterCodCollect?.balanceDue === 0,
+        'Failed payment passes phone/district, blocks out-of-stock retry before gateway (409), normalizes payment_method, and COD-collected syncs parent & child balances',
+        `failLoc=${fail11Loc}, oos=${outOfStockRetryRes.status}/${outOfStockRetryJson.code}, method=${rmAfterAdvPay?.payment_method}, cod=${codCollectRes.status}, rmStatus=${rmAfterCodCollect?.payment_status}, rmDue=${rmAfterCodCollect?.balance_due}, childStatus=${childAfterCodCollect?.paymentStatus}, childDue=${childAfterCodCollect?.balanceDue}`
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // SECTION 12: Mixed Order Ready-Made First Policy, Split Fee & Delivery Days
+    // -------------------------------------------------------------------------
+    console.log('\n[12] Testing Mixed-Order Ready-Made First Policy, Split Fee & Delivery Days...');
+
+    // 12.1 Shared split-delivery policy resolver (Local Zone vs Chattogram District vs Outside Chattogram)
+    const localSplitPol = resolveMixedDeliverySplitPolicy({
+      isMixedOrder: true,
+      isInsideLocalZone: true,
+      isChattogramDistrict: true,
+      requestedPreference: 'split',
+      chattogramDistrictFee: 60,
+    });
+    const ctgOutsideLocalSplitPol = resolveMixedDeliverySplitPolicy({
+      isMixedOrder: true,
+      isInsideLocalZone: false,
+      isChattogramDistrict: true,
+      requestedPreference: 'split',
+      chattogramDistrictFee: 60,
+    });
+    const ctgOutsideLocalCombinedPol = resolveMixedDeliverySplitPolicy({
+      isMixedOrder: true,
+      isInsideLocalZone: false,
+      isChattogramDistrict: true,
+      requestedPreference: 'combined',
+      chattogramDistrictFee: 60,
+    });
+    const dhakaSplitPol = resolveMixedDeliverySplitPolicy({
+      isMixedOrder: true,
+      isInsideLocalZone: false,
+      isChattogramDistrict: false,
+      requestedPreference: 'split',
+      chattogramDistrictFee: 60,
+    });
+    const pureRmLocalPol = resolveMixedDeliverySplitPolicy({
+      isMixedOrder: false,
+      isInsideLocalZone: true,
+      isChattogramDistrict: true,
+      requestedPreference: 'split',
+      chattogramDistrictFee: 60,
+    });
+    assert(
+      localSplitPol.canSplitReadyMadeFirst === true &&
+        localSplitPol.effectivePreference === 'split' &&
+        localSplitPol.extraSplitFee === 0 &&
+        ctgOutsideLocalSplitPol.canSplitReadyMadeFirst === true &&
+        ctgOutsideLocalSplitPol.effectivePreference === 'split' &&
+        ctgOutsideLocalSplitPol.extraSplitFee === 60 &&
+        ctgOutsideLocalCombinedPol.canSplitReadyMadeFirst === true &&
+        ctgOutsideLocalCombinedPol.effectivePreference === 'combined' &&
+        ctgOutsideLocalCombinedPol.extraSplitFee === 0 &&
+        dhakaSplitPol.canSplitReadyMadeFirst === false &&
+        dhakaSplitPol.effectivePreference === 'combined' &&
+        dhakaSplitPol.extraSplitFee === 0 &&
+        pureRmLocalPol.canSplitReadyMadeFirst === false &&
+        pureRmLocalPol.effectivePreference === 'combined',
+      'resolveMixedDeliverySplitPolicy allows free split in Local Zone, +district fee in Chattogram District, and forces combined outside Chattogram',
+      `local=${JSON.stringify(localSplitPol)}, ctgSplit=${JSON.stringify(ctgOutsideLocalSplitPol)}, dhaka=${JSON.stringify(dhakaSplitPol)}`
+    );
+
+    // 12.2 Estimated delivery days across Pure Ready-Made, Mixed Combined, Mixed Ready-Made First, and Outside Chattogram
+    const estLocalMixedCombined = resolveEstimatedDeliveryDays({
+      hasTailoredItems: true,
+      isMixedOrder: true,
+      deliveryPreference: 'combined',
+      tier: 'local_zone',
+      stitchingDays: 4,
+    });
+    const estLocalMixedSplit = resolveEstimatedDeliveryDays({
+      hasTailoredItems: true,
+      isMixedOrder: true,
+      deliveryPreference: 'split',
+      tier: 'local_zone',
+      stitchingDays: 4,
+    });
+    const estCtgMixedCombined = resolveEstimatedDeliveryDays({
+      hasTailoredItems: true,
+      isMixedOrder: true,
+      deliveryPreference: 'combined',
+      tier: 'chattogram_district',
+      stitchingDays: 4,
+    });
+    const estCtgMixedSplit = resolveEstimatedDeliveryDays({
+      hasTailoredItems: true,
+      isMixedOrder: true,
+      deliveryPreference: 'split',
+      tier: 'chattogram_district',
+      stitchingDays: 4,
+    });
+    const estDhakaMixed = resolveEstimatedDeliveryDays({
+      hasTailoredItems: true,
+      isMixedOrder: true,
+      deliveryPreference: 'split', // ignored outside Chattogram
+      tier: 'outside_chattogram',
+      stitchingDays: 4,
+    });
+    const estPureRmOutside = resolveEstimatedDeliveryDays({
+      hasTailoredItems: false,
+      isMixedOrder: false,
+      deliveryPreference: 'combined',
+      tier: 'outside_chattogram',
+      stitchingDays: 4,
+    });
+    assert(
+      estLocalMixedCombined.labelEn === '4 Days' &&
+        estLocalMixedCombined.labelBn === '৪ দিন' &&
+        estLocalMixedSplit.labelEn === '1–2 Days' &&
+        estLocalMixedSplit.isReadyMadeFirst === true &&
+        estCtgMixedCombined.labelEn === '4–5 Days' &&
+        estCtgMixedCombined.labelBn === '৪–৫ দিন' &&
+        estCtgMixedSplit.labelEn === '1–2 Days' &&
+        estCtgMixedSplit.isReadyMadeFirst === true &&
+        estDhakaMixed.labelEn === '5–7 Days' &&
+        estDhakaMixed.labelBn === '৫–৭ দিন' &&
+        estDhakaMixed.isReadyMadeFirst === false &&
+        estPureRmOutside.labelEn === '3–5 Days',
+      'resolveEstimatedDeliveryDays calculates stitching days by default, 1–2 days for Ready-Made First in Local/Chattogram, and stitching + courier days outside Chattogram',
+      `localComb=${estLocalMixedCombined.labelEn}, localSplit=${estLocalMixedSplit.labelEn}, ctgComb=${estCtgMixedCombined.labelEn}, ctgSplit=${estCtgMixedSplit.labelEn}, dhaka=${estDhakaMixed.labelEn}`
+    );
+
+    // 12.3 Live POST /api/ready-made/orders enforcement for mixed orders across all 3 zones
+    const sec12Garment = db.getGarmentsCatalog()[0];
+    const sec12Fab = db.getFabricsCatalog().find((f: any) => f.inStock && (f.stockGaz ?? 50) >= 10);
+    const sec12Var = db.getProductVariants().find((v: any) => v.active && v.stock_quantity >= 10);
+    const sec12Prod = sec12Var ? db.getReadyMadeProducts().find((p: any) => p.id === sec12Var.product_id) : null;
+
+    if (sec12Garment && sec12Fab && sec12Var && sec12Prod) {
+      const sec12Settings = db.getData().settings;
+      const expectedLocalFee = Number(sec12Settings.localPickupFee ?? 0);
+      const expectedCtgDistrictFee = Number(sec12Settings.chattogramCityDeliveryFee ?? 60);
+      const expectedOutsideFee = Number(sec12Settings.nationwideCourierFee ?? 130);
+
+      const buildMixedItems = () => [
+        {
+          item_type: 'ready_made',
+          product_id: sec12Prod.id,
+          variant_id: sec12Var.id,
+          sku: sec12Var.sku,
+          product_name_en: sec12Prod.name_en,
+          selected_size: sec12Var.size,
+          selected_color: sec12Var.color,
+          quantity: 1,
+          unit_price: sec12Prod.sale_price ?? sec12Prod.base_price,
+          customization_total: 0,
+          total_price: sec12Prod.sale_price ?? sec12Prod.base_price,
+        },
+        {
+          item_type: 'tailored',
+          product_id: sec12Garment.id,
+          variant_id: `tailor-sec12-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          product_name_en: sec12Garment.nameEn,
+          quantity: 1,
+          unit_price: sec12Garment.basePrice,
+          customization_total: 0,
+          total_price: sec12Garment.basePrice,
+          tailor_details: {
+            garmentId: sec12Garment.id,
+            fabricSource: 'shop_fabric',
+            selectedShopFabricId: sec12Fab.id,
+            lengthGaz: 2.5,
+          },
+        },
+      ];
+
+      // 12.3a Local Zone mixed order with split -> accepted, NO extra split fee
+      const localMixedSplitRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Sec12 Local Split',
+          customer_phone: '01766110001',
+          delivery_address: 'House 8, Oxygen Mor, Chattogram',
+          district: 'Chattogram',
+          thana: 'oxygen_bayazid',
+          area: 'Oxygen Mor',
+          free_pickup_zone_id: 'oxygen_mor',
+          delivery_preference: 'split',
+          payment_method: 'bkash',
+          advance_option: 'advance',
+          items: buildMixedItems(),
+        }),
+      });
+      const localMixedSplitJson = await localMixedSplitRes.json();
+
+      // 12.3b Chattogram District (outside local zone) mixed order with split -> accepted + extra Chattogram District fee
+      const ctgMixedSplitRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Sec12 Ctg District Split',
+          customer_phone: '01766110002',
+          delivery_address: 'Road 4, Agrabad C/A, Chattogram',
+          district: 'Chattogram',
+          thana: 'agrabad',
+          area: 'Agrabad',
+          free_pickup_zone_id: '__outside_local__',
+          oxygen_zone_id: '__outside_local__',
+          delivery_preference: 'split',
+          payment_method: 'bkash',
+          advance_option: 'advance',
+          items: buildMixedItems(),
+        }),
+      });
+      const ctgMixedSplitJson = await ctgMixedSplitRes.json();
+
+      // 12.3c Outside Chattogram (Dhaka) mixed order attempting split -> server forces 'combined' & standard outside fee only
+      const dhakaMixedSplitRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Sec12 Dhaka Forced Combined',
+          customer_phone: '01766110003',
+          delivery_address: 'House 12, Dhanmondi 27, Dhaka',
+          district: 'Dhaka',
+          thana: 'dhanmondi',
+          area: 'Dhanmondi',
+          delivery_preference: 'split',
+          payment_method: 'bkash',
+          advance_option: 'full',
+          items: buildMixedItems(),
+        }),
+      });
+      const dhakaMixedSplitJson = await dhakaMixedSplitRes.json();
+
+      assert(
+        (localMixedSplitRes.status === 200 || localMixedSplitRes.status === 201) &&
+          localMixedSplitJson.data?.delivery_preference === 'split' &&
+          localMixedSplitJson.data?.delivery_fee === expectedLocalFee &&
+          (ctgMixedSplitRes.status === 200 || ctgMixedSplitRes.status === 201) &&
+          ctgMixedSplitJson.data?.delivery_preference === 'split' &&
+          ctgMixedSplitJson.data?.delivery_fee === expectedCtgDistrictFee * 2 &&
+          (dhakaMixedSplitRes.status === 200 || dhakaMixedSplitRes.status === 201) &&
+          dhakaMixedSplitJson.data?.delivery_preference === 'combined' &&
+          dhakaMixedSplitJson.data?.delivery_fee === expectedOutsideFee,
+        'POST /api/ready-made/orders enforces split delivery: Local Zone (free), Chattogram District (+district fee), and Dhaka (forced combined)',
+        `local=${localMixedSplitRes.status}/${localMixedSplitJson.data?.delivery_preference}/fee=${localMixedSplitJson.data?.delivery_fee}, ctg=${ctgMixedSplitRes.status}/${ctgMixedSplitJson.data?.delivery_preference}/fee=${ctgMixedSplitJson.data?.delivery_fee}, dhaka=${dhakaMixedSplitRes.status}/${dhakaMixedSplitJson.data?.delivery_preference}/fee=${dhakaMixedSplitJson.data?.delivery_fee}`
       );
     }
 

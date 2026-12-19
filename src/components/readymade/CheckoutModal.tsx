@@ -35,7 +35,9 @@ import {
   validatePickupEligibility,
   resolveConfiguredFreePickupZones,
   resolveDeliveryPricing,
-  evaluateAdminServiceArea
+  evaluateAdminServiceArea,
+  resolveMixedDeliverySplitPolicy,
+  resolveEstimatedDeliveryDays
 } from '../../utils/geoDistance';
 import { BANGLADESH_64_DISTRICTS, DistrictGeo } from '../../data/bangladeshGeo';
 import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from '../maps/StoreFreeZoneMap';
@@ -168,7 +170,6 @@ export const CheckoutModal: React.FC = () => {
     applyCoupon,
     removeCoupon,
     getDeliveryFee,
-    getGrandTotal,
     hasReadyMadeItems,
     hasTailoredItems,
     hasOwnFabricOrSampleInCart
@@ -731,20 +732,6 @@ export const CheckoutModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isCheckoutOpen, completedOrder, setIsCheckoutOpen]);
 
-  if (!isCheckoutOpen && !completedOrder) return null;
-
-  if (completedOrder) {
-    return (
-      <OrderSuccessModal
-        order={completedOrder}
-        onClose={() => {
-          setCompletedOrder(null);
-          setIsCheckoutOpen(false);
-        }}
-      />
-    );
-  }
-
   const shopLat =
     typeof shopSettings?.shopLat === 'number' && Number.isFinite(shopSettings.shopLat)
       ? shopSettings.shopLat
@@ -780,9 +767,47 @@ export const CheckoutModal: React.FC = () => {
     settings: shopSettings,
   });
 
+  const splitPolicy = resolveMixedDeliverySplitPolicy({
+    isMixedOrder,
+    isInsideLocalZone: deliveryPricing.isInsideLocalZone,
+    isChattogramDistrict: deliveryPricing.isChattogramDistrict,
+    requestedPreference: deliveryPreference,
+    chattogramDistrictFee: deliveryPricing.chattogramDistrictFee,
+  });
+
+  // Auto-reset split preference whenever the order/location is ineligible (e.g., Outside Chattogram District)
+  useEffect(() => {
+    if (!splitPolicy.canSplitReadyMadeFirst && deliveryPreference === 'split') {
+      setDeliveryPreference('combined');
+    }
+  }, [splitPolicy.canSplitReadyMadeFirst, deliveryPreference]);
+
+  const deliveryEstimate = resolveEstimatedDeliveryDays({
+    hasTailoredItems,
+    isMixedOrder,
+    deliveryPreference: splitPolicy.effectivePreference,
+    tier: deliveryPricing.tier,
+    stitchingDays: shopSettings?.standardDays,
+  });
+
+  if (!isCheckoutOpen && !completedOrder) return null;
+
+  if (completedOrder) {
+    return (
+      <OrderSuccessModal
+        order={completedOrder}
+        onClose={() => {
+          setCompletedOrder(null);
+          setIsCheckoutOpen(false);
+        }}
+      />
+    );
+  }
+
   // Delivery zone check for own-fabric/sample pickup eligibility
   const deliveryZoneCheck = validatePickupEligibility({
     district,
+    thana: effectiveThanaPayload,
     area,
     streetAddress: deliveryAddress,
     customerLat: deliveryLat,
@@ -790,7 +815,8 @@ export const CheckoutModal: React.FC = () => {
     zoneId: district === 'Chattogram' && oxygenZoneId !== '__outside_local__' ? oxygenZoneId : undefined,
     shopLat,
     shopLng,
-    maxRadiusKm: storeRadiusKm
+    maxRadiusKm: storeRadiusKm,
+    configuredZones: enabledAdminZones,
   });
 
   // Active pickup zone check (uses separate pickup address when enabled)
@@ -802,7 +828,8 @@ export const CheckoutModal: React.FC = () => {
         zoneId: pickupZoneId,
         shopLat,
         shopLng,
-        maxRadiusKm: storeRadiusKm
+        maxRadiusKm: storeRadiusKm,
+        configuredZones: enabledAdminZones,
       })
     : {
         ...deliveryZoneCheck,
@@ -815,13 +842,8 @@ export const CheckoutModal: React.FC = () => {
     deliveryPricing.isInsideLocalZone,
     deliveryLocationDetails
   );
-  const deliveryFee = standardDeliveryFee;
-  const grandTotal = getGrandTotal(
-    district,
-    false,
-    deliveryPricing.isInsideLocalZone,
-    deliveryLocationDetails
-  );
+  const deliveryFee = standardDeliveryFee + splitPolicy.extraSplitFee;
+  const grandTotal = Math.max(0, subtotal + customizationSubtotal + deliveryFee - couponDiscount);
   const advanceCalc = calculateCartShopFabricAdvance({
     items: cart,
     grandTotal,
@@ -1071,7 +1093,7 @@ export const CheckoutModal: React.FC = () => {
         customer_lat: deliveryLat,
         customer_lng: deliveryLng,
         delivery_method: 'standard',
-        delivery_preference: isMixedOrder ? deliveryPreference : 'combined',
+        delivery_preference: splitPolicy.effectivePreference,
         pickup_schedule: hasOwnFabricOrSampleInCart
           ? {
               pickupDate,
@@ -1238,7 +1260,9 @@ export const CheckoutModal: React.FC = () => {
                 </h2>
                 <p className="text-[11px] sm:text-xs text-[#434C5E] font-medium tabular-nums truncate">
                   {fmtNum(cartCount)} {cartCount === 1 ? t('item', 'টি আইটেম') : t('items', 'টি আইটেম')} ·{' '}
-                  {t('Single delivery charge', 'একক ডেলিভারি চার্জ')}
+                  {splitPolicy.extraSplitFee > 0
+                    ? t('Ready-made first selected', 'রেডিমেড আগে ডেলিভারি নির্বাচিত')
+                    : t('Single delivery charge', 'একক ডেলিভারি চার্জ')}
                 </p>
               </div>
             </div>
@@ -1351,9 +1375,7 @@ export const CheckoutModal: React.FC = () => {
 
                 <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434C5E] tabular-nums">
                   <span>
-                    {district.toLowerCase().includes('chattogram')
-                      ? t('Standard Delivery · 1–2 Days', 'স্ট্যান্ডার্ড ডেলিভারি · ১–২ দিন')
-                      : t('Standard Delivery · 3–5 Days', 'স্ট্যান্ডার্ড ডেলিভারি · ৩–৫ দিন')}
+                    {t('Estimated Delivery', 'সম্ভাব্য ডেলিভারি')} · {t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)}
                     {typeof deliveryLat === 'number' && typeof deliveryLng === 'number' && (
                       <span className="text-[#166534] font-semibold">
                         {' · '}
@@ -1363,12 +1385,12 @@ export const CheckoutModal: React.FC = () => {
                   </span>
                   <span
                     className={`font-mono font-bold ${
-                      standardDeliveryFee === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                      deliveryFee === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
                     }`}
                   >
-                    {standardDeliveryFee === 0
+                    {deliveryFee === 0
                       ? t('Delivery: FREE (৳0)', 'ডেলিভারি: ফ্রি (৳০)')
-                      : `${t('Delivery:', 'ডেলিভারি:')} ${formatPrice(standardDeliveryFee)}`}
+                      : `${t('Delivery:', 'ডেলিভারি:')} ${formatPrice(deliveryFee)}`}
                   </span>
                 </div>
               </div>
@@ -1450,23 +1472,26 @@ export const CheckoutModal: React.FC = () => {
                     <span>{t('2. Delivery Address', '২. ডেলিভারি ঠিকানা')}</span>
                   </h3>
                   <p className="text-[11px] text-[#5C6677] mt-0.5 tabular-nums">
-                    {district.toLowerCase().includes('chattogram')
-                      ? t('Standard Delivery · 1–2 Days (Chattogram)', 'স্ট্যান্ডার্ড ডেলিভারি · ১–২ দিন (চট্টগ্রাম)')
-                      : t('Standard Delivery · 3–5 Days (Nationwide)', 'স্ট্যান্ডার্ড ডেলিভারি · ৩–৫ দিন (সারাদেশে)')}
+                    {t('Estimated Delivery', 'সম্ভাব্য ডেলিভারি')} · {t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)}
+                    {deliveryPricing.tier === 'outside_chattogram'
+                      ? ` (${t('Nationwide', 'সারাদেশে')})`
+                      : deliveryPricing.tier === 'local_zone'
+                      ? ` (${t('Local Zone', 'লোকাল জোন')})`
+                      : ` (${t('Chattogram', 'চট্টগ্রাম')})`}
                   </p>
                 </div>
                 <span
                   className={`text-xs font-mono font-bold tabular-nums shrink-0 ${
-                    standardDeliveryFee === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                    deliveryFee === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
                   }`}
                 >
                   {deliveryPricing.tier === 'local_zone'
-                    ? standardDeliveryFee === 0
+                    ? deliveryFee === 0
                       ? t('Local Zone · FREE (৳0)', 'লোকাল জোন · ফ্রি (৳০)')
-                      : `${t('Local Zone', 'লোকাল জোন')} · ${formatPrice(standardDeliveryFee)}`
+                      : `${t('Local Zone', 'লোকাল জোন')} · ${formatPrice(deliveryFee)}`
                     : deliveryPricing.tier === 'chattogram_district'
-                    ? `${t('Chattogram District', 'চট্টগ্রাম জেলা')} · ${formatPrice(standardDeliveryFee)}`
-                    : `${displayDistrictLabel} · ${formatPrice(standardDeliveryFee)}`}
+                    ? `${t('Chattogram District', 'চট্টগ্রাম জেলা')} · ${formatPrice(deliveryFee)}`
+                    : `${displayDistrictLabel} · ${formatPrice(deliveryFee)}`}
                 </span>
               </div>
 
@@ -1918,61 +1943,53 @@ export const CheckoutModal: React.FC = () => {
               </div>
             )}
 
-            {/* Section 2C: Mixed Order Delivery Coordination (Ready-Made + Tailoring) */}
-            {isMixedOrder && (
-              <div className="space-y-2.5 pt-4 border-t border-[#DCE0E6]">
-                <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
-                  <Package className="w-3.5 h-3.5 text-[#2C3A52]" />
-                  <span>{t('Delivery Preference for Mixed Order', 'মিশ্র অর্ডারের ডেলিভারি পদ্ধতি')}</span>
-                </h3>
-                <p className="text-[11px] text-[#434C5E]">
-                  {t(
-                    'Your cart includes both Ready-Made clothes and Custom Tailoring. Choose how you want them delivered (single delivery fee applies to both):',
-                    'আপনার কার্টে রেডিমেড পোশাক এবং কাস্টম সেলাই—উভয়ই রয়েছে। কীভাবে ডেলিভারি নিতে চান বেছে নিন (উভয় ক্ষেত্রেই একক ডেলিভারি চার্জ):'
-                  )}
-                </p>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    onClick={() => setDeliveryPreference('combined')}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      deliveryPreference === 'combined'
-                        ? 'border-[#2C3A52] bg-[#EFECE6]/70 ring-1 ring-[#2C3A52]'
-                        : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50'
-                    }`}
-                  >
-                    <p className="text-xs font-bold text-[#1E2530]">
-                      {t('Deliver All Together · Recommended', 'সব একসাথে ডেলিভারি · প্রস্তাবিত')}
+            {/* Section 2C: Ready-Made First Checkbox (Only for Mixed Orders inside Local Zone or Chattogram District) */}
+            {splitPolicy.canSplitReadyMadeFirst && (
+              <div className="pt-4 border-t border-[#DCE0E6]">
+                <label
+                  className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer select-none ${
+                    deliveryPreference === 'split'
+                      ? 'border-[#2C3A52] bg-[#EFECE6]/70 ring-1 ring-[#2C3A52]'
+                      : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={deliveryPreference === 'split'}
+                    onChange={(e) => setDeliveryPreference(e.target.checked ? 'split' : 'combined')}
+                    className="w-4 h-4 mt-0.5 rounded border-[#C5CBD4] accent-[#2C3A52] shrink-0"
+                  />
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
+                        <Package className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                        <span>
+                          {t('Deliver ready-made garments first', 'রেডিমেড পোশাক আগে ডেলিভারি নিন')}
+                        </span>
+                      </span>
+                      <span
+                        className={`text-[11px] font-mono tabular-nums font-bold shrink-0 ${
+                          deliveryPricing.isInsideLocalZone ? 'text-[#166534]' : 'text-[#2C3A52]'
+                        }`}
+                      >
+                        {deliveryPricing.isInsideLocalZone
+                          ? t('No extra fee', 'অতিরিক্ত চার্জ নেই')
+                          : `+${formatPrice(deliveryPricing.chattogramDistrictFee)}`}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#434C5E] leading-snug">
+                      {deliveryPricing.isInsideLocalZone
+                        ? t(
+                            'Receive ready-made items in 1–2 Days; custom stitched garments will be delivered once ready.',
+                            'রেডিমেড পোশাক ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে; সেলাই সম্পন্ন হলে কাস্টম পোশাক পরে ডেলিভারি হবে।'
+                          )
+                        : t(
+                            `Receive ready-made items in 1–2 Days. Outside our local zone in Chattogram, an extra ${formatPrice(deliveryPricing.chattogramDistrictFee)} delivery charge applies for the separate dispatch.`,
+                            `রেডিমেড পোশাক ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে। চট্টগ্রামে লোকাল জোনের বাইরে আলাদা ডেলিভারির জন্য নির্ধারিত ${formatPrice(deliveryPricing.chattogramDistrictFee)} চার্জ প্রযোজ্য হবে।`
+                          )}
                     </p>
-                    <p className="text-[11px] text-[#434C5E] mt-1 leading-snug">
-                      {t(
-                        'Receive ready-made items and freshly stitched garments together in one combined shipment.',
-                        'সেলাই সম্পন্ন হলে রেডিমেড ও সেলাই করা পোশাক একসাথে একই প্যাকেটে হাতে পাবেন।'
-                      )}
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setDeliveryPreference('split')}
-                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
-                      deliveryPreference === 'split'
-                        ? 'border-[#2C3A52] bg-[#EFECE6]/70 ring-1 ring-[#2C3A52]'
-                        : 'border-[#DCE0E6] bg-white hover:border-[#2C3A52]/50'
-                    }`}
-                  >
-                    <p className="text-xs font-bold text-[#1E2530]">
-                      {t('Split Delivery · Ready-Made First', 'আলাদা ডেলিভারি · রেডিমেড আগে')}
-                    </p>
-                    <p className="text-[11px] text-[#434C5E] mt-1 leading-snug">
-                      {t(
-                        'Get ready-made items dispatched right away; custom tailored pieces follow once ready.',
-                        'রেডিমেড পোশাক দ্রুত আগে পাঠানো হবে, আর সেলাই করা পোশাক তৈরি হলে পরে পৌঁছানো হবে।'
-                      )}
-                    </p>
-                  </button>
-                </div>
+                  </div>
+                </label>
               </div>
             )}
 
@@ -2308,7 +2325,10 @@ export const CheckoutModal: React.FC = () => {
                 <span className="flex items-center gap-1">
                   <Truck className="w-3.5 h-3.5 text-[#2C3A52]" />
                   <span>
-                    {t('Single Delivery Charge', 'একক ডেলিভারি চার্জ')} ({displayDistrictLabel})
+                    {splitPolicy.extraSplitFee > 0
+                      ? t('Delivery Charge · Ready-Made First', 'ডেলিভারি চার্জ · রেডিমেড আগে')
+                      : t('Single Delivery Charge', 'একক ডেলিভারি চার্জ')}{' '}
+                    ({displayDistrictLabel})
                   </span>
                 </span>
                 <span className={`font-mono font-semibold ${deliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'}`}>

@@ -21,7 +21,8 @@ import { GARMENTS_DATA, DELIVERY_SPEED_OPTIONS } from '../data/garments';
 import { DIGITAL_FABRICS_DATA } from '../data/fabrics';
 import {
   DEFAULT_FREE_PICKUP_ZONES,
-  evaluateStoreFreeZone,
+  evaluateAdminServiceArea,
+  isChattogramDistrictValue,
   resolveDeliveryPricing
 } from '../utils/geoDistance';
 import { ordersApi, adminApi } from '../services/api';
@@ -1642,7 +1643,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const doorstepPickupFee = deliveryResolution.fee;
 
     const subTotal = subtotalBeforePickup + deliverySpeedFee + doorstepPickupFee;
-    const discountAmount = Math.min(subTotal, promoDiscount);
+    const discountAmount = Math.min(Math.max(0, subtotalBeforePickup), Math.max(0, promoDiscount));
     const grandTotal = Math.max(0, subTotal - discountAmount);
 
     return {
@@ -1684,17 +1685,17 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const resolvedDeliveryAddr: DeliveryAddress = effectiveSameAsPickup
       ? toDeliveryAddress({ ...pickupAddress, ...(overrides?.pickupAddress || {}) })
       : { ...deliveryAddress, ...(overrides?.deliveryAddress || {}) };
-    const delivEval = evaluateStoreFreeZone(
+    const delivEval = evaluateAdminServiceArea(
       resolvedDeliveryAddr.customerLat,
       resolvedDeliveryAddr.customerLng,
       shopSettings.shopLat,
       shopSettings.shopLng,
-      shopSettings.pickupServiceRadiusKm
+      shopSettings.pickupServiceRadiusKm,
+      shopSettings.freePickupZones
     );
-    const isDelivChattogram =
-      (resolvedDeliveryAddr.district || '').toLowerCase().includes('chattogram') ||
-      (resolvedDeliveryAddr.district || '').toLowerCase().includes('chittagong') ||
-      (resolvedDeliveryAddr.division || '').toLowerCase().includes('chattogram');
+    const isDelivChattogram = resolvedDeliveryAddr.district
+      ? isChattogramDistrictValue(resolvedDeliveryAddr.district)
+      : isChattogramDistrictValue(resolvedDeliveryAddr.division);
     const resolvedDeliveryMode: 'local_rider' | 'nationwide_courier' =
       delivEval.isInsideFreeZone || isDelivChattogram ? 'local_rider' : 'nationwide_courier';
 

@@ -360,6 +360,7 @@ export interface PickupValidationInput {
   shopLat?: number;
   shopLng?: number;
   maxRadiusKm?: number;
+  configuredZones?: FreePickupZone[] | null;
 }
 
 export interface PickupValidationResult {
@@ -389,13 +390,11 @@ export function validatePickupEligibility(
       : DEFAULT_SERVICE_RADIUS_KM;
 
   const districtNormalized = (input.district || '').toLowerCase().trim();
-  const divisionNormalized = (input.division || '').toLowerCase().trim();
-  const isChattogram =
-    districtNormalized === 'chattogram' ||
-    districtNormalized === 'chittagong' ||
-    (!districtNormalized && (divisionNormalized === 'chattogram' || divisionNormalized === 'chittagong'));
+  const isChattogram = districtNormalized
+    ? isChattogramDistrictValue(input.district)
+    : isChattogramDistrictValue(input.division);
 
-  if ((districtNormalized && districtNormalized !== 'chattogram' && districtNormalized !== 'chittagong') || !isChattogram) {
+  if (!isChattogram) {
     return {
       eligible: false,
       distanceKm: 185.0,
@@ -405,50 +404,110 @@ export function validatePickupEligibility(
     };
   }
 
+  const enabledConfiguredZones = resolveConfiguredFreePickupZones(input.configuredZones).filter(
+    (z) => z.enabled !== false
+  );
+
   const thanaNormalized = (input.thana || '').toLowerCase().trim();
   const zoneByThana = thanaNormalized
     ? OXYGEN_CHATTOGRAM_ZONES.find(
         (z) => z.thanaId === thanaNormalized || z.id === thanaNormalized
       )
     : undefined;
-  const zoneById = input.zoneId
-    ? OXYGEN_CHATTOGRAM_ZONES.find((z) => z.id === input.zoneId)
+  const configuredByThana = thanaNormalized
+    ? enabledConfiguredZones.find(
+        (z) =>
+          (z.thanaId || '').toLowerCase().trim() === thanaNormalized ||
+          z.id.toLowerCase().trim() === thanaNormalized
+      )
+    : undefined;
+
+  const zoneIdNorm = (input.zoneId || '').trim();
+  const configuredById = zoneIdNorm
+    ? enabledConfiguredZones.find((z) => z.id === zoneIdNorm)
+    : undefined;
+  const zoneById = zoneIdNorm
+    ? OXYGEN_CHATTOGRAM_ZONES.find((z) => z.id === zoneIdNorm)
     : undefined;
 
   // Anti-spoofing guard: if an explicit thana is provided and maps exclusively to an out-of-range zone (> maxRadiusKm),
-  // do not allow stale or spoofed zoneId/coordinates to override it unless the thana has at least one eligible zone.
+  // do not allow stale or spoofed zoneId/coordinates to override it unless the thana has at least one eligible zone
+  // (either within maxRadiusKm or explicitly enabled by Admin).
   const anyEligibleZoneInThana = thanaNormalized
-    ? OXYGEN_CHATTOGRAM_ZONES.some(
+    ? Boolean(configuredByThana) ||
+      OXYGEN_CHATTOGRAM_ZONES.some(
         (z) =>
           (z.thanaId === thanaNormalized || z.id === thanaNormalized) &&
           calculateHaversineDistanceKm(shopLat, shopLng, z.lat, z.lng) <= maxRadiusKm
       )
     : true;
 
-  let matchedZone: OxygenZone | undefined = zoneById || zoneByThana;
+  const matchedZoneMeta = configuredById || zoneById || configuredByThana || zoneByThana;
   let lat = input.customerLat;
   let lng = input.customerLng;
 
   if (thanaNormalized && zoneByThana && !anyEligibleZoneInThana) {
-    matchedZone = zoneByThana;
     lat = zoneByThana.lat;
     lng = zoneByThana.lng;
-  } else if ((typeof lat !== 'number' || Number.isNaN(lat)) && matchedZone) {
-    lat = matchedZone.lat;
-    lng = matchedZone.lng;
+  } else if (
+    (typeof lat !== 'number' || Number.isNaN(lat) || typeof lng !== 'number' || Number.isNaN(lng)) &&
+    matchedZoneMeta
+  ) {
+    if (
+      typeof matchedZoneMeta.lat === 'number' &&
+      !Number.isNaN(matchedZoneMeta.lat) &&
+      typeof matchedZoneMeta.lng === 'number' &&
+      !Number.isNaN(matchedZoneMeta.lng)
+    ) {
+      lat = matchedZoneMeta.lat;
+      lng = matchedZoneMeta.lng;
+    } else if (configuredById || configuredByThana) {
+      // Admin-configured custom zone without explicit lat/lng is explicitly eligible
+      const adminZone = configuredById || configuredByThana!;
+      const approxDist =
+        typeof adminZone.approxDistanceKm === 'number' && Number.isFinite(adminZone.approxDistanceKm)
+          ? adminZone.approxDistanceKm
+          : 1.0;
+      return {
+        eligible: true,
+        distanceKm: approxDist,
+        maxRadiusKm,
+        zoneNameEn: adminZone.nameEn,
+        zoneNameBn: adminZone.nameBn,
+        reasonEn: `${adminZone.nameEn} is an active pickup & local delivery zone.`,
+        reasonBn: `${adminZone.nameBn} একটি নির্ধারিত পিকআপ ও লোকাল ডেলিভারি এলাকা।`,
+      };
+    }
   }
 
   if (typeof lat === 'number' && typeof lng === 'number' && !Number.isNaN(lat) && !Number.isNaN(lng)) {
-    const distanceKm = calculateHaversineDistanceKm(shopLat, shopLng, lat, lng);
-    if (distanceKm <= maxRadiusKm) {
+    const areaEval = evaluateAdminServiceArea(
+      lat,
+      lng,
+      shopLat,
+      shopLng,
+      maxRadiusKm,
+      enabledConfiguredZones
+    );
+    const distanceKm = areaEval.distanceKm;
+    const isAdminSelectedZone =
+      Boolean(configuredById) && !(thanaNormalized && zoneByThana && !anyEligibleZoneInThana);
+
+    if (areaEval.isInsideFreeZone || isAdminSelectedZone) {
+      const resolvedZoneNameEn = areaEval.matchedCustomZone?.nameEn || matchedZoneMeta?.nameEn;
+      const resolvedZoneNameBn = areaEval.matchedCustomZone?.nameBn || matchedZoneMeta?.nameBn;
       return {
         eligible: true,
         distanceKm,
         maxRadiusKm,
-        zoneNameEn: matchedZone?.nameEn,
-        zoneNameBn: matchedZone?.nameBn,
-        reasonEn: `Address is ${distanceKm.toFixed(2)} km from Oxygen Workshop (within ${maxRadiusKm} km pickup & local delivery zone).`,
-        reasonBn: `আপনার ঠিকানা অক্সিজেন ওয়ার্কশপ থেকে ${distanceKm.toFixed(2)} কি.মি. দূরে (${maxRadiusKm} কি.মি. হোম পিকআপ ও ডেলিভারি এরিয়ার ভেতরে)।`,
+        zoneNameEn: resolvedZoneNameEn,
+        zoneNameBn: resolvedZoneNameBn,
+        reasonEn: areaEval.matchedCustomZone
+          ? `${areaEval.matchedCustomZone.nameEn} is an active local pickup zone (${distanceKm.toFixed(2)} km from workshop).`
+          : `Address is ${distanceKm.toFixed(2)} km from Oxygen Workshop (within ${maxRadiusKm} km pickup & local delivery zone).`,
+        reasonBn: areaEval.matchedCustomZone
+          ? `${areaEval.matchedCustomZone.nameBn} একটি নির্ধারিত লোকাল পিকআপ এলাকা (ওয়ার্কশপ থেকে ${distanceKm.toFixed(2)} কি.মি.)।`
+          : `আপনার ঠিকানা অক্সিজেন ওয়ার্কশপ থেকে ${distanceKm.toFixed(2)} কি.মি. দূরে (${maxRadiusKm} কি.মি. হোম পিকআপ ও ডেলিভারি এরিয়ার ভেতরে)।`,
       };
     }
 
@@ -456,8 +515,8 @@ export function validatePickupEligibility(
       eligible: false,
       distanceKm,
       maxRadiusKm,
-      zoneNameEn: matchedZone?.nameEn,
-      zoneNameBn: matchedZone?.nameBn,
+      zoneNameEn: matchedZoneMeta?.nameEn,
+      zoneNameBn: matchedZoneMeta?.nameBn,
       reasonEn: `Your location is ${distanceKm.toFixed(2)} km from Oxygen, Chattogram, which exceeds our ${maxRadiusKm} km fabric pickup limit. Please choose Website Fabric + Tailoring or Ready-Made Clothing for delivery to your address.`,
       reasonBn: `আপনার অবস্থান অক্সিজেন, চট্টগ্রাম থেকে ${distanceKm.toFixed(2)} কি.মি. দূরে, যা আমাদের ${maxRadiusKm} কি.মি. কাপড় পিকআপ সীমার বাইরে। আপনার ঠিকানায় ডেলিভারির জন্য অনুগ্রহ করে ওয়েবসাইটের ফেব্রিক + টেইলারিং অথবা রেডিমেড পোশাক বেছে নিন।`,
     };
@@ -772,6 +831,165 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
     chattogramDistrictFee,
     outsideChattogramFee,
     distanceKm,
+  };
+}
+
+export interface MixedDeliverySplitPolicyInput {
+  isMixedOrder: boolean;
+  isInsideLocalZone: boolean;
+  isChattogramDistrict: boolean;
+  requestedPreference?: 'combined' | 'split';
+  chattogramDistrictFee?: number;
+}
+
+export interface MixedDeliverySplitPolicyResult {
+  canSplitReadyMadeFirst: boolean;
+  effectivePreference: 'combined' | 'split';
+  extraSplitFee: number;
+}
+
+/**
+ * Authoritative mixed-order (Ready-Made + Tailoring) split delivery policy:
+ * - Allowed ONLY inside Admin Local Delivery Zone OR Chattogram City/District.
+ * - Outside Chattogram District -> always forced to 'combined' (no split option shown or accepted).
+ * - Inside Admin Local Zone -> no extra split delivery fee (0 extra).
+ * - Outside Admin Local Zone within Chattogram District -> designated Chattogram District fee applies for the extra first dispatch.
+ */
+export function resolveMixedDeliverySplitPolicy(
+  input: MixedDeliverySplitPolicyInput
+): MixedDeliverySplitPolicyResult {
+  const canSplitReadyMadeFirst = Boolean(
+    input.isMixedOrder && (input.isInsideLocalZone || input.isChattogramDistrict)
+  );
+  const effectivePreference: 'combined' | 'split' =
+    canSplitReadyMadeFirst && input.requestedPreference === 'split' ? 'split' : 'combined';
+
+  const districtFee =
+    typeof input.chattogramDistrictFee === 'number' &&
+    Number.isFinite(input.chattogramDistrictFee) &&
+    input.chattogramDistrictFee >= 0
+      ? input.chattogramDistrictFee
+      : DEFAULT_CHATTOGRAM_DISTRICT_FEE;
+
+  const extraSplitFee =
+    effectivePreference === 'split' && !input.isInsideLocalZone && input.isChattogramDistrict
+      ? districtFee
+      : 0;
+
+  return {
+    canSplitReadyMadeFirst,
+    effectivePreference,
+    extraSplitFee,
+  };
+}
+
+export interface EstimatedDeliveryDaysInput {
+  hasTailoredItems: boolean;
+  isMixedOrder: boolean;
+  deliveryPreference?: 'combined' | 'split';
+  tier: DeliveryPricingTier;
+  stitchingDays?: number;
+}
+
+export interface EstimatedDeliveryDaysResult {
+  minDays: number;
+  maxDays: number;
+  labelEn: string;
+  labelBn: string;
+  isReadyMadeFirst: boolean;
+}
+
+function toBnDigits(value: number): string {
+  const map = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+  return String(value).replace(/\d/g, (d) => map[Number(d)] ?? d);
+}
+
+/**
+ * Unified delivery timeline estimator across Checkout, Order Confirmation, and Tracking:
+ * - Pure Ready-Made / Fabric-only: 1–2 Days (Local / Chattogram) or 3–5 Days (Nationwide).
+ * - Stitching orders:
+ *   - If mixed order in Local Zone / Chattogram District AND customer selected Ready-Made First ('split'):
+ *     displays ONLY Ready-Made delivery days (1–2 Days).
+ *   - Otherwise calculates from stitching standardDays (+ courier transit outside Local Zone):
+ *     - Local Zone: standardDays (e.g., 4 Days)
+ *     - Chattogram District (outside local zone): standardDays–(standardDays + 1) (e.g., 4–5 Days)
+ *     - Outside Chattogram (Nationwide courier): (standardDays + 1)–(standardDays + 3) (e.g., 5–7 Days)
+ */
+export function resolveEstimatedDeliveryDays(
+  input: EstimatedDeliveryDaysInput
+): EstimatedDeliveryDaysResult {
+  const stitchingDays =
+    typeof input.stitchingDays === 'number' &&
+    Number.isFinite(input.stitchingDays) &&
+    input.stitchingDays >= 1
+      ? Math.round(input.stitchingDays)
+      : 4;
+
+  // Pure Ready-Made or Fabric-only orders
+  if (!input.hasTailoredItems) {
+    if (input.tier === 'outside_chattogram') {
+      return {
+        minDays: 3,
+        maxDays: 5,
+        labelEn: '3–5 Days',
+        labelBn: '৩–৫ দিন',
+        isReadyMadeFirst: false,
+      };
+    }
+    return {
+      minDays: 1,
+      maxDays: 2,
+      labelEn: '1–2 Days',
+      labelBn: '১–২ দিন',
+      isReadyMadeFirst: false,
+    };
+  }
+
+  // Mixed order inside Local Zone or Chattogram District with Ready-Made First checked
+  if (
+    input.isMixedOrder &&
+    input.deliveryPreference === 'split' &&
+    (input.tier === 'local_zone' || input.tier === 'chattogram_district')
+  ) {
+    return {
+      minDays: 1,
+      maxDays: 2,
+      labelEn: '1–2 Days',
+      labelBn: '১–২ দিন',
+      isReadyMadeFirst: true,
+    };
+  }
+
+  // Stitching ready days (+ courier transit outside Local Zone)
+  if (input.tier === 'local_zone') {
+    return {
+      minDays: stitchingDays,
+      maxDays: stitchingDays,
+      labelEn: `${stitchingDays} ${stitchingDays === 1 ? 'Day' : 'Days'}`,
+      labelBn: `${toBnDigits(stitchingDays)} দিন`,
+      isReadyMadeFirst: false,
+    };
+  }
+
+  if (input.tier === 'chattogram_district') {
+    const maxDays = stitchingDays + 1;
+    return {
+      minDays: stitchingDays,
+      maxDays,
+      labelEn: `${stitchingDays}–${maxDays} Days`,
+      labelBn: `${toBnDigits(stitchingDays)}–${toBnDigits(maxDays)} দিন`,
+      isReadyMadeFirst: false,
+    };
+  }
+
+  const minDays = stitchingDays + 1;
+  const maxDays = stitchingDays + 3;
+  return {
+    minDays,
+    maxDays,
+    labelEn: `${minDays}–${maxDays} Days`,
+    labelBn: `${toBnDigits(minDays)}–${toBnDigits(maxDays)} দিন`,
+    isReadyMadeFirst: false,
   };
 }
 

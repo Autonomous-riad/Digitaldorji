@@ -52,6 +52,18 @@ function sanitizeCoordinate(value: unknown, min: number, max: number): number | 
   return Number(value.toFixed(6));
 }
 
+function normalizeServerBDPhone(raw: unknown): string {
+  const bnDigits = '০১২৩৪৫৬৭৮৯';
+  const ascii = String(raw || '').replace(/[০-৯]/g, (ch) => String(bnDigits.indexOf(ch)));
+  let digits = ascii.replace(/\D/g, '');
+  if (digits.startsWith('880') && digits.length === 13) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith('88') && digits.length === 13) {
+    digits = digits.slice(2);
+  }
+  return digits;
+}
+
 /**
  * POST /api/orders (and shared handler for POST /api/customer/orders)
  * Allows guest checkout OR authenticated customer order placement with full
@@ -65,17 +77,26 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   }
 
   // Validate required customer contact info
-  const fullName = orderData.pickupAddress?.fullName || orderData.customerName;
-  const phone = orderData.pickupAddress?.phone || orderData.customerPhone;
+  const fullName = String(orderData.pickupAddress?.fullName || orderData.customerName || '').trim();
+  const rawPhone = orderData.pickupAddress?.phone || orderData.customerPhone;
+  const phone = normalizeServerBDPhone(rawPhone);
   const division = orderData.pickupAddress?.division || 'Chattogram';
   const district = orderData.pickupAddress?.district || division;
   const thana = orderData.pickupAddress?.thana || '';
   const streetAddress = orderData.pickupAddress?.streetAddress;
   const area = orderData.pickupAddress?.area || thana || district || streetAddress || '';
 
-  if (!fullName || !phone) {
+  if (!fullName || !rawPhone) {
     return res.status(400).json({
       error: 'Customer name and phone number are required for order placement.'
+    });
+  }
+
+  if (!/^01[3-9]\d{8}$/.test(phone)) {
+    return res.status(400).json({
+      error: 'Please enter a valid 11-digit Bangladeshi mobile number (01XXXXXXXXX).',
+      errorBn: 'অনুগ্রহ করে সঠিক ১১ সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন (01XXXXXXXXX)।',
+      code: 'INVALID_PHONE',
     });
   }
 
@@ -154,16 +175,17 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       ? samplePickupAddr.customerLng
       : orderData.pickupAddress?.customerLng;
 
-  const sampleMapEval = evaluateStoreFreeZone(
+  const enabledAdminZones = resolveConfiguredFreePickupZones(settings.freePickupZones).filter(
+    (z) => z.enabled !== false
+  );
+
+  const sampleMapEval = evaluateAdminServiceArea(
     samplePinLat,
     samplePinLng,
     settings.shopLat,
     settings.shopLng,
-    settings.pickupServiceRadiusKm
-  );
-
-  const enabledAdminZones = resolveConfiguredFreePickupZones(settings.freePickupZones).filter(
-    (z) => z.enabled !== false
+    settings.pickupServiceRadiusKm,
+    enabledAdminZones
   );
 
   const pickupMapEval = evaluateAdminServiceArea(
@@ -425,7 +447,9 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       }
     : {
         fullName: effectiveDeliveryInput?.fullName || fullName,
-        phone: effectiveDeliveryInput?.phone || phone,
+        phone: effectiveDeliveryInput?.phone
+          ? normalizeServerBDPhone(effectiveDeliveryInput.phone) || phone
+          : phone,
         division: delivDivision,
         district: delivDistrict,
         thana: effectiveDeliveryInput?.thana || '',
@@ -462,12 +486,13 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       if (chosenOptId) {
         const matchedOpt = (grp.options || []).find((o: any) => o.id === chosenOptId);
         if (matchedOpt) {
-          resolvedCustomizationTotal += Math.max(0, Number(matchedOpt.priceDelta) || 0);
+          resolvedCustomizationTotal += Number(matchedOpt.priceDelta) || 0;
         }
       }
     }
   }
-  const hasMonogram = Boolean(orderData.stitchingSpecs?.hasMonogram || orderData.fabricDetails?.stitchingSpecs?.hasMonogram);
+  const monoSpecs = orderData.stitchingSpecs || orderData.fabricDetails?.stitchingSpecs;
+  const hasMonogram = Boolean(monoSpecs?.hasMonogram && String(monoSpecs?.monogramText || '').trim());
   if (hasMonogram) {
     resolvedCustomizationTotal += 80;
   }
@@ -491,8 +516,10 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     ? expressFlat + expressMarkup
     : 0;
 
-  const subtotalBeforePickup =
-    resolvedBasePrice + resolvedCustomizationTotal + resolvedFabricCost + resolvedLiningFee;
+  const subtotalBeforePickup = Math.max(
+    0,
+    resolvedBasePrice + resolvedCustomizationTotal + resolvedFabricCost + resolvedLiningFee
+  );
 
   const resolvedDeliveryPricing = resolveDeliveryPricing({
     district: delivDistrict,

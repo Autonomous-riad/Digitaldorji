@@ -250,9 +250,6 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
           : baseLocal;
     }
 
-    if (isExpress) {
-      fee += Math.max(0, shopSettings.expressFee ?? 50);
-    }
     return fee;
   };
 

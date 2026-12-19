@@ -453,6 +453,7 @@ export const CheckoutReview: React.FC = () => {
         orderNumber: createdOrder.orderNumber,
         order_data: createdOrder,
         advance_type: effectiveAdvanceOption,
+        phone: createdOrder.customerPhone || pickupAddress.phone || undefined,
       });
 
       if (initResponse.status === 'SUCCESS' && initResponse.GatewayPageURL) {

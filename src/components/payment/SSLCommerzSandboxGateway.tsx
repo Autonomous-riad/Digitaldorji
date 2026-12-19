@@ -51,6 +51,7 @@ export const SSLCommerzSandboxGateway: React.FC = () => {
   const numericAmount = Number(rawAmount) || 0;
   const orderNumber = query.get('order_number') || 'DB-2026-ORDER';
   const orderId = query.get('order_id') || '';
+  const advanceType = query.get('advance_type') === 'advance' ? 'advance' : 'full';
   const customerName = query.get('customer_name') || (isBn ? 'সম্মানিত গ্রাহক' : 'Valued Customer');
   const phone = query.get('phone') || '';
 
@@ -220,7 +221,7 @@ export const SSLCommerzSandboxGateway: React.FC = () => {
       currency: 'BDT',
       value_a: orderNumber,
       value_b: orderId,
-      value_c: 'full',
+      value_c: advanceType,
       value_d: rawAmount,
     });
   };
@@ -326,7 +327,9 @@ export const SSLCommerzSandboxGateway: React.FC = () => {
 
             <div className="text-right shrink-0">
               <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5A6475] block">
-                {t('Total Payable', 'মোট পরিশোধযোগ্য')}
+                {advanceType === 'advance'
+                  ? t('Advance Payable Now', 'এখন পরিশোধযোগ্য অগ্রিম')
+                  : t('Total Payable', 'মোট পরিশোধযোগ্য')}
               </span>
               <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#2C3A52] block mt-0.5">
                 {formattedPayable}

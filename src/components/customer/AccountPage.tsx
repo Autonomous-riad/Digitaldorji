@@ -603,13 +603,15 @@ export const AccountPage: React.FC = () => {
                             {t('Items in this Order', 'এই অর্ডারের আইটেমসমূহ')} ({ord.items.length})
                           </span>
                           <span className="text-[#2C3A52] font-semibold">
-                            {ord.orderType === 'combined_order'
-                              ? ord.deliveryPreference === 'split'
-                                ? t('Split Delivery · Ready-Made First', 'আলাদা ডেলিভারি · রেডিমেড আগে')
-                                : t('Combined Delivery · All Together', 'একসাথে ডেলিভারি')
+                            {ord.orderType === 'combined_order' && ord.deliveryPreference === 'split'
+                              ? t('Ready-Made First', 'রেডিমেড আগে')
                               : null}
                             {ord.pickupSchedule?.pickupDate
-                              ? ` · ${t('Pickup:', 'পিকআপ:')} ${ord.pickupSchedule.pickupDate}`
+                              ? `${
+                                  ord.orderType === 'combined_order' && ord.deliveryPreference === 'split'
+                                    ? ' · '
+                                    : ''
+                                }${t('Pickup:', 'পিকআপ:')} ${ord.pickupSchedule.pickupDate}`
                               : ''}
                           </span>
                         </div>

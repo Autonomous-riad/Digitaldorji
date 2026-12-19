@@ -118,13 +118,39 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
     ? order?.garment?.nameBn || order?.garment?.nameEn || 'কাস্টম টেইলারিং পোশাক'
     : order?.garment?.nameEn || 'Custom Tailored Garment';
 
-  const pickupAddress = order?.pickupAddress
-    ? [order.pickupAddress.streetAddress, order.pickupAddress.area, order.pickupAddress.division]
+  const hasSeparateDelivery =
+    order?.deliverySameAsPickup === false && Boolean(order?.deliveryAddress?.streetAddress || order?.deliveryAddress?.area);
+
+  const displayDeliveryAddress = hasSeparateDelivery
+    ? [
+        order.deliveryAddress.streetAddress,
+        order.deliveryAddress.area,
+        order.deliveryAddress.district || order.deliveryAddress.division,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : order?.pickupAddress
+    ? [
+        order.pickupAddress.streetAddress,
+        order.pickupAddress.area,
+        order.pickupAddress.district || order.pickupAddress.division,
+      ]
         .filter(Boolean)
         .join(', ')
     : order?.delivery_address
     ? [order.delivery_address, order.area, order.district].filter(Boolean).join(', ')
     : t('Confirmed delivery address', 'নিশ্চিতকৃত ডেলিভারি ঠিকানা');
+
+  const displayPickupAddress =
+    hasSeparateDelivery && order?.pickupAddress
+      ? [
+          order.pickupAddress.streetAddress,
+          order.pickupAddress.area,
+          order.pickupAddress.district || order.pickupAddress.division,
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : '';
 
   const displayTrxId =
     tranId || order?.paymentTrxId || order?.payment_trx_id || (isCod ? t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি') : t('Verified', 'যাচাইকৃত'));
@@ -318,11 +344,19 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
           <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-1.5">
             <span className="font-semibold text-[#1E2530] flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-[#2C3A52]" />
-              {isReadyMadeOrder
+              {isReadyMadeOrder || hasSeparateDelivery
                 ? t('Delivery Address', 'ডেলিভারির ঠিকানা')
                 : t('Pickup & Delivery Address', 'সংগ্রহ ও ডেলিভারির ঠিকানা')}
             </span>
-            <p className="text-[#434C5E] leading-relaxed">{pickupAddress}</p>
+            <p className="text-[#434C5E] leading-relaxed">{displayDeliveryAddress}</p>
+            {displayPickupAddress && (
+              <p className="text-[11px] text-[#5A6475] pt-1 border-t border-[#DCE0E6] leading-relaxed">
+                <span className="font-semibold text-[#2C3A52]">
+                  {t('Pickup:', 'পিকআপ:')}
+                </span>{' '}
+                {displayPickupAddress}
+              </p>
+            )}
           </div>
         </div>
       </div>

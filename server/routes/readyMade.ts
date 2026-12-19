@@ -25,6 +25,7 @@ import {
   resolveConfiguredFreePickupZones,
   findMatchingConfiguredZone,
   resolveDeliveryPricing,
+  resolveMixedDeliverySplitPolicy,
 } from '../../src/utils/geoDistance';
 import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
@@ -504,9 +505,6 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       });
     });
 
-    const normalizedDeliveryPref: 'combined' | 'split' =
-      delivery_preference === 'split' ? 'split' : 'combined';
-
     const sanitizedPickupSchedule =
       pickup_schedule && typeof pickup_schedule === 'object'
         ? {
@@ -588,11 +586,14 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
           if (chosenOptId) {
             const matchedOpt = (grp.options || []).find((o: any) => o.id === chosenOptId);
             if (matchedOpt) {
-              garmentCustomDelta += Math.max(0, Number(matchedOpt.priceDelta) || 0);
+              garmentCustomDelta += Number(matchedOpt.priceDelta) || 0;
             }
           }
         });
-        const monogramFee = tDetails.stitchingSpecs?.hasMonogram ? 80 : 0;
+        const monogramFee =
+          tDetails.stitchingSpecs?.hasMonogram && String(tDetails.stitchingSpecs?.monogramText || '').trim()
+            ? 80
+            : 0;
         const authoritativeCustomTotal = garmentCustomDelta + monogramFee;
 
         // Authoritative store fabric pricing & aggregated stock tracking
@@ -625,9 +626,10 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         }
 
         const authoritativeUnitPrice = basePrice + fabricCost + liningFee;
-        const lineTotal = (authoritativeUnitPrice + authoritativeCustomTotal) * qty;
+        const clampedUnitWithCustom = Math.max(0, authoritativeUnitPrice + authoritativeCustomTotal);
+        const lineTotal = clampedUnitWithCustom * qty;
         subtotal += authoritativeUnitPrice * qty;
-        customization_total += authoritativeCustomTotal * qty;
+        customization_total += (clampedUnitWithCustom - authoritativeUnitPrice) * qty;
 
         computedItems.push({
           id: `rm-item-${Date.now()}-${idx + 1}`,
@@ -865,11 +867,12 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
             enabledAdminZones
           )
         : { hasCoordinates: false, isInsideFreeZone: false };
+      const activePickupThana = sanitizedPickupSchedule?.differentPickupAddress ? undefined : thana;
       const matchedAdminPickupZone = findMatchingConfiguredZone(settings.freePickupZones, {
         freePickupZoneId: activePickupZoneId,
         oxygenZoneId: activePickupZoneId,
         district: activePickupDistrict,
-        thana,
+        thana: activePickupThana,
         area: activePickupArea,
       });
 
@@ -881,7 +884,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         const pickupEligibility = validatePickupEligibility({
           division: activePickupDistrict,
           district: activePickupDistrict,
-          thana,
+          thana: activePickupThana,
           area: activePickupArea,
           streetAddress: activePickupStreet,
           customerLat: sanitizedPickupSchedule?.differentPickupAddress ? undefined : safeCustomerLat,
@@ -889,7 +892,8 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
           zoneId: activePickupZoneId,
           shopLat: settings.shopLat,
           shopLng: settings.shopLng,
-          maxRadiusKm: settings.pickupServiceRadiusKm
+          maxRadiusKm: settings.pickupServiceRadiusKm,
+          configuredZones: enabledAdminZones,
         });
         if (!pickupEligibility.eligible) {
           return res.status(400).json({
@@ -902,7 +906,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
     }
 
     // 5. Calculate authoritative 3-tier delivery fee based on Admin local zones & delivery district
-    const itemsSubtotal = subtotal + customization_total;
+    const itemsSubtotal = Math.max(0, subtotal + customization_total);
     const deliveryPricing = resolveDeliveryPricing({
       district,
       thana,
@@ -915,12 +919,24 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       settings,
     });
 
-    let delivery_fee = deliveryPricing.fee;
+    const hasReadyMadeInCart = computedItems.some(
+      (i) => i.item_type !== 'tailored' && !i.tailor_details
+    );
+    const hasTailoredInCart = computedItems.some(
+      (i) => i.item_type === 'tailored' || Boolean(i.tailor_details)
+    );
+    const isMixedCart = hasReadyMadeInCart && hasTailoredInCart;
 
-    if (delivery_method === 'express') {
-      const expressSurcharge = typeof settings.expressFee === 'number' ? settings.expressFee : 50;
-      delivery_fee += Math.max(0, expressSurcharge);
-    }
+    const splitPolicy = resolveMixedDeliverySplitPolicy({
+      isMixedOrder: isMixedCart,
+      isInsideLocalZone: deliveryPricing.isInsideLocalZone,
+      isChattogramDistrict: deliveryPricing.isChattogramDistrict,
+      requestedPreference: delivery_preference === 'split' ? 'split' : 'combined',
+      chattogramDistrictFee: deliveryPricing.chattogramDistrictFee,
+    });
+
+    const normalizedDeliveryPref: 'combined' | 'split' = splitPolicy.effectivePreference;
+    const delivery_fee = deliveryPricing.fee + splitPolicy.extraSplitFee;
 
     // 6. Validate and apply coupon discount server-side
     let discount = 0;
@@ -1010,7 +1026,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       district: district || (deliveryPricing.isChattogramDistrict ? 'Chattogram' : 'Dhaka'),
       ...(cleanThana ? { thana: cleanThana } : {}),
       area: area ? String(area).trim() : cleanThana,
-      delivery_method: delivery_method === 'express' ? 'express' : 'standard',
+      delivery_method: 'standard',
       delivery_preference: normalizedDeliveryPref,
       pickup_schedule: requiresHomePickup ? sanitizedPickupSchedule : null,
       payment_method: allowedPaymentMethod,
@@ -1148,8 +1164,12 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
           const pDate = sanitizedPickupSchedule?.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0];
           const pSlot = sanitizedPickupSchedule?.pickupSlot || 'morning';
           const pSlotMeta = slotLabelMap[pSlot] || slotLabelMap.morning;
+          const standardDeliveryDays =
+            typeof settings.standardDays === 'number' && Number.isFinite(settings.standardDays) && settings.standardDays >= 0
+              ? settings.standardDays
+              : 4;
           const estDeliveryIso = new Date(
-            Date.now() + (delivery_method === 'express' ? 2 : 4) * 86400000
+            Date.now() + standardDeliveryDays * 86400000
           ).toISOString();
 
           const bespokeOrder = {
@@ -1193,13 +1213,17 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               phone: cleanPhone,
               division: activePickupDistrict || 'Chattogram',
               district: activePickupDistrict || 'Chattogram',
-              thana: thana || '',
+              thana: sanitizedPickupSchedule?.differentPickupAddress ? '' : (thana || ''),
               area: activePickupArea || activePickupDistrict || 'Oxygen, Chattogram',
               streetAddress: activePickupStreet || cleanDeliveryAddress,
               apartmentFloor: '',
               pickupDate: pDate,
               pickupSlot: pSlot,
               oxygenZoneId: activePickupZoneId,
+              freePickupZoneId: activePickupZoneId,
+              ...(!sanitizedPickupSchedule?.differentPickupAddress && safeCustomerLat !== undefined && safeCustomerLng !== undefined
+                ? { customerLat: safeCustomerLat, customerLng: safeCustomerLng }
+                : {}),
               distanceFromShopKm: deliveryPricing.distanceKm ?? undefined
             },
             deliverySameAsPickup: !sanitizedPickupSchedule?.differentPickupAddress,
@@ -1211,16 +1235,25 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               thana: thana || '',
               area: area || district || 'Oxygen, Chattogram',
               streetAddress: cleanDeliveryAddress,
-              apartmentFloor: ''
+              apartmentFloor: '',
+              oxygenZoneId: cleanOxygenZoneId,
+              freePickupZoneId: cleanFreePickupZoneId,
+              ...(safeCustomerLat !== undefined && safeCustomerLng !== undefined
+                ? { customerLat: safeCustomerLat, customerLng: safeCustomerLng }
+                : {}),
+              distanceFromShopKm: deliveryPricing.distanceKm ?? undefined
             },
             distanceFromShopKm: deliveryPricing.distanceKm ?? undefined,
-            deliveryMode: deliveryPricing.isChattogramDistrict ? 'local_rider' : 'nationwide_courier',
-            deliveryUrgency: delivery_method === 'express' ? 'express' : 'standard',
+            deliveryMode:
+              deliveryPricing.isInsideLocalZone || deliveryPricing.isChattogramDistrict
+                ? 'local_rider'
+                : 'nationwide_courier',
+            deliveryUrgency: 'standard',
             estimatedDeliveryDate: estDeliveryIso,
             basePrice: Number(tDetails.stitchingBasePrice) || item.unit_price,
             customizationTotal: item.customization_total,
             fabricCost: Number(tDetails.fabricCost) || 0,
-            liningFee: tDetails.needLiningAstra ? 180 : 0,
+            liningFee: tDetails.needLiningAstra ? 150 : 0,
             deliverySpeedFee: 0,
             doorstepPickupFee: 0,
             discountAmount: 0,
@@ -1287,7 +1320,10 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               colorName: bespokeOrder.fabricDetails.colorName,
               lengthGaz: usedGaz,
               securityBagCode: `BAG-CTG-${Math.floor(100 + Math.random() * 900)}`,
-              fabricNotes: bespokeOrder.tailorNotes
+              fabricNotes: bespokeOrder.tailorNotes,
+              ...(!sanitizedPickupSchedule?.differentPickupAddress && safeCustomerLat !== undefined && safeCustomerLng !== undefined
+                ? { customerLat: safeCustomerLat, customerLng: safeCustomerLng }
+                : {})
             });
           }
         }

@@ -25,6 +25,8 @@ import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from './maps/StoreFreeZoneMap';
 import {
   getCoordinatesForBangladeshSelection,
+  matchBangladeshDistrictByName,
+  matchThanaInDistrict,
   resolveBangladeshLocationFromPin,
 } from '../utils/bangladeshGeoResolver';
 import { PickupAddressSchema, MinimalLocationSchema, formatZodErrors, formatBDPhoneInput, normalizeBDPhone } from '../utils/validation';
@@ -374,12 +376,13 @@ export const FabricPickupForm: React.FC = () => {
       streetAddress: pickupAddress.streetAddress,
       customerLat: pickupAddress.customerLat,
       customerLng: pickupAddress.customerLng,
-      zoneId: pickupAddress.oxygenZoneId,
+      zoneId: pickupAddress.freePickupZoneId || pickupAddress.oxygenZoneId,
       shopLat,
       shopLng,
       maxRadiusKm: storeRadiusKm,
+      configuredZones: enabledAdminZones,
     });
-  }, [pickupMapEval, matchedFreeZone, pickupAddress, shopLat, shopLng, storeRadiusKm]);
+  }, [pickupMapEval, matchedFreeZone, pickupAddress, shopLat, shopLng, storeRadiusKm, enabledAdminZones]);
 
   const currentPricing = calculatePricing();
   const deliveryPricing = useMemo(
@@ -463,24 +466,16 @@ export const FabricPickupForm: React.FC = () => {
     },
     target: 'pickup' | 'delivery'
   ) => {
-    const rawDistrict = (addr.district || 'chattogram').trim().toLowerCase();
     const matchedDistrict =
-      BANGLADESH_64_DISTRICTS.find(
-        (d) =>
-          d.id.toLowerCase() === rawDistrict ||
-          d.nameEn.toLowerCase() === rawDistrict ||
-          rawDistrict.includes(d.nameEn.toLowerCase())
-      ) || BANGLADESH_64_DISTRICTS.find((d) => d.id === 'chattogram') || BANGLADESH_64_DISTRICTS[0];
+      matchBangladeshDistrictByName(addr.district) ||
+      BANGLADESH_64_DISTRICTS.find((d) => d.id === 'chattogram') ||
+      BANGLADESH_64_DISTRICTS[0];
 
     const thanas = getThanasForDistrict(matchedDistrict.id);
     const rawThana = (addr.thana || '').trim().toLowerCase();
     const matchedThana =
-      thanas.find(
-        (th) =>
-          th.id.toLowerCase() === rawThana ||
-          th.nameEn.toLowerCase() === rawThana ||
-          (rawThana && th.nameEn.toLowerCase().includes(rawThana))
-      ) || thanas[0];
+      matchThanaInDistrict(matchedDistrict, [addr.thana || '', addr.area || ''].filter(Boolean)) ||
+      thanas[0];
 
     const rawArea = (addr.area || '').trim();
     const matchedOxygen =
@@ -488,7 +483,7 @@ export const FabricPickupForm: React.FC = () => {
         ? OXYGEN_CHATTOGRAM_ZONES.find((z) => {
             const haystack = `${rawArea} ${addr.street || ''} ${rawThana}`.toLowerCase();
             return (
-              z.nameEn.toLowerCase().includes(rawArea.toLowerCase()) ||
+              (rawArea.length > 0 && z.nameEn.toLowerCase().includes(rawArea.toLowerCase())) ||
               (rawArea.length >= 3 && haystack.includes(z.nameEn.split(' ')[0].toLowerCase()))
             );
           })
@@ -503,8 +498,8 @@ export const FabricPickupForm: React.FC = () => {
 
     const currentTarget = target === 'pickup' ? pickupAddress : deliveryAddress;
     const savedDistance =
-      matchedOxygen?.approxDistanceKm ??
       matchedFree?.approxDistanceKm ??
+      matchedOxygen?.approxDistanceKm ??
       (matchedDistrict.id === 'chattogram' ? 8.0 : 180.0);
 
     const patch: Partial<typeof pickupAddress> = {
@@ -522,8 +517,8 @@ export const FabricPickupForm: React.FC = () => {
       apartmentFloor: addr.landmark || '',
       oxygenZoneId: matchedOxygen?.id,
       freePickupZoneId: matchedFree?.id,
-      customerLat: matchedOxygen?.lat,
-      customerLng: matchedOxygen?.lng,
+      customerLat: matchedFree?.lat ?? matchedOxygen?.lat,
+      customerLng: matchedFree?.lng ?? matchedOxygen?.lng,
       distanceFromShopKm: savedDistance,
       formattedAddress: undefined,
       routeSummary: undefined,

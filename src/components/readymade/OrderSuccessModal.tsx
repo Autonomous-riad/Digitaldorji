@@ -19,6 +19,10 @@ import { useRouter } from '../../context/RouterContext';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT } from '../../utils/currency';
 import { matchBangladeshDistrictByName } from '../../utils/bangladeshGeoResolver';
+import {
+  resolveDeliveryPricing,
+  resolveEstimatedDeliveryDays
+} from '../../utils/geoDistance';
 
 interface OrderSuccessModalProps {
   order: ReadyMadeOrder | null;
@@ -26,7 +30,7 @@ interface OrderSuccessModalProps {
 }
 
 export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onClose }) => {
-  const { t, lang } = useTailor();
+  const { t, lang, shopSettings } = useTailor();
   const { navigate } = useRouter();
   const [copied, setCopied] = React.useState(false);
 
@@ -59,6 +63,29 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   const isChattogram =
     matchedDistrict?.id === 'chattogram' ||
     /chattogram|chittagong|চট্টগ্রাম/i.test(order.district || '');
+
+  const orderDeliveryPricing = resolveDeliveryPricing({
+    district: order.district,
+    thana: order.thana,
+    area: order.area,
+    orderSubtotal: order.subtotal + order.customization_total,
+    settings: shopSettings,
+  });
+  const orderTier =
+    !isChattogram
+      ? 'outside_chattogram'
+      : orderDeliveryPricing.tier === 'local_zone' ||
+        (order.delivery_fee <= orderDeliveryPricing.localFee &&
+          orderDeliveryPricing.localFee < orderDeliveryPricing.chattogramDistrictFee)
+      ? 'local_zone'
+      : 'chattogram_district';
+  const deliveryEstimate = resolveEstimatedDeliveryDays({
+    hasTailoredItems: hasTailored,
+    isMixedOrder: isMixed,
+    deliveryPreference: order.delivery_preference,
+    tier: orderTier,
+    stitchingDays: shopSettings?.standardDays,
+  });
 
   const districtDisplay = matchedDistrict
     ? lang === 'bn'
@@ -222,20 +249,14 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                 <p>
                   <span>{t('Delivery:', 'ডেলিভারি:')}</span>{' '}
                   <span className="font-semibold text-[#2C3A52]">
-                    {t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')} (
-                    {isChattogram
-                      ? t('1–2 Days', '১–২ দিন')
-                      : t('3–5 Days', '৩–৫ দিন')}
-                    )
+                    {t('Estimated', 'সম্ভাব্য')} · {t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)}
                   </span>
                 </p>
-                {isMixed && order.delivery_preference && (
+                {isMixed && order.delivery_preference === 'split' && (
                   <p>
                     <span>{t('Dispatch:', 'ডিসপ্যাচ:')}</span>{' '}
                     <span className="font-semibold text-[#2C3A52]">
-                      {order.delivery_preference === 'split'
-                        ? t('Split (Ready-Made First)', 'আলাদা (রেডিমেড আগে)')
-                        : t('Combined (All Together)', 'একসাথে ডেলিভারি')}
+                      {t('Ready-Made First', 'রেডিমেড আগে')}
                     </span>
                   </p>
                 )}
@@ -329,7 +350,11 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                 </div>
               )}
               <div className="flex justify-between text-[#434C5E]">
-                <span>{t('Single Delivery Fee', 'একক ডেলিভারি ফি')}</span>
+                <span>
+                  {isMixed && order.delivery_preference === 'split'
+                    ? t('Delivery Fee (Ready-Made First)', 'ডেলিভারি ফি (রেডিমেড আগে)')
+                    : t('Single Delivery Fee', 'একক ডেলিভারি ফি')}
+                </span>
                 <span className="font-mono">
                   {order.delivery_fee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(order.delivery_fee)}
                 </span>

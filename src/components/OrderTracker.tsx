@@ -560,11 +560,9 @@ export const OrderTracker: React.FC = () => {
                       : t('Order Items & Progress', 'অর্ডারের আইটেম ও অগ্রগতি')}
                   </span>
                 </h3>
-                {resolvedOrderType === 'combined_order' && currentOrder.deliveryPreference && (
+                {resolvedOrderType === 'combined_order' && currentOrder.deliveryPreference === 'split' && (
                   <span className="text-xs font-semibold text-[#2C3A52]">
-                    {currentOrder.deliveryPreference === 'split'
-                      ? t('Split Delivery · Ready-Made First', 'আলাদা ডেলিভারি · রেডিমেড আগে')
-                      : t('Combined Delivery · All Together', 'একসাথে ডেলিভারি · সব এক প্যাকেটে')}
+                    {t('Ready-Made First', 'রেডিমেড আগে')}
                   </span>
                 )}
               </div>
