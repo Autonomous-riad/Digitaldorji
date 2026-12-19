@@ -19,7 +19,8 @@ import {
   ChevronDown,
   ChevronUp,
   Tag,
-  Check
+  Check,
+  Pencil
 } from 'lucide-react';
 import { useReadyMadeCart } from '../../context/ReadyMadeCartContext';
 import { useTailor } from '../../context/TailorContext';
@@ -82,6 +83,57 @@ const findDistrictGeo = (nameOrId?: string | null): DistrictGeo | undefined => {
   );
 };
 
+interface StitchingAddressLike {
+  fullName?: string;
+  phone?: string;
+  division?: string;
+  district?: string;
+  thana?: string;
+  area?: string;
+  streetAddress?: string;
+  apartmentFloor?: string;
+  landmark?: string;
+  pickupDate?: string;
+  pickupSlot?: 'morning' | 'afternoon' | 'evening' | string;
+  oxygenZoneId?: string;
+  freePickupZoneId?: string;
+  customerLat?: number;
+  customerLng?: number;
+  formattedAddress?: string;
+  routeSummary?: StoreFreeZoneSelection['routeSummary'];
+}
+
+const isValidBdPhoneStr = (raw?: string): boolean =>
+  /^(?:\+?88)?(01[3-9]\d{8})$/.test(normalizeBdPhone(raw || ''));
+
+const hasUserEnteredStitchingAddress = (addr?: StitchingAddressLike | null): boolean => {
+  if (!addr) return false;
+  const hasText = Boolean(
+    addr.fullName?.trim() ||
+      addr.phone?.trim() ||
+      addr.streetAddress?.trim() ||
+      addr.formattedAddress?.trim()
+  );
+  const hasPin =
+    typeof addr.customerLat === 'number' &&
+    Number.isFinite(addr.customerLat) &&
+    typeof addr.customerLng === 'number' &&
+    Number.isFinite(addr.customerLng);
+  return hasText || hasPin;
+};
+
+const buildDetailedStreet = (addr?: StitchingAddressLike | null): string => {
+  if (!addr) return '';
+  const baseStreet = (addr.streetAddress || '').trim();
+  const extraParts = [addr.apartmentFloor?.trim(), addr.landmark?.trim()].filter((p): p is string =>
+    Boolean(p && (!baseStreet || !baseStreet.toLowerCase().includes(p.toLowerCase())))
+  );
+  if (baseStreet) {
+    return [baseStreet, ...extraParts].join(', ');
+  }
+  return (addr.formattedAddress || '').trim();
+};
+
 interface SavedAddressItem {
   id: string;
   label: string;
@@ -122,7 +174,14 @@ export const CheckoutModal: React.FC = () => {
     hasOwnFabricOrSampleInCart
   } = useReadyMadeCart();
 
-  const { t, lang, shopSettings } = useTailor();
+  const {
+    t,
+    lang,
+    shopSettings,
+    pickupAddress: tailorPickupAddress,
+    deliveryAddress: tailorDeliveryAddress,
+    deliverySameAsPickup: tailorDeliverySameAsPickup,
+  } = useTailor();
   const { user } = useAuth();
 
   // Contact & Delivery Address State
@@ -175,6 +234,12 @@ export const CheckoutModal: React.FC = () => {
   const [couponCodeInput, setCouponCodeInput] = useState('');
   const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const [notes, setNotes] = useState('');
+
+  // Stitching Auto-Fill & Summary Card State
+  const [prefilledFromStitching, setPrefilledFromStitching] = useState(false);
+  const [isContactDeliveryCollapsed, setIsContactDeliveryCollapsed] = useState(false);
+  const hasInitializedOpenRef = useRef(false);
+  const stitchingPrefilledRef = useRef(false);
 
   // Submission State & Focus Refs
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -316,6 +381,315 @@ export const CheckoutModal: React.FC = () => {
     }
   }, [enabledAdminZones]);
 
+  // Auto-fill customer contact, delivery address, map pin & pickup info from Fabric Stitching (runs once per open cycle)
+  useEffect(() => {
+    if (!isCheckoutOpen) {
+      hasInitializedOpenRef.current = false;
+      stitchingPrefilledRef.current = false;
+      return;
+    }
+    if (hasInitializedOpenRef.current) return;
+    hasInitializedOpenRef.current = true;
+
+    let primaryDeliverySrc: StitchingAddressLike | undefined;
+    let separatePickupSrc: StitchingAddressLike | undefined;
+    let scheduleSrc: StitchingAddressLike | undefined;
+
+    // Priority 1: Most recently added tailored item in cart with user-entered delivery/pickup details
+    for (const item of cart) {
+      const td = item.tailor_details;
+      if (!td) continue;
+      const orderSnap = td.fullTailorOrder;
+      const snapPickup: StitchingAddressLike | undefined = orderSnap?.pickupAddress || td.pickupAddress;
+      const snapDelivery: StitchingAddressLike | undefined = orderSnap?.deliveryAddress;
+      const snapSameAsPickup =
+        typeof orderSnap?.deliverySameAsPickup === 'boolean' ? orderSnap.deliverySameAsPickup : true;
+
+      if (!snapSameAsPickup && hasUserEnteredStitchingAddress(snapDelivery)) {
+        primaryDeliverySrc = snapDelivery;
+        separatePickupSrc = hasUserEnteredStitchingAddress(snapPickup) ? snapPickup : undefined;
+        scheduleSrc = snapPickup;
+        break;
+      }
+      if (hasUserEnteredStitchingAddress(snapPickup)) {
+        primaryDeliverySrc = snapPickup;
+        separatePickupSrc = undefined;
+        scheduleSrc = snapPickup;
+        break;
+      }
+    }
+
+    // Priority 2: Live Fabric Stitching form context (if user entered address during this session)
+    if (!primaryDeliverySrc) {
+      if (!tailorDeliverySameAsPickup && hasUserEnteredStitchingAddress(tailorDeliveryAddress)) {
+        primaryDeliverySrc = tailorDeliveryAddress;
+        separatePickupSrc = hasUserEnteredStitchingAddress(tailorPickupAddress)
+          ? tailorPickupAddress
+          : undefined;
+        scheduleSrc = hasUserEnteredStitchingAddress(tailorPickupAddress) ? tailorPickupAddress : undefined;
+      } else if (hasUserEnteredStitchingAddress(tailorPickupAddress)) {
+        primaryDeliverySrc = tailorPickupAddress;
+        separatePickupSrc = undefined;
+        scheduleSrc = tailorPickupAddress;
+      }
+    }
+
+    if (!primaryDeliverySrc) {
+      stitchingPrefilledRef.current = false;
+      setPrefilledFromStitching(false);
+      setIsContactDeliveryCollapsed(false);
+      return;
+    }
+
+    stitchingPrefilledRef.current = true;
+    setSelectedAddressId(null);
+
+    const resolvedName =
+      primaryDeliverySrc.fullName?.trim() ||
+      scheduleSrc?.fullName?.trim() ||
+      user?.name?.trim() ||
+      '';
+    const resolvedPhone =
+      primaryDeliverySrc.phone?.trim() ||
+      scheduleSrc?.phone?.trim() ||
+      user?.phone?.trim() ||
+      '';
+    const resolvedStreet = buildDetailedStreet(primaryDeliverySrc);
+
+    if (resolvedName) setCustomerName(resolvedName);
+    if (resolvedPhone) setCustomerPhone(resolvedPhone);
+    if (resolvedStreet) setDeliveryAddress(resolvedStreet);
+
+    // Resolve District, Local Zone / Thana, and Area
+    const matchedGeo = findDistrictGeo(primaryDeliverySrc.district);
+    const matchedDistrict = matchedGeo?.nameEn || 'Chattogram';
+    setDistrict(matchedDistrict);
+
+    const rawZoneId = (primaryDeliverySrc.freePickupZoneId || primaryDeliverySrc.oxygenZoneId || '').trim();
+    const rawThana = (primaryDeliverySrc.thana || '').trim();
+    const rawArea = (primaryDeliverySrc.area || '').trim();
+    const rawThanaLower = rawThana.toLowerCase();
+    const rawAreaLower = rawArea.toLowerCase();
+
+    let resolvedZoneId = '';
+    let resolvedThanaId = '';
+    let resolvedArea = '';
+
+    if (matchedDistrict === 'Chattogram') {
+      const matchedZone =
+        rawZoneId && rawZoneId !== '__outside_local__'
+          ? enabledAdminZones.find((z) => z.id === rawZoneId)
+          : rawZoneId !== '__outside_local__'
+          ? enabledAdminZones.find(
+              (z) =>
+                (rawThanaLower && z.id.toLowerCase() === rawThanaLower) ||
+                (rawAreaLower &&
+                  (z.nameEn.toLowerCase().includes(rawAreaLower) ||
+                    rawAreaLower.includes(z.nameEn.toLowerCase().split(',')[0])))
+            )
+          : undefined;
+
+      if (matchedZone) {
+        resolvedZoneId = matchedZone.id;
+        resolvedThanaId = matchedZone.id;
+        resolvedArea = matchedZone.nameEn;
+      } else {
+        resolvedZoneId = '__outside_local__';
+        const matchedThana = (matchedGeo?.thanas || []).find(
+          (th) =>
+            (rawThanaLower &&
+              (th.id.toLowerCase() === rawThanaLower ||
+                th.nameEn.toLowerCase() === rawThanaLower ||
+                th.nameEn.toLowerCase().includes(rawThanaLower))) ||
+            (rawAreaLower &&
+              (th.nameEn.toLowerCase() === rawAreaLower || th.nameEn.toLowerCase().includes(rawAreaLower)))
+        );
+        if (matchedThana) {
+          resolvedThanaId = matchedThana.id;
+          resolvedArea = matchedThana.nameEn;
+        } else if (rawArea) {
+          resolvedThanaId = '__other__';
+          resolvedArea = rawArea;
+        } else {
+          const fallbackZone = enabledAdminZones[0];
+          if (fallbackZone && rawZoneId !== '__outside_local__') {
+            resolvedZoneId = fallbackZone.id;
+            resolvedThanaId = fallbackZone.id;
+            resolvedArea = fallbackZone.nameEn;
+          } else {
+            const firstOutside = chattogramOutsideThanas[0];
+            resolvedThanaId = firstOutside?.id || '__other__';
+            resolvedArea = firstOutside?.nameEn || '';
+          }
+        }
+      }
+      setOxygenZoneId(resolvedZoneId);
+      setThana(resolvedThanaId);
+      setArea(resolvedArea);
+    } else {
+      setOxygenZoneId('');
+      const matchedThana = (matchedGeo?.thanas || []).find(
+        (th) =>
+          (rawThanaLower &&
+            (th.id.toLowerCase() === rawThanaLower ||
+              th.nameEn.toLowerCase() === rawThanaLower ||
+              th.nameEn.toLowerCase().includes(rawThanaLower))) ||
+          (rawAreaLower &&
+            (th.nameEn.toLowerCase() === rawAreaLower ||
+              th.nameEn.toLowerCase().includes(rawAreaLower) ||
+              rawAreaLower.includes(th.nameEn.toLowerCase())))
+      );
+      if (matchedThana) {
+        resolvedThanaId = matchedThana.id;
+        resolvedArea = matchedThana.nameEn;
+      } else if (rawArea) {
+        resolvedThanaId = '__other__';
+        resolvedArea = rawArea;
+      } else {
+        const firstTh = matchedGeo?.thanas?.[0];
+        resolvedThanaId = firstTh?.id || '__other__';
+        resolvedArea = firstTh?.nameEn || '';
+      }
+      setThana(resolvedThanaId);
+      setArea(resolvedArea);
+    }
+
+    // Sync Map Pin if pinned during Fabric Stitching
+    const hasLatLng =
+      typeof primaryDeliverySrc.customerLat === 'number' &&
+      Number.isFinite(primaryDeliverySrc.customerLat) &&
+      typeof primaryDeliverySrc.customerLng === 'number' &&
+      Number.isFinite(primaryDeliverySrc.customerLng);
+
+    if (hasLatLng) {
+      const pinLat = primaryDeliverySrc.customerLat!;
+      const pinLng = primaryDeliverySrc.customerLng!;
+      setDeliveryLat(pinLat);
+      setDeliveryLng(pinLng);
+      setDeliveryFormattedAddress(primaryDeliverySrc.formattedAddress);
+      setDeliveryRouteSummary(primaryDeliverySrc.routeSummary);
+      setDeliveryMapFocusTarget((prev) => ({
+        lat: pinLat,
+        lng: pinLng,
+        zoom: 16,
+        seq: (prev?.seq || 0) + 1,
+      }));
+
+      // Keep Chattogram local zone synced when a pinned coordinate falls inside the Admin service zone
+      if (matchedDistrict === 'Chattogram' && (!resolvedZoneId || resolvedZoneId === '__outside_local__')) {
+        const sLat =
+          typeof shopSettings?.shopLat === 'number' && Number.isFinite(shopSettings.shopLat)
+            ? shopSettings.shopLat
+            : DEFAULT_SHOP_LAT;
+        const sLng =
+          typeof shopSettings?.shopLng === 'number' && Number.isFinite(shopSettings.shopLng)
+            ? shopSettings.shopLng
+            : DEFAULT_SHOP_LNG;
+        const sRadius =
+          typeof shopSettings?.pickupServiceRadiusKm === 'number' && shopSettings.pickupServiceRadiusKm > 0
+            ? shopSettings.pickupServiceRadiusKm
+            : DEFAULT_SERVICE_RADIUS_KM;
+        const adminEval = evaluateAdminServiceArea(
+          pinLat,
+          pinLng,
+          sLat,
+          sLng,
+          sRadius,
+          enabledAdminZones
+        );
+        if (adminEval.isInsideFreeZone) {
+          const pinZone = adminEval.matchedCustomZone || enabledAdminZones[0];
+          if (pinZone) {
+            resolvedZoneId = pinZone.id;
+            resolvedThanaId = pinZone.id;
+            resolvedArea = pinZone.nameEn;
+            setOxygenZoneId(pinZone.id);
+            setThana(pinZone.id);
+            setArea(pinZone.nameEn);
+          }
+        }
+      }
+    } else {
+      setDeliveryLat(undefined);
+      setDeliveryLng(undefined);
+      setDeliveryFormattedAddress(undefined);
+      setDeliveryRouteSummary(undefined);
+      const targetCoords = getCoordinatesForBangladeshSelection({
+        district: matchedDistrict,
+        thana: resolvedThanaId && resolvedThanaId !== '__other__' ? resolvedThanaId : undefined,
+        freePickupZoneId:
+          resolvedZoneId && resolvedZoneId !== '__outside_local__' ? resolvedZoneId : undefined,
+        configuredZones: enabledAdminZones,
+      });
+      if (targetCoords) {
+        setDeliveryMapFocusTarget((prev) => ({
+          lat: targetCoords.lat,
+          lng: targetCoords.lng,
+          zoom: targetCoords.zoom,
+          seq: (prev?.seq || 0) + 1,
+        }));
+      }
+    }
+
+    // Sync Pickup Date, Slot, and Separate Pickup Address (for own fabric / sample)
+    const todayStr = getTodayDateStr();
+    if (scheduleSrc?.pickupDate && scheduleSrc.pickupDate >= todayStr) {
+      setPickupDate(scheduleSrc.pickupDate);
+    }
+    if (
+      scheduleSrc?.pickupSlot === 'morning' ||
+      scheduleSrc?.pickupSlot === 'afternoon' ||
+      scheduleSrc?.pickupSlot === 'evening'
+    ) {
+      setPickupSlot(scheduleSrc.pickupSlot);
+    }
+
+    if (separatePickupSrc && hasUserEnteredStitchingAddress(separatePickupSrc)) {
+      setDifferentPickupAddress(true);
+      const sepZoneId = (separatePickupSrc.freePickupZoneId || separatePickupSrc.oxygenZoneId || '').trim();
+      const sepAreaLower = (separatePickupSrc.area || '').trim().toLowerCase();
+      const matchedPickupZone =
+        pickupZonesList.find((z) => z.id === sepZoneId) ||
+        pickupZonesList.find(
+          (z) =>
+            sepAreaLower &&
+            (z.nameEn.toLowerCase().includes(sepAreaLower) ||
+              sepAreaLower.includes(z.nameEn.toLowerCase().split(',')[0]))
+        ) ||
+        pickupZonesList[0];
+      if (matchedPickupZone) {
+        setPickupZoneId(matchedPickupZone.id);
+        setPickupArea(matchedPickupZone.nameEn);
+      }
+      const sepStreet = buildDetailedStreet(separatePickupSrc);
+      if (sepStreet) {
+        setPickupAddress(sepStreet);
+      }
+    } else {
+      setDifferentPickupAddress(false);
+    }
+
+    const isComplete = Boolean(
+      resolvedName.length > 0 &&
+        isValidBdPhoneStr(resolvedPhone) &&
+        resolvedArea.trim().length > 0 &&
+        resolvedStreet.length >= 6
+    );
+    setPrefilledFromStitching(true);
+    setIsContactDeliveryCollapsed(isComplete);
+  }, [
+    isCheckoutOpen,
+    cart,
+    tailorPickupAddress,
+    tailorDeliveryAddress,
+    tailorDeliverySameAsPickup,
+    user,
+    shopSettings,
+    enabledAdminZones,
+    chattogramOutsideThanas,
+    pickupZonesList,
+  ]);
+
   // Sync user profile
   useEffect(() => {
     if (user) {
@@ -324,7 +698,7 @@ export const CheckoutModal: React.FC = () => {
     }
   }, [user, customerName, customerPhone]);
 
-  // Fetch saved addresses when modal opens for logged-in user
+  // Fetch saved addresses when modal opens for logged-in user (Stitching address takes priority over saved default)
   useEffect(() => {
     if (!isCheckoutOpen || !user) return;
     const token = getStoredToken();
@@ -337,7 +711,7 @@ export const CheckoutModal: React.FC = () => {
       .then((data) => {
         if (!active || !data || !Array.isArray(data.addresses)) return;
         setSavedAddresses(data.addresses);
-        if (!deliveryAddress && data.addresses.length > 0) {
+        if (!stitchingPrefilledRef.current && !deliveryAddress && data.addresses.length > 0) {
           const defaultAddr = data.addresses.find((a: SavedAddressItem) => a.is_default) || data.addresses[0];
           if (defaultAddr) applySavedAddress(defaultAddr);
         }
@@ -610,6 +984,7 @@ export const CheckoutModal: React.FC = () => {
     setErrorMessage(null);
 
     if (!customerName.trim()) {
+      setIsContactDeliveryCollapsed(false);
       showFormError(
         t('Please enter your full name', 'দয়া করে আপনার পূর্ণ নাম লিখুন'),
         nameInputRef.current
@@ -620,6 +995,7 @@ export const CheckoutModal: React.FC = () => {
     const normalizedPhone = normalizeBdPhone(customerPhone);
     const bdPhoneMatch = normalizedPhone.match(/^(?:\+?88)?(01[3-9]\d{8})$/);
     if (!bdPhoneMatch) {
+      setIsContactDeliveryCollapsed(false);
       showFormError(
         t(
           'Please enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678)',
@@ -632,6 +1008,7 @@ export const CheckoutModal: React.FC = () => {
     const cleanPhone = bdPhoneMatch[1];
 
     if (!area.trim()) {
+      setIsContactDeliveryCollapsed(false);
       showFormError(
         t('Please select or enter your Thana / Area', 'দয়া করে আপনার থানা বা এলাকা নির্বাচন করুন')
       );
@@ -639,6 +1016,7 @@ export const CheckoutModal: React.FC = () => {
     }
 
     if (!deliveryAddress.trim() || deliveryAddress.trim().length < 6) {
+      setIsContactDeliveryCollapsed(false);
       showFormError(
         t('Please enter a detailed delivery address', 'দয়া করে বিস্তারিত ডেলিভারি ঠিকানা দিন'),
         addressInputRef.current
@@ -814,6 +1192,25 @@ export const CheckoutModal: React.FC = () => {
 
   const displayDistrictLabel = lang === 'bn' ? selectedDistrictGeo.nameBn : selectedDistrictGeo.nameEn;
 
+  const displayAreaThanaLabel = (() => {
+    if (district === 'Chattogram' && oxygenZoneId && oxygenZoneId !== '__outside_local__') {
+      const zObj = enabledAdminZones.find((z) => z.id === oxygenZoneId);
+      if (zObj) return t(zObj.nameEn, zObj.nameBn);
+    }
+    if (thana && thana !== '__other__') {
+      const thObj = selectedDistrictGeo.thanas.find((th) => th.id === thana);
+      if (thObj) return lang === 'bn' ? thObj.nameBn : thObj.nameEn;
+    }
+    return area.trim();
+  })();
+
+  const canCollapseContactDelivery = Boolean(
+    customerName.trim() &&
+      isValidBdPhoneStr(customerPhone) &&
+      area.trim() &&
+      deliveryAddress.trim().length >= 6
+  );
+
   return (
     <ViewportPortal>
       <div
@@ -914,14 +1311,100 @@ export const CheckoutModal: React.FC = () => {
               </div>
             )}
 
-            {/* Section 1: Customer Contact (Name & Phone only — fast Bangladesh checkout) */}
-            <div className="space-y-3">
-              <h3 className="text-xs font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-[#2C3A52]" />
-                <span>{t('1. Customer Contact', '১. ক্রেতার যোগাযোগের তথ্য')}</span>
-              </h3>
+            {/* Section 1 & 2: Compact Summary Card when auto-filled from Fabric Stitching, or Full Editable Form */}
+            {isContactDeliveryCollapsed ? (
+              <div className="rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] p-3.5 sm:p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-bold text-[#166534] flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {prefilledFromStitching
+                          ? t('Delivery Details · Auto-filled from Fabric Stitching', 'ডেলিভারি তথ্য · ফ্যাব্রিক স্টিচিং থেকে সংযুক্ত')
+                          : t('Customer & Delivery Details', 'ক্রেতা ও ডেলিভারি তথ্য')}
+                      </span>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsContactDeliveryCollapsed(false)}
+                    className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#2C3A52] border border-[#C5CBD4] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>{t('Edit', 'পরিবর্তন করুন')}</span>
+                  </button>
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1 text-xs">
+                  <p className="text-[#1E2530] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="font-bold text-sm">{customerName.trim()}</span>
+                    <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                    <span className="font-mono tabular-nums font-semibold text-[#2C3A52]">
+                      {customerPhone.trim()}
+                    </span>
+                  </p>
+                  <p className="text-[#434C5E] leading-relaxed">{deliveryAddress.trim()}</p>
+                  <p className="text-[#1E2530] font-medium">
+                    {[displayAreaThanaLabel, displayDistrictLabel].filter(Boolean).join(', ')}
+                  </p>
+                </div>
+
+                <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434C5E] tabular-nums">
+                  <span>
+                    {district.toLowerCase().includes('chattogram')
+                      ? t('Standard Delivery · 1–2 Days', 'স্ট্যান্ডার্ড ডেলিভারি · ১–২ দিন')
+                      : t('Standard Delivery · 3–5 Days', 'স্ট্যান্ডার্ড ডেলিভারি · ৩–৫ দিন')}
+                    {typeof deliveryLat === 'number' && typeof deliveryLng === 'number' && (
+                      <span className="text-[#166534] font-semibold">
+                        {' · '}
+                        {t('Map Pin Attached', 'ম্যাপ পিন সংযুক্ত')}
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    className={`font-mono font-bold ${
+                      standardDeliveryFee === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                    }`}
+                  >
+                    {standardDeliveryFee === 0
+                      ? t('Delivery: FREE (৳0)', 'ডেলিভারি: ফ্রি (৳০)')
+                      : `${t('Delivery:', 'ডেলিভারি:')} ${formatPrice(standardDeliveryFee)}`}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <>
+                {prefilledFromStitching && (
+                  <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[#2C3A52] font-medium flex items-center gap-1.5 min-w-0">
+                      <Check className="w-3.5 h-3.5 text-[#166534] shrink-0" />
+                      <span className="truncate">
+                        {t(
+                          'Pre-filled from your Fabric Stitching details',
+                          'ফ্যাব্রিক স্টিচিংয়ের তথ্য থেকে অটো-ফিল করা হয়েছে'
+                        )}
+                      </span>
+                    </span>
+                    {canCollapseContactDelivery && (
+                      <button
+                        type="button"
+                        onClick={() => setIsContactDeliveryCollapsed(true)}
+                        className="text-xs font-bold text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 cursor-pointer shrink-0"
+                      >
+                        {t('Done', 'সংক্ষিপ্ত দেখুন')}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Section 1: Customer Contact (Name & Phone only — fast Bangladesh checkout) */}
+                <div className="space-y-3">
+                  <h3 className="text-xs font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-[#2C3A52]" />
+                    <span>{t('1. Customer Contact', '১. ক্রেতার যোগাযোগের তথ্য')}</span>
+                  </h3>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#1E2530] mb-1">
                     {t('Full Name *', 'পূর্ণ নাম *')}
@@ -1319,6 +1802,8 @@ export const CheckoutModal: React.FC = () => {
                 />
               </div>
             </div>
+              </>
+            )}
 
             {/* Section 2B: Smart Own-Fabric / Sample Pickup Schedule (Conditional) */}
             {hasOwnFabricOrSampleInCart && (
