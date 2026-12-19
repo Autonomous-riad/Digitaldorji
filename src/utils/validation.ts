@@ -3,13 +3,20 @@ import { z } from 'zod';
 // Bangladeshi Phone Regex: validates +8801XXXXXXXXX or 01XXXXXXXXX
 export const bdPhoneRegex = /^(\+880|0)1[3-9]\d{8}$/;
 
+const BENGALI_DIGITS = '০১২৩৪৫৬৭৮৯';
+
+export function convertBengaliDigitsToAscii(input: string): string {
+  if (!input) return '';
+  return input.replace(/[০-৯]/g, (ch) => String(BENGALI_DIGITS.indexOf(ch)));
+}
+
 /**
  * Normalizes any Bangladeshi phone input into DB standard format: +880XXXXXXXXXX
  */
 export function normalizeBDPhone(rawPhone: string): string {
   if (!rawPhone) return '';
   // Remove all non-digits except initial +
-  const digits = rawPhone.replace(/\D/g, '');
+  const digits = convertBengaliDigitsToAscii(rawPhone).replace(/\D/g, '');
   if (digits.startsWith('880')) {
     return `+${digits.slice(0, 13)}`;
   }
@@ -27,8 +34,8 @@ export function normalizeBDPhone(rawPhone: string): string {
  */
 export function formatBDPhoneInput(input: string): string {
   if (!input) return '';
-  // Extract pure digits
-  let digits = input.replace(/\D/g, '');
+  // Extract pure digits (supporting Bengali digits)
+  let digits = convertBengaliDigitsToAscii(input).replace(/\D/g, '');
   if (!digits) return '';
 
   // If user pasted leading 880 (e.g. 8801712345678), convert to 01...
@@ -185,10 +192,19 @@ export const RegisterValidationSchema = z.object({
 export const TrackOrderValidationSchema = z.object({
   orderNumber: z
     .string()
+    .trim()
     .min(3, { message: 'অর্ডার নম্বর লিখুন (যেমন: DB-2026-1234)' }),
   phone: z
     .string()
-    .regex(bdPhoneRegex, { message: 'অর্ডারের সাথে যুক্ত ১১ ডিজিটের ফোন নম্বর দিন' }),
+    .transform((val) => {
+      const ascii = convertBengaliDigitsToAscii(val).replace(/[\s\-()]/g, '').trim();
+      if (/^8801[3-9]\d{8}$/.test(ascii)) return `+${ascii}`;
+      if (/^1[3-9]\d{8}$/.test(ascii)) return `0${ascii}`;
+      return ascii;
+    })
+    .refine((val) => bdPhoneRegex.test(val), {
+      message: 'অর্ডারের সাথে যুক্ত ১১ ডিজিটের ফোন নম্বর দিন',
+    }),
 });
 
 /**

@@ -19,8 +19,6 @@ import {
   X,
   Check,
   ChevronLeft,
-  Route as RouteIcon,
-  Clock,
 } from 'lucide-react';
 import { ViewportPortal } from '../common/ViewportPortal';
 import {
@@ -35,7 +33,7 @@ import {
   resolveBangladeshLocationFromPin,
 } from '../../utils/bangladeshGeoResolver';
 import type { FreePickupZone, RouteMetricsSummary } from '../../types/tailor';
-import { computeDrivingRouteOnce, formatRouteDuration } from '../../utils/googleMapsLinks';
+import { computeDrivingRouteOnce } from '../../utils/googleMapsLinks';
 
 async function fetchReverseGeocodeOnce(
   lat: number,
@@ -163,6 +161,13 @@ export interface StoreFreeZoneMapProps {
   blockOutOfZoneConfirm?: boolean;
   /** Enforce Bangladesh-only pinning with clear warning (defaults to true in customer mode) */
   restrictToBangladesh?: boolean;
+  /** Marks this map pin as required in the inline status bar */
+  required?: boolean;
+  /** Highlights the inline preview card when validation fails for missing pin */
+  hasError?: boolean;
+  /** Calm single-line confirmation label when pinned outside local zone for valid nationwide/city delivery */
+  outOfZoneConfirmedLabelEn?: string;
+  outOfZoneConfirmedLabelBn?: string;
 }
 
 const defaultTranslate = (en: string) => en;
@@ -449,18 +454,17 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   selectedLat,
   selectedLng,
   selectedFormattedAddress,
-  selectedRouteSummary,
   onSelectLocation,
   t = defaultTranslate,
   focusTarget,
   outOfZoneMessageEn,
   outOfZoneMessageBn,
+  outOfZoneConfirmedLabelEn,
+  outOfZoneConfirmedLabelBn,
   inZoneLabelEn,
   inZoneLabelBn,
   inZoneFeeLabelEn,
   inZoneFeeLabelBn,
-  emptyHintEn,
-  emptyHintBn,
   locationTitleEn,
   locationTitleBn,
   pinTooltipEn,
@@ -470,6 +474,8 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   zones = [],
   blockOutOfZoneConfirm = false,
   restrictToBangladesh = true,
+  required = false,
+  hasError = false,
 }) => {
   const safeShopLat = Number.isFinite(shopLat) ? shopLat : DEFAULT_SHOP_LAT;
   const safeShopLng = Number.isFinite(shopLng) ? shopLng : DEFAULT_SHOP_LNG;
@@ -484,10 +490,6 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   const [isResolvingLocation, setIsResolvingLocation] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [confirmedPlaceLabel, setConfirmedPlaceLabel] = useState<string>(selectedFormattedAddress || '');
-  const [confirmedRouteSummary, setConfirmedRouteSummary] = useState<RouteMetricsSummary | null>(
-    selectedRouteSummary || null
-  );
-  const [isComputingRoute, setIsComputingRoute] = useState(false);
   const [isPanning, setIsPanning] = useState(false);
   const [panRequest, setPanRequest] = useState<MapFocusTarget | null>(null);
 
@@ -527,21 +529,14 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   }, [focusTarget?.seq, focusTarget?.lat, focusTarget?.lng, focusTarget?.zoom, isPickerOpen]);
 
   useEffect(() => {
-    if (selectedFormattedAddress && !confirmedPlaceLabel) {
+    if (typeof selectedFormattedAddress === 'string') {
       setConfirmedPlaceLabel(selectedFormattedAddress);
     }
   }, [selectedFormattedAddress]);
 
   useEffect(() => {
-    if (selectedRouteSummary) {
-      setConfirmedRouteSummary(selectedRouteSummary);
-    }
-  }, [selectedRouteSummary?.distanceMeters, selectedRouteSummary?.durationSeconds]);
-
-  useEffect(() => {
     if (typeof selectedLat !== 'number' || typeof selectedLng !== 'number') {
       setConfirmedPlaceLabel('');
-      setConfirmedRouteSummary(null);
       return;
     }
     if (lastEmittedCoordsRef.current) {
@@ -550,15 +545,13 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
         Math.abs(lastEmittedCoordsRef.current.lng - selectedLng) < 1e-5;
       if (!matchesLast) {
         setConfirmedPlaceLabel(selectedFormattedAddress || '');
-        setConfirmedRouteSummary(selectedRouteSummary || null);
       }
     }
-  }, [selectedLat, selectedLng]);
+  }, [selectedLat, selectedLng, selectedFormattedAddress]);
 
   const computeAndAttachRoute = useCallback(
     (baseSelection: StoreFreeZoneSelection) => {
       const seq = ++routeRequestSeqRef.current;
-      setIsComputingRoute(true);
       computeDrivingRouteOnce(
         { lat: safeShopLat, lng: safeShopLng },
         { lat: baseSelection.lat, lng: baseSelection.lng },
@@ -567,19 +560,13 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       )
         .then((res) => {
           if (routeRequestSeqRef.current !== seq) return;
-          setIsComputingRoute(false);
           if (!res?.summary) return;
-          setConfirmedRouteSummary(res.summary);
           onSelectRef.current({
             ...baseSelection,
             routeSummary: res.summary,
           });
         })
-        .catch(() => {
-          if (routeRequestSeqRef.current === seq) {
-            setIsComputingRoute(false);
-          }
-        });
+        .catch(() => {});
     },
     [safeShopLat, safeShopLng, routesLib, geometryLib]
   );
@@ -722,7 +709,6 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
             resolvedBD.formattedAddress ||
             [resolvedBD.thanaNameEn, resolvedBD.districtNameEn].filter(Boolean).join(', ');
           setConfirmedPlaceLabel(derivedLabel);
-          setConfirmedRouteSummary(null);
           lastEmittedCoordsRef.current = { lat: cleanLat, lng: cleanLng };
           const selection: StoreFreeZoneSelection = {
             lat: cleanLat,
@@ -933,7 +919,6 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       [resolvedBD.thanaNameEn, resolvedBD.districtNameEn].filter(Boolean).join(', ');
 
     setConfirmedPlaceLabel(nextLabel);
-    setConfirmedRouteSummary(null);
     lastEmittedCoordsRef.current = { lat: cleanLat, lng: cleanLng };
 
     const selection: StoreFreeZoneSelection = {
@@ -988,9 +973,15 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       );
 
   return (
-    <div className="space-y-2.5">
-      {/* Compact Inline Mini-Map Preview + Location Action Bar (Search Bar Moves Inside Picker) */}
-      <div className="rounded-2xl border border-[#DCE0E6] bg-[#FCFBF8] p-2.5 space-y-2.5">
+    <div className="space-y-2">
+      {/* Clean Always-Visible Inline Mini-Map Preview + Single-Line Status & Actions */}
+      <div
+        className={`rounded-xl border p-2 space-y-2 transition-colors ${
+          hasError && !evaluation.hasCoordinates
+            ? 'border-red-400 bg-red-50/40 ring-1 ring-red-200'
+            : 'border-[#DCE0E6] bg-[#FCFBF8]'
+        }`}
+      >
         {/* Non-Scroll-Blocking Mini-Map Snapshot */}
         <div
           role="button"
@@ -1010,7 +1001,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
               ? 'অবস্থান পরিবর্তন করতে ফুল-স্ক্রিন ম্যাপ খুলুন'
               : 'অবস্থান পিন করতে ফুল-স্ক্রিন ম্যাপ খুলুন'
           )}
-          className="group relative w-full h-[132px] sm:h-[148px] rounded-xl overflow-hidden border border-[#DCE0E6] bg-stone-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]"
+          className="group relative w-full h-[128px] sm:h-[144px] rounded-lg overflow-hidden border border-[#DCE0E6] bg-stone-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]"
         >
           <GoogleMap
             mapId="DEMO_MAP_ID"
@@ -1059,151 +1050,98 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
               <span className="w-2.5 h-2.5 rounded-full bg-[#1E2530] border-[1.5px] border-white shadow-xs" />
               <div className="absolute bottom-1/2 left-1/2 -translate-x-1/2 mb-1.5 flex flex-col items-center">
                 <div
-                  className={`w-8 h-8 rounded-full rounded-bl-none -rotate-45 border-2 border-white shadow-md flex items-center justify-center ${
+                  className={`w-7 h-7 rounded-full rounded-bl-none -rotate-45 border-2 border-white shadow-md flex items-center justify-center ${
                     !evaluation.hasCoordinates
                       ? 'bg-[#EA580C]'
                       : evaluation.isInsideFreeZone
                       ? 'bg-[#059669]'
-                      : 'bg-[#DC2626]'
+                      : blockOutOfZoneConfirm
+                      ? 'bg-[#DC2626]'
+                      : 'bg-[#2C3A52]'
                   }`}
                 >
-                  <span className="w-2.5 h-2.5 rounded-full bg-white rotate-45" />
+                  <span className="w-2 h-2 rounded-full bg-white rotate-45" />
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="pointer-events-none absolute top-2.5 right-2.5 z-20 px-2.5 py-1 rounded-lg bg-[#FCFBF8]/95 border border-[#DCE0E6] shadow-xs text-[11px] font-semibold text-[#1E2530]">
+          <div className="pointer-events-none absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-[#FCFBF8]/95 border border-[#DCE0E6] shadow-2xs text-[11px] font-semibold text-[#1E2530]">
             {evaluation.hasCoordinates
-              ? t('Tap map to adjust', 'সরাতে ম্যাপে ট্যাপ করুন')
-              : t('Tap map to pin', 'পিন করতে ম্যাপে ট্যাপ করুন')}
+              ? t('Tap to adjust', 'সরাতে ট্যাপ করুন')
+              : t('Tap to pin', 'পিন করতে ট্যাপ করুন')}
           </div>
         </div>
 
-        {/* Attached Location Summary & Pin Action Row */}
+        {/* Single Compact Status Line & Pin Action Row */}
         <div
-          className={`rounded-xl border px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors ${
+          className={`rounded-lg border px-2.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 transition-colors ${
             !evaluation.hasCoordinates
-              ? 'bg-white border-[#DCE0E6] text-[#1E2530]'
+              ? hasError
+                ? 'bg-red-50/70 border-red-300 text-red-900'
+                : 'bg-white border-[#DCE0E6] text-[#1E2530]'
               : evaluation.isInsideFreeZone
-              ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950'
-              : 'bg-red-50/80 border-red-300 text-red-950'
+              ? 'bg-emerald-50/75 border-emerald-200 text-emerald-950'
+              : blockOutOfZoneConfirm
+              ? 'bg-red-50/80 border-red-200 text-red-950'
+              : 'bg-[#F6F4EF] border-[#C5CBD4] text-[#1E2530]'
           }`}
         >
-          <div className="flex items-start gap-2.5 min-w-0 flex-1">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
             {!evaluation.hasCoordinates ? (
-              <MapPin className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
+              <p className={`text-xs font-semibold truncate ${hasError ? 'text-red-800' : 'text-[#1E2530]'}`}>
+                {hasError
+                  ? t('Please pin your location on the map', 'অনুগ্রহ করে ম্যাপে অবস্থান পিন করুন')
+                  : required
+                  ? t(
+                      locationTitleEn || 'Pin delivery location · Required',
+                      locationTitleBn || 'ডেলিভারি অবস্থান পিন করুন · আবশ্যক'
+                    )
+                  : t(locationTitleEn || 'Pin location on map', locationTitleBn || 'ম্যাপে অবস্থান পিন করুন')}
+              </p>
             ) : evaluation.isInsideFreeZone ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              <>
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                <p className="text-xs font-semibold text-emerald-950 truncate tabular-nums">
+                  {confirmedPlaceLabel ? `${confirmedPlaceLabel} · ` : ''}
+                  {t(inZoneLabelEn || 'Local Zone', inZoneLabelBn || 'লোকাল জোন')} ·{' '}
+                  <span className="font-mono font-bold text-emerald-800">
+                    {t(inZoneFeeLabelEn || 'FREE', inZoneFeeLabelBn || 'ফ্রি')}
+                  </span>
+                </p>
+              </>
+            ) : !blockOutOfZoneConfirm ? (
+              <>
+                <CheckCircle2 className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <p className="text-xs font-semibold text-[#1E2530] truncate tabular-nums">
+                  {outOfZoneConfirmedLabelEn || outOfZoneConfirmedLabelBn
+                    ? t(
+                        outOfZoneConfirmedLabelEn || '',
+                        outOfZoneConfirmedLabelBn || outOfZoneConfirmedLabelEn || ''
+                      )
+                    : confirmedPlaceLabel || t('Location pinned', 'অবস্থান পিন হয়েছে')}
+                </p>
+              </>
             ) : (
-              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+              <>
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+                <p className="text-xs font-semibold text-red-900 truncate tabular-nums">
+                  {t(
+                    `Outside ${safeRadiusKm.toFixed(1)} km pickup area`,
+                    `${safeRadiusKm.toFixed(1)} কি.মি. পিকআপ এরিয়ার বাইরে`
+                  )}
+                </p>
+              </>
             )}
-
-            <div className="min-w-0 flex-1 space-y-0.5">
-              {!evaluation.hasCoordinates ? (
-                <>
-                  <p className="text-xs sm:text-[13px] font-bold text-[#1E2530] truncate">
-                    {t(
-                      locationTitleEn || 'Area & Map Location',
-                      locationTitleBn || 'এলাকা ও ম্যাপ অবস্থান'
-                    )}
-                  </p>
-                  <p className="text-[11px] text-[#5C6677] leading-snug line-clamp-2">
-                    {t(
-                      emptyHintEn ||
-                        `Pin your location on the map (green ${safeRadiusKm.toFixed(1)} km local zone around store).`,
-                      emptyHintBn ||
-                        `ম্যাপে আপনার অবস্থান পিন করুন (স্টোরের ${safeRadiusKm.toFixed(1)} কি.মি. সবুজ লোকাল জোন)।`
-                    )}
-                  </p>
-                </>
-              ) : evaluation.isInsideFreeZone ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-bold text-emerald-950">
-                    <span>{t('Location Confirmed', 'অবস্থান নিশ্চিত হয়েছে')}</span>
-                    <span className="text-emerald-700/50" aria-hidden="true">·</span>
-                    <span>
-                      {t(
-                        inZoneLabelEn || 'Inside Local Service Zone',
-                        inZoneLabelBn || 'লোকাল সার্ভিস জোনের ভেতরে'
-                      )}
-                    </span>
-                    <span className="text-emerald-700/50" aria-hidden="true">·</span>
-                    <span className="text-emerald-800 tabular-nums">
-                      {t(inZoneFeeLabelEn || '৳0 FREE', inZoneFeeLabelBn || '৳০ ফ্রি')}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-emerald-900/85 truncate tabular-nums">
-                    {confirmedPlaceLabel
-                      ? `${confirmedPlaceLabel} · ${evaluation.distanceKm?.toFixed(2)} km ${t('from store', 'দূরে')}`
-                      : t(
-                          `Pinned ${evaluation.distanceKm?.toFixed(2)} km from store (within ${safeRadiusKm.toFixed(1)} km zone)`,
-                          `স্টোর থেকে ${evaluation.distanceKm?.toFixed(2)} কি.মি. দূরে পিন করা হয়েছে (${safeRadiusKm.toFixed(1)} কি.মি. জোন)`
-                        )}
-                  </p>
-                  {(confirmedRouteSummary || isComputingRoute) && (
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-900/90 tabular-nums pt-0.5">
-                      {isComputingRoute ? (
-                        <>
-                          <Loader2 className="w-3 h-3 animate-spin text-emerald-700 shrink-0" />
-                          <span>{t('Estimating road drive time...', 'সড়ক দূরত্ব ও সময় হিসাব হচ্ছে...')}</span>
-                        </>
-                      ) : confirmedRouteSummary ? (
-                        <>
-                          <RouteIcon className="w-3 h-3 text-emerald-700 shrink-0" />
-                          <span>
-                            {t('Road Route:', 'সড়ক দূরত্ব:')} {confirmedRouteSummary.distanceKm.toFixed(1)} km
-                          </span>
-                          <span className="opacity-50">·</span>
-                          <Clock className="w-3 h-3 text-emerald-700 shrink-0" />
-                          <span>~{formatRouteDuration(confirmedRouteSummary.durationMinutes)}</span>
-                        </>
-                      ) : null}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-bold text-red-950">
-                    <span>{t('Pinned Outside Local Zone', 'লোকাল জোনের বাইরে পিন করা হয়েছে')}</span>
-                    <span className="text-red-700/50" aria-hidden="true">·</span>
-                    <span className="tabular-nums">
-                      {evaluation.distanceKm?.toFixed(2)} km {t('from store', 'দূরে')} ({t('Limit', 'সীমা')}:{' '}
-                      {safeRadiusKm.toFixed(1)} km)
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-red-900/85 leading-snug line-clamp-2">
-                    {confirmedPlaceLabel ? `${confirmedPlaceLabel} · ` : ''}
-                    {t(
-                      outOfZoneMessageEn ||
-                        `Outside our ${safeRadiusKm.toFixed(1)} km local zone.`,
-                      outOfZoneMessageBn ||
-                        `আমাদের ${safeRadiusKm.toFixed(1)} কি.মি. লোকাল জোনের বাইরে।`
-                    )}
-                  </p>
-                  {confirmedRouteSummary && (
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-red-900/90 tabular-nums pt-0.5">
-                      <RouteIcon className="w-3 h-3 text-red-700 shrink-0" />
-                      <span>
-                        {t('Road Route:', 'সড়ক দূরত্ব:')} {confirmedRouteSummary.distanceKm.toFixed(1)} km
-                      </span>
-                      <span className="opacity-50">·</span>
-                      <Clock className="w-3 h-3 text-red-700 shrink-0" />
-                      <span>~{formatRouteDuration(confirmedRouteSummary.durationMinutes)}</span>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 shrink-0">
+          <div className="flex items-center justify-end gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => handleUseMyGps(true)}
               disabled={isLocatingGps}
               title={t('Use current GPS location', 'বর্তমান জিপিএস অবস্থান ব্যবহার করুন')}
-              className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#DCE0E6] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#DCE0E6] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
               {isLocatingGps ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2C3A52] shrink-0" />
@@ -1218,15 +1156,15 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
               onClick={openPickerModal}
               className={
                 evaluation.hasCoordinates
-                  ? 'min-h-[40px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EFECE6] text-[#2C3A52] border border-[#C5CBD4] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap'
-                  : 'min-h-[40px] px-4 py-2 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs'
+                  ? 'min-h-[40px] px-3.5 py-1.5 rounded-lg bg-white hover:bg-[#EFECE6] text-[#2C3A52] border border-[#C5CBD4] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap'
+                  : 'min-h-[40px] px-3.5 py-1.5 rounded-lg bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shadow-2xs'
               }
             >
               {!evaluation.hasCoordinates && <MapPin className="w-3.5 h-3.5 shrink-0" />}
               <span>
                 {evaluation.hasCoordinates
                   ? t('Change', 'পরিবর্তন')
-                  : t('Pin Location on Map', 'ম্যাপে পিন করুন')}
+                  : t('Pin on Map', 'ম্যাপে পিন')}
               </span>
             </button>
           </div>
@@ -1414,15 +1352,19 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                     ? 'bg-red-50 border-red-400 text-red-950'
                     : draftEvaluation.isInsideFreeZone
                     ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
-                    : 'bg-amber-50/90 border-amber-300 text-amber-950'
+                    : blockOutOfZoneConfirm
+                    ? 'bg-amber-50/90 border-amber-300 text-amber-950'
+                    : 'bg-[#F6F4EF] border-[#C5CBD4] text-[#1E2530]'
                 }`}
               >
                 {isDraftOutsideBangladesh ? (
                   <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                 ) : draftEvaluation.isInsideFreeZone ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-                ) : (
+                ) : blockOutOfZoneConfirm ? (
                   <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
                 )}
 
                 <div className="min-w-0 flex-1 space-y-0.5">
@@ -1444,44 +1386,64 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                         <span>
                           {draftEvaluation.isInsideFreeZone
                             ? t(
-                                inZoneLabelEn || 'Inside Local Service Zone',
-                                inZoneLabelBn || 'লোকাল সার্ভিস জোনের ভেতরে'
+                                inZoneLabelEn || 'Inside Local Zone',
+                                inZoneLabelBn || 'লোকাল জোনের ভেতরে'
                               )
-                            : t('Outside Local Service Zone', 'লোকাল সার্ভিস জোনের বাইরে')}
+                            : blockOutOfZoneConfirm
+                            ? t('Outside Pickup Zone', 'পিকআপ জোনের বাইরে')
+                            : draftResolvedBD.districtNameEn
+                            ? t(draftResolvedBD.districtNameEn, draftResolvedBD.districtNameBn)
+                            : t('Delivery Location', 'ডেলিভারি অবস্থান')}
                         </span>
-                        <span className="opacity-50" aria-hidden="true">·</span>
-                        <span className="tabular-nums">
-                          {(draftEvaluation.distanceKm ?? 0).toFixed(2)} km / {safeRadiusKm.toFixed(1)} km
-                        </span>
-                        {draftEvaluation.isInsideFreeZone && (
+                        {draftEvaluation.isInsideFreeZone ? (
                           <>
                             <span className="opacity-50" aria-hidden="true">·</span>
                             <span className="text-emerald-800 tabular-nums">
                               {t(inZoneFeeLabelEn || '৳0 FREE', inZoneFeeLabelBn || '৳০ ফ্রি')}
                             </span>
                           </>
-                        )}
+                        ) : blockOutOfZoneConfirm ? (
+                          <>
+                            <span className="opacity-50" aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              {(draftEvaluation.distanceKm ?? 0).toFixed(2)} km / {safeRadiusKm.toFixed(1)} km
+                            </span>
+                          </>
+                        ) : draftResolvedBD.thanaNameEn ? (
+                          <>
+                            <span className="opacity-50" aria-hidden="true">·</span>
+                            <span className="font-semibold opacity-90">
+                              {t(draftResolvedBD.thanaNameEn, draftResolvedBD.thanaNameBn)}
+                            </span>
+                          </>
+                        ) : null}
                       </div>
 
-                      {draftResolvedBD.districtNameEn && (
-                        <p className="text-[11px] font-semibold opacity-90 truncate">
-                          {t(draftResolvedBD.districtNameEn, draftResolvedBD.districtNameBn)}
-                          {draftResolvedBD.thanaNameEn
-                            ? ` · ${t(draftResolvedBD.thanaNameEn, draftResolvedBD.thanaNameBn)}`
-                            : ''}
-                          {draftLocation.formattedAddress
-                            ? ` — ${draftLocation.formattedAddress}`
-                            : ''}
+                      {draftEvaluation.isInsideFreeZone && draftResolvedBD.districtNameEn && (
+                        <p className="text-[11px] opacity-85 truncate">
+                          {draftLocation.formattedAddress ||
+                            [
+                              draftResolvedBD.thanaNameEn ? t(draftResolvedBD.thanaNameEn, draftResolvedBD.thanaNameBn) : '',
+                              t(draftResolvedBD.districtNameEn, draftResolvedBD.districtNameBn),
+                            ]
+                              .filter(Boolean)
+                              .join(', ')}
                         </p>
                       )}
 
-                      {!draftEvaluation.isInsideFreeZone && (
+                      {!draftEvaluation.isInsideFreeZone && !blockOutOfZoneConfirm && draftLocation.formattedAddress && (
+                        <p className="text-[11px] opacity-85 truncate">
+                          {draftLocation.formattedAddress}
+                        </p>
+                      )}
+
+                      {!draftEvaluation.isInsideFreeZone && blockOutOfZoneConfirm && (
                         <p className="text-[11px] opacity-85 leading-snug line-clamp-2">
                           {t(
                             outOfZoneMessageEn ||
-                              `Outside the green ${safeRadiusKm.toFixed(1)} km circle around our store.`,
+                              `Move pin inside the green ${safeRadiusKm.toFixed(1)} km circle around our store.`,
                             outOfZoneMessageBn ||
-                              `আমাদের স্টোরের সবুজ ${safeRadiusKm.toFixed(1)} কি.মি. বৃত্তের বাইরে।`
+                              `আমাদের স্টোরের সবুজ ${safeRadiusKm.toFixed(1)} কি.মি. বৃত্তের ভেতরে পিন সরান।`
                           )}
                         </p>
                       )}

@@ -9,7 +9,8 @@ import {
   findMatchingFreePickupZone,
   findMatchingConfiguredZone,
   isChattogramDistrictValue,
-  resolveDeliveryPricing
+  resolveDeliveryPricing,
+  resolveEstimatedDeliveryDays
 } from '../../src/utils/geoDistance';
 import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
@@ -315,6 +316,12 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
         });
       }
     }
+  } else if (!deliveryMapEval.hasCoordinates) {
+    return res.status(400).json({
+      error: 'Please pin your delivery location on the map before placing your order.',
+      errorBn: 'অর্ডার করার আগে অনুগ্রহ করে ম্যাপে আপনার ডেলিভারি অবস্থান পিন করুন।',
+      code: 'DELIVERY_PIN_REQUIRED',
+    });
   }
 
   // Validate fabric yardage inventory when ordering Website Fabric + Tailoring
@@ -988,6 +995,43 @@ function handleTrackOrder(req: Request, res: Response) {
         ? (matchedRM.items.some(i => i.tailor_details?.fabricSource === 'customer_provided') ? 'custom_own_fabric' : 'fabric_and_tailoring')
         : 'ready_made';
 
+      const settings = db.getData().settings;
+      const pricingInfo = resolveDeliveryPricing({
+        district: matchedRM.district,
+        thana: matchedRM.thana,
+        area: matchedRM.area,
+        freePickupZoneId: (matchedRM as any).free_pickup_zone_id,
+        oxygenZoneId: (matchedRM as any).oxygen_zone_id,
+        customerLat: (matchedRM as any).customer_lat,
+        customerLng: (matchedRM as any).customer_lng,
+        orderSubtotal: Number(matchedRM.subtotal || matchedRM.total || 0),
+        settings,
+      });
+      const deliveryEst = resolveEstimatedDeliveryDays({
+        hasTailoredItems: hasTailorItems,
+        isMixedOrder: hasRMItems && hasTailorItems,
+        deliveryPreference: matchedRM.delivery_preference || 'combined',
+        tier: pricingInfo.tier,
+        stitchingDays: settings?.standardDays,
+      });
+
+      const grandTotal = Number(matchedRM.total || 0);
+      const pStatus = String(matchedRM.payment_status || 'pending').toLowerCase();
+      const rawPaid =
+        typeof (matchedRM as any).advance_paid === 'number'
+          ? Number((matchedRM as any).advance_paid)
+          : typeof (matchedRM as any).paid_amount === 'number'
+          ? Number((matchedRM as any).paid_amount)
+          : pStatus === 'paid' || pStatus === 'cod_collected'
+          ? grandTotal
+          : pStatus === 'advance_paid' || pStatus === 'partial'
+          ? Math.round(grandTotal * 0.5)
+          : 0;
+      const rawDue =
+        typeof (matchedRM as any).balance_due === 'number'
+          ? Math.max(0, Number((matchedRM as any).balance_due))
+          : Math.max(0, grandTotal - rawPaid);
+
       matchedOrder = {
         id: matchedRM.id,
         orderNumber: matchedRM.order_number,
@@ -998,10 +1042,10 @@ function handleTrackOrder(req: Request, res: Response) {
         createdAt: matchedRM.created_at,
         garment: {
           id: matchedRM.items[0]?.product_id || 'ready-made',
-          nameEn: matchedRM.items.map(i => `${i.product_name_en} (${i.selected_size})`).join(', ') || 'Ready-Made Garment',
-          nameBn: matchedRM.items.map(i => `${i.product_name_bn || i.product_name_en} (${i.selected_size})`).join(', ') || 'রেডিমেড পোশাক',
+          nameEn: matchedRM.items.map(i => `${i.product_name_en}${i.selected_size ? ` (${i.selected_size})` : ''}`).join(', ') || 'Ready-Made Garment',
+          nameBn: matchedRM.items.map(i => `${i.product_name_bn || i.product_name_en}${i.selected_size ? ` (${i.selected_size})` : ''}`).join(', ') || 'রেডিমেড পোশাক',
           gender: 'men',
-          basePrice: matchedRM.total,
+          basePrice: grandTotal,
           image: matchedRM.items[0]?.product_image || '/images/ready-made/panjabi-front.jpg'
         },
         items: matchedRM.items,
@@ -1012,13 +1056,30 @@ function handleTrackOrder(req: Request, res: Response) {
           fullName: matchedRM.customer_name,
           phone: matchedRM.customer_phone,
           division: matchedRM.district,
+          district: matchedRM.district,
+          thana: matchedRM.thana || '',
           area: matchedRM.area || matchedRM.district,
           streetAddress: matchedRM.delivery_address
         },
-        deliveryUrgency: matchedRM.delivery_method,
-        deliveryMode: (matchedRM.district || '').toLowerCase().includes('chattogram') ? 'local_rider' : 'nationwide_courier',
-        estimatedDeliveryDate: new Date(new Date(matchedRM.created_at).getTime() + (hasTailorItems ? 4 : 3) * 86400000).toISOString(),
-        grandTotal: matchedRM.total,
+        deliveryUrgency: matchedRM.delivery_method || 'standard',
+        deliveryTier: pricingInfo.tier,
+        deliveryMode: (matchedRM as any).deliveryMode || (pricingInfo.tier === 'local_zone' ? 'local_rider' : 'nationwide_courier'),
+        courierName: (matchedRM as any).courierName || (matchedRM as any).courier_name || '',
+        courierTrackingNumber: (matchedRM as any).courierTrackingNumber || (matchedRM as any).tracking_number || (matchedRM as any).trackingNumber || '',
+        estimatedDeliveryDate: new Date(new Date(matchedRM.created_at).getTime() + deliveryEst.maxDays * 86400000).toISOString(),
+        estimatedDeliveryLabelEn: deliveryEst.labelEn,
+        estimatedDeliveryLabelBn: deliveryEst.labelBn,
+        deliveryFee: Number(matchedRM.delivery_fee ?? 0),
+        doorstepPickupFee: Number(matchedRM.delivery_fee ?? 0),
+        discountAmount: Number(matchedRM.discount ?? 0),
+        appliedPromoCode: matchedRM.coupon_code || undefined,
+        grandTotal,
+        paidAmount: rawPaid,
+        advancePaid: rawPaid,
+        balanceDue: rawDue,
+        dueAmount: rawDue,
+        advanceOption: (matchedRM as any).advance_option || 'full',
+        payableAmount: Number((matchedRM as any).payable_amount ?? (rawDue > 0 ? rawDue : grandTotal)),
         paymentMethod: matchedRM.payment_method,
         paymentStatus: matchedRM.payment_status,
         currentStage: stageMap[matchedRM.order_status] || 'fabric_received_at_shop',
@@ -1065,6 +1126,60 @@ function handleTrackOrder(req: Request, res: Response) {
       error: 'Security Verification Failed: The phone number entered does not match the contact number for this Order ID.',
       code: 'PHONE_MISMATCH'
     });
+  }
+
+  // Enrich bespoke tailoring orders with canonical payment balance & estimated delivery labels
+  if (!matchedOrder.isReadyMade) {
+    const settings = db.getData().settings;
+    const addr = matchedOrder.deliverySameAsPickup === false && matchedOrder.deliveryAddress
+      ? matchedOrder.deliveryAddress
+      : matchedOrder.pickupAddress;
+    const pricingInfo = resolveDeliveryPricing({
+      district: addr?.district || addr?.division || 'Chattogram',
+      thana: addr?.thana,
+      area: addr?.area,
+      freePickupZoneId: addr?.freePickupZoneId,
+      oxygenZoneId: addr?.oxygenZoneId,
+      customerLat: addr?.customerLat,
+      customerLng: addr?.customerLng,
+      orderSubtotal: Number(matchedOrder.grandTotal || 0),
+      settings,
+    });
+    const deliveryEst = resolveEstimatedDeliveryDays({
+      hasTailoredItems: true,
+      isMixedOrder: false,
+      deliveryPreference: 'combined',
+      tier: pricingInfo.tier,
+      stitchingDays: settings?.standardDays,
+    });
+    const grandTotal = Number(matchedOrder.grandTotal || 0);
+    const pStatus = String(matchedOrder.paymentStatus || 'pending').toLowerCase();
+    const paidAmt =
+      typeof matchedOrder.advancePaid === 'number'
+        ? matchedOrder.advancePaid
+        : typeof matchedOrder.paidAmount === 'number'
+        ? matchedOrder.paidAmount
+        : pStatus === 'paid' || pStatus === 'cod_collected'
+        ? grandTotal
+        : pStatus === 'advance_paid' || pStatus === 'partial'
+        ? Math.round(grandTotal * 0.5)
+        : 0;
+    const dueAmt =
+      typeof matchedOrder.balanceDue === 'number'
+        ? Math.max(0, matchedOrder.balanceDue)
+        : Math.max(0, grandTotal - paidAmt);
+
+    matchedOrder = {
+      ...matchedOrder,
+      deliveryTier: pricingInfo.tier,
+      deliveryFee: Number(matchedOrder.doorstepPickupFee ?? matchedOrder.deliveryFee ?? 0),
+      paidAmount: paidAmt,
+      advancePaid: paidAmt,
+      balanceDue: dueAmt,
+      dueAmount: dueAmt,
+      estimatedDeliveryLabelEn: matchedOrder.estimatedDeliveryLabelEn || deliveryEst.labelEn,
+      estimatedDeliveryLabelBn: matchedOrder.estimatedDeliveryLabelBn || deliveryEst.labelBn,
+    };
   }
 
   // Return tracked order details with current stage, milestone history, and concierge info

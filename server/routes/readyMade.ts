@@ -804,11 +804,15 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
 
     const safeCustomerLat = sanitizeCoordinate(customer_lat, -90, 90);
     const safeCustomerLng = sanitizeCoordinate(customer_lng, -180, 180);
-    if (
-      safeCustomerLat !== undefined &&
-      safeCustomerLng !== undefined &&
-      !isPointInsideBangladesh(safeCustomerLat, safeCustomerLng)
-    ) {
+    if (safeCustomerLat === undefined || safeCustomerLng === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please pin your delivery location on the map before placing your order.',
+        messageBn: 'অর্ডার করার আগে অনুগ্রহ করে ম্যাপে আপনার ডেলিভারি অবস্থান পিন করুন।',
+        code: 'DELIVERY_PIN_REQUIRED',
+      });
+    }
+    if (!isPointInsideBangladesh(safeCustomerLat, safeCustomerLng)) {
       return res.status(400).json({
         success: false,
         message: 'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',

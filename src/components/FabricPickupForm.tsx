@@ -281,12 +281,6 @@ export const FabricPickupForm: React.FC = () => {
   const [pickupFormUnlocked, setPickupFormUnlocked] = useState(
     () => Boolean(pickupAddress.fullName?.trim() || pickupAddress.streetAddress?.trim())
   );
-  const [showDeliveryMap, setShowDeliveryMap] = useState(
-    () => typeof pickupAddress.customerLat === 'number' && typeof pickupAddress.customerLng === 'number'
-  );
-  const [showSeparateDeliveryMap, setShowSeparateDeliveryMap] = useState(
-    () => typeof deliveryAddress.customerLat === 'number' && typeof deliveryAddress.customerLng === 'number'
-  );
   const [isPhotoSectionOpen, setIsPhotoSectionOpen] = useState(
     () => Boolean((fabricDetails.fabricPhotos && fabricDetails.fabricPhotos.length > 0) || fabricDetails.fabricPhotoUrl)
   );
@@ -502,6 +496,19 @@ export const FabricPickupForm: React.FC = () => {
       matchedOxygen?.approxDistanceKm ??
       (matchedDistrict.id === 'chattogram' ? 8.0 : 180.0);
 
+    const fallbackGeoCoords = getCoordinatesForBangladeshSelection({
+      division: matchedDistrict.divisionEn,
+      district: matchedDistrict.id,
+      thana: matchedThana?.id,
+      freePickupZoneId: matchedFree?.id,
+      configuredZones: enabledAdminZones,
+    });
+    const resolvedSavedLat = matchedFree?.lat ?? matchedOxygen?.lat ?? fallbackGeoCoords?.lat;
+    const resolvedSavedLng = matchedFree?.lng ?? matchedOxygen?.lng ?? fallbackGeoCoords?.lng;
+    const savedPlaceLabel = [rawArea || matchedThana?.nameEn, matchedDistrict.nameEn]
+      .filter(Boolean)
+      .join(', ');
+
     const patch: Partial<typeof pickupAddress> = {
       fullName: currentTarget.fullName?.trim() ? currentTarget.fullName : user?.name || currentTarget.fullName,
       phone: currentTarget.phone?.trim()
@@ -517,10 +524,10 @@ export const FabricPickupForm: React.FC = () => {
       apartmentFloor: addr.landmark || '',
       oxygenZoneId: matchedOxygen?.id,
       freePickupZoneId: matchedFree?.id,
-      customerLat: matchedFree?.lat ?? matchedOxygen?.lat,
-      customerLng: matchedFree?.lng ?? matchedOxygen?.lng,
+      customerLat: resolvedSavedLat,
+      customerLng: resolvedSavedLng,
       distanceFromShopKm: savedDistance,
-      formattedAddress: undefined,
+      formattedAddress: savedPlaceLabel || undefined,
       routeSummary: undefined,
     };
 
@@ -530,6 +537,14 @@ export const FabricPickupForm: React.FC = () => {
       setPickupDetailsUnlockedBySaved(true);
       setPickupFormUnlocked(true);
       setShowOwnFabricPinError(false);
+      if (typeof resolvedSavedLat === 'number' && typeof resolvedSavedLng === 'number') {
+        setPickupMapFocusTarget((prev) => ({
+          lat: resolvedSavedLat,
+          lng: resolvedSavedLng,
+          zoom: 15,
+          seq: (prev?.seq || 0) + 1,
+        }));
+      }
       setFieldErrors((prev) => ({
         ...prev,
         fullName: '',
@@ -548,6 +563,15 @@ export const FabricPickupForm: React.FC = () => {
       }, 140);
     } else {
       updateDeliveryAddress(patch);
+      setShowDeliveryPinError(false);
+      if (typeof resolvedSavedLat === 'number' && typeof resolvedSavedLng === 'number') {
+        setDeliveryMapFocusTarget((prev) => ({
+          lat: resolvedSavedLat,
+          lng: resolvedSavedLng,
+          zoom: 15,
+          seq: (prev?.seq || 0) + 1,
+        }));
+      }
       setFieldErrors((prev) => ({
         ...prev,
         delivery_fullName: '',
@@ -1323,7 +1347,7 @@ export const FabricPickupForm: React.FC = () => {
     }
 
     // =========================================================================
-    // BRANCH B: WEBSITE FABRIC + TAILORING (Unchanged existing validation)
+    // BRANCH B: WEBSITE FABRIC + TAILORING (Mandatory Delivery Map Pin)
     // =========================================================================
     if (needsPickup && !showPartADetails) {
       setShowOwnFabricPinError(true);
@@ -1331,6 +1355,21 @@ export const FabricPickupForm: React.FC = () => {
         t(
           `Please pin your pickup location inside the green ${storeRadiusKm.toFixed(1)} km circle on the map first, then enter your address details.`,
           `অনুগ্রহ করে প্রথমে ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. বৃত্তের ভেতরে পিকআপ অবস্থান পিন করুন, তারপর ঠিকানার বিবরণ দিন।`
+        )
+      );
+      document.getElementById('pickup-delivery-location-section')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+      return false;
+    }
+
+    if (!isSeparateDelivery && !pickupMapEval.hasCoordinates) {
+      setShowOwnFabricPinError(true);
+      toast.error(
+        t(
+          'Please pin your delivery location on the map before continuing.',
+          'এগিয়ে যাওয়ার আগে অনুগ্রহ করে ম্যাপে আপনার ডেলিভারি অবস্থান পিন করুন।'
         )
       );
       document.getElementById('pickup-delivery-location-section')?.scrollIntoView({
@@ -1394,8 +1433,24 @@ export const FabricPickupForm: React.FC = () => {
 
     setShowOwnFabricPinError(false);
 
-    // Validate separate delivery address when the customer unticked "Same as Pickup"
+    // Validate separate delivery address & mandatory delivery pin when unticked "Same as Pickup"
     if (isSeparateDelivery) {
+      if (!separateDeliveryMapEval.hasCoordinates) {
+        setShowDeliveryPinError(true);
+        toast.error(
+          t(
+            'Please pin your separate delivery location on the map before continuing.',
+            'এগিয়ে যাওয়ার আগে অনুগ্রহ করে ম্যাপে আলাদা ডেলিভারি অবস্থান পিন করুন।'
+          )
+        );
+        document.getElementById('separate-delivery-section')?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'start',
+        });
+        return false;
+      }
+      setShowDeliveryPinError(false);
+
       const normalizedDelivPhone = normalizeBDPhone(deliveryAddress.phone);
       const delivValidation = PickupAddressSchema.safeParse({
         fullName: deliveryAddress.fullName || '',
@@ -2043,6 +2098,8 @@ export const FabricPickupForm: React.FC = () => {
               radiusKm={storeRadiusKm}
               zones={enabledAdminZones}
               blockOutOfZoneConfirm={true}
+              required={true}
+              hasError={showOwnFabricPinError && !pickupMapEval.hasCoordinates}
               selectedLat={pickupAddress.customerLat}
               selectedLng={pickupAddress.customerLng}
               selectedFormattedAddress={pickupAddress.formattedAddress}
@@ -2370,6 +2427,8 @@ export const FabricPickupForm: React.FC = () => {
                   radiusKm={storeRadiusKm}
                   zones={enabledAdminZones}
                   blockOutOfZoneConfirm={true}
+                  required={true}
+                  hasError={showDeliveryPinError && !separateDeliveryMapEval.hasCoordinates}
                   selectedLat={deliveryAddress.customerLat}
                   selectedLng={deliveryAddress.customerLng}
                   selectedFormattedAddress={deliveryAddress.formattedAddress}
@@ -2627,134 +2686,87 @@ export const FabricPickupForm: React.FC = () => {
             </div>
           )}
 
-          {/* Optional Map Pin Toggle Bar when no physical pickup is needed */}
-          {!needsPickup && (
-            <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <MapPin className="w-4 h-4 text-[#2C3A52] shrink-0" />
-                <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#1E2530]">
-                    {t('Pin Location on Map (Optional)', 'ম্যাপে অবস্থান পিন করুন (ঐচ্ছিক)')}
-                  </p>
-                  <p className="text-[11px] text-[#5C6677] tabular-nums">
-                    {pickupMapEval.hasCoordinates && typeof pickupMapEval.distanceKm === 'number'
-                      ? t(
-                          `Pinned · ${pickupMapEval.distanceKm.toFixed(2)} km from store`,
-                          `পিন যুক্ত হয়েছে · স্টোর থেকে ${toBengaliNumerals(pickupMapEval.distanceKm.toFixed(2))} কি.মি.`
-                        )
-                      : t(
-                          `Pin to check ${storeRadiusKm.toFixed(1)} km Local Rider rate, or type your address below`,
-                          `${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. লোকাল রেট দেখতে পিন করুন, অথবা নিচে সরাসরি ঠিকানা লিখুন`
-                        )}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowDeliveryMap((prev) => !prev)}
-                aria-expanded={showDeliveryMap}
-                className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border border-[#C5CBD4] hover:border-[#2C3A52] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-              >
-                <span>{showDeliveryMap ? t('Hide Map', 'ম্যাপ লুকান') : t('Open Map', 'ম্যাপ খুলুন')}</span>
-                {showDeliveryMap ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-              </button>
-            </div>
-          )}
-
-          {/* Live Google Maps Picker for Part A (Always shown when needsPickup; collapsible optional toggle for Delivery-only) */}
-          {(needsPickup || showDeliveryMap) && (
-            <StoreFreeZoneMap
-              mode="customer"
-              shopLat={shopLat}
-              shopLng={shopLng}
-              shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
-              radiusKm={storeRadiusKm}
-              zones={enabledAdminZones}
-              focusTarget={pickupMapFocusTarget}
-              selectedLat={pickupAddress.customerLat}
-              selectedLng={pickupAddress.customerLng}
-              selectedFormattedAddress={pickupAddress.formattedAddress}
-              selectedRouteSummary={pickupAddress.routeSummary}
-              onSelectLocation={handlePickupMapSelect}
-              t={t}
-              locationTitleEn={needsPickup ? 'Pickup Area & Location' : 'Delivery Area & Location'}
-              locationTitleBn={needsPickup ? 'পিকআপ এলাকা ও অবস্থান' : 'ডেলিভারি এলাকা ও অবস্থান'}
-              pinTooltipEn={needsPickup ? 'Your pickup spot is here' : 'Your order will be delivered here'}
-              pinTooltipBn={needsPickup ? 'আপনার পিকআপ অবস্থান এখানে' : 'আপনার অর্ডারটি এখানে ডেলিভারি হবে'}
-              confirmButtonLabelEn={
-                needsPickup
-                  ? 'Confirm Location & Enter Pickup Details'
-                  : 'Confirm Location & Use This Pin'
-              }
-              confirmButtonLabelBn={
-                needsPickup
-                  ? 'অবস্থান নিশ্চিত করে পিকআপ বিবরণ দিন'
-                  : 'অবস্থান নিশ্চিত করে পিন ব্যবহার করুন'
-              }
-              legendCircleLabelEn={`Local Rider Zone (${storeRadiusKm.toFixed(1)} km)`}
-              legendCircleLabelBn={`লোকাল রাইডার জোন (${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)`}
-              emptyHintEn={
-                needsPickup
-                  ? `Pin your doorstep pickup location inside the green ${storeRadiusKm.toFixed(1)} km circle around our store.`
-                  : configuredLocalFee === 0
-                  ? `Locations inside the green ${storeRadiusKm.toFixed(1)} km circle qualify for ৳0 Free Local Delivery.`
-                  : `Locations inside the green ${storeRadiusKm.toFixed(1)} km circle qualify for Local Rider Delivery (৳${configuredLocalFee}).`
-              }
-              emptyHintBn={
-                needsPickup
-                  ? `আমাদের স্টোরের চারপাশে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. বৃত্তের ভেতরে আপনার পিকআপ অবস্থান পিন করুন।`
-                  : configuredLocalFee === 0
-                  ? `আমাদের স্টোরের চারপাশে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. বৃত্তের ভেতরে ৳০ ফ্রি লোকাল ডেলিভারি পাওয়া যায়।`
-                  : `আমাদের স্টোরের চারপাশে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. বৃত্তের ভেতরে লোকাল রাইডার ডেলিভারি (${formatBDT(configuredLocalFee, { useBanglaNumerals: true })}) পাওয়া যায়।`
-              }
-              inZoneLabelEn={
-                needsPickup
-                  ? 'Inside Pickup Service Zone'
-                  : deliveryCharge === 0
-                  ? 'Inside Local Free Delivery Zone'
-                  : 'Inside Local Rider Delivery Zone'
-              }
-              inZoneLabelBn={
-                needsPickup
-                  ? 'পিকআপ সার্ভিস জোনের ভেতরে'
-                  : deliveryCharge === 0
-                  ? 'লোকাল ফ্রি ডেলিভারি জোনের ভেতরে'
-                  : 'লোকাল রাইডার ডেলিভারি জোনের ভেতরে'
-              }
-              inZoneFeeLabelEn={
-                needsPickup
-                  ? isSampleRunnerActive && !isOwnFabric
-                    ? 'Pickup ৳0 FREE'
-                    : 'Pickup Eligible'
-                  : deliveryCharge === 0
-                  ? '৳0 FREE'
-                  : `Local Delivery ৳${deliveryCharge}`
-              }
-              inZoneFeeLabelBn={
-                needsPickup
-                  ? isSampleRunnerActive && !isOwnFabric
-                    ? 'পিকআপ ৳০ ফ্রি'
-                    : 'পিকআপ প্রযোজ্য'
-                  : deliveryCharge === 0
-                  ? '৳০ ফ্রি'
-                  : `লোকাল ডেলিভারি ${formatBDT(deliveryCharge, { useBanglaNumerals: true })}`
-              }
-              outOfZoneMessageEn={
-                isOwnFabric
-                  ? `Own-fabric doorstep pickup is limited to within ${storeRadiusKm.toFixed(1)} km of our store. Move your pickup pin inside the green circle or switch to Website Fabric + Tailoring.`
-                  : isSampleRunnerActive
-                  ? `Sample Pickup is limited to within ${storeRadiusKm.toFixed(1)} km of our store. Move your pickup pin inside the green circle.`
-                  : `This pin is outside our ${storeRadiusKm.toFixed(1)} km local rider zone. Standard city/courier delivery fee (৳${deliveryCharge}) applies.`
-              }
-              outOfZoneMessageBn={
-                isOwnFabric
-                  ? `নিজস্ব কাপড় পিকআপ শুধুমাত্র স্টোরের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. এর মধ্যে সীমাবদ্ধ। সবুজ বৃত্তের ভেতরে পিন করুন অথবা ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`
-                  : isSampleRunnerActive
-                  ? `স্যাম্পল পিকআপ শুধুমাত্র স্টোরের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. এর মধ্যে সীমাবদ্ধ। সবুজ বৃত্তের ভেতরে পিন করুন।`
-                  : `এই অবস্থানটি আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. লোকাল রাইডার জোনের বাইরে। স্ট্যান্ডার্ড ডেলিভারি চার্জ (${formatBDT(deliveryCharge, { useBanglaNumerals: true })}) প্রযোজ্য হবে।`
-              }
-            />
-          )}
+          {/* Always-Visible Clean Inline Map Preview (Required Pin) */}
+          <StoreFreeZoneMap
+            mode="customer"
+            shopLat={shopLat}
+            shopLng={shopLng}
+            shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
+            radiusKm={storeRadiusKm}
+            zones={enabledAdminZones}
+            focusTarget={pickupMapFocusTarget}
+            blockOutOfZoneConfirm={needsPickup}
+            required={true}
+            hasError={showOwnFabricPinError && !pickupMapEval.hasCoordinates}
+            selectedLat={pickupAddress.customerLat}
+            selectedLng={pickupAddress.customerLng}
+            selectedFormattedAddress={pickupAddress.formattedAddress}
+            selectedRouteSummary={pickupAddress.routeSummary}
+            onSelectLocation={handlePickupMapSelect}
+            t={t}
+            locationTitleEn={
+              needsPickup
+                ? 'Pin pickup location · Required'
+                : 'Pin delivery location · Required'
+            }
+            locationTitleBn={
+              needsPickup
+                ? 'পিকআপ অবস্থান পিন করুন · আবশ্যক'
+                : 'ডেলিভারি অবস্থান পিন করুন · আবশ্যক'
+            }
+            pinTooltipEn={needsPickup ? 'Your pickup spot is here' : 'Your order will be delivered here'}
+            pinTooltipBn={needsPickup ? 'আপনার পিকআপ অবস্থান এখানে' : 'আপনার অর্ডারটি এখানে ডেলিভারি হবে'}
+            confirmButtonLabelEn={
+              needsPickup
+                ? 'Confirm Pickup Pin'
+                : 'Confirm Delivery Pin'
+            }
+            confirmButtonLabelBn={
+              needsPickup
+                ? 'পিকআপ পিন নিশ্চিত করুন'
+                : 'ডেলিভারি পিন নিশ্চিত করুন'
+            }
+            inZoneLabelEn={needsPickup ? 'Pickup Zone' : 'Local Zone'}
+            inZoneLabelBn={needsPickup ? 'পিকআপ জোন' : 'লোকাল জোন'}
+            inZoneFeeLabelEn={
+              needsPickup
+                ? isSampleRunnerActive && !isOwnFabric
+                  ? 'FREE'
+                  : 'Eligible'
+                : deliveryCharge === 0
+                ? 'FREE (৳0)'
+                : `৳${deliveryCharge}`
+            }
+            inZoneFeeLabelBn={
+              needsPickup
+                ? isSampleRunnerActive && !isOwnFabric
+                  ? 'ফ্রি'
+                  : 'প্রযোজ্য'
+                : deliveryCharge === 0
+                ? 'ফ্রি (৳০)'
+                : formatBDT(deliveryCharge, { useBanglaNumerals: true })
+            }
+            outOfZoneConfirmedLabelEn={
+              `${[pickupAddress.area, effectiveDeliveryDistrict.nameEn].filter(Boolean).join(', ')} · ৳${deliveryCharge}`
+            }
+            outOfZoneConfirmedLabelBn={
+              `${[pickupAddress.area, effectiveDeliveryDistrict.nameBn].filter(Boolean).join(', ')} · ${formatBDT(deliveryCharge, { useBanglaNumerals: true })}`
+            }
+            outOfZoneMessageEn={
+              isOwnFabric
+                ? `Own-fabric pickup is limited to within ${storeRadiusKm.toFixed(1)} km of our store.`
+                : isSampleRunnerActive
+                ? `Sample pickup is limited to within ${storeRadiusKm.toFixed(1)} km of our store.`
+                : `Delivery fee: ৳${deliveryCharge}`
+            }
+            outOfZoneMessageBn={
+              isOwnFabric
+                ? `নিজস্ব কাপড় পিকআপ স্টোরের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. এর মধ্যে সীমাবদ্ধ।`
+                : isSampleRunnerActive
+                ? `স্যাম্পল পিকআপ স্টোরের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. এর মধ্যে সীমাবদ্ধ।`
+                : `ডেলিভারি চার্জ: ${formatBDT(deliveryCharge, { useBanglaNumerals: true })}`
+            }
+          />
 
           {/* Out-of-zone alert for Own Fabric or Sample Pickup */}
           {needsPickup && ((pickupMapEval.hasCoordinates && !pickupMapEval.isInsideFreeZone) || (isOwnFabric && !pickupEligibility.eligible) || (showOwnFabricPinError && !pickupMapEval.hasCoordinates && !matchedFreeZone)) && (
@@ -3097,71 +3109,45 @@ export const FabricPickupForm: React.FC = () => {
                 </div>
 
                 {/* Optional Map Pin Toggle Bar for Separate Delivery */}
-                <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <MapPin className="w-4 h-4 text-[#2C3A52] shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#1E2530]">
-                        {t('Pin Separate Delivery on Map (Optional)', 'আলাদা ডেলিভারি অবস্থান পিন করুন (ঐচ্ছিক)')}
-                      </p>
-                      <p className="text-[11px] text-[#5C6677] tabular-nums">
-                        {separateDeliveryMapEval.hasCoordinates && typeof separateDeliveryMapEval.distanceKm === 'number'
-                          ? t(
-                              `Pinned · ${separateDeliveryMapEval.distanceKm.toFixed(2)} km from store`,
-                              `পিন যুক্ত হয়েছে · স্টোর থেকে ${toBengaliNumerals(separateDeliveryMapEval.distanceKm.toFixed(2))} কি.মি.`
-                            )
-                          : t(
-                              'Optional — you can type recipient address directly below',
-                              'ঐচ্ছিক — নিচে সরাসরি প্রাপকের ঠিকানা লিখতে পারবেন'
-                            )}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowSeparateDeliveryMap((prev) => !prev)}
-                    aria-expanded={showSeparateDeliveryMap}
-                    className="min-h-[34px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border border-[#C5CBD4] hover:border-[#2C3A52] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                  >
-                    <span>{showSeparateDeliveryMap ? t('Hide Map', 'ম্যাপ লুকান') : t('Open Map', 'ম্যাপ খুলুন')}</span>
-                    {showSeparateDeliveryMap ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-
-                {/* Independent Google Map for Delivery (Nationwide Allowed — Optional Collapsible) */}
-                {showSeparateDeliveryMap && (
-                  <StoreFreeZoneMap
-                    mode="customer"
-                    shopLat={shopLat}
-                    shopLng={shopLng}
-                    shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
-                    radiusKm={storeRadiusKm}
-                    zones={enabledAdminZones}
-                    focusTarget={deliveryMapFocusTarget}
-                    selectedLat={deliveryAddress.customerLat}
-                    selectedLng={deliveryAddress.customerLng}
-                    selectedFormattedAddress={deliveryAddress.formattedAddress}
-                    selectedRouteSummary={deliveryAddress.routeSummary}
-                    onSelectLocation={handleDeliveryOnlyMapSelect}
-                    t={t}
-                    locationTitleEn="Separate Delivery Area"
-                    locationTitleBn="আলাদা ডেলিভারি এলাকা"
-                    pinTooltipEn="Your order will be delivered here"
-                    pinTooltipBn="আপনার অর্ডারটি এখানে ডেলিভারি হবে"
-                    confirmButtonLabelEn="Confirm Location & Use This Pin"
-                    confirmButtonLabelBn="অবস্থান নিশ্চিত করে পিন ব্যবহার করুন"
-                    legendCircleLabelEn={`Local Rider Rate (${storeRadiusKm.toFixed(1)} km)`}
-                    legendCircleLabelBn={`লোকাল রাইডার রেট (${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)`}
-                    emptyHintEn={`Pin any delivery address in Bangladesh. Inside the green ${storeRadiusKm.toFixed(1)} km circle uses Local Rider rate (৳${configuredLocalFee}); outside uses automatic city or nationwide courier rates.`}
-                    emptyHintBn={`বাংলাদেশের যেকোনো ডেলিভারি ঠিকানা পিন করুন। সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. বৃত্তের ভেতরে লোকাল রাইডার রেট (${formatBDT(configuredLocalFee, { useBanglaNumerals: true })}) এবং বাইরে স্বয়ংক্রিয় কুরিয়ার চার্জ প্রযোজ্য হবে।`}
-                    inZoneLabelEn={deliveryCharge === 0 ? 'Inside Local Free Delivery Zone' : 'Inside Local Rider Delivery Zone'}
-                    inZoneLabelBn={deliveryCharge === 0 ? 'লোকাল ফ্রি ডেলিভারি জোনের ভেতরে' : 'লোকাল রাইডার ডেলিভারি জোনের ভেতরে'}
-                    inZoneFeeLabelEn={deliveryCharge === 0 ? '৳0 FREE' : `Local Delivery ৳${deliveryCharge}`}
-                    inZoneFeeLabelBn={deliveryCharge === 0 ? '৳০ ফ্রি' : `লোকাল ডেলিভারি ${formatBDT(deliveryCharge, { useBanglaNumerals: true })}`}
-                    outOfZoneMessageEn={`Outside our ${storeRadiusKm.toFixed(1)} km local rider circle — eligible for city/nationwide courier delivery (Delivery Fee: ৳${deliveryCharge}).`}
-                    outOfZoneMessageBn={`আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. লোকাল রাইডার বৃত্তের বাইরে — সিটি বা নেশনওয়াইড কুরিয়ারে ডেলিভারি হবে (ডেলিভারি চার্জ: ${formatBDT(deliveryCharge, { useBanglaNumerals: true })})।`}
-                  />
-                )}
+                {/* Always-Visible Clean Map Preview for Separate Delivery (Required Pin, Nationwide Allowed) */}
+                <StoreFreeZoneMap
+                  mode="customer"
+                  shopLat={shopLat}
+                  shopLng={shopLng}
+                  shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
+                  radiusKm={storeRadiusKm}
+                  zones={enabledAdminZones}
+                  focusTarget={deliveryMapFocusTarget}
+                  blockOutOfZoneConfirm={false}
+                  required={true}
+                  hasError={showDeliveryPinError && !separateDeliveryMapEval.hasCoordinates}
+                  selectedLat={deliveryAddress.customerLat}
+                  selectedLng={deliveryAddress.customerLng}
+                  selectedFormattedAddress={deliveryAddress.formattedAddress}
+                  selectedRouteSummary={deliveryAddress.routeSummary}
+                  onSelectLocation={handleDeliveryOnlyMapSelect}
+                  t={t}
+                  locationTitleEn="Pin delivery location · Required"
+                  locationTitleBn="ডেলিভারি অবস্থান পিন করুন · আবশ্যক"
+                  pinTooltipEn="Your order will be delivered here"
+                  pinTooltipBn="আপনার অর্ডারটি এখানে ডেলিভারি হবে"
+                  confirmButtonLabelEn="Confirm Delivery Pin"
+                  confirmButtonLabelBn="ডেলিভারি পিন নিশ্চিত করুন"
+                  inZoneLabelEn="Local Zone"
+                  inZoneLabelBn="লোকাল জোন"
+                  inZoneFeeLabelEn={deliveryCharge === 0 ? 'FREE (৳0)' : `৳${deliveryCharge}`}
+                  inZoneFeeLabelBn={
+                    deliveryCharge === 0
+                      ? 'ফ্রি (৳০)'
+                      : formatBDT(deliveryCharge, { useBanglaNumerals: true })
+                  }
+                  outOfZoneConfirmedLabelEn={
+                    `${[deliveryAddress.area, deliveryCurrentDistrict.nameEn].filter(Boolean).join(', ')} · ৳${deliveryCharge}`
+                  }
+                  outOfZoneConfirmedLabelBn={
+                    `${[deliveryAddress.area, deliveryCurrentDistrict.nameBn].filter(Boolean).join(', ')} · ${formatBDT(deliveryCharge, { useBanglaNumerals: true })}`
+                  }
+                />
 
                 {/* One-click Saved Address Quick-Fill for Separate Delivery */}
                 {savedAddresses.length > 0 && (

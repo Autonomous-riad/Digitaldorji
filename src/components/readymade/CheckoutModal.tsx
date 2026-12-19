@@ -206,12 +206,12 @@ export const CheckoutModal: React.FC = () => {
   const [thana, setThana] = useState(firstLocalZone?.id || 'oxygen_bayazid');
   const [area, setArea] = useState(firstLocalZone?.nameEn || 'Oxygen Mor & Bayazid Bostami Center');
   const [oxygenZoneId, setOxygenZoneId] = useState(firstLocalZone?.id || 'oxygen_mor');
-  const [showDeliveryMap, setShowDeliveryMap] = useState(false);
   const [deliveryLat, setDeliveryLat] = useState<number | undefined>(undefined);
   const [deliveryLng, setDeliveryLng] = useState<number | undefined>(undefined);
   const [deliveryFormattedAddress, setDeliveryFormattedAddress] = useState<string | undefined>(undefined);
   const [deliveryRouteSummary, setDeliveryRouteSummary] = useState<StoreFreeZoneSelection['routeSummary']>(undefined);
   const [deliveryMapFocusTarget, setDeliveryMapFocusTarget] = useState<MapFocusTarget | null>(null);
+  const [showDeliveryPinError, setShowDeliveryPinError] = useState(false);
 
   // Mixed Order Delivery Coordination State
   const [deliveryPreference, setDeliveryPreference] = useState<DeliveryPreference>('combined');
@@ -250,6 +250,7 @@ export const CheckoutModal: React.FC = () => {
   const nameInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const addressInputRef = useRef<HTMLTextAreaElement>(null);
+  const deliveryMapSectionRef = useRef<HTMLDivElement>(null);
 
   const selectedDistrictGeo = useMemo(
     () => findDistrictGeo(district) || BANGLADESH_64_DISTRICTS[0],
@@ -299,9 +300,6 @@ export const CheckoutModal: React.FC = () => {
 
   const applySavedAddress = useCallback((addr: SavedAddressItem) => {
     setSelectedAddressId(addr.id);
-    setDeliveryLat(undefined);
-    setDeliveryLng(undefined);
-    setDeliveryFormattedAddress(undefined);
     setDeliveryRouteSummary(undefined);
     const matchedGeo = findDistrictGeo(addr.district);
     const matchedDistrict = matchedGeo?.nameEn || 'Chattogram';
@@ -311,6 +309,7 @@ export const CheckoutModal: React.FC = () => {
 
     let nextZoneId = '';
     let nextThanaId = '';
+    let resolvedAreaText = addr.area || '';
     const areaLower = (addr.area || '').trim().toLowerCase();
     const thanaLower = (addr.thana || '').trim().toLowerCase();
 
@@ -324,6 +323,7 @@ export const CheckoutModal: React.FC = () => {
       if (matchedZone) {
         nextZoneId = matchedZone.id;
         nextThanaId = matchedZone.id;
+        resolvedAreaText = matchedZone.nameEn;
         setOxygenZoneId(matchedZone.id);
         setThana(matchedZone.id);
         setArea(matchedZone.nameEn);
@@ -337,9 +337,11 @@ export const CheckoutModal: React.FC = () => {
         );
         if (matchedThana) {
           nextThanaId = matchedThana.id;
+          resolvedAreaText = matchedThana.nameEn;
           setThana(matchedThana.id);
           setArea(matchedThana.nameEn);
         } else {
+          resolvedAreaText = addr.area || '';
           setThana('__other__');
           setArea(addr.area || '');
         }
@@ -353,14 +355,17 @@ export const CheckoutModal: React.FC = () => {
       );
       if (matchedThana) {
         nextThanaId = matchedThana.id;
+        resolvedAreaText = matchedThana.nameEn;
         setThana(matchedThana.id);
         setArea(matchedThana.nameEn);
       } else if (addr.area) {
+        resolvedAreaText = addr.area;
         setThana('__other__');
         setArea(addr.area);
       } else {
         const firstTh = matchedGeo?.thanas?.[0];
         nextThanaId = firstTh?.id || '__other__';
+        resolvedAreaText = firstTh?.nameEn || '';
         setThana(nextThanaId);
         setArea(firstTh?.nameEn || '');
       }
@@ -373,12 +378,22 @@ export const CheckoutModal: React.FC = () => {
       configuredZones: enabledAdminZones,
     });
     if (targetCoords) {
+      setDeliveryLat(targetCoords.lat);
+      setDeliveryLng(targetCoords.lng);
+      setDeliveryFormattedAddress(
+        [resolvedAreaText, matchedDistrict].filter(Boolean).join(', ') || matchedDistrict
+      );
+      setShowDeliveryPinError(false);
       setDeliveryMapFocusTarget((prev) => ({
         lat: targetCoords.lat,
         lng: targetCoords.lng,
         zoom: targetCoords.zoom,
         seq: (prev?.seq || 0) + 1,
       }));
+    } else {
+      setDeliveryLat(undefined);
+      setDeliveryLng(undefined);
+      setDeliveryFormattedAddress(undefined);
     }
   }, [enabledAdminZones]);
 
@@ -674,7 +689,8 @@ export const CheckoutModal: React.FC = () => {
       resolvedName.length > 0 &&
         isValidBdPhoneStr(resolvedPhone) &&
         resolvedArea.trim().length > 0 &&
-        resolvedStreet.length >= 6
+        resolvedStreet.length >= 6 &&
+        hasLatLng
     );
     setPrefilledFromStitching(true);
     setIsContactDeliveryCollapsed(isComplete);
@@ -915,6 +931,7 @@ export const CheckoutModal: React.FC = () => {
     }
 
     setErrorMessage(null);
+    setShowDeliveryPinError(false);
     setSelectedAddressId(null);
     setDeliveryLat(sel.lat);
     setDeliveryLng(sel.lng);
@@ -1043,6 +1060,26 @@ export const CheckoutModal: React.FC = () => {
         t('Please enter a detailed delivery address', 'দয়া করে বিস্তারিত ডেলিভারি ঠিকানা দিন'),
         addressInputRef.current
       );
+      return;
+    }
+
+    const hasValidDeliveryPin =
+      typeof deliveryLat === 'number' &&
+      Number.isFinite(deliveryLat) &&
+      typeof deliveryLng === 'number' &&
+      Number.isFinite(deliveryLng);
+    if (!hasValidDeliveryPin) {
+      setIsContactDeliveryCollapsed(false);
+      setShowDeliveryPinError(true);
+      showFormError(
+        t(
+          'Please pin your delivery location on the map before placing your order.',
+          'অর্ডার করার আগে অনুগ্রহ করে ম্যাপে আপনার ডেলিভারি অবস্থান পিন করুন।'
+        )
+      );
+      window.setTimeout(() => {
+        deliveryMapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 120);
       return;
     }
 
@@ -1230,7 +1267,11 @@ export const CheckoutModal: React.FC = () => {
     customerName.trim() &&
       isValidBdPhoneStr(customerPhone) &&
       area.trim() &&
-      deliveryAddress.trim().length >= 6
+      deliveryAddress.trim().length >= 6 &&
+      typeof deliveryLat === 'number' &&
+      Number.isFinite(deliveryLat) &&
+      typeof deliveryLng === 'number' &&
+      Number.isFinite(deliveryLng)
   );
 
   return (
@@ -1495,60 +1536,8 @@ export const CheckoutModal: React.FC = () => {
                 </span>
               </div>
 
-              {/* Optional Map Pin Toggle Bar */}
-              <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <MapPin className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-[#1E2530]">
-                      {t('Pin Location on Map (Optional)', 'ম্যাপে অবস্থান পিন করুন (ঐচ্ছিক)')}
-                    </p>
-                    <p className="text-[11px] text-[#5C6677] tabular-nums truncate">
-                      {typeof deliveryLat === 'number' && typeof deliveryLng === 'number'
-                        ? deliveryPricing.isInsideLocalZone
-                          ? t(
-                              `Pinned inside Local Zone (${(deliveryPricing.distanceKm ?? 0).toFixed(2)} km)`,
-                              `লোকাল জোনের ভেতরে পিন করা হয়েছে (${fmtNum((deliveryPricing.distanceKm ?? 0).toFixed(2))} কি.মি.)`
-                            )
-                          : t(
-                              `Pinned outside Local Zone (${(deliveryPricing.distanceKm ?? 0).toFixed(2)} km)`,
-                              `লোকাল জোনের বাইরে পিন করা হয়েছে (${fmtNum((deliveryPricing.distanceKm ?? 0).toFixed(2))} কি.মি.)`
-                            )
-                        : t(
-                            `Pin to check ${storeRadiusKm.toFixed(1)} km Local Zone or select District & Area below`,
-                            `${fmtNum(storeRadiusKm.toFixed(1))} কি.মি. লোকাল জোন যাচাই করতে পিন করুন বা নিচে জেলা ও এলাকা বেছে নিন`
-                          )}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {typeof deliveryLat === 'number' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeliveryLat(undefined);
-                        setDeliveryLng(undefined);
-                        setDeliveryFormattedAddress(undefined);
-                        setDeliveryRouteSummary(undefined);
-                      }}
-                      className="px-2 py-1 text-[11px] font-semibold text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
-                    >
-                      {t('Clear Pin', 'পিন মুছুন')}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowDeliveryMap((prev) => !prev)}
-                    aria-expanded={showDeliveryMap}
-                    className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FCFBF8] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border border-[#C5CBD4] hover:border-[#2C3A52] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                  >
-                    <span>{showDeliveryMap ? t('Hide Map', 'ম্যাপ লুকান') : t('Open Map', 'ম্যাপ খুলুন')}</span>
-                    {showDeliveryMap ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                  </button>
-                </div>
-              </div>
-
-              {showDeliveryMap && (
+              {/* Always-visible Mandatory Delivery Map Pin */}
+              <div ref={deliveryMapSectionRef}>
                 <StoreFreeZoneMap
                   mode="customer"
                   shopLat={shopLat}
@@ -1563,12 +1552,18 @@ export const CheckoutModal: React.FC = () => {
                   selectedRouteSummary={deliveryRouteSummary}
                   onSelectLocation={handleDeliveryMapSelect}
                   t={t}
-                  locationTitleEn="Delivery Area & Location"
-                  locationTitleBn="ডেলিভারি এলাকা ও অবস্থান"
+                  required={true}
+                  hasError={
+                    showDeliveryPinError &&
+                    !(typeof deliveryLat === 'number' && typeof deliveryLng === 'number')
+                  }
+                  blockOutOfZoneConfirm={false}
+                  locationTitleEn="Delivery Map Pin"
+                  locationTitleBn="ডেলিভারি ম্যাপ পিন"
                   pinTooltipEn="Your order will be delivered here"
                   pinTooltipBn="আপনার অর্ডারটি এখানে ডেলিভারি হবে"
-                  confirmButtonLabelEn="Confirm Location & Use This Pin"
-                  confirmButtonLabelBn="অবস্থান নিশ্চিত করে পিন ব্যবহার করুন"
+                  confirmButtonLabelEn="Confirm Delivery Pin"
+                  confirmButtonLabelBn="ডেলিভারি পিন নিশ্চিত করুন"
                   legendCircleLabelEn={`Local Delivery Zone (${storeRadiusKm.toFixed(1)} km)`}
                   legendCircleLabelBn={`লোকাল ডেলিভারি জোন (${fmtNum(storeRadiusKm.toFixed(1))} কি.মি.)`}
                   inZoneLabelEn={
@@ -1587,10 +1582,12 @@ export const CheckoutModal: React.FC = () => {
                   inZoneFeeLabelBn={
                     standardDeliveryFee === 0 ? '৳০ ফ্রি' : `লোকাল ${formatPrice(standardDeliveryFee)}`
                   }
-                  outOfZoneMessageEn={`Outside our ${storeRadiusKm.toFixed(1)} km local delivery zone. Delivery fee: ${formatPrice(standardDeliveryFee)}.`}
-                  outOfZoneMessageBn={`আমাদের ${fmtNum(storeRadiusKm.toFixed(1))} কি.মি. লোকাল ডেলিভারি জোনের বাইরে। ডেলিভারি চার্জ: ${formatPrice(standardDeliveryFee)}।`}
+                  outOfZoneConfirmedLabelEn={`${[displayAreaThanaLabel, displayDistrictLabel].filter(Boolean).join(', ')} · ${formatPrice(standardDeliveryFee)}`}
+                  outOfZoneConfirmedLabelBn={`${[displayAreaThanaLabel, displayDistrictLabel].filter(Boolean).join(', ')} · ${formatPrice(standardDeliveryFee)}`}
+                  outOfZoneMessageEn={`${[displayAreaThanaLabel, displayDistrictLabel].filter(Boolean).join(', ')} · Delivery fee ${formatPrice(standardDeliveryFee)}`}
+                  outOfZoneMessageBn={`${[displayAreaThanaLabel, displayDistrictLabel].filter(Boolean).join(', ')} · ডেলিভারি চার্জ ${formatPrice(standardDeliveryFee)}`}
                 />
-              )}
+              </div>
 
               {/* 1-Click Saved Addresses */}
               {savedAddresses.length > 0 && (

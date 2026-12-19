@@ -159,6 +159,19 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
     if (order?.id) {
       setActiveTrackingId(order.id);
     }
+    const targetOrderNum = displayOrderNum && displayOrderNum !== 'success' ? displayOrderNum : '';
+    const targetPhone =
+      queryPhone ||
+      order?.customerPhone ||
+      order?.customer_phone ||
+      order?.pickupAddress?.phone ||
+      '';
+    if (targetOrderNum) {
+      const qs = new URLSearchParams({ orderId: targetOrderNum });
+      if (targetPhone) qs.set('phone', targetPhone);
+      navigate(`/track-orders?${qs.toString()}`);
+      return;
+    }
     navigate('/track-orders');
   };
 

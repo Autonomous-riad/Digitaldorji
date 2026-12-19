@@ -51,6 +51,7 @@ import { INITIAL_PRODUCTS, INITIAL_COUPONS } from '../server/readyMadeData';
 import { TailorOrder, GarmentItem, FabricDetails, PickupAddress } from '../src/types/tailor';
 import { ReadyMadeCartItem } from '../src/types/readyMade';
 import { MEASUREMENT_GUIDE_DATABASE, DIAGRAM_GEOMETRY_DATABASE } from '../src/components/measurement/HowToMeasureInteractiveGuide';
+import { TrackOrderValidationSchema, convertBengaliDigitsToAscii } from '../src/utils/validation';
 
 // Color logging helpers
 const pass = (msg: string) => console.log(`  \x1b[32m✔ PASS:\x1b[0m ${msg}`);
@@ -691,7 +692,9 @@ async function runTests() {
         area: 'Dhanmondi',
         streetAddress: 'House 10, Road 5',
         lat: 23.7465,
-        lng: 90.3765
+        lng: 90.3765,
+        customerLat: 23.7465,
+        customerLng: 90.3765
       },
       deliveryUrgency: 'standard',
       paymentMethod: 'sslcommerz',
@@ -839,6 +842,8 @@ async function runTests() {
         delivery_address: 'House 20, Dhanmondi, Dhaka',
         area: 'Dhanmondi',
         district: 'Dhaka',
+        customer_lat: 23.7465,
+        customer_lng: 90.3765,
         payment_method: 'cod',
         items: [
           {
@@ -1093,7 +1098,9 @@ async function runTests() {
             thana: 'oxygen_bayazid',
             area: 'Oxygen Mor',
             freePickupZoneId: 'oxygen_mor',
-            streetAddress: 'House 1, Oxygen Mor'
+            streetAddress: 'House 1, Oxygen Mor',
+            customerLat: 22.3918,
+            customerLng: 91.8215
           },
           deliverySameAsPickup: true,
           deliveryUrgency: 'standard',
@@ -1134,7 +1141,9 @@ async function runTests() {
             thana: 'agrabad',
             area: 'Agrabad C/A',
             freePickupZoneId: '__outside_local__',
-            streetAddress: 'Plot 10, Agrabad C/A'
+            streetAddress: 'Plot 10, Agrabad C/A',
+            customerLat: 22.3266,
+            customerLng: 91.8124
           },
           deliverySameAsPickup: true,
           deliveryUrgency: 'standard',
@@ -1174,7 +1183,9 @@ async function runTests() {
             district: "Cox's Bazar",
             thana: "Cox's Bazar Sadar",
             area: 'Kolatoli',
-            streetAddress: 'Hotel Motel Zone, Kolatoli'
+            streetAddress: 'Hotel Motel Zone, Kolatoli',
+            customerLat: 21.4272,
+            customerLng: 92.0058
           },
           deliverySameAsPickup: true,
           deliveryUrgency: 'standard',
@@ -1203,6 +1214,8 @@ async function runTests() {
           thana: 'oxygen_bayazid',
           area: 'Oxygen Mor',
           free_pickup_zone_id: 'oxygen_mor',
+          customer_lat: 22.3918,
+          customer_lng: 91.8215,
           delivery_method: 'standard',
           payment_method: 'cod',
           items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: 1 }]
@@ -1226,6 +1239,8 @@ async function runTests() {
           thana: 'Agrabad',
           area: 'Agrabad',
           free_pickup_zone_id: '__outside_local__',
+          customer_lat: 22.3266,
+          customer_lng: 91.8124,
           delivery_method: 'standard',
           payment_method: 'cod',
           items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: rmQtyForHighTotal }]
@@ -1248,6 +1263,8 @@ async function runTests() {
           district: 'Dhaka',
           thana: 'Dhanmondi',
           area: 'Dhanmondi',
+          customer_lat: 23.7465,
+          customer_lng: 90.3765,
           delivery_method: 'standard',
           payment_method: 'cod',
           items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: rmQtyForHighTotal }]
@@ -1290,6 +1307,8 @@ async function runTests() {
           district: 'Chattogram',
           area: 'Oxygen Mor',
           free_pickup_zone_id: 'oxygen_mor',
+          customer_lat: 22.3918,
+          customer_lng: 91.8215,
           delivery_method: 'standard',
           payment_method: 'cod',
           items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: 1 }]
@@ -1322,7 +1341,9 @@ async function runTests() {
             thana: 'halishahar',
             area: 'Halishahar',
             freePickupZoneId: '__outside_local__',
-            streetAddress: 'Block G, Halishahar'
+            streetAddress: 'Block G, Halishahar',
+            customerLat: 22.3375,
+            customerLng: 91.7820
           },
           deliverySameAsPickup: true,
           deliveryUrgency: 'standard',
@@ -1341,6 +1362,8 @@ async function runTests() {
           delivery_address: 'Zindabazar, Sylhet',
           district: 'Sylhet',
           area: 'Zindabazar',
+          customer_lat: 24.8949,
+          customer_lng: 91.8687,
           delivery_method: 'standard',
           payment_method: 'cod',
           items: [{ product_id: rmTestProduct.id, variant_id: rmTestVariant.id, quantity: 1 }]
@@ -1665,6 +1688,8 @@ async function runTests() {
           thana: 'gulshan',
           area: 'Gulshan 1',
           streetAddress: 'Road 12, Gulshan 1, Dhaka',
+          customerLat: 23.7925,
+          customerLng: 90.4078,
         },
         deliverySameAsPickup: true,
         deliveryUrgency: 'standard',
@@ -1698,6 +1723,8 @@ async function runTests() {
           thana: 'gulshan',
           area: 'Gulshan 1',
           streetAddress: 'Road 12, Gulshan 1, Dhaka',
+          customerLat: 23.7925,
+          customerLng: 90.4078,
         },
         deliverySameAsPickup: true,
         deliveryUrgency: 'standard',
@@ -1742,6 +1769,8 @@ async function runTests() {
           delivery_address: 'Zindabazar Main Road, Sylhet',
           district: 'Sylhet',
           area: 'Zindabazar',
+          customer_lat: 24.8949,
+          customer_lng: 91.8687,
           delivery_method: 'standard',
           payment_method: 'cod',
           items: [{ product_id: bdRmProd.id, variant_id: bdRmVar.id, quantity: 1 }],
@@ -1758,6 +1787,8 @@ async function runTests() {
           delivery_address: 'Zindabazar Main Road, Sylhet',
           district: 'Sylhet',
           area: 'Zindabazar',
+          customer_lat: 24.8949,
+          customer_lng: 91.8687,
           delivery_method: 'standard',
           payment_method: 'bkash',
           items: [{ product_id: bdRmProd.id, variant_id: bdRmVar.id, quantity: 1 }],
@@ -1774,6 +1805,8 @@ async function runTests() {
           district: 'Chattogram',
           area: 'Oxygen Mor',
           free_pickup_zone_id: 'oxygen_mor',
+          customer_lat: 22.3918,
+          customer_lng: 91.8215,
           delivery_method: 'standard',
           payment_method: 'cod',
           items: [{ product_id: bdRmProd.id, variant_id: bdRmVar.id, quantity: 1 }],
@@ -1913,6 +1946,8 @@ async function runTests() {
           area: 'Oxygen Mor',
           freePickupZoneId: 'oxygen_mor',
           streetAddress: 'House 5, Oxygen Mor',
+          customerLat: 22.3918,
+          customerLng: 91.8215,
         },
         deliverySameAsPickup: true,
         deliveryUrgency: 'standard',
@@ -1967,6 +2002,8 @@ async function runTests() {
           area: 'Oxygen Mor',
           freePickupZoneId: 'oxygen_mor',
           streetAddress: 'House 7, Oxygen Mor',
+          customerLat: 22.3918,
+          customerLng: 91.8215,
         },
         deliverySameAsPickup: true,
         deliveryUrgency: 'standard',
@@ -2001,6 +2038,8 @@ async function runTests() {
           area: 'Oxygen Mor',
           freePickupZoneId: 'oxygen_mor',
           streetAddress: 'House 9, Oxygen Mor',
+          customerLat: 22.3918,
+          customerLng: 91.8215,
         },
         deliverySameAsPickup: true,
         deliveryUrgency: 'standard',
@@ -2117,6 +2156,8 @@ async function runTests() {
           district: 'Chattogram',
           area: 'Oxygen Mor',
           free_pickup_zone_id: 'oxygen_mor',
+          customer_lat: 22.3918,
+          customer_lng: 91.8215,
           delivery_method: 'standard',
           payment_method: 'cod',
           items: mixedItemsPayload,
@@ -2135,6 +2176,8 @@ async function runTests() {
           district: 'Chattogram',
           area: 'Oxygen Mor',
           free_pickup_zone_id: 'oxygen_mor',
+          customer_lat: 22.3918,
+          customer_lng: 91.8215,
           delivery_method: 'standard',
           payment_method: 'bkash',
           advance_option: 'advance',
@@ -2158,6 +2201,8 @@ async function runTests() {
           delivery_address: 'Road 7, Dhanmondi, Dhaka',
           district: 'Dhaka',
           area: 'Dhanmondi',
+          customer_lat: 23.7465,
+          customer_lng: 90.3765,
           delivery_method: 'standard',
           payment_method: 'bkash',
           advance_option: 'advance',
@@ -2175,6 +2220,8 @@ async function runTests() {
           delivery_address: 'Road 7, Dhanmondi, Dhaka',
           district: 'Dhaka',
           area: 'Dhanmondi',
+          customer_lat: 23.7465,
+          customer_lng: 90.3765,
           delivery_method: 'standard',
           payment_method: 'bkash',
           advance_option: 'full',
@@ -2220,6 +2267,8 @@ async function runTests() {
           district: 'Dhaka',
           thana: 'dhanmondi',
           area: '',
+          customer_lat: 23.7465,
+          customer_lng: 90.3765,
           delivery_method: 'standard',
           payment_method: 'bkash',
           coupon_code: 'EID2026',
@@ -2287,6 +2336,8 @@ async function runTests() {
           delivery_address: 'House 8, Oxygen, Chattogram',
           district: 'Chattogram',
           area: 'Oxygen',
+          customer_lat: 22.3918,
+          customer_lng: 91.8215,
           delivery_method: 'express',
           payment_method: 'bkash',
           advance_option: 'advance',
@@ -2686,6 +2737,8 @@ async function runTests() {
           thana: 'oxygen_bayazid',
           area: 'Oxygen Mor',
           free_pickup_zone_id: 'oxygen_mor',
+          customer_lat: 22.3918,
+          customer_lng: 91.8215,
           delivery_preference: 'split',
           payment_method: 'bkash',
           advance_option: 'advance',
@@ -2707,6 +2760,8 @@ async function runTests() {
           area: 'Agrabad',
           free_pickup_zone_id: '__outside_local__',
           oxygen_zone_id: '__outside_local__',
+          customer_lat: 22.3266,
+          customer_lng: 91.8124,
           delivery_preference: 'split',
           payment_method: 'bkash',
           advance_option: 'advance',
@@ -2726,6 +2781,8 @@ async function runTests() {
           district: 'Dhaka',
           thana: 'dhanmondi',
           area: 'Dhanmondi',
+          customer_lat: 23.7465,
+          customer_lng: 90.3765,
           delivery_preference: 'split',
           payment_method: 'bkash',
           advance_option: 'full',
@@ -2746,6 +2803,268 @@ async function runTests() {
           dhakaMixedSplitJson.data?.delivery_fee === expectedOutsideFee,
         'POST /api/ready-made/orders enforces split delivery: Local Zone (free), Chattogram District (+district fee), and Dhaka (forced combined)',
         `local=${localMixedSplitRes.status}/${localMixedSplitJson.data?.delivery_preference}/fee=${localMixedSplitJson.data?.delivery_fee}, ctg=${ctgMixedSplitRes.status}/${ctgMixedSplitJson.data?.delivery_preference}/fee=${ctgMixedSplitJson.data?.delivery_fee}, dhaka=${dhakaMixedSplitRes.status}/${dhakaMixedSplitJson.data?.delivery_preference}/fee=${dhakaMixedSplitJson.data?.delivery_fee}`
+      );
+
+      // -----------------------------------------------------------------------
+      // SECTION 13: Mandatory Delivery Map Pin Enforcement Across All Order Types
+      // -----------------------------------------------------------------------
+      console.log('\n[13] Testing Mandatory Delivery Map Pin Enforcement Across All Order Types...');
+
+      // 13.1 Shop-Fabric order missing delivery coordinates -> 400 DELIVERY_PIN_REQUIRED
+      const sfMissingPinRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'Sec13 SF No Pin',
+          customerPhone: '01766990001',
+          garment: { id: sec12Garment.id, nameEn: sec12Garment.nameEn, basePrice: sec12Garment.basePrice },
+          gender: sec12Garment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: {
+            fabricSource: 'shop_fabric',
+            hasFabricAtHome: false,
+            selectedShopFabricId: sec12Fab.id,
+            lengthGaz: 2.5,
+          },
+          pickupAddress: {
+            fullName: 'Sec13 SF No Pin',
+            phone: '01766990001',
+            division: 'Dhaka',
+            district: 'Dhaka',
+            thana: 'dhanmondi',
+            area: 'Dhanmondi',
+            streetAddress: 'House 20, Road 7, Dhanmondi',
+          },
+          deliverySameAsPickup: true,
+          deliveryUrgency: 'standard',
+          paymentMethod: 'sslcommerz',
+          advanceOption: 'full',
+        }),
+      });
+      const sfMissingPinJson = await sfMissingPinRes.json();
+
+      // 13.2 Shop-Fabric + Sample Pickup order with separate delivery address missing delivery coordinates -> 400 DELIVERY_PIN_REQUIRED
+      const sfSepMissingPinRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'Sec13 SF Separate No Pin',
+          customerPhone: '01766990002',
+          garment: { id: sec12Garment.id, nameEn: sec12Garment.nameEn, basePrice: sec12Garment.basePrice },
+          gender: sec12Garment.gender || 'men',
+          measurementMethod: 'reference_sample',
+          referenceClothDetails: {
+            pickupMode: 'runner_pickup',
+            useAsDefaultDelivery: false,
+          },
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: {
+            fabricSource: 'shop_fabric',
+            hasFabricAtHome: false,
+            selectedShopFabricId: sec12Fab.id,
+            lengthGaz: 2.5,
+          },
+          pickupAddress: {
+            fullName: 'Sec13 SF Separate No Pin',
+            phone: '01766990002',
+            division: 'Chattogram',
+            district: 'Chattogram',
+            area: 'Oxygen Mor',
+            streetAddress: 'House 5, Oxygen Mor',
+            customerLat: 22.3918,
+            customerLng: 91.8215,
+          },
+          deliverySameAsPickup: false,
+          deliveryAddress: {
+            fullName: 'Recipient No Pin',
+            phone: '01766990003',
+            division: 'Dhaka',
+            district: 'Dhaka',
+            area: 'Gulshan',
+            streetAddress: 'Road 11, Gulshan',
+          },
+          deliveryUrgency: 'standard',
+          paymentMethod: 'sslcommerz',
+          advanceOption: 'full',
+        }),
+      });
+      const sfSepMissingPinJson = await sfSepMissingPinRes.json();
+
+      // 13.2b Same separate delivery order WITH valid Dhaka delivery pin -> 201 Created
+      const sfSepValidPinRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'Sec13 SF Separate Valid Pin',
+          customerPhone: '01766990005',
+          garment: { id: sec12Garment.id, nameEn: sec12Garment.nameEn, basePrice: sec12Garment.basePrice },
+          gender: sec12Garment.gender || 'men',
+          measurementMethod: 'reference_sample',
+          referenceClothDetails: {
+            pickupMode: 'runner_pickup',
+            useAsDefaultDelivery: false,
+          },
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: {
+            fabricSource: 'shop_fabric',
+            hasFabricAtHome: false,
+            selectedShopFabricId: sec12Fab.id,
+            lengthGaz: 2.5,
+          },
+          pickupAddress: {
+            fullName: 'Sec13 SF Separate Valid Pin',
+            phone: '01766990005',
+            division: 'Chattogram',
+            district: 'Chattogram',
+            area: 'Oxygen Mor',
+            streetAddress: 'House 5, Oxygen Mor',
+            customerLat: 22.3918,
+            customerLng: 91.8215,
+          },
+          deliverySameAsPickup: false,
+          deliveryAddress: {
+            fullName: 'Recipient Valid Pin',
+            phone: '01766990006',
+            division: 'Dhaka',
+            district: 'Dhaka',
+            area: 'Gulshan',
+            streetAddress: 'Road 11, Gulshan',
+            customerLat: 23.7925,
+            customerLng: 90.4078,
+          },
+          deliveryUrgency: 'standard',
+          paymentMethod: 'sslcommerz',
+          advanceOption: 'full',
+        }),
+      });
+
+      const sfSepValidPinJson = await sfSepValidPinRes.json();
+
+      // 13.3 Ready-Made / Unified order missing customer_lat/customer_lng -> 400 DELIVERY_PIN_REQUIRED
+      const rmMissingPinRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Sec13 RM No Pin',
+          customer_phone: '01766990004',
+          delivery_address: 'House 9, Oxygen Mor, Chattogram',
+          district: 'Chattogram',
+          thana: 'oxygen_bayazid',
+          area: 'Oxygen Mor',
+          free_pickup_zone_id: 'oxygen_mor',
+          delivery_method: 'standard',
+          payment_method: 'cod',
+          items: [{ product_id: sec12Prod.id, variant_id: sec12Var.id, quantity: 1 }],
+        }),
+      });
+      const rmMissingPinJson = await rmMissingPinRes.json();
+
+      assert(
+        sfMissingPinRes.status === 400 &&
+          sfMissingPinJson.code === 'DELIVERY_PIN_REQUIRED' &&
+          sfSepMissingPinRes.status === 400 &&
+          sfSepMissingPinJson.code === 'DELIVERY_PIN_REQUIRED' &&
+          sfSepValidPinRes.status === 201 &&
+          rmMissingPinRes.status === 400 &&
+          rmMissingPinJson.code === 'DELIVERY_PIN_REQUIRED',
+        'Both POST /api/orders (Website Fabric + separate delivery) and POST /api/ready-made/orders require a valid delivery map pin (400 DELIVERY_PIN_REQUIRED)',
+        `sf=${sfMissingPinRes.status}/${sfMissingPinJson.code}, sfSep=${sfSepMissingPinRes.status}/${sfSepMissingPinJson.code}, sfSepOk=${sfSepValidPinRes.status}, rm=${rmMissingPinRes.status}/${rmMissingPinJson.code}`
+      );
+
+      // -----------------------------------------------------------------------
+      // SECTION 14: Order Tracking Workflow, Bengali Phone Support & Payload Enrichment
+      // -----------------------------------------------------------------------
+      console.log('\n[14] Testing Order Tracking Workflow, Bengali Phone Support & Payload Enrichment...');
+
+      // 14.1 Client-side TrackOrderValidationSchema supports Bengali numerals, spaces, and hyphens
+      const bnParsed = TrackOrderValidationSchema.safeParse({
+        orderNumber: '  rm-2026-9999  ',
+        phone: '০১৭১২-৩৪৫ ৬৭৮',
+      });
+      const invalidParsed = TrackOrderValidationSchema.safeParse({
+        orderNumber: 'RM-1',
+        phone: '১২৩৪৫',
+      });
+      assert(
+        bnParsed.success &&
+          bnParsed.data.orderNumber === 'rm-2026-9999' &&
+          bnParsed.data.phone === '01712345678' &&
+          convertBengaliDigitsToAscii('০১৯৮৭৬৫৪৩২১') === '01987654321' &&
+          !invalidParsed.success,
+        'TrackOrderValidationSchema normalizes Bengali digits & formatting while rejecting invalid phone numbers',
+        `bnSuccess=${bnParsed.success}, bnPhone=${bnParsed.success ? bnParsed.data.phone : 'err'}, invalidSuccess=${invalidParsed.success}`
+      );
+
+      // 14.2 GET /api/orders/track accepts Bengali phone for Mixed Split Local Zone order & enriches delivery/payment fields
+      const localSplitOrderNo = localMixedSplitJson.data?.order_number;
+      const trackLocalSplitRes = await fetch(
+        `${baseUrl}/api/orders/track?orderNumber=${encodeURIComponent(localSplitOrderNo)}&phone=${encodeURIComponent('০১৭৬৬১১০০০১')}`
+      );
+      const trackLocalSplitJson = await trackLocalSplitRes.json();
+      const trackedLocal = trackLocalSplitJson.order;
+
+      assert(
+        trackLocalSplitRes.status === 200 &&
+          trackLocalSplitJson.found === true &&
+          trackedLocal?.orderNumber === localSplitOrderNo &&
+          trackedLocal?.deliveryPreference === 'split' &&
+          trackedLocal?.deliveryTier === 'local_zone' &&
+          typeof trackedLocal?.deliveryFee === 'number' &&
+          typeof trackedLocal?.advancePaid === 'number' &&
+          typeof trackedLocal?.balanceDue === 'number' &&
+          typeof trackedLocal?.estimatedDeliveryLabelEn === 'string' &&
+          trackedLocal.estimatedDeliveryLabelEn.includes('1') &&
+          typeof trackedLocal?.estimatedDeliveryLabelBn === 'string' &&
+          trackedLocal.estimatedDeliveryLabelBn.length > 0,
+        'GET /api/orders/track accepts Bengali phone digits for mixed split order and returns enriched payment & 1–2 day split ETA labels',
+        `status=${trackLocalSplitRes.status}, pref=${trackedLocal?.deliveryPreference}, tier=${trackedLocal?.deliveryTier}, etaEn=${trackedLocal?.estimatedDeliveryLabelEn}, due=${trackedLocal?.balanceDue}`
+      );
+
+      // 14.3 GET /api/orders/track for Dhaka Mixed Combined order returns combined stitching+courier ETA and outside_chattogram tier
+      const dhakaCombinedOrderNo = dhakaMixedSplitJson.data?.order_number;
+      const trackDhakaRes = await fetch(
+        `${baseUrl}/api/orders/track?orderNumber=${encodeURIComponent(dhakaCombinedOrderNo)}&phone=${encodeURIComponent('০১৭৬৬১১০০০৩')}`
+      );
+      const trackDhakaJson = await trackDhakaRes.json();
+      const trackedDhaka = trackDhakaJson.order;
+
+      assert(
+        trackDhakaRes.status === 200 &&
+          trackDhakaJson.found === true &&
+          trackedDhaka?.deliveryPreference === 'combined' &&
+          trackedDhaka?.deliveryTier === 'outside_chattogram' &&
+          typeof trackedDhaka?.estimatedDeliveryLabelEn === 'string' &&
+          !trackedDhaka.estimatedDeliveryLabelEn.includes('1–2'),
+        'GET /api/orders/track returns combined outside-district ETA and outside_chattogram tier for Dhaka mixed order',
+        `status=${trackDhakaRes.status}, pref=${trackedDhaka?.deliveryPreference}, tier=${trackedDhaka?.deliveryTier}, etaEn=${trackedDhaka?.estimatedDeliveryLabelEn}`
+      );
+
+      // 14.4 GET /api/orders/track for Bespoke Tailoring order accepts Bengali phone, includes enriched fields, and rejects mismatched Bengali phone
+      const bespokeOrderNo = sfSepValidPinJson.data?.orderNumber || sfSepValidPinJson.order?.orderNumber || sfSepValidPinJson.order?.id;
+      const trackBespokeOkRes = await fetch(
+        `${baseUrl}/api/orders/track?orderNumber=${encodeURIComponent(bespokeOrderNo)}&phone=${encodeURIComponent('০১৭৬৬৯৯০০০৫')}`
+      );
+      const trackBespokeOkJson = await trackBespokeOkRes.json();
+      const trackBespokeBadRes = await fetch(
+        `${baseUrl}/api/orders/track?orderNumber=${encodeURIComponent(bespokeOrderNo)}&phone=${encodeURIComponent('০১৭৬৬৯৯০০৯৯')}`
+      );
+      const trackBespokeBadJson = await trackBespokeBadRes.json();
+
+      assert(
+        trackBespokeOkRes.status === 200 &&
+          trackBespokeOkJson.found === true &&
+          trackBespokeOkJson.order?.orderNumber === bespokeOrderNo &&
+          typeof trackBespokeOkJson.order?.balanceDue === 'number' &&
+          typeof trackBespokeOkJson.order?.estimatedDeliveryLabelEn === 'string' &&
+          trackBespokeOkJson.order.estimatedDeliveryLabelEn.length > 0 &&
+          trackBespokeBadRes.status === 403 &&
+          trackBespokeBadJson.code === 'PHONE_MISMATCH',
+        'GET /api/orders/track verifies Bengali phone digits on bespoke orders (200 on match, 403 PHONE_MISMATCH on mismatch) with enriched payment/ETA fields',
+        `ok=${trackBespokeOkRes.status}/eta=${trackBespokeOkJson.order?.estimatedDeliveryLabelEn}, bad=${trackBespokeBadRes.status}/${trackBespokeBadJson.code}`
       );
     }
 

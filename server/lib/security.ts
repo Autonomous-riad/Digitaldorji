@@ -64,8 +64,11 @@ export function createRateLimiter(options: {
  * Normalize Bangladeshi & international phone numbers to canonical digits.
  * +8801712345678 / 8801712345678 / 1712345678 -> 01712345678
  */
+const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
+
 export function normalizePhoneDigits(phone?: string): string {
-  const digits = String(phone || '').replace(/\D/g, '');
+  const ascii = String(phone || '').replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
+  const digits = ascii.replace(/\D/g, '');
   if (!digits) return '';
   if (digits.startsWith('880') && digits.length >= 13) {
     return digits.slice(2, 13);

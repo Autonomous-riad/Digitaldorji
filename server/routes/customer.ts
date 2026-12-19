@@ -3,11 +3,14 @@ import { db } from '../db';
 import { requireCustomer, optionalAuth, AuthenticatedRequest, hashPassword } from '../auth';
 import { phonesMatchStrict } from '../lib/security';
 import { handleCreateOrder } from './orders';
+import { resolveDeliveryPricing, resolveEstimatedDeliveryDays } from '../../src/utils/geoDistance';
 
 export const customerRouter = Router();
 
 function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string) {
   const normUserEmail = userEmail ? userEmail.trim().toLowerCase() : '';
+
+  const settings = db.getData().settings;
 
   const bespokeOrders = db.getData().orders.filter(o => {
     const oPhone = o.customerPhone || o.pickupAddress?.phone || '';
@@ -19,18 +22,46 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
     const orderType = o.orderType || (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric');
     const grandTotal = Number(o.grandTotal || o.total || 0);
     const pStatus = (o.paymentStatus || 'pending').toLowerCase();
-    const paidAmount = typeof o.paidAmount === 'number'
-      ? o.paidAmount
-      : (pStatus === 'paid' ? grandTotal : pStatus === 'advance_paid' || pStatus === 'partial' ? Math.round(grandTotal * 0.5) : 0);
-    const dueAmount = Math.max(0, grandTotal - paidAmount);
+    const paidAmount =
+      typeof o.advancePaid === 'number'
+        ? o.advancePaid
+        : typeof o.paidAmount === 'number'
+        ? o.paidAmount
+        : (pStatus === 'paid' || pStatus === 'cod_collected' ? grandTotal : pStatus === 'advance_paid' || pStatus === 'partial' ? Math.round(grandTotal * 0.5) : 0);
+    const dueAmount = typeof o.balanceDue === 'number' ? Math.max(0, o.balanceDue) : Math.max(0, grandTotal - paidAmount);
+    const addr = o.deliverySameAsPickup === false && o.deliveryAddress ? o.deliveryAddress : o.pickupAddress;
+    const pricingInfo = resolveDeliveryPricing({
+      district: addr?.district || addr?.division || 'Chattogram',
+      thana: addr?.thana,
+      area: addr?.area,
+      freePickupZoneId: addr?.freePickupZoneId,
+      oxygenZoneId: addr?.oxygenZoneId,
+      customerLat: addr?.customerLat,
+      customerLng: addr?.customerLng,
+      orderSubtotal: grandTotal,
+      settings,
+    });
+    const deliveryEst = resolveEstimatedDeliveryDays({
+      hasTailoredItems: true,
+      isMixedOrder: false,
+      deliveryPreference: 'combined',
+      tier: pricingInfo.tier,
+      stitchingDays: settings?.standardDays,
+    });
 
     return {
       ...o,
       orderType,
       orderTypeLabelEn: orderType === 'fabric_and_tailoring' ? 'Shop Fabric + Tailoring' : 'Own Fabric Tailoring',
       orderTypeLabelBn: orderType === 'fabric_and_tailoring' ? 'দোকানের কাপড় + সেলাই' : 'নিজের কাপড়ে সেলাই',
+      deliveryTier: pricingInfo.tier,
+      deliveryFee: Number(o.doorstepPickupFee ?? o.deliveryFee ?? 0),
+      estimatedDeliveryLabelEn: deliveryEst.labelEn,
+      estimatedDeliveryLabelBn: deliveryEst.labelBn,
       grandTotal,
       paidAmount,
+      advancePaid: paidAmount,
+      balanceDue: dueAmount,
       dueAmount,
       paymentMethod: o.paymentMethod || 'cod',
       paymentStatus: o.paymentStatus || 'pending'
@@ -62,10 +93,16 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
     };
     const grandTotal = Number(ro.total || 0);
     const pStatus = (ro.payment_status || 'pending').toLowerCase();
-    const paidAmount = typeof (ro as any).paid_amount === 'number'
-      ? (ro as any).paid_amount
-      : (pStatus === 'paid' ? grandTotal : pStatus === 'advance_paid' || pStatus === 'partial' ? Math.round(grandTotal * 0.5) : 0);
-    const dueAmount = Math.max(0, grandTotal - paidAmount);
+    const paidAmount =
+      typeof (ro as any).advance_paid === 'number'
+        ? Number((ro as any).advance_paid)
+        : typeof (ro as any).paid_amount === 'number'
+        ? Number((ro as any).paid_amount)
+        : (pStatus === 'paid' || pStatus === 'cod_collected' ? grandTotal : pStatus === 'advance_paid' || pStatus === 'partial' ? Math.round(grandTotal * 0.5) : 0);
+    const dueAmount =
+      typeof (ro as any).balance_due === 'number'
+        ? Math.max(0, Number((ro as any).balance_due))
+        : Math.max(0, grandTotal - paidAmount);
 
     const childTailoringOrders = db.getData().orders
       .filter(o => o.parentCartOrderNumber === ro.order_number)
@@ -106,6 +143,25 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
       ? 'নিজস্ব কাপড়ে সেলাই'
       : 'রেডিমেড পোশাক';
 
+    const pricingInfo = resolveDeliveryPricing({
+      district: ro.district,
+      thana: ro.thana,
+      area: ro.area,
+      freePickupZoneId: (ro as any).free_pickup_zone_id,
+      oxygenZoneId: (ro as any).oxygen_zone_id,
+      customerLat: (ro as any).customer_lat,
+      customerLng: (ro as any).customer_lng,
+      orderSubtotal: Number(ro.subtotal || grandTotal),
+      settings,
+    });
+    const deliveryEst = resolveEstimatedDeliveryDays({
+      hasTailoredItems: hasTailored,
+      isMixedOrder: isMixed,
+      deliveryPreference: ro.delivery_preference || 'combined',
+      tier: pricingInfo.tier,
+      stitchingDays: settings?.standardDays,
+    });
+
     return {
       id: ro.id,
       orderNumber: ro.order_number,
@@ -119,8 +175,8 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
       createdAt: ro.created_at,
       garment: {
         id: ro.items[0]?.product_id || 'ready-made',
-        nameEn: ro.items.map(i => `${i.product_name_en} (${i.selected_size})`).join(', ') || 'Ready-Made Garment',
-        nameBn: ro.items.map(i => `${i.product_name_bn || i.product_name_en} (${i.selected_size})`).join(', ') || 'রেডিমেড পোশাক',
+        nameEn: ro.items.map(i => `${i.product_name_en}${i.selected_size ? ` (${i.selected_size})` : ''}`).join(', ') || 'Ready-Made Garment',
+        nameBn: ro.items.map(i => `${i.product_name_bn || i.product_name_en}${i.selected_size ? ` (${i.selected_size})` : ''}`).join(', ') || 'রেডিমেড পোশাক',
         gender: 'men',
         basePrice: grandTotal,
         image: ro.items[0]?.product_image || '/images/ready-made/panjabi-front.jpg'
@@ -133,17 +189,30 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
         fullName: ro.customer_name,
         phone: ro.customer_phone,
         division: ro.district,
+        district: ro.district,
+        thana: ro.thana || '',
         area: ro.area || ro.district,
         streetAddress: ro.delivery_address
       },
-      deliveryUrgency: ro.delivery_method,
-      deliveryMode: (ro as any).deliveryMode || ((ro.district || '').toLowerCase().includes('chattogram') ? 'local_rider' : 'nationwide_courier'),
-      courierName: (ro as any).courierName || '',
-      courierTrackingNumber: (ro as any).courierTrackingNumber || (ro as any).trackingNumber || '',
-      estimatedDeliveryDate: new Date(new Date(ro.created_at).getTime() + (hasTailored ? 4 : 3) * 86400000).toISOString().split('T')[0],
+      deliveryUrgency: ro.delivery_method || 'standard',
+      deliveryTier: pricingInfo.tier,
+      deliveryMode: (ro as any).deliveryMode || (pricingInfo.tier === 'local_zone' ? 'local_rider' : 'nationwide_courier'),
+      courierName: (ro as any).courierName || (ro as any).courier_name || '',
+      courierTrackingNumber: (ro as any).courierTrackingNumber || (ro as any).tracking_number || (ro as any).trackingNumber || '',
+      estimatedDeliveryDate: new Date(new Date(ro.created_at).getTime() + deliveryEst.maxDays * 86400000).toISOString().split('T')[0],
+      estimatedDeliveryLabelEn: deliveryEst.labelEn,
+      estimatedDeliveryLabelBn: deliveryEst.labelBn,
+      deliveryFee: Number(ro.delivery_fee ?? 0),
+      doorstepPickupFee: Number(ro.delivery_fee ?? 0),
+      discountAmount: Number(ro.discount ?? 0),
+      appliedPromoCode: ro.coupon_code || undefined,
       grandTotal,
       paidAmount,
+      advancePaid: paidAmount,
+      balanceDue: dueAmount,
       dueAmount,
+      advanceOption: (ro as any).advance_option || 'full',
+      payableAmount: Number((ro as any).payable_amount ?? (dueAmount > 0 ? dueAmount : grandTotal)),
       paymentMethod: ro.payment_method,
       paymentStatus: ro.payment_status,
       currentStage: stageMap[ro.order_status] || 'fabric_received_at_shop',

@@ -326,6 +326,9 @@ export interface TailorOrder {
   deliveryAddress?: DeliveryAddress;
   deliveryUrgency: DeliveryUrgency;
   estimatedDeliveryDate: string;
+  estimatedDeliveryLabelEn?: string;
+  estimatedDeliveryLabelBn?: string;
+  deliveryTier?: 'local_zone' | 'chattogram_district' | 'outside_chattogram';
   distanceFromShopKm?: number;
   deliveryMode?: 'local_rider' | 'nationwide_courier';
   courierName?: string;
@@ -338,6 +341,7 @@ export interface TailorOrder {
   liningFee: number;
   deliverySpeedFee: number;
   doorstepPickupFee: number;
+  deliveryFee?: number;
   discountAmount: number;
   appliedPromoCode?: string;
   grandTotal: number;
@@ -348,7 +352,9 @@ export interface TailorOrder {
   advanceOption?: 'full' | 'advance';
   advancePercent?: number;
   advancePaid?: number;
+  paidAmount?: number;
   balanceDue?: number;
+  dueAmount?: number;
   payableAmount?: number;
   latestTranId?: string;
   refundedAmount?: number;
