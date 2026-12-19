@@ -292,6 +292,7 @@ export interface ReadyMadeOrder {
   customer_phone: string;
   delivery_address: string;
   district: string;
+  thana?: string;
   area: string;
   delivery_method: 'standard' | 'express';
   delivery_preference?: DeliveryPreference;

@@ -10,7 +10,6 @@ import {
   ShoppingBag,
   Check,
   ChevronRight,
-  SlidersHorizontal,
   Sparkles,
   AlertCircle,
   Truck,
@@ -21,7 +20,6 @@ import {
 import {
   ReadyMadeProduct,
   ProductVariant,
-  SelectedCustomization,
 } from '../types/readyMade';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { useTailor } from '../context/TailorContext';
@@ -52,10 +50,6 @@ function getVariantAvailableStock(variant?: ProductVariant | null): number {
   return Math.max(0, (variant.stock_quantity || 0) - (variant.reserved_quantity || 0));
 }
 
-function stripInlinePriceTag(label: string): string {
-  return (label || '').replace(/\s*\(\s*\+?\s*৳[\d০-৯,]+\s*\)\s*$/u, '').trim();
-}
-
 export const ReadyMadeDetailPage: React.FC = () => {
   const { currentPath, navigate, goBack, getCatalogUrl } = useRouter();
   const { t, lang, shopSettings } = useTailor();
@@ -74,7 +68,6 @@ export const ReadyMadeDetailPage: React.FC = () => {
   const [activeImage, setActiveImage] = useState<string>('');
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [selectedColor, setSelectedColor] = useState<string>('');
-  const [selectedCustoms, setSelectedCustoms] = useState<Record<string, SelectedCustomization>>({});
   const [quantity, setQuantity] = useState(1);
   const [sizeChartOpen, setSizeChartOpen] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -130,27 +123,6 @@ export const ReadyMadeDetailPage: React.FC = () => {
           setSelectedSize('');
           setSelectedColor('');
         }
-
-        // Pre-select default options for customization groups
-        const defaultCustoms: Record<string, SelectedCustomization> = {};
-        if (prod.customization_groups && prod.customization_groups.length > 0) {
-          prod.customization_groups.forEach((group) => {
-            const defOpt =
-              group.options.find((o) => o.is_default) || (group.required ? group.options[0] : undefined);
-            if (defOpt) {
-              defaultCustoms[group.id] = {
-                group_id: group.id,
-                group_name_en: group.name_en,
-                group_name_bn: group.name_bn,
-                option_id: defOpt.id,
-                label_en: stripInlinePriceTag(defOpt.label_en),
-                label_bn: stripInlinePriceTag(defOpt.label_bn),
-                price_adjustment: defOpt.price_adjustment,
-              };
-            }
-          });
-        }
-        setSelectedCustoms(defaultCustoms);
 
         // Fetch related
         const relRes = await fetch(`/api/ready-made/products/${slug}/related`);
@@ -317,12 +289,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
   // Price calculations
   const basePrice = product.sale_price ?? product.base_price;
   const variantAdjustment = activeVariant ? activeVariant.price_adjustment : 0;
-  const selectedCustomsList = Object.values(selectedCustoms);
-  const customizationAdjustment = selectedCustomsList.reduce(
-    (sum, c) => sum + (c.price_adjustment || 0),
-    0
-  );
-  const liveUnitPrice = basePrice + variantAdjustment + customizationAdjustment;
+  const liveUnitPrice = basePrice + variantAdjustment;
   const liveTotalPrice = liveUnitPrice * quantity;
 
   // Live store 3-tier delivery info
@@ -351,7 +318,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
     const res = addToCart(
       product,
       activeVariant,
-      selectedCustomsList,
+      [],
       quantity,
       !openCheckout
     );
@@ -767,76 +734,6 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Ready-Made Product Customization Add-ons */}
-              {product.customization_groups && product.customization_groups.length > 0 && (
-                <div className="pt-3 border-t border-cream-300 space-y-4">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-purple-950 tracking-wide">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-purple-800" />
-                    <span>{t('Atelier Finishing & Add-ons', 'অতিরিক্ত কাস্টমাইজেশন')}</span>
-                  </div>
-
-                  {product.customization_groups.map((group) => {
-                    const activeOptId = selectedCustoms[group.id]?.option_id;
-                    return (
-                      <div key={group.id} className="space-y-1.5">
-                        <span className="text-xs font-semibold text-purple-950 block">
-                          {lang === 'bn' ? group.name_bn : group.name_en}
-                        </span>
-                        <div className="flex flex-wrap gap-2">
-                          {group.options.map((opt) => {
-                            const isSelected = activeOptId === opt.id;
-                            const cleanLabelEn = stripInlinePriceTag(opt.label_en);
-                            const cleanLabelBn = stripInlinePriceTag(opt.label_bn);
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => {
-                                  setSelectedCustoms((prev) => {
-                                    if (isSelected && !group.required) {
-                                      const copy = { ...prev };
-                                      delete copy[group.id];
-                                      return copy;
-                                    }
-                                    return {
-                                      ...prev,
-                                      [group.id]: {
-                                        group_id: group.id,
-                                        group_name_en: group.name_en,
-                                        group_name_bn: group.name_bn,
-                                        option_id: opt.id,
-                                        label_en: cleanLabelEn,
-                                        label_bn: cleanLabelBn,
-                                        price_adjustment: opt.price_adjustment,
-                                      },
-                                    };
-                                  });
-                                }}
-                                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer flex items-center gap-1.5 min-h-[38px] ${
-                                  isSelected
-                                    ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-2xs'
-                                    : 'bg-cream-100 text-purple-950 border-cream-300 hover:bg-cream-200'
-                                }`}
-                              >
-                                <span>{lang === 'bn' ? cleanLabelBn : cleanLabelEn}</span>
-                                {opt.price_adjustment > 0 && (
-                                  <span
-                                    className={`font-mono text-[11px] font-bold tabular-nums ${
-                                      isSelected ? 'text-amber-300' : 'text-purple-800'
-                                    }`}
-                                  >
-                                    +{formatPrice(opt.price_adjustment)}
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
             </div>
 
             {/* Quantity and Actions Bar */}

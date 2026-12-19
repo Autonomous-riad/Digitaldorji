@@ -18,6 +18,7 @@ import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT } from '../../utils/currency';
+import { matchBangladeshDistrictByName } from '../../utils/bangladeshGeoResolver';
 
 interface OrderSuccessModalProps {
   order: ReadyMadeOrder | null;
@@ -54,6 +55,43 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   const hasTailored = order.items.some((i) => i.item_type === 'tailored' || !!i.tailor_details);
   const isMixed = hasReadyMade && hasTailored;
 
+  const matchedDistrict = matchBangladeshDistrictByName(order.district);
+  const isChattogram =
+    matchedDistrict?.id === 'chattogram' ||
+    /chattogram|chittagong|চট্টগ্রাম/i.test(order.district || '');
+
+  const districtDisplay = matchedDistrict
+    ? lang === 'bn'
+      ? matchedDistrict.nameBn
+      : matchedDistrict.nameEn
+    : order.district;
+
+  const matchedThana = order.thana
+    ? matchedDistrict?.thanas.find(
+        (th) =>
+          th.id.toLowerCase() === order.thana!.trim().toLowerCase() ||
+          th.nameEn.toLowerCase() === order.thana!.trim().toLowerCase() ||
+          th.nameBn === order.thana!.trim()
+      )
+    : undefined;
+
+  const thanaDisplay = matchedThana
+    ? lang === 'bn'
+      ? matchedThana.nameBn
+      : matchedThana.nameEn
+    : order.thana?.trim() || '';
+
+  const addressLineParts: string[] = [];
+  if (order.area?.trim()) addressLineParts.push(order.area.trim());
+  if (
+    thanaDisplay &&
+    !addressLineParts.some((p) => p.toLowerCase() === thanaDisplay.toLowerCase()) &&
+    (!matchedThana || !addressLineParts.some((p) => p.toLowerCase() === matchedThana.nameEn.toLowerCase()))
+  ) {
+    addressLineParts.push(thanaDisplay);
+  }
+  if (districtDisplay) addressLineParts.push(districtDisplay);
+
   const formatSlot = (slot?: string) => {
     if (slot === 'morning') return t('Morning (10AM – 1PM)', 'সকাল (১০টা – ১টা)');
     if (slot === 'afternoon') return t('Afternoon (2PM – 5PM)', 'দুপুর (২টা – ৫টা)');
@@ -61,7 +99,49 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
     return slot || '';
   };
 
+  const formatPaymentMethod = (method?: string) => {
+    switch (method) {
+      case 'cod':
+        return t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি');
+      case 'bkash':
+        return t('bKash', 'বিকাশ');
+      case 'nagad':
+        return t('Nagad', 'নগদ');
+      case 'card':
+        return t('Card / Online', 'কার্ড / অনলাইন');
+      default:
+        return method ? method.toUpperCase() : t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি');
+    }
+  };
+
+  const formatPaymentStatus = (status?: string, method?: string) => {
+    switch (status) {
+      case 'paid':
+        return t('Paid', 'পরিশোধিত');
+      case 'advance_paid':
+        return t('Advance Paid', 'অ্যাডভান্স পরিশোধিত');
+      case 'failed':
+        return t('Payment Failed', 'পেমেন্ট ব্যর্থ');
+      case 'refunded':
+        return t('Refunded', 'রিফান্ড সম্পন্ন');
+      case 'pending':
+      default:
+        return method === 'cod'
+          ? t('Pay on Delivery', 'ডেলিভারিতে পরিশোধ')
+          : t('Payment Pending', 'পেমেন্ট অপেক্ষমাণ');
+    }
+  };
+
   const formatPrice = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
+
+  const hasAdvanceSplit =
+    (order.payment_status === 'advance_paid' || order.advance_option === 'advance') &&
+    Number(order.balance_due ?? 0) > 0;
+  const advancePaidAmount =
+    order.payment_status === 'advance_paid'
+      ? Number(order.advance_paid ?? order.payable_amount ?? 0)
+      : Number(order.payable_amount ?? order.advance_paid ?? 0);
+  const remainingCodAmount = Number(order.balance_due ?? Math.max(0, order.total - advancePaidAmount));
 
   return (
     <ViewportPortal>
@@ -103,8 +183,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
               <button
                 type="button"
                 onClick={copyOrderNumber}
-                className="p-1 hover:bg-[#DCE0E6] rounded text-[#434C5E] hover:text-[#1E2530] transition-colors cursor-pointer"
+                className="p-1.5 -m-0.5 hover:bg-[#DCE0E6] rounded text-[#434C5E] hover:text-[#1E2530] transition-colors cursor-pointer"
                 title={t('Copy Order Number', 'কপি করুন')}
+                aria-label={t('Copy Order Number', 'অর্ডার নম্বর কপি করুন')}
               >
                 {copied ? <Check className="w-3.5 h-3.5 text-[#166534]" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
@@ -122,10 +203,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                 </p>
                 <p className="font-semibold text-[#1E2530]">{order.customer_name}</p>
                 <p className="text-[#434C5E] line-clamp-2">{order.delivery_address}</p>
-                <p className="text-[#434C5E]">
-                  {order.area ? `${order.area}, ` : ''}
-                  {order.district}
-                </p>
+                <p className="text-[#434C5E]">{addressLineParts.join(', ')}</p>
               </div>
 
               <div>
@@ -133,17 +211,22 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                   <Phone className="w-3.5 h-3.5 text-[#2C3A52]" />
                   <span>{t('Contact & Fulfillment', 'যোগাযোগ ও ডেলিভারি')}</span>
                 </p>
-                <p className="text-[#1E2530] font-mono">{order.customer_phone}</p>
+                <p className="text-[#1E2530] font-mono tabular-nums">{order.customer_phone}</p>
                 <p className="mt-1">
                   <span>{t('Payment:', 'পেমেন্ট:')}</span>{' '}
-                  <strong className="uppercase text-[#1E2530]">{order.payment_method}</strong> · {order.payment_status}
+                  <strong className="text-[#1E2530]">{formatPaymentMethod(order.payment_method)}</strong> ·{' '}
+                  <span className="font-medium text-[#2C3A52]">
+                    {formatPaymentStatus(order.payment_status, order.payment_method)}
+                  </span>
                 </p>
                 <p>
-                  <span>{t('Speed:', 'গতি:')}</span>{' '}
+                  <span>{t('Delivery:', 'ডেলিভারি:')}</span>{' '}
                   <span className="font-semibold text-[#2C3A52]">
-                    {order.delivery_method === 'express'
-                      ? t('Express (24–48 hrs)', 'এক্সপ্রেস (২৪–৪৮ ঘণ্টা)')
-                      : t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')}
+                    {t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')} (
+                    {isChattogram
+                      ? t('1–2 Days', '১–২ দিন')
+                      : t('3–5 Days', '৩–৫ দিন')}
+                    )
                   </span>
                 </p>
                 {isMixed && order.delivery_preference && (
@@ -224,7 +307,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                           </p>
                         </div>
                       </div>
-                      <div className="text-right shrink-0 font-bold text-[#1E2530] text-xs tabular-nums">
+                      <div className="text-right shrink-0 font-bold text-[#1E2530] text-xs font-mono tabular-nums">
                         {formatPrice(item.total_price)}
                       </div>
                     </div>
@@ -237,45 +320,64 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
             <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1.5 text-xs tabular-nums">
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Items Subtotal', 'পণ্যের মূল্য')}</span>
-                <span>{formatPrice(order.subtotal)}</span>
+                <span className="font-mono">{formatPrice(order.subtotal)}</span>
               </div>
               {order.customization_total > 0 && (
                 <div className="flex justify-between text-[#2C3A52]">
                   <span>{t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}</span>
-                  <span>+{formatPrice(order.customization_total)}</span>
+                  <span className="font-mono">+{formatPrice(order.customization_total)}</span>
                 </div>
               )}
               <div className="flex justify-between text-[#434C5E]">
                 <span>{t('Single Delivery Fee', 'একক ডেলিভারি ফি')}</span>
-                <span>{order.delivery_fee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(order.delivery_fee)}</span>
+                <span className="font-mono">
+                  {order.delivery_fee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(order.delivery_fee)}
+                </span>
               </div>
               {order.discount > 0 && (
                 <div className="flex justify-between text-[#166534] font-semibold">
                   <span>
-                    {t('Discount', 'ছাড়')} ({order.coupon_code})
+                    {t('Discount', 'ছাড়')} {order.coupon_code ? `(${order.coupon_code})` : ''}
                   </span>
-                  <span>-{formatPrice(order.discount)}</span>
+                  <span className="font-mono">-{formatPrice(order.discount)}</span>
                 </div>
               )}
               <div className="flex justify-between text-sm font-extrabold text-[#1E2530] pt-2 border-t border-[#DCE0E6]">
                 <span>{t('Grand Total', 'সর্বমোট বিল')}</span>
-                <span className="text-base font-serif-title">{formatPrice(order.total)}</span>
+                <span className="text-base font-mono font-bold">{formatPrice(order.total)}</span>
               </div>
+
+              {hasAdvanceSplit && (
+                <div className="pt-2 mt-1 border-t border-dashed border-[#C5CBD4] space-y-1 text-xs">
+                  <div className="flex justify-between text-[#166534] font-semibold">
+                    <span>
+                      {order.payment_status === 'advance_paid'
+                        ? t('Advance Paid Online', 'অনলাইনে অ্যাডভান্স পরিশোধিত')
+                        : t('Advance Due Online', 'অনলাইনে অ্যাডভান্স প্রদেয়')}
+                    </span>
+                    <span className="font-mono tabular-nums">{formatPrice(advancePaidAmount)}</span>
+                  </div>
+                  <div className="flex justify-between text-[#2C3A52] font-semibold">
+                    <span>{t('Remaining Cash on Delivery', 'ডেলিভারিতে বাকি প্রদেয় (COD)')}</span>
+                    <span className="font-mono tabular-nums">{formatPrice(remainingCodAmount)}</span>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
           {/* Footer actions */}
-          <div className="p-4 sm:p-5 bg-[#EFECE6] border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-3">
+          <div className="p-4 sm:p-5 bg-[#EFECE6] border-t border-[#DCE0E6] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
             <button
               type="button"
               onClick={handlePrint}
-              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#1E2530] hover:bg-[#DCE0E6]/60 rounded-xl transition-colors cursor-pointer"
+              className="min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#1E2530] hover:bg-[#DCE0E6]/60 rounded-xl transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>{t('Print Receipt', 'রিসিট প্রিন্ট')}</span>
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -286,7 +388,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                     )}`
                   );
                 }}
-                className="flex items-center gap-1.5 px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+                className="min-h-[44px] flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors shadow-2xs cursor-pointer"
               >
                 <Truck className="w-3.5 h-3.5" />
                 <span>{t('Live Tracking', 'লাইভ ট্র্যাকিং')}</span>
@@ -298,7 +400,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                   onClose();
                   navigate('/ready-made');
                 }}
-                className="flex items-center gap-1 px-4 py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="min-h-[44px] flex items-center justify-center gap-1 px-4 py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >
                 <span>{t('Continue Shopping', 'আরও দেখুন')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />

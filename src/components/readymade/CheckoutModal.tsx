@@ -17,7 +17,9 @@ import {
   Scissors,
   BookmarkCheck,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Tag,
+  Check
 } from 'lucide-react';
 import { useReadyMadeCart } from '../../context/ReadyMadeCartContext';
 import { useTailor } from '../../context/TailorContext';
@@ -34,7 +36,7 @@ import {
   resolveDeliveryPricing,
   evaluateAdminServiceArea
 } from '../../utils/geoDistance';
-import { BANGLADESH_64_DISTRICTS } from '../../data/bangladeshGeo';
+import { BANGLADESH_64_DISTRICTS, DistrictGeo } from '../../data/bangladeshGeo';
 import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from '../maps/StoreFreeZoneMap';
 import {
   getCoordinatesForBangladeshSelection,
@@ -51,14 +53,34 @@ import {
 } from '../../utils/shopFabricAdvance';
 
 const PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
-const BD_DISTRICTS = [
-  ...PRIORITY_DISTRICTS.filter((name) =>
-    BANGLADESH_64_DISTRICTS.some((d) => d.nameEn.toLowerCase() === name.toLowerCase())
+const ORDERED_BD_DISTRICTS: DistrictGeo[] = [
+  ...PRIORITY_DISTRICTS
+    .map((name) => BANGLADESH_64_DISTRICTS.find((d) => d.nameEn.toLowerCase() === name.toLowerCase()))
+    .filter((d): d is DistrictGeo => Boolean(d)),
+  ...BANGLADESH_64_DISTRICTS.filter(
+    (d) => !PRIORITY_DISTRICTS.some((p) => p.toLowerCase() === d.nameEn.toLowerCase())
   ),
-  ...BANGLADESH_64_DISTRICTS.map((d) => d.nameEn).filter(
-    (name) => !PRIORITY_DISTRICTS.some((p) => p.toLowerCase() === name.toLowerCase())
-  )
 ];
+
+const normalizeBdPhone = (raw: string): string =>
+  String(raw || '')
+    .replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
+    .replace(/[\s\-()]/g, '')
+    .trim();
+
+const findDistrictGeo = (nameOrId?: string | null): DistrictGeo | undefined => {
+  if (!nameOrId) return undefined;
+  const q = nameOrId.trim().toLowerCase();
+  if (q === 'chittagong' || q === 'চট্টগ্রাম') {
+    return BANGLADESH_64_DISTRICTS.find((d) => d.id === 'chattogram');
+  }
+  if (q === 'comilla' || q === 'কুমিল্লা') {
+    return BANGLADESH_64_DISTRICTS.find((d) => d.id === 'cumilla');
+  }
+  return BANGLADESH_64_DISTRICTS.find(
+    (d) => d.id.toLowerCase() === q || d.nameEn.toLowerCase() === q || d.nameBn === nameOrId.trim()
+  );
+};
 
 interface SavedAddressItem {
   id: string;
@@ -90,6 +112,9 @@ export const CheckoutModal: React.FC = () => {
     customizationSubtotal,
     appliedCoupon,
     couponDiscount,
+    couponError,
+    applyCoupon,
+    removeCoupon,
     getDeliveryFee,
     getGrandTotal,
     hasReadyMadeItems,
@@ -108,13 +133,17 @@ export const CheckoutModal: React.FC = () => {
       ),
     [shopSettings?.freePickupZones]
   );
+  const pickupZonesList = useMemo(
+    () => (enabledAdminZones.length > 0 ? enabledAdminZones : OXYGEN_CHATTOGRAM_ZONES),
+    [enabledAdminZones]
+  );
   const firstLocalZone = enabledAdminZones[0];
 
   const [customerName, setCustomerName] = useState(user?.name || '');
   const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
-  const [customerEmail, setCustomerEmail] = useState(user?.email || '');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [district, setDistrict] = useState('Chattogram');
+  const [thana, setThana] = useState(firstLocalZone?.id || 'oxygen_bayazid');
   const [area, setArea] = useState(firstLocalZone?.nameEn || 'Oxygen Mor & Bayazid Bostami Center');
   const [oxygenZoneId, setOxygenZoneId] = useState(firstLocalZone?.id || 'oxygen_mor');
   const [showDeliveryMap, setShowDeliveryMap] = useState(false);
@@ -131,24 +160,39 @@ export const CheckoutModal: React.FC = () => {
   const [pickupDate, setPickupDate] = useState<string>(getTomorrowDateStr);
   const [pickupSlot, setPickupSlot] = useState<'morning' | 'afternoon' | 'evening'>('morning');
   const [differentPickupAddress, setDifferentPickupAddress] = useState(false);
-  const [pickupZoneId, setPickupZoneId] = useState(firstLocalZone?.id || 'oxygen_mor');
-  const [pickupArea, setPickupArea] = useState(firstLocalZone?.nameEn || 'Oxygen Mor & Bayazid Bostami Center');
+  const [pickupZoneId, setPickupZoneId] = useState(pickupZonesList[0]?.id || 'oxygen_mor');
+  const [pickupArea, setPickupArea] = useState(pickupZonesList[0]?.nameEn || 'Oxygen Mor & Bayazid Bostami Center');
   const [pickupAddress, setPickupAddress] = useState('');
 
   // Saved Addresses State (for logged-in users)
   const [savedAddresses, setSavedAddresses] = useState<SavedAddressItem[]>([]);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
 
-  // Payment & Notes
+  // Payment, Collapsible Coupon & Notes
   const [paymentMethod, setPaymentMethod] = useState<'cod' | 'bkash' | 'nagad' | 'card'>('cod');
   const [paymentPlan, setPaymentPlan] = useState<'advance_cod' | 'full_online'>('advance_cod');
+  const [isCouponOpen, setIsCouponOpen] = useState(false);
+  const [couponCodeInput, setCouponCodeInput] = useState('');
+  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const [notes, setNotes] = useState('');
 
-  // Submission State
+  // Submission State & Focus Refs
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<ReadyMadeOrder | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const phoneInputRef = useRef<HTMLInputElement>(null);
+  const addressInputRef = useRef<HTMLTextAreaElement>(null);
+
+  const selectedDistrictGeo = useMemo(
+    () => findDistrictGeo(district) || BANGLADESH_64_DISTRICTS[0],
+    [district]
+  );
+  const chattogramOutsideThanas = useMemo(() => {
+    const ctg = findDistrictGeo('chattogram');
+    return (ctg?.thanas || []).filter((th) => th.id !== 'oxygen_bayazid');
+  }, []);
 
   const isMixedOrder = hasReadyMadeItems && hasTailoredItems;
 
@@ -193,37 +237,72 @@ export const CheckoutModal: React.FC = () => {
     setDeliveryLng(undefined);
     setDeliveryFormattedAddress(undefined);
     setDeliveryRouteSummary(undefined);
-    const normDist = (addr.district || '').toLowerCase();
-    const matchedDistrict =
-      normDist === 'chittagong'
-        ? 'Chattogram'
-        : normDist === 'comilla'
-        ? 'Cumilla'
-        : BD_DISTRICTS.find((d) => d.toLowerCase() === normDist) || 'Chattogram';
+    const matchedGeo = findDistrictGeo(addr.district);
+    const matchedDistrict = matchedGeo?.nameEn || 'Chattogram';
     setDistrict(matchedDistrict);
-    setArea(addr.area || '');
     const streetFull = [addr.street, addr.landmark].filter(Boolean).join(', ');
     setDeliveryAddress(streetFull);
+
     let nextZoneId = '';
+    let nextThanaId = '';
+    const areaLower = (addr.area || '').trim().toLowerCase();
+    const thanaLower = (addr.thana || '').trim().toLowerCase();
+
     if (matchedDistrict === 'Chattogram') {
-      const areaLower = (addr.area || '').toLowerCase();
       const matchedZone = enabledAdminZones.find(
         (z) =>
-          z.nameEn.toLowerCase().includes(areaLower) ||
-          (areaLower && areaLower.includes(z.nameEn.toLowerCase().split(',')[0]))
+          (areaLower && z.nameEn.toLowerCase().includes(areaLower)) ||
+          (areaLower && areaLower.includes(z.nameEn.toLowerCase().split(',')[0])) ||
+          (thanaLower && z.id.toLowerCase() === thanaLower)
       );
       if (matchedZone) {
         nextZoneId = matchedZone.id;
+        nextThanaId = matchedZone.id;
         setOxygenZoneId(matchedZone.id);
+        setThana(matchedZone.id);
+        setArea(matchedZone.nameEn);
       } else {
         nextZoneId = '__outside_local__';
         setOxygenZoneId('__outside_local__');
+        const matchedThana = (matchedGeo?.thanas || []).find(
+          (th) =>
+            (thanaLower && (th.id.toLowerCase() === thanaLower || th.nameEn.toLowerCase().includes(thanaLower))) ||
+            (areaLower && th.nameEn.toLowerCase().includes(areaLower))
+        );
+        if (matchedThana) {
+          nextThanaId = matchedThana.id;
+          setThana(matchedThana.id);
+          setArea(matchedThana.nameEn);
+        } else {
+          setThana('__other__');
+          setArea(addr.area || '');
+        }
       }
     } else {
       setOxygenZoneId('');
+      const matchedThana = (matchedGeo?.thanas || []).find(
+        (th) =>
+          (thanaLower && (th.id.toLowerCase() === thanaLower || th.nameEn.toLowerCase().includes(thanaLower))) ||
+          (areaLower && (th.nameEn.toLowerCase().includes(areaLower) || areaLower.includes(th.nameEn.toLowerCase())))
+      );
+      if (matchedThana) {
+        nextThanaId = matchedThana.id;
+        setThana(matchedThana.id);
+        setArea(matchedThana.nameEn);
+      } else if (addr.area) {
+        setThana('__other__');
+        setArea(addr.area);
+      } else {
+        const firstTh = matchedGeo?.thanas?.[0];
+        nextThanaId = firstTh?.id || '__other__';
+        setThana(nextThanaId);
+        setArea(firstTh?.nameEn || '');
+      }
     }
+
     const targetCoords = getCoordinatesForBangladeshSelection({
       district: matchedDistrict,
+      thana: nextThanaId && nextThanaId !== '__other__' ? nextThanaId : undefined,
       freePickupZoneId: nextZoneId && nextZoneId !== '__outside_local__' ? nextZoneId : undefined,
       configuredZones: enabledAdminZones,
     });
@@ -242,9 +321,8 @@ export const CheckoutModal: React.FC = () => {
     if (user) {
       if (!customerName) setCustomerName(user.name || '');
       if (!customerPhone) setCustomerPhone(user.phone || '');
-      if (!customerEmail) setCustomerEmail(user.email || '');
     }
-  }, [user, customerName, customerPhone, customerEmail]);
+  }, [user, customerName, customerPhone]);
 
   // Fetch saved addresses when modal opens for logged-in user
   useEffect(() => {
@@ -306,8 +384,10 @@ export const CheckoutModal: React.FC = () => {
       ? shopSettings.pickupServiceRadiusKm
       : DEFAULT_SERVICE_RADIUS_KM;
 
-  // Unified 3-tier delivery pricing synced with Admin local zones & optional Map Pin
+  // Unified 3-tier delivery pricing synced with Admin local zones, Thana & optional Map Pin
+  const effectiveThanaPayload = thana && thana !== '__other__' ? thana : undefined;
   const deliveryLocationDetails = {
+    thana: effectiveThanaPayload,
     area: area.trim(),
     freePickupZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
     oxygenZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
@@ -316,6 +396,7 @@ export const CheckoutModal: React.FC = () => {
   };
   const deliveryPricing = resolveDeliveryPricing({
     district,
+    thana: effectiveThanaPayload,
     area: area.trim(),
     freePickupZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
     oxygenZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
@@ -453,30 +534,51 @@ export const CheckoutModal: React.FC = () => {
       enabledAdminZones
     );
 
-    const matchedBdDistrictName =
-      BD_DISTRICTS.find(
-        (d) => d.toLowerCase() === (resolvedBD.districtNameEn || '').toLowerCase()
-      ) ||
-      resolvedBD.districtNameEn ||
-      'Chattogram';
+    const matchedGeo = findDistrictGeo(resolvedBD.districtId || resolvedBD.districtNameEn);
+    const matchedBdDistrictName = matchedGeo?.nameEn || resolvedBD.districtNameEn || 'Chattogram';
 
     if (adminEval.isInsideFreeZone) {
       setDistrict('Chattogram');
       if (adminEval.matchedCustomZone) {
         setOxygenZoneId(adminEval.matchedCustomZone.id);
+        setThana(adminEval.matchedCustomZone.id);
         setArea(adminEval.matchedCustomZone.nameEn);
       } else {
-        setOxygenZoneId(enabledAdminZones[0]?.id || 'oxygen_mor');
+        const fallbackZoneId = enabledAdminZones[0]?.id || 'oxygen_mor';
+        setOxygenZoneId(fallbackZoneId);
+        setThana(fallbackZoneId);
         setArea(resolvedBD.areaName || resolvedBD.thanaNameEn || sel.displayName || 'Oxygen Mor');
       }
     } else if (resolvedBD.districtId === 'chattogram') {
       setDistrict('Chattogram');
       setOxygenZoneId('__outside_local__');
-      setArea(resolvedBD.thanaNameEn || resolvedBD.areaName || sel.displayName || '');
+      const matchedCtgThana = chattogramOutsideThanas.find(
+        (th) =>
+          th.id === resolvedBD.thanaId ||
+          (resolvedBD.thanaNameEn && th.nameEn.toLowerCase().includes(resolvedBD.thanaNameEn.toLowerCase()))
+      );
+      if (matchedCtgThana) {
+        setThana(matchedCtgThana.id);
+        setArea(matchedCtgThana.nameEn);
+      } else {
+        setThana('__other__');
+        setArea(resolvedBD.thanaNameEn || resolvedBD.areaName || sel.displayName || '');
+      }
     } else {
       setDistrict(matchedBdDistrictName);
       setOxygenZoneId('');
-      setArea(resolvedBD.thanaNameEn || resolvedBD.areaName || sel.displayName || '');
+      const matchedThana = (matchedGeo?.thanas || []).find(
+        (th) =>
+          th.id === resolvedBD.thanaId ||
+          (resolvedBD.thanaNameEn && th.nameEn.toLowerCase().includes(resolvedBD.thanaNameEn.toLowerCase()))
+      );
+      if (matchedThana) {
+        setThana(matchedThana.id);
+        setArea(matchedThana.nameEn);
+      } else {
+        setThana('__other__');
+        setArea(resolvedBD.thanaNameEn || resolvedBD.areaName || sel.displayName || '');
+      }
     }
 
     if (sel.source === 'place_autocomplete' && sel.formattedAddress && !deliveryAddress.trim()) {
@@ -484,9 +586,23 @@ export const CheckoutModal: React.FC = () => {
     }
   };
 
-  const showFormError = (msg: string) => {
+  const showFormError = (msg: string, focusEl?: HTMLElement | null) => {
     setErrorMessage(msg);
     formRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    if (focusEl) {
+      window.setTimeout(() => focusEl.focus(), 180);
+    }
+  };
+
+  const handleApplyCheckoutCoupon = async () => {
+    const trimmed = couponCodeInput.trim();
+    if (!trimmed || isApplyingCoupon) return;
+    setIsApplyingCoupon(true);
+    const ok = await applyCoupon(trimmed);
+    setIsApplyingCoupon(false);
+    if (ok) {
+      setCouponCodeInput('');
+    }
   };
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
@@ -494,24 +610,39 @@ export const CheckoutModal: React.FC = () => {
     setErrorMessage(null);
 
     if (!customerName.trim()) {
-      showFormError(t('Please enter your full name', 'দয়া করে আপনার পূর্ণ নাম লিখুন'));
-      return;
-    }
-
-    const cleanPhone = customerPhone.replace(/\s+/g, '');
-    const bdPhoneRegex = /^(?:\+88|88)?(01[3-9]\d{8})$/;
-    if (!bdPhoneRegex.test(cleanPhone)) {
       showFormError(
-        t(
-          'Please enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678)',
-          'দয়া করে একটি সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)'
-        )
+        t('Please enter your full name', 'দয়া করে আপনার পূর্ণ নাম লিখুন'),
+        nameInputRef.current
       );
       return;
     }
 
-    if (!deliveryAddress.trim() || deliveryAddress.trim().length < 8) {
-      showFormError(t('Please enter a detailed delivery address', 'দয়া করে বিস্তারিত ডেলিভারি ঠিকানা দিন'));
+    const normalizedPhone = normalizeBdPhone(customerPhone);
+    const bdPhoneMatch = normalizedPhone.match(/^(?:\+?88)?(01[3-9]\d{8})$/);
+    if (!bdPhoneMatch) {
+      showFormError(
+        t(
+          'Please enter a valid 11-digit Bangladeshi mobile number (e.g. 01712345678)',
+          'দয়া করে একটি সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন ০১৭১২৩৪৫৬৭৮)'
+        ),
+        phoneInputRef.current
+      );
+      return;
+    }
+    const cleanPhone = bdPhoneMatch[1];
+
+    if (!area.trim()) {
+      showFormError(
+        t('Please select or enter your Thana / Area', 'দয়া করে আপনার থানা বা এলাকা নির্বাচন করুন')
+      );
+      return;
+    }
+
+    if (!deliveryAddress.trim() || deliveryAddress.trim().length < 6) {
+      showFormError(
+        t('Please enter a detailed delivery address', 'দয়া করে বিস্তারিত ডেলিভারি ঠিকানা দিন'),
+        addressInputRef.current
+      );
       return;
     }
 
@@ -551,9 +682,10 @@ export const CheckoutModal: React.FC = () => {
         idempotency_key: idempotencyKey,
         customer_name: customerName.trim(),
         customer_phone: cleanPhone,
-        customer_email: customerEmail.trim(),
+        customer_email: user?.email?.trim() || '',
         delivery_address: deliveryAddress.trim(),
         district,
+        thana: effectiveThanaPayload || area.trim(),
         area: area.trim(),
         oxygen_zone_id: district === 'Chattogram' ? oxygenZoneId : undefined,
         free_pickup_zone_id:
@@ -670,32 +802,44 @@ export const CheckoutModal: React.FC = () => {
     }
   };
 
+  const chattogramSelectValue =
+    oxygenZoneId && oxygenZoneId !== '__outside_local__'
+      ? `zone:${oxygenZoneId}`
+      : thana && thana !== '__other__' && chattogramOutsideThanas.some((th) => th.id === thana)
+      ? `thana:${thana}`
+      : '__other__';
+
+  const nonCtgSelectValue =
+    thana && selectedDistrictGeo.thanas.some((th) => th.id === thana) ? thana : '__other__';
+
+  const displayDistrictLabel = lang === 'bn' ? selectedDistrictGeo.nameBn : selectedDistrictGeo.nameEn;
+
   return (
     <ViewportPortal>
       <div
-        className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
+        className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 modal-backdrop-dorji overscroll-contain animate-fadeIn"
         onClick={(e) => {
           if (e.target === e.currentTarget) setIsCheckoutOpen(false);
         }}
       >
         <div
-          className="bg-[#FCFBF8] text-[#1E2530] rounded-2xl max-w-2xl w-full max-h-[94dvh] sm:max-h-[90dvh] flex flex-col shadow-2xl border border-[#C5CBD4] overflow-hidden animate-modalPop"
+          className="bg-[#FCFBF8] text-[#1E2530] rounded-none sm:rounded-2xl max-w-2xl w-full h-[100dvh] sm:h-auto sm:max-h-[90dvh] flex flex-col shadow-2xl sm:border border-[#C5CBD4] overflow-hidden animate-modalPop"
           role="dialog"
           aria-modal="true"
         >
-          {/* Modal Header */}
-          <div className="p-4 sm:p-5 border-b border-[#DCE0E6] flex items-center justify-between bg-[#EFECE6] sticky top-0 z-10 shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shadow-xs">
-                <Lock className="w-5 h-5" />
+          {/* Compact Top Header (<= 56px on mobile) */}
+          <div className="px-4 py-3 sm:px-5 sm:py-4 border-b border-[#DCE0E6] flex items-center justify-between bg-[#EFECE6] shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0">
+                <Lock className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-[#1E2530] leading-tight">
+              <div className="min-w-0">
+                <h2 className="text-sm sm:text-lg font-bold text-[#1E2530] leading-tight truncate">
                   {isMixedOrder
                     ? t('Unified Order Checkout', 'একীভূত অর্ডার চেকআউট')
                     : t('Secure Checkout', 'নিরাপদ চেকআউট')}
                 </h2>
-                <p className="text-xs text-[#434C5E] font-medium tabular-nums">
+                <p className="text-[11px] sm:text-xs text-[#434C5E] font-medium tabular-nums truncate">
                   {fmtNum(cartCount)} {cartCount === 1 ? t('item', 'টি আইটেম') : t('items', 'টি আইটেম')} ·{' '}
                   {t('Single delivery charge', 'একক ডেলিভারি চার্জ')}
                 </p>
@@ -705,65 +849,74 @@ export const CheckoutModal: React.FC = () => {
             <button
               type="button"
               onClick={() => setIsCheckoutOpen(false)}
-              className="p-2 text-[#434C5E] hover:text-[#1E2530] rounded-lg hover:bg-[#DCE0E6]/60 transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-[#434C5E] hover:text-[#1E2530] rounded-xl hover:bg-[#DCE0E6]/60 transition-colors cursor-pointer shrink-0"
               aria-label={t('Close checkout', 'চেকআউট বন্ধ করুন')}
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Compact Item Preview Strip */}
-          <div className="bg-[#F6F4EF] px-4 py-2.5 border-b border-[#DCE0E6] overflow-x-auto shrink-0 flex items-center gap-3">
-            <span className="text-[11px] font-bold text-[#434C5E] uppercase tracking-wider shrink-0">
-              {t('Items:', 'আইটেম:')}
-            </span>
-            <div className="flex items-center gap-2">
-              {cart.map((item, idx) => {
-                const isTailored = item.item_type === 'tailored' || !!item.tailor_details;
-                const isOwnFabric = isTailored && item.tailor_details?.fabricSource === 'customer_provided';
-                return (
-                  <div
-                    key={`${item.id}-${idx}`}
-                    className="flex items-center gap-2 bg-[#FCFBF8] px-2.5 py-1.5 rounded-lg border border-[#DCE0E6] text-xs shrink-0"
-                  >
-                    <img
-                      src={item.product_image}
-                      alt={item.product_name_en}
-                      className="w-7 h-7 rounded-md object-cover border border-[#DCE0E6] shrink-0"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="max-w-[140px] sm:max-w-[170px] truncate">
-                      <p className="font-bold text-[#1E2530] truncate text-[11px] leading-tight">
-                        {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
-                      </p>
-                      <p className="text-[10px] text-[#434C5E] truncate tabular-nums">
-                        {isTailored
-                          ? isOwnFabric
-                            ? t('Own Fabric', 'নিজস্ব কাপড়')
-                            : t('Store Fabric', 'স্টোর কাপড়')
-                          : `${item.selected_size || ''}${item.selected_color ? ` · ${item.selected_color}` : ''}`}
-                        <span className="font-bold text-[#1E2530] ml-1">×{fmtNum(item.quantity)}</span>
-                      </p>
+          {/* Scrollable Modal Body */}
+          <form
+            id="unified-checkout-form"
+            ref={formRef}
+            onSubmit={handleSubmitOrder}
+            noValidate
+            className="flex-1 overflow-y-auto px-4 py-4 sm:p-6 space-y-5"
+          >
+            {/* Compact Item Preview Strip (scrolls with form for max mobile viewport space) */}
+            <div className="bg-[#F6F4EF] px-3 py-2.5 rounded-xl border border-[#DCE0E6] overflow-x-auto flex items-center gap-2.5">
+              <span className="text-[11px] font-bold text-[#434C5E] shrink-0">
+                {t('Items:', 'আইটেম:')}
+              </span>
+              <div className="flex items-center gap-2">
+                {cart.map((item, idx) => {
+                  const isTailored = item.item_type === 'tailored' || !!item.tailor_details;
+                  const isOwnFabric = isTailored && item.tailor_details?.fabricSource === 'customer_provided';
+                  return (
+                    <div
+                      key={`${item.id}-${idx}`}
+                      className="flex items-center gap-2 bg-[#FCFBF8] px-2.5 py-1.5 rounded-lg border border-[#DCE0E6] text-xs shrink-0"
+                    >
+                      <img
+                        src={item.product_image}
+                        alt={item.product_name_en}
+                        className="w-7 h-7 rounded-md object-cover border border-[#DCE0E6] shrink-0"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="max-w-[140px] sm:max-w-[170px] truncate">
+                        <p className="font-bold text-[#1E2530] truncate text-[11px] leading-tight">
+                          {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
+                        </p>
+                        <p className="text-[10px] text-[#434C5E] truncate tabular-nums">
+                          {isTailored
+                            ? isOwnFabric
+                              ? t('Own Fabric', 'নিজস্ব কাপড়')
+                              : t('Store Fabric', 'স্টোর কাপড়')
+                            : `${item.selected_size || ''}${item.selected_color ? ` · ${item.selected_color}` : ''}`}
+                          <span className="font-bold text-[#1E2530] ml-1">×{fmtNum(item.quantity)}</span>
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
 
-          {/* Modal Body */}
-          <form ref={formRef} onSubmit={handleSubmitOrder} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
             {/* Error Alert */}
             {errorMessage && (
-              <div className="bg-red-50 border border-red-200 p-3.5 rounded-xl text-xs text-[#991B1B] flex items-start gap-2">
+              <div
+                role="alert"
+                className="bg-red-50 border border-red-200 p-3.5 rounded-xl text-xs text-[#991B1B] flex items-start gap-2"
+              >
                 <AlertCircle className="w-4 h-4 text-[#991B1B] shrink-0 mt-0.5" />
                 <span>{errorMessage}</span>
               </div>
             )}
 
-            {/* Section 1: Customer Contact */}
+            {/* Section 1: Customer Contact (Name & Phone only — fast Bangladesh checkout) */}
             <div className="space-y-3">
-              <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+              <h3 className="text-xs font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
                 <User className="w-3.5 h-3.5 text-[#2C3A52]" />
                 <span>{t('1. Customer Contact', '১. ক্রেতার যোগাযোগের তথ্য')}</span>
               </h3>
@@ -774,12 +927,13 @@ export const CheckoutModal: React.FC = () => {
                     {t('Full Name *', 'পূর্ণ নাম *')}
                   </label>
                   <input
+                    ref={nameInputRef}
                     type="text"
-                    required
+                    autoComplete="name"
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
-                    className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    className="w-full min-h-[44px] px-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                   />
                 </div>
 
@@ -788,30 +942,19 @@ export const CheckoutModal: React.FC = () => {
                     {t('Mobile Phone Number *', 'মোবাইল নম্বর *')}
                   </label>
                   <div className="relative">
-                    <Phone className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Phone className="w-3.5 h-3.5 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
                     <input
+                      ref={phoneInputRef}
                       type="tel"
-                      required
+                      inputMode="tel"
+                      autoComplete="tel"
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="01XXXXXXXXX"
-                      className="w-full h-10 pl-9 pr-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 font-mono"
+                      placeholder={t('01XXXXXXXXX', '০১XXXXXXXXX')}
+                      className="w-full min-h-[44px] pl-9 pr-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 font-mono tabular-nums"
                     />
                   </div>
                 </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                  {t('Email Address (Optional)', 'ইমেইল অ্যাড্রেস (ঐচ্ছিক)')}
-                </label>
-                <input
-                  type="email"
-                  value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
-                  placeholder="name@example.com"
-                  className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
-                />
               </div>
             </div>
 
@@ -819,15 +962,14 @@ export const CheckoutModal: React.FC = () => {
             <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
               <div className="flex items-start sm:items-center justify-between gap-2 flex-wrap">
                 <div>
-                  <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+                  <h3 className="text-xs font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-[#2C3A52]" />
                     <span>{t('2. Delivery Address', '২. ডেলিভারি ঠিকানা')}</span>
                   </h3>
-                  <p className="text-[11px] text-[#5C6677] mt-0.5 font-mono tabular-nums">
-                    {t(
-                      `Local Zone: ${deliveryPricing.localFee === 0 ? 'Free (৳0)' : formatPrice(deliveryPricing.localFee)} · Within Chittagong District: ${formatPrice(deliveryPricing.chattogramDistrictFee)} · Outside Chittagong: ${formatPrice(deliveryPricing.outsideChattogramFee)}`,
-                      `লোকাল জোন: ${deliveryPricing.localFee === 0 ? 'ফ্রি (৳০)' : formatPrice(deliveryPricing.localFee)} · চট্টগ্রাম জেলা: ${formatPrice(deliveryPricing.chattogramDistrictFee)} · চট্টগ্রামের বাইরে: ${formatPrice(deliveryPricing.outsideChattogramFee)}`
-                    )}
+                  <p className="text-[11px] text-[#5C6677] mt-0.5 tabular-nums">
+                    {district.toLowerCase().includes('chattogram')
+                      ? t('Standard Delivery · 1–2 Days (Chattogram)', 'স্ট্যান্ডার্ড ডেলিভারি · ১–২ দিন (চট্টগ্রাম)')
+                      : t('Standard Delivery · 3–5 Days (Nationwide)', 'স্ট্যান্ডার্ড ডেলিভারি · ৩–৫ দিন (সারাদেশে)')}
                   </p>
                 </div>
                 <span
@@ -840,8 +982,8 @@ export const CheckoutModal: React.FC = () => {
                       ? t('Local Zone · FREE (৳0)', 'লোকাল জোন · ফ্রি (৳০)')
                       : `${t('Local Zone', 'লোকাল জোন')} · ${formatPrice(standardDeliveryFee)}`
                     : deliveryPricing.tier === 'chattogram_district'
-                    ? `${t('Chittagong District', 'চট্টগ্রাম জেলা')} · ${formatPrice(standardDeliveryFee)}`
-                    : `${district} · ${formatPrice(standardDeliveryFee)}`}
+                    ? `${t('Chattogram District', 'চট্টগ্রাম জেলা')} · ${formatPrice(standardDeliveryFee)}`
+                    : `${displayDistrictLabel} · ${formatPrice(standardDeliveryFee)}`}
                 </span>
               </div>
 
@@ -977,12 +1119,13 @@ export const CheckoutModal: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                    {t('District *', 'জেলা *')}
+                    {t('District (64 Districts) *', 'জেলা (৬৪ জেলা) *')}
                   </label>
                   <select
                     value={district}
                     onChange={(e) => {
                       const nextDist = e.target.value;
+                      const nextGeo = findDistrictGeo(nextDist);
                       setSelectedAddressId(null);
                       setDistrict(nextDist);
                       setDeliveryLat(undefined);
@@ -993,27 +1136,38 @@ export const CheckoutModal: React.FC = () => {
                         const firstZ = enabledAdminZones[0];
                         if (firstZ) {
                           setOxygenZoneId(firstZ.id);
+                          setThana(firstZ.id);
                           setArea(firstZ.nameEn);
                           focusDeliveryMapOnSelection({
                             district: nextDist,
                             freePickupZoneId: firstZ.id,
                           });
                         } else {
+                          const firstCtgTh = chattogramOutsideThanas[0];
                           setOxygenZoneId('__outside_local__');
-                          setArea('');
-                          focusDeliveryMapOnSelection({ district: nextDist });
+                          setThana(firstCtgTh?.id || '__other__');
+                          setArea(firstCtgTh?.nameEn || '');
+                          focusDeliveryMapOnSelection({
+                            district: nextDist,
+                            thana: firstCtgTh?.id,
+                          });
                         }
                       } else {
                         setOxygenZoneId('');
-                        setArea('');
-                        focusDeliveryMapOnSelection({ district: nextDist });
+                        const firstTh = nextGeo?.thanas?.[0];
+                        setThana(firstTh?.id || '__other__');
+                        setArea(firstTh?.nameEn || '');
+                        focusDeliveryMapOnSelection({
+                          district: nextDist,
+                          thana: firstTh?.id,
+                        });
                       }
                     }}
-                    className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                   >
-                    {BD_DISTRICTS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
+                    {ORDERED_BD_DISTRICTS.map((d) => (
+                      <option key={d.id} value={d.nameEn}>
+                        {lang === 'bn' ? d.nameBn : d.nameEn}
                       </option>
                     ))}
                   </select>
@@ -1022,47 +1176,68 @@ export const CheckoutModal: React.FC = () => {
                 {district === 'Chattogram' ? (
                   <div>
                     <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                      {t('Delivery Area (Chattogram) *', 'ডেলিভারি এলাকা (চট্টগ্রাম) *')}
+                      {t('Area / Thana (Chattogram) *', 'এলাকা / থানা (চট্টগ্রাম) *')}
                     </label>
                     <select
-                      value={oxygenZoneId}
+                      value={chattogramSelectValue}
                       onChange={(e) => {
-                        const zId = e.target.value;
+                        const val = e.target.value;
                         setSelectedAddressId(null);
-                        setOxygenZoneId(zId);
                         setDeliveryLat(undefined);
                         setDeliveryLng(undefined);
                         setDeliveryFormattedAddress(undefined);
                         setDeliveryRouteSummary(undefined);
-                        if (zId === '__outside_local__') {
-                          setArea('');
-                          focusDeliveryMapOnSelection({ district: 'Chattogram' });
-                        } else {
+                        if (val.startsWith('zone:')) {
+                          const zId = val.slice(5);
+                          setOxygenZoneId(zId);
+                          setThana(zId);
                           const zObj = enabledAdminZones.find((z) => z.id === zId);
                           if (zObj) setArea(zObj.nameEn);
                           focusDeliveryMapOnSelection({
                             district: 'Chattogram',
                             freePickupZoneId: zId,
                           });
+                        } else if (val.startsWith('thana:')) {
+                          const thId = val.slice(6);
+                          setOxygenZoneId('__outside_local__');
+                          setThana(thId);
+                          const thObj = chattogramOutsideThanas.find((th) => th.id === thId);
+                          setArea(thObj?.nameEn || '');
+                          focusDeliveryMapOnSelection({
+                            district: 'Chattogram',
+                            thana: thId,
+                          });
+                        } else {
+                          setOxygenZoneId('__outside_local__');
+                          setThana('__other__');
+                          setArea('');
+                          focusDeliveryMapOnSelection({ district: 'Chattogram' });
                         }
                       }}
-                      className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                      className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                     >
                       {enabledAdminZones.length > 0 && (
                         <optgroup label={t('Inside Local Delivery Zone', 'লোকাল ডেলিভারি জোনের ভেতরে')}>
                           {enabledAdminZones.map((z) => (
-                            <option key={z.id} value={z.id}>
+                            <option key={z.id} value={`zone:${z.id}`}>
                               {t(z.nameEn, z.nameBn)}
                             </option>
                           ))}
                         </optgroup>
                       )}
-                      <optgroup label={t('Outside Local Zone (Within Chittagong District)', 'লোকাল জোনের বাইরে (চট্টগ্রাম জেলা)')}>
-                        <option value="__outside_local__">
-                          {t(
-                            `Other Area in Chittagong District (+${formatPrice(deliveryPricing.chattogramDistrictFee)})`,
-                            `চট্টগ্রাম জেলার অন্যান্য এলাকা (+${formatPrice(deliveryPricing.chattogramDistrictFee)})`
-                          )}
+                      <optgroup
+                        label={t(
+                          `Chattogram District Thanas (${formatPrice(deliveryPricing.chattogramDistrictFee)})`,
+                          `চট্টগ্রাম জেলার অন্যান্য থানা (${formatPrice(deliveryPricing.chattogramDistrictFee)})`
+                        )}
+                      >
+                        {chattogramOutsideThanas.map((th) => (
+                          <option key={th.id} value={`thana:${th.id}`}>
+                            {lang === 'bn' ? th.nameBn : th.nameEn}
+                          </option>
+                        ))}
+                        <option value="__other__">
+                          {t('Other Area in Chattogram District...', 'চট্টগ্রাম জেলার অন্য এলাকা লিখুন...')}
                         </option>
                       </optgroup>
                     </select>
@@ -1070,38 +1245,58 @@ export const CheckoutModal: React.FC = () => {
                 ) : (
                   <div>
                     <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                      {t('Thana / Area *', 'থানা / এলাকা *')}
+                      {t('Thana / Upazila *', 'থানা / উপজেলা *')}
                     </label>
-                    <input
-                      type="text"
-                      required
-                      value={area}
+                    <select
+                      value={nonCtgSelectValue}
                       onChange={(e) => {
+                        const val = e.target.value;
                         setSelectedAddressId(null);
-                        setArea(e.target.value);
+                        setDeliveryLat(undefined);
+                        setDeliveryLng(undefined);
+                        setDeliveryFormattedAddress(undefined);
+                        setDeliveryRouteSummary(undefined);
+                        if (val === '__other__') {
+                          setThana('__other__');
+                          setArea('');
+                          focusDeliveryMapOnSelection({ district });
+                        } else {
+                          const thObj = selectedDistrictGeo.thanas.find((th) => th.id === val);
+                          setThana(val);
+                          setArea(thObj?.nameEn || '');
+                          focusDeliveryMapOnSelection({ district, thana: val });
+                        }
                       }}
-                      placeholder={t('e.g. Dhanmondi, Sylhet Sadar', 'যেমন: ধানমন্ডি, সিলেট সদর')}
-                      className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
-                    />
+                      className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    >
+                      {selectedDistrictGeo.thanas.map((th) => (
+                        <option key={th.id} value={th.id}>
+                          {lang === 'bn' ? th.nameBn : th.nameEn}
+                        </option>
+                      ))}
+                      <option value="__other__">
+                        {t('Other / Custom Area...', 'অন্যান্য এলাকা লিখুন...')}
+                      </option>
+                    </select>
                   </div>
                 )}
               </div>
 
-              {district === 'Chattogram' && oxygenZoneId === '__outside_local__' && (
+              {((district === 'Chattogram' && chattogramSelectValue === '__other__') ||
+                (district !== 'Chattogram' && nonCtgSelectValue === '__other__')) && (
                 <div>
                   <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                    {t('Thana / Area in Chittagong District *', 'চট্টগ্রাম জেলার থানা / এলাকা *')}
+                    {t('Enter Area / Upazila Name *', 'এলাকা / উপজেলার নাম লিখুন *')}
                   </label>
                   <input
                     type="text"
-                    required
                     value={area}
                     onChange={(e) => {
                       setSelectedAddressId(null);
                       setArea(e.target.value);
                     }}
-                    placeholder={t('e.g. Agrabad, GEC Circle, Halishahar, Patenga, Patiya', 'যেমন: আগ্রাবাদ, জিইসি, হালিশহর, পতেঙ্গা, পটিয়া')}
-                    className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    placeholder={t('e.g. Agrabad, Dhanmondi, Sylhet Sadar', 'যেমন: আগ্রাবাদ, ধানমন্ডি, সিলেট সদর')}
+                    className="w-full min-h-[44px] px-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                   />
                 </div>
               )}
@@ -1111,7 +1306,8 @@ export const CheckoutModal: React.FC = () => {
                   {t('House / Road / Detailed Address *', 'বাড়ি / রোড / বিস্তারিত ঠিকানা *')}
                 </label>
                 <textarea
-                  required
+                  ref={addressInputRef}
+                  autoComplete="street-address"
                   rows={2}
                   value={deliveryAddress}
                   onChange={(e) => {
@@ -1119,34 +1315,8 @@ export const CheckoutModal: React.FC = () => {
                     setDeliveryAddress(e.target.value);
                   }}
                   placeholder={t('House #, Road #, Flat/Apartment, Landmark', 'বাড়ি নং, রোড নং, ফ্ল্যাট, পরিচিত এলাকা')}
-                  className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 resize-none"
+                  className="w-full px-3.5 py-2.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 resize-none"
                 />
-              </div>
-
-              {/* Standard Delivery Summary */}
-              <div className="bg-[#F6F4EF] p-3.5 rounded-xl border border-[#DCE0E6] space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-bold text-[#1E2530]">
-                    {t('Delivery Method (Single Order Charge)', 'ডেলিভারি পদ্ধতি (একক ডেলিভারি চার্জ)')}
-                  </label>
-                </div>
-                <div className="p-3 rounded-xl text-left border border-[#2C3A52] bg-[#FCFBF8] text-xs text-[#1E2530]">
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="font-bold text-[#1E2530]">{t('Standard Delivery', 'স্ট্যান্ডার্ড ডেলিভারি')}</span>
-                    <span
-                      className={`font-mono text-xs tabular-nums ${
-                        standardDeliveryFee === 0 ? 'font-bold text-[#166534]' : 'font-bold text-[#1E2530]'
-                      }`}
-                    >
-                      {standardDeliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(standardDeliveryFee)}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#434C5E]">
-                    {district.toLowerCase().includes('chattogram')
-                      ? t('1–2 Days (Chattogram)', '১–২ দিন (চট্টগ্রাম)')
-                      : t('3–5 Days (Nationwide Courier)', '৩–৫ দিন (সারাদেশে কুরিয়ার)')}
-                  </p>
-                </div>
               </div>
             </div>
 
@@ -1233,14 +1403,15 @@ export const CheckoutModal: React.FC = () => {
                         onChange={(e) => {
                           const zId = e.target.value;
                           setPickupZoneId(zId);
-                          const zObj = OXYGEN_CHATTOGRAM_ZONES.find((z) => z.id === zId);
+                          const zObj = pickupZonesList.find((z) => z.id === zId);
                           if (zObj) setPickupArea(zObj.nameEn);
                         }}
-                        className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                        className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                       >
-                        {OXYGEN_CHATTOGRAM_ZONES.map((z) => (
+                        {pickupZonesList.map((z) => (
                           <option key={z.id} value={z.id}>
-                            {t(z.nameEn, z.nameBn)} (~{z.approxDistanceKm} km)
+                            {t(z.nameEn, z.nameBn)}
+                            {typeof z.approxDistanceKm === 'number' ? ` (~${fmtNum(z.approxDistanceKm)} km)` : ''}
                           </option>
                         ))}
                       </select>
@@ -1251,11 +1422,10 @@ export const CheckoutModal: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        required
                         value={pickupAddress}
                         onChange={(e) => setPickupAddress(e.target.value)}
                         placeholder={t('House #, Road #, Floor, Landmark', 'বাড়ি নং, রোড নং, তলা, পরিচিত স্থান')}
-                        className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                        className="w-full min-h-[44px] px-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                       />
                     </div>
                   </div>
@@ -1537,18 +1707,96 @@ export const CheckoutModal: React.FC = () => {
               )}
             </div>
 
-            {/* Section 4: Special Notes */}
-            <div className="pt-4 border-t border-[#DCE0E6]">
-              <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                {t('Special Order Notes (Optional)', 'বিশেষ কোনো নির্দেশিকা (ঐচ্ছিক)')}
-              </label>
-              <input
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder={t('e.g. Call before pickup/delivery, gift wrap requested', 'যেমন: ডেলিভারির আগে কল করবেন')}
-                className="w-full h-10 px-3.5 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
-              />
+            {/* Section 4: Collapsible Coupon Code & Optional Order Notes */}
+            <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
+              {/* Collapsible Promo / Coupon Code (works seamlessly for Buy Now & Cart) */}
+              <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] overflow-hidden">
+                {appliedCoupon ? (
+                  <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Check className="w-4 h-4 text-[#166534] shrink-0" />
+                      <div className="min-w-0">
+                        <span className="font-mono font-bold text-[#166534]">{appliedCoupon.code}</span>
+                        <span className="text-[#434C5E] ml-1.5 font-mono tabular-nums">
+                          {couponDiscount > 0
+                            ? `(-${formatPrice(couponDiscount)})`
+                            : t('Applied', 'প্রয়োগ হয়েছে')}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeCoupon()}
+                      className="min-h-[34px] px-2.5 text-xs font-semibold text-[#991B1B] hover:bg-red-50 rounded-lg transition-colors cursor-pointer shrink-0"
+                    >
+                      {t('Remove', 'সরান')}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsCouponOpen((prev) => !prev)}
+                      aria-expanded={isCouponOpen}
+                      className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between text-xs font-semibold text-[#1E2530] hover:bg-[#EFECE6]/70 transition-colors cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2">
+                        <Tag className="w-3.5 h-3.5 text-[#2C3A52]" />
+                        <span>{t('Have a promo / coupon code?', 'কুপন বা প্রোমো কোড আছে?')}</span>
+                      </span>
+                      {isCouponOpen ? (
+                        <ChevronUp className="w-4 h-4 text-[#434C5E]" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-[#434C5E]" />
+                      )}
+                    </button>
+
+                    {isCouponOpen && (
+                      <div className="px-3.5 pb-3.5 pt-1 space-y-2 border-t border-[#DCE0E6]">
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={couponCodeInput}
+                            onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleApplyCheckoutCoupon();
+                              }
+                            }}
+                            placeholder={t('Enter coupon code (e.g. EID2026)', 'কুপন কোড লিখুন (যেমন EID2026)')}
+                            className="flex-1 min-h-[42px] px-3 text-xs font-mono uppercase rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                          />
+                          <button
+                            type="button"
+                            disabled={isApplyingCoupon || !couponCodeInput.trim()}
+                            onClick={handleApplyCheckoutCoupon}
+                            className="min-h-[42px] px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 text-[#FCFBF8] text-xs font-bold transition-colors cursor-pointer shrink-0"
+                          >
+                            {isApplyingCoupon ? t('Checking...', 'যাচাই...') : t('Apply', 'প্রয়োগ')}
+                          </button>
+                        </div>
+                        {couponError && (
+                          <p className="text-[11px] text-[#991B1B] font-medium">{couponError}</p>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                  {t('Special Order Notes (Optional)', 'বিশেষ কোনো নির্দেশিকা (ঐচ্ছিক)')}
+                </label>
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder={t('e.g. Call before pickup/delivery, gift wrap requested', 'যেমন: ডেলিভারির আগে কল করবেন')}
+                  className="w-full min-h-[44px] px-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                />
+              </div>
             </div>
 
             {/* Section 5: Order Review Breakdown */}
@@ -1558,7 +1806,7 @@ export const CheckoutModal: React.FC = () => {
                   {t('Items Subtotal', 'পণ্যের মূল্য')} ({fmtNum(cartCount)}{' '}
                   {cartCount === 1 ? t('item', 'টি') : t('items', 'টি')})
                 </span>
-                <span className="font-semibold text-[#1E2530]">{formatPrice(subtotal)}</span>
+                <span className="font-mono font-semibold text-[#1E2530]">{formatPrice(subtotal)}</span>
               </div>
 
               {customizationSubtotal > 0 && (
@@ -1567,7 +1815,7 @@ export const CheckoutModal: React.FC = () => {
                     <Sparkles className="w-3 h-3" />
                     <span>{t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}</span>
                   </span>
-                  <span className="font-semibold">+{formatPrice(customizationSubtotal)}</span>
+                  <span className="font-mono font-semibold">+{formatPrice(customizationSubtotal)}</span>
                 </div>
               )}
 
@@ -1575,10 +1823,10 @@ export const CheckoutModal: React.FC = () => {
                 <span className="flex items-center gap-1">
                   <Truck className="w-3.5 h-3.5 text-[#2C3A52]" />
                   <span>
-                    {t('Single Delivery Charge', 'একক ডেলিভারি চার্জ')} ({district})
+                    {t('Single Delivery Charge', 'একক ডেলিভারি চার্জ')} ({displayDistrictLabel})
                   </span>
                 </span>
-                <span className={`font-semibold ${deliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'}`}>
+                <span className={`font-mono font-semibold ${deliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'}`}>
                   {deliveryFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : formatPrice(deliveryFee)}
                 </span>
               </div>
@@ -1588,13 +1836,13 @@ export const CheckoutModal: React.FC = () => {
                   <span>
                     {t('Coupon Discount', 'কুপন ছাড়')} ({appliedCoupon?.code})
                   </span>
-                  <span>-{formatPrice(couponDiscount)}</span>
+                  <span className="font-mono">-{formatPrice(couponDiscount)}</span>
                 </div>
               )}
 
               <div className="flex justify-between text-base font-extrabold text-[#1E2530] pt-2.5 border-t border-[#DCE0E6]">
                 <span>{t('Grand Total Payable', 'সর্বমোট প্রদেয়')}</span>
-                <span className="font-serif-title text-xl">{formatPrice(grandTotal)}</span>
+                <span className="font-mono text-lg sm:text-xl">{formatPrice(grandTotal)}</span>
               </div>
 
               {advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance' && (
@@ -1615,12 +1863,41 @@ export const CheckoutModal: React.FC = () => {
                 </div>
               )}
             </div>
+          </form>
 
-            {/* Submit Button */}
+          {/* Sticky Bottom Checkout CTA Bar (always in natural mobile thumb zone) */}
+          <div className="shrink-0 border-t border-[#DCE0E6] bg-[#FCFBF8]/95 backdrop-blur-md px-4 py-3 sm:px-6 sm:py-3.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2 shadow-[0_-4px_16px_rgba(30,37,48,0.06)]">
+            <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
+              {advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance' ? (
+                <>
+                  <span className="text-[#434C5E] truncate">
+                    {t('Online Advance:', 'এখন অগ্রিম:')}{' '}
+                    <strong className="font-mono text-[#166534]">{formatPrice(payableOnlineNow)}</strong>
+                  </span>
+                  <span className="text-[#434C5E] shrink-0">
+                    {t('COD Due:', 'বাকি COD:')}{' '}
+                    <strong className="font-mono text-[#1E2530]">{formatPrice(dueOnDeliveryCod)}</strong>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-[#434C5E] font-medium">
+                    {!advanceCalc.advanceRequired && paymentMethod === 'cod'
+                      ? t('Payable on Delivery (COD)', 'ডেলিভারিতে পরিশোধযোগ্য (COD)')
+                      : t('Total Payable Online', 'অনলাইনে মোট প্রদেয়')}
+                  </span>
+                  <span className="font-mono font-extrabold text-sm sm:text-base text-[#1E2530]">
+                    {formatPrice(grandTotal)}
+                  </span>
+                </>
+              )}
+            </div>
+
             <button
               type="submit"
+              form="unified-checkout-form"
               disabled={isSubmitting || cart.length === 0}
-              className="w-full min-h-[48px] py-3.5 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-sm font-bold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer tabular-nums"
+              className="w-full min-h-[48px] py-3 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] active:scale-[0.99] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-sm font-bold shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer tabular-nums"
             >
               {isSubmitting ? (
                 <span>{t('Confirming Order & Reserving Stock...', 'অর্ডার কনফার্ম হচ্ছে...')}</span>
@@ -1633,11 +1910,11 @@ export const CheckoutModal: React.FC = () => {
                       ? `${t(`Pay ${advanceCalc.percent}% Advance Online`, `${fmtNum(advanceCalc.percent)}% অগ্রিম অনলাইন পেমেন্ট`)} · ${formatPrice(payableOnlineNow)}`
                       : `${t('Proceed to 100% Online Payment', '১০০% অনলাইন পেমেন্টে যান')} · ${formatPrice(grandTotal)}`}
                   </span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4 shrink-0" />
                 </>
               )}
             </button>
-          </form>
+          </div>
         </div>
       </div>
     </ViewportPortal>

@@ -461,8 +461,13 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
     }
 
     const cleanName = String(customer_name).trim();
-    const cleanPhone = String(customer_phone).trim();
+    const rawPhoneStr = String(customer_phone)
+      .replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)))
+      .replace(/[\s\-()]/g, '')
+      .trim();
+    const cleanPhone = rawPhoneStr.replace(/^\+?88(?=01[3-9]\d{8}$)/, '');
     const cleanDeliveryAddress = String(delivery_address).trim();
+    const cleanThana = thana ? String(thana).trim() : '';
     if (!cleanName || !cleanPhone || cleanDeliveryAddress.length < 4) {
       return res.status(400).json({ success: false, message: 'Please provide valid customer name, phone, and delivery address.' });
     }
@@ -1003,7 +1008,8 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       customer_phone: cleanPhone,
       delivery_address: cleanDeliveryAddress,
       district: district || (deliveryPricing.isChattogramDistrict ? 'Chattogram' : 'Dhaka'),
-      area: area ? String(area).trim() : '',
+      ...(cleanThana ? { thana: cleanThana } : {}),
+      area: area ? String(area).trim() : cleanThana,
       delivery_method: delivery_method === 'express' ? 'express' : 'standard',
       delivery_preference: normalizedDeliveryPref,
       pickup_schedule: requiresHomePickup ? sanitizedPickupSchedule : null,

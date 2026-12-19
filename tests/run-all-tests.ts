@@ -2193,6 +2193,44 @@ async function runTests() {
         'Mixed cart enforces advance ONLY on Shop-Fabric tailored item and blocks Advance+COD in COD-disabled districts while allowing 100% Online',
         `cod=${mixedPureCodRes.status}/${mixedPureCodJson.code}, advPayable=${mixedAdvanceJson.data?.payable_amount}/${expectedMixedAdvance}, total=${mixedAdvanceJson.data?.total}, dhakaAdv=${mixedDhakaAdvanceRes.status}/${mixedDhakaAdvanceJson.code}, dhakaFull=${mixedDhakaFullRes.status}/${mixedDhakaFullJson.data?.advance_option}`
       );
+
+      // =========================================================================
+      // 10. UNIFIED CHECKOUT UX: BENGALI PHONE NORMALIZATION, THANA & COUPON
+      // =========================================================================
+      console.log('\n📋 Section 10: Unified Checkout Phone Normalization, Thana Persistence & Coupon');
+      const sec10Var = db.getProductVariants().find((v: any) => v.active && v.stock_quantity >= 5) || bdRmVar;
+      const sec10Prod = db.getReadyMadeProducts().find((p: any) => p.id === sec10Var.product_id) || bdRmProd;
+      const qtyForCoupon = Math.min(
+        sec10Var.stock_quantity,
+        Math.max(2, Math.ceil(2000 / Math.max(1, sec10Prod.sale_price ?? sec10Prod.base_price)))
+      );
+      const bnCheckoutRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Bangla Phone Tester',
+          customer_phone: '০১৭৫৫-০০২২৩৩',
+          delivery_address: 'House 12, Road 9A, Dhanmondi, Dhaka',
+          district: 'Dhaka',
+          thana: 'dhanmondi',
+          area: '',
+          delivery_method: 'standard',
+          payment_method: 'bkash',
+          coupon_code: 'EID2026',
+          items: [{ product_id: sec10Prod.id, variant_id: sec10Var.id, quantity: qtyForCoupon }],
+        }),
+      });
+      const bnCheckoutJson = await bnCheckoutRes.json();
+      assert(
+        bnCheckoutRes.status === 200 &&
+          bnCheckoutJson.data?.customer_phone === '01755002233' &&
+          bnCheckoutJson.data?.thana === 'dhanmondi' &&
+          bnCheckoutJson.data?.area === 'dhanmondi' &&
+          bnCheckoutJson.data?.coupon_code === 'EID2026' &&
+          Number(bnCheckoutJson.data?.discount || 0) > 0,
+        'POST /api/ready-made/orders normalizes Bengali-numeral hyphenated phone (০১৭৫৫-০০২২৩৩ -> 01755002233), persists thana, and applies coupon EID2026',
+        `status=${bnCheckoutRes.status}, msg=${bnCheckoutJson.message}, phone=${bnCheckoutJson.data?.customer_phone}, thana=${bnCheckoutJson.data?.thana}, area=${bnCheckoutJson.data?.area}, coupon=${bnCheckoutJson.data?.coupon_code}, discount=${bnCheckoutJson.data?.discount}`
+      );
     }
 
     console.log('\n======================================================');
