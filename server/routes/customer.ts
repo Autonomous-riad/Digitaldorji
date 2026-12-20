@@ -4,8 +4,37 @@ import { requireCustomer, optionalAuth, AuthenticatedRequest, hashPassword } fro
 import { phonesMatchStrict } from '../lib/security';
 import { handleCreateOrder } from './orders';
 import { resolveDeliveryPricing, resolveEstimatedDeliveryDays } from '../../src/utils/geoDistance';
+import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
 
 export const customerRouter = Router();
+
+const CUSTOMER_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const CUSTOMER_BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
+
+function normalizeCustomerPhoneDigits(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2, 13);
+  if (digits.startsWith('1') && digits.length === 10) return '0' + digits;
+  return digits;
+}
+
+function formatCustomerBdPhone(raw: string): string {
+  const digits = normalizeCustomerPhoneDigits(raw);
+  if (CUSTOMER_BD_MOBILE_REGEX.test(digits)) {
+    return '+88' + digits;
+  }
+  return String(raw || '').trim();
+}
+
+function isReservedStaffEmail(email: string): boolean {
+  return (
+    email === 'admin@digitaldorji.com' ||
+    email.startsWith('admin@') ||
+    email.startsWith('master@') ||
+    email.startsWith('staff@') ||
+    email.endsWith('@digitaldorji.com')
+  );
+}
 
 function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string) {
   const normUserEmail = userEmail ? userEmail.trim().toLowerCase() : '';
@@ -314,6 +343,31 @@ customerRouter.get('/orders', requireCustomer, (req: AuthenticatedRequest, res: 
 // POST /api/customer/orders - delegates to unified validated tailoring order handler
 customerRouter.post('/orders', optionalAuth, handleCreateOrder);
 
+// POST /api/customer/orders/:id/cancel - Customer self-service cancellation (before pickup, cutting, or dispatch)
+customerRouter.post('/orders/:id/cancel', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
+  const result = executeCustomerOrderCancellation({
+    orderIdOrNumber: req.params.id,
+    customerUser: req.user,
+    reason: req.body?.reason,
+  });
+
+  if (!result.ok) {
+    return res.status(result.status).json({
+      error: result.error,
+      code: result.code,
+    });
+  }
+
+  return res.json({
+    success: true,
+    message: 'Order cancelled successfully',
+    order: result.order,
+    isReadyMade: result.isReadyMade,
+    refundRequired: result.refundRequired,
+    refundAmount: result.refundAmount,
+  });
+});
+
 // GET /api/customer/measurements
 customerRouter.get('/measurements', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
@@ -406,7 +460,7 @@ customerRouter.post('/addresses', requireCustomer, (req: AuthenticatedRequest, r
   });
 
   res.status(201).json({
-    message: 'Address saved to Central Database',
+    message: 'Address saved successfully',
     address: newAddr,
     addresses: db.getData().addresses.filter(a => a.customer_id === userId)
   });
@@ -457,17 +511,66 @@ customerRouter.get('/profile', requireCustomer, (req: AuthenticatedRequest, res:
 // PUT /api/customer/profile
 customerRouter.put('/profile', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
-  const { name, phone, address, city, gender, password } = req.body;
+  const { name, email, phone, address, city, gender, password } = req.body || {};
+
+  const allUsers = db.getData().users;
+  let validatedEmail: string | undefined;
+  if (typeof email === 'string') {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !CUSTOMER_EMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    if (isReservedStaffEmail(normalizedEmail)) {
+      return res.status(400).json({ error: 'Please use a personal customer email address.' });
+    }
+    const duplicateEmail = allUsers.find(
+      (u) => u.id !== userId && u.email.toLowerCase() === normalizedEmail
+    );
+    if (duplicateEmail) {
+      return res.status(409).json({ error: 'This email address is already registered to another account.' });
+    }
+    validatedEmail = normalizedEmail;
+  }
+
+  let validatedPhone: string | undefined;
+  if (typeof phone === 'string') {
+    const trimmedPhone = phone.trim();
+    if (trimmedPhone) {
+      const digits = normalizeCustomerPhoneDigits(trimmedPhone);
+      if (!CUSTOMER_BD_MOBILE_REGEX.test(digits)) {
+        return res.status(400).json({
+          error: 'Please enter a valid 11-digit Bangladeshi mobile number (013–019).',
+        });
+      }
+      const duplicatePhone = allUsers.find(
+        (u) => u.id !== userId && normalizeCustomerPhoneDigits(u.phone || '') === digits
+      );
+      if (duplicatePhone) {
+        return res.status(409).json({
+          error: 'This mobile number is already linked to another account.',
+        });
+      }
+      validatedPhone = formatCustomerBdPhone(trimmedPhone);
+    } else {
+      validatedPhone = '';
+    }
+  }
+
+  if (typeof name === 'string' && name.trim().length > 0 && name.trim().length < 2) {
+    return res.status(400).json({ error: 'Full name must be at least 2 characters long.' });
+  }
+
   let updatedUser: any;
 
   db.mutate(data => {
     const user = data.users.find(u => u.id === userId);
     if (user) {
-      if (name) user.name = name.trim();
-      if (phone !== undefined) user.phone = phone.trim();
-      if (address !== undefined) user.address = address.trim();
-      if (city) user.city = city.trim();
-      if (gender) user.gender = gender;
+      if (typeof name === 'string' && name.trim().length >= 2) user.name = name.trim();
+      if (validatedEmail !== undefined) user.email = validatedEmail;
+      if (validatedPhone !== undefined) user.phone = validatedPhone;
+      if (address !== undefined) user.address = String(address).trim();
+      if (typeof city === 'string' && city.trim()) user.city = city.trim();
+      if (gender === 'men' || gender === 'women') user.gender = gender;
       if (password && String(password).length >= 6) user.password = hashPassword(String(password));
       updatedUser = user;
     }

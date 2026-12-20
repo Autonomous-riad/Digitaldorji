@@ -2,12 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
-import { customerApi } from '../../services/api';
+import { authApi, customerApi } from '../../services/api';
 import { formatBDT } from '../../utils/currency';
 import { normalizeCanonicalStage, getStageMeta } from '../../utils/orderStageMeta';
+import { evaluateCustomerCancelEligibility } from '../../utils/orderCancelRules';
+import { BANGLADESH_64_DISTRICTS } from '../../data/bangladeshGeo';
 import { OptimizedImage } from '../common/OptimizedImage';
 import { ModalShell } from '../common/ModalShell';
 import { NumericInput } from '../common/NumericInput';
+import { CancelOrderModal } from '../common/CancelOrderModal';
 import { toast } from 'sonner';
 import { 
   User, 
@@ -31,13 +34,20 @@ import {
   Shirt,
   CreditCard,
   RefreshCw,
-  AlertCircle
+  AlertCircle,
+  XCircle,
+  Lock,
+  Eye,
+  EyeOff,
+  AlertTriangle,
+  Loader2,
+  MessageCircle
 } from 'lucide-react';
 
 export const AccountPage: React.FC = () => {
   const { user, logout, updateProfile } = useAuth();
   const { currentPath, navigate } = useRouter();
-  const { t, setActiveStep, updateFabricDetails, updatePickupAddress, loadSavedProfile } = useTailor();
+  const { lang, t, shopSettings, setActiveStep, updateFabricDetails, updatePickupAddress, loadSavedProfile } = useTailor();
 
   const resolveTabFromUrl = (): 'orders' | 'measurements' | 'addresses' | 'profile' => {
     if (typeof window === 'undefined') return 'orders';
@@ -59,18 +69,47 @@ export const AccountPage: React.FC = () => {
   const [email, setEmail] = useState(user?.email || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState(false);
+  const [profileError, setProfileError] = useState('');
 
-  // Address Modal / Creation State (Backed by Central Database)
+  // Change Password State
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState(false);
+
+  // Delete Account State
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteAccountError, setDeleteAccountError] = useState('');
+  const [blockingActiveOrders, setBlockingActiveOrders] = useState<Array<{ orderNumber: string; stage: string }>>([]);
+
+  // Cancel Order Modal State
+  const [cancelTargetOrder, setCancelTargetOrder] = useState<any | null>(null);
+
+  // Delete Confirmation Modal (for addresses & measurements — never window.confirm)
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<{
+    type: 'address' | 'measurement';
+    id: string;
+    label: string;
+  } | null>(null);
+
+  // Saved Addresses State
   const [addresses, setAddresses] = useState<any[]>([]);
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [savingAddress, setSavingAddress] = useState(false);
   const [newAddress, setNewAddress] = useState({
-    label: 'Home (বাসা)',
+    label: 'Home',
     district: 'Chattogram',
-    thana: 'Bayazid Bostami',
-    area: 'Oxygen Residential Area',
-    street: 'House 12, Road 2, Oxygen Moor',
-    landmark: 'Near Oxygen Mosque',
+    thana: '',
+    area: '',
+    street: '',
+    landmark: '',
     is_default: true,
   });
 
@@ -89,6 +128,26 @@ export const AccountPage: React.FC = () => {
     waist: 36,
     neck: 16
   });
+
+  const isOtpOnlyAccount = Boolean(
+    user?.id?.startsWith('usr-otp-') && user?.email?.toLowerCase().endsWith('@digitaldorji.client')
+  );
+
+  const selectedDistrictObj =
+    BANGLADESH_64_DISTRICTS.find(
+      (d) => d.nameEn.toLowerCase() === (newAddress.district || '').toLowerCase()
+    ) || BANGLADESH_64_DISTRICTS.find((d) => d.id === 'chattogram');
+  const availableThanas = selectedDistrictObj?.thanas || [];
+
+  const liveHotline =
+    shopSettings?.hotline?.trim() ||
+    shopSettings?.whatsappNumber?.trim() ||
+    '+880 1700-824567';
+  const liveWhatsapp = shopSettings?.whatsappNumber?.trim() || liveHotline;
+  const liveWhatsappDigits = liveWhatsapp.replace(/\D/g, '');
+  const liveWhatsappUrl = `https://wa.me/${
+    liveWhatsappDigits.startsWith('01') ? '88' + liveWhatsappDigits : liveWhatsappDigits
+  }`;
 
   const loadData = async () => {
     setLoading(true);
@@ -183,20 +242,125 @@ export const AccountPage: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProfileError('');
+    setProfileSuccess(false);
     setSavingProfile(true);
     try {
       if (updateProfile) {
-        await updateProfile({ name, phone });
+        const payload: { name: string; phone: string; email?: string } = {
+          name: name.trim(),
+          phone: phone.trim(),
+        };
+        if (email.trim() && email.trim().toLowerCase() !== (user?.email || '').toLowerCase()) {
+          payload.email = email.trim();
+        }
+        await updateProfile(payload);
       }
       setProfileSuccess(true);
-      toast.success(t('Profile updated in Central Database', 'প্রোফাইল তথ্য সফলভাবে হালনাগাদ হয়েছে'));
+      toast.success(t('Profile updated successfully', 'প্রোফাইল তথ্য সফলভাবে হালনাগাদ হয়েছে'));
       setTimeout(() => setProfileSuccess(false), 3000);
-    } catch (err) {
-      console.error('Failed to update profile:', err);
-      toast.error(t('Failed to update profile', 'প্রোফাইল আপডেট ব্যর্থ হয়েছে'));
+    } catch (err: any) {
+      const msg = err?.message || t('Failed to update profile', 'প্রোফাইল আপডেট ব্যর্থ হয়েছে');
+      setProfileError(msg);
+      toast.error(msg);
     } finally {
       setSavingProfile(false);
     }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordError('');
+    setPasswordSuccess(false);
+
+    if (!currentPassword) {
+      setPasswordError(t('Please enter your current password.', 'অনুগ্রহ করে আপনার বর্তমান পাসওয়ার্ড দিন।'));
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordError(t('New password must be at least 6 characters long.', 'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'));
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setPasswordError(t('New passwords do not match.', 'নতুন পাসওয়ার্ড দুটি মিলছে না।'));
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await authApi.changePassword(currentPassword, newPassword);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      setPasswordSuccess(true);
+      toast.success(t('Password updated successfully', 'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে'));
+      setTimeout(() => setPasswordSuccess(false), 3500);
+    } catch (err: any) {
+      const msg = err?.message || t('Failed to change password', 'পাসওয়ার্ড পরিবর্তন করা যায়নি');
+      setPasswordError(msg);
+      toast.error(msg);
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
+  const handleConfirmDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeleteAccountError('');
+    setBlockingActiveOrders([]);
+
+    if (isOtpOnlyAccount) {
+      if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+        setDeleteAccountError(
+          t('Please type DELETE to confirm permanent account deletion.', 'স্থায়ীভাবে অ্যাকাউন্ট মুছতে DELETE লিখুন।')
+        );
+        return;
+      }
+    } else if (!deletePassword) {
+      setDeleteAccountError(
+        t('Please enter your current password to confirm.', 'নিশ্চিত করতে আপনার বর্তমান পাসওয়ার্ড দিন।')
+      );
+      return;
+    }
+
+    setDeletingAccount(true);
+    try {
+      await authApi.deleteAccount(
+        isOtpOnlyAccount ? { confirmText: deleteConfirmText.trim() } : { password: deletePassword }
+      );
+      setDeleteModalOpen(false);
+      await logout();
+      toast.success(
+        t('Your account has been permanently deleted.', 'আপনার অ্যাকাউন্ট স্থায়ীভাবে মুছে ফেলা হয়েছে।')
+      );
+      navigate('/', { replace: true });
+    } catch (err: any) {
+      if (err?.code === 'ACTIVE_ORDERS_EXIST' && Array.isArray(err?.data?.activeOrders)) {
+        setBlockingActiveOrders(err.data.activeOrders);
+      }
+      setDeleteAccountError(
+        err?.message || t('Could not delete your account right now.', 'এই মুহূর্তে অ্যাকাউন্ট মুছে ফেলা যায়নি।')
+      );
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
+  const handleConfirmCancelOrder = async (reason: string) => {
+    if (!cancelTargetOrder) return;
+    const res = await customerApi.cancelOrder(
+      cancelTargetOrder.id || cancelTargetOrder.orderNumber,
+      reason
+    );
+    toast.success(
+      res.refundRequired
+        ? t(
+            'Order cancelled. Our team will process your online payment refund within 3–5 business days.',
+            'অর্ডার বাতিল হয়েছে। ৩–৫ কর্মদিবসের মধ্যে আপনার অনলাইন পেমেন্ট রিফান্ড করা হবে।'
+          )
+        : t('Order cancelled successfully.', 'অর্ডার সফলভাবে বাতিল করা হয়েছে।')
+    );
+    await loadData();
   };
 
   const handleAddAddress = async (e: React.FormEvent) => {
@@ -208,7 +372,16 @@ export const AccountPage: React.FC = () => {
         setAddresses(res.addresses);
       }
       setShowAddressModal(false);
-      toast.success(t('Address saved to Central Database', 'নতুন ঠিকানা সংরক্ষিত হয়েছে'));
+      setNewAddress({
+        label: 'Home',
+        district: 'Chattogram',
+        thana: '',
+        area: '',
+        street: '',
+        landmark: '',
+        is_default: false,
+      });
+      toast.success(t('Address saved successfully', 'নতুন ঠিকানা সংরক্ষিত হয়েছে'));
     } catch (err: any) {
       toast.error(err.message || t('Failed to save address', 'ঠিকানা সেভ করা যায়নি'));
     } finally {
@@ -241,15 +414,25 @@ export const AccountPage: React.FC = () => {
   };
 
   const handleUseAddressForOrder = (addr: any) => {
+    const matchedDistrict = BANGLADESH_64_DISTRICTS.find(
+      (d) => d.nameEn.toLowerCase() === String(addr.district || '').toLowerCase()
+    );
     updatePickupAddress({
       fullName: user?.name || '',
       phone: user?.phone || '',
-      division: addr.district || 'Chattogram',
-      area: addr.area || 'Oxygen',
+      division: matchedDistrict?.divisionEn || addr.district || 'Chattogram',
+      district: addr.district || 'Chattogram',
+      thana: addr.thana || '',
+      area: addr.area || '',
       streetAddress: addr.street || '',
-      landmark: addr.landmark || ''
+      landmark: addr.landmark || '',
     });
-    toast.success(t(`Selected "${addr.label}" for your next order`, `"${addr.label}" ঠিকানাটি অর্ডারের জন্য নির্বাচন করা হয়েছে`));
+    toast.success(
+      t(
+        `Selected "${addr.label}" for your next order`,
+        `"${addr.label}" ঠিকানাটি অর্ডারের জন্য নির্বাচন করা হয়েছে`
+      )
+    );
     setActiveStep('catalog');
     navigate('/catalog');
   };
@@ -290,6 +473,17 @@ export const AccountPage: React.FC = () => {
       loadData();
     } catch (err: any) {
       toast.error(err.message || 'Failed to delete measurement');
+    }
+  };
+
+  const handleConfirmPendingDelete = async () => {
+    if (!pendingDeleteItem) return;
+    const target = pendingDeleteItem;
+    setPendingDeleteItem(null);
+    if (target.type === 'address') {
+      await handleDeleteAddress(target.id);
+    } else {
+      await handleDeleteMeasurement(target.id);
     }
   };
 
@@ -395,7 +589,7 @@ export const AccountPage: React.FC = () => {
           <span className="text-2xl font-bold font-mono text-purple-950 mt-1 block">
             {measurementProfiles.length} {t('Sizes', 'টি মাপ')} • {addresses.length} {t('Addr', 'টি ঠিকানা')}
           </span>
-          <span className="text-[11px] text-purple-950/70 font-medium">{t('Synced in Central DB', 'কেন্দ্রীয় ডাটাবেজে সংরক্ষিত')}</span>
+          <span className="text-[11px] text-purple-950/70 font-medium">{t('Ready for faster checkout', 'দ্রুত চেকআউটের জন্য প্রস্তুত')}</span>
         </div>
       </div>
 
@@ -485,12 +679,45 @@ export const AccountPage: React.FC = () => {
           </div>
 
           {filteredOrders.length === 0 ? (
-            <div className="bg-cream-50 rounded-3xl border border-dashed border-cream-300 p-10 text-center space-y-3">
+            <div className="bg-cream-50 rounded-3xl border border-dashed border-cream-300 p-8 sm:p-10 text-center space-y-4">
               <ShoppingBag className="w-10 h-10 text-purple-950/50 mx-auto" />
-              <h3 className="text-sm font-bold text-purple-950">{t('No orders in this category yet', 'এই বিভাগে এখনো কোনো অর্ডার নেই')}</h3>
-              <p className="text-xs text-purple-950/70 max-w-md mx-auto">
-                {t('Use any of the 3 service buttons above to order custom tailoring, buy fabric with stitching, or shop ready-made clothing.', 'উপরের যেকোনো একটি সার্ভিস বাটনে ক্লিক করে আপনার প্রথম অর্ডার সম্পন্ন করুন।')}
-              </p>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-purple-950">
+                  {t('No orders in this category yet', 'এই বিভাগে এখনো কোনো অর্ডার নেই')}
+                </h3>
+                <p className="text-xs text-purple-950/70 max-w-md mx-auto">
+                  {t(
+                    'Start your first order below — choose custom tailoring with your own fabric, pick shop fabrics with stitching, or browse ready-made outfits.',
+                    'নিচের যেকোনো একটি সেবা বেছে নিয়ে আপনার প্রথম অর্ডার শুরু করুন।'
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleStartService('own_fabric')}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-purple-950 hover:bg-purple-900 text-cream-50 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Scissors className="w-4 h-4" />
+                  <span>{t('Custom Tailoring', 'কাস্টম সেলাই')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStartService('shop_fabric')}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Layers className="w-4 h-4" />
+                  <span>{t('Shop Fabrics', 'দোকানের কাপড়')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleStartService('ready_made')}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Shirt className="w-4 h-4" />
+                  <span>{t('Ready-Made', 'রেডিমেড পোশাক')}</span>
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-4">
@@ -660,25 +887,38 @@ export const AccountPage: React.FC = () => {
 
                     {/* Live Order Status Stepper */}
                     <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5">
-                      <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span className="font-bold text-[#1E2530] flex items-center gap-1.5 min-w-0">
                           <Clock className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                           <span className="truncate">{t('Live Order Progress:', 'অর্ডারের লাইভ স্ট্যাটাস:')}</span>
                         </span>
-                        <button
-                          onClick={() => {
-                            const phoneQuery = ord.customerPhone || ord.pickupAddress?.phone || user?.phone || '';
-                            navigate(
-                              `/track-orders?orderId=${encodeURIComponent(ord.orderNumber)}${
-                                phoneQuery ? `&phone=${encodeURIComponent(phoneQuery)}` : ''
-                              }`
-                            );
-                          }}
-                          className="text-xs font-bold text-[#2C3A52] hover:underline flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-                        >
-                          <span>{t('Full Tracker', 'বিস্তারিত ট্র্যাকার')}</span>
-                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
-                        </button>
+                        <div className="flex items-center gap-3 shrink-0">
+                          {evaluateCustomerCancelEligibility(ord).canCancel && (
+                            <button
+                              type="button"
+                              onClick={() => setCancelTargetOrder(ord)}
+                              className="text-xs font-bold text-rose-700 hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <XCircle className="w-3.5 h-3.5 shrink-0" />
+                              <span>{t('Cancel Order', 'অর্ডার বাতিল')}</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const phoneQuery = ord.customerPhone || ord.pickupAddress?.phone || user?.phone || '';
+                              navigate(
+                                `/track-orders?orderId=${encodeURIComponent(ord.orderNumber)}${
+                                  phoneQuery ? `&phone=${encodeURIComponent(phoneQuery)}` : ''
+                                }`
+                              );
+                            }}
+                            className="text-xs font-bold text-[#2C3A52] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                          >
+                            <span>{t('Full Tracker', 'বিস্তারিত ট্র্যাকার')}</span>
+                            <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                          </button>
+                        </div>
                       </div>
 
                       {isCancelled ? (
@@ -775,7 +1015,13 @@ export const AccountPage: React.FC = () => {
                       </span>
                       <button
                         type="button"
-                        onClick={() => handleDeleteMeasurement(prof.id)}
+                        onClick={() =>
+                          setPendingDeleteItem({
+                            type: 'measurement',
+                            id: prof.id,
+                            label: prof.profileName || 'Measurement profile',
+                          })
+                        }
                         className="p-1.5 text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
                         title={t('Delete profile', 'মাপ মুছুন')}
                       >
@@ -961,7 +1207,13 @@ export const AccountPage: React.FC = () => {
                         )}
                         <button
                           type="button"
-                          onClick={() => handleDeleteAddress(addr.id)}
+                          onClick={() =>
+                            setPendingDeleteItem({
+                              type: 'address',
+                              id: addr.id,
+                              label: addr.label || addr.area || 'Saved address',
+                            })
+                          }
                           className="p-1 text-rose-700 hover:bg-rose-50 rounded-lg cursor-pointer"
                           title={t('Delete address', 'ঠিকানা মুছুন')}
                         >
@@ -1004,21 +1256,21 @@ export const AccountPage: React.FC = () => {
               headerClassName="border-cream-300 bg-cream-50"
               footerClassName="border-cream-300 bg-cream-100/70"
               closeButtonClassName="text-purple-950/60 hover:text-purple-950 hover:bg-cream-200"
-              title={<span className="font-serif-title">{t('Add New Address to Central Database', 'নতুন ঠিকানা যোগ করুন')}</span>}
+              title={<span className="font-serif-title">{t('Add New Address', 'নতুন ঠিকানা যোগ করুন')}</span>}
               bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
               footer={
                 <div className="flex items-center justify-end gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => setShowAddressModal(false)}
-                    className="px-4 py-2 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 font-semibold cursor-pointer"
+                    className="min-h-[40px] px-4 py-2 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 font-semibold cursor-pointer"
                   >
                     {t('Cancel', 'বাতিল')}
                   </button>
                   <button
                     type="submit"
                     disabled={savingAddress}
-                    className="px-5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-white font-bold cursor-pointer disabled:opacity-50"
+                    className="min-h-[40px] px-5 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 text-white font-bold cursor-pointer disabled:opacity-50"
                   >
                     {savingAddress ? t('Saving...', 'সেভ হচ্ছে...') : t('Save Address', 'ঠিকানা সংরক্ষণ করুন')}
                   </button>
@@ -1027,68 +1279,108 @@ export const AccountPage: React.FC = () => {
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">Label (e.g. Home, Office)</label>
+                  <label className="block font-semibold text-purple-950 mb-1">
+                    {t('Label (e.g. Home, Office) *', 'ঠিকানার নাম (যেমন: বাসা, অফিস) *')}
+                  </label>
                   <input
                     type="text"
                     required
+                    placeholder={t('e.g. Home', 'যেমন: বাসা')}
                     value={newAddress.label}
                     onChange={e => setNewAddress({ ...newAddress, label: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">Area / Neighborhood *</label>
+                  <label className="block font-semibold text-purple-950 mb-1">
+                    {t('Area / Neighborhood *', 'এলাকা / মহল্লা *')}
+                  </label>
                   <input
                     type="text"
                     required
+                    placeholder={t('e.g. Oxygen Moor, GEC Circle', 'যেমন: অক্সিজেন মোড়, জিইসি')}
                     value={newAddress.area}
                     onChange={e => setNewAddress({ ...newAddress, area: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">District</label>
-                  <input
-                    type="text"
+                  <label className="block font-semibold text-purple-950 mb-1">
+                    {t('District *', 'জেলা *')}
+                  </label>
+                  <select
                     required
                     value={newAddress.district}
-                    onChange={e => setNewAddress({ ...newAddress, district: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                  />
+                    onChange={e =>
+                      setNewAddress({ ...newAddress, district: e.target.value, thana: '' })
+                    }
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  >
+                    {BANGLADESH_64_DISTRICTS.map((dist) => (
+                      <option key={dist.id} value={dist.nameEn}>
+                        {lang === 'bn' ? `${dist.nameBn} (${dist.nameEn})` : dist.nameEn}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
-                  <label className="block font-semibold text-purple-950 mb-1">Thana</label>
-                  <input
-                    type="text"
-                    required
-                    value={newAddress.thana}
-                    onChange={e => setNewAddress({ ...newAddress, thana: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                  />
+                  <label className="block font-semibold text-purple-950 mb-1">
+                    {t('Thana / Upazila *', 'থানা / উপজেলা *')}
+                  </label>
+                  {availableThanas.length > 0 ? (
+                    <select
+                      required
+                      value={newAddress.thana}
+                      onChange={e => setNewAddress({ ...newAddress, thana: e.target.value })}
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    >
+                      <option value="">{t('Select Thana / Upazila', 'থানা / উপজেলা নির্বাচন করুন')}</option>
+                      {availableThanas.map((th) => (
+                        <option key={th.id} value={th.nameEn}>
+                          {lang === 'bn' ? `${th.nameBn} (${th.nameEn})` : th.nameEn}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      required
+                      placeholder={t('Enter Thana / Upazila', 'থানা / উপজেলা লিখুন')}
+                      value={newAddress.thana}
+                      onChange={e => setNewAddress({ ...newAddress, thana: e.target.value })}
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    />
+                  )}
                 </div>
               </div>
 
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">Street / House / Road *</label>
+                <label className="block font-semibold text-purple-950 mb-1">
+                  {t('Street / House / Road *', 'বাসা, রোড ও ফ্ল্যাট নম্বর *')}
+                </label>
                 <input
                   type="text"
                   required
+                  placeholder={t('e.g. House 12, Road 2, Floor 3B', 'যেমন: বাসা ১২, রোড ২, ৩য় তলা')}
                   value={newAddress.street}
                   onChange={e => setNewAddress({ ...newAddress, street: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-purple-950 mb-1">Landmark (Optional)</label>
+                <label className="block font-semibold text-purple-950 mb-1">
+                  {t('Landmark (Optional)', 'নিকটবর্তী পরিচিত স্থান (ঐচ্ছিক)')}
+                </label>
                 <input
                   type="text"
+                  placeholder={t('e.g. Opposite mosque or main gate', 'যেমন: মসজিদের বিপরীতে')}
                   value={newAddress.landmark}
                   onChange={e => setNewAddress({ ...newAddress, landmark: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
                 />
               </div>
             </ModalShell>
@@ -1096,95 +1388,434 @@ export const AccountPage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 4: PROFILE */}
+      {/* TAB 4: PROFILE, PASSWORD & ACCOUNT SAFETY */}
       {activeTab === 'profile' && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="md:col-span-2 bg-cream-50 rounded-3xl border border-cream-300 p-6 sm:p-8 shadow-sm">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title mb-1 flex items-center gap-2">
-              <User className="w-5 h-5 text-purple-950" />
-              <span>{t('Personal & Contact Information', 'ব্যক্তিগত ও যোগাযোগ তথ্য')}</span>
-            </h2>
-            <p className="text-xs text-purple-950/70 mb-6">
-              {t('Keep your phone number updated for doorstep fabric pickup calls and delivery OTP alerts.', 'ফ্যাব্রিক সংগ্রহ ও ডেলিভারি ওটিপি সতর্কবার্তা পেতে মোবাইল নম্বর হালনাগাদ রাখুন।')}
-            </p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 space-y-6">
+            {/* Personal & Contact Details */}
+            <div className="bg-cream-50 rounded-3xl border border-cream-300 p-6 sm:p-8 shadow-xs">
+              <h2 className="text-base font-bold text-purple-950 font-serif-title mb-1 flex items-center gap-2">
+                <User className="w-5 h-5 text-purple-950" />
+                <span>{t('Personal & Contact Information', 'ব্যক্তিগত ও যোগাযোগ তথ্য')}</span>
+              </h2>
+              <p className="text-xs text-purple-950/70 mb-5">
+                {t('Keep your phone number and email updated for pickup calls, order receipts, and delivery updates.', 'পিকআপ কল, অর্ডার রসিদ এবং ডেলিভারি আপডেট পেতে আপনার ফোন ও ইমেইল হালনাগাদ রাখুন।')}
+              </p>
 
-            {profileSuccess && (
-              <div className="mb-4 p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>{t('Profile details updated successfully.', 'প্রোফাইল তথ্য সফলভাবে হালনাগাদ করা হয়েছে।')}</span>
+              {profileSuccess && (
+                <div className="mb-4 p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{t('Profile details updated successfully.', 'প্রোফাইল তথ্য সফলভাবে হালনাগাদ করা হয়েছে।')}</span>
+                </div>
+              )}
+              {profileError && (
+                <div className="mb-4 p-3 bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-xs font-semibold flex items-center gap-2" role="alert">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{profileError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSaveProfile} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-purple-950 mb-1">
+                    {t('Full Name *', 'পূর্ণ নাম *')}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={name}
+                    onChange={e => setName(e.target.value)}
+                    className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-purple-950 mb-1">
+                      {t('Phone Number (11 Digits) *', 'মোবাইল নম্বর *')}
+                    </label>
+                    <input
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={e => setPhone(e.target.value)}
+                      className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-950"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-purple-950 mb-1">
+                      {t('Email Address', 'ইমেইল এড্রেস')}
+                    </label>
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={e => setEmail(e.target.value)}
+                      placeholder="name@example.com"
+                      className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                    />
+                    {isOtpOnlyAccount && (
+                      <p className="text-[11px] text-purple-950/60 mt-1">
+                        {t('You signed in with Phone OTP. You can replace this with your personal email anytime.', 'আপনি মোবাইল ওটিপি দিয়ে লগইন করেছেন। চাইলে যেকোনো সময় আপনার ব্যক্তিগত ইমেইল যোগ করতে পারেন।')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="min-h-[44px] px-6 py-2.5 rounded-xl bg-purple-950 hover:bg-purple-900 text-cream-50 font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {savingProfile ? t('Saving...', 'সংরক্ষণ হচ্ছে...') : t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন')}
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            {/* Change Password Card */}
+            {!isOtpOnlyAccount && (
+              <div className="bg-cream-50 rounded-3xl border border-cream-300 p-6 sm:p-8 shadow-xs">
+                <h2 className="text-base font-bold text-purple-950 font-serif-title mb-1 flex items-center gap-2">
+                  <Lock className="w-5 h-5 text-purple-950" />
+                  <span>{t('Change Password', 'পাসওয়ার্ড পরিবর্তন করুন')}</span>
+                </h2>
+                <p className="text-xs text-purple-950/70 mb-5">
+                  {t('Use a strong password of at least 6 characters to keep your account safe.', 'অ্যাকাউন্ট সুরক্ষিত রাখতে কমপক্ষে ৬ অক্ষরের শক্তিশালী পাসওয়ার্ড ব্যবহার করুন।')}
+                </p>
+
+                {passwordSuccess && (
+                  <div className="mb-4 p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span>{t('Your password has been updated.', 'আপনার পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে।')}</span>
+                  </div>
+                )}
+                {passwordError && (
+                  <div className="mb-4 p-3 bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-xs font-semibold flex items-center gap-2" role="alert">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>{passwordError}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleChangePassword} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-purple-950 mb-1">
+                      {t('Current Password *', 'বর্তমান পাসওয়ার্ড *')}
+                    </label>
+                    <div className="relative">
+                      <input
+                        type={showCurrentPw ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        value={currentPassword}
+                        onChange={e => setCurrentPassword(e.target.value)}
+                        className="w-full min-h-[42px] pl-4 pr-10 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCurrentPw(prev => !prev)}
+                        className="absolute right-2.5 top-2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                        aria-label={showCurrentPw ? t('Hide password', 'পাসওয়ার্ড লুকান') : t('Show password', 'পাসওয়ার্ড দেখুন')}
+                      >
+                        {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-semibold text-purple-950 mb-1">
+                        {t('New Password (min. 6 chars) *', 'নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর) *')}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showNewPw ? 'text' : 'password'}
+                          required
+                          minLength={6}
+                          autoComplete="new-password"
+                          value={newPassword}
+                          onChange={e => setNewPassword(e.target.value)}
+                          className="w-full min-h-[42px] pl-4 pr-10 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowNewPw(prev => !prev)}
+                          className="absolute right-2.5 top-2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                          aria-label={showNewPw ? t('Hide password', 'পাসওয়ার্ড লুকান') : t('Show password', 'পাসওয়ার্ড দেখুন')}
+                        >
+                          {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-purple-950 mb-1">
+                        {t('Confirm New Password *', 'নতুন পাসওয়ার্ড নিশ্চিত করুন *')}
+                      </label>
+                      <input
+                        type={showNewPw ? 'text' : 'password'}
+                        required
+                        minLength={6}
+                        autoComplete="new-password"
+                        value={confirmNewPassword}
+                        onChange={e => setConfirmNewPassword(e.target.value)}
+                        className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={savingPassword}
+                    className="min-h-[44px] px-6 py-2.5 rounded-xl bg-purple-950 hover:bg-purple-900 text-cream-50 font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    {savingPassword ? t('Updating...', 'আপডেট হচ্ছে...') : t('Update Password', 'পাসওয়ার্ড আপডেট করুন')}
+                  </button>
+                </form>
               </div>
             )}
 
-            <form onSubmit={handleSaveProfile} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-purple-950 mb-1">
-                  {t('Full Name *', 'পূর্ণ নাম *')}
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-purple-950 mb-1">
-                    {t('Phone Number (11 Digits) *', 'মোবাইল নম্বর *')}
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-purple-950 mb-1">
-                    {t('Email Address', 'ইমেইল এড্রেস')}
-                  </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-2">
-                <button
-                  type="submit"
-                  disabled={savingProfile}
-                  className="px-6 py-2.5 rounded-xl bg-purple-950 hover:bg-purple-900 text-cream-50 font-bold text-xs shadow-sm transition-colors cursor-pointer"
-                >
-                  {savingProfile ? t('Saving...', 'সংরক্ষণ হচ্ছে...') : t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন')}
-                </button>
-              </div>
-            </form>
+            {/* Danger Zone: Delete Account */}
+            <div className="bg-rose-50/60 rounded-3xl border border-rose-200 p-6 sm:p-8 space-y-3">
+              <h2 className="text-base font-bold text-rose-900 font-serif-title flex items-center gap-2">
+                <AlertTriangle className="w-5 h-5 text-rose-600" />
+                <span>{t('Delete Account', 'অ্যাকাউন্ট মুছে ফেলুন')}</span>
+              </h2>
+              <p className="text-xs text-rose-900/80 leading-relaxed">
+                {t(
+                  'Permanently delete your account, saved addresses, and body measurement profiles. If you have active orders in progress, you must wait until delivery or cancel eligible orders first. Completed order receipts are anonymized for accounting records.',
+                  'আপনার অ্যাকাউন্ট, সংরক্ষিত ঠিকানা এবং মাপের প্রোফাইল স্থায়ীভাবে মুছে যাবে। চলমান অর্ডার থাকলে আগে ডেলিভারি সম্পন্ন অথবা বাতিল করতে হবে। পূর্বের সম্পন্ন অর্ডারের ব্যক্তিগত তথ্য মুছে ফেলা হবে।'
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeletePassword('');
+                  setDeleteConfirmText('');
+                  setDeleteAccountError('');
+                  setBlockingActiveOrders([]);
+                  setDeleteModalOpen(true);
+                }}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-300 font-bold text-xs transition-colors cursor-pointer"
+              >
+                {t('Delete My Account', 'আমার অ্যাকাউন্ট স্থায়ীভাবে মুছুন')}
+              </button>
+            </div>
           </div>
 
           <div className="space-y-4">
             <div className="bg-cream-100 rounded-3xl border border-cream-300 p-6 space-y-4">
               <h3 className="text-xs font-bold text-purple-950 uppercase tracking-wider flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                <span>{t('Central Account Security', 'কেন্দ্রীয় অ্যাকাউন্ট নিরাপত্তা')}</span>
+                <span>{t('Account Security & Support', 'অ্যাকাউন্ট নিরাপত্তা ও সহায়তা')}</span>
               </h3>
-              <p className="text-xs text-purple-950/70">
-                {t('Your measurements, saved addresses, and orders across all 3 business divisions are unified under your single Digital Dorji account.', 'আপনার মাপ, একাধিক ঠিকানা এবং ৩টি বিভাগের সকল অর্ডার ও পেমেন্টের হিসাব একটি অ্যাকাউন্টেই সংরক্ষিত।')}
+              <p className="text-xs text-purple-950/70 leading-relaxed">
+                {t('Your measurements, saved addresses, and orders across Tailoring, Fabrics, and Ready-Made are kept together under your single account.', 'আপনার মাপ, একাধিক ঠিকানা এবং সকল বিভাগের অর্ডার ও পেমেন্ট হিসাব একটি অ্যাকাউন্টেই সুরক্ষিতভাবে সংরক্ষিত।')}
               </p>
-              <div className="p-3 bg-cream-50 rounded-xl border border-cream-300 text-xs space-y-1">
-                <p className="font-bold text-purple-950">{t('Oxygen Atelier Helpline:', 'অক্সিজেন কারখানা হেল্পলাইন:')}</p>
-                <p className="text-purple-950 font-bold">09612-445566</p>
-                <p className="text-purple-950/70">+880 1711-002233 (WhatsApp)</p>
+              <div className="p-3.5 bg-cream-50 rounded-xl border border-cream-300 text-xs space-y-2">
+                <p className="font-bold text-purple-950">
+                  {shopSettings?.shopName
+                    ? `${shopSettings.shopName} ${t('Helpline', 'হেল্পলাইন')}`
+                    : t('Shop Helpline', 'শপ হেল্পলাইন')}
+                </p>
+                <a
+                  href={`tel:${liveHotline.replace(/[^+\d]/g, '')}`}
+                  className="block text-sm text-purple-950 font-bold font-mono tabular-nums hover:underline"
+                >
+                  {liveHotline}
+                </a>
+                {shopSettings?.address && (
+                  <p className="text-[11px] text-purple-950/70 leading-relaxed">
+                    {shopSettings.address}
+                  </p>
+                )}
+                <a
+                  href={liveWhatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  <span>{t('WhatsApp Support', 'হোয়াটসঅ্যাপ সাপোর্ট')}</span>
+                </a>
               </div>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Cancel Order Modal */}
+      {cancelTargetOrder && (
+        <CancelOrderModal
+          isOpen={Boolean(cancelTargetOrder)}
+          onClose={() => setCancelTargetOrder(null)}
+          orderNumber={cancelTargetOrder.orderNumber}
+          garmentLabel={t(
+            cancelTargetOrder.garment?.nameEn || 'Order',
+            cancelTargetOrder.garment?.nameBn || cancelTargetOrder.garment?.nameEn || 'অর্ডার'
+          )}
+          hasPaidOnline={evaluateCustomerCancelEligibility(cancelTargetOrder).hasPaidOnline}
+          paidAmount={cancelTargetOrder.paidAmount || 0}
+          lang={lang}
+          onConfirmCancel={handleConfirmCancelOrder}
+        />
+      )}
+
+      {/* Delete Address / Measurement Confirmation Modal */}
+      {pendingDeleteItem && (
+        <ModalShell
+          onClose={() => setPendingDeleteItem(null)}
+          maxWidthClass="max-w-sm"
+          panelClassName="bg-cream-50 border-cream-300 text-purple-950"
+          headerClassName="border-cream-300 bg-cream-50"
+          footerClassName="border-cream-300 bg-cream-100/70"
+          title={
+            <span className="font-serif-title">
+              {pendingDeleteItem.type === 'address'
+                ? t('Delete Saved Address?', 'সংরক্ষিত ঠিকানা মুছবেন?')
+                : t('Delete Measurement Profile?', 'মাপের প্রোফাইল মুছবেন?')}
+            </span>
+          }
+          bodyClassName="p-5 text-xs text-purple-950/80 leading-relaxed"
+          footer={
+            <div className="flex items-center justify-end gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteItem(null)}
+                className="min-h-[40px] px-4 py-2 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 font-semibold cursor-pointer"
+              >
+                {t('Keep It', 'থাকুক')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmPendingDelete}
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+              >
+                {t('Yes, Delete', 'হ্যাঁ, মুছে ফেলুন')}
+              </button>
+            </div>
+          }
+        >
+          <p>
+            {t(
+              `Are you sure you want to permanently remove "${pendingDeleteItem.label}" from your account?`,
+              `আপনি কি নিশ্চিতভাবে আপনার অ্যাকাউন্ট থেকে "${pendingDeleteItem.label}" মুছে ফেলতে চান?`
+            )}
+          </p>
+        </ModalShell>
+      )}
+
+      {/* Delete Account Confirmation Modal */}
+      {deleteModalOpen && (
+        <ModalShell
+          onClose={() => !deletingAccount && setDeleteModalOpen(false)}
+          onSubmit={handleConfirmDeleteAccount}
+          maxWidthClass="max-w-md"
+          panelClassName="bg-white border-rose-200 text-slate-900"
+          headerClassName="border-rose-200 bg-rose-50/80"
+          footerClassName="border-slate-200 bg-slate-50"
+          title={
+            <span className="font-serif-title text-rose-900">
+              {t('Confirm Permanent Account Deletion', 'অ্যাকাউন্ট স্থায়ীভাবে মুছতে নিশ্চিত করুন')}
+            </span>
+          }
+          bodyClassName="p-5 sm:p-6 space-y-4 text-xs"
+          footer={
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingAccount}
+                onClick={() => setDeleteModalOpen(false)}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="submit"
+                disabled={deletingAccount}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {deletingAccount ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{t('Deleting...', 'মুছে ফেলা হচ্ছে...')}</span>
+                  </>
+                ) : (
+                  <span>{t('Permanently Delete Account', 'স্থায়ীভাবে মুছে ফেলুন')}</span>
+                )}
+              </button>
+            </div>
+          }
+        >
+          <p className="text-slate-700 leading-relaxed">
+            {t(
+              'This action cannot be undone. Your profile, saved addresses, and saved body measurements will be permanently removed, and closed order history will be anonymized.',
+              'এই কাজটি আর ফেরত নেওয়া যাবে না। আপনার প্রোফাইল, সংরক্ষিত ঠিকানা ও মাপ স্থায়ীভাবে মুছে যাবে এবং সম্পন্ন অর্ডারের ব্যক্তিগত তথ্য গোপন করা হবে।'
+            )}
+          </p>
+
+          {deleteAccountError && (
+            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-2" role="alert">
+              <p className="font-semibold">{deleteAccountError}</p>
+              {blockingActiveOrders.length > 0 && (
+                <div className="pt-1 space-y-1.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {blockingActiveOrders.map((ao) => (
+                      <span
+                        key={ao.orderNumber}
+                        className="font-mono font-bold text-[11px] bg-white border border-rose-200 px-2 py-0.5 rounded-md text-rose-900"
+                      >
+                        #{ao.orderNumber}
+                      </span>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDeleteModalOpen(false);
+                      setActiveTab('orders');
+                    }}
+                    className="text-xs font-bold text-rose-800 underline cursor-pointer"
+                  >
+                    {t('View My Active Orders', 'আমার চলমান অর্ডার দেখুন')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {isOtpOnlyAccount ? (
+            <div>
+              <label className="block font-semibold text-slate-800 mb-1.5">
+                {t('Type DELETE to confirm *', 'নিশ্চিত করতে DELETE লিখুন *')}
+              </label>
+              <input
+                type="text"
+                required
+                value={deleteConfirmText}
+                onChange={e => setDeleteConfirmText(e.target.value)}
+                placeholder="DELETE"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm tracking-wider text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-600"
+              />
+            </div>
+          ) : (
+            <div>
+              <label className="block font-semibold text-slate-800 mb-1.5">
+                {t('Enter Your Current Password *', 'আপনার বর্তমান পাসওয়ার্ড দিন *')}
+              </label>
+              <input
+                type="password"
+                required
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={e => setDeletePassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-rose-500/30 focus:border-rose-600"
+              />
+            </div>
+          )}
+        </ModalShell>
       )}
     </div>
   );

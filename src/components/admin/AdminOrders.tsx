@@ -9,6 +9,7 @@ import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { getStageMeta } from '../../utils/orderStageMeta';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
+import { canManageOrderFinance, hasPermission } from '../../utils/permissions';
 import {
   ShoppingBag,
   Search,
@@ -35,8 +36,16 @@ import {
   Clock,
   CreditCard,
   Image as ImageIcon,
-  RotateCcw
+  RotateCcw,
+  MessageCircle,
+  Copy,
+  Check
 } from 'lucide-react';
+import {
+  buildWhatsAppOrderUrl,
+  OrderMessageTemplateKey,
+  renderCustomerOrderMessage
+} from '../../utils/orderMessageTemplates';
 import { OrderRouteMap } from '../maps/OrderRouteMap';
 import {
   LOGISTICS_STATUS_STEPS,
@@ -95,7 +104,8 @@ export const AdminOrders: React.FC = () => {
   const { lang, t, shopSettings } = useTailor();
   const { user } = useAuth();
   const { search: routeSearch } = useRouter();
-  const canFollowUp = user?.role === 'admin' || user?.permissions?.canFollowUpOrders !== false;
+  const canFollowUp = user?.role === 'admin' || hasPermission(user, 'orders', 'edit');
+  const canManageFinance = canManageOrderFinance(user);
 
   const isBn = lang === 'bn';
   const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
@@ -174,8 +184,33 @@ export const AdminOrders: React.FC = () => {
   const proofUrlInputRef = useRef<HTMLInputElement>(null);
   const proofFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Staff lists for assignment
+  // Staff lists for assignment & custom customer update message templates
   const [staffList, setStaffList] = useState<any[]>([]);
+  const [messageTemplates, setMessageTemplates] = useState<
+    Partial<Record<OrderMessageTemplateKey, string>>
+  >({});
+  const [copiedMsgOrderId, setCopiedMsgOrderId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    adminApi
+      .getSettings()
+      .then((res) => {
+        if (!active || !res?.settings) return;
+        setMessageTemplates({
+          smsTemplateConfirmation: res.settings.smsTemplateConfirmation,
+          smsTemplateFabricPicked: res.settings.smsTemplateFabricPicked,
+          smsTemplateInStitching: res.settings.smsTemplateInStitching,
+          smsTemplateOutForDelivery: res.settings.smsTemplateOutForDelivery,
+        });
+      })
+      .catch(() => {
+        // Silently fall back to built-in templates for roles without settings:view
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const fetchOrders = async (overrideSearch?: string) => {
     setLoading(true);
@@ -294,8 +329,13 @@ export const AdminOrders: React.FC = () => {
   };
 
   const handleMarkAsPaid = async (order: any) => {
-    if (!canFollowUp) {
-      toast.error(t('Permission denied: You cannot verify payments.', 'অনুমতি নেই: পেমেন্ট অনুমোদন করার অনুমতি নেই।'));
+    if (!canManageFinance) {
+      toast.error(
+        t(
+          'Permission denied: Only Shop Admin or Managers can manually mark payments as paid.',
+          'অনুমতি নেই: শুধুমাত্র অ্যাডমিন বা ম্যানেজার পেমেন্ট পরিশোধিত চিহ্নিত করতে পারবেন।'
+        )
+      );
       return;
     }
     setMarkingPaid(true);
@@ -461,8 +501,13 @@ export const AdminOrders: React.FC = () => {
 
   const handleTriggerRefund = async () => {
     if (!selectedOrder) return;
-    if (!canFollowUp) {
-      toast.error(t('Permission denied: You cannot process refunds.', 'অনুমতি নেই: রিফান্ড করার অনুমতি নেই।'));
+    if (!canManageFinance) {
+      toast.error(
+        t(
+          'Permission denied: Only Shop Admin or Managers can issue refunds.',
+          'অনুমতি নেই: শুধুমাত্র অ্যাডমিন বা ম্যানেজার রিফান্ড করতে পারবেন।'
+        )
+      );
       return;
     }
     setProcessingRefund(true);
@@ -805,7 +850,7 @@ export const AdminOrders: React.FC = () => {
             </div>
           )}
 
-          {canFollowUp && !settled && !isRefunded && (
+          {canManageFinance && !settled && !isRefunded && (
             <button
               type="button"
               disabled={markingPaid}
@@ -1117,7 +1162,7 @@ export const AdminOrders: React.FC = () => {
         )}
 
         {/* Stage Change Selector (Normalized & Type-Specific) */}
-        <div className="space-y-2 pt-2 border-t border-[#DCE0E6]">
+        <div className="space-y-2.5 pt-2 border-t border-[#DCE0E6]">
           <label className="text-xs font-bold text-[#0F172A] block">
             {t('Update Order Stage', 'অর্ডারের ধাপ পরিবর্তন করুন')}
           </label>
@@ -1137,6 +1182,85 @@ export const AdminOrders: React.FC = () => {
               </option>
             ))}
           </select>
+
+          {/* 1-Click Customer Update via WhatsApp or Copy (Uses Shop Setup Custom Templates) */}
+          {(() => {
+            const currentStageMeta = availableStages.find((s) => s.key === normalizedCurrentStage);
+            const renderedUpdateMessage = renderCustomerOrderMessage(
+              messageTemplates,
+              normalizedCurrentStage,
+              {
+                customerName: order.customerName,
+                orderNumber: order.orderNumber,
+                amount: paySummary.total,
+                stageLabel: currentStageMeta?.labelBn,
+                isReadyMade: isRM,
+              }
+            );
+            const waUrl = buildWhatsAppOrderUrl(order.customerPhone, renderedUpdateMessage);
+            const isCopied = copiedMsgOrderId === order.id;
+
+            const handleCopyMessage = async () => {
+              try {
+                await navigator.clipboard.writeText(renderedUpdateMessage);
+                setCopiedMsgOrderId(order.id);
+                toast.success(t('Update message copied', 'আপডেট বার্তা কপি হয়েছে'));
+                setTimeout(() => {
+                  setCopiedMsgOrderId((prev) => (prev === order.id ? null : prev));
+                }, 2000);
+              } catch {
+                toast.error(t('Could not copy message', 'বার্তা কপি করা যায়নি'));
+              }
+            };
+
+            return (
+              <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                    <MessageCircle className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <span>{t('Send Stage Update to Customer', 'গ্রাহককে ধাপ আপডেট পাঠান')}</span>
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#334155] leading-relaxed bg-[#FCFBF8] px-2.5 py-2 rounded-lg border border-[#E5E2DC]">
+                  {renderedUpdateMessage}
+                </p>
+                <div className="flex items-center gap-2">
+                  {waUrl ? (
+                    <a
+                      href={waUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('WhatsApp Update', 'হোয়াটসঅ্যাপে পাঠান')}</span>
+                    </a>
+                  ) : (
+                    <span className="flex-1 min-h-[42px] px-3 py-2 rounded-xl bg-[#EFECE6] text-[#64748B] text-xs font-semibold flex items-center justify-center gap-1.5">
+                      {t('No phone number', 'ফোন নম্বর নেই')}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleCopyMessage}
+                    className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    {isCopied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>{t('Copied', 'কপি হয়েছে')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-[#334155]" />
+                        <span>{t('Copy Text', 'কপি করুন')}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Staff Assignments (Hide Tailor for Ready-Made) */}
@@ -1213,33 +1337,38 @@ export const AdminOrders: React.FC = () => {
         )}
 
         {/* Proof Photo & Refund Actions */}
-        <div className="flex items-center gap-2 pt-2 border-t border-[#DCE0E6]">
-          <button
-            type="button"
-            disabled={!canFollowUp}
-            onClick={() => {
-              setProofUrlInput(proofPhoto);
-              setShowProofModal(true);
-            }}
-            className="flex-1 min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#DCE0E6] text-[#0F172A] rounded-xl border border-[#C5CBD4] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
-          >
-            <Upload className="w-3.5 h-3.5 text-[#334155]" />
-            <span>{proofPhoto ? t('Update Proof', 'ছবি পরিবর্তন') : t('Proof Photo', 'প্রুফ ছবি')}</span>
-          </button>
+        {(canFollowUp || canManageFinance) && (
+          <div className="flex items-center gap-2 pt-2 border-t border-[#DCE0E6]">
+            {canFollowUp && (
+              <button
+                type="button"
+                onClick={() => {
+                  setProofUrlInput(proofPhoto);
+                  setShowProofModal(true);
+                }}
+                className="flex-1 min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#DCE0E6] text-[#0F172A] rounded-xl border border-[#C5CBD4] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5 text-[#334155]" />
+                <span>{proofPhoto ? t('Update Proof', 'ছবি পরিবর্তন') : t('Proof Photo', 'প্রুফ ছবি')}</span>
+              </button>
+            )}
 
-          <button
-            type="button"
-            disabled={!canFollowUp || isRefunded}
-            onClick={() => {
-              setRefundAmountInput(String(order.grandTotal || order.total || ''));
-              setShowRefundModal(true);
-            }}
-            className="flex-1 min-h-[44px] px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl border border-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
-          >
-            <DollarSign className="w-3.5 h-3.5 text-rose-700" />
-            <span>{isRefunded ? t('Refunded', 'রিফান্ড সম্পন্ন') : t('Issue Refund', 'রিফান্ড করুন')}</span>
-          </button>
-        </div>
+            {canManageFinance && (
+              <button
+                type="button"
+                disabled={isRefunded}
+                onClick={() => {
+                  setRefundAmountInput(String(order.grandTotal || order.total || ''));
+                  setShowRefundModal(true);
+                }}
+                className="flex-1 min-h-[44px] px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl border border-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+              >
+                <DollarSign className="w-3.5 h-3.5 text-rose-700" />
+                <span>{isRefunded ? t('Refunded', 'রিফান্ড সম্পন্ন') : t('Issue Refund', 'রিফান্ড করুন')}</span>
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Internal Notes */}
         <div className="space-y-2 pt-2 border-t border-[#DCE0E6] text-xs">

@@ -15,6 +15,7 @@ import { realtimeRouter } from './server/routes/realtime';
 import readyMadeRouter from './server/routes/readyMade';
 import { productLibrariesRouter } from './server/routes/productLibraries';
 import { mapsRouter } from './server/routes/maps';
+import { contactRouter } from './server/routes/contact';
 import { db } from './server/db';
 import {
   securityHeadersMiddleware,
@@ -85,12 +86,14 @@ async function startServer() {
   app.use('/api/auth/admin-login', loginRateLimiter);
   app.use('/api/auth/staff-login', loginRateLimiter);
   app.use('/api/auth/phone-otp', loginRateLimiter);
+  app.use('/api/auth/password-reset', loginRateLimiter);
   app.use('/api/admin/login', loginRateLimiter);
   app.use('/api/auth', authRouter);
 
   app.post('/api/orders', orderPlacementRateLimiter);
   app.post('/api/customer/orders', orderPlacementRateLimiter);
   app.post('/api/ready-made/orders', orderPlacementRateLimiter);
+  app.post('/api/contact', orderPlacementRateLimiter);
 
   app.use('/api/orders', ordersRouter);
   app.use('/api/payment', paymentRouter);
@@ -101,6 +104,7 @@ async function startServer() {
   app.use('/api/realtime', realtimeRouter);
   app.use('/api/ready-made', readyMadeRouter);
   app.use('/api/maps', mapsRouter);
+  app.use('/api/contact', contactRouter);
 
   // 404 Handler for undefined API routes - MUST return JSON 404, never index.html!
   app.all('/api/*', (req, res) => {

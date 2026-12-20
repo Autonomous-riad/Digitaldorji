@@ -285,6 +285,18 @@ export interface Expense {
   recordedBy?: string;
 }
 
+export interface ContactInquiry {
+  id: string;
+  ticketNumber: string;
+  name: string;
+  phone: string;
+  email?: string;
+  subject: string;
+  message: string;
+  status: 'new' | 'replied' | 'closed';
+  createdAt: string;
+}
+
 export interface DatabaseSchema {
   users: User[];
   staff: AdminStaff[];
@@ -296,6 +308,7 @@ export interface DatabaseSchema {
   fabrics_catalog: any[];
   sessions?: any[];
   expenses?: Expense[];
+  contactInquiries?: ContactInquiry[];
 
   // 12 Core Relational Tables
   customers: Customer[];

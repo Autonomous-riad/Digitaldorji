@@ -29,24 +29,42 @@ import {
   AlertCircle,
   Eye,
   Undo2,
-  Users,
-  Wrench,
-  SlidersHorizontal
+  Users
 } from 'lucide-react';
 
-const DEFAULT_SMS_TEMPLATES = {
-  smsTemplateConfirmation:
-    'প্রিয় {customerName}, আপনার ডিজিটাল দর্জি সেলাই অর্ডার {orderNumber} সফলভাবে গৃহীত হয়েছে। মোট বিল ৳{amount}। ধন্যবাদ!',
-  smsTemplateFabricPicked:
-    'প্রিয় {customerName}, আপনার সেলাইয়ের কাপড় ডেলিভারি ম্যান সংগ্রহ করেছে (অর্ডার {orderNumber})। ওয়ার্কশপে কাটিং শুরু হচ্ছে।',
-  smsTemplateInStitching:
-    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber}-এর সেলাই মাস্টার কারিগরের টেবিলে চলমান রয়েছে।',
-  smsTemplateOutForDelivery:
-    'প্রিয় {customerName}, আপনার তৈরি পোশাক (অর্ডার {orderNumber}) মান যাচাইয়ের পর ডেলিভারির জন্য রওয়ানা হয়েছে।',
-} as const;
+import {
+  DEFAULT_ORDER_MESSAGE_TEMPLATES,
+  OrderMessageTemplateKey,
+} from '../../utils/orderMessageTemplates';
 
-type SmsTemplateKey = keyof typeof DEFAULT_SMS_TEMPLATES;
+const DEFAULT_SMS_TEMPLATES = DEFAULT_ORDER_MESSAGE_TEMPLATES;
+
+type SmsTemplateKey = OrderMessageTemplateKey;
 type ShopSetupTab = 'operations' | 'homepage_studio' | 'zones' | 'team' | 'advanced';
+
+const SHOP_AND_MESSAGES_FIELDS = [
+  'shopName',
+  'hotline',
+  'whatsappNumber',
+  'email',
+  'address',
+  'businessHoursEn',
+  'businessHoursBn',
+  'smsTemplateConfirmation',
+  'smsTemplateFabricPicked',
+  'smsTemplateInStitching',
+  'smsTemplateOutForDelivery',
+] as const;
+
+const pickShopAndMessagesPayload = (raw: any): Record<string, any> => {
+  const out: Record<string, any> = {};
+  for (const field of SHOP_AND_MESSAGES_FIELDS) {
+    if (raw?.[field] !== undefined) {
+      out[field] = raw[field];
+    }
+  }
+  return out;
+};
 
 const SMS_VARIABLES = [
   { token: '{customerName}', labelEn: 'Customer', labelBn: 'গ্রাহকের নাম' },
@@ -71,8 +89,6 @@ export const AdminSettings: React.FC = () => {
   const canViewSettings = hasPermission(user, 'settings', 'view');
   const canEdit = hasPermission(user, 'settings', 'edit');
   const canViewStaff = hasPermission(user, 'staff', 'view');
-  const canViewProducts =
-    hasPermission(user, 'readyMade', 'view') || hasPermission(user, 'catalog', 'view');
   const isMasterAdmin = user?.role === 'admin';
 
   const resolveTab = (path: string, searchQuery: string): ShopSetupTab => {
@@ -83,8 +99,8 @@ export const AdminSettings: React.FC = () => {
     if (base === '/admin/staff' || base === '/admin/users' || tabParam === 'team') {
       return canViewStaff ? 'team' : 'operations';
     }
-    if (base === '/admin/database' || tabParam === 'database' || tabParam === 'advanced') {
-      return isMasterAdmin || canViewProducts ? 'advanced' : 'operations';
+    if (base === '/admin/database' || tabParam === 'database' || tabParam === 'backup' || tabParam === 'advanced') {
+      return isMasterAdmin ? 'advanced' : 'operations';
     }
     if (tabParam === 'zones') return canViewSettings ? 'zones' : 'operations';
     if (tabParam === 'homepage_studio' || tabParam === 'homepage') {
@@ -106,7 +122,7 @@ export const AdminSettings: React.FC = () => {
 
   useEffect(() => {
     setActiveSetupTab(resolveTab(currentPath, search));
-  }, [currentPath, search, canViewSettings, canViewStaff, canViewProducts, isMasterAdmin]);
+  }, [currentPath, search, canViewSettings, canViewStaff, isMasterAdmin]);
 
   const fetchSettings = async () => {
     if (!canViewSettings) {
@@ -133,14 +149,45 @@ export const AdminSettings: React.FC = () => {
     fetchSettings();
   }, [canViewSettings]);
 
-  const hasUnsavedChanges = useMemo(() => {
-    if (!settings || !savedSnapshot) return false;
+  const savedParsed = useMemo(() => {
+    if (!savedSnapshot) return null;
     try {
-      return JSON.stringify(settings) !== savedSnapshot;
+      return JSON.parse(savedSnapshot);
+    } catch {
+      return null;
+    }
+  }, [savedSnapshot]);
+
+  const hasUnsavedOperationsChanges = useMemo(() => {
+    if (!settings || !savedParsed) return false;
+    try {
+      return (
+        JSON.stringify(pickShopAndMessagesPayload(settings)) !==
+        JSON.stringify(pickShopAndMessagesPayload(savedParsed))
+      );
     } catch {
       return false;
     }
-  }, [settings, savedSnapshot]);
+  }, [settings, savedParsed]);
+
+  const hasUnsavedHomepageChanges = useMemo(() => {
+    if (!settings || !savedParsed) return false;
+    try {
+      return (
+        JSON.stringify(settings.homepageCustomization ?? null) !==
+        JSON.stringify(savedParsed.homepageCustomization ?? null)
+      );
+    } catch {
+      return false;
+    }
+  }, [settings, savedParsed]);
+
+  const hasUnsavedChanges =
+    activeSetupTab === 'homepage_studio'
+      ? hasUnsavedHomepageChanges
+      : activeSetupTab === 'operations'
+      ? hasUnsavedOperationsChanges
+      : false;
 
   const handleSwitchTab = (tab: ShopSetupTab) => {
     setActiveSetupTab(tab);
@@ -150,17 +197,15 @@ export const AdminSettings: React.FC = () => {
   };
 
   const handleDiscardChanges = () => {
-    if (!savedSnapshot) return;
-    try {
-      const parsed = JSON.parse(savedSnapshot);
-      setSettings(parsed);
-      toast.info(t('Unsaved changes discarded', 'অসংরক্ষিত পরিবর্তন বাতিল করা হয়েছে'));
-    } catch {
-      fetchSettings();
-    }
+    if (!savedParsed) return;
+    setSettings((prev: any) => ({
+      ...(prev || {}),
+      ...pickShopAndMessagesPayload(savedParsed),
+    }));
+    toast.info(t('Unsaved changes discarded', 'অসংরক্ষিত পরিবর্তন বাতিল করা হয়েছে'));
   };
 
-  const persistSettings = async (nextSettings: any) => {
+  const persistScopedSettings = async (scopedPatch: Record<string, any>) => {
     if (!canEdit) {
       toast.error(
         t('You have read-only access to shop settings.', 'আপনার কেবল দোকানের সেটিংস দেখার অনুমতি রয়েছে।')
@@ -168,18 +213,30 @@ export const AdminSettings: React.FC = () => {
       return;
     }
 
-    const emailVal = String(nextSettings?.email || '').trim();
-    if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
-      toast.error(t('Please enter a valid support email address.', 'অনুগ্রহ করে সঠিক সাপোর্ট ইমেইল দিন।'));
-      return;
+    if (scopedPatch.email !== undefined) {
+      const emailVal = String(scopedPatch.email || '').trim();
+      if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        toast.error(t('Please enter a valid support email address.', 'অনুগ্রহ করে সঠিক সাপোর্ট ইমেইল দিন।'));
+        return;
+      }
     }
 
     setSaving(true);
     setSavedSuccess(false);
     try {
-      const res = await adminApi.updateSettings(nextSettings);
-      const saved = res?.settings || nextSettings;
-      setSettings(saved);
+      const res = await adminApi.updateSettings(scopedPatch);
+      const saved = res?.settings || { ...(settings || {}), ...scopedPatch };
+      setSettings((prev: any) => {
+        // Preserve any unsaved edits from the OTHER local tab (operations vs homepage) while syncing server state
+        const merged = { ...saved };
+        if (scopedPatch.homepageCustomization !== undefined && hasUnsavedOperationsChanges && prev) {
+          Object.assign(merged, pickShopAndMessagesPayload(prev));
+        }
+        if (scopedPatch.homepageCustomization === undefined && hasUnsavedHomepageChanges && prev?.homepageCustomization !== undefined) {
+          merged.homepageCustomization = prev.homepageCustomization;
+        }
+        return merged;
+      });
       setSavedSnapshot(JSON.stringify(saved));
       updateShopSettingsState(saved);
       setSavedSuccess(true);
@@ -195,7 +252,7 @@ export const AdminSettings: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await persistSettings(settings);
+    await persistScopedSettings(pickShopAndMessagesPayload(settings));
   };
 
   const appendSmsVariable = (field: SmsTemplateKey, token: string) => {
@@ -227,26 +284,26 @@ export const AdminSettings: React.FC = () => {
   }[] = [
     {
       key: 'smsTemplateConfirmation',
-      titleEn: 'Order Confirmation SMS',
-      titleBn: 'অর্ডার নিশ্চিতকরণ এসএমএস',
+      titleEn: 'Order Confirmed Update',
+      titleBn: 'অর্ডার নিশ্চিতকরণ বার্তা',
       stageBn: 'অর্ডার গৃহীত',
     },
     {
       key: 'smsTemplateFabricPicked',
-      titleEn: 'Fabric Picked Up SMS',
-      titleBn: 'কাপড় সংগ্রহ সম্পন্ন এসএমএস',
+      titleEn: 'Fabric Collected / Received Update',
+      titleBn: 'কাপড় সংগ্রহ / প্রাপ্তি বার্তা',
       stageBn: 'কাপড় সংগ্রহ সম্পন্ন',
     },
     {
       key: 'smsTemplateInStitching',
-      titleEn: 'Stitching Progress SMS',
-      titleBn: 'সেলাই চলমান এসএমএস',
+      titleEn: 'Cutting & Stitching Update',
+      titleBn: 'কাটিং ও সেলাই চলমান বার্তা',
       stageBn: 'সেলাই চলমান',
     },
     {
       key: 'smsTemplateOutForDelivery',
-      titleEn: 'Out for Delivery SMS',
-      titleBn: 'ডেলিভারি পথে এসএমএস',
+      titleEn: 'Out for Delivery / Shipped Update',
+      titleBn: 'ডেলিভারি পথে / কুরিয়ার বার্তা',
       stageBn: 'ডেলিভারি পথে',
     },
   ];
@@ -259,7 +316,7 @@ export const AdminSettings: React.FC = () => {
   }[] = [
     {
       id: 'operations',
-      label: t('Shop & SMS', 'দোকান ও এসএমএস'),
+      label: t('Shop & Messages', 'দোকান ও বার্তা'),
       icon: Sliders,
       visible: canViewSettings,
     },
@@ -283,9 +340,9 @@ export const AdminSettings: React.FC = () => {
     },
     {
       id: 'advanced',
-      label: t('Advanced', 'অ্যাডভান্সড'),
-      icon: Wrench,
-      visible: isMasterAdmin || canViewProducts,
+      label: t('Backup', 'ব্যাকআপ'),
+      icon: Database,
+      visible: isMasterAdmin,
     },
   ];
 
@@ -518,17 +575,17 @@ export const AdminSettings: React.FC = () => {
                 </div>
               </div>
 
-              {/* Automated SMS Notification Templates */}
+              {/* Customer Order Update Message Templates (In-App & WhatsApp) */}
               <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
                 <div>
                   <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
                     <MessageSquare className="w-4 h-4 text-[#1E293B]" />
-                    <span>{t('Automated Customer SMS Templates', 'স্বয়ংক্রিয় গ্রাহক এসএমএস টেমপ্লেট')}</span>
+                    <span>{t('Customer Order Update Templates (In-App & WhatsApp)', 'গ্রাহক অর্ডার আপডেট বার্তা (অ্যাপ ও হোয়াটসঅ্যাপ)')}</span>
                   </h2>
-                  <p className="text-xs text-[#475569] mt-1">
+                  <p className="text-xs text-[#475569] mt-1 leading-relaxed">
                     {t(
-                      'Sent on order confirmations and workflow updates. Tap any variable below a message to insert it.',
-                      'অর্ডার কনফার্ম ও ধাপ পরিবর্তনের সময় এই বার্তাগুলো স্বয়ংক্রিয়ভাবে তৈরি হয়। যেকোনো ভেরিয়েবলে ট্যাপ করে দ্রুত যুক্ত করুন।'
+                      'Used automatically for in-app customer notifications when you change an order stage, and pre-filled when you click the 1-Click WhatsApp button on any order. Tap any tag below a message to insert live order details.',
+                      'অর্ডারের ধাপ পরিবর্তন করলে গ্রাহকের ইন-অ্যাপ নোটিফিকেশনে এবং প্রতিটি অর্ডারের ১-ক্লিক হোয়াটসঅ্যাপ বাটনে এই বার্তাগুলো স্বয়ংক্রিয়ভাবে ব্যবহৃত হয়। যেকোনো ট্যাগে ট্যাপ করে অর্ডারের তথ্য যুক্ত করুন।'
                     )}
                   </p>
                 </div>
@@ -593,7 +650,7 @@ export const AdminSettings: React.FC = () => {
                         <div className="pt-2 border-t border-[#DCE0E6]/80 space-y-1">
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#475569]">
                             <Eye className="w-3.5 h-3.5 text-[#1E293B]" />
-                            <span>{t('Live SMS Preview:', 'লাইভ এসএমএস প্রিভিউ:')}</span>
+                            <span>{t('Live Customer Preview:', 'গ্রাহক যে বার্তা দেখবেন:')}</span>
                           </div>
                           <p className="text-xs text-[#1E293B] leading-relaxed bg-[#FCFBF8] px-3 py-2 rounded-lg border border-[#E5E2DC]">
                             {previewText}
@@ -645,7 +702,7 @@ export const AdminSettings: React.FC = () => {
                       <span>
                         {saving
                           ? t('Saving...', 'সংরক্ষণ হচ্ছে...')
-                          : t('Save Shop & SMS Settings', 'দোকান ও এসএমএস সংরক্ষণ করুন')}
+                          : t('Save Shop & Message Settings', 'দোকান ও বার্তা সংরক্ষণ করুন')}
                       </span>
                     </button>
                   </div>
@@ -660,7 +717,7 @@ export const AdminSettings: React.FC = () => {
               value={settings.homepageCustomization}
               saving={saving}
               readOnly={!canEdit}
-              hasUnsavedChanges={hasUnsavedChanges}
+              hasUnsavedChanges={hasUnsavedHomepageChanges}
               onChange={(nextHomepageConfig: HomepageCustomizationConfig) => {
                 if (!canEdit) return;
                 setSettings((prev: any) => ({
@@ -669,18 +726,28 @@ export const AdminSettings: React.FC = () => {
                 }));
               }}
               onSaveNow={async (configToSave: HomepageCustomizationConfig) => {
-                const nextSettings = {
-                  ...settings,
-                  homepageCustomization: configToSave,
-                };
-                await persistSettings(nextSettings);
+                await persistScopedSettings({ homepageCustomization: configToSave });
               }}
             />
           )}
 
           {/* TAB 3: ZONES & FEES */}
           {activeSetupTab === 'zones' && canViewSettings && (
-            <AdminLocationsZonesSettings />
+            <AdminLocationsZonesSettings
+              onSettingsSaved={(saved) => {
+                setSettings((prev: any) => {
+                  const next = { ...saved };
+                  if (hasUnsavedOperationsChanges && prev) {
+                    Object.assign(next, pickShopAndMessagesPayload(prev));
+                  }
+                  if (hasUnsavedHomepageChanges && prev?.homepageCustomization !== undefined) {
+                    next.homepageCustomization = prev.homepageCustomization;
+                  }
+                  return next;
+                });
+                setSavedSnapshot(JSON.stringify(saved));
+              }}
+            />
           )}
 
           {/* TAB 4: TEAM & ARTISANS */}
@@ -688,64 +755,9 @@ export const AdminSettings: React.FC = () => {
             <AdminStaff embedded />
           )}
 
-          {/* TAB 5: ADVANCED (Catalog Libraries & Owner Database Backup) */}
-          {activeSetupTab === 'advanced' && (
-            <div className="space-y-5">
-              {/* Catalog Options & Libraries Shortcut */}
-              {canViewProducts && (
-                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#EFECE6] text-[#1E293B] flex items-center justify-center shrink-0">
-                      <SlidersHorizontal className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-bold text-[#0F172A]">
-                        {t('Catalog Options & Libraries', 'ক্যাটালগ অপশন ও লাইব্রেরি')}
-                      </h2>
-                      <p className="text-xs text-[#475569] mt-0.5 leading-relaxed">
-                        {t(
-                          'Manage reusable product categories, size charts, color palettes, fabric attributes, and design templates.',
-                          'দোকানের ক্যাটাগরি, সাইজ চার্ট, রঙের তালিকা, কাপড়ের ধরন ও ডিজাইন টেমপ্লেট এখান থেকে সম্পাদনা করুন।'
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/admin/products?tab=libraries')}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <span>{t('Open Catalog Options', 'ক্যাটালগ অপশন খুলুন')}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
-
-              {/* Owner Data Backup & Database Viewer */}
-              {isMasterAdmin && (
-                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden">
-                  <div className="px-4 sm:px-5 py-4 border-b border-[#DCE0E6] flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#EFECE6] text-[#1E293B] flex items-center justify-center shrink-0">
-                      <Database className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <h2 className="text-sm font-bold text-[#0F172A]">
-                        {t('Owner Data Backup & Database Viewer', 'মালিকের ডাটা ব্যাকআপ ও ডাটাবেস ভিউয়ার')}
-                      </h2>
-                      <p className="text-xs text-[#475569] mt-0.5">
-                        {t(
-                          'Download SQL or JSON backups and inspect live shop database tables.',
-                          'SQL বা JSON ব্যাকআপ ডাউনলোড করুন এবং দোকানের লাইভ ডাটাবেস টেবিল দেখুন।'
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="p-4 sm:p-5 bg-[#F6F4EF]/50">
-                    <DatabaseSchemaViewer />
-                  </div>
-                </div>
-              )}
-            </div>
+          {/* TAB 5: SHOP DATA BACKUP (Owner Only) */}
+          {activeSetupTab === 'advanced' && isMasterAdmin && (
+            <DatabaseSchemaViewer />
           )}
         </>
       )}

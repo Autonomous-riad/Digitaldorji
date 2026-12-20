@@ -13,7 +13,7 @@ import {
 import { sslcommerz } from '../sslcommerz';
 import { AuthenticatedRequest, optionalAuth } from '../auth';
 import { phonesMatchStrict } from '../lib/security';
-import { requirePermission } from '../lib/permissions';
+import { requirePermission, requireAdminOrManager } from '../lib/permissions';
 import { broadcastServerNotification } from './realtime';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import {
@@ -1234,7 +1234,7 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
  * POST /api/payment/refund
  * Admin-only refund execution via SSLCommerz Refund API.
  */
-paymentRouter.post('/refund', requirePermission('orders', 'edit'), async (req: AuthenticatedRequest, res: Response) => {
+paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRequest, res: Response) => {
   const { orderId, amount, reason } = req.body;
 
   if (!orderId) {

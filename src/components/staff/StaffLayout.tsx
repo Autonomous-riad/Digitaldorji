@@ -10,6 +10,7 @@ import {
   getStaffRoleTier,
   isDeliveryStaffUser,
 } from '../../utils/permissions';
+import { isLocalDeliveryOrder } from '../../utils/logisticsHelpers';
 import {
   Home,
   ShoppingBag,
@@ -20,6 +21,7 @@ import {
   Menu,
   X,
   Scissors,
+  Users,
   Lock,
   ExternalLink,
   ChevronRight,
@@ -65,7 +67,6 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const canCustomers = canAccessStaffRoute(user, '/staff/customers');
   const canLogistics = canAccessStaffRoute(user, '/staff/local-logistics');
   const canProducts = !isDeliveryStaff && canAccessStaffRoute(user, '/staff/products');
-  const canWorkHub = !isDeliveryStaff && (canOrders || canProduction || canCustomers);
   const canQuickSearch = !isDeliveryStaff && (canOrders || canCustomers);
 
   // Quietly refresh live pending task counters for sidebar & mobile bottom bar
@@ -91,7 +92,7 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         const readyList: any[] = d.readyForDelivery || d.pendingDelivery || [];
         const outList: any[] = d.enrouteDelivery || d.outForDelivery || [];
         const activeDeliveries = isDeliveryStaff
-          ? [...readyList, ...outList].filter((o) => (o.deliveryMode || 'local_rider') === 'local_rider').length
+          ? [...readyList, ...outList].filter((o) => isLocalDeliveryOrder(o)).length
           : readyList.length + outList.length;
 
         const allOrders = ordersRes.orders || [];
@@ -120,12 +121,6 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     navigate('/staff');
   };
 
-  const workHubPath = canOrders
-    ? '/staff/orders'
-    : canProduction
-    ? '/staff/production'
-    : '/staff/customers';
-
   const navItems: StaffNavItem[] = [
     {
       id: 'home',
@@ -137,19 +132,33 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       shortEn: 'Today',
       shortBn: 'আজ',
     },
-    ...(canWorkHub
+    ...(!isDeliveryStaff && canOrders
       ? [
           {
-            id: 'work',
-            path: workHubPath,
-            matchPaths: ['/staff/orders', '/staff/production', '/staff/customers'],
+            id: 'orders',
+            path: '/staff/orders',
+            matchPaths: ['/staff/orders'],
             icon: ShoppingBag,
-            labelEn: 'Orders & Work',
-            labelBn: 'অর্ডার ও কাজ',
+            labelEn: 'All Orders',
+            labelBn: 'সকল অর্ডার',
             shortEn: 'Orders',
             shortBn: 'অর্ডার',
             badgeCount: badges.activeWorkOrders,
             badgeTone: 'slate' as const,
+          },
+        ]
+      : []),
+    ...(!isDeliveryStaff && canProduction
+      ? [
+          {
+            id: 'workshop',
+            path: '/staff/production',
+            matchPaths: ['/staff/production'],
+            icon: Scissors,
+            labelEn: 'Workshop',
+            labelBn: 'সেলাই ওয়ার্কশপ',
+            shortEn: 'Workshop',
+            shortBn: 'ওয়ার্কশপ',
           },
         ]
       : []),
@@ -166,6 +175,20 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             shortBn: 'ডেলিভারি',
             badgeCount: badges.logisticsPending,
             badgeTone: 'amber' as const,
+          },
+        ]
+      : []),
+    ...(!isDeliveryStaff && canCustomers
+      ? [
+          {
+            id: 'customers',
+            path: '/staff/customers',
+            matchPaths: ['/staff/customers'],
+            icon: Users,
+            labelEn: 'Customers',
+            labelBn: 'গ্রাহক ও মাপ',
+            shortEn: 'Customers',
+            shortBn: 'গ্রাহক',
           },
         ]
       : []),
@@ -228,10 +251,26 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const mobileNavItems: StaffNavItem[] =
+    navItems.length <= 5
+      ? navItems
+      : (() => {
+          const priority = ['home', 'orders', 'workshop', 'logistics', 'customers', 'products'];
+          const profileItem = navItems.find((i) => i.id === 'profile');
+          const picked: StaffNavItem[] = [];
+          for (const id of priority) {
+            if (picked.length >= (profileItem ? 4 : 5)) break;
+            const found = navItems.find((i) => i.id === id);
+            if (found) picked.push(found);
+          }
+          if (profileItem) picked.push(profileItem);
+          return picked;
+        })();
+
   const mobileGridClass =
-    navItems.length <= 3
+    mobileNavItems.length <= 3
       ? 'grid-cols-3'
-      : navItems.length === 4
+      : mobileNavItems.length === 4
       ? 'grid-cols-4'
       : 'grid-cols-5';
 
@@ -645,13 +684,13 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         </main>
       </div>
 
-      {/* Fixed Mobile Bottom Navigation Bar — 1-to-1 Parity with Sidebar */}
+      {/* Fixed Mobile Bottom Navigation Bar — Core Thumb-Friendly Tabs (All items in drawer) */}
       <nav
         aria-label={t('Staff mobile navigation', 'স্টাফ মোবাইল নেভিগেশন')}
         className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-[#FCFBF8]/95 backdrop-blur-md border-t border-[#DCE0E6]"
       >
         <div className={`grid ${mobileGridClass} h-16 max-w-xl mx-auto`}>
-          {navItems.map((item) => {
+          {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = isItemActive(item);
             const showBadge = Boolean(item.badgeCount && item.badgeCount > 0);

@@ -4,6 +4,7 @@ import { requireAdmin, requireStaffOrAdmin, AuthenticatedRequest, hashPassword, 
 import {
   requirePermission,
   requireAnyPermission,
+  requireAdminOrManager,
   validateStaffMutation,
   buildUserPermissions,
   getStaffRoleTier
@@ -837,8 +838,8 @@ adminRouter.put('/orders/:id/proof', requirePermission('orders', 'edit'), (req: 
   res.json({ message: 'Proof photo updated', order: updatedOrder });
 });
 
-// POST /api/admin/orders/:id/refund - Trigger refund & cancellation (Bespoke + Ready-Made)
-adminRouter.post('/orders/:id/refund', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+// POST /api/admin/orders/:id/refund - Trigger refund & cancellation (Admin & Manager only)
+adminRouter.post('/orders/:id/refund', requireAdminOrManager, (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const { refundAmount, reason } = req.body;
 
@@ -2337,6 +2338,8 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
 
         if (status === 'completed' || status === 'collected') {
           pickup.logisticsStatus = 'picked_up';
+          pickup.collectedAt = new Date().toISOString();
+          pickup.collectedBy = req.user?.name || assignedRider || pickup.assignedRider || 'Delivery Rider';
           if (isOrderAdvanced) {
             workshopStagePreserved = true;
           } else {
@@ -2558,8 +2561,42 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
     const isCtg = (ro.district || '').toLowerCase().includes('chattogram') || (ro.district || '').toLowerCase().includes('chittagong');
     const rmPaid = ['paid', 'cod_collected', 'verified', 'completed'].includes(String(ro.payment_status || '').toLowerCase());
     const rmTotal = Number(ro.total || 0);
-    const rmPaidAmt = rmPaid ? rmTotal : Number((ro as any).advancePaid || (ro as any).paidAmount || 0);
-    const rmDueAmt = rmPaid ? 0 : Math.max(0, rmTotal - rmPaidAmt);
+    const rmPaidAmt = rmPaid
+      ? rmTotal
+      : Number((ro as any).advance_paid ?? (ro as any).advancePaid ?? (ro as any).paidAmount ?? 0);
+    const rmDueAmt = rmPaid
+      ? 0
+      : (ro as any).balance_due !== undefined && (ro as any).balance_due !== null
+      ? Math.max(0, Number((ro as any).balance_due) || 0)
+      : Math.max(0, rmTotal - rmPaidAmt);
+    const rmLat =
+      typeof (ro as any).customerLat === 'number' && Number.isFinite((ro as any).customerLat)
+        ? (ro as any).customerLat
+        : typeof (ro as any).customer_lat === 'number' && Number.isFinite((ro as any).customer_lat)
+        ? (ro as any).customer_lat
+        : undefined;
+    const rmLng =
+      typeof (ro as any).customerLng === 'number' && Number.isFinite((ro as any).customerLng)
+        ? (ro as any).customerLng
+        : typeof (ro as any).customer_lng === 'number' && Number.isFinite((ro as any).customer_lng)
+        ? (ro as any).customer_lng
+        : undefined;
+    const rmFormattedAddress =
+      (ro as any).formattedAddress ||
+      (ro as any).formatted_address ||
+      [ro.delivery_address, ro.area, ro.district].filter(Boolean).join(', ');
+    const rmAddressObj = {
+      fullName: ro.customer_name,
+      phone: ro.customer_phone,
+      division: ro.district || 'Bangladesh',
+      district: ro.district || 'Bangladesh',
+      area: ro.area || ro.district || 'Nationwide',
+      streetAddress: ro.delivery_address,
+      formattedAddress: rmFormattedAddress,
+      ...(rmLat !== undefined ? { customerLat: rmLat } : {}),
+      ...(rmLng !== undefined ? { customerLng: rmLng } : {}),
+      ...((ro as any).deliveryRouteSummary ? { routeSummary: (ro as any).deliveryRouteSummary } : {}),
+    };
 
     return {
       id: ro.id,
@@ -2569,19 +2606,22 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
       customerName: ro.customer_name,
       customerPhone: ro.customer_phone,
       createdAt: ro.created_at,
+      updatedAt: ro.updated_at,
+      deliveredAt: (ro as any).deliveredAt || (rawRmStatus === 'delivered' ? ro.updated_at : undefined),
+      deliveredBy: (ro as any).deliveredBy || '',
+      codCollectedAmount: Number((ro as any).codCollectedAmount || 0),
+      codCollectedAt: (ro as any).codCollectedAt || '',
+      codCollectedBy: (ro as any).codCollectedBy || '',
       garment: {
         id: ro.items?.[0]?.product_id || 'rm-item',
         nameEn: ro.items?.map((i: any) => `${i.product_name_en} (x${i.quantity})`).join(', ') || 'Ready-Made Clothing',
         nameBn: ro.items?.map((i: any) => `${i.product_name_bn} (x${i.quantity})`).join(', ') || 'রেডিমেড পোশাক'
       },
-      pickupAddress: {
-        fullName: ro.customer_name,
-        phone: ro.customer_phone,
-        division: ro.district || 'Bangladesh',
-        district: ro.district || 'Bangladesh',
-        area: ro.area || ro.district || 'Nationwide',
-        streetAddress: ro.delivery_address
-      },
+      pickupAddress: rmAddressObj,
+      deliveryAddress: rmAddressObj,
+      ...(rmLat !== undefined ? { customerLat: rmLat } : {}),
+      ...(rmLng !== undefined ? { customerLng: rmLng } : {}),
+      deliveryRouteSummary: (ro as any).deliveryRouteSummary,
       deliveryMode: ro.deliveryMode || (isCtg ? 'local_rider' : 'nationwide_courier'),
       courierName: ro.courierName || '',
       courierTrackingNumber: ro.courierTrackingNumber || ro.trackingNumber || '',
@@ -2638,13 +2678,26 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
   });
 });
 
-// PUT /api/admin/delivery/:id/dispatch - Dispatch delivery rider or nationwide courier (supports both bespoke and ready-made orders)
+// PUT /api/admin/delivery/:id/dispatch - Dispatch delivery rider or nationwide courier (supports both bespoke and ready-made orders + rider cash collection confirmation)
 adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
-  const { currentStage, assignedRider, trackingNumber, deliveryMode, courierName, courierTrackingNumber, followUpNote } = req.body;
+  const {
+    currentStage,
+    assignedRider,
+    trackingNumber,
+    deliveryMode,
+    courierName,
+    courierTrackingNumber,
+    followUpNote,
+    collectCash,
+    collectedAmount,
+    collectionNote,
+  } = req.body || {};
 
   let updatedOrder: any = null;
   let createdNotif: any = null;
+  const nowIso = new Date().toISOString();
+  const actorName = req.user?.name || 'Delivery Staff';
 
   db.mutate(data => {
     const order: any = data.orders.find(o => o.id === id || o.orderNumber === id);
@@ -2663,15 +2716,52 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
           id: 'fup-' + Date.now().toString(36),
           type: 'delivery',
           note: String(followUpNote).trim(),
-          by: req.user?.name || 'Delivery Staff',
-          timestamp: new Date().toISOString()
+          by: actorName,
+          timestamp: nowIso
         });
         order.lastFollowUpNote = String(followUpNote).trim();
-        order.lastFollowUpAt = new Date().toISOString();
+        order.lastFollowUpAt = nowIso;
       }
       if (currentStage) {
         order.currentStage = currentStage;
         order.status = currentStage;
+        if (currentStage === 'out_for_delivery') {
+          order.logisticsStatus = 'on_the_way';
+        } else if (currentStage === 'delivered') {
+          order.logisticsStatus = 'delivered';
+          order.deliveredAt = nowIso;
+          order.deliveredBy = actorName;
+        }
+
+        let cashSuffixEn = '';
+        let cashSuffixBn = '';
+        if (currentStage === 'delivered' && collectCash === true) {
+          const totalAmt = Math.max(0, Number(order.grandTotal ?? order.total ?? 0) || 0);
+          const alreadyPaid = Math.max(0, Number(order.advancePaid ?? order.paidAmount ?? 0) || 0);
+          const computedDue =
+            order.balanceDue !== undefined && order.balanceDue !== null
+              ? Math.max(0, Number(order.balanceDue) || 0)
+              : Math.max(0, totalAmt - alreadyPaid);
+          const parsedCollected =
+            collectedAmount !== undefined && collectedAmount !== null && collectedAmount !== ''
+              ? Math.max(0, Number(collectedAmount) || 0)
+              : computedDue;
+          const amountToRecord = parsedCollected > 0 ? parsedCollected : computedDue;
+
+          order.paymentStatus = 'cod_collected';
+          order.advancePaid = totalAmt;
+          order.paidAmount = totalAmt;
+          order.balanceDue = 0;
+          order.codCollectedAmount = amountToRecord;
+          order.codCollectedAt = nowIso;
+          order.codCollectedBy = actorName;
+          if (collectionNote && String(collectionNote).trim()) {
+            order.paymentNote = String(collectionNote).trim().slice(0, 240);
+          }
+          cashSuffixEn = ` · Cash collected: ৳${amountToRecord} by ${actorName}`;
+          cashSuffixBn = ` · ক্যাশ সংগ্রহ: ৳${amountToRecord} (${actorName})`;
+        }
+
         if (!order.statusHistory) order.statusHistory = [];
         const dispatchNote =
           followUpNote && String(followUpNote).trim()
@@ -2682,13 +2772,13 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
         order.statusHistory.push({
           id: 'his-' + Date.now().toString(36),
           stage: currentStage,
-          timestamp: new Date().toISOString(),
-          changedBy: req.user?.name || 'Staff',
-          noteEn: dispatchNote,
-          noteBn: `ডেলিভারি আপডেট: ${dispatchNote}`
+          timestamp: nowIso,
+          changedBy: actorName,
+          noteEn: `${dispatchNote}${cashSuffixEn}`,
+          noteBn: `ডেলিভারি আপডেট: ${dispatchNote}${cashSuffixBn}`
         });
 
-        createdNotif = createAdminOrderNotification(order, currentStage, dispatchNote);
+        createdNotif = createAdminOrderNotification(order, currentStage, `${dispatchNote}${cashSuffixEn}`);
       }
       updatedOrder = order;
       return;
@@ -2711,11 +2801,11 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
           id: 'fup-' + Date.now().toString(36),
           type: 'delivery',
           note: String(followUpNote).trim(),
-          by: req.user?.name || 'Delivery Staff',
-          timestamp: new Date().toISOString()
+          by: actorName,
+          timestamp: nowIso
         });
         rmOrder.lastFollowUpNote = String(followUpNote).trim();
-        rmOrder.lastFollowUpAt = new Date().toISOString();
+        rmOrder.lastFollowUpAt = nowIso;
       }
       if (currentStage) {
         const mappedRmStatus =
@@ -2729,7 +2819,42 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
             ? 'ready'
             : 'processing';
         rmOrder.order_status = mappedRmStatus;
-        rmOrder.updated_at = new Date().toISOString();
+        rmOrder.updated_at = nowIso;
+        if (currentStage === 'out_for_delivery') {
+          rmOrder.logisticsStatus = 'on_the_way';
+        } else if (currentStage === 'delivered') {
+          rmOrder.logisticsStatus = 'delivered';
+          rmOrder.deliveredAt = nowIso;
+          rmOrder.deliveredBy = actorName;
+        }
+
+        let cashSuffix = '';
+        if (currentStage === 'delivered' && collectCash === true) {
+          const totalAmt = Math.max(0, Number(rmOrder.total || 0) || 0);
+          const alreadyPaid = Math.max(0, Number(rmOrder.advance_paid ?? rmOrder.advancePaid ?? 0) || 0);
+          const computedDue =
+            rmOrder.balance_due !== undefined && rmOrder.balance_due !== null
+              ? Math.max(0, Number(rmOrder.balance_due) || 0)
+              : Math.max(0, totalAmt - alreadyPaid);
+          const parsedCollected =
+            collectedAmount !== undefined && collectedAmount !== null && collectedAmount !== ''
+              ? Math.max(0, Number(collectedAmount) || 0)
+              : computedDue;
+          const amountToRecord = parsedCollected > 0 ? parsedCollected : computedDue;
+
+          rmOrder.payment_status = 'paid';
+          rmOrder.advance_paid = totalAmt;
+          rmOrder.balance_due = 0;
+          rmOrder.cod_collected = true;
+          rmOrder.codCollectedAmount = amountToRecord;
+          rmOrder.codCollectedAt = nowIso;
+          rmOrder.codCollectedBy = actorName;
+          if (collectionNote && String(collectionNote).trim()) {
+            rmOrder.payment_note = String(collectionNote).trim().slice(0, 240);
+          }
+          cashSuffix = ` · Cash collected: ৳${amountToRecord} by ${actorName}`;
+        }
+
         const dispatchNote =
           followUpNote && String(followUpNote).trim()
             ? String(followUpNote).trim()
@@ -2739,10 +2864,10 @@ adminRouter.put('/delivery/:id/dispatch', requirePermission('orders', 'edit'), (
         if (!rmOrder.status_history) rmOrder.status_history = [];
         rmOrder.status_history.push({
           status: mappedRmStatus,
-          timestamp: new Date().toISOString(),
-          note: dispatchNote
+          timestamp: nowIso,
+          note: `${dispatchNote}${cashSuffix}`
         });
-        createdNotif = createAdminOrderNotification(mapReadyMadeOrderToAdminOrder(rmOrder), currentStage, dispatchNote);
+        createdNotif = createAdminOrderNotification(mapReadyMadeOrderToAdminOrder(rmOrder), currentStage, `${dispatchNote}${cashSuffix}`);
       }
       updatedOrder = rmOrder;
     }
@@ -3109,10 +3234,10 @@ adminRouter.get(
   }
 );
 
-// PUT /api/admin/payments/:id/verify - Verify, partially record, edit TrxID, or refund payment
+// PUT /api/admin/payments/:id/verify - Verify, partially record, edit TrxID, or refund payment (Admin & Manager only)
 adminRouter.put(
   '/payments/:id/verify',
-  requireAnyPermission(['reports', 'orders'], 'edit'),
+  requireAdminOrManager,
   (req: AuthenticatedRequest, res: Response) => {
     const { id } = req.params;
     const { status, trxId, paidAmount, note } = req.body || {};

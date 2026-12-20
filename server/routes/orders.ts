@@ -17,6 +17,7 @@ import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
 import { calculateDirectShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
+import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
 
 export const ordersRouter = Router();
 
@@ -749,7 +750,7 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     paymentTrxId: undefined,
 
     // Workshop & manual logistics status
-    currentStage: isShopFabric ? 'cutting_in_progress' : 'pickup_scheduled',
+    currentStage: isShopFabric ? 'fabric_received_at_shop' : 'pickup_scheduled',
     logisticsStatus: 'assigned' as const,
     logisticsStatusHistory: [
       {
@@ -765,13 +766,13 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     deliveryRouteSummary: normalizedDeliveryAddress.routeSummary,
     statusHistory: orderData.statusHistory || [
       {
-        stage: isShopFabric ? 'cutting_in_progress' : 'pickup_scheduled',
+        stage: isShopFabric ? 'fabric_received_at_shop' : 'pickup_scheduled',
         timestamp: new Date().toISOString(),
         noteEn: isShopFabric
-          ? `Website fabric (${requiredGaz} Gaz) allocated from inventory & dispatched to Oxygen Master Cutting table.`
+          ? `Website fabric (${requiredGaz} Gaz) allocated from inventory & queued for Oxygen Master Cutting.`
           : `Doorstep fabric pickup scheduled at ${area}, ${division} (${calculatedDistanceKm ? `${calculatedDistanceKm} km from workshop` : `Within ${settings.pickupServiceRadiusKm ?? 3} km local service zone`}).`,
         noteBn: isShopFabric
-          ? `ওয়েবসাইটের ফেব্রিক (${requiredGaz} গজ) স্টক থেকে বরাদ্দ করা হয়েছে এবং অক্সিজেন মাস্টার কাটিং টেবিলে পাঠানো হয়েছে।`
+          ? `ওয়েবসাইটের ফেব্রিক (${requiredGaz} গজ) স্টক থেকে বরাদ্দ করা হয়েছে এবং কাটিংয়ের জন্য প্রস্তুত রয়েছে।`
           : `${area}, ${division}-এ বাসার ঠিকানা থেকে কাপড় সংগ্রহের শিডিউল সম্পন্ন।`
       }
     ],
@@ -1159,6 +1160,7 @@ function handleTrackOrder(req: Request, res: Response) {
         paymentMethod: matchedRM.payment_method,
         paymentStatus: matchedRM.payment_status,
         currentStage: stageMap[matchedRM.order_status] || 'fabric_received_at_shop',
+        rawOrderStatus: matchedRM.order_status,
         isReadyMade: true,
         statusHistory: matchedRM.status_history?.map(h => ({
           stage: stageMap[h.status] || 'fabric_received_at_shop',
@@ -1267,6 +1269,46 @@ function handleTrackOrder(req: Request, res: Response) {
 
 ordersRouter.get('/track', handleTrackOrder);
 ordersRouter.post('/track', handleTrackOrder);
+
+/**
+ * POST /api/orders/track/cancel
+ * Guest & Customer self-service order cancellation verified by Order ID + Phone Number.
+ */
+ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
+  const orderIdQuery = String(req.body?.orderId || req.body?.orderNumber || '').trim();
+  const phoneQuery = String(req.body?.phone || req.body?.customerPhone || '').trim();
+  const reason = req.body?.reason;
+
+  if (!orderIdQuery || (!phoneQuery && !req.user)) {
+    return res.status(400).json({
+      error: 'Both Order Number and matching Customer Phone Number are required to cancel this order.',
+      code: 'MISSING_VERIFICATION',
+    });
+  }
+
+  const result = executeCustomerOrderCancellation({
+    orderIdOrNumber: orderIdQuery,
+    customerUser: req.user?.role === 'customer' ? req.user : null,
+    guestPhone: phoneQuery || undefined,
+    reason,
+  });
+
+  if (!result.ok) {
+    return res.status(result.status).json({
+      error: result.error,
+      code: result.code,
+    });
+  }
+
+  return res.json({
+    success: true,
+    message: 'Order cancelled successfully',
+    order: result.order,
+    isReadyMade: result.isReadyMade,
+    refundRequired: result.refundRequired,
+    refundAmount: result.refundAmount,
+  });
+});
 
 // GET /api/orders/:orderNumber
 // Strictly protected: Requires authentication (admin/staff or order owner) or phone verification for guests.

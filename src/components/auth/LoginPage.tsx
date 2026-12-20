@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
+import { authApi } from '../../services/api';
 import {
   bdPhoneRegex,
   formatBDPhoneInput,
@@ -58,6 +59,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
+  // Forgot Password via Phone OTP States
+  const [isForgotMode, setIsForgotMode] = useState(false);
+  const [resetStep, setResetStep] = useState<'phone' | 'verify'>('phone');
+  const [resetPhone, setResetPhone] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [resetCountdown, setResetCountdown] = useState(0);
+
   // Create Account (Sign-Up) States
   const [regName, setRegName] = useState('');
   const [regPhone, setRegPhone] = useState('');
@@ -81,6 +91,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
     return () => window.clearTimeout(timerId);
   }, [countdown]);
 
+  useEffect(() => {
+    if (resetCountdown <= 0) return;
+    const timerId = window.setTimeout(() => {
+      setResetCountdown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timerId);
+  }, [resetCountdown]);
+
   // Keep error banner visible on smaller mobile viewports
   useEffect(() => {
     if (errorMsg && alertRef.current) {
@@ -95,6 +113,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
       setOtpSent(false);
       setOtpCode('');
       setCountdown(0);
+      setIsForgotMode(false);
+      setResetStep('phone');
+      setResetOtp('');
+      setResetNewPassword('');
+      setResetCountdown(0);
     }
   };
 
@@ -223,6 +246,102 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
           t(
             'Invalid email or password. Please check your credentials.',
             'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। অনুগ্রহ করে পুনরায় যাচাই করুন।'
+          )
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Send Password Reset OTP via registered customer mobile number
+  const handleSendPasswordResetOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    const formattedPhone = formatBDPhoneInput(resetPhone);
+    if (!bdPhoneRegex.test(formattedPhone)) {
+      setErrorMsg(
+        t(
+          'Please enter a valid 11-digit Bangladeshi mobile number linked to your account.',
+          'আপনার অ্যাকাউন্টের সঠিক ১১-সংখ্যার বাংলাদেশি মোবাইল নম্বর দিন।'
+        )
+      );
+      return;
+    }
+
+    setResetPhone(formattedPhone);
+    setSubmitting(true);
+    try {
+      const res = await authApi.sendPasswordResetOtp(formattedPhone);
+      setResetStep('verify');
+      setResetOtp('');
+      setResetCountdown(60);
+      setSuccessMsg(
+        res.message ||
+          t(
+            `Password reset code sent to ${formattedPhone}.`,
+            `${formattedPhone} নম্বরে পাসওয়ার্ড রিসেট কোড পাঠানো হয়েছে।`
+          )
+      );
+    } catch (err: any) {
+      setErrorMsg(
+        err.message ||
+          t(
+            'Could not send password reset code. Please check your mobile number.',
+            'পাসওয়ার্ড রিসেট কোড পাঠানো যায়নি। অনুগ্রহ করে মোবাইল নম্বর যাচাই করুন।'
+          )
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Verify OTP & Set New Password
+  const handleVerifyPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    const cleanOtp = resetOtp.replace(/\D/g, '').trim();
+    if (cleanOtp.length !== 6) {
+      setErrorMsg(
+        t(
+          'Please enter the 6-digit reset code sent to your mobile.',
+          'আপনার মোবাইলে পাঠানো ৬-সংখ্যার রিসেট কোডটি দিন।'
+        )
+      );
+      return;
+    }
+    if (resetNewPassword.length < 6) {
+      setErrorMsg(
+        t(
+          'New password must be at least 6 characters long.',
+          'নতুন পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।'
+        )
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await authApi.verifyPasswordResetOtp(resetPhone, cleanOtp, resetNewPassword);
+      setIsForgotMode(false);
+      setResetStep('phone');
+      setResetOtp('');
+      setResetNewPassword('');
+      setPassword('');
+      setSuccessMsg(
+        t(
+          'Password reset successful! You can now sign in with your email and new password.',
+          'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে! এখন আপনার ইমেইল ও নতুন পাসওয়ার্ড দিয়ে লগইন করুন।'
+        )
+      );
+    } catch (err: any) {
+      setErrorMsg(
+        err.message ||
+          t(
+            'Invalid or expired code. Please try again.',
+            'ভুল অথবা মেয়াদোত্তীর্ণ কোড। অনুগ্রহ করে আবার চেষ্টা করুন।'
           )
       );
     } finally {
@@ -581,8 +700,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                   </div>
                 )}
 
-                {/* METHOD 2: CUSTOMER EMAIL / PASSWORD */}
-                {loginMethod === 'email' && (
+                {/* METHOD 2: CUSTOMER EMAIL / PASSWORD (+ Phone OTP Password Reset) */}
+                {loginMethod === 'email' && !isForgotMode && (
                   <form onSubmit={handleEmailSubmit} className="space-y-4" id="login-form" noValidate>
                     <div>
                       <label htmlFor="login-email" className="block text-xs font-semibold text-[#1E2530] mb-1">
@@ -607,9 +726,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                     </div>
 
                     <div>
-                      <label htmlFor="login-password" className="block text-xs font-semibold text-[#1E2530] mb-1">
-                        {t('Password', 'পাসওয়ার্ড')}
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label htmlFor="login-password" className="block text-xs font-semibold text-[#1E2530]">
+                          {t('Password', 'পাসওয়ার্ড')}
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsForgotMode(true);
+                            setResetStep('phone');
+                            setErrorMsg(null);
+                            setSuccessMsg(null);
+                          }}
+                          className="text-xs font-semibold text-[#2C3A52] hover:underline cursor-pointer"
+                        >
+                          {t('Forgot password?', 'পাসওয়ার্ড ভুলে গেছেন?')}
+                        </button>
+                      </div>
                       <div className="relative rounded-xl shadow-2xs">
                         <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#5C6677]">
                           <Lock className="w-4 h-4" />
@@ -656,6 +789,187 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                       )}
                     </button>
                   </form>
+                )}
+
+                {loginMethod === 'email' && isForgotMode && (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DCE0E6]">
+                      <div>
+                        <h2 className="text-sm font-bold text-[#1E2530]">
+                          {t('Reset Your Password', 'পাসওয়ার্ড রিসেট করুন')}
+                        </h2>
+                        <p className="text-[11px] text-[#434C5E]">
+                          {t(
+                            'Verify your registered mobile number with a 6-digit SMS code.',
+                            'আপনার নিবন্ধিত মোবাইল নম্বরে ৬-সংখ্যার কোড দিয়ে নতুন পাসওয়ার্ড সেট করুন।'
+                          )}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsForgotMode(false);
+                          setResetStep('phone');
+                          setErrorMsg(null);
+                          setSuccessMsg(null);
+                        }}
+                        className="text-xs font-semibold text-[#2C3A52] hover:underline shrink-0 cursor-pointer"
+                      >
+                        {t('Back to Login', 'লগইনে ফিরুন')}
+                      </button>
+                    </div>
+
+                    {resetStep === 'phone' ? (
+                      <form onSubmit={handleSendPasswordResetOtp} className="space-y-4" noValidate>
+                        <div>
+                          <label htmlFor="reset-phone-input" className="block text-xs font-semibold text-[#1E2530] mb-1">
+                            {t('Registered Mobile Number *', 'নিবন্ধিত মোবাইল নম্বর *')}
+                          </label>
+                          <div className="relative flex items-center rounded-xl shadow-2xs border border-[#C5CBD4] bg-[#F4F1EA] focus-within:ring-2 focus-within:ring-[#2C3A52] focus-within:bg-[#FCFBF8] overflow-hidden">
+                            <div className="px-3 py-2.5 bg-[#EFECE6] text-[#1E2530] font-bold text-xs border-r border-[#C5CBD4] flex items-center gap-1 shrink-0">
+                              <Phone className="w-3.5 h-3.5 text-[#2C3A52]" />
+                              <span>BD</span>
+                            </div>
+                            <input
+                              id="reset-phone-input"
+                              type="tel"
+                              inputMode="numeric"
+                              maxLength={14}
+                              required
+                              value={resetPhone}
+                              onChange={(e) => setResetPhone(formatBDPhoneInput(e.target.value))}
+                              placeholder="01712345678"
+                              className="block w-full px-3 py-2.5 text-sm bg-transparent text-[#1E2530] placeholder-[#5C6677]/60 outline-none tabular-nums"
+                            />
+                          </div>
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className="w-full min-h-[46px] py-3 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-60 text-[#FCFBF8] font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                        >
+                          {submitting ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>{t('Sending Code...', 'কোড পাঠানো হচ্ছে...')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <span>{t('Send Password Reset Code', 'রিসেট কোড পাঠান')}</span>
+                              <ArrowRight className="w-4 h-4" />
+                            </>
+                          )}
+                        </button>
+                      </form>
+                    ) : (
+                      <form onSubmit={handleVerifyPasswordReset} className="space-y-4" noValidate>
+                        <div className="p-3 bg-[#EFECE6] rounded-2xl border border-[#C5CBD4] flex items-center justify-between text-xs">
+                          <div>
+                            <span className="text-[#434C5E] block">{t('Reset code sent to:', 'কোড পাঠানো হয়েছে:')}</span>
+                            <span className="font-bold text-[#1E2530] tabular-nums">{resetPhone}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetStep('phone');
+                              setResetOtp('');
+                              setErrorMsg(null);
+                            }}
+                            className="text-xs font-bold text-[#2C3A52] hover:underline cursor-pointer px-2 py-1"
+                          >
+                            {t('Change', 'পরিবর্তন')}
+                          </button>
+                        </div>
+
+                        <div>
+                          <label htmlFor="reset-otp-input" className="block text-xs font-semibold text-[#1E2530] mb-1">
+                            {t('6-Digit Verification Code *', '৬-সংখ্যার কোড *')}
+                          </label>
+                          <input
+                            id="reset-otp-input"
+                            type="text"
+                            inputMode="numeric"
+                            maxLength={6}
+                            required
+                            value={resetOtp}
+                            onChange={(e) => setResetOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                            placeholder="123456"
+                            className="block w-full px-3 py-2.5 text-center text-lg font-mono font-bold tracking-widest bg-[#F4F1EA] border border-[#C5CBD4] rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] outline-none tabular-nums"
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="reset-new-password" className="block text-xs font-semibold text-[#1E2530] mb-1">
+                            {t('New Password (min. 6 characters) *', 'নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর) *')}
+                          </label>
+                          <div className="relative rounded-xl shadow-2xs">
+                            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#5C6677]">
+                              <Lock className="w-4 h-4" />
+                            </div>
+                            <input
+                              id="reset-new-password"
+                              type={showResetPassword ? 'text' : 'password'}
+                              autoComplete="new-password"
+                              required
+                              minLength={6}
+                              value={resetNewPassword}
+                              onChange={(e) => setResetNewPassword(e.target.value)}
+                              placeholder={t('Enter new password', 'নতুন পাসওয়ার্ড লিখুন')}
+                              className="block w-full pl-10 pr-10 py-2.5 text-sm bg-[#F4F1EA] border border-[#C5CBD4] rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowResetPassword((prev) => !prev)}
+                              className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
+                              aria-label={showResetPassword ? t('Hide password', 'পাসওয়ার্ড লুকান') : t('Show password', 'পাসওয়ার্ড দেখুন')}
+                            >
+                              {showResetPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between text-xs min-h-[24px]">
+                          <span className="text-[#434C5E] tabular-nums">
+                            {resetCountdown > 0
+                              ? t(
+                                  `Resend code in ${resetCountdown}s`,
+                                  `${toBengaliNumerals(resetCountdown)} সেকেন্ড পর পুনরায় পাঠান`
+                                )
+                              : t("Didn't receive the code?", 'কোড পাননি?')}
+                          </span>
+                          {resetCountdown === 0 && (
+                            <button
+                              type="button"
+                              onClick={handleSendPasswordResetOtp}
+                              disabled={submitting}
+                              className="font-bold text-[#2C3A52] hover:underline cursor-pointer disabled:opacity-50"
+                            >
+                              {t('Resend Code', 'পুনরায় কোড পাঠান')}
+                            </button>
+                          )}
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={submitting}
+                          className="w-full min-h-[46px] py-3 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-60 text-[#FCFBF8] font-bold rounded-xl text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                        >
+                          {submitting ? (
+                            <>
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span>{t('Updating Password...', 'পাসওয়ার্ড আপডেট হচ্ছে...')}</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck className="w-4 h-4 text-emerald-300" />
+                              <span>{t('Save New Password', 'নতুন পাসওয়ার্ড সংরক্ষণ করুন')}</span>
+                            </>
+                          )}
+                        </button>
+                      </form>
+                    )}
+                  </div>
                 )}
 
                 {/* Prompt to switch to Create Account */}

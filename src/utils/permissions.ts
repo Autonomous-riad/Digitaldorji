@@ -262,3 +262,14 @@ export function canAccessStaffRoute(
   return false;
 }
 
+/**
+ * Only Shop Admin and Manager tier accounts can issue refunds or manually settle/override payments.
+ */
+export function canManageOrderFinance(user?: UserProfile | null): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (user.role !== 'staff') return false;
+  return getStaffRoleTier(user) === 'manager';
+}
+
+

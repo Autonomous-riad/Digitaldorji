@@ -2,7 +2,7 @@ import React from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
-import { canAccessRoute, canAccessStaffRoute, isDeliveryStaffUser } from '../../utils/permissions';
+import { canAccessRoute } from '../../utils/permissions';
 import { ShoppingBag, Scissors, Truck, Users } from 'lucide-react';
 
 export const AdminOrdersHubBar: React.FC = () => {
@@ -13,37 +13,10 @@ export const AdminOrdersHubBar: React.FC = () => {
   const basePath = currentPath.split('?')[0];
   const isStaffPortal = basePath.startsWith('/staff');
 
-  // Delivery riders use the dedicated Pickups & Delivery hub instead of the Orders/Workshop switcher
-  if (isStaffPortal && isDeliveryStaffUser(user)) return null;
+  // Staff Portal now provides direct sidebar/menu navigation for Orders, Workshop & Customers
+  if (isStaffPortal) return null;
 
-  const tabs = isStaffPortal
-    ? [
-        {
-          id: 'orders',
-          path: '/staff/orders',
-          matchPaths: ['/staff/orders'],
-          icon: ShoppingBag,
-          labelEn: 'All Orders',
-          labelBn: 'সকল অর্ডার'
-        },
-        {
-          id: 'workshop',
-          path: '/staff/production',
-          matchPaths: ['/staff/production'],
-          icon: Scissors,
-          labelEn: 'Tailoring Workshop',
-          labelBn: 'সেলাই ওয়ার্কশপ'
-        },
-        {
-          id: 'customers',
-          path: '/staff/customers',
-          matchPaths: ['/staff/customers'],
-          icon: Users,
-          labelEn: 'Customers & Sizing',
-          labelBn: 'গ্রাহক ও মাপ'
-        }
-      ].filter((tab) => canAccessStaffRoute(user, tab.path))
-    : [
+  const tabs = [
         {
           id: 'orders',
           path: '/admin/orders',

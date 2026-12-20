@@ -23,6 +23,7 @@ import readyMadeRouter from '../server/routes/readyMade';
 import { uploadRouter } from '../server/routes/upload';
 import { mapsRouter } from '../server/routes/maps';
 import { seoRouter } from '../server/routes/seo';
+import { contactRouter } from '../server/routes/contact';
 import {
   isPointInsideBangladesh,
   resolveBangladeshLocationFromPin,
@@ -112,6 +113,7 @@ async function runTests() {
   app.use('/api/ready-made', readyMadeRouter);
   app.use('/api/upload', uploadRouter);
   app.use('/api/maps', mapsRouter);
+  app.use('/api/contact', contactRouter);
   app.use('/', seoRouter);
 
   // Helper for internal requests
@@ -3547,6 +3549,823 @@ async function runTests() {
           reenabledRmJson.success === true,
         'Re-enabling areas in Admin settings immediately restores order placement for previously blocked districts',
         `reenable=${reenableRes.status}, order=${reenabledRmRes.status}`
+      );
+    }
+
+    // =========================================================================
+    // 14. ADMIN CONTROL RELIABILITY: SCOPED SETTINGS & STAGE-MAPPED TEMPLATES
+    // =========================================================================
+    console.log('\n📋 [14] Admin Control Reliability (Scoped Partial Saves, SMS Stage Mapping & WhatsApp Helper)');
+    {
+      const { renderSmsTemplate } = await import('../server/lib/smsTemplates');
+      const {
+        renderCustomerOrderMessage,
+        formatBangladeshWhatsAppPhone,
+        buildWhatsAppOrderUrl,
+      } = await import('../src/utils/orderMessageTemplates');
+
+      const adminUser14 = db.getData().users.find((u: any) => u.role === 'admin');
+      const adminToken14 = createSession(adminUser14 as any);
+
+      // 14.1 Scoped Zones & Fees save followed by scoped Shop & Messages save preserves all Zones/Fees/Blocked rules
+      const zonesSaveRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken14}`,
+        },
+        body: JSON.stringify({
+          chattogramCityDeliveryFee: 85,
+          disabledDistricts: ['rangamati'],
+        }),
+      });
+      const shopSaveRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken14}`,
+        },
+        body: JSON.stringify({
+          hotline: '01700-998877',
+          smsTemplateInStitching: 'CUSTOM_SEWING: {customerName} ({orderNumber}) — সেলাই চলছে!',
+          smsTemplateFabricPicked: 'CUSTOM_PICKED: {customerName} ({orderNumber}) — কাপড় পেয়েছি!',
+        }),
+      });
+      const finalSettingsJson = await shopSaveRes.json();
+
+      assert(
+        zonesSaveRes.status === 200 &&
+          shopSaveRes.status === 200 &&
+          finalSettingsJson.settings?.hotline === '01700-998877' &&
+          finalSettingsJson.settings?.chattogramCityDeliveryFee === 85 &&
+          Array.isArray(finalSettingsJson.settings?.disabledDistricts) &&
+          finalSettingsJson.settings.disabledDistricts.includes('rangamati'),
+        'Scoped Shop & Messages PUT preserves previously saved delivery fees and disabled districts without overwriting',
+        `fee=${finalSettingsJson.settings?.chattogramCityDeliveryFee}, disabled=${JSON.stringify(finalSettingsJson.settings?.disabledDistricts)}`
+      );
+
+      // 14.2 Admin Order stages ('sewing', 'fabric_received', 'cutting', 'shipped') trigger customized templates on server & client
+      const activeSettings = finalSettingsJson.settings;
+      const serverSewingMsg = renderSmsTemplate(activeSettings, 'sewing', {
+        customerName: 'Karim',
+        orderNumber: 'DD-2026-9001',
+        amount: 2200,
+      });
+      const serverReceivedMsg = renderSmsTemplate(activeSettings, 'fabric_received', {
+        customerName: 'Karim',
+        orderNumber: 'DD-2026-9001',
+        amount: 2200,
+      });
+      const clientSewingMsg = renderCustomerOrderMessage(activeSettings, 'sewing', {
+        customerName: 'Karim',
+        orderNumber: 'DD-2026-9001',
+        amount: 2200,
+      });
+
+      assert(
+        serverSewingMsg.includes('CUSTOM_SEWING: Karim (DD-2026-9001)') &&
+          serverReceivedMsg.includes('CUSTOM_PICKED: Karim (DD-2026-9001)') &&
+          clientSewingMsg.includes('CUSTOM_SEWING: Karim (DD-2026-9001)'),
+        'Admin Order stages (sewing, fabric_received) trigger customized templates consistently on server and client',
+        `sewing=${serverSewingMsg} | received=${serverReceivedMsg}`
+      );
+
+      // 14.3 Bangladesh phone normalization & WhatsApp deep link builder
+      const normLocal = formatBangladeshWhatsAppPhone('01712-345678');
+      const normIntl = formatBangladeshWhatsAppPhone('+880 1811-223344');
+      const waLink = buildWhatsAppOrderUrl('01712-345678', clientSewingMsg);
+
+      assert(
+        normLocal === '8801712345678' &&
+          normIntl === '8801811223344' &&
+          typeof waLink === 'string' &&
+          waLink.startsWith('https://wa.me/8801712345678?text=') &&
+          waLink.includes(encodeURIComponent('DD-2026-9001')),
+        'WhatsApp order update helper normalizes Bangladesh numbers and builds valid pre-filled wa.me URL',
+        `normLocal=${normLocal}, normIntl=${normIntl}, waLink=${waLink}`
+      );
+    }
+
+    // =========================================================================
+    // 15. STAFF & DELIVERY RIDER PORTAL: FINANCE RBAC, COD HANDOVER, GPS & PROFILE
+    // =========================================================================
+    console.log('\n📋 [15] Staff & Delivery Rider Portal (Finance RBAC, Cash Collection, GPS & Self-Service Profile)');
+    {
+      const { hashPassword } = await import('../server/auth');
+      const {
+        getOrderCashDueInfo,
+        isLocalDeliveryOrder,
+        buildRiderWhatsAppUrl,
+      } = await import('../src/utils/logisticsHelpers');
+      const { canManageOrderFinance, buildUserPermissions } = await import('../src/utils/permissions');
+
+      const staffUsersData = db.getData().users as any[];
+      const staffDirectory = db.getData().staff as any[];
+
+      const workshopStaff = {
+        id: 'usr-sec15-workshop',
+        name: 'Sec15 Workshop Editor',
+        email: 'sec15-workshop@digitaldorji.test',
+        phone: '01711223344',
+        role: 'staff' as const,
+        active: true,
+        password: hashPassword('oldpass123'),
+        permissions: buildUserPermissions('editor'),
+        createdAt: new Date().toISOString(),
+      };
+      const managerStaff = {
+        id: 'usr-sec15-manager',
+        name: 'Sec15 Shop Manager',
+        email: 'sec15-manager@digitaldorji.test',
+        phone: '01711223355',
+        role: 'staff' as const,
+        active: true,
+        password: hashPassword('mgrpass123'),
+        permissions: buildUserPermissions('manager'),
+        createdAt: new Date().toISOString(),
+      };
+      const riderStaff = {
+        id: 'usr-sec15-rider',
+        name: 'Sec15 Field Rider',
+        email: 'sec15-rider@digitaldorji.test',
+        phone: '01711223366',
+        role: 'staff' as const,
+        active: true,
+        password: hashPassword('riderpass123'),
+        permissions: buildUserPermissions('editor', {
+          orders: { view: true, create: false, edit: true, delete: false },
+          catalog: { view: false, create: false, edit: false, delete: false },
+          readyMade: { view: false, create: false, edit: false, delete: false },
+          customers: { view: false, create: false, edit: false, delete: false },
+          reports: { view: false, create: false, edit: false, delete: false },
+          staff: { view: false, create: false, edit: false, delete: false, manage: false },
+          settings: { view: false, create: false, edit: false, delete: false },
+        }),
+        createdAt: new Date().toISOString(),
+      };
+
+      staffUsersData.push(workshopStaff, managerStaff, riderStaff);
+      staffDirectory.push({
+        id: 'stf-sec15-workshop',
+        name: workshopStaff.name,
+        email: workshopStaff.email,
+        phone: workshopStaff.phone,
+        role: 'tailor',
+        active: true,
+      });
+
+      const workshopToken = createSession(workshopStaff as any);
+      const managerToken = createSession(managerStaff as any);
+      const riderToken = createSession(riderStaff as any);
+
+      // 15.1 Finance permissions: Workshop Staff blocked (403), Manager & Admin allowed
+      const financeOrder = {
+        id: 'ord-sec15-fin',
+        orderNumber: 'DD-2026-SEC15FIN',
+        customerName: 'Finance RBAC Test',
+        customerPhone: '01799887701',
+        paymentMethod: 'sslcommerz',
+        paymentStatus: 'pending',
+        currentStage: 'order_confirmed',
+        grandTotal: 2000,
+        balanceDue: 2000,
+        statusHistory: [],
+        createdAt: new Date().toISOString(),
+      };
+      db.getData().orders.push(financeOrder as any);
+
+      const wsVerifyRes = await fetch(`${baseUrl}/api/admin/payments/${financeOrder.id}/verify`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${workshopToken}` },
+        body: JSON.stringify({ paymentStatus: 'paid' }),
+      });
+      const wsVerifyJson = await wsVerifyRes.json();
+
+      const wsRefundAdminRes = await fetch(`${baseUrl}/api/admin/orders/${financeOrder.id}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${workshopToken}` },
+        body: JSON.stringify({ reason: 'Unauthorized attempt' }),
+      });
+      const wsRefundPayRes = await fetch(`${baseUrl}/api/payment/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${workshopToken}` },
+        body: JSON.stringify({ orderNumber: financeOrder.orderNumber, reason: 'Unauthorized attempt' }),
+      });
+
+      const mgrVerifyRes = await fetch(`${baseUrl}/api/admin/payments/${financeOrder.id}/verify`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${managerToken}` },
+        body: JSON.stringify({ paymentStatus: 'paid', paymentNote: 'Manager verified' }),
+      });
+      const mgrRefundRes = await fetch(`${baseUrl}/api/admin/orders/${financeOrder.id}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${managerToken}` },
+        body: JSON.stringify({ reason: 'Manager approved refund' }),
+      });
+
+      assert(
+        wsVerifyRes.status === 403 &&
+          wsVerifyJson.code === 'FINANCE_MANAGER_REQUIRED' &&
+          wsRefundAdminRes.status === 403 &&
+          wsRefundPayRes.status === 403 &&
+          mgrVerifyRes.status === 200 &&
+          mgrRefundRes.status === 200 &&
+          !canManageOrderFinance(workshopStaff as any) &&
+          !canManageOrderFinance(riderStaff as any) &&
+          canManageOrderFinance(managerStaff as any),
+        'Refunds and manual payment verification are blocked (403 FINANCE_MANAGER_REQUIRED) for regular staff & riders, and allowed for Managers/Admin',
+        `wsVerify=${wsVerifyRes.status}/${wsVerifyJson.code}, wsRefundAdmin=${wsRefundAdminRes.status}, wsRefundPay=${wsRefundPayRes.status}, mgrVerify=${mgrVerifyRes.status}, mgrRefund=${mgrRefundRes.status}`
+      );
+
+      // 15.2 Exact cash-due helper + Rider COD/partial-advance cash collection on delivery
+      const fullCodInfo = getOrderCashDueInfo({ paymentMethod: 'cod', paymentStatus: 'pending', grandTotal: 1800 });
+      const partialAdvanceInfo = getOrderCashDueInfo({
+        paymentMethod: 'sslcommerz',
+        paymentStatus: 'partial_paid',
+        grandTotal: 2000,
+        advancePaid: 1000,
+        balanceDue: 1000,
+      });
+      const fullyPaidInfo = getOrderCashDueInfo({
+        paymentMethod: 'sslcommerz',
+        paymentStatus: 'paid',
+        grandTotal: 2000,
+        advancePaid: 2000,
+        balanceDue: 0,
+      });
+
+      const partialDeliveryOrder = {
+        id: 'ord-sec15-partial',
+        orderNumber: 'DD-2026-SEC15COD',
+        customerName: 'Partial Balance Customer',
+        customerPhone: '01799887702',
+        paymentMethod: 'sslcommerz',
+        paymentStatus: 'partial_paid',
+        currentStage: 'out_for_delivery',
+        grandTotal: 2000,
+        advancePaid: 1000,
+        balanceDue: 1000,
+        assignedRider: 'Sec15 Field Rider',
+        deliveryMode: 'local_rider',
+        statusHistory: [],
+        createdAt: new Date().toISOString(),
+      };
+      db.getData().orders.push(partialDeliveryOrder as any);
+
+      // 15.3 Save follow-up note without assignedRider -> must preserve existing assignedRider
+      const noteOnlyRes = await fetch(`${baseUrl}/api/admin/delivery/${partialDeliveryOrder.id}/dispatch`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${riderToken}` },
+        body: JSON.stringify({
+          deliveryFollowUpNote: 'Customer asked to call at main gate',
+          deliveryFollowUpUpdatedAt: new Date().toISOString(),
+        }),
+      });
+      const preservedRiderAfterNote = partialDeliveryOrder.assignedRider;
+
+      // Now confirm cash collected & mark delivered
+      const deliverCashRes = await fetch(`${baseUrl}/api/admin/delivery/${partialDeliveryOrder.id}/dispatch`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${riderToken}` },
+        body: JSON.stringify({
+          currentStage: 'delivered',
+          assignedRider: riderStaff.name,
+          collectCash: true,
+          collectedAmount: 1000,
+          collectionNote: 'Received exact 1000 BDT cash at gate',
+        }),
+      });
+      const deliverCashJson = await deliverCashRes.json();
+
+      assert(
+        fullCodInfo.balanceDue === 1800 &&
+          fullCodInfo.needsCashCollection &&
+          partialAdvanceInfo.balanceDue === 1000 &&
+          partialAdvanceInfo.advancePaid === 1000 &&
+          partialAdvanceInfo.needsCashCollection &&
+          fullyPaidInfo.balanceDue === 0 &&
+          !fullyPaidInfo.needsCashCollection &&
+          noteOnlyRes.status === 200 &&
+          preservedRiderAfterNote === 'Sec15 Field Rider' &&
+          deliverCashRes.status === 200 &&
+          deliverCashJson.order?.currentStage === 'delivered' &&
+          deliverCashJson.order?.paymentStatus === 'cod_collected' &&
+          deliverCashJson.order?.balanceDue === 0 &&
+          deliverCashJson.order?.codCollectedAmount === 1000 &&
+          deliverCashJson.order?.codCollectedBy === riderStaff.name,
+        'Rider cash-due calculation handles 50%-advance & COD orders, follow-up notes preserve assignedRider, and confirming delivery settles balanceDue=0 & stamps codCollectedAmount',
+        `noteStatus=${noteOnlyRes.status}, preservedRider=${preservedRiderAfterNote}, deliverStatus=${deliverCashRes.status}, payStatus=${deliverCashJson.order?.paymentStatus}, codAmt=${deliverCashJson.order?.codCollectedAmount}`
+      );
+
+      // 15.4 Pickup completion stamps collectedAt & collectedBy
+      const sec15PickupOrder = {
+        id: 'ord-sec15-pickup',
+        orderNumber: 'DD-2026-SEC15PKP',
+        customerName: 'Pickup Stamp Customer',
+        customerPhone: '01799887703',
+        currentStage: 'pickup_scheduled',
+        statusHistory: [],
+        createdAt: new Date().toISOString(),
+      };
+      db.getData().orders.push(sec15PickupOrder as any);
+      if (!Array.isArray(db.getData().pickups)) (db.getData() as any).pickups = [];
+      (db.getData().pickups as any[]).push({
+        id: 'pkp-sec15-pickup',
+        order_id: sec15PickupOrder.id,
+        orderId: sec15PickupOrder.id,
+        orderNumber: sec15PickupOrder.orderNumber,
+        customerName: sec15PickupOrder.customerName,
+        customerPhone: sec15PickupOrder.customerPhone,
+        status: 'in_transit',
+        assignedRider: riderStaff.name,
+        pickupDate: '2026-12-20',
+        pickupSlot: '10 AM - 1 PM',
+      });
+
+      const pickupDoneRes = await fetch(`${baseUrl}/api/admin/pickups/${sec15PickupOrder.id}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${riderToken}` },
+        body: JSON.stringify({ status: 'completed', assignedRider: riderStaff.name }),
+      });
+      const pickupDoneJson = await pickupDoneRes.json();
+
+      assert(
+        pickupDoneRes.status === 200 &&
+          Boolean(pickupDoneJson.pickup?.collectedAt) &&
+          pickupDoneJson.pickup?.collectedBy === riderStaff.name,
+        'PUT /api/admin/pickups/:id/status stamps pickup.collectedAt and collectedBy when marked completed',
+        `status=${pickupDoneRes.status}, collectedAt=${pickupDoneJson.pickup?.collectedAt}, collectedBy=${pickupDoneJson.pickup?.collectedBy}`
+      );
+
+      // 15.5 Ready-Made checkout persists customerLat/customerLng & GET /api/admin/delivery returns them
+      const sec15RmProd = db.getReadyMadeProducts().find((p) => p.status === 'published');
+      const sec15RmVar = sec15RmProd
+        ? db.getProductVariants().find((v) => v.product_id === sec15RmProd.id && v.active && v.stock_quantity > 0)
+        : null;
+      let rmGpsOk = false;
+      if (sec15RmProd && sec15RmVar) {
+        const rmCreateRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'Sec15 RM GPS Customer',
+            customer_phone: '01799887704',
+            delivery_address: 'House 7, Oxygen Mor, Chattogram',
+            district: 'Chattogram',
+            thana: 'oxygen_bayazid',
+            area: 'Oxygen Mor',
+            free_pickup_zone_id: 'oxygen_mor',
+            customer_lat: 22.3925,
+            customer_lng: 91.8225,
+            delivery_method: 'standard',
+            payment_method: 'cod',
+            items: [{ product_id: sec15RmProd.id, variant_id: sec15RmVar.id, quantity: 1 }],
+          }),
+        });
+        const rmCreateJson = await rmCreateRes.json();
+        const createdRmId = rmCreateJson.data?.id;
+        // Mark it Packed so it maps to 'ready' -> readyForDelivery in GET /api/admin/delivery
+        const storedRm = (db.getData().ready_made_orders || []).find((o: any) => o.id === createdRmId);
+        if (storedRm) storedRm.order_status = 'Packed';
+
+        const deliveryListRes = await fetch(`${baseUrl}/api/admin/delivery`, {
+          headers: { Authorization: `Bearer ${riderToken}` },
+        });
+        const deliveryListJson = await deliveryListRes.json();
+        const foundRm = (deliveryListJson.readyForDelivery || []).find((o: any) => o.id === createdRmId);
+        rmGpsOk =
+          Boolean(foundRm) &&
+          Number(foundRm.customerLat) === 22.3925 &&
+          Number(foundRm.customerLng) === 91.8225 &&
+          Number(foundRm.deliveryAddress?.customerLat) === 22.3925 &&
+          isLocalDeliveryOrder(foundRm);
+      }
+      assert(
+        rmGpsOk && !isLocalDeliveryOrder({ deliveryMode: 'courier', courierName: 'Steadfast' }),
+        'Ready-Made checkout persists customerLat/customerLng and GET /api/admin/delivery maps GPS coordinates and local-delivery eligibility',
+        `rmGpsOk=${rmGpsOk}`
+      );
+
+      // 15.6 Self-service Staff Profile phone update (syncs staff directory) & password change
+      const phoneUpdateRes = await fetch(`${baseUrl}/api/auth/profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${workshopToken}` },
+        body: JSON.stringify({ phone: '01788123456' }),
+      });
+      const syncedStaffRec = staffDirectory.find((s) => s.email === workshopStaff.email);
+
+      const wrongPwdRes = await fetch(`${baseUrl}/api/auth/password`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${workshopToken}` },
+        body: JSON.stringify({ currentPassword: 'wrongpassword', newPassword: 'newpass456' }),
+      });
+      const goodPwdRes = await fetch(`${baseUrl}/api/auth/password`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${workshopToken}` },
+        body: JSON.stringify({ currentPassword: 'oldpass123', newPassword: 'newpass456' }),
+      });
+      const loginNewPwdRes = await fetch(`${baseUrl}/api/auth/staff-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: workshopStaff.email, password: 'newpass456' }),
+      });
+
+      const riderWaUrl = buildRiderWhatsAppUrl({
+        phone: '01712-345678',
+        customerName: 'Karim',
+        orderNumber: 'DD-2026-SEC15COD',
+        leg: 'delivery',
+        balanceDue: 1000,
+        lang: 'en',
+      });
+
+      assert(
+        phoneUpdateRes.status === 200 &&
+          String(workshopStaff.phone).endsWith('1788123456') &&
+          String(syncedStaffRec?.phone || '').endsWith('1788123456') &&
+          wrongPwdRes.status === 400 &&
+          goodPwdRes.status === 200 &&
+          loginNewPwdRes.status === 200 &&
+          typeof riderWaUrl === 'string' &&
+          riderWaUrl.startsWith('https://wa.me/8801712345678?text=') &&
+          riderWaUrl.includes('DD-2026-SEC15COD'),
+        'Staff self-service phone update syncs staff directory, password change verifies current password & allows login, and Rider WhatsApp link builds properly',
+        `phoneRes=${phoneUpdateRes.status}, staffPhone=${workshopStaff.phone}, dirPhone=${syncedStaffRec?.phone}, wrongPwd=${wrongPwdRes.status}, goodPwd=${goodPwdRes.status}, loginNew=${loginNewPwdRes.status}`
+      );
+    }
+
+    // ---------------------------------------------------------
+    // SECTION 16: CUSTOMER SELF-SERVICE, CANCELLATION, DELETE ACCOUNT, OTP RESET & CONTACT US
+    // ---------------------------------------------------------
+    console.log('\n📋 [Section 16] Customer Self-Cancel, Delete Account, OTP Reset & Real Contact Us');
+    {
+      const { evaluateCustomerCancelEligibility } = await import('../src/utils/orderCancelRules');
+
+      // 16.1 Register a fresh customer account & test profile email validation + persistence
+      const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Sec16 Customer',
+          email: 'sec16.initial@example.com',
+          phone: '01766998811',
+          password: 'InitialPassword123',
+        }),
+      });
+      const regJson = await regRes.json();
+      const custToken1 = regJson.token as string;
+      const custId = regJson.user?.id as string;
+
+      const badEmailRes = await fetch(`${baseUrl}/api/customer/profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken1}` },
+        body: JSON.stringify({ email: 'not-an-email' }),
+      });
+      const reservedEmailRes = await fetch(`${baseUrl}/api/customer/profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken1}` },
+        body: JSON.stringify({ email: 'hacker@digitaldorji.com' }),
+      });
+      const validEmailRes = await fetch(`${baseUrl}/api/customer/profile`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken1}` },
+        body: JSON.stringify({ name: 'Sec16 Updated', email: 'sec16.updated@example.com', phone: '01766998811' }),
+      });
+      const validEmailJson = await validEmailRes.json();
+
+      assert(
+        regRes.status === 201 &&
+          badEmailRes.status === 400 &&
+          reservedEmailRes.status === 400 &&
+          validEmailRes.status === 200 &&
+          validEmailJson.profile?.email === 'sec16.updated@example.com',
+        'Customer profile update rejects invalid/reserved emails and saves valid email + name cleanly',
+        `reg=${regRes.status}, badEmail=${badEmailRes.status}, reserved=${reservedEmailRes.status}, valid=${validEmailRes.status}, savedEmail=${validEmailJson.profile?.email}`
+      );
+
+      // 16.2 Phone-OTP Password Reset (blocks staff/admin, sends dev OTP, verifies & revokes prior sessions)
+      const adminPhoneSendRes = await fetch(`${baseUrl}/api/auth/password-reset/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '01711111111' }),
+      });
+      const custSendOtpRes = await fetch(`${baseUrl}/api/auth/password-reset/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '01766998811' }),
+      });
+      await custSendOtpRes.json();
+
+      const verifyOtpRes = await fetch(`${baseUrl}/api/auth/password-reset/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phone: '01766998811',
+          otp: '123456',
+          newPassword: 'ResetPassword456',
+        }),
+      });
+      // Old session token must now be revoked (401)
+      const oldSessionMeRes = await fetch(`${baseUrl}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${custToken1}` },
+      });
+      // Login with new password succeeds
+      const loginAfterResetRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'sec16.updated@example.com', password: 'ResetPassword456' }),
+      });
+      const loginAfterResetJson = await loginAfterResetRes.json();
+      const custToken2 = loginAfterResetJson.token as string;
+
+      assert(
+        adminPhoneSendRes.status !== 200 &&
+          custSendOtpRes.status === 200 &&
+          verifyOtpRes.status === 200 &&
+          oldSessionMeRes.status === 401 &&
+          loginAfterResetRes.status === 200 &&
+          Boolean(custToken2),
+        'Customer Phone-OTP password reset sends OTP for customer accounts, resets password, revokes prior sessions, and enables login with new password',
+        `adminSend=${adminPhoneSendRes.status}, custSend=${custSendOtpRes.status}, verify=${verifyOtpRes.status}, oldMe=${oldSessionMeRes.status}, loginNew=${loginAfterResetRes.status}`
+      );
+
+      // 16.3 Self-Service Order Cancellation rules & stock restoration (Bespoke Shop-Fabric + Ready-Made Guest)
+      const shopFabricRec = db.getFabricsCatalog().find((f: any) => f.inStock !== false && Number(f.stockGaz) >= 5);
+      const stockBeforeBespoke = shopFabricRec ? Number(shopFabricRec.stockGaz) : 0;
+      let bespokeCancelOk = false;
+      let cuttingBlockedOk = false;
+      let liveCuttingOrder: any = null;
+      let diag163 = '';
+
+      if (shopFabricRec) {
+        const placeShopFabRes = await fetch(`${baseUrl}/api/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken2}` },
+          body: JSON.stringify({
+            customerName: 'Sec16 Updated',
+            customerPhone: '01766998811',
+            garment: { id: 'panjabi', name: 'Panjabi', basePrice: 800 },
+            fabricDetails: {
+              fabricSource: 'shop_fabric',
+              selectedShopFabricId: shopFabricRec.id,
+              lengthGaz: 3,
+              fabricName: shopFabricRec.nameEn,
+            },
+            pickupAddress: {
+              fullName: 'Sec16 Updated',
+              phone: '01766998811',
+              streetAddress: 'House 10, Nasirabad, Chattogram',
+              district: 'Chattogram',
+              thana: 'panchlaish',
+              area: 'Nasirabad',
+              customerLat: 22.362,
+              customerLng: 91.823,
+            },
+            deliverySameAsPickup: true,
+            paymentMethod: 'sslcommerz',
+            totalAmount: 2000,
+          }),
+        });
+        const placeShopFabJson = await placeShopFabRes.json();
+        const placedOrder = placeShopFabJson.order;
+        const stockAfterPlace = Number(db.getFabricsCatalog().find((f: any) => f.id === shopFabricRec.id)?.stockGaz);
+
+        // Must start at fabric_received_at_shop (cancellable before cutting starts!)
+        const eligBefore = placedOrder ? evaluateCustomerCancelEligibility(placedOrder) : { canCancel: false };
+
+        // Cancel as authenticated customer
+        const cancelBespokeRes = placedOrder
+          ? await fetch(`${baseUrl}/api/customer/orders/${placedOrder.id}/cancel`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken2}` },
+              body: JSON.stringify({ reason: 'Changed my mind', note: 'Need different color' }),
+            })
+          : null;
+        const cancelBespokeJson = cancelBespokeRes ? await cancelBespokeRes.json() : {};
+        const stockAfterCancel = Number(db.getFabricsCatalog().find((f: any) => f.id === shopFabricRec.id)?.stockGaz);
+
+        bespokeCancelOk =
+          (placeShopFabRes.status === 201 || placeShopFabRes.status === 200) &&
+          placedOrder?.currentStage === 'fabric_received_at_shop' &&
+          eligBefore.canCancel &&
+          stockAfterPlace === stockBeforeBespoke - 3 &&
+          cancelBespokeRes?.status === 200 &&
+          cancelBespokeJson.order?.currentStage === 'cancelled' &&
+          stockAfterCancel === stockBeforeBespoke;
+
+        diag163 += `place=${placeShopFabRes.status}, stage=${placedOrder?.currentStage}, stk=${stockBeforeBespoke}->${stockAfterPlace}->${stockAfterCancel}, cancel=${cancelBespokeRes?.status}; `;
+
+        // Place a second shop-fabric order and advance it to cutting_in_progress -> cancellation must be blocked!
+        const placeCuttingRes = await fetch(`${baseUrl}/api/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken2}` },
+          body: JSON.stringify({
+            customerName: 'Sec16 Updated',
+            customerPhone: '01766998811',
+            garment: { id: 'panjabi', name: 'Panjabi', basePrice: 800 },
+            fabricDetails: {
+              fabricSource: 'shop_fabric',
+              selectedShopFabricId: shopFabricRec.id,
+              lengthGaz: 2,
+              fabricName: shopFabricRec.nameEn,
+            },
+            pickupAddress: {
+              fullName: 'Sec16 Updated',
+              phone: '01766998811',
+              streetAddress: 'House 10, Nasirabad, Chattogram',
+              district: 'Chattogram',
+              thana: 'panchlaish',
+              area: 'Nasirabad',
+              customerLat: 22.362,
+              customerLng: 91.823,
+            },
+            deliverySameAsPickup: true,
+            paymentMethod: 'sslcommerz',
+            totalAmount: 1600,
+          }),
+        });
+        const placeCuttingJson = await placeCuttingRes.json();
+        const cuttingOrderId = placeCuttingJson.order?.id;
+        liveCuttingOrder = (db.getData().orders || []).find((o: any) => o.id === cuttingOrderId);
+        if (liveCuttingOrder) liveCuttingOrder.currentStage = 'cutting_in_progress';
+
+        const cancelCuttingRes = await fetch(`${baseUrl}/api/customer/orders/${cuttingOrderId}/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken2}` },
+          body: JSON.stringify({ reason: 'Too late' }),
+        });
+        cuttingBlockedOk = cancelCuttingRes.status === 400;
+        diag163 += `cutPlace=${placeCuttingRes.status}, cutCancel=${cancelCuttingRes.status}; `;
+
+        // Also test active-order blocking on Delete Account while this cutting order is active!
+        const deleteWhileActiveRes = await fetch(`${baseUrl}/api/auth/account`, {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken2}` },
+          body: JSON.stringify({ password: 'ResetPassword456' }),
+        });
+        const deleteWhileActiveJson = await deleteWhileActiveRes.json();
+
+        assert(
+          deleteWhileActiveRes.status === 409 &&
+            deleteWhileActiveJson.code === 'ACTIVE_ORDERS_EXIST' &&
+            Array.isArray(deleteWhileActiveJson.activeOrders) &&
+            deleteWhileActiveJson.activeOrders.length >= 1,
+          'DELETE /api/auth/account blocks account deletion with 409 ACTIVE_ORDERS_EXIST when active orders exist',
+          `status=${deleteWhileActiveRes.status}, code=${deleteWhileActiveJson.code}, activeCount=${deleteWhileActiveJson.activeOrders?.length}`
+        );
+
+        // Mark that cutting order delivered so we can test successful deletion below
+        if (liveCuttingOrder) {
+          liveCuttingOrder.currentStage = 'delivered';
+          liveCuttingOrder.status = 'delivered';
+        }
+      }
+
+      // Guest Ready-Made self-cancel via /api/orders/track/cancel (wrong phone -> 403, right phone -> 200 + stock restored)
+      const sec16RmProd = db.getReadyMadeProducts().find((p) => p.status === 'published');
+      const sec16RmVar = sec16RmProd
+        ? db.getProductVariants().find((v) => v.product_id === sec16RmProd.id && v.active && v.stock_quantity >= 2)
+        : null;
+      let guestRmCancelOk = false;
+      if (sec16RmProd && sec16RmVar) {
+        const varStockBefore = sec16RmVar.stock_quantity;
+        const guestRmRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'Sec16 Guest RM',
+            customer_phone: '01755443322',
+            delivery_address: 'House 22, Agrabad, Chattogram',
+            district: 'Chattogram',
+            thana: 'double_mooring',
+            area: 'Agrabad',
+            customer_lat: 22.33,
+            customer_lng: 91.81,
+            delivery_method: 'standard',
+            payment_method: 'cod',
+            items: [{ product_id: sec16RmProd.id, variant_id: sec16RmVar.id, quantity: 1 }],
+          }),
+        });
+        const guestRmJson = await guestRmRes.json();
+        const guestOrderNum = guestRmJson.data?.order_number;
+
+        const wrongPhoneCancelRes = await fetch(`${baseUrl}/api/orders/track/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderNumber: guestOrderNum, phone: '01700000000', reason: 'Wrong phone' }),
+        });
+        const rightPhoneCancelRes = await fetch(`${baseUrl}/api/orders/track/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ orderNumber: guestOrderNum, phone: '01755443322', reason: 'Ordered by mistake' }),
+        });
+        const rightPhoneCancelJson = await rightPhoneCancelRes.json();
+        const varStockAfter = db.getProductVariants().find((v) => v.id === sec16RmVar.id)?.stock_quantity;
+        guestRmCancelOk =
+          (guestRmRes.status === 201 || guestRmRes.status === 200) &&
+          wrongPhoneCancelRes.status === 403 &&
+          rightPhoneCancelRes.status === 200 &&
+          rightPhoneCancelJson.order?.order_status === 'Cancelled' &&
+          varStockAfter === varStockBefore;
+        diag163 += `rmCreate=${guestRmRes.status}, rmWrong=${wrongPhoneCancelRes.status}, rmRight=${rightPhoneCancelRes.status}, rmStk=${varStockBefore}->${varStockAfter}`;
+      }
+
+      assert(
+        bespokeCancelOk && cuttingBlockedOk && guestRmCancelOk,
+        'Customer self-cancellation cancels eligible bespoke & guest ready-made orders, restores stock, verifies guest phone, and blocks cancellation once cutting starts',
+        `bespokeCancelOk=${bespokeCancelOk}, cuttingBlockedOk=${cuttingBlockedOk}, guestRmCancelOk=${guestRmCancelOk} | ${diag163}`
+      );
+
+      // 16.4 Safe Delete Account once no active orders exist -> wrong password blocked, right password deletes user & anonymizes history & revokes sessions
+      // Seed an address and measurement for this customer first
+      db.mutate((d) => {
+        if (!d.addresses) d.addresses = [];
+        d.addresses.push({
+          id: 'addr-sec16-del',
+          customer_id: custId,
+          label: 'Home',
+          recipientName: 'Sec16 Updated',
+          phone: '01766998811',
+          district: 'Chattogram',
+          thana: 'Panchlaish',
+          area: 'Nasirabad',
+          streetAddress: 'House 10',
+          isDefault: true,
+        } as any);
+        if (!d.savedMeasurements) d.savedMeasurements = [];
+        d.savedMeasurements.push({
+          id: 'meas-sec16-del',
+          userId: custId,
+          profileName: 'Self',
+          garmentType: 'panjabi',
+          unit: 'inch',
+          measurements: { chest: 40 },
+          createdAt: new Date().toISOString(),
+        } as any);
+      });
+
+      const deleteWrongPwdRes = await fetch(`${baseUrl}/api/auth/account`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken2}` },
+        body: JSON.stringify({ password: 'WrongPassword999' }),
+      });
+      const deleteSuccessRes = await fetch(`${baseUrl}/api/auth/account`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${custToken2}` },
+        body: JSON.stringify({ password: 'ResetPassword456' }),
+      });
+      const deletedUserCheck = (db.getData().users || []).find((u) => u.id === custId);
+      const remainingAddrs = (db.getData().addresses || []).filter((a: any) => a.customer_id === custId);
+      const remainingMeas = (db.getData().savedMeasurements || []).filter((m: any) => m.userId === custId);
+      const postDeleteMeRes = await fetch(`${baseUrl}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${custToken2}` },
+      });
+
+      assert(
+        deleteWrongPwdRes.status === 400 &&
+          deleteSuccessRes.status === 200 &&
+          !deletedUserCheck &&
+          remainingAddrs.length === 0 &&
+          remainingMeas.length === 0 &&
+          Boolean(liveCuttingOrder) &&
+          liveCuttingOrder.customerName === 'Deleted Customer' &&
+          liveCuttingOrder.customerPhone === '' &&
+          postDeleteMeRes.status === 401,
+        'DELETE /api/auth/account verifies password, deletes user/addresses/measurements, anonymizes closed order history, and revokes sessions',
+        `wrongPwd=${deleteWrongPwdRes.status}, delOk=${deleteSuccessRes.status}, userExists=${Boolean(deletedUserCheck)}, addrs=${remainingAddrs.length}, meas=${remainingMeas.length}, anonName=${liveCuttingOrder?.customerName}, postMe=${postDeleteMeRes.status}`
+      );
+
+      // 16.5 Real Contact Us endpoint (/api/contact) validates input & persists inquiry with ticketNumber
+      const badContactRes = await fetch(`${baseUrl}/api/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'A', phone: '12345', message: 'hi' }),
+      });
+      const goodContactRes = await fetch(`${baseUrl}/api/contact`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Farhana Akter',
+          phone: '01744332211',
+          email: 'farhana@example.com',
+          subject: 'Fabric Availability',
+          message: 'Do you have pure white Jamdani fabric available for a custom panjabi?',
+        }),
+      });
+      const goodContactJson = await goodContactRes.json();
+      const savedInquiry = (db.getData().contactInquiries || []).find(
+        (i) => i.ticketNumber === goodContactJson.ticketNumber
+      );
+
+      assert(
+        badContactRes.status === 400 &&
+          goodContactRes.status === 201 &&
+          typeof goodContactJson.ticketNumber === 'string' &&
+          goodContactJson.ticketNumber.startsWith('INQ-') &&
+          Boolean(savedInquiry) &&
+          savedInquiry?.phone === '01744332211',
+        'POST /api/contact rejects invalid inquiries and saves valid messages to contactInquiries with a real ticketNumber',
+        `bad=${badContactRes.status}, good=${goodContactRes.status}, ticket=${goodContactJson.ticketNumber}, saved=${Boolean(savedInquiry)}`
       );
     }
 

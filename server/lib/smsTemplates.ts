@@ -12,31 +12,64 @@ export const DEFAULT_SMS_TEMPLATES = {
 export type SmsTemplateField = keyof typeof DEFAULT_SMS_TEMPLATES;
 
 const STAGE_LABEL_BN: Record<string, string> = {
+  new: 'নতুন অর্ডার',
+  pending: 'অপেক্ষমাণ',
+  confirmed: 'নিশ্চিত',
   order_placed: 'অর্ডার গৃহীত',
+  pickup_scheduled: 'পিকআপ নির্ধারিত',
   fabric_pickup_scheduled: 'পিকআপ নির্ধারিত',
+  deliveryman_enroute_pickup: 'পিকআপ পথে',
   fabric_picked_up: 'কাপড় সংগ্রহ সম্পন্ন',
+  picked_up: 'কাপড় সংগ্রহ সম্পন্ন',
+  fabric_received: 'কাপড় ওয়ার্কশপে পৌঁছেছে',
+  fabric_received_at_shop: 'কাপড় ওয়ার্কশপে পৌঁছেছে',
+  cutting: 'কাটিং চলছে',
   cutting_started: 'কাটিং শুরু হয়েছে',
+  cutting_in_progress: 'কাটিং চলছে',
+  sewing: 'সেলাই চলমান',
   in_stitching: 'সেলাই চলমান',
   stitching_in_progress: 'সেলাই চলমান',
+  quality_check: 'মান যাচাই ও আয়রন',
   quality_and_ironing: 'মান যাচাই ও আয়রন',
+  processing: 'প্রস্তুত হচ্ছে',
+  ready: 'ডেলিভারির জন্য প্রস্তুত',
   ready_for_delivery: 'ডেলিভারির জন্য প্রস্তুত',
   out_for_delivery: 'ডেলিভারি পথে',
+  shipped: 'কুরিয়ারে পাঠানো হয়েছে',
   delivered: 'ডেলিভারি সম্পন্ন',
   cancelled: 'বাতিল',
+  returned: 'ফেরত',
 };
 
 export function resolveTemplateFieldForStage(stage: string): SmsTemplateField | null {
   const normalized = String(stage || '').toLowerCase().trim();
-  if (normalized === 'order_placed' || normalized === 'confirmed') {
+  if (
+    normalized === 'order_placed' ||
+    normalized === 'confirmed' ||
+    normalized === 'new' ||
+    normalized === 'pending'
+  ) {
     return 'smsTemplateConfirmation';
   }
-  if (normalized === 'fabric_picked_up' || normalized === 'picked_up') {
+  if (
+    normalized === 'fabric_picked_up' ||
+    normalized === 'picked_up' ||
+    normalized === 'fabric_received' ||
+    normalized === 'fabric_received_at_shop'
+  ) {
     return 'smsTemplateFabricPicked';
   }
-  if (normalized === 'in_stitching' || normalized === 'stitching_in_progress') {
+  if (
+    normalized === 'in_stitching' ||
+    normalized === 'stitching_in_progress' ||
+    normalized === 'sewing' ||
+    normalized === 'cutting' ||
+    normalized === 'cutting_started' ||
+    normalized === 'cutting_in_progress'
+  ) {
     return 'smsTemplateInStitching';
   }
-  if (normalized === 'out_for_delivery') {
+  if (normalized === 'out_for_delivery' || normalized === 'shipped') {
     return 'smsTemplateOutForDelivery';
   }
   return null;

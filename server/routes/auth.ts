@@ -1,7 +1,17 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { db, User } from '../db';
-import { createSession, revokeSession, extractToken, requireAuth, AuthenticatedRequest, hashPassword, verifyPassword } from '../auth';
+import {
+  createSession,
+  revokeSession,
+  revokeAllSessionsForUser,
+  extractToken,
+  requireAuth,
+  AuthenticatedRequest,
+  hashPassword,
+  verifyPassword,
+} from '../auth';
+import { phonesMatchStrict } from '../lib/security';
 
 export const authRouter = Router();
 
@@ -309,17 +319,82 @@ authRouter.put('/profile', requireAuth, (req: AuthenticatedRequest, res: Respons
     return res.status(401).json({ error: 'Not authenticated' });
   }
   const userId = req.user.id;
-  const { name, phone, address, city, gender } = req.body || {};
+  const { name, email, phone, address, city, gender } = req.body || {};
+  const allUsers = db.getData().users;
+
+  let validatedEmail: string | undefined;
+  if (typeof email === 'string' && req.user.role === 'customer') {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !SERVER_EMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address.' });
+    }
+    if (isReservedStaffOrAdminEmail(normalizedEmail)) {
+      return res.status(400).json({ error: 'Please use a personal customer email address.' });
+    }
+    const existingEmail = allUsers.find(
+      (u) => u.id !== userId && u.email.toLowerCase() === normalizedEmail
+    );
+    if (existingEmail) {
+      return res.status(409).json({ error: 'This email address is already registered to another account.' });
+    }
+    validatedEmail = normalizedEmail;
+  }
+
+  let formattedPhone: string | undefined;
+  if (typeof phone === 'string') {
+    const trimmedPhone = phone.trim();
+    if (trimmedPhone) {
+      const normalized = formatBdPhone(trimmedPhone);
+      const digits = normalizePhoneDigits(normalized);
+      if (!SERVER_BD_MOBILE_REGEX.test(digits)) {
+        return res.status(400).json({
+          error: 'Please enter a valid 11-digit Bangladeshi mobile number (013–019).',
+        });
+      }
+      if (req.user.role === 'customer') {
+        const duplicatePhone = allUsers.find(
+          (u) => u.id !== userId && normalizePhoneDigits(u.phone || '') === digits
+        );
+        if (duplicatePhone) {
+          return res.status(409).json({
+            error: 'This mobile number is already linked to another account.',
+          });
+        }
+      }
+      formattedPhone = normalized;
+    } else {
+      formattedPhone = '';
+    }
+  }
+
   let updatedUser: User | undefined;
 
   db.mutate(data => {
     const user = data.users.find(u => u.id === userId);
     if (user) {
+      const prevName = user.name;
+      const prevPhone = user.phone;
       if (typeof name === 'string' && name.trim().length >= 2) user.name = name.trim();
-      if (typeof phone === 'string') user.phone = phone.trim();
+      if (validatedEmail !== undefined) user.email = validatedEmail;
+      if (formattedPhone !== undefined) user.phone = formattedPhone;
       if (typeof address === 'string') user.address = address.trim();
       if (typeof city === 'string' && city.trim()) user.city = city.trim();
       if (gender === 'men' || gender === 'women') user.gender = gender;
+
+      // Keep matching workshop/rider directory record phone in sync for staff accounts
+      if (user.role === 'staff' && formattedPhone !== undefined && Array.isArray(data.staff)) {
+        const matchedStaff = data.staff.find(
+          (s) =>
+            (s.name && prevName && s.name.trim().toLowerCase() === prevName.trim().toLowerCase()) ||
+            (prevPhone && s.phone && normalizePhoneDigits(s.phone) === normalizePhoneDigits(prevPhone))
+        );
+        if (matchedStaff) {
+          matchedStaff.phone = formattedPhone;
+          if (typeof name === 'string' && name.trim().length >= 2) {
+            matchedStaff.name = name.trim();
+          }
+        }
+      }
       updatedUser = user;
     }
   });
@@ -334,6 +409,45 @@ authRouter.put('/profile', requireAuth, (req: AuthenticatedRequest, res: Respons
     user: safeUser,
     profile: safeUser
   });
+});
+
+// Change currently authenticated user's password (verifies current password first)
+authRouter.put('/password', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  const { currentPassword, newPassword } = req.body || {};
+  const rawCurrent = String(currentPassword || '');
+  const rawNew = String(newPassword || '');
+
+  if (!rawCurrent) {
+    return res.status(400).json({ error: 'Please enter your current password.' });
+  }
+  if (rawNew.length < 6) {
+    return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
+  }
+  if (rawCurrent === rawNew) {
+    return res.status(400).json({ error: 'New password must be different from your current password.' });
+  }
+
+  const userRecord = db.getData().users.find((u) => u.id === req.user!.id);
+  if (!userRecord) {
+    return res.status(404).json({ error: 'User account not found' });
+  }
+
+  const verified = verifyPassword(rawCurrent, userRecord.password);
+  if (!verified.valid) {
+    return res.status(400).json({ error: 'Current password is incorrect.' });
+  }
+
+  db.mutate((data) => {
+    const target = data.users.find((u) => u.id === req.user!.id);
+    if (target) {
+      target.password = hashPassword(rawNew);
+    }
+  });
+
+  res.json({ message: 'Password updated successfully' });
 });
 
 // Verify Master Admin Session strictly on the server side
@@ -543,6 +657,303 @@ authRouter.post('/phone-otp/verify', (req: Request, res: Response) => {
     message: 'Phone OTP verified successfully',
     token,
     user: safeUser
+  });
+});
+
+// ==============================================================================
+// Customer Password Reset via Phone OTP (Strictly Customer Accounts Only)
+// ==============================================================================
+const passwordResetOtpStore = new Map<
+  string,
+  { code: string; expiresAt: number; attempts: number; sentAt: number; userId: string }
+>();
+
+authRouter.post('/password-reset/send', (req: Request, res: Response) => {
+  const formattedPhone = formatBdPhone(req.body?.phone);
+  const digits = normalizePhoneDigits(formattedPhone);
+
+  if (!SERVER_BD_MOBILE_REGEX.test(digits)) {
+    return res.status(400).json({
+      error: 'Please enter a valid 11-digit Bangladeshi mobile number (013–019).',
+    });
+  }
+
+  const matchedUser = db
+    .getData()
+    .users.find((u) => normalizePhoneDigits(u.phone || '') === digits);
+
+  // Strictly block non-customer accounts or missing/inactive accounts without exposing staff/admin roles
+  if (!matchedUser || matchedUser.role !== 'customer' || matchedUser.active === false) {
+    return res.status(404).json({
+      error: 'No active customer account was found with this mobile number.',
+      code: 'CUSTOMER_ACCOUNT_NOT_FOUND',
+    });
+  }
+
+  const now = Date.now();
+  for (const [k, v] of passwordResetOtpStore.entries()) {
+    if (v.expiresAt <= now) passwordResetOtpStore.delete(k);
+  }
+
+  const existing = passwordResetOtpStore.get(digits);
+  if (existing && now - existing.sentAt < OTP_RESEND_COOLDOWN_MS) {
+    const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - existing.sentAt)) / 1000);
+    return res.status(429).json({
+      error: `Please wait ${waitSec} seconds before requesting another reset code.`,
+    });
+  }
+
+  const isProd = process.env.NODE_ENV === 'production';
+  const hasSmsProvider = Boolean(process.env.SMS_API_KEY && process.env.SMS_API_URL);
+  if (isProd && !hasSmsProvider) {
+    return res.status(503).json({
+      error: 'SMS password reset is not configured yet. Please contact shop support for assistance.',
+      code: 'SMS_PROVIDER_NOT_CONFIGURED',
+    });
+  }
+
+  const code = isProd ? String(crypto.randomInt(100000, 1000000)) : '123456';
+  passwordResetOtpStore.set(digits, {
+    code,
+    expiresAt: now + OTP_TTL_MS,
+    attempts: 0,
+    sentAt: now,
+    userId: matchedUser.id,
+  });
+
+  res.json({
+    success: true,
+    phone: formattedPhone,
+    devMode: !isProd,
+    message: isProd
+      ? `Password reset code sent to ${formattedPhone}. Valid for 5 minutes.`
+      : `Reset code sent to ${formattedPhone} (Dev test code: ${code})`,
+  });
+});
+
+authRouter.post('/password-reset/verify', (req: Request, res: Response) => {
+  const formattedPhone = formatBdPhone(req.body?.phone);
+  const digits = normalizePhoneDigits(formattedPhone);
+  const otpToken = String(req.body?.otp || req.body?.token || '').trim();
+  const newPassword = String(req.body?.newPassword || '');
+
+  if (!SERVER_BD_MOBILE_REGEX.test(digits) || !/^\d{6}$/.test(otpToken)) {
+    return res.status(400).json({
+      error: 'Valid mobile number and 6-digit verification code are required.',
+    });
+  }
+  if (newPassword.length < 6) {
+    return res.status(400).json({
+      error: 'New password must be at least 6 characters long.',
+    });
+  }
+
+  const record = passwordResetOtpStore.get(digits);
+  if (!record) {
+    return res.status(401).json({
+      error: 'No active password reset code found. Please request a new code.',
+    });
+  }
+  if (record.attempts >= MAX_OTP_ATTEMPTS) {
+    passwordResetOtpStore.delete(digits);
+    return res.status(429).json({
+      error: 'Too many invalid attempts. Please request a new reset code.',
+    });
+  }
+  if (record.expiresAt <= Date.now()) {
+    passwordResetOtpStore.delete(digits);
+    return res.status(401).json({
+      error: 'Verification code expired. Please request a new reset code.',
+    });
+  }
+  if (record.code !== otpToken) {
+    record.attempts += 1;
+    return res.status(401).json({
+      error: 'Invalid verification code. Please check the 6-digit code and try again.',
+    });
+  }
+
+  passwordResetOtpStore.delete(digits);
+
+  let updatedUserId: string | null = null;
+  db.mutate((data) => {
+    const target = data.users.find(
+      (u) => u.id === record.userId && u.role === 'customer' && u.active !== false
+    );
+    if (target) {
+      target.password = hashPassword(newPassword);
+      updatedUserId = target.id;
+    }
+  });
+
+  if (!updatedUserId) {
+    return res.status(404).json({
+      error: 'Customer account not found.',
+    });
+  }
+
+  // Revoke any existing sessions after password reset
+  revokeAllSessionsForUser(updatedUserId);
+
+  res.json({
+    success: true,
+    message: 'Password has been reset successfully. You can now sign in with your new password.',
+  });
+});
+
+// ==============================================================================
+// Safe Customer Account Deletion (Blocks if active orders exist; anonymizes closed history)
+// ==============================================================================
+authRouter.delete('/account', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  if (!req.user) {
+    return res.status(401).json({ error: 'Not authenticated' });
+  }
+  if (req.user.role !== 'customer') {
+    return res.status(403).json({
+      error: 'Staff and Shop Administrator accounts cannot be self-deleted. Please contact the Shop Owner.',
+      code: 'NON_CUSTOMER_DELETE_FORBIDDEN',
+    });
+  }
+
+  const userId = req.user.id;
+  const userRecord = db.getData().users.find((u) => u.id === userId && u.role === 'customer');
+  if (!userRecord) {
+    return res.status(404).json({ error: 'Customer account not found.' });
+  }
+
+  const rawPassword = String(req.body?.password || '');
+  const rawConfirmText = String(req.body?.confirmText || '').trim().toUpperCase();
+  const isOtpOnlyAccount =
+    userRecord.id.startsWith('usr-otp-') &&
+    userRecord.email.toLowerCase().endsWith('@digitaldorji.client');
+
+  const passwordValid = rawPassword ? verifyPassword(rawPassword, userRecord.password).valid : false;
+  const otpTextValid = isOtpOnlyAccount && rawConfirmText === 'DELETE';
+
+  if (!passwordValid && !otpTextValid) {
+    return res.status(400).json({
+      error: isOtpOnlyAccount
+        ? 'Please type DELETE to confirm permanent account deletion.'
+        : 'Current password is incorrect. Please enter your password to delete your account.',
+      code: 'INVALID_CONFIRMATION',
+    });
+  }
+
+  const userPhone = userRecord.phone || '';
+  const normEmail = (userRecord.email || '').trim().toLowerCase();
+  const useEmailMatch = Boolean(normEmail && !normEmail.endsWith('@digitaldorji.client'));
+
+  const snapshot = db.getData();
+  const activeOrders: Array<{ orderNumber: string; stage: string }> = [];
+
+  const isClosedStage = (stageVal: unknown) => {
+    const s = String(stageVal || '').trim().toLowerCase();
+    return s === 'delivered' || s === 'cancelled' || s === 'returned';
+  };
+
+  for (const o of snapshot.orders || []) {
+    const oPhone = o.customerPhone || o.pickupAddress?.phone || '';
+    const oEmail = (o.customerEmail || '').trim().toLowerCase();
+    const matchesUser =
+      o.userId === userId ||
+      phonesMatchStrict(userPhone, oPhone) ||
+      (useEmailMatch && oEmail === normEmail);
+    if (matchesUser && !isClosedStage(o.currentStage || o.status)) {
+      activeOrders.push({
+        orderNumber: o.orderNumber || o.id,
+        stage: String(o.currentStage || o.status || 'in_progress'),
+      });
+    }
+  }
+
+  for (const ro of snapshot.ready_made_orders || []) {
+    const roPhone = ro.customer_phone || '';
+    const roEmail = (ro.customer_email || '').trim().toLowerCase();
+    const matchesUser =
+      ro.customer_id === userId ||
+      phonesMatchStrict(userPhone, roPhone) ||
+      (useEmailMatch && roEmail === normEmail);
+    if (matchesUser && !isClosedStage(ro.order_status)) {
+      activeOrders.push({
+        orderNumber: ro.order_number || ro.id,
+        stage: String(ro.order_status || 'Pending'),
+      });
+    }
+  }
+
+  if (activeOrders.length > 0) {
+    const orderList = activeOrders.map((a) => a.orderNumber).join(', ');
+    return res.status(409).json({
+      error: `Your account cannot be deleted while you have active orders (${orderList}). Please cancel eligible orders or wait until delivery is completed.`,
+      code: 'ACTIVE_ORDERS_EXIST',
+      activeOrders,
+    });
+  }
+
+  db.mutate((data) => {
+    // 1. Delete customer record
+    data.users = (data.users || []).filter((u) => u.id !== userId);
+
+    // 2. Delete saved addresses & saved measurement profiles
+    data.addresses = (data.addresses || []).filter((a) => a.customer_id !== userId);
+    data.savedMeasurements = (data.savedMeasurements || []).filter((m) => m.userId !== userId);
+
+    // 3. Anonymize personal data on closed bespoke orders while keeping business accounting totals intact
+    (data.orders || []).forEach((o) => {
+      const oPhone = o.customerPhone || o.pickupAddress?.phone || '';
+      const oEmail = (o.customerEmail || '').trim().toLowerCase();
+      const matchesUser =
+        o.userId === userId ||
+        phonesMatchStrict(userPhone, oPhone) ||
+        (useEmailMatch && oEmail === normEmail);
+      if (matchesUser) {
+        o.userId = undefined;
+        o.customerName = 'Deleted Customer';
+        o.customerPhone = '';
+        o.customerEmail = '';
+        if (o.pickupAddress) {
+          o.pickupAddress.fullName = 'Deleted Customer';
+          o.pickupAddress.phone = '';
+          o.pickupAddress.streetAddress = 'Removed';
+          o.pickupAddress.apartmentFloor = '';
+          o.pickupAddress.landmark = '';
+          o.pickupAddress.formattedAddress = o.pickupAddress.district || 'Removed';
+        }
+        if (o.deliveryAddress) {
+          o.deliveryAddress.fullName = 'Deleted Customer';
+          o.deliveryAddress.phone = '';
+          o.deliveryAddress.streetAddress = 'Removed';
+          o.deliveryAddress.apartmentFloor = '';
+          o.deliveryAddress.landmark = '';
+          o.deliveryAddress.formattedAddress = o.deliveryAddress.district || 'Removed';
+        }
+      }
+    });
+
+    // 4. Anonymize personal data on closed ready-made orders
+    (data.ready_made_orders || []).forEach((ro) => {
+      const roPhone = ro.customer_phone || '';
+      const roEmail = (ro.customer_email || '').trim().toLowerCase();
+      const matchesUser =
+        ro.customer_id === userId ||
+        phonesMatchStrict(userPhone, roPhone) ||
+        (useEmailMatch && roEmail === normEmail);
+      if (matchesUser) {
+        ro.customer_id = null;
+        ro.customer_name = 'Deleted Customer';
+        ro.customer_phone = '';
+        ro.customer_email = '';
+        ro.delivery_address = 'Removed';
+      }
+    });
+  });
+
+  // 5. Revoke all active sessions for this user immediately
+  revokeAllSessionsForUser(userId);
+
+  return res.json({
+    success: true,
+    message: 'Your account has been permanently deleted and closed order records have been anonymized.',
   });
 });
 

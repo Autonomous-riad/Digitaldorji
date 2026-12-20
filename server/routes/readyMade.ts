@@ -1092,6 +1092,8 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       district: district || (deliveryPricing.isChattogramDistrict ? 'Chattogram' : 'Dhaka'),
       ...(cleanThana ? { thana: cleanThana } : {}),
       area: area ? String(area).trim() : cleanThana,
+      ...(safeCustomerLat !== undefined ? { customerLat: safeCustomerLat } : {}),
+      ...(safeCustomerLng !== undefined ? { customerLng: safeCustomerLng } : {}),
       delivery_method: 'standard',
       delivery_preference: normalizedDeliveryPref,
       pickup_schedule: requiresHomePickup ? sanitizedPickupSchedule : null,
@@ -1226,7 +1228,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
 
           const bespokeOrderId = `ord-cart-${Date.now()}-${idx + 1}`;
           const bespokeOrderNumber = `${order_number}-T${idx + 1}`;
-          const workshopStage = needsPickupForThisItem ? 'pickup_scheduled' : 'cutting_in_progress';
+          const workshopStage = needsPickupForThisItem ? 'pickup_scheduled' : 'fabric_received_at_shop';
           const pDate = sanitizedPickupSchedule?.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0];
           const pSlot = sanitizedPickupSchedule?.pickupSlot || 'morning';
           const pSlotMeta = slotLabelMap[pSlot] || slotLabelMap.morning;

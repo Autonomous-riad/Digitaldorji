@@ -2,6 +2,7 @@ import React, { Suspense, useState, useEffect } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
 import { lazyNamed } from '../utils/lazyWithRetry';
+import { saveRecentGuestOrder } from '../utils/guestOrders';
 import { 
   CheckCircle, 
   Truck, 
@@ -76,6 +77,25 @@ export const OrderSuccessModal: React.FC = () => {
   }, [latestCreatedOrder, orders]);
 
   const activeOrder = latestCreatedOrder || loadedOrder;
+
+  useEffect(() => {
+    if (!isLoggedInCustomer && activeOrder) {
+      const orderNum = activeOrder.orderNumber || activeOrder.order_number;
+      const phoneVal =
+        activeOrder.pickupAddress?.phone ||
+        activeOrder.customerPhone ||
+        activeOrder.customer_phone ||
+        '';
+      if (orderNum && phoneVal) {
+        saveRecentGuestOrder({
+          orderNumber: orderNum,
+          phone: phoneVal,
+          garmentSummary: activeOrder.garment?.nameEn,
+          total: Number(activeOrder.grandTotal ?? activeOrder.total ?? 0) || undefined,
+        });
+      }
+    }
+  }, [isLoggedInCustomer, activeOrder]);
 
   if (isLoadingOrder) {
     return (
@@ -263,6 +283,18 @@ export const OrderSuccessModal: React.FC = () => {
             isOpen={authModalOpen}
             onClose={() => setAuthModalOpen(false)}
             defaultMode="register"
+            prefillPhone={
+              activeOrder.pickupAddress?.phone ||
+              activeOrder.customerPhone ||
+              activeOrder.customer_phone ||
+              ''
+            }
+            prefillName={
+              activeOrder.pickupAddress?.fullName ||
+              activeOrder.customerName ||
+              activeOrder.customer_name ||
+              ''
+            }
           />
         </Suspense>
       )}

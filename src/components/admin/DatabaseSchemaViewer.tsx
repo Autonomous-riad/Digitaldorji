@@ -3,7 +3,6 @@ import {
   Database,
   Table,
   Layers,
-  Download,
   Copy,
   Check,
   RefreshCw,
@@ -29,18 +28,19 @@ import { toast } from 'sonner';
 
 export const DatabaseSchemaViewer: React.FC = () => {
   const { t } = useTailor();
-  const [activeTab, setActiveTab] = useState<'backup' | 'tables' | 'relational'>('backup');
+  const [showTechInspector, setShowTechInspector] = useState(false);
+  const [techTab, setTechTab] = useState<'tables' | 'relational' | 'sql'>('tables');
   const [selectedTable, setSelectedTable] = useState<string>('orders');
   const [tableOverview, setTableOverview] = useState<any[]>([]);
   const [tableData, setTableData] = useState<any[]>([]);
   const [joinedOrders, setJoinedOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [techLoaded, setTechLoaded] = useState(false);
   const [exportingSql, setExportingSql] = useState(false);
   const [exportingJson, setExportingJson] = useState(false);
   const [exportError, setExportError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedSql, setCopiedSql] = useState(false);
-  const [showRawSql, setShowRawSql] = useState(false);
 
   const TABLES_META = [
     { name: 'customers', icon: Users, labelEn: 'Customers', labelBn: 'গ্রাহক', descEn: 'Registered customers & contacts', descBn: 'নিবন্ধিত গ্রাহক ও ফোন নম্বর' },
@@ -54,7 +54,7 @@ export const DatabaseSchemaViewer: React.FC = () => {
     { name: 'payments', icon: CreditCard, labelEn: 'Payments', labelBn: 'পেমেন্ট', descEn: 'bKash, Nagad, Rocket & Cash ledger', descBn: 'বিকাশ, নগদ, রকেট ও ক্যাশ লেনদেন' },
     { name: 'deliveries', icon: Truck, labelEn: 'Deliveries', labelBn: 'ডেলিভারি', descEn: 'Doorstep pickup & dropoff dispatch', descBn: 'পিকআপ ও ডেলিভারি রেকর্ড' },
     { name: 'staff', icon: ShieldCheck, labelEn: 'Staff', labelBn: 'স্টাফ ও দর্জি', descEn: 'Master artisans, tailors & riders', descBn: 'কারিগর, দর্জি ও রাইডার তালিকা' },
-    { name: 'notifications', icon: Bell, labelEn: 'SMS & Alerts', labelBn: 'এসএমএস ও নোটিফিকেশন', descEn: 'SMS & communication logs', descBn: 'গ্রাহককে পাঠানো এসএমএস রেকর্ড' },
+    { name: 'notifications', icon: Bell, labelEn: 'Alerts Log', labelBn: 'নোটিফিকেশন লগ', descEn: 'Order update message logs', descBn: 'গ্রাহকের অর্ডার আপডেট লগ' },
   ];
 
   const handleDownloadSqlDump = async () => {
@@ -118,9 +118,9 @@ export const DatabaseSchemaViewer: React.FC = () => {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      toast.success(t('JSON snapshot downloaded', 'JSON ব্যাকআপ ফাইল ডাউনলোড হয়েছে'));
+      toast.success(t('JSON backup downloaded', 'JSON ব্যাকআপ ফাইল ডাউনলোড হয়েছে'));
     } catch (err: any) {
-      const msg = err.message || t('Failed to export JSON snapshot', 'JSON ব্যাকআপ তৈরি করা যায়নি');
+      const msg = err.message || t('Failed to export JSON backup', 'JSON ব্যাকআপ তৈরি করা যায়নি');
       setExportError(msg);
       toast.error(msg);
     } finally {
@@ -130,13 +130,10 @@ export const DatabaseSchemaViewer: React.FC = () => {
 
   const loadOverview = async () => {
     try {
-      setLoading(true);
       const res = await schemaApi.getOverview();
       setTableOverview(res.tables || []);
     } catch (err) {
       console.error('Error fetching schema overview:', err);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -180,9 +177,17 @@ export const DatabaseSchemaViewer: React.FC = () => {
 
   useEffect(() => {
     loadOverview();
-    loadTableData(selectedTable);
-    loadRelationalOrders();
   }, []);
+
+  const handleToggleTechInspector = () => {
+    const nextOpen = !showTechInspector;
+    setShowTechInspector(nextOpen);
+    if (nextOpen && !techLoaded) {
+      setTechLoaded(true);
+      loadTableData(selectedTable);
+      loadRelationalOrders();
+    }
+  };
 
   const handleSelectTable = (tbl: string) => {
     setSelectedTable(tbl);
@@ -217,174 +222,176 @@ export const DatabaseSchemaViewer: React.FC = () => {
     setTimeout(() => setCopiedSql(false), 2000);
   };
 
+  const getTableCount = (name: string) =>
+    Number(tableOverview.find((x) => x.table_name === name)?.count || 0);
+
   const selectedMeta = TABLES_META.find((tbl) => tbl.name === selectedTable);
   const totalRecords = tableOverview.reduce((acc, item) => acc + Number(item.count || 0), 0);
 
   return (
     <div className="space-y-4">
-      {/* Header & Clean 3-Tab Switcher */}
-      <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center shrink-0">
-            <Database className="w-5 h-5" />
+      {/* Primary Owner Card: 1-Click Shop Data Backup */}
+      <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center shrink-0">
+              <Database className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-[#0F172A]">
+                {t('Shop Data Backup', 'দোকানের ডাটা ব্যাকআপ')}
+              </h2>
+              <p className="text-xs text-[#475569] mt-0.5 max-w-xl leading-relaxed">
+                {t(
+                  'Download a safe copy of your customers, orders, payments, and catalog anytime. Keep a copy on your phone or computer for peace of mind.',
+                  'যেকোনো সময় আপনার গ্রাহক, অর্ডার, পেমেন্ট ও পণ্যের নিরাপদ ব্যাকআপ কপি ডাউনলোড করে আপনার ফোন বা কম্পিউটারে সংরক্ষণ করুন।'
+                )}
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-[#0F172A]">
-              {t('Shop Data Backup & Table Explorer', 'দোকানের ডাটা ব্যাকআপ ও টেবিল ভিউয়ার')}
-            </h2>
-            <p className="text-xs text-[#475569] mt-0.5">
-              {t(
-                `${TABLES_META.length} active tables · ${totalRecords} total records`,
-                `${TABLES_META.length}টি সক্রিয় টেবিল · মোট ${totalRecords}টি রেকর্ড`
-              )}
-            </p>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadJsonSnapshot}
+              disabled={exportingJson}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <FileJson className="w-4 h-4" />
+              <span>
+                {exportingJson
+                  ? t('Preparing Backup...', 'ব্যাকআপ তৈরি হচ্ছে...')
+                  : t('Download Backup (.JSON)', 'ব্যাকআপ ডাউনলোড (.JSON)')}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleDownloadSqlDump}
+              disabled={exportingSql}
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] disabled:opacity-60 text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <FileCode className="w-4 h-4" />
+              <span>
+                {exportingSql
+                  ? t('Preparing .SQL...', '.SQL তৈরি হচ্ছে...')
+                  : t('Full Database (.SQL)', 'সম্পূর্ণ ডাটাবেস (.SQL)')}
+              </span>
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-1 bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6] overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setActiveTab('backup')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'backup'
-                ? 'bg-[#1E293B] text-[#FCFBF8]'
-                : 'text-[#334155] hover:text-[#0F172A]'
-            }`}
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>{t('Backup & Export', 'ব্যাকআপ ও এক্সপোর্ট')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('tables')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'tables'
-                ? 'bg-[#1E293B] text-[#FCFBF8]'
-                : 'text-[#334155] hover:text-[#0F172A]'
-            }`}
-          >
-            <Table className="w-3.5 h-3.5" />
-            <span>{t('Table Browser', 'টেবিল ব্রাউজার')}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('relational')}
-            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              activeTab === 'relational'
-                ? 'bg-[#1E293B] text-[#FCFBF8]'
-                : 'text-[#334155] hover:text-[#0F172A]'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>{t('Joined Orders', 'সংযুক্ত অর্ডার')}</span>
-          </button>
+        {exportError && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
+            {exportError}
+          </div>
+        )}
+
+        {/* Simple Record Summary Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-[#E5E2DC] text-xs">
+          <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]">
+            <span className="text-[11px] text-[#475569] block">{t('Orders', 'মোট অর্ডার')}</span>
+            <span className="text-base font-bold font-mono tabular-nums text-[#0F172A] mt-0.5 block">
+              {getTableCount('orders')}
+            </span>
+          </div>
+          <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]">
+            <span className="text-[11px] text-[#475569] block">{t('Customers', 'মোট গ্রাহক')}</span>
+            <span className="text-base font-bold font-mono tabular-nums text-[#0F172A] mt-0.5 block">
+              {getTableCount('customers')}
+            </span>
+          </div>
+          <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]">
+            <span className="text-[11px] text-[#475569] block">{t('Payments', 'পেমেন্ট রেকর্ড')}</span>
+            <span className="text-base font-bold font-mono tabular-nums text-[#0F172A] mt-0.5 block">
+              {getTableCount('payments')}
+            </span>
+          </div>
+          <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]">
+            <span className="text-[11px] text-[#475569] block">{t('All Records', 'সর্বমোট রেকর্ড')}</span>
+            <span className="text-base font-bold font-mono tabular-nums text-[#0F172A] mt-0.5 block">
+              {totalRecords}
+            </span>
+          </div>
         </div>
       </div>
 
-      {/* TAB 1: ONE-CLICK BACKUP & EXPORT */}
-      {activeTab === 'backup' && (
-        <div className="space-y-4">
-          <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div>
-                <h3 className="text-sm sm:text-base font-bold text-[#0F172A]">
-                  {t('1-Click Shop Data Backup', '১-ক্লিকে দোকানের সম্পূর্ণ ব্যাকআপ')}
-                </h3>
-                <p className="text-xs text-[#475569] mt-1 max-w-xl">
-                  {t(
-                    'Download a full SQL backup for hosting import (phpMyAdmin / PostgreSQL) or a readable JSON snapshot of customers, orders, payments, and SMS logs.',
-                    'হোস্টিং সার্ভারের (phpMyAdmin / PostgreSQL) জন্য সম্পূর্ণ SQL ব্যাকআপ অথবা গ্রাহক, অর্ডার, পেমেন্ট ও এসএমএস লগের সহজ JSON কপি ডাউনলোড করে সংরক্ষণ করুন।'
-                  )}
-                </p>
-              </div>
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleDownloadSqlDump}
-                  disabled={exportingSql}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <FileCode className="w-4 h-4" />
-                  <span>
-                    {exportingSql
-                      ? t('Preparing .SQL...', '.SQL তৈরি হচ্ছে...')
-                      : t('Download .SQL Backup', '.SQL ব্যাকআপ ডাউনলোড')}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadJsonSnapshot}
-                  disabled={exportingJson}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] disabled:opacity-60 text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <FileJson className="w-4 h-4" />
-                  <span>
-                    {exportingJson
-                      ? t('Exporting JSON...', 'JSON তৈরি হচ্ছে...')
-                      : t('Download .JSON Copy', '.JSON ব্যাকআপ কপি')}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {exportError && (
-              <div className="px-3.5 py-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
-                {exportError}
-              </div>
-            )}
-
-            {/* Simple 4-Step Hosting Restore Guide */}
-            <div className="pt-4 border-t border-[#E5E2DC] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1">
-                <span className="text-[11px] font-bold text-[#475569] font-mono">০১</span>
-                <p className="font-bold text-[#0F172A]">{t('Open Hosting Panel', 'হোস্টিং প্যানেল খুলুন')}</p>
-                <p className="text-[11px] text-[#475569]">
-                  {t('Go to Databases → MySQL Databases.', 'Databases → MySQL Databases অংশে যান।')}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1">
-                <span className="text-[11px] font-bold text-[#475569] font-mono">০২</span>
-                <p className="font-bold text-[#0F172A]">{t('Create Database', 'ডাটাবেস তৈরি করুন')}</p>
-                <p className="text-[11px] text-[#475569]">
-                  {t('Set database name, user, and password.', 'ডাটাবেসের নাম, ইউজার ও পাসওয়ার্ড সেট করুন।')}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1">
-                <span className="text-[11px] font-bold text-[#475569] font-mono">০৩</span>
-                <p className="font-bold text-[#0F172A]">{t('Open phpMyAdmin', 'phpMyAdmin খুলুন')}</p>
-                <p className="text-[11px] text-[#475569]">
-                  {t('Select your database in phpMyAdmin.', 'আপনার তৈরি ডাটাবেসটি সিলেক্ট করুন।')}
-                </p>
-              </div>
-              <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1">
-                <span className="text-[11px] font-bold text-[#475569] font-mono">০৪</span>
-                <p className="font-bold text-[#0F172A]">{t('Import .SQL File', '.SQL ফাইল ইম্পোর্ট')}</p>
-                <p className="text-[11px] text-[#475569]">
-                  {t('Upload the downloaded .sql backup file.', 'ডাউনলোড করা .sql ব্যাকআপ ফাইলটি আপলোড করুন।')}
-                </p>
-              </div>
-            </div>
+      {/* Collapsed Technical Database Inspector (Hidden by default for everyday shop owners) */}
+      <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl overflow-hidden">
+        <button
+          type="button"
+          onClick={handleToggleTechInspector}
+          className="w-full min-h-[50px] px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F6F4EF] transition-colors cursor-pointer"
+        >
+          <div>
+            <span className="text-xs font-bold text-[#0F172A] block">
+              {t('Advanced Technical View (Database Tables & SQL)', 'অ্যাডভান্সড টেকনিক্যাল ভিউ (ডাটাবেস টেবিল ও SQL)')}
+            </span>
+            <span className="text-[11px] text-[#64748B]">
+              {t(
+                'Optional developer tools to inspect raw database tables or copy SQL schema.',
+                'শুধুমাত্র প্রয়োজনে রাও ডাটাবেস টেবিল বা SQL কাঠামো দেখার জন্য।'
+              )}
+            </span>
           </div>
+          {showTechInspector ? (
+            <ChevronUp className="w-4 h-4 text-[#475569] shrink-0" />
+          ) : (
+            <ChevronDown className="w-4 h-4 text-[#475569] shrink-0" />
+          )}
+        </button>
 
-          {/* Collapsible SQL Structure Reference */}
-          <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowRawSql((prev) => !prev)}
-              className="w-full min-h-[48px] px-4 py-3 flex items-center justify-between text-xs font-bold text-[#0F172A] hover:bg-[#F6F4EF] transition-colors cursor-pointer"
-            >
-              <span>{t('View SQL Table Structure Summary', 'ডাটাবেস টেবিল কাঠামো (SQL) দেখুন')}</span>
-              {showRawSql ? <ChevronUp className="w-4 h-4 text-[#475569]" /> : <ChevronDown className="w-4 h-4 text-[#475569]" />}
-            </button>
-            {showRawSql && (
-              <div className="p-4 border-t border-[#DCE0E6] space-y-3">
-                <div className="flex justify-end">
+        {showTechInspector && (
+          <div className="p-4 sm:p-5 border-t border-[#DCE0E6] bg-[#F6F4EF]/50 space-y-4">
+            <div className="flex items-center gap-1 bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6] overflow-x-auto no-scrollbar w-fit">
+              <button
+                type="button"
+                onClick={() => setTechTab('tables')}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  techTab === 'tables'
+                    ? 'bg-[#1E293B] text-[#FCFBF8]'
+                    : 'text-[#334155] hover:text-[#0F172A]'
+                }`}
+              >
+                <Table className="w-3.5 h-3.5" />
+                <span>{t('Table Browser', 'টেবিল ব্রাউজার')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTechTab('relational')}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  techTab === 'relational'
+                    ? 'bg-[#1E293B] text-[#FCFBF8]'
+                    : 'text-[#334155] hover:text-[#0F172A]'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>{t('Joined Orders', 'সংযুক্ত অর্ডার')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTechTab('sql')}
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  techTab === 'sql'
+                    ? 'bg-[#1E293B] text-[#FCFBF8]'
+                    : 'text-[#334155] hover:text-[#0F172A]'
+                }`}
+              >
+                <FileCode className="w-3.5 h-3.5" />
+                <span>{t('SQL Structure', 'SQL কাঠামো')}</span>
+              </button>
+            </div>
+
+            {techTab === 'sql' && (
+              <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#0F172A]">
+                    {t('SQL Table Structure Summary', 'ডাটাবেস টেবিল কাঠামো (SQL)')}
+                  </span>
                   <button
                     type="button"
                     onClick={copySqlToClipboard}
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedSql ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedSql ? t('Copied!', 'কপি হয়েছে!') : t('Copy SQL Summary', 'SQL কপি করুন')}</span>
@@ -395,12 +402,9 @@ export const DatabaseSchemaViewer: React.FC = () => {
                 </pre>
               </div>
             )}
-          </div>
-        </div>
-      )}
 
       {/* TAB 2: TABLE BROWSER */}
-      {activeTab === 'tables' && (
+      {techTab === 'tables' && (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
           {/* Mobile Table Selector Dropdown */}
           <div className="lg:hidden bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-3">
@@ -567,7 +571,7 @@ export const DatabaseSchemaViewer: React.FC = () => {
       )}
 
       {/* TAB 3: JOINED RELATIONAL ORDERS */}
-      {activeTab === 'relational' && (
+      {techTab === 'relational' && (
         <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-4 sm:p-5 space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -669,6 +673,9 @@ export const DatabaseSchemaViewer: React.FC = () => {
           )}
         </div>
       )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

@@ -10,6 +10,14 @@ import { convertBengaliDigitsToAscii, TrackOrderValidationSchema } from '../util
 import { DEFAULT_SERVICE_RADIUS_KM } from '../utils/geoDistance';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
 import { Analytics } from '../utils/analytics';
+import {
+  getRecentGuestOrders,
+  saveRecentGuestOrder,
+  clearRecentGuestOrders,
+  RecentGuestOrder,
+} from '../utils/guestOrders';
+import { evaluateCustomerCancelEligibility } from '../utils/orderCancelRules';
+import { CancelOrderModal } from './common/CancelOrderModal';
 import { toast } from 'sonner';
 import {
   Truck,
@@ -36,6 +44,8 @@ import {
   ChevronUp,
   Loader2,
   RefreshCw,
+  XCircle,
+  MessageCircle,
 } from 'lucide-react';
 
 function formatHistoryDateTime(timestamp: string, lang: 'en' | 'bn'): string {
@@ -116,6 +126,10 @@ export const OrderTracker: React.FC = () => {
   // Utility interaction states
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [isRetryingPayment, setIsRetryingPayment] = useState(false);
+  const [recentGuestOrders, setRecentGuestOrders] = useState<RecentGuestOrder[]>(() =>
+    getRecentGuestOrders()
+  );
+  const [cancelModalOpen, setCancelModalOpen] = useState(false);
 
   const handleCopyText = async (value: string, key: string, labelEn: string, labelBn: string) => {
     if (!value) return;
@@ -195,6 +209,14 @@ export const OrderTracker: React.FC = () => {
             if (res?.order) {
               setSearchedOrder(res.order);
               setIsSearchExpanded(false);
+              setRecentGuestOrders(
+                saveRecentGuestOrder({
+                  orderNumber: res.order.orderNumber || orderIdParam,
+                  phone: phoneParam,
+                  garmentSummary: res.order.garment?.nameEn,
+                  total: Number(res.order.grandTotal ?? res.order.total ?? 0) || undefined,
+                })
+              );
               realtimeNotificationService.setTrackedOrder(
                 res.order.orderNumber || orderIdParam,
                 phoneParam
@@ -343,6 +365,16 @@ export const OrderTracker: React.FC = () => {
       if (res && res.order) {
         setSearchedOrder(res.order);
         setIsSearchExpanded(false);
+        if (!user) {
+          setRecentGuestOrders(
+            saveRecentGuestOrder({
+              orderNumber: res.order.orderNumber || cleanOrderNumber,
+              phone: cleanPhone,
+              garmentSummary: res.order.garment?.nameEn,
+              total: Number(res.order.grandTotal ?? res.order.total ?? 0) || undefined,
+            })
+          );
+        }
         realtimeNotificationService.setTrackedOrder(
           res.order.orderNumber || cleanOrderNumber,
           cleanPhone
@@ -368,6 +400,36 @@ export const OrderTracker: React.FC = () => {
       setSearchError(errMsg);
       setSearchedOrder(null);
       toast.error(errMsg);
+    } finally {
+      setIsSearching(false);
+    }
+  };
+
+  const handleQuickTrackGuestOrder = async (entry: RecentGuestOrder) => {
+    setSearchOrderId(entry.orderNumber);
+    setSearchPhone(entry.phone);
+    setSearchError(null);
+    setHasSearched(true);
+    setIsSearching(true);
+    try {
+      const res = await ordersApi.trackOrder(entry.orderNumber, entry.phone);
+      if (res?.order) {
+        setSearchedOrder(res.order);
+        setIsSearchExpanded(false);
+        realtimeNotificationService.setTrackedOrder(
+          res.order.orderNumber || entry.orderNumber,
+          entry.phone
+        );
+      }
+    } catch (err: any) {
+      const msg =
+        err?.message ||
+        t(
+          'Could not load this saved order right now.',
+          'সংরক্ষিত অর্ডারটি এই মুহূর্তে লোড করা যায়নি।'
+        );
+      setSearchError(msg);
+      toast.error(msg);
     } finally {
       setIsSearching(false);
     }
@@ -648,6 +710,7 @@ export const OrderTracker: React.FC = () => {
       : resolvedOrderType === 'fabric_and_tailoring' && !hasPickupStages
       ? allStagesMeta.filter((s) =>
           [
+            'fabric_received_at_shop',
             'cutting_in_progress',
             'stitching_in_progress',
             'quality_and_ironing',
@@ -807,6 +870,71 @@ export const OrderTracker: React.FC = () => {
     shopSettings?.whatsappNumber?.trim() ||
     '+880 1700-824567';
   const shopHelplineDial = shopHelplineNumber.replace(/[^+\d]/g, '');
+  const shopWhatsappDigits = (shopSettings?.whatsappNumber || shopHelplineNumber).replace(/\D/g, '');
+  const shopWhatsappLink = currentOrder
+    ? `https://wa.me/${shopWhatsappDigits.startsWith('01') ? '88' + shopWhatsappDigits : shopWhatsappDigits}?text=${encodeURIComponent(
+        `Hello, I need help with my order #${currentOrder.orderNumber}.`
+      )}`
+    : '';
+
+  const cancelEligibility = useMemo(
+    () => (currentOrder ? evaluateCustomerCancelEligibility(currentOrder) : null),
+    [currentOrder]
+  );
+  const canCustomerCancel = Boolean(
+    currentOrder && !isDemoOrder && !isStaffOrAdmin && cancelEligibility?.canCancel
+  );
+
+  const handleConfirmOrderCancel = async (reason: string) => {
+    if (!currentOrder) return;
+    const phoneForCancel =
+      currentOrder.customerPhone ||
+      currentOrder.pickupAddress?.phone ||
+      searchPhone ||
+      user?.phone ||
+      '';
+
+    const res =
+      user?.role === 'customer'
+        ? await customerApi.cancelOrder(currentOrder.id || currentOrder.orderNumber, reason)
+        : await ordersApi.cancelTrackedOrder(currentOrder.orderNumber, phoneForCancel, reason);
+
+    const updatedCancelled: TailorOrder = {
+      ...currentOrder,
+      currentStage: 'cancelled' as any,
+      ...(res?.order?.rawOrderStatus ? {} : {}),
+      statusHistory: [
+        ...(currentOrder.statusHistory || []),
+        {
+          stage: 'cancelled' as any,
+          timestamp: new Date().toISOString(),
+          noteEn: reason ? `Cancelled by customer: ${reason}` : 'Cancelled by customer',
+          noteBn: reason ? `গ্রাহক নিজেই অর্ডার বাতিল করেছেন: ${reason}` : 'গ্রাহক নিজেই অর্ডার বাতিল করেছেন',
+        },
+      ],
+    };
+    (updatedCancelled as any).rawOrderStatus = 'Cancelled';
+    (updatedCancelled as any).balanceDue = 0;
+    (updatedCancelled as any).dueAmount = 0;
+
+    setSearchedOrder(updatedCancelled);
+    setCustomerOrders((prev) =>
+      prev.map((o) =>
+        o.id === updatedCancelled.id || o.orderNumber === updatedCancelled.orderNumber
+          ? updatedCancelled
+          : o
+      )
+    );
+
+    toast.success(
+      res.refundRequired
+        ? t(
+            'Order cancelled. Our team will process your online payment refund within 3–5 business days.',
+            'অর্ডার বাতিল হয়েছে। ৩–৫ কর্মদিবসের মধ্যে আপনার অনলাইন পেমেন্ট রিফান্ড করা হবে।'
+          )
+        : t('Order cancelled successfully.', 'অর্ডার সফলভাবে বাতিল করা হয়েছে।')
+    );
+  };
 
   // Helper to get latest normalized statusHistory entry for a stage
   const getLatestStageHistory = (stage: OrderStage) => {
@@ -943,7 +1071,7 @@ export const OrderTracker: React.FC = () => {
           </div>
         )}
 
-        {/* 1-Tap Recent Order Switcher for Logged-In Customers (or multiple session orders) */}
+        {/* 1-Tap Recent Order Switcher for Logged-In Customers */}
         {(availableOrders.length > 0 || isLoadingCustomerOrders) && (
           <div className="px-4 py-3 sm:px-5 bg-[#F6F4EF] border-t border-[#DCE0E6]">
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -988,6 +1116,57 @@ export const OrderTracker: React.FC = () => {
                       }`}
                     >
                       {t(stageInfo.stageTitleEn, stageInfo.stageTitleBn)}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* 1-Tap Recent Guest Orders remembered on this browser */}
+        {!user && recentGuestOrders.length > 0 && (
+          <div className="px-4 py-3 sm:px-5 bg-[#F6F4EF] border-t border-[#DCE0E6]">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-[11px] font-semibold text-[#434C5E]">
+                {t('Recent Orders on This Device', 'এই ডিভাইসে সাম্প্রতিক অর্ডারসমূহ')}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  clearRecentGuestOrders();
+                  setRecentGuestOrders([]);
+                }}
+                className="text-[11px] font-semibold text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
+              >
+                {t('Clear list', 'তালিকা মুছুন')}
+              </button>
+            </div>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {recentGuestOrders.map((entry) => {
+                const isSelected =
+                  currentOrder &&
+                  (currentOrder.orderNumber || '').toLowerCase() === entry.orderNumber.toLowerCase();
+                return (
+                  <button
+                    key={entry.orderNumber}
+                    type="button"
+                    onClick={() => handleQuickTrackGuestOrder(entry)}
+                    className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left transition-colors cursor-pointer shrink-0 ${
+                      isSelected
+                        ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
+                        : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
+                    }`}
+                  >
+                    <p className="text-xs font-mono font-bold tabular-nums whitespace-nowrap">
+                      {entry.orderNumber}
+                    </p>
+                    <p
+                      className={`text-[11px] truncate max-w-[180px] ${
+                        isSelected ? 'text-[#DCE0E6]' : 'text-[#434C5E]'
+                      }`}
+                    >
+                      {entry.garmentSummary || entry.phone}
                     </p>
                   </button>
                 );
@@ -1099,15 +1278,27 @@ export const OrderTracker: React.FC = () => {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleRefreshOrder}
-                disabled={isRefreshing}
-                className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#2C3A52] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap self-start"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-                <span>{t('Refresh Status', 'রিফ্রেশ করুন')}</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
+                {canCustomerCancel && (
+                  <button
+                    type="button"
+                    onClick={() => setCancelModalOpen(true)}
+                    className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <XCircle className="w-3.5 h-3.5" />
+                    <span>{t('Cancel Order', 'অর্ডার বাতিল করুন')}</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleRefreshOrder}
+                  disabled={isRefreshing}
+                  className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#2C3A52] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  <span>{t('Refresh Status', 'রিফ্রেশ করুন')}</span>
+                </button>
+              </div>
             </div>
 
             {/* Active Milestone & Estimated Delivery Summary Bar */}
@@ -1716,6 +1907,20 @@ export const OrderTracker: React.FC = () => {
                     'ডেলিভারি সময়, ঠিকানা বা অলটারেশন সংক্রান্ত যেকোনো সহায়তার জন্য আপনার অর্ডার নম্বরসহ আমাদের শপ হেল্পলাইনে কল করুন।'
                   )}
                 </p>
+                {currentOrder &&
+                  !isDemoOrder &&
+                  !isCancelledOrder &&
+                  normalizedCurrentStage !== 'delivered' &&
+                  cancelEligibility &&
+                  !cancelEligibility.canCancel && (
+                    <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[11px] text-[#434C5E] leading-relaxed">
+                      <p className="font-semibold text-[#1E2530] mb-0.5">
+                        {t('Need to change or cancel?', 'পরিবর্তন বা বাতিল করতে চান?')}
+                      </p>
+                      <p>{t(cancelEligibility.messageEn, cancelEligibility.messageBn)}</p>
+                    </div>
+                  )}
+
                 <div className="flex items-center justify-between gap-2 pt-1">
                   <a
                     href={`tel:${shopHelplineDial}`}
@@ -1724,6 +1929,17 @@ export const OrderTracker: React.FC = () => {
                     <Phone className="w-3.5 h-3.5 shrink-0" />
                     <span>{shopHelplineNumber}</span>
                   </a>
+                  {shopWhatsappLink && (
+                    <a
+                      href={shopWhatsappLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>WhatsApp</span>
+                    </a>
+                  )}
                   <button
                     type="button"
                     onClick={() =>
@@ -1734,7 +1950,7 @@ export const OrderTracker: React.FC = () => {
                         'হেল্পলাইন নম্বর'
                       )
                     }
-                    className="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    className="min-h-[44px] px-3 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                     aria-label={t('Copy helpline number', 'হেল্পলাইন নম্বর কপি করুন')}
                   >
                     {copiedKey === 'helpline' ? (
@@ -1771,6 +1987,22 @@ export const OrderTracker: React.FC = () => {
             </div>
           </div>
         </>
+      )}
+
+      {currentOrder && (
+        <CancelOrderModal
+          isOpen={cancelModalOpen}
+          onClose={() => setCancelModalOpen(false)}
+          orderNumber={currentOrder.orderNumber}
+          garmentLabel={t(
+            currentOrder.garment?.nameEn || 'Order',
+            currentOrder.garment?.nameBn || currentOrder.garment?.nameEn || 'অর্ডার'
+          )}
+          hasPaidOnline={cancelEligibility?.hasPaidOnline}
+          paidAmount={paymentInfo?.paidAmount}
+          lang={lang}
+          onConfirmCancel={handleConfirmOrderCancel}
+        />
       )}
     </div>
   );

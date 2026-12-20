@@ -875,6 +875,13 @@ export const ProductStudio: React.FC = () => {
     return t('Men', 'পুরুষ');
   };
 
+  const libraryTotalCount =
+    (libraries.categories?.length || 0) +
+    (libraries.sizes?.length || 0) +
+    (libraries.colors?.length || 0) +
+    (libraries.attributes?.length || 0) +
+    (libraries.design_templates?.length || 0);
+
   const tabs: { id: StudioTab; label: string; count?: number; icon: React.ComponentType<{ className?: string }>; visible: boolean }[] = [
     { id: 'bespoke', label: t('Custom Tailoring', 'কাস্টম সেলাই'), count: garments.length, icon: Scissors, visible: canViewCat },
     { id: 'fabrics', label: t('Fabrics', 'কাপড়'), count: fabrics.length, icon: Layers, visible: canViewCat },
@@ -883,6 +890,13 @@ export const ProductStudio: React.FC = () => {
       id: 'inventory',
       label: canViewRM ? t('Stock & Coupons', 'স্টক ও কুপন') : t('Fabric Stock', 'কাপড়ের স্টক'),
       icon: Boxes,
+      visible: canViewRM || canViewCat
+    },
+    {
+      id: 'libraries',
+      label: t('Options & Sizes', 'অপশন ও সাইজ'),
+      count: libraryTotalCount,
+      icon: SlidersHorizontal,
       visible: canViewRM || canViewCat
     }
   ];
@@ -938,39 +952,33 @@ export const ProductStudio: React.FC = () => {
 
   const showingFabricInventory = inventoryView === 'fabrics' || !canViewRM;
 
+  const handleSelectStudioTab = (tabId: StudioTab) => {
+    setActiveTab(tabId);
+    const base = currentPath.split('?')[0];
+    navigate(`${base}?tab=${tabId}`, { replace: true, scroll: false });
+  };
+
   return (
     <div className="space-y-5">
       {/* Studio Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#DCE0E6]">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] font-serif-title tracking-tight">
-            {activeTab === 'libraries'
-              ? t('Catalog Options & Libraries', 'ক্যাটালগ অপশন ও লাইব্রেরি')
-              : t('Shop Products', 'পণ্য ও স্টক')}
+            {t('Shop Products', 'পণ্য ও স্টক')}
           </h1>
           <p className="text-xs text-[#475569] mt-0.5">
             {activeTab === 'libraries'
               ? t(
-                  'Manage reusable categories, sizes, colors, attributes, and design templates used across your catalog.',
-                  'আপনার দোকানের ক্যাটাগরি, সাইজ, রঙ, ফিচার ও ডিজাইন টেমপ্লেট এখান থেকে পরিচালনা করুন।'
+                  'Manage reusable categories, sizes, colors, fabric attributes, and design templates used across your catalog.',
+                  'আপনার দোকানের ক্যাটাগরি, সাইজ, রঙ, কাপড়ের ধরন ও ডিজাইন টেমপ্লেট এখান থেকে পরিচালনা করুন।'
                 )
               : t(
-                  'Manage ready-made items, custom tailoring options, fabrics, stock counts, and promo coupons.',
-                  'রেডিমেড পণ্য, কাস্টম সেলাইয়ের পোশাক, কাপড়, স্টক ও কুপন এখান থেকে পরিচালনা করুন।'
+                  'Manage custom tailoring garments, fabrics, ready-made products, stock, promo coupons, and reusable options.',
+                  'কাস্টম সেলাই পোশাক, কাপড়, রেডিমেড পণ্য, স্টক, কুপন এবং অপশন-সাইজ এক জায়গা থেকে পরিচালনা করুন।'
                 )}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
-          {activeTab === 'libraries' && currentPath.startsWith('/admin') && (
-            <button
-              type="button"
-              onClick={() => navigate('/admin/settings?tab=advanced')}
-              className="min-h-[42px] px-3.5 py-2 text-xs font-semibold border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] rounded-xl text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span>{t('Shop Setup', 'দোকান সেটআপ')}</span>
-            </button>
-          )}
           <button
             type="button"
             onClick={fetchAllData}
@@ -995,7 +1003,7 @@ export const ProductStudio: React.FC = () => {
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleSelectStudioTab(tab.id)}
                 className={`min-h-[44px] flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                   isActive
                     ? 'border-[#1E293B] text-[#0F172A]'

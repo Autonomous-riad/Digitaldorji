@@ -11,6 +11,15 @@ import {
 } from '../../utils/permissions';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { buildGoogleMapsNavigationUrl } from '../../utils/googleMapsLinks';
+import {
+  buildRiderWhatsAppUrl,
+  getOrderCashDueInfo,
+  isDhakaToday,
+  isLocalDeliveryOrder,
+  isStopAssignedToUser,
+  OrderCashDueInfo,
+} from '../../utils/logisticsHelpers';
+import { RiderCashConfirmModal, RiderCashConfirmTarget } from './RiderCashConfirmModal';
 import { toast } from 'sonner';
 import {
   Truck,
@@ -26,6 +35,8 @@ import {
   Shirt,
   ChevronRight,
   Clock,
+  Banknote,
+  MessageCircle,
 } from 'lucide-react';
 
 interface StaffMetrics {
@@ -36,6 +47,10 @@ interface StaffMetrics {
   deliveredCount: number;
   activeOrders: number;
   inWorkshop: number;
+  todayPickupsDone: number;
+  todayDeliveriesDone: number;
+  todayCashToHandOver: number;
+  todayCashOrdersCount: number;
 }
 
 interface RiderStop {
@@ -52,7 +67,9 @@ interface RiderStop {
   nextActionLabel: string;
   nextActionType: 'start_pickup' | 'complete_pickup' | 'start_delivery' | 'complete_delivery';
   isUrgent: boolean;
-  codAmount?: number;
+  isAssignedToMe: boolean;
+  assignedRider?: string;
+  cashInfo?: OrderCashDueInfo;
   subLabel?: string;
   raw: any;
 }
@@ -76,7 +93,7 @@ const STAGE_LABELS: Record<string, { en: string; bn: string }> = {
 
 export const StaffDashboard: React.FC = () => {
   const { user } = useAuth();
-  const { lang, t } = useTailor();
+  const { lang, t, shopSettings } = useTailor();
   const { navigate } = useRouter();
 
   const isBn = lang === 'bn';
@@ -86,11 +103,15 @@ export const StaffDashboard: React.FC = () => {
   const roleTier = getStaffRoleTier(user);
   const canViewOrders = hasPermission(user, 'orders', 'view');
   const canEditOrders = hasPermission(user, 'orders', 'edit');
+  const canProduction = !isDeliveryStaff && canAccessStaffRoute(user, '/staff/production');
   const canLogistics = canAccessStaffRoute(user, '/staff/local-logistics');
   const canProducts = !isDeliveryStaff && canAccessStaffRoute(user, '/staff/products');
 
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [stopScope, setStopScope] = useState<'all' | 'mine'>('all');
+  const [cashConfirmTarget, setCashConfirmTarget] = useState<RiderCashConfirmTarget | null>(null);
+  const [confirmingCash, setConfirmingCash] = useState(false);
   const [metrics, setMetrics] = useState<StaffMetrics>({
     pendingPickups: 0,
     enroutePickups: 0,
@@ -99,6 +120,10 @@ export const StaffDashboard: React.FC = () => {
     deliveredCount: 0,
     activeOrders: 0,
     inWorkshop: 0,
+    todayPickupsDone: 0,
+    todayDeliveriesDone: 0,
+    todayCashToHandOver: 0,
+    todayCashOrdersCount: 0,
   });
   const [riderStops, setRiderStops] = useState<RiderStop[]>([]);
   const [recentOrders, setRecentOrders] = useState<any[]>([]);
@@ -124,15 +149,47 @@ export const StaffDashboard: React.FC = () => {
         (p: any) => p.status === 'pending' || p.status === 'scheduled'
       );
       const enroutePickupsList = pickups.filter((p: any) => p.status === 'in_transit');
+      const completedPickupsList = pickups.filter(
+        (p: any) => p.status === 'completed' || p.status === 'collected'
+      );
 
       const deliveryData: any = deliveryRes || {};
       const readyList: any[] = deliveryData.readyForDelivery || deliveryData.pendingDelivery || [];
       const enrouteList: any[] = deliveryData.enrouteDelivery || deliveryData.outForDelivery || [];
       const deliveredList: any[] = deliveryData.deliveredOrders || deliveryData.deliveredToday || [];
 
-      const isLocal = (o: any) => (o.deliveryMode || 'local_rider') === 'local_rider';
-      const activeReady = isDeliveryStaff ? readyList.filter(isLocal) : readyList;
-      const activeOut = isDeliveryStaff ? enrouteList.filter(isLocal) : enrouteList;
+      const activeReady = isDeliveryStaff ? readyList.filter(isLocalDeliveryOrder) : readyList;
+      const activeOut = isDeliveryStaff ? enrouteList.filter(isLocalDeliveryOrder) : enrouteList;
+      const localDelivered = isDeliveryStaff ? deliveredList.filter(isLocalDeliveryOrder) : deliveredList;
+
+      // Compute Today's Shift & Cash Handover summary for the logged-in rider
+      const userNameLower = (user?.name || '').trim().toLowerCase();
+      const matchesActor = (actor?: string, fallbackItem?: any) => {
+        const cleanActor = String(actor || '').trim().toLowerCase();
+        if (cleanActor && userNameLower) {
+          return cleanActor === userNameLower || cleanActor.includes(userNameLower) || userNameLower.includes(cleanActor);
+        }
+        return fallbackItem ? isStopAssignedToUser(fallbackItem, user) : false;
+      };
+
+      const todayPickupsDone = completedPickupsList.filter(
+        (p: any) => isDhakaToday(p.collectedAt) && matchesActor(p.collectedBy, p)
+      ).length;
+
+      const todayDeliveriesDone = localDelivered.filter(
+        (o: any) => isDhakaToday(o.deliveredAt || o.updatedAt) && matchesActor(o.deliveredBy, o)
+      ).length;
+
+      const todayCashOrders = localDelivered.filter((o: any) => {
+        const amt = Number(o.codCollectedAmount || 0);
+        if (amt <= 0) return false;
+        if (!isDhakaToday(o.codCollectedAt || o.deliveredAt)) return false;
+        return matchesActor(o.codCollectedBy || o.deliveredBy, o);
+      });
+      const todayCashToHandOver = todayCashOrders.reduce(
+        (sum: number, o: any) => sum + Math.max(0, Number(o.codCollectedAmount || 0)),
+        0
+      );
 
       const allOrders = ordersRes.orders || [];
       const activeOrdersList = allOrders.filter((o: any) => {
@@ -158,9 +215,13 @@ export const StaffDashboard: React.FC = () => {
         enroutePickups: enroutePickupsList.length,
         readyDeliveries: activeReady.length,
         outDeliveries: activeOut.length,
-        deliveredCount: deliveredList.length,
+        deliveredCount: localDelivered.length,
         activeOrders: activeOrdersList.length,
         inWorkshop,
+        todayPickupsDone,
+        todayDeliveriesDone,
+        todayCashToHandOver,
+        todayCashOrdersCount: todayCashOrders.length,
       });
 
       // Build actionable rider stops for Delivery Staff Home
@@ -190,6 +251,8 @@ export const StaffDashboard: React.FC = () => {
               : t('Start Pickup', 'পিকআপ শুরু'),
             nextActionType: isEnRoute ? 'complete_pickup' : 'start_pickup',
             isUrgent: isEnRoute,
+            isAssignedToMe: isStopAssignedToUser(p, user),
+            assignedRider: p.assignedRider || p.assigned_rider || '',
             subLabel: [p.scheduledDate, p.slot].filter(Boolean).join(' · ') || undefined,
             raw: p,
           });
@@ -202,10 +265,7 @@ export const StaffDashboard: React.FC = () => {
             dest?.formattedAddress ||
             [dest?.streetAddress, dest?.area, dest?.district].filter(Boolean).join(', ') ||
             'Chattogram';
-          const isCOD =
-            o.paymentMethod === 'cod' ||
-            o.paymentStatus === 'cod_pending' ||
-            o.paymentStatus === 'pay_on_delivery';
+          const cashInfo = getOrderCashDueInfo(o);
 
           stops.push({
             key: `delivery-${o.id}`,
@@ -223,19 +283,27 @@ export const StaffDashboard: React.FC = () => {
             statusLabel: isOut ? t('Out for Delivery', 'ডেলিভারির পথে') : t('Ready to Deliver', 'প্রস্তুত'),
             statusTone: isOut ? 'sky' : 'amber',
             nextActionLabel: isOut
-              ? t('Mark Delivered', 'ডেলিভারি সম্পন্ন')
+              ? cashInfo.needsCashCollection
+                ? t('Collect & Deliver', 'ক্যাশ ও ডেলিভারি')
+                : t('Mark Delivered', 'ডেলিভারি সম্পন্ন')
               : t('Start Delivery', 'ডেলিভারি শুরু'),
             nextActionType: isOut ? 'complete_delivery' : 'start_delivery',
             isUrgent: isOut,
-            codAmount: isCOD ? Number(o.grandTotal || 0) : undefined,
+            isAssignedToMe: isStopAssignedToUser(o, user),
+            assignedRider: o.assignedRider || '',
+            cashInfo,
             subLabel: o.garment?.nameEn || undefined,
             raw: o,
           });
         }
 
-        // En-route stops first, then pending/ready
-        stops.sort((a, b) => Number(b.isUrgent) - Number(a.isUrgent));
-        setRiderStops(stops.slice(0, 6));
+        // En-route stops first, then assigned-to-me, then pending/ready
+        stops.sort(
+          (a, b) =>
+            Number(b.isUrgent) - Number(a.isUrgent) ||
+            Number(b.isAssignedToMe) - Number(a.isAssignedToMe)
+        );
+        setRiderStops(stops);
       } else {
         setRecentOrders(activeOrdersList.slice(0, 6));
       }
@@ -244,7 +312,7 @@ export const StaffDashboard: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [canViewOrders, canLogistics, isDeliveryStaff, t]);
+  }, [canViewOrders, canLogistics, isDeliveryStaff, t, user]);
 
   useEffect(() => {
     loadWorkbench();
@@ -255,6 +323,19 @@ export const StaffDashboard: React.FC = () => {
       toast.error(t('You have view-only access.', 'আপনার শুধু দেখার অনুমতি রয়েছে।'));
       return;
     }
+
+    // If marking delivered on an order with remaining balance due, prompt cash collection confirmation first
+    if (stop.nextActionType === 'complete_delivery' && stop.cashInfo?.needsCashCollection) {
+      setCashConfirmTarget({
+        id: stop.id,
+        orderNumber: stop.orderNumber,
+        customerName: stop.customerName,
+        cashInfo: stop.cashInfo,
+        rawOrder: stop.raw,
+      });
+      return;
+    }
+
     setBusyKey(stop.key);
     try {
       const riderName = stop.raw.assignedRider || stop.raw.assigned_rider || user?.name || 'Delivery Staff';
@@ -280,6 +361,40 @@ export const StaffDashboard: React.FC = () => {
       toast.error(err?.message || t('Could not update status.', 'স্ট্যাটাস আপডেট করা যায়নি।'));
     } finally {
       setBusyKey(null);
+    }
+  };
+
+  const handleConfirmCashDelivery = async (note: string) => {
+    if (!cashConfirmTarget) return;
+    setConfirmingCash(true);
+    try {
+      const raw = cashConfirmTarget.rawOrder;
+      const riderName = raw?.assignedRider || user?.name || 'Delivery Staff';
+      await adminApi.dispatchDelivery(
+        cashConfirmTarget.id,
+        'delivered',
+        riderName,
+        raw?.trackingNumber,
+        {
+          deliveryMode: 'local_rider',
+          collectCash: true,
+          collectedAmount: cashConfirmTarget.cashInfo.balanceDue,
+          collectionNote: note || undefined,
+          followUpNote: note || undefined,
+        }
+      );
+      toast.success(
+        t(
+          `Cash (${formatBDT(cashConfirmTarget.cashInfo.balanceDue)}) recorded & order delivered!`,
+          `ক্যাশ (${formatBDT(cashConfirmTarget.cashInfo.balanceDue, { useBanglaNumerals: true })}) সংগ্রহ ও ডেলিভারি সম্পন্ন হয়েছে!`
+        )
+      );
+      setCashConfirmTarget(null);
+      await loadWorkbench();
+    } catch (err: any) {
+      toast.error(err?.message || t('Could not complete cash delivery.', 'ডেলিভারি ও ক্যাশ সংগ্রহ সম্পন্ন করা যায়নি।'));
+    } finally {
+      setConfirmingCash(false);
     }
   };
 
@@ -319,6 +434,8 @@ export const StaffDashboard: React.FC = () => {
   if (isDeliveryStaff) {
     const totalPendingPickups = metrics.pendingPickups + metrics.enroutePickups;
     const totalActiveDeliveries = metrics.readyDeliveries + metrics.outDeliveries;
+    const myStops = riderStops.filter((s) => s.isAssignedToMe);
+    const visibleStops = (stopScope === 'mine' ? myStops : riderStops).slice(0, 8);
 
     return (
       <div className="space-y-5 sm:space-y-6">
@@ -330,8 +447,8 @@ export const StaffDashboard: React.FC = () => {
             </h1>
             <p className="text-xs text-[#475569] mt-0.5">
               {t(
-                'Call the customer, open Google Maps navigation, and tap once when done.',
-                'গ্রাহককে কল করুন, গুগল ম্যাপস চালু করুন এবং কাজ শেষে এক ট্যাপে সম্পন্ন করুন।'
+                'Call or WhatsApp the customer, open Google Maps, and tap once when done.',
+                'গ্রাহককে কল বা হোয়াটসঅ্যাপ করুন, ম্যাপস চালু করুন এবং কাজ শেষে এক ট্যাপে সম্পন্ন করুন।'
               )}
             </p>
           </div>
@@ -355,6 +472,51 @@ export const StaffDashboard: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Today's Shift & Cash Handover Summary Card */}
+        <section className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A]">
+                <Banknote className="w-4 h-4 text-emerald-700 shrink-0" />
+                <span>{t("Today's Cash Handover", 'আজকের ক্যাশ হ্যান্ডওভার')}</span>
+              </div>
+              <p className="text-[11px] text-[#475569]">
+                {t(
+                  'Cash you collected today to deposit at the shop counter at shift end.',
+                  'শিফট শেষে দোকানের কাউন্টারে জমা দেওয়ার জন্য আপনার আজকের সংগৃহীত ক্যাশ।'
+                )}
+              </p>
+            </div>
+            <div className="flex items-baseline gap-2 sm:text-right shrink-0">
+              <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-emerald-800">
+                {loading
+                  ? '—'
+                  : formatBDT(metrics.todayCashToHandOver, { useBanglaNumerals: isBn })}
+              </span>
+              {!loading && metrics.todayCashOrdersCount > 0 && (
+                <span className="text-[11px] font-semibold text-[#475569]">
+                  ({fmtNum(metrics.todayCashOrdersCount)} {t('COD', 'টি অর্ডার')})
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-3.5 pt-3 border-t border-[#E5E2DC] grid grid-cols-2 gap-3 text-xs">
+            <div className="flex items-center justify-between bg-[#F6F4EF] rounded-xl px-3 py-2 border border-[#DCE0E6]">
+              <span className="text-[#475569] font-medium">{t('Pickups Done Today', 'আজ পিকআপ সম্পন্ন')}</span>
+              <span className="font-mono tabular-nums font-bold text-[#0F172A]">
+                {loading ? '—' : fmtNum(metrics.todayPickupsDone)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between bg-[#F6F4EF] rounded-xl px-3 py-2 border border-[#DCE0E6]">
+              <span className="text-[#475569] font-medium">{t('Deliveries Done Today', 'আজ ডেলিভারি সম্পন্ন')}</span>
+              <span className="font-mono tabular-nums font-bold text-[#0F172A]">
+                {loading ? '—' : fmtNum(metrics.todayDeliveriesDone)}
+              </span>
+            </div>
+          </div>
+        </section>
 
         {/* 3 Clean Counter Cards */}
         <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
@@ -390,7 +552,7 @@ export const StaffDashboard: React.FC = () => {
             className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-4 transition-colors cursor-pointer"
           >
             <span className="text-[11px] sm:text-xs font-semibold text-[#475569] block truncate">
-              {t('Delivered', 'সম্পন্ন')}
+              {t('Local Delivered', 'সম্পন্ন ডেলিভারি')}
             </span>
             <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-700 mt-1.5 block">
               {loading ? '—' : fmtNum(metrics.deliveredCount)}
@@ -398,123 +560,222 @@ export const StaffDashboard: React.FC = () => {
           </button>
         </div>
 
-        {/* Today's Priority Stops (1-Tap Call / Navigate / Next Step) */}
+        {/* Today's Priority Stops (1-Tap Call / WhatsApp / Navigate / Next Step) */}
         <section className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden">
-          <div className="px-4 sm:px-5 py-3.5 border-b border-[#DCE0E6] flex items-center justify-between gap-2">
-            <h2 className="text-sm sm:text-base font-bold text-[#0F172A]">
-              {t('Next Stops on Your Route', 'আপনার পরবর্তী কাজগুলো')}
-            </h2>
-            <button
-              type="button"
-              onClick={() => navigate('/staff/local-logistics')}
-              className="text-xs font-semibold text-[#1E293B] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            >
-              <span>{t('View All', 'সব দেখুন')}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[#DCE0E6] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-[#0F172A]">
+                {t('Next Stops on Your Route', 'আপনার পরবর্তী কাজগুলো')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate('/staff/local-logistics')}
+                className="sm:hidden text-xs font-semibold text-[#1E293B] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <span>{t('View All', 'সব দেখুন')}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between sm:justify-end gap-2">
+              <div className="inline-flex items-center bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6] text-xs">
+                <button
+                  type="button"
+                  onClick={() => setStopScope('mine')}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                    stopScope === 'mine'
+                      ? 'bg-[#1E293B] text-[#FCFBF8]'
+                      : 'text-[#334155] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {t('My Stops', 'আমার কাজ')} ({fmtNum(myStops.length)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStopScope('all')}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                    stopScope === 'all'
+                      ? 'bg-[#1E293B] text-[#FCFBF8]'
+                      : 'text-[#334155] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {t('All Local', 'সব লোকাল')} ({fmtNum(riderStops.length)})
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate('/staff/local-logistics')}
+                className="hidden sm:inline-flex text-xs font-semibold text-[#1E293B] hover:underline items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <span>{t('View All', 'সব দেখুন')}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           {loading ? (
             <div className="p-8 text-center text-xs text-[#475569]">
               {t('Loading your stops...', 'তালিকা লোড হচ্ছে...')}
             </div>
-          ) : riderStops.length === 0 ? (
+          ) : visibleStops.length === 0 ? (
             <div className="p-8 text-center space-y-2">
               <CheckCircle2 className="w-8 h-8 text-emerald-700 mx-auto" />
               <p className="text-sm font-bold text-[#0F172A]">
-                {t('All caught up!', 'সব কাজ সম্পন্ন!')}
+                {stopScope === 'mine' && riderStops.length > 0
+                  ? t('No stops assigned specifically to you right now', 'এই মুহূর্তে আপনার নামে কোনো স্টপ নির্ধারিত নেই')
+                  : t('All caught up!', 'সব কাজ সম্পন্ন!')}
               </p>
               <p className="text-xs text-[#475569]">
-                {t(
-                  'No pending fabric pickups or doorstep deliveries right now.',
-                  'এই মুহূর্তে কোনো কাপড় পিকআপ বা হোম ডেলিভারি বাকি নেই।'
-                )}
+                {stopScope === 'mine' && riderStops.length > 0
+                  ? t(
+                      'Switch to "All Local" to pick up unassigned stops or help a teammate.',
+                      'অন্য লোকাল কাজ দেখতে "সব লোকাল" ট্যাবে ট্যাপ করুন।'
+                    )
+                  : t(
+                      'No pending fabric pickups or doorstep deliveries right now.',
+                      'এই মুহূর্তে কোনো কাপড় পিকআপ বা হোম ডেলিভারি বাকি নেই।'
+                    )}
               </p>
+              {stopScope === 'mine' && riderStops.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setStopScope('all')}
+                  className="mt-1 min-h-[40px] px-4 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#DCE0E6] text-[#0F172A] text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  {t(`Show All Local Stops (${fmtNum(riderStops.length)})`, `সব লোকাল কাজ দেখুন (${fmtNum(riderStops.length)})`)}
+                </button>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-[#DCE0E6]">
-              {riderStops.map((stop) => (
-                <div key={stop.key} className="p-4 sm:p-5 space-y-3">
-                  <div className="space-y-1">
-                    {/* Clean unboxed metadata row */}
-                    <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs">
-                      <span className="font-bold text-[#0F172A]">
-                        {stop.leg === 'pickup' ? t('Pickup', 'পিকআপ') : t('Delivery', 'ডেলিভারি')}
-                      </span>
-                      <span className="text-[#94A3B8]" aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums font-semibold text-[#334155]">
-                        {stop.orderNumber}
-                      </span>
-                      <span className="text-[#94A3B8]" aria-hidden="true">·</span>
-                      <span
-                        className={`font-semibold ${
-                          stop.statusTone === 'sky' ? 'text-sky-700' : 'text-amber-800'
-                        }`}
-                      >
-                        {stop.statusLabel}
-                      </span>
-                      {stop.codAmount && stop.codAmount > 0 && (
-                        <>
-                          <span className="text-[#94A3B8]" aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums font-bold text-amber-800">
-                            {t('Collect', 'ক্যাশ')} {formatBDT(stop.codAmount, { useBanglaNumerals: isBn })}
-                          </span>
-                        </>
-                      )}
+              {visibleStops.map((stop) => {
+                const cashDue = stop.cashInfo?.needsCashCollection ? stop.cashInfo.balanceDue : 0;
+                const waUrl = buildRiderWhatsAppUrl({
+                  phone: stop.phone,
+                  customerName: stop.customerName,
+                  orderNumber: stop.orderNumber,
+                  leg: stop.leg,
+                  balanceDue: cashDue,
+                  riderName: user?.name,
+                  shopName: shopSettings?.shopName,
+                  lang,
+                });
+
+                return (
+                  <div key={stop.key} className="p-4 sm:p-5 space-y-3">
+                    <div className="space-y-1">
+                      {/* Clean unboxed metadata row */}
+                      <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-xs">
+                        <span className="font-bold text-[#0F172A]">
+                          {stop.leg === 'pickup' ? t('Pickup', 'পিকআপ') : t('Delivery', 'ডেলিভারি')}
+                        </span>
+                        <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums font-semibold text-[#334155]">
+                          {stop.orderNumber}
+                        </span>
+                        <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                        <span
+                          className={`font-semibold ${
+                            stop.statusTone === 'sky' ? 'text-sky-700' : 'text-amber-800'
+                          }`}
+                        >
+                          {stop.statusLabel}
+                        </span>
+                        {stop.leg === 'delivery' && cashDue > 0 && (
+                          <>
+                            <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums font-bold text-amber-800">
+                              {stop.cashInfo?.isPartialAdvance
+                                ? t('Collect Due', 'বাকি ক্যাশ')
+                                : t('Collect', 'ক্যাশ')}{' '}
+                              {formatBDT(cashDue, { useBanglaNumerals: isBn })}
+                            </span>
+                          </>
+                        )}
+                        {stop.leg === 'delivery' && stop.cashInfo?.isSettled && (
+                          <>
+                            <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                            <span className="font-semibold text-emerald-700">
+                              {t('Prepaid', 'পরিশোধিত')}
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      <div className="text-sm font-bold text-[#0F172A]">
+                        {stop.customerName}
+                        {stop.subLabel && (
+                          <span className="font-normal text-xs text-[#475569]"> · {stop.subLabel}</span>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-[#475569] flex items-start gap-1.5">
+                        <MapPin className="w-3.5 h-3.5 text-[#334155] shrink-0 mt-0.5" />
+                        <span>{stop.address}</span>
+                      </p>
                     </div>
 
-                    <div className="text-sm font-bold text-[#0F172A]">
-                      {stop.customerName}
-                      {stop.subLabel && (
-                        <span className="font-normal text-xs text-[#475569]"> · {stop.subLabel}</span>
+                    {/* Clean Thumb-Friendly Actions: Call, WhatsApp, Navigate, Next Step */}
+                    <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
+                      {stop.phone && (
+                        <a
+                          href={`tel:${stop.phone}`}
+                          className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                        >
+                          <PhoneCall className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t('Call', 'কল')}</span>
+                        </a>
                       )}
-                    </div>
 
-                    <p className="text-xs text-[#475569] flex items-start gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-[#334155] shrink-0 mt-0.5" />
-                      <span>{stop.address}</span>
-                    </p>
-                  </div>
+                      {waUrl && (
+                        <a
+                          href={waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                          title={t('Send "On My Way" WhatsApp message', 'হোয়াটসঅ্যাপে "পথে আছি" মেসেজ পাঠান')}
+                        >
+                          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
+                        </a>
+                      )}
 
-                  {/* 3 Clean Thumb-Friendly Actions */}
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-                    {stop.phone && (
                       <a
-                        href={`tel:${stop.phone}`}
-                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                        href={stop.navUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                       >
-                        <PhoneCall className="w-3.5 h-3.5" />
-                        <span>{t('Call', 'কল করুন')}</span>
+                        <Navigation className="w-3.5 h-3.5 shrink-0" />
+                        <span>{t('Maps', 'ম্যাপস')}</span>
                       </a>
-                    )}
 
-                    <a
-                      href={stop.navUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                    >
-                      <Navigation className="w-3.5 h-3.5" />
-                      <span>{t('Navigate', 'ম্যাপস')}</span>
-                    </a>
-
-                    {canEditOrders && (
-                      <button
-                        type="button"
-                        disabled={busyKey === stop.key}
-                        onClick={() => handleStopNextStep(stop)}
-                        className="col-span-2 sm:col-span-1 sm:ml-auto min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>{stop.nextActionLabel}</span>
-                      </button>
-                    )}
+                      {canEditOrders && (
+                        <button
+                          type="button"
+                          disabled={busyKey === stop.key}
+                          onClick={() => handleStopNextStep(stop)}
+                          className="col-span-3 sm:col-span-1 sm:ml-auto min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
+                        >
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>{stop.nextActionLabel}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
+
+        <RiderCashConfirmModal
+          target={cashConfirmTarget}
+          submitting={confirmingCash}
+          onClose={() => setCashConfirmTarget(null)}
+          onConfirm={handleConfirmCashDelivery}
+        />
       </div>
     );
   }
@@ -668,53 +929,65 @@ export const StaffDashboard: React.FC = () => {
         )}
       </section>
 
-      {/* 4 Clean Operational Stats (Zero owner finance/profit exposed) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {[
+      {/* Permission-Aware Operational Stats (Zero dead-end clicks & zero owner finance exposed) */}
+      {(() => {
+        const visibleStats = [
           {
             label: t('Active Orders', 'চলমান অর্ডার'),
             value: metrics.activeOrders,
             path: '/staff/orders',
             icon: ShoppingBag,
+            visible: canViewOrders,
           },
           {
             label: t('In Workshop', 'ওয়ার্কশপে আছে'),
             value: metrics.inWorkshop,
             path: '/staff/production',
             icon: Scissors,
+            visible: canProduction,
           },
           {
             label: t('Pending Pickups', 'বাকি পিকআপ'),
             value: metrics.pendingPickups + metrics.enroutePickups,
             path: '/staff/local-logistics?tab=pickups',
             icon: Truck,
+            visible: canLogistics,
           },
           {
             label: t('Ready & Out', 'ডেলিভারি বাকি'),
             value: metrics.readyDeliveries + metrics.outDeliveries,
             path: '/staff/local-logistics?tab=deliveries',
             icon: PackageCheck,
+            visible: canLogistics,
           },
-        ].map((stat) => {
-          const Icon = stat.icon;
-          return (
-            <button
-              key={stat.label}
-              type="button"
-              onClick={() => navigate(stat.path)}
-              className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-4 transition-colors cursor-pointer"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[#475569] truncate">{stat.label}</span>
-                <Icon className="w-4 h-4 text-[#475569] shrink-0" />
-              </div>
-              <div className="mt-2.5 text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
-                {loading ? '—' : fmtNum(stat.value)}
-              </div>
-            </button>
-          );
-        })}
-      </div>
+        ].filter((stat) => stat.visible);
+
+        if (visibleStats.length === 0) return null;
+
+        return (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {visibleStats.map((stat) => {
+              const Icon = stat.icon;
+              return (
+                <button
+                  key={stat.label}
+                  type="button"
+                  onClick={() => navigate(stat.path)}
+                  className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-4 transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[#475569] truncate">{stat.label}</span>
+                    <Icon className="w-4 h-4 text-[#475569] shrink-0" />
+                  </div>
+                  <div className="mt-2.5 text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
+                    {loading ? '—' : fmtNum(stat.value)}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })()}
 
       {/* Active Orders List */}
       {canViewOrders && (

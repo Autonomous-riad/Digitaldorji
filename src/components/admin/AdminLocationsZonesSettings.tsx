@@ -38,13 +38,14 @@ import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
+  Ban,
+  CreditCard,
+  Info,
 } from 'lucide-react';
 
 const FEE_AND_DAY_FIELDS = [
   'standardDays',
   'expressFee',
-  'standardPickupFee',
-  'measurementFee',
   'expressMarkupPercent',
   'freePickupMinAmount',
   'localPickupFee',
@@ -52,9 +53,15 @@ const FEE_AND_DAY_FIELDS = [
   'nationwideCourierFee',
 ] as const;
 
-type MobileZoneSection = 'map' | 'zones' | 'availability' | 'fees' | 'cod';
+type ZoneSettingsTab = 'local_zones' | 'fees' | 'availability' | 'cod';
 
-export const AdminLocationsZonesSettings: React.FC = () => {
+interface AdminLocationsZonesSettingsProps {
+  onSettingsSaved?: (savedSettings: any) => void;
+}
+
+export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsProps> = ({
+  onSettingsSaved,
+}) => {
   const { user } = useAuth();
   const { lang, t, updateShopSettingsState } = useTailor();
   const canEdit = hasPermission(user, 'settings', 'edit');
@@ -69,8 +76,8 @@ export const AdminLocationsZonesSettings: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  // Mobile section switcher & collapsible Add Zone form
-  const [mobileSection, setMobileSection] = useState<MobileZoneSection>('map');
+  // Unified 4-tab switcher & collapsible Add Zone form
+  const [activeSubTab, setActiveSubTab] = useState<ZoneSettingsTab>('local_zones');
   const [addZoneOpen, setAddZoneOpen] = useState(false);
   const [pendingDeleteZone, setPendingDeleteZone] = useState<FreePickupZone | null>(null);
 
@@ -95,15 +102,12 @@ export const AdminLocationsZonesSettings: React.FC = () => {
     try {
       return JSON.stringify({
         shopArea: raw.shopArea ?? '',
-        address: raw.address ?? '',
         shopLat: raw.shopLat ?? DEFAULT_SHOP_LAT,
         shopLng: raw.shopLng ?? DEFAULT_SHOP_LNG,
         pickupServiceRadiusKm: raw.pickupServiceRadiusKm ?? 3.0,
         freePickupZones: Array.isArray(raw.freePickupZones) ? raw.freePickupZones : [],
         standardDays: raw.standardDays ?? 4,
         expressFee: raw.expressFee ?? 250,
-        standardPickupFee: raw.standardPickupFee ?? 60,
-        measurementFee: raw.measurementFee ?? 150,
         expressMarkupPercent: raw.expressMarkupPercent ?? 30,
         freePickupMinAmount: raw.freePickupMinAmount ?? 1500,
         localPickupFee: raw.localPickupFee ?? 0,
@@ -275,19 +279,46 @@ export const AdminLocationsZonesSettings: React.FC = () => {
 
   const isZeroSetting = (val: unknown) => val !== '' && val !== null && val !== undefined && Number(val) === 0;
 
+  const buildScopedSavePayload = (raw: any) => {
+    const normalized = normalizeSettingsBeforeSave(raw);
+    return {
+      shopArea: normalized.shopArea,
+      shopLat: normalized.shopLat,
+      shopLng: normalized.shopLng,
+      pickupServiceRadiusKm: normalized.pickupServiceRadiusKm,
+      freePickupZones: normalized.freePickupZones,
+      standardDays: normalized.standardDays,
+      expressFee: normalized.expressFee,
+      expressMarkupPercent: normalized.expressMarkupPercent,
+      freePickupMinAmount: normalized.freePickupMinAmount,
+      localPickupFee: normalized.localPickupFee,
+      chattogramCityDeliveryFee: normalized.chattogramCityDeliveryFee,
+      nationwideCourierFee: normalized.nationwideCourierFee,
+      codAllowedDistricts: normalized.codAllowedDistricts,
+      disabledDistricts: normalized.disabledDistricts,
+      disabledThanas: normalized.disabledThanas,
+      disabledLocalZoneIds: normalized.disabledLocalZoneIds,
+      disabledAreaNoticeEn: normalized.disabledAreaNoticeEn,
+      disabledAreaNoticeBn: normalized.disabledAreaNoticeBn,
+      shopFabricAdvanceEnabled: normalized.shopFabricAdvanceEnabled,
+      shopFabricAdvancePercent: normalized.shopFabricAdvancePercent,
+    };
+  };
+
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!canEdit) return;
-    const normalized = normalizeSettingsBeforeSave(settings);
+    const scopedPayload = buildScopedSavePayload(settings);
     setSaving(true);
     setSavedSuccess(false);
     try {
-      const res = await adminApi.updateSettings(normalized);
-      const saved = res?.settings || normalized;
+      const res = await adminApi.updateSettings(scopedPayload);
+      const saved = res?.settings || { ...settings, ...scopedPayload };
       setSettings(saved);
       setSavedSettingsObj(saved);
       setSavedSnapshot(buildSnapshotKey(saved));
       updateShopSettingsState(saved);
+      onSettingsSaved?.(saved);
       setSavedSuccess(true);
       toast.success(t('Locations, zones & delivery fees saved live.', 'লোকেশন, জোন ও ডেলিভারি চার্জ সংরক্ষিত হয়েছে।'));
       setTimeout(() => setSavedSuccess(false), 4000);
@@ -480,11 +511,10 @@ export const AdminLocationsZonesSettings: React.FC = () => {
     );
   }
 
-  const showMap = mobileSection === 'map';
-  const showZones = mobileSection === 'zones';
-  const showAvailability = mobileSection === 'availability';
-  const showFees = mobileSection === 'fees';
-  const showCod = mobileSection === 'cod';
+  const showLocalZones = activeSubTab === 'local_zones';
+  const showFees = activeSubTab === 'fees';
+  const showAvailability = activeSubTab === 'availability';
+  const showCod = activeSubTab === 'cod';
 
   const freeZoneCount = currentFreeZones.filter(
     (z) => z.enabled !== false && (!z.customFee || Number(z.customFee) === 0)
@@ -499,8 +529,27 @@ export const AdminLocationsZonesSettings: React.FC = () => {
     effectiveAreaCfg.disabledThanas.length +
     effectiveAreaCfg.disabledLocalZoneIds.length;
 
+  const subTabMeta: Record<ZoneSettingsTab, { hintEn: string; hintBn: string }> = {
+    local_zones: {
+      hintEn: 'Set your workshop GPS pin, free sample pickup radius, and local areas eligible for Local Delivery rates.',
+      hintBn: 'আপনার ওয়ার্কশপের পিন, ফ্রি স্যাম্পল পিকআপ সীমা এবং লোকাল ডেলিভারি জোন এখান থেকে নির্ধারণ করুন।',
+    },
+    fees: {
+      hintEn: 'Control 3-tier delivery charges (applied to both Tailoring and Ready-Made) plus custom stitching turnaround and Express fees.',
+      hintBn: '৩-স্তরের ডেলিভারি চার্জ (সেলাই ও রেডিমেড উভয়ের জন্য) এবং কাস্টম সেলাইয়ের সময় ও এক্সপ্রেস চার্জ নির্ধারণ করুন।',
+    },
+    availability: {
+      hintEn: 'Turn off any of the 64 districts, specific thanas, or local zones to completely block checkout and map pinning there.',
+      hintBn: '৬৪ জেলা, নির্দিষ্ট থানা বা লোকাল জোন বন্ধ করলে সেসব এলাকায় কোনো অর্ডার বা ম্যাপ পিন করা যাবে না।',
+    },
+    cod: {
+      hintEn: 'Choose advance payment rules for shop-fabric orders and decide which districts allow Cash on Delivery (COD).',
+      hintBn: 'দোকানের কাপড়ে অগ্রিম পেমেন্টের নিয়ম এবং কোন কোন জেলায় ক্যাশ অন ডেলিভারি (COD) চালু থাকবে তা নির্ধারণ করুন।',
+    },
+  };
+
   return (
-    <div className="space-y-5 sm:space-y-6 pb-4">
+    <div className="space-y-5 pb-4">
       {!canEdit && (
         <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950 flex items-center gap-2">
           <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
@@ -513,46 +562,87 @@ export const AdminLocationsZonesSettings: React.FC = () => {
         </div>
       )}
 
-      {/* Mobile Sub-Section Tabs (< lg) to avoid overwhelming vertical scroll */}
-      <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-[#FCFBF8] p-1.5 rounded-2xl border border-[#DCE0E6] text-xs">
-        {[
-          { id: 'map' as const, label: t('Map & Radius', 'ম্যাপ ও রেডিয়াস') },
-          {
-            id: 'zones' as const,
-            label: `${t('Zones', 'পিকআপ জোন')} (${fmtNum(currentFreeZones.length)})`,
-          },
-          {
-            id: 'availability' as const,
-            label:
-              disabledAreasTotalCount > 0
-                ? `${t('Area Control', 'এলাকা নিয়ন্ত্রণ')} (${fmtNum(disabledAreasTotalCount)} ${t('off', 'বন্ধ')})`
-                : t('Area Control', 'এলাকা নিয়ন্ত্রণ'),
-          },
-          { id: 'fees' as const, label: t('Times & Fees', 'সময় ও চার্জ') },
-          {
-            id: 'cod' as const,
-            label: `${t('COD Districts', 'COD জেলা')} (${fmtNum(codEnabledDistrictCount)})`,
-          },
-        ].map((sec) => (
-          <button
-            key={sec.id}
-            type="button"
-            onClick={() => setMobileSection(sec.id)}
-            className={`min-h-[44px] flex-1 px-3 py-2 rounded-xl font-semibold whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums ${
-              mobileSection === sec.id
-                ? 'bg-[#1E293B] text-[#FCFBF8]'
-                : 'text-[#334155] hover:bg-[#EFECE6]'
-            }`}
-          >
-            {sec.label}
-          </button>
-        ))}
+      {/* Clean 4-Tab Sub-Navigation (Desktop & Mobile) */}
+      <div className="bg-[#FCFBF8] p-2 rounded-2xl border border-[#DCE0E6] space-y-2.5">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 text-xs">
+          {[
+            {
+              id: 'local_zones' as const,
+              icon: Compass,
+              label: t('Local Zones & Map', 'লোকাল জোন ও ম্যাপ'),
+              badge: fmtNum(currentFreeZones.length),
+              badgeTone: 'neutral' as const,
+            },
+            {
+              id: 'fees' as const,
+              icon: Clock,
+              label: t('Delivery Fees & Times', 'ডেলিভারি চার্জ ও সময়'),
+              badge: `৳${fmtNum(settings.localPickupFee ?? 0)} / ৳${fmtNum(settings.chattogramCityDeliveryFee ?? 60)} / ৳${fmtNum(settings.nationwideCourierFee ?? 130)}`,
+              badgeTone: 'neutral' as const,
+            },
+            {
+              id: 'availability' as const,
+              icon: Ban,
+              label: t('Blocked Areas', 'বন্ধ এলাকা'),
+              badge:
+                disabledAreasTotalCount > 0
+                  ? `${fmtNum(disabledAreasTotalCount)} ${t('off', 'বন্ধ')}`
+                  : t('All open', 'সব চালু'),
+              badgeTone: disabledAreasTotalCount > 0 ? ('danger' as const) : ('success' as const),
+            },
+            {
+              id: 'cod' as const,
+              icon: CreditCard,
+              label: t('Advance & COD Rules', 'অগ্রিম ও COD নিয়ম'),
+              badge: `${fmtNum(codEnabledDistrictCount)}/${fmtNum(64)}`,
+              badgeTone: 'neutral' as const,
+            },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeSubTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveSubTab(tab.id)}
+                className={`min-h-[48px] px-3 py-2 rounded-xl font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors text-left ${
+                  isActive
+                    ? 'bg-[#1E293B] text-[#FCFBF8]'
+                    : 'bg-[#F6F4EF] text-[#334155] hover:bg-[#EFECE6] hover:text-[#0F172A]'
+                }`}
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{tab.label}</span>
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tabular-nums shrink-0 ${
+                    isActive
+                      ? 'bg-[#FCFBF8]/15 text-[#FCFBF8]'
+                      : tab.badgeTone === 'danger'
+                      ? 'bg-rose-100 text-rose-800'
+                      : tab.badgeTone === 'success'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-[#E5E2DC] text-[#334155]'
+                  }`}
+                >
+                  {tab.badge}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Plain-Language Helper Banner for Active Sub-Tab */}
+        <div className="px-3 py-2 rounded-xl bg-[#F6F4EF] border border-[#E5E2DC] flex items-start gap-2 text-xs text-[#475569]">
+          <Info className="w-4 h-4 text-[#1E293B] shrink-0 mt-0.5" />
+          <span>{t(subTabMeta[activeSubTab].hintEn, subTabMeta[activeSubTab].hintBn)}</span>
+        </div>
       </div>
 
-      {/* Section 1: Interactive Coverage Map & Radius */}
-      <div
-        className={`${showMap ? 'block' : 'hidden lg:block'} bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-5`}
-      >
+      {/* Sub-Tab 1: Interactive Coverage Map & Radius */}
+      {showLocalZones && (
+      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#DCE0E6]">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-[#0F172A] flex items-center gap-2">
@@ -744,7 +834,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setEditingZoneId(editingZoneId === selectedNode.zone.id ? null : selectedNode.zone.id);
-                          setMobileSection('zones');
+                          setActiveSubTab('local_zones');
                         }}
                         className="min-h-[40px] px-3 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                       >
@@ -779,11 +869,11 @@ export const AdminLocationsZonesSettings: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
 
-      {/* Section 2: Pickup & Delivery Zones List + Collapsible Add Zone Form */}
-      <div
-        className={`${showZones ? 'block' : 'hidden lg:block'} bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4`}
-      >
+      {/* Sub-Tab 1 (Part 2): Pickup & Delivery Zones List + Collapsible Add Zone Form */}
+      {showLocalZones && (
+      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#DCE0E6]">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-[#0F172A] flex items-center gap-2">
@@ -1186,221 +1276,24 @@ export const AdminLocationsZonesSettings: React.FC = () => {
           })}
         </div>
       </div>
+      )}
 
-      {/* Section 3: Turnaround Times, Delivery Fees & Geo-Coordinates */}
-      <div className={`${showFees ? 'grid' : 'hidden lg:grid'} grid-cols-1 lg:grid-cols-2 gap-5`}>
-        {/* Turnaround & General Pickup/Delivery Fees */}
-        <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
-          <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
-            <Clock className="w-4 h-4 text-[#1E293B]" />
-            <span>{t('Delivery Turnaround Times & Fees', 'ডেলিভারি সময় ও সাধারণ চার্জ')}</span>
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-[#0F172A] font-semibold">
-                  {t('Standard Turnaround (Days)', 'সাধারণ ডেলিভারি সময় (দিন)')}
-                </label>
-                {isZeroSetting(settings.standardDays ?? 4) && (
-                  <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Same-Day (0d)', 'একই দিনে (০ দিন)')}
-                  </span>
-                )}
-              </div>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                disabled={!canEdit}
-                value={settings.standardDays === '' ? '' : (settings.standardDays ?? 4)}
-                onChange={(e) => handleNumericDraftChange('standardDays', e.target.value)}
-                onBlur={() => handleNumericBlur('standardDays')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-[#0F172A] font-semibold">
-                  {t('Express Surcharge (৳)', 'এক্সপ্রেস সারচার্জ (৳)')}
-                </label>
-                {isZeroSetting(settings.expressFee ?? 250) && (
-                  <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Free (৳0)', 'ফ্রি (৳০)')}
-                  </span>
-                )}
-              </div>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                disabled={!canEdit}
-                value={settings.expressFee === '' ? '' : (settings.expressFee ?? 250)}
-                onChange={(e) => handleNumericDraftChange('expressFee', e.target.value)}
-                onBlur={() => handleNumericBlur('expressFee')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-[#0F172A] font-semibold">
-                  {t('Standard Doorstep Fee (৳)', 'সাধারণ ডোরস্টেপ ফি (৳)')}
-                </label>
-                {isZeroSetting(settings.standardPickupFee ?? 60) && (
-                  <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Free (৳0)', 'ফ্রি (৳০)')}
-                  </span>
-                )}
-              </div>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                disabled={!canEdit}
-                value={settings.standardPickupFee === '' ? '' : (settings.standardPickupFee ?? 60)}
-                onChange={(e) => handleNumericDraftChange('standardPickupFee', e.target.value)}
-                onBlur={() => handleNumericBlur('standardPickupFee')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-[#0F172A] font-semibold">
-                  {t('Technician Measurement Fee (৳)', 'মাপ নেওয়ার ফি (৳)')}
-                </label>
-                {isZeroSetting(settings.measurementFee ?? 150) && (
-                  <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Free (৳0)', 'ফ্রি (৳০)')}
-                  </span>
-                )}
-              </div>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                disabled={!canEdit}
-                value={settings.measurementFee === '' ? '' : (settings.measurementFee ?? 150)}
-                onChange={(e) => handleNumericDraftChange('measurementFee', e.target.value)}
-                onBlur={() => handleNumericBlur('measurementFee')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-[#0F172A] font-semibold">
-                  {t('Express Markup (%)', 'এক্সপ্রেস অতিরিক্ত হার (%)')}
-                </label>
-                {isZeroSetting(settings.expressMarkupPercent ?? 30) && (
-                  <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Free (0%)', 'ফ্রি (০%)')}
-                  </span>
-                )}
-              </div>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                disabled={!canEdit}
-                value={settings.expressMarkupPercent === '' ? '' : (settings.expressMarkupPercent ?? 30)}
-                onChange={(e) => handleNumericDraftChange('expressMarkupPercent', e.target.value)}
-                onBlur={() => handleNumericBlur('expressMarkupPercent')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-[#0F172A] font-semibold">
-                  {t('Local Free-Delivery Min (৳)', 'লোকাল ফ্রি ডেলিভারির ন্যূনতম (৳)')}
-                </label>
-                {isZeroSetting(settings.freePickupMinAmount ?? 1500) && (
-                  <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Free Local', 'লোকাল ফ্রি')}
-                  </span>
-                )}
-              </div>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                disabled={!canEdit}
-                value={settings.freePickupMinAmount === '' ? '' : (settings.freePickupMinAmount ?? 1500)}
-                onChange={(e) => handleNumericDraftChange('freePickupMinAmount', e.target.value)}
-                onBlur={() => handleNumericBlur('freePickupMinAmount')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-              <p className="text-[10px] text-[#64748B] mt-1 leading-snug">
-                {t(
-                  'Applies inside local zone only. Out-of-local-zone fees are always charged.',
-                  'শুধুমাত্র লোকাল জোনের ভেতরে প্রযোজ্য। লোকাল জোনের বাইরে চার্জ সবসময় প্রযোজ্য।'
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Oxygen Geo-Coordinates & 3-Tier Delivery Rates */}
+      {/* Sub-Tab 2: Delivery Fees, Turnaround Times & Workshop Geo-Coordinates */}
+      {showFees && (
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* 3-Tier Delivery Rates & Workshop Coordinates (Primary Checkout Fees) */}
         <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
               <Navigation className="w-4 h-4 text-[#1E293B]" />
-              <span>{t('Workshop Geo-Hub & 3-Tier Rates', 'ওয়ার্কশপ জিপিএস ও ৩-স্তরের ডেলিভারি চার্জ')}</span>
+              <span>{t('3-Tier Delivery Rates & Shop Hub', '৩-স্তরের ডেলিভারি চার্জ ও ওয়ার্কশপ হাব')}</span>
             </h2>
             <span className="text-xs font-mono font-bold text-emerald-700 tabular-nums">
-              {fmtNum(serviceRadiusKm.toFixed(1))} {t('km limit', 'কি.মি. সীমা')}
+              {fmtNum(serviceRadiusKm.toFixed(1))} {t('km local', 'কি.মি. লোকাল')}
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="sm:col-span-2">
-              <label className="block text-[#0F172A] font-semibold mb-1">
-                {t('Workshop Hub Area', 'ওয়ার্কশপ হাব এলাকা')}
-              </label>
-              <input
-                type="text"
-                disabled={!canEdit}
-                value={settings.shopArea || 'Oxygen, Chattogram'}
-                onChange={(e) => setSettings({ ...settings, shopArea: e.target.value })}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[#0F172A] font-semibold mb-1">
-                {t('Shop Latitude', 'দোকানের অক্ষাংশ (Latitude)')}
-              </label>
-              <NumericInput
-                allowNegative
-                step="0.0001"
-                disabled={!canEdit}
-                fallbackOnBlur={DEFAULT_SHOP_LAT}
-                value={settings.shopLat ?? DEFAULT_SHOP_LAT}
-                onValueChange={(val) => setSettings({ ...settings, shopLat: val })}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[#0F172A] font-semibold mb-1">
-                {t('Shop Longitude', 'দোকানের দ্রাঘিমাংশ (Longitude)')}
-              </label>
-              <NumericInput
-                allowNegative
-                step="0.0001"
-                disabled={!canEdit}
-                fallbackOnBlur={DEFAULT_SHOP_LNG}
-                value={settings.shopLng ?? DEFAULT_SHOP_LNG}
-                onValueChange={(val) => setSettings({ ...settings, shopLng: val })}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#DCE0E6] text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div>
               <div className="flex items-center justify-between gap-1 mb-1">
                 <label className="block text-[#0F172A] font-semibold">
@@ -1455,17 +1348,198 @@ export const AdminLocationsZonesSettings: React.FC = () => {
             </div>
           </div>
 
-          <p className="text-[11px] text-[#475569] leading-relaxed">
-            {t(
-              'Applies to both Shop Fabric + Tailoring and Ready-Made Garments. Addresses inside your Local Zone use the Local Delivery fee (default ৳0 Free); addresses outside the Local Zone automatically charge Within Chittagong District (default ৳60) or Outside Chittagong District (default ৳130) regardless of order total.',
-              'ওয়েবসাইটের ফেব্রিক + সেলাই এবং রেডিমেড পোশাক উভয় অর্ডারেই এই ৩-স্তরের নিয়ম প্রযোজ্য। লোকাল জোনের ভেতরে লোকাল ডেলিভারি ফি (ডিফল্ট ৳০ ফ্রি) এবং লোকাল জোনের বাইরে চট্টগ্রাম জেলার ভেতরে (ডিফল্ট ৳৬০) বা চট্টগ্রাম জেলার বাইরে (ডিফল্ট ৳১৩০) ডেলিভারি চার্জ অর্ডারের পরিমাণ নির্বিশেষে সর্বদা প্রযোজ্য হবে।'
-            )}
-          </p>
+          <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#E5E2DC] space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <label className="block text-[#0F172A] font-semibold">
+                {t('Local Free-Delivery Minimum Order (৳)', 'লোকাল ফ্রি ডেলিভারির ন্যূনতম অর্ডার (৳)')}
+              </label>
+              {isZeroSetting(settings.freePickupMinAmount ?? 1500) && (
+                <span className="text-[11px] font-mono font-bold text-emerald-700">
+                  {t('Always Free Local', 'সবসময় ফ্রি লোকাল')}
+                </span>
+              )}
+            </div>
+            <input
+              type="number"
+              min={0}
+              step={1}
+              disabled={!canEdit}
+              value={settings.freePickupMinAmount === '' ? '' : (settings.freePickupMinAmount ?? 1500)}
+              onChange={(e) => handleNumericDraftChange('freePickupMinAmount', e.target.value)}
+              onBlur={() => handleNumericBlur('freePickupMinAmount')}
+              className="w-full min-h-[44px] px-3 py-2 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+            />
+            <p className="text-[11px] text-[#475569] leading-relaxed">
+              {t(
+                'Applies to both Tailoring and Ready-Made orders. Inside your Local Zone, orders at or above this amount get ৳0 delivery. Outside Local Zones, the Chittagong District or Outside Chittagong charge always applies.',
+                'কাস্টম সেলাই ও রেডিমেড উভয় অর্ডারেই এই ৩-স্তরের নিয়ম প্রযোজ্য। লোকাল জোনের ভেতরে এই পরিমাণের বেশি অর্ডারে ডেলিভারি ফ্রি হবে; লোকাল জোনের বাইরে জেলার নির্ধারিত চার্জ সবসময় প্রযোজ্য।'
+              )}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-[#DCE0E6] text-xs">
+            <div className="sm:col-span-2">
+              <label className="block text-[#0F172A] font-semibold mb-1">
+                {t('Workshop Hub Area Label', 'ওয়ার্কশপ হাব এলাকার নাম')}
+              </label>
+              <input
+                type="text"
+                disabled={!canEdit}
+                value={settings.shopArea || 'Oxygen, Chattogram'}
+                onChange={(e) => setSettings({ ...settings, shopArea: e.target.value })}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#0F172A] font-semibold mb-1">
+                {t('Shop Latitude', 'দোকানের অক্ষাংশ (Latitude)')}
+              </label>
+              <NumericInput
+                allowNegative
+                step="0.0001"
+                disabled={!canEdit}
+                fallbackOnBlur={DEFAULT_SHOP_LAT}
+                value={settings.shopLat ?? DEFAULT_SHOP_LAT}
+                onValueChange={(val) => setSettings({ ...settings, shopLat: val })}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#0F172A] font-semibold mb-1">
+                {t('Shop Longitude', 'দোকানের দ্রাঘিমাংশ (Longitude)')}
+              </label>
+              <NumericInput
+                allowNegative
+                step="0.0001"
+                disabled={!canEdit}
+                fallbackOnBlur={DEFAULT_SHOP_LNG}
+                value={settings.shopLng ?? DEFAULT_SHOP_LNG}
+                onValueChange={(val) => setSettings({ ...settings, shopLng: val })}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Custom Tailoring Turnaround & Express Urgency */}
+        <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
+          <div>
+            <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#1E293B]" />
+              <span>{t('Custom Tailoring Turnaround & Express', 'কাস্টম সেলাই সময় ও এক্সপ্রেস চার্জ')}</span>
+            </h2>
+            <p className="text-[11px] text-[#475569] mt-0.5">
+              {t(
+                'Controls estimated stitching delivery days and optional rush surcharges for custom tailoring orders.',
+                'কাস্টম সেলাইয়ের সাধারণ ডেলিভারি সময় এবং জরুরি (Express / Urgent) অর্ডারের অতিরিক্ত চার্জ নির্ধারণ করে।'
+              )}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="sm:col-span-2">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-[#0F172A] font-semibold">
+                  {t('Standard Stitching Turnaround (Days)', 'সাধারণ সেলাই ডেলিভারি সময় (দিন)')}
+                </label>
+                {isZeroSetting(settings.standardDays ?? 4) && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-700">
+                    {t('Same-Day (0d)', 'একই দিনে (০ দিন)')}
+                  </span>
+                )}
+              </div>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={!canEdit}
+                value={settings.standardDays === '' ? '' : (settings.standardDays ?? 4)}
+                onChange={(e) => handleNumericDraftChange('standardDays', e.target.value)}
+                onBlur={() => handleNumericBlur('standardDays')}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+              <p className="text-[11px] text-[#64748B] mt-1">
+                {t(
+                  'Shown as the default delivery estimate for stitched garments at checkout.',
+                  'চেকআউটে সেলাই পোশাকের সাধারণ ডেলিভারি সময় হিসেবে দেখানো হয়।'
+                )}
+              </p>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-[#0F172A] font-semibold">
+                  {t('Express Flat Surcharge (৳)', 'এক্সপ্রেস ফিক্সড চার্জ (৳)')}
+                </label>
+                {isZeroSetting(settings.expressFee ?? 250) && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-700">
+                    {t('Free (৳0)', 'ফ্রি (৳০)')}
+                  </span>
+                )}
+              </div>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={!canEdit}
+                value={settings.expressFee === '' ? '' : (settings.expressFee ?? 250)}
+                onChange={(e) => handleNumericDraftChange('expressFee', e.target.value)}
+                onBlur={() => handleNumericBlur('expressFee')}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-[#0F172A] font-semibold">
+                  {t('Express Garment Markup (%)', 'এক্সপ্রেস শতকরা হার (%)')}
+                </label>
+                {isZeroSetting(settings.expressMarkupPercent ?? 30) && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-700">
+                    {t('0%', '০%')}
+                  </span>
+                )}
+              </div>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={!canEdit}
+                value={settings.expressMarkupPercent === '' ? '' : (settings.expressMarkupPercent ?? 30)}
+                onChange={(e) => handleNumericDraftChange('expressMarkupPercent', e.target.value)}
+                onBlur={() => handleNumericBlur('expressMarkupPercent')}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+            </div>
+          </div>
+
+          {/* Live Express Formula Helper */}
+          <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1.5 text-xs">
+            <div className="font-bold text-[#0F172A]">
+              {t('How Express & Urgent fees calculate on a ৳1,000 garment:', '৳১,০০০ সেলাই পোশাকে এক্সপ্রেস ও আর্জেন্ট চার্জ যেমন হবে:')}
+            </div>
+            <div className="flex items-center justify-between text-[#334155] font-mono tabular-nums">
+              <span>{t('Express (Flat + %)', 'এক্সপ্রেস (ফিক্সড + %)')}</span>
+              <span className="font-bold text-[#0F172A]">
+                +৳{fmtNum((Number(settings.expressFee) || 0) + Math.round(1000 * ((Number(settings.expressMarkupPercent) || 0) / 100)))}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[#334155] font-mono tabular-nums">
+              <span>{t('Urgent (2× Flat + %)', 'আর্জেন্ট (২× ফিক্সড + %)')}</span>
+              <span className="font-bold text-[#0F172A]">
+                +৳{fmtNum(((Number(settings.expressFee) || 0) * 2) + Math.round(1000 * ((Number(settings.expressMarkupPercent) || 0) / 100)))}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
+      )}
 
-      {/* Section 3B: Service Area Availability (Disable / Enable Districts, Thanas & Local Zones) */}
-      <div className={showAvailability ? 'block' : 'hidden lg:block'}>
+      {/* Sub-Tab 3: Service Area Availability (Disable / Enable Districts, Thanas & Local Zones) */}
+      {showAvailability && (
+      <div>
         <AdminServiceAreaControlCard
           disabledDistricts={settings.disabledDistricts}
           disabledThanas={settings.disabledThanas}
@@ -1484,9 +1558,11 @@ export const AdminLocationsZonesSettings: React.FC = () => {
           }
         />
       </div>
+      )}
 
-      {/* Section 4: Shop-Fabric Advance Payment & District-wise Cash on Delivery (COD) Control */}
-      <div className={showCod ? 'block space-y-5' : 'hidden lg:block lg:space-y-5'}>
+      {/* Sub-Tab 4: Shop-Fabric Advance Payment & District-wise Cash on Delivery (COD) Control */}
+      {showCod && (
+      <div className="space-y-5">
         <AdminShopFabricAdvanceCard
           enabled={settings.shopFabricAdvanceEnabled}
           percent={settings.shopFabricAdvancePercent}
@@ -1515,6 +1591,7 @@ export const AdminLocationsZonesSettings: React.FC = () => {
           }
         />
       </div>
+      )}
 
       {/* Sticky Save Bar when Unsaved Changes Exist, or Clean Footer Save Button */}
       {canEdit && (

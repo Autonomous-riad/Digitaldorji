@@ -91,6 +91,28 @@ export function requireAnyPermission(modules: PermissionModule[], action: Permis
 }
 
 /**
+ * Express middleware restricting sensitive financial controls (refunds & manual payment settlement)
+ * strictly to Shop Master Admin and Manager tier accounts.
+ */
+export function requireAdminOrManager(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  requireAuth(req, res, () => {
+    const user = req.user;
+    if (!user) {
+      return res.status(401).json({ error: 'Authentication required' });
+    }
+    if (user.role === 'admin' || (user.role === 'staff' && getStaffRoleTier(user as any) === 'manager')) {
+      return next();
+    }
+    return res.status(403).json({
+      error: 'Permission denied: Only Shop Admin or Managers can perform refunds or manual payment overrides.',
+      code: 'FINANCE_MANAGER_REQUIRED',
+      userRole: user.role,
+      userTier: getStaffRoleTier(user as any),
+    });
+  });
+}
+
+/**
  * Enforce strict anti-self-escalation and role boundary rules
  */
 export function validateStaffMutation(

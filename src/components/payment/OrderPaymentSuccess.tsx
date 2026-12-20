@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
+import { useAuth } from '../../context/AuthContext';
 import { formatBDT } from '../../utils/currency';
+import { saveRecentGuestOrder } from '../../utils/guestOrders';
+import { lazyNamed } from '../../utils/lazyWithRetry';
 import {
   CheckCircle2,
   Package,
@@ -12,7 +15,13 @@ import {
   Scissors,
   Truck,
   ShoppingBag,
+  UserPlus,
 } from 'lucide-react';
+
+const CustomerAuthModal = lazyNamed(
+  () => import('../customer/CustomerAuthModal'),
+  'CustomerAuthModal'
+);
 
 interface OrderPaymentSuccessProps {
   orderNumber: string;
@@ -21,7 +30,9 @@ interface OrderPaymentSuccessProps {
 export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderNumber }) => {
   const { navigate } = useRouter();
   const { lang, t, orders, latestCreatedOrder, setActiveTrackingId, setActiveStep } = useTailor();
+  const { isLoggedInCustomer } = useAuth();
   const isBn = lang === 'bn';
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const tranId = query.get('tran_id') || '';
@@ -103,6 +114,19 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
 
   const customerPhone =
     order?.customerPhone || order?.customer_phone || order?.pickupAddress?.phone || queryPhone || '';
+  const customerName =
+    order?.customerName || order?.customer_name || order?.pickupAddress?.fullName || '';
+
+  useEffect(() => {
+    if (!isLoggedInCustomer && displayOrderNum && displayOrderNum !== 'success' && customerPhone) {
+      saveRecentGuestOrder({
+        orderNumber: displayOrderNum,
+        phone: customerPhone,
+        garmentSummary: order?.garment?.nameEn || order?.items?.[0]?.product_name_en,
+        total: grandTotal > 0 ? grandTotal : undefined,
+      });
+    }
+  }, [isLoggedInCustomer, displayOrderNum, customerPhone, grandTotal, order]);
 
   const isReadyMadeOrder =
     Boolean(order?.order_number && !order?.garment) ||
@@ -374,6 +398,31 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
         </div>
       </div>
 
+      {/* Optional Guest Account Prompt */}
+      {!isLoggedInCustomer && (
+        <div className="bg-[#FCFBF8] border border-[#C5CBD4] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 shadow-xs">
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-[#1E2530]">
+              {t('Save This Order & Track Anytime Without Typing Order IDs', 'এই অর্ডারটি সংরক্ষণ করুন এবং সহজেই ট্র্যাক করুন')}
+            </p>
+            <p className="text-xs text-[#434C5E] leading-relaxed">
+              {t(
+                'We saved this order on this device for quick tracking. Create a free account with the same mobile number to keep all orders, addresses, and measurements across devices.',
+                'দ্রুত ট্র্যাকিংয়ের জন্য এই অর্ডারটি আপনার ডিভাইসে সংরক্ষণ করা হয়েছে। একই মোবাইল নম্বর দিয়ে ফ্রি অ্যাকাউন্ট খুললে সব অর্ডার, ঠিকানা ও মাপ স্থায়ীভাবে সংরক্ষিত থাকবে।'
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAuthModalOpen(true)}
+            className="w-full sm:w-auto shrink-0 min-h-[44px] px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1E2530] text-[#FCFBF8] text-xs font-semibold rounded-xl flex items-center justify-center gap-2 cursor-pointer transition-colors"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>{t('Create Account', 'অ্যাকাউন্ট খুলুন')}</span>
+          </button>
+        </div>
+      )}
+
       {/* Action Buttons */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
         <button
@@ -406,6 +455,18 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
           {t('New Order', 'নতুন অর্ডার')}
         </button>
       </div>
+
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <CustomerAuthModal
+            isOpen={authModalOpen}
+            onClose={() => setAuthModalOpen(false)}
+            defaultMode="register"
+            prefillPhone={customerPhone}
+            prefillName={customerName}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

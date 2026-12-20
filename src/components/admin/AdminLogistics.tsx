@@ -7,11 +7,10 @@ import { adminApi } from '../../services/api';
 import { toBengaliNumerals } from '../../utils/currency';
 import { AdminPickups } from './AdminPickups';
 import { AdminDelivery } from './AdminDelivery';
-import { AdminLocationsZonesSettings } from './AdminLocationsZonesSettings';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 import { Truck, PackageCheck } from 'lucide-react';
 
-type LogisticsTab = 'pickups' | 'delivery' | 'zones';
+type LogisticsTab = 'pickups' | 'delivery';
 
 export const AdminLogistics: React.FC = () => {
   const { user } = useAuth();
@@ -31,9 +30,6 @@ export const AdminLogistics: React.FC = () => {
     const rawQuery = searchQuery || (path.includes('?') ? '?' + path.split('?')[1] : '');
     const tab = new URLSearchParams(rawQuery).get('tab');
     if (tab === 'delivery') return 'delivery';
-    if ((tab === 'zones' || tab === 'settings' || tab === 'locations' || tab === 'fees') && canViewLocationSettings) {
-      return 'zones';
-    }
     return 'pickups';
   };
 
@@ -42,8 +38,14 @@ export const AdminLogistics: React.FC = () => {
   );
 
   useEffect(() => {
+    const rawQuery = search || (currentPath.includes('?') ? '?' + currentPath.split('?')[1] : '');
+    const tab = new URLSearchParams(rawQuery).get('tab');
+    if ((tab === 'zones' || tab === 'settings' || tab === 'locations' || tab === 'fees') && canViewLocationSettings) {
+      navigate('/admin/settings?tab=zones', { replace: true });
+      return;
+    }
     setActiveTab(resolveTabFromLocation(currentPath, search));
-  }, [currentPath, search, canViewLocationSettings]);
+  }, [currentPath, search, canViewLocationSettings, navigate]);
 
   // Preload live queue counts for both Pickups and Delivery tabs
   useEffect(() => {
@@ -162,7 +164,6 @@ export const AdminLogistics: React.FC = () => {
       {activeTab === 'delivery' && (
         <AdminDelivery embedded onActiveCountChange={handleDeliveryCountChange} />
       )}
-      {activeTab === 'zones' && canViewLocationSettings && <AdminLocationsZonesSettings />}
     </div>
   );
 };

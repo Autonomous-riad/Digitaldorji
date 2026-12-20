@@ -19,6 +19,8 @@ const AUTH_CREDENTIAL_ENDPOINTS = new Set([
   '/api/auth/register',
   '/api/auth/phone-otp/send',
   '/api/auth/phone-otp/verify',
+  '/api/auth/password-reset/send',
+  '/api/auth/password-reset/verify',
   '/api/auth/send-otp',
   '/api/auth/verify-otp',
   '/api/admin/login'
@@ -140,10 +142,37 @@ export const authApi = {
   getMe: () =>
     apiRequest<{ user: UserProfile; role: UserRole; isAdmin: boolean; isStaff: boolean; isStaffOrAdmin: boolean }>('/api/auth/me'),
 
-  updateProfile: (data: { name?: string; phone?: string; address?: string; city?: string; gender?: string }) =>
+  updateProfile: (data: { name?: string; email?: string; phone?: string; address?: string; city?: string; gender?: string }) =>
     apiRequest<{ message: string; user: UserProfile; profile: UserProfile }>('/api/auth/profile', {
       method: 'PUT',
       body: JSON.stringify(data)
+    }),
+
+  changePassword: (currentPassword: string, newPassword: string) =>
+    apiRequest<{ message: string }>('/api/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify({ currentPassword, newPassword })
+    }),
+
+  sendPasswordResetOtp: (phone: string) =>
+    apiRequest<{ success: boolean; phone?: string; devMode?: boolean; message?: string }>(
+      '/api/auth/password-reset/send',
+      {
+        method: 'POST',
+        body: JSON.stringify({ phone }),
+      }
+    ),
+
+  verifyPasswordResetOtp: (phone: string, otp: string, newPassword: string) =>
+    apiRequest<{ success: boolean; message: string }>('/api/auth/password-reset/verify', {
+      method: 'POST',
+      body: JSON.stringify({ phone, otp, newPassword }),
+    }),
+
+  deleteAccount: (payload: { password?: string; confirmText?: string }) =>
+    apiRequest<{ success: boolean; message: string }>('/api/auth/account', {
+      method: 'DELETE',
+      body: JSON.stringify(payload),
     }),
 
   verifyAdmin: () =>
@@ -171,11 +200,39 @@ export const ordersApi = {
       `/api/orders/track?orderId=${encodeURIComponent(orderId)}&phone=${encodeURIComponent(phone)}`
     ),
 
+  cancelTrackedOrder: (orderId: string, phone: string, reason?: string) =>
+    apiRequest<{
+      success: boolean;
+      message: string;
+      order: any;
+      isReadyMade?: boolean;
+      refundRequired?: boolean;
+      refundAmount?: number;
+    }>('/api/orders/track/cancel', {
+      method: 'POST',
+      body: JSON.stringify({ orderId, phone, reason }),
+    }),
+
   updateOrderStage: (orderId: string, stage: string, note?: string) =>
     apiRequest<{ message: string; order: any; notification?: any }>(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
       method: 'PUT',
       body: JSON.stringify({ status: stage, stage, note })
     })
+};
+
+// Public Contact / Customer Support Inquiry API
+export const contactApi = {
+  submitInquiry: (payload: {
+    name: string;
+    phone: string;
+    email?: string;
+    subject: string;
+    message: string;
+  }) =>
+    apiRequest<{ success: boolean; ticketNumber: string; message: string; inquiry: any }>('/api/contact', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 // Optional Server-Side Google Routes API Proxy (gracefully signals fallback to Maps JS SDK when no server key is set)
@@ -208,6 +265,18 @@ export const customerApi = {
     apiRequest<{ message: string; order: any }>('/api/customer/orders', {
       method: 'POST',
       body: JSON.stringify(orderData)
+    }),
+  cancelOrder: (orderId: string, reason?: string) =>
+    apiRequest<{
+      success: boolean;
+      message: string;
+      order: any;
+      isReadyMade?: boolean;
+      refundRequired?: boolean;
+      refundAmount?: number;
+    }>(`/api/customer/orders/${encodeURIComponent(orderId)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
     }),
   getMeasurements: () => apiRequest<{ profiles: any[] }>('/api/customer/measurements'),
   saveMeasurement: (profile: any) =>
@@ -382,7 +451,15 @@ export const adminApi = {
     currentStage?: string,
     assignedRider?: string,
     trackingNumber?: string,
-    extra?: { deliveryMode?: 'local_rider' | 'nationwide_courier'; courierName?: string; courierTrackingNumber?: string; followUpNote?: string }
+    extra?: {
+      deliveryMode?: 'local_rider' | 'nationwide_courier';
+      courierName?: string;
+      courierTrackingNumber?: string;
+      followUpNote?: string;
+      collectCash?: boolean;
+      collectedAmount?: number;
+      collectionNote?: string;
+    }
   ) =>
     apiRequest(`/api/admin/delivery/${id}/dispatch`, {
       method: 'PUT',
