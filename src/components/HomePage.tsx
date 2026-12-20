@@ -154,16 +154,20 @@ export const HomePage: React.FC<HomePageProps> = ({
         ? 'My Account'
         : configuredLoginBtn?.labelEn &&
           configuredLoginBtn.labelEn !== 'Customer Login' &&
-          configuredLoginBtn.labelEn !== 'Login / Create Account'
+          configuredLoginBtn.labelEn !== 'Login / Create Account' &&
+          configuredLoginBtn.labelEn !== 'Login / New Account' &&
+          configuredLoginBtn.labelEn !== 'Sign in / Create Account'
         ? configuredLoginBtn.labelEn
-        : 'Login / New Account',
+        : 'Sign in / Create new',
       labelBn: isSignedInCustomer
         ? 'আমার অ্যাকাউন্ট'
         : configuredLoginBtn?.labelBn &&
           configuredLoginBtn.labelBn !== 'লগইন / অ্যাকাউন্ট' &&
-          configuredLoginBtn.labelBn !== 'লগইন / অ্যাকাউন্ট খুলুন'
+          configuredLoginBtn.labelBn !== 'লগইন / অ্যাকাউন্ট খুলুন' &&
+          configuredLoginBtn.labelBn !== 'লগইন / নতুন অ্যাকাউন্ট' &&
+          configuredLoginBtn.labelBn !== 'সাইন ইন / অ্যাকাউন্ট খুলুন'
         ? configuredLoginBtn.labelBn
-        : 'লগইন / নতুন অ্যাকাউন্ট',
+        : 'সাইন ইন / নতুন অ্যাকাউন্ট',
       targetType: (isSignedInCustomer ? 'account' : 'login') as NavTargetType,
       bgColor: isTranslucentOldBg
         ? legacyTailoringBtn?.bgColor || '#FCFBF8'

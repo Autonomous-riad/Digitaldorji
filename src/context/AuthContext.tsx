@@ -15,11 +15,9 @@ interface AuthContextType {
   isCustomer: boolean;
   isLoggedInCustomer: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<UserProfile>;
+  login: (identifier: string, password: string) => Promise<UserProfile>;
   adminLogin: (email: string, password: string) => Promise<UserProfile>;
   staffLogin: (email: string, password: string) => Promise<UserProfile>;
-  sendPhoneOtp: (phone: string) => Promise<{ success: boolean; message?: string }>;
-  verifyPhoneOtp: (phone: string, token: string, name?: string) => Promise<UserProfile>;
   register: (data: { name: string; email: string; password: string; phone?: string; address?: string; city?: string; gender?: string }) => Promise<UserProfile>;
   updateProfile: (data: { name?: string; phone?: string; email?: string; address?: string; city?: string }) => Promise<void>;
   logout: () => Promise<void>;
@@ -83,28 +81,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
   }, []);
 
-  const sendPhoneOtp = async (phone: string): Promise<{ success: boolean; message?: string }> => {
-    const res = await authApi.sendPhoneOtp(phone);
-    return { success: !!res.success, message: res.message };
-  };
-
-  const verifyPhoneOtp = async (phone: string, otpToken: string, customerName?: string): Promise<UserProfile> => {
+  const login = async (identifier: string, password: string): Promise<UserProfile> => {
     setIsLoading(true);
     try {
-      const res = await authApi.verifyPhoneOtp(phone, otpToken, customerName);
-      setStoredToken(res.token);
-      setToken(res.token);
-      setUser(res.user);
-      return res.user;
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const login = async (email: string, password: string): Promise<UserProfile> => {
-    setIsLoading(true);
-    try {
-      const res = await authApi.login(email, password);
+      const res = await authApi.login(identifier, password);
       setStoredToken(res.token);
       setToken(res.token);
       setUser(res.user);
@@ -231,8 +211,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         login,
         adminLogin,
         staffLogin,
-        sendPhoneOtp,
-        verifyPhoneOtp,
         register,
         updateProfile,
         logout,

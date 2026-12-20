@@ -165,13 +165,29 @@ export const MinimalLocationSchema = z.object({
  * Customer Login Schema
  */
 export const LoginValidationSchema = z.object({
-  email: z
+  identifier: z
     .string()
-    .min(1, { message: 'ইমেইল ঠিকানা দিন' })
-    .email({ message: 'সঠিক ইমেইল ফরম্যাট প্রদান করুন' }),
+    .trim()
+    .min(1, { message: 'ইমেইল বা মোবাইল নম্বর দিন' })
+    .refine(
+      (val) => {
+        if (val.includes('@')) {
+          return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val.toLowerCase());
+        }
+        const digits = convertBengaliDigitsToAscii(val).replace(/\D/g, '');
+        const normalized =
+          digits.startsWith('880') && digits.length >= 13
+            ? digits.slice(2, 13)
+            : digits.startsWith('1') && digits.length === 10
+            ? '0' + digits
+            : digits;
+        return /^01[3-9]\d{8}$/.test(normalized);
+      },
+      { message: 'সঠিক ইমেইল বা ১১ ডিজিটের মোবাইল নম্বর দিন' }
+    ),
   password: z
     .string()
-    .min(6, { message: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে' }),
+    .min(1, { message: 'পাসওয়ার্ড দিন' }),
 });
 
 /**

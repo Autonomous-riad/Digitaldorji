@@ -15,28 +15,87 @@ import { phonesMatchStrict } from '../lib/security';
 
 export const authRouter = Router();
 
-// Customer-Only Login (Master/Staff accounts must use /api/auth/admin-login)
+const SERVER_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const SERVER_BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
+const BENGALI_DIGITS = '০১২৩৪৫৬৭৮৯';
+
+function toAsciiDigits(input: string): string {
+  return String(input || '').replace(/[০-৯]/g, (ch) => String(BENGALI_DIGITS.indexOf(ch)));
+}
+
+function formatBdPhone(rawPhone: string): string {
+  let formatted = toAsciiDigits(rawPhone).replace(/[\s-]/g, '').trim();
+  if (!formatted) return '';
+  if (!formatted.startsWith('+')) {
+    if (formatted.startsWith('880')) {
+      formatted = '+' + formatted;
+    } else if (formatted.startsWith('01')) {
+      formatted = '+88' + formatted;
+    } else {
+      formatted = '+880' + formatted;
+    }
+  }
+  return formatted;
+}
+
+function normalizePhoneDigits(phone: string): string {
+  const digits = toAsciiDigits(phone).replace(/\D/g, '');
+  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2, 13);
+  if (digits.startsWith('1') && digits.length === 10) return '0' + digits;
+  return digits;
+}
+
+// Customer-Only Login: accepts Email OR 11-digit Bangladeshi Mobile Number + Password
+// (Master/Staff accounts must use /api/auth/admin-login or /api/auth/staff-login)
 authRouter.post('/login', (req: Request, res: Response) => {
-  const { email, password } = req.body;
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required' });
+  const rawIdentifier = req.body?.identifier ?? req.body?.email;
+  const password = req.body?.password;
+
+  if (!rawIdentifier || !password || typeof rawIdentifier !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ error: 'Email or phone number and password are required.' });
   }
 
-  const normalizedEmail = String(email).trim().toLowerCase();
-  const user = db.getData().users.find(
-    u => u.email.toLowerCase() === normalizedEmail
-  );
+  const trimmedIdentifier = rawIdentifier.trim();
+  if (!trimmedIdentifier) {
+    return res.status(400).json({ error: 'Email or phone number and password are required.' });
+  }
+
+  const users = db.getData().users;
+  let user: User | undefined;
+
+  if (trimmedIdentifier.includes('@')) {
+    const normalizedEmail = trimmedIdentifier.toLowerCase();
+    if (!SERVER_EMAIL_REGEX.test(normalizedEmail)) {
+      return res.status(400).json({ error: 'Please enter a valid email address or 11-digit mobile number.' });
+    }
+    user = users.find((u) => u.email.toLowerCase() === normalizedEmail);
+  } else {
+    const digits = normalizePhoneDigits(trimmedIdentifier);
+    if (!SERVER_BD_MOBILE_REGEX.test(digits)) {
+      return res.status(400).json({ error: 'Please enter a valid email address or 11-digit Bangladeshi mobile number.' });
+    }
+    const matchingUsers = users.filter((u) => normalizePhoneDigits(u.phone || '') === digits);
+    // Avoid ambiguous login if legacy records ever share a phone number
+    if (matchingUsers.length === 1) {
+      user = matchingUsers[0];
+    } else if (matchingUsers.length > 1) {
+      const customerMatches = matchingUsers.filter((u) => u.role === 'customer');
+      if (customerMatches.length === 1) {
+        user = customerMatches[0];
+      }
+    }
+  }
 
   // Strictly block non-customer accounts from signing in via customer login without leaking role/portal details
   if (user && (user.role === 'admin' || user.role === 'staff')) {
     return res.status(401).json({
-      error: 'Invalid email or password'
+      error: 'Invalid email/phone number or password.'
     });
   }
 
-  const check = user ? verifyPassword(String(password), user.password) : { valid: false, needsRehash: false };
+  const check = user ? verifyPassword(password, user.password) : { valid: false, needsRehash: false };
   if (!user || !check.valid) {
-    return res.status(401).json({ error: 'Invalid email or password' });
+    return res.status(401).json({ error: 'Invalid email/phone number or password.' });
   }
 
   if (user.active === false) {
@@ -44,9 +103,9 @@ authRouter.post('/login', (req: Request, res: Response) => {
   }
 
   if (check.needsRehash) {
-    db.mutate(data => {
-      const target = data.users.find(u => u.id === user.id);
-      if (target) target.password = hashPassword(String(password));
+    db.mutate((data) => {
+      const target = data.users.find((u) => u.id === user!.id);
+      if (target) target.password = hashPassword(password);
     });
   }
 
@@ -216,8 +275,6 @@ authRouter.post('/staff-login', handleStaffLogin);
 authRouter.all('/staff-login', handleStaffLogin);
 
 // Customer Registration
-const SERVER_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const SERVER_BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
 
 function isReservedStaffOrAdminEmail(normalizedEmail: string): boolean {
   return (
@@ -487,34 +544,11 @@ authRouter.get('/verify-staff', requireAuth, (req: AuthenticatedRequest, res: Re
 });
 
 // ==============================================================================
-// Customer Phone OTP Authentication (Real Server-Side Sessions)
+// SMS OTP Helpers (Used for Customer Password Reset)
 // ==============================================================================
-const otpStore = new Map<string, { code: string; expiresAt: number; attempts: number; sentAt: number }>();
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OTP_RESEND_COOLDOWN_MS = 30 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
-
-function formatBdPhone(rawPhone: string): string {
-  let formatted = String(rawPhone || '').replace(/[\s-]/g, '').trim();
-  if (!formatted) return '';
-  if (!formatted.startsWith('+')) {
-    if (formatted.startsWith('880')) {
-      formatted = '+' + formatted;
-    } else if (formatted.startsWith('01')) {
-      formatted = '+88' + formatted;
-    } else {
-      formatted = '+880' + formatted;
-    }
-  }
-  return formatted;
-}
-
-function normalizePhoneDigits(phone: string): string {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2, 13);
-  if (digits.startsWith('1') && digits.length === 10) return '0' + digits;
-  return digits;
-}
 
 async function dispatchProductionSmsOtp(
   phone: string,
@@ -555,164 +589,6 @@ async function dispatchProductionSmsOtp(
   }
 }
 
-authRouter.post('/phone-otp/send', async (req: Request, res: Response) => {
-  const formattedPhone = formatBdPhone(req.body?.phone);
-  const digits = normalizePhoneDigits(formattedPhone);
-
-  if (!SERVER_BD_MOBILE_REGEX.test(digits)) {
-    return res.status(400).json({ error: 'Please enter a valid 11-digit Bangladeshi mobile number (013–019).' });
-  }
-
-  // Prevent OTP login for non-customer accounts without exposing internal portals
-  const matchedAdminOrStaff = db.getData().users.find(
-    u => (u.role === 'admin' || u.role === 'staff') && normalizePhoneDigits(u.phone || '') === digits
-  );
-  if (matchedAdminOrStaff) {
-    return res.status(400).json({
-      error: 'Unable to send verification code to this mobile number. Please use a personal customer number.'
-    });
-  }
-
-  // Prune expired OTP entries to bound memory
-  const now = Date.now();
-  for (const [k, v] of otpStore.entries()) {
-    if (v.expiresAt <= now) otpStore.delete(k);
-  }
-
-  // Enforce per-phone resend cooldown
-  const existingOtp = otpStore.get(digits);
-  if (existingOtp && now - existingOtp.sentAt < OTP_RESEND_COOLDOWN_MS) {
-    const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (now - existingOtp.sentAt)) / 1000);
-    return res.status(429).json({
-      error: `Please wait ${waitSec} seconds before requesting another verification code.`
-    });
-  }
-
-  // In production without an SMS provider configured, fail cleanly instead of generating an undeliverable code
-  const isProd = process.env.NODE_ENV === 'production';
-  const hasSmsProvider = Boolean(process.env.SMS_API_KEY && process.env.SMS_API_URL);
-  if (isProd && !hasSmsProvider) {
-    return res.status(503).json({
-      error: 'SMS verification is not configured yet. Please sign in with your email and password.',
-      code: 'SMS_PROVIDER_NOT_CONFIGURED'
-    });
-  }
-
-  // Cryptographically random 6-digit OTP when SMS provider is live; predictable dev test code in non-production
-  const code = isProd ? String(crypto.randomInt(100000, 1000000)) : '123456';
-
-  if (isProd) {
-    const smsResult = await dispatchProductionSmsOtp(
-      formattedPhone,
-      `Your Digital Dorji verification code is ${code}. Valid for 5 minutes.`
-    );
-    if (!smsResult.ok) {
-      console.error('Production SMS OTP delivery failed:', smsResult.error);
-      return res.status(502).json({
-        error: 'Unable to send SMS verification code right now. Please try again shortly or sign in with email.',
-        code: 'SMS_DELIVERY_FAILED',
-      });
-    }
-  }
-
-  otpStore.set(digits, { code, expiresAt: now + OTP_TTL_MS, attempts: 0, sentAt: now });
-
-  res.json({
-    success: true,
-    phone: formattedPhone,
-    devMode: !isProd,
-    message: isProd
-      ? `Verification code sent to ${formattedPhone}. Valid for 5 minutes.`
-      : `OTP sent to ${formattedPhone} (Dev test code: ${code})`
-  });
-});
-
-authRouter.post('/phone-otp/verify', (req: Request, res: Response) => {
-  const formattedPhone = formatBdPhone(req.body?.phone);
-  const otpToken = String(req.body?.otp || req.body?.token || '').trim();
-  const customerName = req.body?.name ? String(req.body.name).trim() : '';
-  const digits = normalizePhoneDigits(formattedPhone);
-
-  if (!SERVER_BD_MOBILE_REGEX.test(digits) || !/^\d{6}$/.test(otpToken)) {
-    return res.status(400).json({ error: 'Valid mobile number and 6-digit verification code are required.' });
-  }
-
-  const record = otpStore.get(digits);
-
-  if (!record) {
-    return res.status(401).json({ error: 'No active verification code found. Please request an OTP first.' });
-  }
-
-  if (record.attempts >= MAX_OTP_ATTEMPTS) {
-    otpStore.delete(digits);
-    return res.status(429).json({ error: 'Too many invalid OTP attempts. Please request a new code.' });
-  }
-
-  if (record.expiresAt <= Date.now()) {
-    otpStore.delete(digits);
-    return res.status(401).json({ error: 'Verification code expired. Please request a new code.' });
-  }
-
-  if (record.code !== otpToken) {
-    record.attempts += 1;
-    return res.status(401).json({ error: 'Invalid or expired OTP verification code.' });
-  }
-
-  otpStore.delete(digits);
-
-  // Check if a user with this phone already exists
-  const existingUsers = db.getData().users;
-  let user = existingUsers.find(u => normalizePhoneDigits(u.phone || '') === digits);
-
-  if (user && (user.role === 'admin' || user.role === 'staff')) {
-    return res.status(401).json({
-      error: 'Unable to sign in with this mobile number.'
-    });
-  }
-
-  if (user && user.active === false) {
-    return res.status(403).json({
-      error: 'This account has been deactivated. Please contact support.'
-    });
-  }
-
-  if (!user) {
-    const newUser: User = {
-      id: 'usr-otp-' + Date.now().toString(36),
-      name: customerName || `Client (${digits.slice(-4)})`,
-      email: `${digits}@digitaldorji.client`,
-      password: hashPassword('otp_' + crypto.randomBytes(16).toString('hex')),
-      role: 'customer',
-      phone: formattedPhone,
-      address: '',
-      city: 'Chattogram',
-      gender: 'men',
-      createdAt: new Date().toISOString()
-    };
-
-    db.mutate(data => {
-      data.users.push(newUser);
-    });
-    user = newUser;
-  } else if (customerName && (!user.name || user.name.startsWith('Client ('))) {
-    db.mutate(data => {
-      const target = data.users.find(u => u.id === user!.id);
-      if (target) {
-        target.name = customerName;
-        user = target;
-      }
-    });
-  }
-
-  const token = createSession(user);
-  const { password: _, ...safeUser } = user;
-
-  res.json({
-    message: 'Phone OTP verified successfully',
-    token,
-    user: safeUser
-  });
-});
 
 // ==============================================================================
 // Customer Password Reset via Phone OTP (Strictly Customer Accounts Only)

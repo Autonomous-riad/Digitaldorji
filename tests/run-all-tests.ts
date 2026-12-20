@@ -4920,6 +4920,103 @@ async function runTests() {
       );
     }
 
+    // ------------------------------------------------------------------
+    // SECTION 19: Unified Email/Phone + Password Login & OTP Login Removal
+    // ------------------------------------------------------------------
+    console.log('\n--- Section 19: Unified Email/Phone + Password Login ---');
+    {
+      const testEmail = 'unified-login-test@example.com';
+      const testLocalPhone = '01755667788';
+      const testIntlPhone = '+8801755667788';
+      const testPassword = 'TestPassword123!';
+
+      const regRes = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Unified Login User',
+          email: testEmail,
+          phone: testLocalPhone,
+          password: testPassword,
+        }),
+      });
+      assert(regRes.status === 201, 'Unified login test customer registers successfully', `status=${regRes.status}`);
+
+      const emailLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: testEmail, password: testPassword }),
+      });
+      const phoneLocalRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: testLocalPhone, password: testPassword }),
+      });
+      const phoneIntlRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: testIntlPhone, password: testPassword }),
+      });
+      const phoneBnRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: '০১৭৫৫৬৬৭৭৮৮', password: testPassword }),
+      });
+
+      assert(
+        emailLoginRes.status === 200 &&
+          phoneLocalRes.status === 200 &&
+          phoneIntlRes.status === 200 &&
+          phoneBnRes.status === 200,
+        'POST /api/auth/login accepts email, local BD phone, +880 phone, and Bangla-digit phone with password',
+        `email=${emailLoginRes.status}, local=${phoneLocalRes.status}, intl=${phoneIntlRes.status}, bn=${phoneBnRes.status}`
+      );
+
+      const wrongPassRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: testLocalPhone, password: 'WrongPassword!' }),
+      });
+      const wrongPassJson = await wrongPassRes.json();
+
+      const adminBlockRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: 'admin@digitaldorji.com', password: 'WrongPassword!' }),
+      });
+      const adminBlockJson = await adminBlockRes.json();
+
+      assert(
+        wrongPassRes.status === 401 &&
+          adminBlockRes.status === 401 &&
+          wrongPassJson.error === adminBlockJson.error,
+        'POST /api/auth/login returns identical generic 401 error for wrong password and non-customer emails',
+        `wrong=${wrongPassRes.status}/${wrongPassJson.error}, admin=${adminBlockRes.status}/${adminBlockJson.error}`
+      );
+
+      const otpSendRes = await fetch(`${baseUrl}/api/auth/phone-otp/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: testLocalPhone }),
+      });
+      const otpVerifyRes = await fetch(`${baseUrl}/api/auth/phone-otp/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: testLocalPhone, otp: '123456' }),
+      });
+      const resetSendRes = await fetch(`${baseUrl}/api/auth/password-reset/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: testLocalPhone }),
+      });
+
+      assert(
+        otpSendRes.status === 404 && otpVerifyRes.status === 404 && resetSendRes.status !== 404,
+        'Phone OTP sign-in endpoints are removed (404) while password-reset OTP endpoint remains active',
+        `otpSend=${otpSendRes.status}, otpVerify=${otpVerifyRes.status}, resetSend=${resetSendRes.status}`
+      );
+    }
+
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);
     console.log('======================================================\n');

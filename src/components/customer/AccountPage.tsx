@@ -1551,7 +1551,7 @@ export const AccountPage: React.FC = () => {
                     />
                     {isOtpOnlyAccount && (
                       <p className="text-[11px] text-purple-950/60 mt-1">
-                        {t('You signed in with Phone OTP. You can replace this with your personal email anytime.', 'আপনি মোবাইল ওটিপি দিয়ে লগইন করেছেন। চাইলে যেকোনো সময় আপনার ব্যক্তিগত ইমেইল যোগ করতে পারেন।')}
+                        {t('This placeholder email was created for your account. You can replace it with your personal email anytime.', 'এটি আপনার অ্যাকাউন্টের অস্থায়ী ইমেইল। চাইলে যেকোনো সময় আপনার ব্যক্তিগত ইমেইল যোগ করতে পারেন।')}
                       </p>
                     )}
                   </div>

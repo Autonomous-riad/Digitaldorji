@@ -17,8 +17,6 @@ const AUTH_CREDENTIAL_ENDPOINTS = new Set([
   '/api/auth/admin-login',
   '/api/auth/staff-login',
   '/api/auth/register',
-  '/api/auth/phone-otp/send',
-  '/api/auth/phone-otp/verify',
   '/api/auth/password-reset/send',
   '/api/auth/password-reset/verify',
   '/api/auth/send-otp',
@@ -103,10 +101,10 @@ export async function apiRequest<T = any>(
 
 // Authentication API
 export const authApi = {
-  login: (email: string, password: string) =>
+  login: (identifier: string, password: string) =>
     apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ identifier, password })
     }),
 
   adminLogin: (email: string, password: string) =>
@@ -125,18 +123,6 @@ export const authApi = {
     apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload)
-    }),
-
-  sendPhoneOtp: (phone: string) =>
-    apiRequest<{ success: boolean; phone?: string; message?: string }>('/api/auth/phone-otp/send', {
-      method: 'POST',
-      body: JSON.stringify({ phone })
-    }),
-
-  verifyPhoneOtp: (phone: string, otp: string, name?: string) =>
-    apiRequest<{ token: string; user: UserProfile; message: string }>('/api/auth/phone-otp/verify', {
-      method: 'POST',
-      body: JSON.stringify({ phone, otp, name })
     }),
 
   getMe: () =>
