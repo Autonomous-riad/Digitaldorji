@@ -240,13 +240,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
       }
       navigate(postLoginDestination, { replace: true });
     } catch (err: any) {
-      console.error('Customer login error:', err);
+      if (err?.status !== 400 && err?.status !== 401 && err?.status !== 403) {
+        console.error('Customer login error:', err);
+      }
       setErrorMsg(
-        err.message ||
-          t(
-            'Invalid email or password. Please check your credentials.',
-            'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। অনুগ্রহ করে পুনরায় যাচাই করুন।'
-          )
+        err?.status === 401
+          ? t(
+              'Invalid email or password. Please check your credentials.',
+              'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। অনুগ্রহ করে পুনরায় যাচাই করুন।'
+            )
+          : err?.message ||
+            t(
+              'Invalid email or password. Please check your credentials.',
+              'ইমেইল অথবা পাসওয়ার্ড সঠিক নয়। অনুগ্রহ করে পুনরায় যাচাই করুন।'
+            )
       );
     } finally {
       setSubmitting(false);

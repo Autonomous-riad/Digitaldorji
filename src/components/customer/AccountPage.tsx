@@ -21,12 +21,11 @@ import {
   ShoppingBag, 
   Ruler, 
   MapPin, 
-  LogOut, 
+  LogOut,
   Plus, 
   CheckCircle2, 
   Clock, 
   Trash2, 
-  ShieldCheck, 
   Truck,
   ArrowRight,
   Package,
@@ -37,21 +36,19 @@ import {
   Layers,
   Shirt,
   CreditCard,
-  RefreshCw,
   AlertCircle,
   XCircle,
   Lock,
   Eye,
   EyeOff,
   AlertTriangle,
-  Loader2,
-  MessageCircle
+  Loader2
 } from 'lucide-react';
 
 export const AccountPage: React.FC = () => {
   const { user, logout, updateProfile } = useAuth();
   const { currentPath, navigate } = useRouter();
-  const { lang, t, shopSettings, setActiveStep, updateFabricDetails, updatePickupAddress, loadSavedProfile } = useTailor();
+  const { lang, t, setActiveStep, updateFabricDetails, updatePickupAddress, loadSavedProfile } = useTailor();
 
   const resolveTabFromUrl = (): 'orders' | 'measurements' | 'addresses' | 'profile' => {
     if (typeof window === 'undefined') return 'orders';
@@ -63,7 +60,6 @@ export const AccountPage: React.FC = () => {
   };
 
   const [activeTab, setActiveTab] = useState<'orders' | 'measurements' | 'addresses' | 'profile'>(resolveTabFromUrl);
-  const [orderDivisionFilter, setOrderDivisionFilter] = useState<'all' | 'combined_order' | 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made'>('all');
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState<any>(null);
 
@@ -142,16 +138,6 @@ export const AccountPage: React.FC = () => {
       (d) => d.nameEn.toLowerCase() === (newAddress.district || '').toLowerCase()
     ) || BANGLADESH_64_DISTRICTS.find((d) => d.id === 'chattogram');
   const availableThanas = selectedDistrictObj?.thanas || [];
-
-  const liveHotline =
-    shopSettings?.hotline?.trim() ||
-    shopSettings?.whatsappNumber?.trim() ||
-    '+880 1700-824567';
-  const liveWhatsapp = shopSettings?.whatsappNumber?.trim() || liveHotline;
-  const liveWhatsappDigits = liveWhatsapp.replace(/\D/g, '');
-  const liveWhatsappUrl = `https://wa.me/${
-    liveWhatsappDigits.startsWith('01') ? '88' + liveWhatsappDigits : liveWhatsappDigits
-  }`;
 
   const loadData = async () => {
     setLoading(true);
@@ -517,9 +503,6 @@ export const AccountPage: React.FC = () => {
   };
 
   const allOrders: any[] = dashboardData?.recentOrders || [];
-  const filteredOrders = orderDivisionFilter === 'all'
-    ? allOrders
-    : allOrders.filter(o => o.orderType === orderDivisionFilter);
   const measurementProfiles: any[] = dashboardData?.measurementProfiles || [];
   const stats = dashboardData?.stats || {};
 
@@ -559,230 +542,239 @@ export const AccountPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-6 sm:py-10 space-y-7">
-      {/* Top Banner with Unified Customer Account Overview */}
-      <div className="bg-purple-950 rounded-3xl p-6 sm:p-8 text-cream-50 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 shadow-xl relative overflow-hidden border border-purple-900">
-        <div className="flex items-center gap-4 z-10">
-          <div className="w-16 h-16 rounded-2xl bg-cream-50 text-[#0F172A] flex items-center justify-center font-bold text-2xl shadow-md border-2 border-cream-300 shrink-0">
+    <div className="max-w-5xl mx-auto px-4 py-5 sm:py-8 space-y-5">
+      {/* Compact Light Account Header */}
+      <div className="bg-cream-50 rounded-2xl p-4 sm:p-5 border border-cream-200 flex items-center justify-between gap-3.5 sm:gap-4">
+        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#0F172A] text-cream-50 flex items-center justify-center font-bold text-xl shrink-0">
             {user?.name ? user.name[0].toUpperCase() : 'C'}
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-white">{user?.name || 'Customer'}</h1>
-            <p className="text-xs text-slate-200 mt-1 flex flex-wrap items-center gap-3">
-              <span className="flex items-center gap-1"><Phone className="w-3.5 h-3.5 text-slate-200" /> {user?.phone || 'No Phone'}</span>
-              {user?.email && <span className="flex items-center gap-1"><Mail className="w-3.5 h-3.5 text-slate-200" /> {user.email}</span>}
-            </p>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-lg sm:text-xl font-bold font-serif-title text-[#0F172A] truncate leading-tight">
+              {user?.name || t('Customer Account', 'গ্রাহক অ্যাকাউন্ট')}
+            </h1>
+            <div className="text-xs text-[#334155] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              {user?.phone && (
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  <Phone className="w-3.5 h-3.5 shrink-0 text-[#475569]" />
+                  <span>{user.phone}</span>
+                </span>
+              )}
+              {user?.phone && user?.email && (
+                <span aria-hidden="true" className="text-[#94A3B8]">·</span>
+              )}
+              {user?.email && (
+                <span className="inline-flex items-center gap-1 min-w-0">
+                  <Mail className="w-3.5 h-3.5 shrink-0 text-[#475569]" />
+                  <span className="truncate">{user.email}</span>
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2.5 z-10">
-          <button
-            onClick={loadData}
-            className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 border border-slate-600 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{t('Refresh', 'রিফ্রেশ')}</span>
-          </button>
-          <button
-            onClick={logout}
-            className="px-4 py-2.5 bg-rose-900/80 hover:bg-rose-800 text-white font-semibold rounded-xl text-xs flex items-center gap-1.5 border border-rose-700 transition-colors cursor-pointer"
-          >
-            <LogOut className="w-4 h-4 text-white" />
-            <span>{t('Sign Out', 'লগআউট')}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Unified Account Summary & Payment Ledger KPIs */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="bg-cream-50 p-4 rounded-2xl border border-cream-300 shadow-2xs">
-          <span className="text-xs font-semibold text-purple-950/70 block">{t('Total Orders (All 3 Services)', 'মোট অর্ডার (৩ বিভাগ)')}</span>
-          <span className="text-2xl font-bold font-mono text-purple-950 mt-1 block">{stats.totalOrders || 0}</span>
-          <span className="text-[11px] text-emerald-800 font-semibold">{stats.activeOrders || 0} {t('active in progress', 'টি চলমান')}</span>
-        </div>
-
-        <div className="bg-cream-50 p-4 rounded-2xl border border-cream-300 shadow-2xs">
-          <span className="text-xs font-semibold text-purple-950/70 block">{t('Total Billed Amount', 'মোট অর্ডারের বিল')}</span>
-          <span className="text-2xl font-bold font-mono text-purple-950 mt-1 block">{formatBDT(stats.totalSpent || 0)}</span>
-          <span className="text-[11px] text-purple-950/70 font-medium">{t('Paid:', 'পরিশোধিত:')} {formatBDT(stats.totalPaid || 0)}</span>
-        </div>
-
-        <div className="bg-cream-50 p-4 rounded-2xl border border-cream-300 shadow-2xs">
-          <span className="text-xs font-semibold text-purple-950/70 block">{t('Due Balance (COD / Advance)', 'বকেয়া বিল (ডেলিভারিতে দেয়)')}</span>
-          <span className="text-2xl font-bold font-mono text-purple-950 mt-1 block">{formatBDT(stats.totalDue || 0)}</span>
-          <span className="text-[11px] text-purple-950/70 font-medium">{t('Payable on delivery', 'ডেলিভারির সময় পরিশোধযোগ্য')}</span>
-        </div>
-
-        <div className="bg-cream-50 p-4 rounded-2xl border border-cream-300 shadow-2xs">
-          <span className="text-xs font-semibold text-purple-950/70 block">{t('Saved Sizes & Addresses', 'সংরক্ষিত মাপ ও ঠিকানা')}</span>
-          <span className="text-2xl font-bold font-mono text-purple-950 mt-1 block">
-            {measurementProfiles.length} {t('Sizes', 'টি মাপ')} • {addresses.length} {t('Addr', 'টি ঠিকানা')}
-          </span>
-          <span className="text-[11px] text-purple-950/70 font-medium">{t('Ready for faster checkout', 'দ্রুত চেকআউটের জন্য প্রস্তুত')}</span>
-        </div>
-      </div>
-
-      {/* Account Navigation Tabs */}
-      <div className="flex items-center gap-2 border-b border-cream-300 pb-2 overflow-x-auto no-scrollbar">
         <button
+          type="button"
+          onClick={logout}
+          className="min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl border border-cream-300 bg-white text-[#334155] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <LogOut className="w-4 h-4 shrink-0" />
+          <span>{t('Logout', 'লগআউট')}</span>
+        </button>
+      </div>
+
+      {/* 3 Compact Summary Stats */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="bg-cream-50 px-4 py-3.5 rounded-2xl border border-cream-200">
+          <span className="text-xs font-semibold text-[#475569] block">
+            {t('Total Orders', 'মোট অর্ডার')}
+          </span>
+          <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+            <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
+              {stats.totalOrders || 0}
+            </span>
+            <span className="text-xs text-[#334155]">
+              <span aria-hidden="true" className="mr-1.5 text-[#94A3B8]">·</span>
+              {stats.activeOrders || 0} {t('active', 'চলমান')}
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-cream-50 px-4 py-3.5 rounded-2xl border border-cream-200">
+          <span className="text-xs font-semibold text-[#475569] block">
+            {t('Due Balance', 'বকেয়া বিল')}
+          </span>
+          <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+            <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
+              {formatBDT(stats.totalDue || 0)}
+            </span>
+            <span className="text-xs text-[#334155] tabular-nums">
+              <span aria-hidden="true" className="mr-1.5 text-[#94A3B8]">·</span>
+              {t('Paid', 'পরিশোধিত')} {formatBDT(stats.totalPaid || 0)}
+            </span>
+          </div>
+        </div>
+
+        <div className="bg-cream-50 px-4 py-3.5 rounded-2xl border border-cream-200">
+          <span className="text-xs font-semibold text-[#475569] block">
+            {t('Saved Info', 'সংরক্ষিত তথ্য')}
+          </span>
+          <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+            <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
+              {measurementProfiles.length}
+            </span>
+            <span className="text-xs text-[#334155]">
+              {t('Sizes', 'মাপ')}
+            </span>
+            <span aria-hidden="true" className="text-[#94A3B8]">·</span>
+            <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
+              {addresses.length}
+            </span>
+            <span className="text-xs text-[#334155]">
+              {t('Addresses', 'ঠিকানা')}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Even 4-Tab Segmented Navigation */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-cream-100 border border-cream-200">
+        <button
+          type="button"
           onClick={() => setActiveTab('orders')}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap min-h-[42px] shrink-0 ${
+          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'orders'
-              ? 'bg-purple-950 text-cream-50 shadow-xs'
-              : 'text-purple-950 hover:bg-cream-200'
+              ? 'bg-[#0F172A] text-cream-50 shadow-2xs'
+              : 'text-[#334155] hover:bg-cream-50 hover:text-[#0F172A]'
           }`}
         >
           <ShoppingBag className="w-4 h-4 shrink-0" />
-          <span>{t('Orders, Payments & Live Status', 'অর্ডার, পেমেন্ট ও লাইভ স্ট্যাটাস')} ({allOrders.length})</span>
+          <span className="truncate">{t('Orders', 'অর্ডার')} ({allOrders.length})</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('measurements')}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap min-h-[42px] shrink-0 ${
+          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'measurements'
-              ? 'bg-purple-950 text-cream-50 shadow-xs'
-              : 'text-purple-950 hover:bg-cream-200'
+              ? 'bg-[#0F172A] text-cream-50 shadow-2xs'
+              : 'text-[#334155] hover:bg-cream-50 hover:text-[#0F172A]'
           }`}
         >
           <Ruler className="w-4 h-4 shrink-0" />
-          <span>{t('Saved Measurements', 'নিজের মাপ সংরক্ষণ')} ({measurementProfiles.length})</span>
+          <span className="truncate">{t('Measurements', 'মাপ')} ({measurementProfiles.length})</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('addresses')}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap min-h-[42px] shrink-0 ${
+          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'addresses'
-              ? 'bg-purple-950 text-cream-50 shadow-xs'
-              : 'text-purple-950 hover:bg-cream-200'
+              ? 'bg-[#0F172A] text-cream-50 shadow-2xs'
+              : 'text-[#334155] hover:bg-cream-50 hover:text-[#0F172A]'
           }`}
         >
           <MapPin className="w-4 h-4 shrink-0" />
-          <span>{t('Saved Addresses', 'একাধিক ঠিকানা সংরক্ষণ')} ({addresses.length})</span>
+          <span className="truncate">{t('Addresses', 'ঠিকানা')} ({addresses.length})</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setActiveTab('profile')}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap min-h-[42px] shrink-0 ${
+          className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'profile'
-              ? 'bg-purple-950 text-cream-50 shadow-xs'
-              : 'text-purple-950 hover:bg-cream-200'
+              ? 'bg-[#0F172A] text-cream-50 shadow-2xs'
+              : 'text-[#334155] hover:bg-cream-50 hover:text-[#0F172A]'
           }`}
         >
           <User className="w-4 h-4 shrink-0" />
-          <span>{t('Account Profile', 'প্রোফাইল বিবরণ')}</span>
+          <span className="truncate">{t('Profile', 'প্রোফাইল')}</span>
         </button>
       </div>
 
-      {/* TAB 1: ORDERS, PAYMENTS & LIVE STATUS */}
+      {/* TAB 1: ORDERS */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
-              <Package className="w-5 h-5 text-purple-950 shrink-0" />
-              <span>{t('All Orders, Payment Ledger & Live Tracking', 'সকল অর্ডার, পেমেন্ট হিসাব ও লাইভ স্ট্যাটাস')}</span>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[#0F172A] font-serif-title flex items-center gap-2">
+              <Package className="w-5 h-5 text-[#0F172A] shrink-0" />
+              <span>{t('Your Orders', 'আপনার অর্ডারসমূহ')}</span>
             </h2>
-
-            {/* Division Filter Pills - Horizontal scroll on mobile */}
-            <div className="flex items-center gap-1.5 bg-cream-100 p-1 rounded-xl border border-cream-300 text-xs overflow-x-auto no-scrollbar">
-              {[
-                { id: 'all', labelEn: 'All Services', labelBn: 'সব সার্ভিস' },
-                { id: 'combined_order', labelEn: 'Combined', labelBn: 'একীভূত অর্ডার' },
-                { id: 'custom_own_fabric', labelEn: 'Own Fabric', labelBn: 'নিজের কাপড়' },
-                { id: 'fabric_and_tailoring', labelEn: 'Shop Fabric + Tailor', labelBn: 'দোকানের কাপড় + সেলাই' },
-                { id: 'ready_made', labelEn: 'Ready-Made', labelBn: 'রেডিমেড পোশাক' },
-              ].map(tab => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setOrderDivisionFilter(tab.id as any)}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 min-h-[34px] ${
-                    orderDivisionFilter === tab.id
-                      ? 'bg-purple-950 text-white shadow-2xs'
-                      : 'text-purple-950/70 hover:text-purple-950'
-                  }`}
-                >
-                  {t(tab.labelEn, tab.labelBn)}
-                </button>
-              ))}
-            </div>
           </div>
 
-          {filteredOrders.length === 0 ? (
-            <div className="bg-cream-50 rounded-3xl border border-dashed border-cream-300 p-8 sm:p-10 text-center space-y-4">
-              <ShoppingBag className="w-10 h-10 text-purple-950/50 mx-auto" />
+          {loading && allOrders.length === 0 ? (
+            <div className="bg-cream-50 rounded-2xl border border-cream-200 p-8 flex items-center justify-center gap-2 text-xs font-semibold text-[#334155]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#0F172A]" />
+              <span>{t('Loading your orders...', 'আপনার অর্ডার লোড হচ্ছে...')}</span>
+            </div>
+          ) : allOrders.length === 0 ? (
+            <div className="bg-cream-50 rounded-2xl border border-dashed border-cream-300 p-8 sm:p-10 text-center space-y-4">
+              <ShoppingBag className="w-10 h-10 text-[#475569] mx-auto" />
               <div className="space-y-1">
-                <h3 className="text-sm font-bold text-purple-950">
-                  {t('No orders in this category yet', 'এই বিভাগে এখনো কোনো অর্ডার নেই')}
+                <h3 className="text-sm font-bold text-[#0F172A]">
+                  {t('No orders yet', 'এখনো কোনো অর্ডার নেই')}
                 </h3>
-                <p className="text-xs text-purple-950/70 max-w-md mx-auto">
+                <p className="text-xs text-[#334155] max-w-md mx-auto">
                   {t(
-                    'Start your first order below — choose custom tailoring with your own fabric, pick shop fabrics with stitching, or browse ready-made outfits.',
+                    'Start your first order below — choose custom tailoring, shop fabrics, or ready-made outfits.',
                     'নিচের যেকোনো একটি সেবা বেছে নিয়ে আপনার প্রথম অর্ডার শুরু করুন।'
                   )}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+              <div className="grid grid-cols-1 sm:inline-grid sm:grid-cols-3 gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => handleStartService('own_fabric')}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-purple-950 hover:bg-purple-900 text-cream-50 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0F172A] hover:bg-[#1E293B] text-cream-50 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <Scissors className="w-4 h-4" />
+                  <Scissors className="w-4 h-4 shrink-0" />
                   <span>{t('Custom Tailoring', 'কাস্টম সেলাই')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleStartService('shop_fabric')}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <Layers className="w-4 h-4" />
+                  <Layers className="w-4 h-4 shrink-0" />
                   <span>{t('Shop Fabrics', 'দোকানের কাপড়')}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => handleStartService('ready_made')}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-purple-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-cream-300 bg-white hover:bg-cream-100 text-[#0F172A] text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
                 >
-                  <Shirt className="w-4 h-4" />
+                  <Shirt className="w-4 h-4 shrink-0" />
                   <span>{t('Ready-Made', 'রেডিমেড পোশাক')}</span>
                 </button>
               </div>
             </div>
           ) : (
             <div className="space-y-4">
-              {filteredOrders.map((ord: any) => {
+              {allOrders.map((ord: any) => {
                 const { stages, currentIdx, isCancelled } = getStageStepper(ord);
                 const hasSeparateDelivery = ord.deliverySameAsPickup === false && Boolean(ord.deliveryAddress?.streetAddress);
                 return (
-                  <div key={ord.id} className="bg-cream-50 rounded-2xl border border-cream-300 p-5 shadow-xs space-y-4">
-                    {/* Top Row: Order Number, Service Division Badge & Payment Breakdown */}
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-cream-300 pb-3">
+                  <div key={ord.id} className="bg-cream-50 rounded-2xl border border-cream-200 p-4 sm:p-5 space-y-4">
+                    {/* Top Row: Clean Unboxed Order Metadata */}
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-cream-200 pb-3 text-xs">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-xs font-bold text-[#0F172A] bg-cream-200 border border-cream-300 px-2.5 py-1 rounded-lg">
+                        <span className="font-mono font-bold text-[#0F172A] tabular-nums">
                           #{ord.orderNumber}
                         </span>
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
-                          ord.orderType === 'ready_made'
-                            ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                            : ord.orderType === 'fabric_and_tailoring'
-                            ? 'bg-purple-100 text-purple-950 border-purple-300'
-                            : 'bg-cream-200 text-[#0F172A] border-cream-300'
-                        }`}>
+                        <span aria-hidden="true" className="text-[#94A3B8]">·</span>
+                        <span className="font-medium text-[#334155]">
                           {t(ord.orderTypeLabelEn || 'Tailoring Order', ord.orderTypeLabelBn || 'সেলাই অর্ডার')}
                         </span>
-                        <span className="text-xs text-purple-950/70">
+                        <span aria-hidden="true" className="text-[#94A3B8]">·</span>
+                        <span className="text-[#475569] tabular-nums">
                           {new Date(ord.createdAt).toLocaleDateString()}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          ord.paymentStatus === 'paid'
-                            ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                            : 'bg-cream-200 text-[#0F172A] border border-cream-300'
-                        }`}>
-                          {ord.paymentStatus} • {(ord.paymentMethod || 'COD').toUpperCase()}
-                        </span>
+                      <div className={`text-xs font-semibold capitalize whitespace-nowrap ${
+                        ord.paymentStatus === 'paid' ? 'text-emerald-800' : 'text-[#334155]'
+                      }`}>
+                        {ord.paymentStatus} · {(ord.paymentMethod || 'COD').toUpperCase()}
                       </div>
                     </div>
 
@@ -999,22 +991,23 @@ export const AccountPage: React.FC = () => {
       {/* TAB 2: MEASUREMENT PROFILES */}
       {activeTab === 'measurements' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
-                <Ruler className="w-5 h-5 text-purple-950" />
-                <span>{t('Saved Body Measurement Profiles', 'সংরক্ষিত শারীরিক মাপের প্রোফাইল')}</span>
+              <h2 className="text-base font-bold text-[#0F172A] font-serif-title flex items-center gap-2">
+                <Ruler className="w-5 h-5 text-[#0F172A] shrink-0" />
+                <span>{t('Saved Measurements', 'সংরক্ষিত মাপ')}</span>
               </h2>
-              <p className="text-xs text-purple-950/70">
-                {t('Save your measurements once and use them across any Custom Tailoring or Shop Fabric order.', 'একবার মাপ সংরক্ষণ করে যেকোনো সেলাই অর্ডারে ১-ক্লিকে ব্যবহার করুন।')}
+              <p className="text-xs text-[#475569]">
+                {t('Save your measurements once and reuse them on any tailoring order.', 'একবার মাপ সংরক্ষণ করে যেকোনো সেলাই অর্ডারে ব্যবহার করুন।')}
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setShowMeasurementModal(true)}
-              className="px-4 py-2 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-[42px] px-4 py-2 bg-[#0F172A] hover:bg-[#1E293B] text-cream-50 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
-              <Plus className="w-4 h-4 text-cream-50" />
-              <span>{t('Add New Measurement', 'নতুন মাপ সংরক্ষণ করুন')}</span>
+              <Plus className="w-4 h-4 text-cream-50 shrink-0" />
+              <span>{t('Add Measurement', 'নতুন মাপ যোগ করুন')}</span>
             </button>
           </div>
 
@@ -1190,22 +1183,23 @@ export const AccountPage: React.FC = () => {
       {/* TAB 3: SAVED ADDRESSES (PERSISTED IN CENTRAL DB) */}
       {activeTab === 'addresses' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-purple-950" />
-                <span>{t('Saved Pickup & Delivery Addresses', 'সংরক্ষিত পিকআপ ও ডেলিভারি ঠিকানা')}</span>
+              <h2 className="text-base font-bold text-[#0F172A] font-serif-title flex items-center gap-2">
+                <MapPin className="w-5 h-5 text-[#0F172A] shrink-0" />
+                <span>{t('Saved Addresses', 'সংরক্ষিত ঠিকানা')}</span>
               </h2>
-              <p className="text-xs text-purple-950/70">
-                {t('Save multiple addresses for Oxygen 3km Fabric Pickup and Nationwide Courier Delivery.', 'অক্সিজেন ৩ কি.মি. কাপড় পিকআপ এবং সারাদেশে কুরিয়ার ডেলিভারির জন্য একাধিক ঠিকানা সংরক্ষণ করুন।')}
+              <p className="text-xs text-[#475569]">
+                {t('Save addresses for faster pickup and courier delivery.', 'দ্রুত পিকআপ ও কুরিয়ার ডেলিভারির জন্য ঠিকানা সংরক্ষণ করুন।')}
               </p>
             </div>
             <button
+              type="button"
               onClick={() => setShowAddressModal(true)}
-              className="px-4 py-2 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-[42px] px-4 py-2 bg-[#0F172A] hover:bg-[#1E293B] text-cream-50 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
             >
-              <Plus className="w-4 h-4 text-cream-50" />
-              <span>{t('Add New Address', 'নতুন ঠিকানা যোগ করুন')}</span>
+              <Plus className="w-4 h-4 text-cream-50 shrink-0" />
+              <span>{t('Add Address', 'নতুন ঠিকানা যোগ করুন')}</span>
             </button>
           </div>
 
@@ -1421,8 +1415,7 @@ export const AccountPage: React.FC = () => {
 
       {/* TAB 4: PROFILE, PASSWORD & ACCOUNT SAFETY */}
       {activeTab === 'profile' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
+        <div className="space-y-6">
             {/* Personal & Contact Details */}
             <div className="bg-cream-50 rounded-3xl border border-cream-300 p-6 sm:p-8 shadow-xs">
               <h2 className="text-base font-bold text-purple-950 font-serif-title mb-1 flex items-center gap-2">
@@ -1633,46 +1626,6 @@ export const AccountPage: React.FC = () => {
                 {t('Delete My Account', 'আমার অ্যাকাউন্ট স্থায়ীভাবে মুছুন')}
               </button>
             </div>
-          </div>
-
-          <div className="space-y-4">
-            <div className="bg-cream-100 rounded-3xl border border-cream-300 p-6 space-y-4">
-              <h3 className="text-xs font-bold text-purple-950 uppercase tracking-wider flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-700" />
-                <span>{t('Account Security & Support', 'অ্যাকাউন্ট নিরাপত্তা ও সহায়তা')}</span>
-              </h3>
-              <p className="text-xs text-purple-950/70 leading-relaxed">
-                {t('Your measurements, saved addresses, and orders across Tailoring, Fabrics, and Ready-Made are kept together under your single account.', 'আপনার মাপ, একাধিক ঠিকানা এবং সকল বিভাগের অর্ডার ও পেমেন্ট হিসাব একটি অ্যাকাউন্টেই সুরক্ষিতভাবে সংরক্ষিত।')}
-              </p>
-              <div className="p-3.5 bg-cream-50 rounded-xl border border-cream-300 text-xs space-y-2">
-                <p className="font-bold text-purple-950">
-                  {shopSettings?.shopName
-                    ? `${shopSettings.shopName} ${t('Helpline', 'হেল্পলাইন')}`
-                    : t('Shop Helpline', 'শপ হেল্পলাইন')}
-                </p>
-                <a
-                  href={`tel:${liveHotline.replace(/[^+\d]/g, '')}`}
-                  className="block text-sm text-purple-950 font-bold font-mono tabular-nums hover:underline"
-                >
-                  {liveHotline}
-                </a>
-                {shopSettings?.address && (
-                  <p className="text-[11px] text-purple-950/70 leading-relaxed">
-                    {shopSettings.address}
-                  </p>
-                )}
-                <a
-                  href={liveWhatsappUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-2 min-h-[40px] px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors"
-                >
-                  <MessageCircle className="w-4 h-4" />
-                  <span>{t('WhatsApp Support', 'হোয়াটসঅ্যাপ সাপোর্ট')}</span>
-                </a>
-              </div>
-            </div>
-          </div>
         </div>
       )}
 

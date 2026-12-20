@@ -423,45 +423,6 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </button>
             )}
-
-            {user && user.role === 'customer' && !previewMode && (
-              <div className="flex items-center gap-1 sm:gap-2" id="header-authenticated-user">
-                <button
-                  type="button"
-                  onClick={() => navigate('/account')}
-                  id="header-user-name-button"
-                  style={{
-                    backgroundColor: hCfg.navPillBarBgColor,
-                    color: headerTextColor,
-                    borderColor: headerBorderColor,
-                  }}
-                  className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full border transition-colors cursor-pointer text-[11px] sm:text-xs font-bold shadow-2xs min-h-[32px] sm:min-h-[36px] whitespace-nowrap shrink-0"
-                  title={t('My Customer Account', 'আমার গ্রাহক অ্যাকাউন্ট')}
-                >
-                  <div
-                    style={{
-                      backgroundColor: hCfg.activeTabBgColor,
-                      color: hCfg.activeTabTextColor,
-                    }}
-                    className="w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
-                  >
-                    {user.name ? user.name[0].toUpperCase() : 'C'}
-                  </div>
-                  <span className="truncate max-w-[60px] sm:max-w-[140px]">{user.name}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={logout}
-                  id="header-logout-button"
-                  className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#FCFBF8] border border-[#C5CBD4] text-[#434C5E] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition-colors shadow-2xs cursor-pointer min-h-[36px] whitespace-nowrap shrink-0"
-                  title={t('Sign out of customer account', 'লগআউট')}
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>{t('Logout', 'লগআউট')}</span>
-                </button>
-              </div>
-            )}
           </div>
         </div>
       </div>
