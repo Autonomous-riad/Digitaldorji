@@ -34,6 +34,10 @@ const CATEGORY_BN_MAP: Record<string, string> = {
   saree: 'শাড়ি',
   'hijab-dupatta': 'হিজাব / ওড়না',
   'kids-wear': 'ছোটদের পোশাক',
+  wallets: 'ওয়ালেট / মানিব্যাগ',
+  bags: 'ব্যাগ',
+  belts: 'বেল্ট',
+  'gift-accessories': 'গিফট অ্যাক্সেসরিজ',
 };
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false, categoryNameBn }) => {
@@ -49,7 +53,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
   const isLowStock = stockStatus.tier === 'limited_stock';
   const isOutOfStock = stockStatus.tier === 'out_of_stock';
 
-  const primaryImage = product.primary_image || product.images?.[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
+  const isAccessory = product.department === 'accessories';
+  const detailPath = isAccessory ? `/accessories/${product.slug}` : `/ready-made/${product.slug}`;
+  const fallbackImage = isAccessory ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg';
+  const primaryImage = product.primary_image || product.images?.[0]?.image_url || fallbackImage;
 
   const localizedCategory =
     lang === 'bn'
@@ -62,6 +69,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       ? `${sizes.slice(0, 3).join(', ')} +${sizes.length - 3}`
       : sizes.length > 0
       ? sizes.join(', ')
+      : isAccessory
+      ? 'Standard'
       : 'S-XL';
 
   return (
@@ -70,7 +79,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
     >
       {/* Product Image Stage - Aspect 4/3 identical to tailoring ItemCard */}
       <div 
-        onClick={() => navigate(`/ready-made/${product.slug}`)}
+        onClick={() => navigate(detailPath)}
         className="relative w-full aspect-[4/3] bg-cream-100 overflow-hidden shrink-0 cursor-pointer"
       >
         <img
@@ -82,7 +91,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ease-out"
           onError={(e) => {
-            (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg';
+            const img = e.currentTarget;
+            if (!img.dataset.fallbackApplied) {
+              img.dataset.fallbackApplied = '1';
+              img.src = fallbackImage;
+            }
           }}
         />
 
@@ -139,7 +152,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           {/* Bilingual Title Area: min-height identical to ItemCard */}
           <div className="min-h-[2.4rem] sm:min-h-[3.4rem] flex flex-col justify-start">
             <h3 
-              onClick={() => navigate(`/ready-made/${product.slug}`)}
+              onClick={() => navigate(detailPath)}
               className="font-bold text-xs sm:text-[17px] font-serif-title text-purple-950 leading-snug sm:leading-normal line-clamp-2 cursor-pointer group-hover:text-purple-800 transition-colors"
             >
               {lang === 'bn' ? product.name_bn : product.name_en}
@@ -171,7 +184,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
           {/* 2-box grid on tablet/desktop */}
           <div className="hidden sm:grid sm:grid-cols-2 sm:gap-2 text-xs">
             <div className="flex items-center justify-between p-2 rounded-lg bg-cream-200/90 border border-cream-300">
-              <span className="text-[#3B4454] font-medium truncate">{t('Sizes:', 'সাইজ:')}</span>
+              <span className="text-[#3B4454] font-medium truncate">
+                {isAccessory ? t('Options:', 'অপশন:') : t('Sizes:', 'সাইজ:')}
+              </span>
               <span className="font-bold text-purple-950 truncate ml-1">
                 {sizeSummary}
               </span>
@@ -205,7 +220,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
 
           <button
             type="button"
-            onClick={() => navigate(`/ready-made/${product.slug}`)}
+            onClick={() => navigate(detailPath)}
             disabled={isOutOfStock}
             className={`w-full sm:w-auto px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
               isOutOfStock

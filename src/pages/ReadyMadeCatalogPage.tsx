@@ -14,8 +14,9 @@ import {
   Check,
   SlidersHorizontal,
   Tag,
+  Briefcase,
 } from 'lucide-react';
-import { ReadyMadeProduct, ReadyMadeCategory } from '../types/readyMade';
+import { ProductDepartment, ReadyMadeProduct, ReadyMadeCategory } from '../types/readyMade';
 import { ProductCard } from '../components/readymade/ProductCard';
 import { ActiveFilterBar, ActiveFilterPill } from '../components/common/ActiveFilterBar';
 import {
@@ -31,13 +32,15 @@ import { useRouter } from '../context/RouterContext';
 
 type ReadyMadeGender = 'all' | 'men' | 'women' | 'kids';
 
-const READY_MADE_CACHE_TTL_MS = 30_000;
-let readyMadeCatalogCache: {
+interface DepartmentCacheEntry {
   categories: ReadyMadeCategory[];
   products: ReadyMadeProduct[];
   timestamp: number;
-} | null = null;
-let readyMadeInFlightFetch: Promise<[any, any]> | null = null;
+}
+
+const READY_MADE_CACHE_TTL_MS = 30_000;
+const readyMadeCatalogCacheByDept: Partial<Record<ProductDepartment, DepartmentCacheEntry>> = {};
+const readyMadeInFlightByDept: Partial<Record<ProductDepartment, Promise<[any, any]>>> = {};
 
 const MEN_CATEGORY_SLUGS = new Set([
   'panjabi-kurta',
@@ -185,9 +188,17 @@ function isProductOnSale(product: ReadyMadeProduct): boolean {
 
 const CANDIDATE_SIZES = ['32', '34', '36', '38', '40', '42', '44', 'S', 'M', 'L', 'XL', 'XXL', 'Free / Standard', 'Kids'];
 
-export const ReadyMadeCatalogPage: React.FC = () => {
+export interface ReadyMadeCatalogPageProps {
+  department?: ProductDepartment;
+}
+
+export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
+  department = 'ready_made',
+}) => {
   const { t, lang } = useTailor();
   const { navigate, replaceUrl } = useRouter();
+  const isAccessories = department === 'accessories';
+  const basePath = isAccessories ? '/accessories' : '/ready-made';
 
   // Data states
   const [products, setProducts] = useState<ReadyMadeProduct[]>([]);
@@ -204,7 +215,8 @@ export const ReadyMadeCatalogPage: React.FC = () => {
   const initialParams = getUrlParams();
   const initialGenderParam = (initialParams.get('gender') || 'all').toLowerCase();
   const [selectedGender, setSelectedGender] = useState<ReadyMadeGender>(
-    initialGenderParam === 'men' || initialGenderParam === 'women' || initialGenderParam === 'kids'
+    !isAccessories &&
+      (initialGenderParam === 'men' || initialGenderParam === 'women' || initialGenderParam === 'kids')
       ? initialGenderParam
       : 'all'
   );
@@ -236,10 +248,10 @@ export const ReadyMadeCatalogPage: React.FC = () => {
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
       if (consumeModalPopstate(event)) return;
-      if (window.location.pathname !== '/ready-made') return;
+      if (window.location.pathname !== basePath) return;
       const params = new URLSearchParams(window.location.search);
       const g = (params.get('gender') || 'all').toLowerCase();
-      setSelectedGender(g === 'men' || g === 'women' || g === 'kids' ? g : 'all');
+      setSelectedGender(!isAccessories && (g === 'men' || g === 'women' || g === 'kids') ? g : 'all');
       setSelectedCategories(parseCsvParam(params, ['category', 'categories'], true));
       setSelectedColors(parseCsvParam(params, ['colors', 'color'], true));
       setSelectedPriceBrackets(parseCsvParam(params, ['prices', 'price']));
@@ -256,47 +268,49 @@ export const ReadyMadeCatalogPage: React.FC = () => {
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, []);
+  }, [basePath, isAccessories]);
 
-  // Short-lived in-memory cache so revisiting /ready-made renders instantaneously
+  // Short-lived in-memory cache partitioned per department
   const loadCatalogData = useCallback(async (force = false) => {
     const now = Date.now();
+    const cached = readyMadeCatalogCacheByDept[department];
     if (
       !force &&
-      readyMadeCatalogCache &&
-      now - readyMadeCatalogCache.timestamp < READY_MADE_CACHE_TTL_MS
+      cached &&
+      now - cached.timestamp < READY_MADE_CACHE_TTL_MS
     ) {
-      setCategories(readyMadeCatalogCache.categories);
-      setProducts(readyMadeCatalogCache.products);
+      setCategories(cached.categories);
+      setProducts(cached.products);
       setLoading(false);
       return;
     }
 
-    if (readyMadeCatalogCache && readyMadeCatalogCache.products.length > 0) {
-      setCategories(readyMadeCatalogCache.categories);
-      setProducts(readyMadeCatalogCache.products);
+    if (cached && cached.products.length > 0) {
+      setCategories(cached.categories);
+      setProducts(cached.products);
       setLoading(false);
     } else {
       setLoading(true);
     }
     setError(null);
     try {
-      if (!readyMadeInFlightFetch) {
-        readyMadeInFlightFetch = Promise.all([
-          fetch('/api/ready-made/categories').then(async (r) => {
+      if (!readyMadeInFlightByDept[department]) {
+        const deptParam = encodeURIComponent(department);
+        readyMadeInFlightByDept[department] = Promise.all([
+          fetch(`/api/ready-made/categories?department=${deptParam}`).then(async (r) => {
             if (!r.ok) throw new Error(`Categories service returned status ${r.status}`);
             return r.json();
           }),
-          fetch('/api/ready-made/products').then(async (r) => {
+          fetch(`/api/ready-made/products?department=${deptParam}`).then(async (r) => {
             if (!r.ok) throw new Error(`Products service returned status ${r.status}`);
             return r.json();
           }),
         ]).finally(() => {
-          readyMadeInFlightFetch = null;
+          delete readyMadeInFlightByDept[department];
         });
       }
 
-      const [catData, prodData] = await readyMadeInFlightFetch;
+      const [catData, prodData] = await readyMadeInFlightByDept[department]!;
 
       if (!catData.success || !Array.isArray(catData.data)) {
         throw new Error(catData.message || 'Invalid categories data payload');
@@ -305,7 +319,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
         throw new Error(prodData.message || 'Invalid products data payload');
       }
 
-      readyMadeCatalogCache = {
+      readyMadeCatalogCacheByDept[department] = {
         categories: catData.data,
         products: prodData.data,
         timestamp: Date.now(),
@@ -313,14 +327,14 @@ export const ReadyMadeCatalogPage: React.FC = () => {
       setCategories(catData.data);
       setProducts(prodData.data);
     } catch (err: any) {
-      console.error('Failed to load ready-made catalog', err);
-      if (!readyMadeCatalogCache) {
+      console.error('Failed to load catalog', err);
+      if (!readyMadeCatalogCacheByDept[department]) {
         setError(err.message || 'Network connection error. Failed to reach catalog API.');
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [department]);
 
   useEffect(() => {
     loadCatalogData();
@@ -330,7 +344,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || window.location.pathname !== '/ready-made') return;
+    if (typeof window === 'undefined' || window.location.pathname !== basePath) return;
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
@@ -338,7 +352,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
     debounceTimerRef.current = setTimeout(() => {
       const params = new URLSearchParams();
 
-      if (selectedGender && selectedGender !== 'all') params.set('gender', selectedGender);
+      if (!isAccessories && selectedGender && selectedGender !== 'all') params.set('gender', selectedGender);
       if (selectedCategories.length > 0) params.set('category', selectedCategories.join(','));
       if (selectedColors.length > 0) params.set('colors', selectedColors.join(','));
       if (selectedPriceBrackets.length > 0) params.set('prices', selectedPriceBrackets.join(','));
@@ -349,7 +363,7 @@ export const ReadyMadeCatalogPage: React.FC = () => {
       if (sortBy && sortBy !== 'featured') params.set('sort', sortBy);
 
       const newQuery = params.toString();
-      const targetUrl = newQuery ? `/ready-made?${newQuery}` : '/ready-made';
+      const targetUrl = newQuery ? `${basePath}?${newQuery}` : basePath;
       const currentFullUrl = `${window.location.pathname}${window.location.search}`;
 
       if (targetUrl !== currentFullUrl) {
@@ -363,6 +377,8 @@ export const ReadyMadeCatalogPage: React.FC = () => {
       }
     };
   }, [
+    basePath,
+    isAccessories,
     selectedGender,
     selectedCategories,
     selectedColors,
@@ -497,13 +513,27 @@ export const ReadyMadeCatalogPage: React.FC = () => {
   // Dynamic size chips with live cross-filtered counts
   const visibleSizeFacets = useMemo(() => {
     const scope = crossFilterItems(products, facetPredicates, 'size');
-    const matching = CANDIDATE_SIZES.map((sizeOption) => ({
-      size: sizeOption,
-      count: scope.filter((p) => productHasSize(p, sizeOption)).length,
-    })).filter((entry) => entry.count > 0 || entry.size === selectedSize);
+    const candidates = isAccessories
+      ? Array.from(
+          new Set(
+            products.flatMap((p) =>
+              Array.isArray(p.variants) && p.variants.length > 0
+                ? p.variants.map((v) => v.size).filter(Boolean)
+                : p.available_sizes || []
+            )
+          )
+        )
+      : CANDIDATE_SIZES;
+
+    const matching = candidates
+      .map((sizeOption) => ({
+        size: sizeOption,
+        count: scope.filter((p) => productHasSize(p, sizeOption)).length,
+      }))
+      .filter((entry) => entry.count > 0 || entry.size === selectedSize);
 
     return matching;
-  }, [products, facetPredicates, selectedSize]);
+  }, [products, facetPredicates, selectedSize, isAccessories]);
 
   // Dynamic Color Swatch facets with live cross-filtered counts
   const colorFacets = useMemo(() => {
@@ -702,100 +732,112 @@ export const ReadyMadeCatalogPage: React.FC = () => {
       {/* Filter and Search Controls */}
       <div className="space-y-2">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-1.5 sm:gap-2 bg-cream-50 p-1.5 sm:px-3 sm:py-2 rounded-xl border border-cream-300 shadow-xs">
-          {/* Primary Gender Switcher Tabs */}
-          <div
-            className="flex items-center bg-cream-200 p-0.5 rounded-lg border border-cream-300 w-full lg:w-auto gap-0.5 shrink-0 overflow-x-auto no-scrollbar"
-            role="tablist"
-            aria-label="পোশাক ক্যাটাগরি ফিল্টার"
-          >
-            <button
-              onClick={() => handleSelectGender('all')}
-              role="tab"
-              aria-selected={selectedGender === 'all'}
-              className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                selectedGender === 'all'
-                  ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
-                  : 'text-purple-950 hover:text-purple-900'
-              }`}
-            >
-              <span className="whitespace-nowrap">{t('All', 'সব')}</span>
-              <span
-                className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
-                  selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
-                }`}
-              >
-                {genderCounts.all}
+          {/* Primary Gender Switcher Tabs (Clothes) or Department Title (Accessories) */}
+          {isAccessories ? (
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-cream-200 border border-cream-300 shrink-0">
+              <Briefcase className="w-3.5 h-3.5 text-purple-950 shrink-0" />
+              <span className="text-xs font-bold text-purple-950 whitespace-nowrap">
+                {t('Accessories', 'অ্যাক্সেসরিজ')}
               </span>
-            </button>
-
-            {genderCounts.men > 0 && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-purple-950 text-cream-50 tabular-nums leading-none">
+                {products.length}
+              </span>
+            </div>
+          ) : (
+            <div
+              className="flex items-center bg-cream-200 p-0.5 rounded-lg border border-cream-300 w-full lg:w-auto gap-0.5 shrink-0 overflow-x-auto no-scrollbar"
+              role="tablist"
+              aria-label="পোশাক ক্যাটাগরি ফিল্টার"
+            >
               <button
-                onClick={() => handleSelectGender('men')}
+                onClick={() => handleSelectGender('all')}
                 role="tab"
-                aria-selected={selectedGender === 'men'}
+                aria-selected={selectedGender === 'all'}
                 className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                  selectedGender === 'men'
+                  selectedGender === 'all'
                     ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                     : 'text-purple-950 hover:text-purple-900'
                 }`}
               >
-                <Shirt className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
-                <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
+                <span className="whitespace-nowrap">{t('All', 'সব')}</span>
                 <span
                   className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
-                    selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                    selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                   }`}
                 >
-                  {genderCounts.men}
+                  {genderCounts.all}
                 </span>
               </button>
-            )}
 
-            {genderCounts.women > 0 && (
-              <button
-                onClick={() => handleSelectGender('women')}
-                role="tab"
-                aria-selected={selectedGender === 'women'}
-                className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                  selectedGender === 'women'
-                    ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
-                    : 'text-purple-950 hover:text-purple-900'
-                }`}
-              >
-                <Sparkles className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'women' ? 'text-cream-50' : 'text-purple-950'}`} />
-                <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
-                <span
-                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
-                    selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+              {genderCounts.men > 0 && (
+                <button
+                  onClick={() => handleSelectGender('men')}
+                  role="tab"
+                  aria-selected={selectedGender === 'men'}
+                  className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                    selectedGender === 'men'
+                      ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                      : 'text-purple-950 hover:text-purple-900'
                   }`}
                 >
-                  {genderCounts.women}
-                </span>
-              </button>
-            )}
+                  <Shirt className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
+                  <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
+                  <span
+                    className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                      selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                    }`}
+                  >
+                    {genderCounts.men}
+                  </span>
+                </button>
+              )}
 
-            {genderCounts.kids > 0 && (
-              <button
-                onClick={() => handleSelectGender('kids')}
-                role="tab"
-                aria-selected={selectedGender === 'kids'}
-                className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
-                  selectedGender === 'kids'
-                    ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
-                    : 'text-purple-950 hover:text-purple-900'
-                }`}
-              >
-                <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
-                <span
-                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
-                    selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+              {genderCounts.women > 0 && (
+                <button
+                  onClick={() => handleSelectGender('women')}
+                  role="tab"
+                  aria-selected={selectedGender === 'women'}
+                  className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                    selectedGender === 'women'
+                      ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                      : 'text-purple-950 hover:text-purple-900'
                   }`}
                 >
-                  {genderCounts.kids}
-                </span>
-              </button>
-            )}
-          </div>
+                  <Sparkles className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'women' ? 'text-cream-50' : 'text-purple-950'}`} />
+                  <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
+                  <span
+                    className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                      selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                    }`}
+                  >
+                    {genderCounts.women}
+                  </span>
+                </button>
+              )}
+
+              {genderCounts.kids > 0 && (
+                <button
+                  onClick={() => handleSelectGender('kids')}
+                  role="tab"
+                  aria-selected={selectedGender === 'kids'}
+                  className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                    selectedGender === 'kids'
+                      ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
+                      : 'text-purple-950 hover:text-purple-900'
+                  }`}
+                >
+                  <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
+                  <span
+                    className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                      selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                    }`}
+                  >
+                    {genderCounts.kids}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Search Input, Sort, Stock & More Filters Controls */}
           <div className="grid grid-cols-[minmax(0,1.4fr)_auto_auto] gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-1.5 flex-1 lg:justify-end">
@@ -805,7 +847,11 @@ export const ReadyMadeCatalogPage: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('Search Panjabi, Saree, Color...', 'পাঞ্জাবি, শাড়ি বা রঙ খুঁজুন...')}
+                placeholder={
+                  isAccessories
+                    ? t('Search Wallet, Bag, Belt, Color...', 'ওয়ালেট, ব্যাগ, বেল্ট বা রঙ খুঁজুন...')
+                    : t('Search Panjabi, Saree, Color...', 'পাঞ্জাবি, শাড়ি বা রঙ খুঁজুন...')
+                }
                 className="w-full h-9 sm:h-[34px] pl-8 pr-8 py-1 text-xs sm:text-[13px] rounded-lg border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-all"
               />
               {searchQuery && (
@@ -899,7 +945,9 @@ export const ReadyMadeCatalogPage: React.FC = () => {
                 : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
             }`}
           >
-            {selectedGender === 'men'
+            {isAccessories
+              ? t('All Accessories', 'সব অ্যাক্সেসরিজ')
+              : selectedGender === 'men'
               ? t("All Men's", 'সব পুরুষ')
               : selectedGender === 'women'
               ? t("All Women's", 'সব নারী')
@@ -1171,12 +1219,14 @@ export const ReadyMadeCatalogPage: React.FC = () => {
 
             <div className="space-y-1.5">
               <h3 className="text-lg font-bold text-purple-950">
-                {t('Ready-Made Catalog Unavailable', 'রেডিমেড ক্যাটালগ লোড করা যায়নি')}
+                {isAccessories
+                  ? t('Accessories Catalog Unavailable', 'অ্যাক্সেসরিজ ক্যাটালগ লোড করা যায়নি')
+                  : t('Ready-Made Catalog Unavailable', 'রেডিমেড ক্যাটালগ লোড করা যায়নি')}
               </h3>
               <p className="text-xs text-rose-700 font-medium">{error}</p>
               <p className="text-xs text-[#434C5E] leading-relaxed max-w-md mx-auto pt-1">
                 {t(
-                  'We are unable to connect to the Ready-Made product inventory service right now. Please verify your connection or retry.',
+                  'We are unable to connect to the product inventory service right now. Please verify your connection or retry.',
                   'এই মুহূর্তে আমাদের পণ্য সার্ভারের সাথে সংযোগ স্থাপন করা সম্ভব হয়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন।'
                 )}
               </p>
@@ -1192,10 +1242,12 @@ export const ReadyMadeCatalogPage: React.FC = () => {
               </button>
 
               <button
-                onClick={() => navigate('/catalog')}
+                onClick={() => navigate(isAccessories ? '/ready-made' : '/catalog')}
                 className="w-full sm:w-auto px-5 py-2.5 bg-cream-200 hover:bg-cream-300 text-purple-950 rounded-xl text-xs font-bold transition-colors cursor-pointer min-h-[42px]"
               >
-                {t('Go to Bespoke Tailoring', 'কাস্টম টেইলারিংয়ে যান')}
+                {isAccessories
+                  ? t('Browse Clothes Collection', 'পোশাক কালেকশন দেখুন')
+                  : t('Go to Bespoke Tailoring', 'কাস্টম টেইলারিংয়ে যান')}
               </button>
             </div>
           </div>
@@ -1205,27 +1257,36 @@ export const ReadyMadeCatalogPage: React.FC = () => {
         {!loading && !error && products.length === 0 && (
           <div className="bg-cream-50 rounded-2xl border border-cream-300 p-10 sm:p-12 text-center max-w-lg mx-auto my-8 space-y-4 shadow-sm">
             <div className="w-16 h-16 rounded-2xl bg-cream-200 text-purple-950 flex items-center justify-center mx-auto">
-              <Scissors className="w-8 h-8" />
+              {isAccessories ? <Briefcase className="w-8 h-8" /> : <Scissors className="w-8 h-8" />}
             </div>
 
             <div className="space-y-2">
               <h3 className="text-xl font-bold text-purple-950 font-serif-title">
-                {t('Ready-Made Catalog Empty', 'বর্তমানে কোনো রেডিমেড পণ্য নেই')}
+                {isAccessories
+                  ? t('Accessories Collection Coming Soon', 'বর্তমানে কোনো অ্যাক্সেসরিজ পণ্য নেই')
+                  : t('Ready-Made Catalog Empty', 'বর্তমানে কোনো রেডিমেড পণ্য নেই')}
               </h3>
               <p className="text-xs text-[#434C5E] leading-relaxed max-w-md mx-auto">
-                {t(
-                  'Our artisan tailors are currently crafting and restocking the upcoming seasonal ready-to-wear collection. In the meantime, you can order bespoke tailoring made exactly to your measurements.',
-                  'আমাদের কারিগরেরা বর্তমানে পরবর্তী কালেকশনের রেডিমেড পোশাক তৈরিতে ব্যস্ত। আপনি এখনই নিজস্ব মাপে কাস্টম পোশাক তৈরি করে নিতে পারেন।'
-                )}
+                {isAccessories
+                  ? t(
+                      'Our curated leather wallets, bags, belts, and gift accessories are currently being restocked. Meanwhile, explore our ready-to-wear clothes collection.',
+                      'আমাদের লেদার ওয়ালেট, ব্যাগ, বেল্ট ও গিফট অ্যাক্সেসরিজ বর্তমানে রিস্টক করা হচ্ছে। এর মধ্যে আমাদের রেডিমেড পোশাক কালেকশন ঘুরে দেখতে পারেন।'
+                    )
+                  : t(
+                      'Our artisan tailors are currently crafting and restocking the upcoming seasonal ready-to-wear collection. In the meantime, you can order bespoke tailoring made exactly to your measurements.',
+                      'আমাদের কারিগরেরা বর্তমানে পরবর্তী কালেকশনের রেডিমেড পোশাক তৈরিতে ব্যস্ত। আপনি এখনই নিজস্ব মাপে কাস্টম পোশাক তৈরি করে নিতে পারেন।'
+                    )}
               </p>
             </div>
 
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
-                onClick={() => navigate('/catalog')}
+                onClick={() => navigate(isAccessories ? '/ready-made' : '/catalog')}
                 className="w-full sm:w-auto px-6 py-2.5 bg-purple-950 hover:bg-purple-900 text-cream-50 rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer min-h-[42px]"
               >
-                {t('Order Custom Tailored Clothing', 'কাস্টম পোশাকের অর্ডার দিন')}
+                {isAccessories
+                  ? t('Browse Ready-Made Clothes', 'রেডিমেড পোশাক দেখুন')
+                  : t('Order Custom Tailored Clothing', 'কাস্টম পোশাকের অর্ডার দিন')}
               </button>
             </div>
           </div>

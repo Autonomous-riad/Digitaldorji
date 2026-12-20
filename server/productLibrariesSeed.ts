@@ -3,7 +3,27 @@ import {
   ProductLibraryAttribute,
   ProductLibraryCategory
 } from '../src/types/productStudio';
-import { INITIAL_CATEGORIES, INITIAL_CUSTOMIZATION_GROUPS } from './readyMadeData';
+import {
+  INITIAL_CATEGORIES,
+  INITIAL_ACCESSORY_CATEGORIES,
+  INITIAL_CUSTOMIZATION_GROUPS
+} from './readyMadeData';
+
+export function buildDefaultAccessoryCategories(): ProductLibraryCategory[] {
+  return (INITIAL_ACCESSORY_CATEGORIES || []).map((c, idx) => ({
+    id: c.id || `cat-acc-${idx + 1}`,
+    slug: c.slug,
+    name_en: c.name_en,
+    name_bn: c.name_bn,
+    scope: 'accessories' as const,
+    description_en: c.description_en || '',
+    description_bn: c.description_bn || '',
+    icon: c.icon,
+    image_url: c.image_url,
+    sort_order: 40 + idx,
+    active: true
+  }));
+}
 
 export function buildDefaultFabricMaterialCategories(): ProductLibraryCategory[] {
   return [
@@ -267,7 +287,12 @@ export function buildDefaultProductLibraries(): ProductLibraries {
   }));
 
   return {
-    categories: [...readyMadeCats, ...bespokeCats, ...buildDefaultFabricMaterialCategories()],
+    categories: [
+      ...readyMadeCats,
+      ...buildDefaultAccessoryCategories(),
+      ...bespokeCats,
+      ...buildDefaultFabricMaterialCategories()
+    ],
     sizes: defaultSizes,
     colors: defaultColors,
     design_templates: defaultDesignTemplates,

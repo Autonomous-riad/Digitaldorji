@@ -49,6 +49,7 @@ type FabricAttrSubGroup = 'fabric_pattern' | 'fabric_season' | 'fabric_opacity';
 const SCOPE_LABELS: Record<LibraryScope, { en: string; bn: string }> = {
   all: { en: 'All Products', bn: 'সব প্রোডাক্ট' },
   ready_made: { en: 'Ready-Made', bn: 'রেডিমেড' },
+  accessories: { en: 'Accessories', bn: 'অ্যাক্সেসরিজ' },
   bespoke: { en: 'Bespoke', bn: 'কাস্টম টেইলারিং' },
   fabric: { en: 'Fabrics', bn: 'কাপড়' }
 };
@@ -644,6 +645,7 @@ export const ProductLibrariesManager: React.FC<ProductLibrariesManagerProps> = (
                   >
                     <option value="all">{t('All Products', 'সব প্রোডাক্ট')}</option>
                     <option value="ready_made">{t('Ready-Made', 'রেডিমেড')}</option>
+                    <option value="accessories">{t('Accessories', 'অ্যাক্সেসরিজ')}</option>
                     <option value="bespoke">{t('Bespoke Garments', 'কাস্টম পোশাক')}</option>
                     <option value="fabric">{t('Fabrics', 'কাপড়')}</option>
                   </select>

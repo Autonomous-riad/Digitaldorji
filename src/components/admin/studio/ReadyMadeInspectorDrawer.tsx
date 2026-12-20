@@ -17,7 +17,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { ReadyMadeProduct, SizeChartEntry } from '../../../types/readyMade';
+import { ProductDepartment, ReadyMadeProduct, SizeChartEntry } from '../../../types/readyMade';
 import { LibraryUsageSummary, ProductLibraries } from '../../../types/productStudio';
 import { productStudioApi, uploadApi } from '../../../services/api';
 import { useTailor } from '../../../context/TailorContext';
@@ -30,6 +30,7 @@ import { NumericInput } from '../../common/NumericInput';
 
 interface ReadyMadeInspectorDrawerProps {
   product: ReadyMadeProduct | null; // null = create new
+  defaultDepartment?: ProductDepartment;
   libraries: ProductLibraries;
   usage?: LibraryUsageSummary | null;
   canCreateOptions?: boolean;
@@ -76,8 +77,18 @@ const READY_MADE_IMAGE_PRESETS = [
   { name: 'Kids Festive Suit', url: '/images/ready-made/kids-wear-front.jpg' }
 ];
 
+const ACCESSORY_IMAGE_PRESETS = [
+  { name: 'Leather Bifold Wallet', url: '/images/accessories/wallet.jpg' },
+  { name: 'Leather Messenger Bag', url: '/images/accessories/messenger-bag.jpg' },
+  { name: 'Formal Dress Belt', url: '/images/accessories/leather-belt.jpg' },
+  { name: 'Luxury Gift Set', url: '/images/accessories/gift-set.jpg' }
+];
+
+const ACCESSORY_OPTION_CODES = ['Standard', '32', '34', '36', '38', '40', '15 inch', 'Gift Box'];
+
 export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> = ({
   product,
+  defaultDepartment = 'ready_made',
   libraries,
   usage,
   canCreateOptions,
@@ -96,6 +107,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   const canOpenManage = effectiveCanCreate || effectiveCanEdit || effectiveCanDelete;
 
   const isEditing = Boolean(product?.id);
+  const [department, setDepartment] = useState<ProductDepartment>(product?.department || defaultDepartment);
+  const isAccessory = department === 'accessories';
   const [activeTab, setActiveTab] = useState<DrawerTab>('identity');
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -110,9 +123,14 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   const availableCategories = useMemo(
     () =>
       (libraries.categories || [])
-        .filter((c) => (c.scope === 'ready_made' || c.scope === 'all') && c.active !== false)
+        .filter((c) => {
+          if (c.active === false) return false;
+          return isAccessory
+            ? c.scope === 'accessories' || c.scope === 'all'
+            : c.scope === 'ready_made' || c.scope === 'all';
+        })
         .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0)),
-    [libraries.categories]
+    [libraries.categories, isAccessory]
   );
 
   const availableDesigns = useMemo(
@@ -124,7 +142,11 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   const [nameEn, setNameEn] = useState(product?.name_en || '');
   const [nameBn, setNameBn] = useState(product?.name_bn || '');
   const [slug, setSlug] = useState(product?.slug || '');
-  const [category, setCategory] = useState(product?.category || availableCategories[0]?.name_en || 'Panjabi');
+  const [category, setCategory] = useState(
+    product?.category ||
+      availableCategories[0]?.name_en ||
+      (defaultDepartment === 'accessories' ? 'Wallets' : 'Panjabi')
+  );
   const [status, setStatus] = useState<'published' | 'draft' | 'archived'>(product?.status || 'published');
   const [featured, setFeatured] = useState(Boolean(product?.featured));
   const [descriptionEn, setDescriptionEn] = useState(product?.description_en || '');
@@ -132,7 +154,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   const [fabricDescription, setFabricDescription] = useState(product?.fabric_description || '');
   const [careInstructions, setCareInstructions] = useState(product?.care_instructions || '');
 
-  const [basePrice, setBasePrice] = useState(String(product?.base_price ?? 1850));
+  const [basePrice, setBasePrice] = useState(String(product?.base_price ?? (defaultDepartment === 'accessories' ? 1450 : 1850)));
   const [salePrice, setSalePrice] = useState(product?.sale_price ? String(product.sale_price) : '');
   const [deliveryDays, setDeliveryDays] = useState(product?.delivery_time_days || '24-48 hours');
   const [readyToShip, setReadyToShip] = useState(product?.ready_to_ship !== false);
@@ -157,7 +179,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   // Matrix Builder selections
   const [selectedSizes, setSelectedSizes] = useState<string[]>(() => {
     const existing = Array.from(new Set((product?.variants || []).map((v) => v.size)));
-    return existing.length > 0 ? existing : ['M', 'L', 'XL'];
+    if (existing.length > 0) return existing;
+    return defaultDepartment === 'accessories' ? ['Standard'] : ['M', 'L', 'XL'];
   });
   const [selectedColorIds, setSelectedColorIds] = useState<string[]>(() => {
     const existingNames = new Set((product?.variants || []).map((v) => v.color.toLowerCase()));
@@ -245,8 +268,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 
     setVariants(nextRows);
 
-    // Also auto-populate empty Size Chart rows from Shared Size Library defaults
-    if (sizeChart.length === 0) {
+    // Also auto-populate empty Size Chart rows from Shared Size Library defaults (clothes only)
+    if (!isAccessory && sizeChart.length === 0) {
       const autoChart = selectedSizes.map((code, idx) => {
         const libSz = (libraries.sizes || []).find((s) => s.code === code);
         return {
@@ -369,6 +392,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
       const cleanSizeChart: SizeChartEntry[] = sizeChart.map(({ _rowId, ...rest }) => rest);
 
       const payload: Record<string, any> = {
+        department,
         name_en: nameEn.trim(),
         name_bn: nameBn.trim() || nameEn.trim(),
         slug: slug.trim() || undefined,
@@ -388,17 +412,28 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         return_policy_bn: returnPolicyBn.trim(),
         size_chart: cleanSizeChart,
         customization_group_ids: customizationGroupIds,
-        primary_image: cleanImages.find((i) => i.is_primary)?.image_url || cleanImages[0]?.image_url || '/images/ready-made/panjabi-front.jpg',
+        primary_image:
+          cleanImages.find((i) => i.is_primary)?.image_url ||
+          cleanImages[0]?.image_url ||
+          (isAccessory ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg'),
         images: cleanImages,
         variants: cleanVariants
       };
 
       if (isEditing && product?.id) {
         await productStudioApi.updateReadyMadeProduct(product.id, payload);
-        toast.success(t('Ready-Made product saved & live.', 'রেডিমেড প্রোডাক্ট সেভ হয়েছে।'));
+        toast.success(
+          isAccessory
+            ? t('Accessory saved & live.', 'অ্যাক্সেসরিজ সেভ হয়েছে।')
+            : t('Ready-Made product saved & live.', 'রেডিমেড প্রোডাক্ট সেভ হয়েছে।')
+        );
       } else {
         await productStudioApi.createReadyMadeProduct(payload);
-        toast.success(t('New Ready-Made product created.', 'নতুন রেডিমেড প্রোডাক্ট তৈরি হয়েছে।'));
+        toast.success(
+          isAccessory
+            ? t('New accessory created.', 'নতুন অ্যাক্সেসরিজ তৈরি হয়েছে।')
+            : t('New Ready-Made product created.', 'নতুন রেডিমেড প্রোডাক্ট তৈরি হয়েছে।')
+        );
       }
       onSaved();
       onClose();
@@ -445,7 +480,14 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
             </button>
             <div className="min-w-0">
               <h2 className="text-base font-bold text-[#0F172A] truncate">
-                {nameEn.trim() || (isEditing ? t('Edit Ready-Made Product', 'প্রোডাক্ট এডিট') : t('New Ready-Made Product', 'নতুন রেডিমেড প্রোডাক্ট'))}
+                {nameEn.trim() ||
+                  (isAccessory
+                    ? isEditing
+                      ? t('Edit Accessory', 'অ্যাক্সেসরিজ এডিট')
+                      : t('New Accessory', 'নতুন অ্যাক্সেসরিজ')
+                    : isEditing
+                    ? t('Edit Ready-Made Product', 'প্রোডাক্ট এডিট')
+                    : t('New Ready-Made Product', 'নতুন রেডিমেড প্রোডাক্ট'))}
               </h2>
               <div className="flex items-center gap-2 text-xs text-[#475569] mt-0.5 flex-wrap">
                 <span>{category}</span>
@@ -468,7 +510,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                 type="button"
                 onClick={() => {
                   onClose();
-                  navigate(`/ready-made/${product.slug}`);
+                  navigate(isAccessory ? `/accessories/${product.slug}` : `/ready-made/${product.slug}`);
                 }}
                 className="px-2.5 py-1.5 text-[11px] font-semibold border border-[#C5CBD4] bg-[#FCFBF8] hover:border-[#1E293B] text-[#0F172A] rounded-lg inline-flex items-center gap-1 cursor-pointer shrink-0"
                 title={t('View on Storefront', 'স্টোরফ্রন্টে দেখুন')}
@@ -536,7 +578,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                     required
                     value={nameEn}
                     onChange={(e) => setNameEn(e.target.value)}
-                    placeholder="e.g., Royal Silk Eid Panjabi"
+                    placeholder={isAccessory ? 'e.g., Classic Full-Grain Bifold Wallet' : 'e.g., Royal Silk Eid Panjabi'}
                     className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1E293B]/20"
                   />
                 </div>
@@ -546,13 +588,38 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                     type="text"
                     value={nameBn}
                     onChange={(e) => setNameBn(e.target.value)}
-                    placeholder="যেমন: রয়্যাল সিল্ক ঈদ পাঞ্জাবি"
+                    placeholder={isAccessory ? 'যেমন: ক্লাসিক ফুল-গ্রেইন লেদার ওয়ালেট' : 'যেমন: রয়্যাল সিল্ক ঈদ পাঞ্জাবি'}
                     className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#1E293B]/20"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Department', 'বিভাগ')}</label>
+                  <select
+                    value={department}
+                    onChange={(e) => {
+                      const nextDept = e.target.value as ProductDepartment;
+                      setDepartment(nextDept);
+                      const nextCats = (libraries.categories || [])
+                        .filter((c) => {
+                          if (c.active === false) return false;
+                          return nextDept === 'accessories'
+                            ? c.scope === 'accessories' || c.scope === 'all'
+                            : c.scope === 'ready_made' || c.scope === 'all';
+                        })
+                        .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+                      if (!nextCats.some((c) => c.name_en === category)) {
+                        setCategory(nextCats[0]?.name_en || (nextDept === 'accessories' ? 'Wallets' : 'Panjabi'));
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
+                  >
+                    <option value="ready_made">{t('Clothes (Ready-Made)', 'পোশাক (রেডিমেড)')}</option>
+                    <option value="accessories">{t('Accessories', 'অ্যাক্সেসরিজ')}</option>
+                  </select>
+                </div>
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <label className="block font-semibold text-[#0F172A]">{t('Category (Shared Library)', 'ক্যাটাগরি')}</label>
@@ -637,22 +704,34 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Fabric & Material Notes', 'কাপড়ের বিবরণ')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">
+                    {isAccessory ? t('Material & Craft Notes', 'উপাদান ও কারুকাজের বিবরণ') : t('Fabric & Material Notes', 'কাপড়ের বিবরণ')}
+                  </label>
                   <input
                     type="text"
                     value={fabricDescription}
                     onChange={(e) => setFabricDescription(e.target.value)}
-                    placeholder="e.g., 100% Pure Egyptian Cotton, Breathable"
+                    placeholder={
+                      isAccessory
+                        ? 'e.g., Full-grain cowhide leather, brushed brass hardware'
+                        : 'e.g., 100% Pure Egyptian Cotton, Breathable'
+                    }
                     className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Wash & Care Instructions', 'ধোয়া ও যত্নের নির্দেশনা')}</label>
+                  <label className="block font-semibold text-[#0F172A] mb-1">
+                    {isAccessory ? t('Care Instructions', 'যত্নের নির্দেশনা') : t('Wash & Care Instructions', 'ধোয়া ও যত্নের নির্দেশনা')}
+                  </label>
                   <input
                     type="text"
                     value={careInstructions}
                     onChange={(e) => setCareInstructions(e.target.value)}
-                    placeholder="e.g., Dry clean or gentle cold wash"
+                    placeholder={
+                      isAccessory
+                        ? 'e.g., Wipe with soft dry cloth; condition leather quarterly'
+                        : 'e.g., Dry clean or gentle cold wash'
+                    }
                     className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   />
                 </div>
@@ -763,19 +842,29 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   </div>
                 </div>
 
-                {/* Size Pickers */}
+                {/* Size / Option Pickers */}
                 <div>
-                  <span className="block text-[11px] font-semibold text-[#334155] mb-1.5">{t('1. Select Sizes', '১. সাইজ বেছে নিন')}</span>
+                  <span className="block text-[11px] font-semibold text-[#334155] mb-1.5">
+                    {isAccessory ? t('1. Select Size / Option', '১. সাইজ বা অপশন বেছে নিন') : t('1. Select Sizes', '১. সাইজ বেছে নিন')}
+                  </span>
                   <div className="flex flex-wrap gap-1.5">
-                    {(libraries.sizes || []).filter((s) => s.active !== false).map((sz) => {
-                      const active = selectedSizes.includes(sz.code);
+                    {(isAccessory
+                      ? Array.from(
+                          new Set([
+                            ...ACCESSORY_OPTION_CODES,
+                            ...(libraries.sizes || []).filter((s) => s.active !== false).map((s) => s.code)
+                          ])
+                        )
+                      : (libraries.sizes || []).filter((s) => s.active !== false).map((s) => s.code)
+                    ).map((code) => {
+                      const active = selectedSizes.includes(code);
                       return (
                         <button
-                          key={sz.id}
+                          key={code}
                           type="button"
                           onClick={() =>
                             setSelectedSizes((prev) =>
-                              prev.includes(sz.code) ? prev.filter((x) => x !== sz.code) : [...prev, sz.code]
+                              prev.includes(code) ? prev.filter((x) => x !== code) : [...prev, code]
                             )
                           }
                           className={`px-2.5 py-1 rounded-md text-xs font-mono font-semibold border transition-colors cursor-pointer ${
@@ -784,7 +873,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                               : 'bg-[#FCFBF8] text-[#0F172A] border-[#C5CBD4] hover:bg-[#EFECE6]'
                           }`}
                         >
-                          {sz.code}
+                          {code}
                         </button>
                       );
                     })}
@@ -837,7 +926,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                         {
                           _rowId: newId,
                           sku: `SKU-${Date.now().toString(36).slice(-4).toUpperCase()}`,
-                          size: 'M',
+                          size: isAccessory ? 'Standard' : 'M',
                           color: 'Custom',
                           color_code: '#1B2A4A',
                           price_adjustment: 0,
@@ -1296,10 +1385,10 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               <div className="pt-3 border-t border-[#DCE0E6] space-y-2">
                 <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-[#334155]" />
-                  <span>{t('Quick Atelier Presets', 'স্টুডিও প্রিসেট ছবি')}</span>
+                  <span>{isAccessory ? t('Quick Accessory Studio Presets', 'অ্যাক্সেসরিজ স্টুডিও প্রিসেট ছবি') : t('Quick Atelier Presets', 'স্টুডিও প্রিসেট ছবি')}</span>
                 </h4>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                  {READY_MADE_IMAGE_PRESETS.map((preset) => (
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                  {(isAccessory ? ACCESSORY_IMAGE_PRESETS : READY_MADE_IMAGE_PRESETS).map((preset) => (
                     <button
                       key={preset.url}
                       type="button"
@@ -1336,7 +1425,13 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               className="flex-1 sm:flex-none min-h-[44px] px-5 py-2 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-              <span>{isEditing ? t('Save Changes', 'পরিবর্তন সেভ করুন') : t('Create Product', 'প্রোডাক্ট তৈরি করুন')}</span>
+              <span>
+                {isEditing
+                  ? t('Save Changes', 'পরিবর্তন সেভ করুন')
+                  : isAccessory
+                  ? t('Create Accessory', 'অ্যাক্সেসরিজ তৈরি করুন')
+                  : t('Create Product', 'প্রোডাক্ট তৈরি করুন')}
+              </span>
             </button>
           </div>
         </div>
@@ -1394,13 +1489,18 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
       {/* Inline Category Manager Modal */}
       {manageCategoryOpen && (
         <LibraryOptionsManagerModal
-          title={t('Manage Ready-Made Categories', 'রেডিমেড ক্যাটাগরি ম্যানেজ করুন')}
-          subtitle={t(
-            'Add, rename, or safely delete ready-made product categories.',
-            'রেডিমেড প্রোডাক্টের ক্যাটাগরি যোগ, এডিট বা মুছুন।'
-          )}
+          title={
+            isAccessory
+              ? t('Manage Accessory Categories', 'অ্যাক্সেসরিজ ক্যাটাগরি ম্যানেজ করুন')
+              : t('Manage Ready-Made Categories', 'রেডিমেড ক্যাটাগরি ম্যানেজ করুন')
+          }
+          subtitle={
+            isAccessory
+              ? t('Add, rename, or safely delete accessory categories.', 'অ্যাক্সেসরিজের ক্যাটাগরি যোগ, এডিট বা মুছুন।')
+              : t('Add, rename, or safely delete ready-made product categories.', 'রেডিমেড প্রোডাক্টের ক্যাটাগরি যোগ, এডিট বা মুছুন।')
+          }
           mode="category"
-          categoryScope="ready_made"
+          categoryScope={isAccessory ? 'accessories' : 'ready_made'}
           libraries={libraries}
           usage={usage}
           canCreate={effectiveCanCreate}

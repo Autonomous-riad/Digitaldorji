@@ -17,6 +17,7 @@ export type OptionGroupType =
   | 'gift_packaging'
   | 'special_instructions';
 
+export type ProductDepartment = 'ready_made' | 'accessories';
 export type ProductStatus = 'published' | 'draft' | 'archived';
 export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
 
@@ -82,6 +83,7 @@ export interface SizeChartEntry {
 export interface ReadyMadeProduct {
   id: string;
   slug: string;
+  department?: ProductDepartment;
   category: string;
   category_slug: string;
   name_en: string;
@@ -120,6 +122,7 @@ export interface ReadyMadeProduct {
 export interface ReadyMadeCategory {
   id: string;
   slug: string;
+  department?: ProductDepartment;
   name_en: string;
   name_bn: string;
   icon?: string;

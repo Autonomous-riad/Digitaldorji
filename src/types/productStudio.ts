@@ -1,6 +1,6 @@
 import { OptionGroupType, SizeChartEntry } from './readyMade';
 
-export type LibraryScope = 'all' | 'ready_made' | 'bespoke' | 'fabric';
+export type LibraryScope = 'all' | 'ready_made' | 'accessories' | 'bespoke' | 'fabric';
 
 export interface ProductLibraryCategory {
   id: string;

@@ -43,6 +43,10 @@ const CATEGORY_BN_MAP: Record<string, string> = {
   saree: 'শাড়ি',
   'hijab-dupatta': 'হিজাব / ওড়না',
   'kids-wear': 'ছোটদের পোশাক',
+  wallets: 'ওয়ালেট / মানিব্যাগ',
+  bags: 'ব্যাগ',
+  belts: 'বেল্ট',
+  'gift-accessories': 'গিফট অ্যাক্সেসরিজ',
 };
 
 function getVariantAvailableStock(variant?: ProductVariant | null): number {
@@ -101,7 +105,11 @@ export const ReadyMadeDetailPage: React.FC = () => {
         setProduct(prod);
 
         // Pre-select first image
-        const img = prod.primary_image || prod.images?.[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
+        const fallbackImg =
+          prod.department === 'accessories' || currentPath.startsWith('/accessories')
+            ? '/images/accessories/wallet.jpg'
+            : '/images/ready-made/panjabi-front.jpg';
+        const img = prod.primary_image || prod.images?.[0]?.image_url || fallbackImg;
         setActiveImage(img);
 
         // Pre-select first available size and color with real stock
@@ -153,13 +161,19 @@ export const ReadyMadeDetailPage: React.FC = () => {
     }
   }, [currentStock, quantity]);
 
+  const isAccessoryRoute = currentPath.startsWith('/accessories') || product?.department === 'accessories';
+  const catalogBasePath = isAccessoryRoute ? '/accessories' : '/ready-made';
+  const fallbackImage = isAccessoryRoute ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg';
+
   if (loading) {
     return (
       <div className="min-h-screen bg-cream-100 flex items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3">
           <div className="w-10 h-10 border-4 border-purple-950 border-t-transparent rounded-full animate-spin" />
           <p className="text-sm font-semibold text-purple-950/70">
-            {t('Loading Ready-Made Garment...', 'পোশাকের বিবরণ লোড হচ্ছে...')}
+            {isAccessoryRoute
+              ? t('Loading Accessory Details...', 'অ্যাক্সেসরিজের বিবরণ লোড হচ্ছে...')
+              : t('Loading Ready-Made Garment...', 'পোশাকের বিবরণ লোড হচ্ছে...')}
           </p>
         </div>
       </div>
@@ -176,16 +190,23 @@ export const ReadyMadeDetailPage: React.FC = () => {
           </h2>
           <p className="text-xs text-[#434C5E]">
             {error ||
-              t(
-                'The requested ready-made item could not be retrieved.',
-                'অনুরোধকৃত রেডিমেড পণ্যটি খুঁজে পাওয়া যায়নি।'
-              )}
+              (isAccessoryRoute
+                ? t(
+                    'The requested accessory could not be retrieved.',
+                    'অনুরোধকৃত অ্যাক্সেসরিজ পণ্যটি খুঁজে পাওয়া যায়নি।'
+                  )
+                : t(
+                    'The requested ready-made item could not be retrieved.',
+                    'অনুরোধকৃত রেডিমেড পণ্যটি খুঁজে পাওয়া যায়নি।'
+                  ))}
           </p>
           <button
-            onClick={() => goBack(getCatalogUrl('/ready-made'))}
+            onClick={() => goBack(getCatalogUrl(catalogBasePath))}
             className="px-5 py-2.5 bg-purple-950 text-cream-50 rounded-xl text-xs font-bold hover:bg-purple-900 transition-colors cursor-pointer min-h-[42px]"
           >
-            {t('Return to Clothes Catalog', 'পোশাক ক্যাটালগে ফিরুন')}
+            {isAccessoryRoute
+              ? t('Return to Accessories Catalog', 'অ্যাক্সেসরিজ ক্যাটালগে ফিরুন')
+              : t('Return to Clothes Catalog', 'পোশাক ক্যাটালগে ফিরুন')}
           </button>
         </div>
       </div>
@@ -193,6 +214,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
   }
 
   const variants = product.variants || [];
+  const hasSizeChart = Array.isArray(product.size_chart) && product.size_chart.length > 0;
   const stockStatus = getReadyMadeAvailabilityStatus(
     currentStock,
     activeVariant?.low_stock_threshold ?? 5
@@ -340,7 +362,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 text-xs text-[#434C5E] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button
             type="button"
-            onClick={() => goBack(getCatalogUrl('/ready-made'))}
+            onClick={() => goBack(getCatalogUrl(catalogBasePath))}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 mr-1 rounded-lg bg-cream-200 hover:bg-cream-300 text-purple-950 font-semibold transition-colors shrink-0 cursor-pointer min-h-[32px]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -354,10 +376,10 @@ export const ReadyMadeDetailPage: React.FC = () => {
           </button>
           <ChevronRight className="hidden sm:inline w-3 h-3 text-purple-950/40 shrink-0" />
           <button
-            onClick={() => navigate(getCatalogUrl('/ready-made'))}
+            onClick={() => navigate(getCatalogUrl(catalogBasePath))}
             className="hover:text-purple-950 transition-colors cursor-pointer shrink-0 font-medium"
           >
-            {t('Clothes', 'পোশাক')}
+            {isAccessoryRoute ? t('Accessories', 'অ্যাক্সেসরিজ') : t('Clothes', 'পোশাক')}
           </button>
           <ChevronRight className="w-3 h-3 text-purple-950/40 shrink-0" />
           <span className="text-purple-950/80 font-medium shrink-0">{localizedCategory}</span>
@@ -384,7 +406,11 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-center group-hover:scale-102 transition-transform duration-500"
                 onError={(e) => {
-                  (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg';
+                  const img = e.currentTarget;
+                  if (!img.dataset.fallbackApplied) {
+                    img.dataset.fallbackApplied = '1';
+                    img.src = fallbackImage;
+                  }
                 }}
               />
 
@@ -459,7 +485,11 @@ export const ReadyMadeDetailPage: React.FC = () => {
                         referrerPolicy="no-referrer"
                         className="max-h-[65dvh] w-auto max-w-full object-contain rounded-xl border border-cream-300 bg-white shadow-xs"
                         onError={(e) => {
-                          (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg';
+                          const img = e.currentTarget;
+                          if (!img.dataset.fallbackApplied) {
+                            img.dataset.fallbackApplied = '1';
+                            img.src = fallbackImage;
+                          }
                         }}
                       />
                     </div>
@@ -512,7 +542,11 @@ export const ReadyMadeDetailPage: React.FC = () => {
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                       onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg';
+                        const img = e.currentTarget;
+                        if (!img.dataset.fallbackApplied) {
+                          img.dataset.fallbackApplied = '1';
+                          img.src = fallbackImage;
+                        }
                       }}
                     />
                   </button>
@@ -607,21 +641,26 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Size Selector */}
+              {/* Size / Option Selector */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-purple-950 tracking-wide">
-                    {t('Select Size', 'সাইজ নির্বাচন করুন')}:{' '}
+                    {isAccessoryRoute
+                      ? t('Select Size / Edition', 'সাইজ / সংস্করণ নির্বাচন করুন')
+                      : t('Select Size', 'সাইজ নির্বাচন করুন')}
+                    :{' '}
                     <strong className="text-purple-950">{selectedSize}</strong>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => setSizeChartOpen(true)}
-                    className="text-xs text-purple-900 hover:text-purple-950 font-bold flex items-center gap-1 hover:underline cursor-pointer"
-                  >
-                    <Ruler className="w-3.5 h-3.5" />
-                    <span>{t('Size Chart', 'সাইজ চার্ট')}</span>
-                  </button>
+                  {(!isAccessoryRoute || hasSizeChart) && (
+                    <button
+                      type="button"
+                      onClick={() => setSizeChartOpen(true)}
+                      className="text-xs text-purple-900 hover:text-purple-950 font-bold flex items-center gap-1 hover:underline cursor-pointer"
+                    >
+                      <Ruler className="w-3.5 h-3.5" />
+                      <span>{t('Size Chart', 'সাইজ চার্ট')}</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -819,7 +858,9 @@ export const ReadyMadeDetailPage: React.FC = () => {
                       : 'text-purple-950/70 hover:text-purple-950'
                   }`}
                 >
-                  {t('Fabric Specs', 'কাপড়ের বিবরণ')}
+                  {isAccessoryRoute
+                    ? t('Material & Craft', 'উপাদান ও কারুকাজ')
+                    : t('Fabric Specs', 'কাপড়ের বিবরণ')}
                 </button>
                 <button
                   type="button"
@@ -830,7 +871,9 @@ export const ReadyMadeDetailPage: React.FC = () => {
                       : 'text-purple-950/70 hover:text-purple-950'
                   }`}
                 >
-                  {t('Wash & Care', 'যত্ন নির্দেশিকা')}
+                  {isAccessoryRoute
+                    ? t('Care Guide', 'যত্ন নির্দেশিকা')
+                    : t('Wash & Care', 'যত্ন নির্দেশিকা')}
                 </button>
                 <button
                   type="button"
@@ -858,10 +901,15 @@ export const ReadyMadeDetailPage: React.FC = () => {
                       {lang === 'bn' ? product.return_policy_bn : product.return_policy_en}
                     </p>
                     <p>
-                      {t(
-                        'Our doorstep exchange guarantees a risk-free experience. If the size does not fit comfortably, our courier will swap it for the right size.',
-                        'আমাদের হোম ডেলিভারিতে সাইজ পরিবর্তন সম্পূর্ণ ঝুঁকিমুক্ত। সাইজ না মিললে সহজে এক্সচেঞ্জ করা যাবে।'
-                      )}
+                      {isAccessoryRoute
+                        ? t(
+                            'Every accessory is inspected before dispatch and packed safely for doorstep delivery, with easy replacement if anything is amiss.',
+                            'প্রতিটি অ্যাক্সেসরিজ ডেলিভারির আগে যাচাই করে নিরাপদ প্যাকিংয়ে পাঠানো হয় এবং প্রয়োজনে সহজ রিপ্লেসমেন্ট সুবিধা রয়েছে।'
+                          )
+                        : t(
+                            'Our doorstep exchange guarantees a risk-free experience. If the size does not fit comfortably, our courier will swap it for the right size.',
+                            'আমাদের হোম ডেলিভারিতে সাইজ পরিবর্তন সম্পূর্ণ ঝুঁকিমুক্ত। সাইজ না মিললে সহজে এক্সচেঞ্জ করা যাবে।'
+                          )}
                     </p>
                   </div>
                 )}
@@ -879,15 +927,20 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   {t('You May Also Like', 'সম্পর্কিত আরও কালেকশন')}
                 </h3>
                 <p className="text-xs text-[#434C5E]">
-                  {t(
-                    'Hand-picked complementary garments from the atelier',
-                    'একই ক্যাটাগরির আরও আকর্ষণীয় রেডিমেড পোশাক'
-                  )}
+                  {isAccessoryRoute
+                    ? t(
+                        'Curated leather goods & wardrobe essentials from the atelier',
+                        'অ্যাটেলিয়ারের বাছাইকৃত প্রিমিয়াম অ্যাক্সেসরিজ কালেকশন'
+                      )
+                    : t(
+                        'Hand-picked complementary garments from the atelier',
+                        'একই ক্যাটাগরির আরও আকর্ষণীয় রেডিমেড পোশাক'
+                      )}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/ready-made')}
+                onClick={() => navigate(catalogBasePath)}
                 className="text-xs font-bold text-purple-950 hover:underline shrink-0 cursor-pointer"
               >
                 {t('View All', 'সবগুলো দেখুন')} →

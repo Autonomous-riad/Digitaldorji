@@ -201,6 +201,18 @@ const AppRouterContent: React.FC = () => {
         description: 'রেডি-টু-ওয়্যার প্রিমিয়াম পোশাকের বিবরণ, সাইজ চার্ট ও কাস্টমাইজেশন পছন্দ।',
       };
     }
+    if (currentPath === '/accessories' || currentPath === '/accessories/') {
+      return {
+        title: 'অ্যাক্সেসরিজ কালেকশন (Accessories — Wallets, Bags, Belts) | Digital Dorji',
+        description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট ও গিফট অ্যাক্সেসরিজ কালেকশন। দ্রুত হোম ডেলিভারি।',
+      };
+    }
+    if (currentPath.startsWith('/accessories/')) {
+      return {
+        title: 'প্রিমিয়াম অ্যাক্সেসরিজ | Digital Dorji',
+        description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট ও গিফট অ্যাক্সেসরিজের বিবরণ ও দ্রুত অর্ডার।',
+      };
+    }
     return {
       title: 'Digital Dorji - Bespoke Tailoring & Doorstep Fabric Service',
       description: 'বাংলাদেশের প্রথম ডিজিটাল দর্জি সেবা। হোম পিকআপ, লাইভ ট্র্যাকিং এবং নিখুঁত ফিটিং গ্যারান্টি।',
@@ -504,7 +516,7 @@ const AppRouterContent: React.FC = () => {
           <Header />
           <main className="flex-1 w-full">
             <Suspense fallback={<StorefrontLoadingFallback />}>
-              <ReadyMadeCatalogPage />
+              <ReadyMadeCatalogPage key="ready_made" department="ready_made" />
             </Suspense>
           </main>
           <MobileBottomNav />
@@ -513,6 +525,36 @@ const AppRouterContent: React.FC = () => {
     }
 
     if (currentPath.startsWith('/ready-made/') && currentPath !== '/ready-made/') {
+      return (
+        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead {...seo} />
+          <Header />
+          <main className="flex-1 w-full">
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <ReadyMadeDetailPage />
+            </Suspense>
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
+
+    if (currentPath === '/accessories' || currentPath === '/accessories/') {
+      return (
+        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead {...seo} />
+          <Header />
+          <main className="flex-1 w-full">
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <ReadyMadeCatalogPage key="accessories" department="accessories" />
+            </Suspense>
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
+
+    if (currentPath.startsWith('/accessories/') && currentPath !== '/accessories/') {
       return (
         <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />

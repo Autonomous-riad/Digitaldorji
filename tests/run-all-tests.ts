@@ -5017,6 +5017,220 @@ async function runTests() {
       );
     }
 
+    // ------------------------------------------------------------------
+    // SECTION 20: Accessories Department, Admin CRUD & Mixed Checkout
+    // ------------------------------------------------------------------
+    console.log('\n--- Section 20: Accessories Department, Admin CRUD & Mixed Checkout ---');
+    {
+      // 20.1 Public categories & products filtering by department
+      const accCatsRes = await fetch(`${baseUrl}/api/ready-made/categories?department=accessories`);
+      const accCatsJson = await accCatsRes.json();
+      const accCatSlugs = (accCatsJson.data || []).map((c: any) => c.slug);
+
+      const clothesCatsRes = await fetch(`${baseUrl}/api/ready-made/categories`);
+      const clothesCatsJson = await clothesCatsRes.json();
+      const clothesCatSlugs = (clothesCatsJson.data || []).map((c: any) => c.slug);
+
+      assert(
+        accCatsRes.status === 200 &&
+          ['wallets', 'bags', 'belts', 'gift-accessories'].every((s) => accCatSlugs.includes(s)) &&
+          !accCatSlugs.includes('panjabi') &&
+          clothesCatsRes.status === 200 &&
+          !clothesCatSlugs.includes('wallets') &&
+          !clothesCatSlugs.includes('belts'),
+        'GET /api/ready-made/categories isolates Accessories categories from Ready-Made Clothes categories',
+        `acc=${JSON.stringify(accCatSlugs)}, clothes=${JSON.stringify(clothesCatSlugs)}`
+      );
+
+      const accProdsRes = await fetch(`${baseUrl}/api/ready-made/products?department=accessories`);
+      const accProdsJson = await accProdsRes.json();
+      const accProds = accProdsJson.data || [];
+
+      const clothesProdsRes = await fetch(`${baseUrl}/api/ready-made/products`);
+      const clothesProdsJson = await clothesProdsRes.json();
+      const clothesProds = clothesProdsJson.data || [];
+
+      const firstAcc = accProds[0];
+      const relatedAccRes = firstAcc
+        ? await fetch(`${baseUrl}/api/ready-made/products/${firstAcc.slug}/related`)
+        : null;
+      const relatedAccJson = relatedAccRes ? await relatedAccRes.json() : { data: [] };
+      const relatedAccItems = relatedAccJson.data || [];
+
+      assert(
+        accProdsRes.status === 200 &&
+          accProds.length >= 4 &&
+          accProds.every((p: any) => p.department === 'accessories') &&
+          clothesProdsRes.status === 200 &&
+          clothesProds.length > 0 &&
+          clothesProds.every((p: any) => (p.department || 'ready_made') !== 'accessories') &&
+          relatedAccItems.length > 0 &&
+          relatedAccItems.every((p: any) => p.department === 'accessories' && p.status === 'published'),
+        'GET /api/ready-made/products & /related cleanly separate Accessories from Clothes',
+        `accCount=${accProds.length}, clothesCount=${clothesProds.length}, relatedAcc=${relatedAccItems.length}`
+      );
+
+      // 20.2 Admin RBAC, input validation & Accessories CRUD
+      const adminUser20 = (db.getData().users || []).find((u: any) => u.role === 'admin' && u.active !== false);
+      const adminToken20 = adminUser20 ? createSession(adminUser20 as any) : '';
+
+      const unauthAccRes = await fetch(`${baseUrl}/api/ready-made/admin/products`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name_en: 'Unauth Wallet', department: 'accessories', base_price: 900 }),
+      });
+
+      const invalidDeptRes = await fetch(`${baseUrl}/api/ready-made/admin/products`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken20}` },
+        body: JSON.stringify({ name_en: 'Bad Dept', department: 'electronics', base_price: 900 }),
+      });
+
+      const badImgRes = await fetch(`${baseUrl}/api/ready-made/admin/products`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken20}` },
+        body: JSON.stringify({
+          name_en: 'Unsafe Img Wallet',
+          department: 'accessories',
+          category: 'Wallets',
+          base_price: 900,
+          primary_image: 'javascript:alert(1)',
+        }),
+      });
+
+      const createAccRes = await fetch(`${baseUrl}/api/ready-made/admin/products`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken20}` },
+        body: JSON.stringify({
+          department: 'accessories',
+          name_en: 'Heritage Slim Cardholder',
+          name_bn: 'হেরিটেজ স্লিম কার্ডহোল্ডার',
+          category: 'Wallets',
+          category_slug: 'wallets',
+          status: 'published',
+          base_price: 1150,
+          primary_image: '/images/accessories/wallet.jpg',
+          variants: [
+            {
+              sku: 'ACC-TEST-CARD-BLK',
+              size: 'Standard',
+              color: 'Black',
+              color_code: '#1E293B',
+              price_adjustment: 0,
+              stock_quantity: 12,
+              low_stock_threshold: 3,
+              active: true,
+            },
+          ],
+        }),
+      });
+      const createAccJson = await createAccRes.json();
+      const createdAccId = createAccJson.data?.id;
+
+      const badImgUpdateRes = createdAccId
+        ? await fetch(`${baseUrl}/api/ready-made/admin/products/${createdAccId}/images`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken20}` },
+            body: JSON.stringify({ primary_image: 'javascript:alert(2)' }),
+          })
+        : null;
+
+      const listAccAfterCreate = await (await fetch(`${baseUrl}/api/ready-made/products?department=accessories`)).json();
+      const listClothesAfterCreate = await (await fetch(`${baseUrl}/api/ready-made/products`)).json();
+
+      const delAccRes = createdAccId
+        ? await fetch(`${baseUrl}/api/ready-made/admin/products/${createdAccId}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${adminToken20}` },
+          })
+        : null;
+
+      assert(
+        unauthAccRes.status === 401 &&
+          invalidDeptRes.status === 400 &&
+          badImgRes.status === 400 &&
+          (createAccRes.status === 200 || createAccRes.status === 201) &&
+          createAccJson.data?.department === 'accessories' &&
+          badImgUpdateRes?.status === 400 &&
+          (listAccAfterCreate.data || []).some((p: any) => p.id === createdAccId) &&
+          !(listClothesAfterCreate.data || []).some((p: any) => p.id === createdAccId) &&
+          delAccRes?.status === 200,
+        'Admin Accessories CRUD enforces RBAC, rejects invalid department & unsafe image URLs, and persists under accessories department only',
+        `unauth=${unauthAccRes.status}, badDept=${invalidDeptRes.status}, badImg=${badImgRes.status}, create=${createAccRes.status}, badImgPut=${badImgUpdateRes?.status}, del=${delAccRes?.status}`
+      );
+
+      // 20.3 Shared cart & mixed Clothes + Accessories checkout with combined stock deduction
+      const sampleClothesProd = clothesProds.find((p: any) =>
+        (p.variants || []).some((v: any) => v.active !== false && Number(v.stock_quantity) >= 2)
+      );
+      const sampleClothesVar = sampleClothesProd?.variants?.find(
+        (v: any) => v.active !== false && Number(v.stock_quantity) >= 2
+      );
+      const sampleAccProd = accProds.find((p: any) =>
+        (p.variants || []).some((v: any) => v.active !== false && Number(v.stock_quantity) >= 2)
+      );
+      const sampleAccVar = sampleAccProd?.variants?.find(
+        (v: any) => v.active !== false && Number(v.stock_quantity) >= 2
+      );
+
+      if (sampleClothesProd && sampleClothesVar && sampleAccProd && sampleAccVar) {
+        const clothesStockBefore = Number(
+          db.getProductVariants().find((v: any) => v.id === sampleClothesVar.id)?.stock_quantity || 0
+        );
+        const accStockBefore = Number(
+          db.getProductVariants().find((v: any) => v.id === sampleAccVar.id)?.stock_quantity || 0
+        );
+
+        const mixedAccClothesRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'Mixed Clothes & Accessories Buyer',
+            customer_phone: '01766009988',
+            delivery_address: 'House 20, Oxygen Mor, Chattogram',
+            district: 'Chattogram',
+            thana: 'oxygen_bayazid',
+            area: 'Oxygen Mor',
+            free_pickup_zone_id: 'oxygen_mor',
+            customer_lat: 22.3918,
+            customer_lng: 91.8215,
+            delivery_method: 'standard',
+            payment_method: 'cod',
+            items: [
+              { product_id: sampleClothesProd.id, variant_id: sampleClothesVar.id, quantity: 1 },
+              { product_id: sampleAccProd.id, variant_id: sampleAccVar.id, quantity: 1 },
+            ],
+          }),
+        });
+        const mixedAccClothesJson = await mixedAccClothesRes.json();
+
+        const clothesStockAfter = Number(
+          db.getProductVariants().find((v: any) => v.id === sampleClothesVar.id)?.stock_quantity || 0
+        );
+        const accStockAfter = Number(
+          db.getProductVariants().find((v: any) => v.id === sampleAccVar.id)?.stock_quantity || 0
+        );
+
+        const expectedClothesUnit =
+          (sampleClothesProd.sale_price ?? sampleClothesProd.base_price) + (Number(sampleClothesVar.price_adjustment) || 0);
+        const expectedAccUnit =
+          (sampleAccProd.sale_price ?? sampleAccProd.base_price) + (Number(sampleAccVar.price_adjustment) || 0);
+        const expectedCombinedSubtotal = expectedClothesUnit + expectedAccUnit;
+
+        assert(
+          mixedAccClothesRes.status === 200 &&
+            (mixedAccClothesJson.data?.items || []).length === 2 &&
+            Number(mixedAccClothesJson.data?.subtotal) === expectedCombinedSubtotal &&
+            clothesStockAfter === clothesStockBefore - 1 &&
+            accStockAfter === accStockBefore - 1,
+          'Mixed Clothes + Accessories cart places a single unified order, computes exact combined subtotal, and deducts stock for both items',
+          `status=${mixedAccClothesRes.status}, msg=${mixedAccClothesJson.message}, items=${mixedAccClothesJson.data?.items?.length}, subtotal=${mixedAccClothesJson.data?.subtotal}/${expectedCombinedSubtotal}, clothesStock=${clothesStockBefore}->${clothesStockAfter}, accStock=${accStockBefore}->${accStockAfter}`
+        );
+      } else {
+        assert(false, 'Found active in-stock Clothes and Accessories variants for mixed checkout test');
+      }
+    }
+
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);
     console.log('======================================================\n');

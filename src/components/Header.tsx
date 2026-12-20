@@ -17,6 +17,7 @@ import {
   Scissors, 
   Layers,
   Shirt,
+  Briefcase,
   ShoppingBag,
   User, 
   LogOut, 
@@ -46,6 +47,8 @@ export const renderCustomIcon = (icon: CustomIconName, className = 'w-3.5 h-3.5 
       return <Layers className={className} />;
     case 'shirt':
       return <Shirt className={className} />;
+    case 'briefcase':
+      return <Briefcase className={className} />;
     case 'package':
       return <Package className={className} />;
     case 'user':
@@ -115,6 +118,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Authoritative single active nav item resolution (guarantees mutual exclusion)
   const getActiveNav = (): NavTargetType | null => {
+    if (currentPath.startsWith('/accessories')) return 'accessories';
     if (currentPath.startsWith('/ready-made')) return 'clothes';
     if (currentPath === '/fabric-catalog' || activeStep === 'fabric_catalog') return 'fabrics';
     if (currentPath === '/catalog' || (currentPath === '/' && activeStep === 'catalog')) return 'tailoring';
@@ -158,6 +162,13 @@ export const Header: React.FC<HeaderProps> = ({
           scrollToTop();
         } else {
           navigate(getCatalogUrl('/ready-made'));
+        }
+        break;
+      case 'accessories':
+        if (currentPath === '/accessories') {
+          scrollToTop();
+        } else {
+          navigate(getCatalogUrl('/accessories'));
         }
         break;
       case 'track':
@@ -429,7 +440,7 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 
-  const drawerExploreItems = visibleTabs.filter(
+  const baseDrawerExploreItems = visibleTabs.filter(
     (tab) =>
       tab.targetType !== 'home' &&
       tab.targetType !== 'login' &&
@@ -438,6 +449,30 @@ export const Header: React.FC<HeaderProps> = ({
       tab.targetType !== 'about' &&
       tab.targetType !== 'contact'
   );
+
+  const drawerExploreItems = (() => {
+    if (baseDrawerExploreItems.some((tab) => tab.targetType === 'accessories')) {
+      return baseDrawerExploreItems;
+    }
+    const accessoriesDrawerItem = {
+      id: 'drawer_accessories',
+      labelEn: 'Accessories',
+      labelBn: 'অ্যাক্সেসরিজ',
+      icon: 'briefcase' as CustomIconName,
+      targetType: 'accessories' as NavTargetType,
+      customUrl: undefined as string | undefined,
+      visible: true,
+    };
+    const clothesIdx = baseDrawerExploreItems.findIndex((tab) => tab.targetType === 'clothes');
+    if (clothesIdx >= 0) {
+      return [
+        ...baseDrawerExploreItems.slice(0, clothesIdx + 1),
+        accessoriesDrawerItem,
+        ...baseDrawerExploreItems.slice(clothesIdx + 1),
+      ];
+    }
+    return [...baseDrawerExploreItems, accessoriesDrawerItem];
+  })();
 
   const drawerTrackItem = visibleTabs.find((tab) => tab.targetType === 'track') || {
     id: 'drawer_track_order',

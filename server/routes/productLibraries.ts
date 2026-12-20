@@ -52,6 +52,15 @@ function computeLibraryUsage(data: any): LibraryUsageSummary {
 
     if (cat.scope === 'ready_made' || cat.scope === 'all') {
       count += rmProducts.filter((p: any) => {
+        const dept = p.department === 'accessories' ? 'accessories' : 'ready_made';
+        if (cat.scope === 'ready_made' && dept !== 'ready_made') return false;
+        const c = String(p.category || '').toLowerCase();
+        return c === nameLower || c === slugLower;
+      }).length;
+    }
+    if (cat.scope === 'accessories') {
+      count += rmProducts.filter((p: any) => {
+        if (p.department !== 'accessories') return false;
         const c = String(p.category || '').toLowerCase();
         return c === nameLower || c === slugLower;
       }).length;
@@ -109,11 +118,16 @@ function computeLibraryUsage(data: any): LibraryUsageSummary {
 function syncReadyMadeCategoriesFromLibraries(data: any) {
   const libs = ensureLibraries(data);
   const rmCats = libs.categories
-    .filter((c: ProductLibraryCategory) => c.active !== false && (c.scope === 'ready_made' || c.scope === 'all'))
+    .filter(
+      (c: ProductLibraryCategory) =>
+        c.active !== false &&
+        (c.scope === 'ready_made' || c.scope === 'accessories' || c.scope === 'all')
+    )
     .sort((a: ProductLibraryCategory, b: ProductLibraryCategory) => (a.sort_order || 0) - (b.sort_order || 0))
     .map((c: ProductLibraryCategory) => ({
       id: c.id,
       slug: c.slug,
+      department: c.scope === 'accessories' ? ('accessories' as const) : ('ready_made' as const),
       name_en: c.name_en,
       name_bn: c.name_bn,
       icon: c.icon,
@@ -193,7 +207,7 @@ productLibrariesRouter.post(
       return res.status(400).json({ error: 'Category English name is required' });
     }
     const cleanNameEn = String(name_en).trim();
-    const validScope = ['all', 'ready_made', 'bespoke', 'fabric'].includes(scope) ? scope : 'all';
+    const validScope = ['all', 'ready_made', 'accessories', 'bespoke', 'fabric'].includes(scope) ? scope : 'all';
     const sep = validScope === 'fabric' ? '_' : '-';
     const cleanSlug = slug && String(slug).trim() ? slugify(String(slug), sep) : slugify(cleanNameEn, sep);
 
@@ -247,7 +261,7 @@ productLibrariesRouter.put(
 
       if (payload.name_en !== undefined && String(payload.name_en).trim()) item.name_en = String(payload.name_en).trim();
       if (payload.name_bn !== undefined && String(payload.name_bn).trim()) item.name_bn = String(payload.name_bn).trim();
-      if (payload.scope !== undefined && ['all', 'ready_made', 'bespoke', 'fabric'].includes(payload.scope)) {
+      if (payload.scope !== undefined && ['all', 'ready_made', 'accessories', 'bespoke', 'fabric'].includes(payload.scope)) {
         item.scope = payload.scope;
       }
       if (payload.slug !== undefined && String(payload.slug).trim()) {

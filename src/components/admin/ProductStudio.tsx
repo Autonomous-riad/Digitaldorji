@@ -20,7 +20,8 @@ import {
   ChevronRight,
   RotateCcw,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Briefcase
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
@@ -35,7 +36,7 @@ import { ReadyMadeInspectorDrawer } from './studio/ReadyMadeInspectorDrawer';
 import { BespokeGarmentDrawer } from './studio/BespokeGarmentDrawer';
 import { FabricInspectorDrawer } from './studio/FabricInspectorDrawer';
 
-type StudioTab = 'ready-made' | 'bespoke' | 'fabrics' | 'libraries' | 'inventory';
+type StudioTab = 'ready-made' | 'accessories' | 'bespoke' | 'fabrics' | 'libraries' | 'inventory';
 
 const EMPTY_LIBRARIES: ProductLibraries = {
   categories: [],
@@ -64,8 +65,8 @@ export const ProductStudio: React.FC = () => {
     if (routeSearch) {
       const params = new URLSearchParams(routeSearch);
       const tabParam = params.get('tab') as StudioTab | null;
-      if (tabParam && ['ready-made', 'bespoke', 'fabrics', 'libraries', 'inventory'].includes(tabParam)) {
-        if (tabParam === 'ready-made' && !canViewRM) return canViewCat ? 'bespoke' : 'libraries';
+      if (tabParam && ['ready-made', 'accessories', 'bespoke', 'fabrics', 'libraries', 'inventory'].includes(tabParam)) {
+        if ((tabParam === 'ready-made' || tabParam === 'accessories') && !canViewRM) return canViewCat ? 'bespoke' : 'libraries';
         if (tabParam === 'inventory' && !canViewRM && !canViewCat) return 'libraries';
         if ((tabParam === 'bespoke' || tabParam === 'fabrics') && !canViewCat) return canViewRM ? 'ready-made' : 'libraries';
         return tabParam;
@@ -73,6 +74,7 @@ export const ProductStudio: React.FC = () => {
     }
     const cleanPath = currentPath.split('?')[0];
     if (cleanPath.endsWith('/catalog') && canViewCat) return 'bespoke';
+    if (cleanPath.endsWith('/accessories') && canViewRM) return 'accessories';
     if (cleanPath.endsWith('/ready-made') && canViewRM) return 'ready-made';
     if (canViewCat) return 'bespoke';
     if (canViewRM) return 'ready-made';
@@ -247,10 +249,23 @@ export const ProductStudio: React.FC = () => {
     await refreshCatalog();
   };
 
+  const clothesProducts = useMemo(
+    () => readyMadeProducts.filter((p) => (p.department || 'ready_made') !== 'accessories'),
+    [readyMadeProducts]
+  );
+
+  const accessoryProducts = useMemo(
+    () => readyMadeProducts.filter((p) => p.department === 'accessories'),
+    [readyMadeProducts]
+  );
+
+  const isAccessoriesTab = activeTab === 'accessories';
+  const activeCatalogProducts = isAccessoriesTab ? accessoryProducts : clothesProducts;
+
   // Filtered & sorted datasets
   const filteredRM = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = readyMadeProducts.filter((p) => {
+    const list = activeCatalogProducts.filter((p) => {
       if (categoryFilter !== 'all' && p.category !== categoryFilter) return false;
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
       if (!q) return true;
@@ -274,7 +289,7 @@ export const ProductStudio: React.FC = () => {
       if (rmSort === 'stock_desc') return stockB - stockA;
       return 0;
     });
-  }, [readyMadeProducts, searchQuery, categoryFilter, statusFilter, rmSort]);
+  }, [activeCatalogProducts, searchQuery, categoryFilter, statusFilter, rmSort]);
 
   const filteredGarments = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -335,7 +350,9 @@ export const ProductStudio: React.FC = () => {
       const next = prev.filter((id) => visibleIds.has(id));
       return next.length === prev.length ? prev : next;
     });
-    setConfirmDeleteId((prev) => (prev && activeTab === 'ready-made' && !visibleIds.has(prev) ? null : prev));
+    setConfirmDeleteId((prev) =>
+      prev && (activeTab === 'ready-made' || activeTab === 'accessories') && !visibleIds.has(prev) ? null : prev
+    );
   }, [filteredRM, activeTab]);
 
   useEffect(() => {
@@ -835,10 +852,18 @@ export const ProductStudio: React.FC = () => {
     }
   };
 
-  const rmCategories = useMemo(
-    () => Array.from(new Set(readyMadeProducts.map((p) => p.category).filter(Boolean))),
-    [readyMadeProducts]
-  );
+  const rmCategories = useMemo(() => {
+    const fromProducts = activeCatalogProducts.map((p) => p.category).filter(Boolean);
+    const fromLib = (libraries.categories || [])
+      .filter((c) => {
+        if (c.active === false) return false;
+        return isAccessoriesTab
+          ? c.scope === 'accessories' || c.scope === 'all'
+          : c.scope === 'ready_made' || c.scope === 'all';
+      })
+      .map((c) => c.name_en);
+    return Array.from(new Set([...fromProducts, ...fromLib]));
+  }, [activeCatalogProducts, libraries.categories, isAccessoriesTab]);
 
   const bespokeCategories = useMemo(() => {
     const fromGarments = garments.map((g) => g.categoryEn).filter(Boolean);
@@ -885,7 +910,8 @@ export const ProductStudio: React.FC = () => {
   const tabs: { id: StudioTab; label: string; count?: number; icon: React.ComponentType<{ className?: string }>; visible: boolean }[] = [
     { id: 'bespoke', label: t('Custom Tailoring', 'কাস্টম সেলাই'), count: garments.length, icon: Scissors, visible: canViewCat },
     { id: 'fabrics', label: t('Fabrics', 'কাপড়'), count: fabrics.length, icon: Layers, visible: canViewCat },
-    { id: 'ready-made', label: t('Ready-Made', 'রেডিমেড'), count: readyMadeProducts.length, icon: Shirt, visible: canViewRM },
+    { id: 'ready-made', label: t('Ready-Made', 'রেডিমেড'), count: clothesProducts.length, icon: Shirt, visible: canViewRM },
+    { id: 'accessories', label: t('Accessories', 'অ্যাক্সেসরিজ'), count: accessoryProducts.length, icon: Briefcase, visible: canViewRM },
     {
       id: 'inventory',
       label: canViewRM ? t('Stock & Coupons', 'স্টক ও কুপন') : t('Fabric Stock', 'কাপড়ের স্টক'),
@@ -902,7 +928,7 @@ export const ProductStudio: React.FC = () => {
   ];
 
   const primaryAction = () => {
-    if (activeTab === 'ready-made' && canCreateRM) {
+    if ((activeTab === 'ready-made' || activeTab === 'accessories') && canCreateRM) {
       return (
         <button
           type="button"
@@ -913,7 +939,9 @@ export const ProductStudio: React.FC = () => {
           className="min-h-[42px] px-4 py-2 text-xs font-semibold bg-[#1E293B] hover:bg-[#0F172A] text-white rounded-xl inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
         >
           <Plus className="w-4 h-4" />
-          {t('New Ready-Made Product', 'নতুন রেডিমেড প্রোডাক্ট')}
+          {activeTab === 'accessories'
+            ? t('New Accessory', 'নতুন অ্যাক্সেসরিজ')
+            : t('New Ready-Made Product', 'নতুন রেডিমেড প্রোডাক্ট')}
         </button>
       );
     }
@@ -973,8 +1001,8 @@ export const ProductStudio: React.FC = () => {
                   'আপনার দোকানের ক্যাটাগরি, সাইজ, রঙ, কাপড়ের ধরন ও ডিজাইন টেমপ্লেট এখান থেকে পরিচালনা করুন।'
                 )
               : t(
-                  'Manage custom tailoring garments, fabrics, ready-made products, stock, promo coupons, and reusable options.',
-                  'কাস্টম সেলাই পোশাক, কাপড়, রেডিমেড পণ্য, স্টক, কুপন এবং অপশন-সাইজ এক জায়গা থেকে পরিচালনা করুন।'
+                  'Manage custom tailoring garments, fabrics, ready-made clothes, accessories, stock, promo coupons, and reusable options.',
+                  'কাস্টম সেলাই পোশাক, কাপড়, রেডিমেড পোশাক, অ্যাক্সেসরিজ, স্টক, কুপন এবং অপশন-সাইজ এক জায়গা থেকে পরিচালনা করুন।'
                 )}
           </p>
         </div>
@@ -1037,8 +1065,8 @@ export const ProductStudio: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 1: READY-MADE PRODUCTS */}
-      {activeTab === 'ready-made' && (
+      {/* TAB 1 & 2: READY-MADE CLOTHES & ACCESSORIES */}
+      {(activeTab === 'ready-made' || activeTab === 'accessories') && (
         <div className="space-y-4">
           {/* Toolbar with Collapsible Mobile Filters */}
           <div className="space-y-2.5">
@@ -1048,7 +1076,11 @@ export const ProductStudio: React.FC = () => {
                 <input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={t('Search ready-made by name, category, or SKU...', 'নাম, ক্যাটাগরি বা SKU খুঁজুন...')}
+                  placeholder={
+                    isAccessoriesTab
+                      ? t('Search accessories by name, category, or SKU...', 'নাম, ক্যাটাগরি বা SKU দিয়ে অ্যাক্সেসরিজ খুঁজুন...')
+                      : t('Search ready-made by name, category, or SKU...', 'নাম, ক্যাটাগরি বা SKU খুঁজুন...')
+                  }
                   className="w-full min-h-[44px] pl-9 pr-3 py-2 text-xs bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#1E293B]"
                 />
               </div>
@@ -1213,10 +1245,14 @@ export const ProductStudio: React.FC = () => {
             ) : filteredRM.length === 0 ? (
               <div className="p-10 text-center space-y-3">
                 <p className="text-sm font-semibold text-[#0F172A]">
-                  {t('No ready-made products match your view', 'কোনো রেডিমেড প্রোডাক্ট পাওয়া যায়নি')}
+                  {isAccessoriesTab
+                    ? t('No accessories match your view', 'কোনো অ্যাক্সেসরিজ পাওয়া যায়নি')
+                    : t('No ready-made products match your view', 'কোনো রেডিমেড প্রোডাক্ট পাওয়া যায়নি')}
                 </p>
                 <p className="text-xs text-[#475569]">
-                  {t('Create a product or adjust your search filters.', 'নতুন প্রোডাক্ট তৈরি করুন অথবা ফিল্টার পরিবর্তন করুন।')}
+                  {isAccessoriesTab
+                    ? t('Create an accessory or adjust your search filters.', 'নতুন অ্যাক্সেসরিজ তৈরি করুন অথবা ফিল্টার পরিবর্তন করুন।')
+                    : t('Create a product or adjust your search filters.', 'নতুন প্রোডাক্ট তৈরি করুন অথবা ফিল্টার পরিবর্তন করুন।')}
                 </p>
                 {hasRmFilters && (
                   <button
@@ -1237,7 +1273,9 @@ export const ProductStudio: React.FC = () => {
                     const totalStock = (prod.variants || []).reduce((acc, v) => acc + (Number(v.stock_quantity) || 0), 0);
                     const variantCount = (prod.variants || []).length;
                     const designCount = (prod.customization_groups || []).length;
-                    const cover = prod.primary_image || prod.images?.[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
+                    const fallbackCover =
+                      prod.department === 'accessories' ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg';
+                    const cover = prod.primary_image || prod.images?.[0]?.image_url || fallbackCover;
                     const displayName = t(prod.name_en, prod.name_bn || prod.name_en);
 
                     return (
@@ -1352,7 +1390,9 @@ export const ProductStudio: React.FC = () => {
                             {prod.slug && (
                               <button
                                 type="button"
-                                onClick={() => navigate(`/ready-made/${prod.slug}`)}
+                                onClick={() =>
+                                  navigate(prod.department === 'accessories' ? `/accessories/${prod.slug}` : `/ready-made/${prod.slug}`)
+                                }
                                 title={t('View on Storefront', 'স্টোরফ্রন্টে দেখুন')}
                                 aria-label={t('View on Storefront', 'স্টোরফ্রন্টে দেখুন')}
                                 className="min-w-[44px] min-h-[44px] flex items-center justify-center border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#334155] rounded-xl cursor-pointer shrink-0"
@@ -1419,7 +1459,9 @@ export const ProductStudio: React.FC = () => {
                         const totalStock = (prod.variants || []).reduce((acc, v) => acc + (Number(v.stock_quantity) || 0), 0);
                         const variantCount = (prod.variants || []).length;
                         const designCount = (prod.customization_groups || []).length;
-                        const cover = prod.primary_image || prod.images?.[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
+                        const fallbackCover =
+                          prod.department === 'accessories' ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg';
+                        const cover = prod.primary_image || prod.images?.[0]?.image_url || fallbackCover;
                         const displayName = t(prod.name_en, prod.name_bn || prod.name_en);
 
                         return (
@@ -1513,7 +1555,9 @@ export const ProductStudio: React.FC = () => {
                                   {prod.slug && (
                                     <button
                                       type="button"
-                                      onClick={() => navigate(`/ready-made/${prod.slug}`)}
+                                      onClick={() =>
+                                        navigate(prod.department === 'accessories' ? `/accessories/${prod.slug}` : `/ready-made/${prod.slug}`)
+                                      }
                                       title={t('View on Storefront', 'স্টোরফ্রন্টে দেখুন')}
                                       className="p-2 text-[#475569] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded-lg cursor-pointer"
                                     >
@@ -3455,6 +3499,7 @@ export const ProductStudio: React.FC = () => {
       {rmDrawerOpen && (
         <ReadyMadeInspectorDrawer
           product={editingRm}
+          defaultDepartment={editingRm?.department || (activeTab === 'accessories' ? 'accessories' : 'ready_made')}
           libraries={libraries}
           usage={libraryUsage}
           canCreateOptions={canCreateRM || canCreateCat}

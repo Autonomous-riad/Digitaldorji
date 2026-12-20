@@ -130,6 +130,53 @@ export const INITIAL_CATEGORIES: ReadyMadeCategory[] = [
   }
 ];
 
+export const INITIAL_ACCESSORY_CATEGORIES: ReadyMadeCategory[] = [
+  {
+    id: 'cat-acc-01',
+    slug: 'wallets',
+    department: 'accessories',
+    name_en: 'Wallets',
+    name_bn: 'ওয়ালেট / মানিব্যাগ',
+    description_en: 'Hand-stitched full-grain leather bifold wallets, slim cardholders, and executive billfolds.',
+    description_bn: 'হাতে সেলাই করা আসল লেদারের বাইফোল্ড ওয়ালেট, স্লিম কার্ডহোল্ডার ও মানিব্যাগ।',
+    image_url: '/images/accessories/wallet.jpg',
+    product_count: 1
+  },
+  {
+    id: 'cat-acc-02',
+    slug: 'bags',
+    department: 'accessories',
+    name_en: 'Bags',
+    name_bn: 'ব্যাগ',
+    description_en: 'Structured leather messenger bags, executive laptop satchels, and everyday crossbody companions.',
+    description_bn: 'অফিস ও দৈনন্দিন ব্যবহারের জন্য প্রিমিয়াম লেদার মেসেঞ্জার ব্যাগ ও ল্যাপটপ স্যাচেল।',
+    image_url: '/images/accessories/messenger-bag.jpg',
+    product_count: 1
+  },
+  {
+    id: 'cat-acc-03',
+    slug: 'belts',
+    department: 'accessories',
+    name_en: 'Belts',
+    name_bn: 'বেল্ট',
+    description_en: 'Solid brass buckle formal dress belts and reversible vegetable-tanned leather straps.',
+    description_bn: 'ব্রাশড পিতলের বাকল যুক্ত ফরমাল ড্রেস বেল্ট ও আসল চামড়ার বেল্ট কালেকশন।',
+    image_url: '/images/accessories/leather-belt.jpg',
+    product_count: 1
+  },
+  {
+    id: 'cat-acc-04',
+    slug: 'gift-accessories',
+    department: 'accessories',
+    name_en: 'Gift Accessories',
+    name_bn: 'গিফট অ্যাক্সেসরিজ',
+    description_en: 'Curated atelier gift boxes featuring matched leather wallets, silk ties, pocket squares, and cufflinks.',
+    description_bn: 'উপহারের জন্য বিশেষভাবে সাজানো লেদার ওয়ালেট, সিল্ক টাই ও কাফলিংকস গিফট বক্স।',
+    image_url: '/images/accessories/gift-set.jpg',
+    product_count: 1
+  }
+];
+
 export const INITIAL_CUSTOMIZATION_GROUPS: CustomizationGroup[] = [
   // 1. Panjabi Options
   {
@@ -849,6 +896,177 @@ export const INITIAL_PRODUCT_VARIANTS: ProductVariant[] = [
   // Kids Wear Variants
   { id: 'var-kid-01', product_id: 'prod-kidswear-12', sku: 'KID-BLU-45', size: '4-5 Yrs', color: 'Royal Blue & Cream', color_code: '#2563eb', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, active: true },
   { id: 'var-kid-02', product_id: 'prod-kidswear-12', sku: 'KID-BLU-67', size: '6-7 Yrs', color: 'Royal Blue & Cream', color_code: '#2563eb', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 3, active: true }
+];
+
+export const INITIAL_ACCESSORY_PRODUCTS: ReadyMadeProduct[] = [
+  {
+    id: 'prod-acc-wallet-01',
+    slug: 'heritage-full-grain-leather-bifold-wallet',
+    department: 'accessories',
+    category: 'Wallets',
+    category_slug: 'wallets',
+    name_en: 'Heritage Full-Grain Leather Bifold Wallet',
+    name_bn: 'হেরিটেজ ফুল-গ্রেইন লেদার বাইফোল্ড ওয়ালেট',
+    description_en: 'Hand-finished vegetable-tanned leather bifold wallet with RFID-shielded lining, six sculpted card slots, twin note compartments, and subtle waxed saddle stitching.',
+    description_bn: 'হাতে তৈরি খাঁটি ফুল-গ্রেইন চামড়ার বাইফোল্ড মানিব্যাগ—৬টি কার্ড স্লট, দুটি নোট কম্পার্টমেন্ট এবং মজবুত স্যাডল স্টিচিং সহ।',
+    fabric_description: '100% Vegetable-Tanned Full-Grain Cowhide Leather with fine woven twill lining.',
+    care_instructions: 'Wipe with a soft dry cloth. Condition occasionally with neutral leather balm and avoid prolonged moisture.',
+    base_price: 1650,
+    sale_price: 1450,
+    status: 'published',
+    featured: true,
+    rating: 4.9,
+    review_count: 34,
+    delivery_time_days: '24-48 hours',
+    ready_to_ship: true,
+    return_policy_en: '7-day easy replacement & quality guarantee',
+    return_policy_bn: '৭ দিনের সহজ রিপ্লেসমেন্ট ও কোয়ালিটি গ্যারান্টি',
+    size_chart: [],
+    customization_group_ids: [],
+    created_at: '2026-02-15T10:00:00.000Z',
+    updated_at: '2026-02-15T10:00:00.000Z'
+  },
+  {
+    id: 'prod-acc-bag-02',
+    slug: 'executive-cognac-leather-messenger-bag',
+    department: 'accessories',
+    category: 'Bags',
+    category_slug: 'bags',
+    name_en: 'Executive Leather Messenger & Laptop Bag',
+    name_bn: 'এক্সিকিউটিভ লেদার মেসেঞ্জার ও ল্যাপটপ ব্যাগ',
+    description_en: 'Structured atelier satchel crafted for daily office commutes and travel. Fits up to a 15-inch laptop with padded divider, solid brass hardware, and detachable shoulder strap.',
+    description_bn: 'অফিস ও ভ্রমণের জন্য নিখুঁত স্ট্রাকচার্ড লেদার মেসেঞ্জার ব্যাগ—১৫ ইঞ্চি ল্যাপটপ স্লিভ, পিতলের হার্ডওয়্যার এবং অ্যাডজাস্টেবল স্ট্র্যাপ সহ।',
+    fabric_description: 'Top-Grain Milled Leather exterior, brushed antique brass fittings, padded cotton-canvas interior.',
+    care_instructions: 'Store in the included dust bag when not in use. Clean gently with a dry microfiber cloth.',
+    base_price: 4950,
+    sale_price: 4450,
+    status: 'published',
+    featured: true,
+    rating: 4.8,
+    review_count: 27,
+    delivery_time_days: '24-48 hours',
+    ready_to_ship: true,
+    return_policy_en: '7-day easy replacement & hardware warranty',
+    return_policy_bn: '৭ দিনের সহজ রিপ্লেসমেন্ট ও হার্ডওয়্যার ওয়ারেন্টি',
+    size_chart: [],
+    customization_group_ids: [],
+    created_at: '2026-02-16T10:00:00.000Z',
+    updated_at: '2026-02-16T10:00:00.000Z'
+  },
+  {
+    id: 'prod-acc-belt-03',
+    slug: 'classic-brass-buckle-formal-leather-belt',
+    department: 'accessories',
+    category: 'Belts',
+    category_slug: 'belts',
+    name_en: 'Classic Brass-Buckle Formal Leather Belt',
+    name_bn: 'ক্লাসিক ব্রাস-বাকল ফরমাল লেদার বেল্ট',
+    description_en: 'Single-piece full-grain dress belt finished with hand-burnished edges and a brushed solid brass pin buckle—tailored to complement formal trousers and heritage tailoring.',
+    description_bn: 'হ্যান্ড-বার্নিশড ফিনিশ ও সলিড ব্রাস বাকল যুক্ত একখণ্ড চামড়ার ফরমাল বেল্ট—ফরমাল ট্রাউজার্স ও অফিস পোশাকের সাথে মানানসই।',
+    fabric_description: '35mm Full-Grain Bridle Leather strap with solid brushed brass buckle and keeper loop.',
+    care_instructions: 'Hang vertically after wear and keep away from direct heat or water.',
+    base_price: 1350,
+    sale_price: 1190,
+    status: 'published',
+    featured: true,
+    rating: 4.9,
+    review_count: 41,
+    delivery_time_days: '24-48 hours',
+    ready_to_ship: true,
+    return_policy_en: '7-day easy size exchange',
+    return_policy_bn: '৭ দিনের সহজ সাইজ পরিবর্তন',
+    size_chart: [],
+    customization_group_ids: [],
+    created_at: '2026-02-17T10:00:00.000Z',
+    updated_at: '2026-02-17T10:00:00.000Z'
+  },
+  {
+    id: 'prod-acc-gift-04',
+    slug: 'signature-atelier-gentleman-gift-set',
+    department: 'accessories',
+    category: 'Gift Accessories',
+    category_slug: 'gift-accessories',
+    name_en: 'Signature Atelier Gentleman Gift Box',
+    name_bn: 'সিগনেচার অ্যাটেলিয়ার জেন্টলম্যান গিফট বক্স',
+    description_en: 'Presentation-ready linen gift box pairing a slim leather cardholder, midnight navy woven silk necktie, matching pocket square, and brushed brass cufflinks.',
+    description_bn: 'প্রিমিয়াম লিনেন গিফট বক্সে সাজানো স্লিম লেদার কার্ডহোল্ডার, মিডনাইট নেভি সিল্ক টাই, পকেট স্কয়ার এবং ব্রাস কাফলিংকস।',
+    fabric_description: 'Full-Grain Leather cardholder, 100% Mulberry Silk tie & pocket square, brushed brass cufflinks.',
+    care_instructions: 'Dry clean silk tie & pocket square only; wipe leather and brass pieces with a dry cloth.',
+    base_price: 2950,
+    sale_price: 2650,
+    status: 'published',
+    featured: true,
+    rating: 5.0,
+    review_count: 19,
+    delivery_time_days: '24-48 hours',
+    ready_to_ship: true,
+    return_policy_en: '7-day easy replacement in original gift box',
+    return_policy_bn: 'মূল গিফট বক্সসহ ৭ দিনের সহজ রিপ্লেসমেন্ট',
+    size_chart: [],
+    customization_group_ids: [],
+    created_at: '2026-02-18T10:00:00.000Z',
+    updated_at: '2026-02-18T10:00:00.000Z'
+  }
+];
+
+export const INITIAL_ACCESSORY_IMAGES: ProductImage[] = [
+  {
+    id: 'img-acc-wal-01',
+    product_id: 'prod-acc-wallet-01',
+    image_url: '/images/accessories/wallet.jpg',
+    alt_en: 'Heritage Full-Grain Leather Bifold Wallet',
+    alt_bn: 'হেরিটেজ ফুল-গ্রেইন লেদার বাইফোল্ড ওয়ালেট',
+    sort_order: 1,
+    is_primary: true
+  },
+  {
+    id: 'img-acc-bag-01',
+    product_id: 'prod-acc-bag-02',
+    image_url: '/images/accessories/messenger-bag.jpg',
+    alt_en: 'Executive Leather Messenger & Laptop Bag',
+    alt_bn: 'এক্সিকিউটিভ লেদার মেসেঞ্জার ও ল্যাপটপ ব্যাগ',
+    sort_order: 1,
+    is_primary: true
+  },
+  {
+    id: 'img-acc-blt-01',
+    product_id: 'prod-acc-belt-03',
+    image_url: '/images/accessories/leather-belt.jpg',
+    alt_en: 'Classic Brass-Buckle Formal Leather Belt',
+    alt_bn: 'ক্লাসিক ব্রাস-বাকল ফরমাল লেদার বেল্ট',
+    sort_order: 1,
+    is_primary: true
+  },
+  {
+    id: 'img-acc-gft-01',
+    product_id: 'prod-acc-gift-04',
+    image_url: '/images/accessories/gift-set.jpg',
+    alt_en: 'Signature Atelier Gentleman Gift Box',
+    alt_bn: 'সিগনেচার অ্যাটেলিয়ার জেন্টলম্যান গিফট বক্স',
+    sort_order: 1,
+    is_primary: true
+  }
+];
+
+export const INITIAL_ACCESSORY_VARIANTS: ProductVariant[] = [
+  // Wallet Variants
+  { id: 'var-acc-wal-01', product_id: 'prod-acc-wallet-01', sku: 'ACC-WAL-ESP-STD', size: 'Standard', color: 'Espresso Brown', color_code: '#4A2C1D', price_adjustment: 0, stock_quantity: 24, reserved_quantity: 0, low_stock_threshold: 5, active: true },
+  { id: 'var-acc-wal-02', product_id: 'prod-acc-wallet-01', sku: 'ACC-WAL-BLK-STD', size: 'Standard', color: 'Onyx Black', color_code: '#18181B', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 5, active: true },
+  { id: 'var-acc-wal-03', product_id: 'prod-acc-wallet-01', sku: 'ACC-WAL-TAN-STD', size: 'Standard', color: 'Cognac Tan', color_code: '#9A5B2C', price_adjustment: 0, stock_quantity: 14, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+
+  // Bag Variants
+  { id: 'var-acc-bag-01', product_id: 'prod-acc-bag-02', sku: 'ACC-BAG-CGN-15', size: '15" Satchel', color: 'Cognac Brown', color_code: '#8B4F28', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, active: true },
+  { id: 'var-acc-bag-02', product_id: 'prod-acc-bag-02', sku: 'ACC-BAG-BLK-15', size: '15" Satchel', color: 'Jet Black', color_code: '#141414', price_adjustment: 0, stock_quantity: 10, reserved_quantity: 0, low_stock_threshold: 3, active: true },
+
+  // Belt Variants
+  { id: 'var-acc-blt-01', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-ESP-3234', size: '32–34"', color: 'Dark Chestnut', color_code: '#4B281A', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+  { id: 'var-acc-blt-02', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-ESP-3638', size: '36–38"', color: 'Dark Chestnut', color_code: '#4B281A', price_adjustment: 0, stock_quantity: 16, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+  { id: 'var-acc-blt-03', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-BLK-3234', size: '32–34"', color: 'Onyx Black', color_code: '#141414', price_adjustment: 0, stock_quantity: 20, reserved_quantity: 0, low_stock_threshold: 5, active: true },
+  { id: 'var-acc-blt-04', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-BLK-3638', size: '36–38"', color: 'Onyx Black', color_code: '#141414', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+
+  // Gift Set Variants
+  { id: 'var-acc-gft-01', product_id: 'prod-acc-gift-04', sku: 'ACC-GFT-NVY-STD', size: 'Gift Box', color: 'Midnight Navy & Espresso', color_code: '#1E293B', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+  { id: 'var-acc-gft-02', product_id: 'prod-acc-gift-04', sku: 'ACC-GFT-MRN-STD', size: 'Gift Box', color: 'Heritage Maroon & Black', color_code: '#6B1D2C', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, active: true }
 ];
 
 export const INITIAL_COUPONS: Coupon[] = [

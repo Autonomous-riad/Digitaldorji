@@ -15,15 +15,20 @@ import {
 } from '../src/types/readyMade';
 import {
   INITIAL_CATEGORIES,
+  INITIAL_ACCESSORY_CATEGORIES,
   INITIAL_CUSTOMIZATION_GROUPS,
   INITIAL_PRODUCTS,
+  INITIAL_ACCESSORY_PRODUCTS,
   INITIAL_PRODUCT_VARIANTS,
+  INITIAL_ACCESSORY_VARIANTS,
   INITIAL_PRODUCT_IMAGES,
+  INITIAL_ACCESSORY_IMAGES,
   INITIAL_COUPONS
 } from './readyMadeData';
 import { getStaffRoleTier, buildUserPermissions } from '../src/utils/permissions';
 import { ProductLibraries } from '../src/types/productStudio';
 import {
+  buildDefaultAccessoryCategories,
   buildDefaultFabricMaterialCategories,
   buildDefaultLibraryAttributes,
   buildDefaultProductLibraries
@@ -509,10 +514,10 @@ const INITIAL_DB: DatabaseSchema = {
   notifications: [],
   garments_catalog: GARMENTS_DATA,
   fabrics_catalog: DIGITAL_FABRICS_DATA,
-  ready_made_categories: INITIAL_CATEGORIES,
-  ready_made_products: INITIAL_PRODUCTS,
-  product_variants: INITIAL_PRODUCT_VARIANTS,
-  product_images: INITIAL_PRODUCT_IMAGES,
+  ready_made_categories: [...INITIAL_CATEGORIES, ...INITIAL_ACCESSORY_CATEGORIES],
+  ready_made_products: [...INITIAL_PRODUCTS, ...INITIAL_ACCESSORY_PRODUCTS],
+  product_variants: [...INITIAL_PRODUCT_VARIANTS, ...INITIAL_ACCESSORY_VARIANTS],
+  product_images: [...INITIAL_PRODUCT_IMAGES, ...INITIAL_ACCESSORY_IMAGES],
   customization_groups: INITIAL_CUSTOMIZATION_GROUPS,
   ready_made_orders: [],
   ready_made_order_items: [],
@@ -707,6 +712,56 @@ class Database {
             }
           }
           libsAny._migrated_fabric_materials_v1 = true;
+        }
+
+        // One-time non-destructive backfill for Accessories categories, starter products, variants, images, and library entries
+        let accessoriesBackfilled = false;
+        if (!(merged as any)._migrated_accessories_v1) {
+          const hasAccCats = (merged.ready_made_categories || []).some((c: any) => c.department === 'accessories');
+          const hasAccProds = (merged.ready_made_products || []).some((p: any) => p.department === 'accessories');
+          if (!hasAccCats) {
+            for (const accCat of INITIAL_ACCESSORY_CATEGORIES) {
+              if (!merged.ready_made_categories.some((c: any) => c.id === accCat.id || c.slug === accCat.slug)) {
+                merged.ready_made_categories.push(accCat);
+              }
+            }
+          }
+          if (!hasAccProds) {
+            for (const accProd of INITIAL_ACCESSORY_PRODUCTS) {
+              if (!merged.ready_made_products.some((p: any) => p.id === accProd.id || p.slug === accProd.slug)) {
+                merged.ready_made_products.push(accProd);
+              }
+            }
+            for (const accImg of INITIAL_ACCESSORY_IMAGES) {
+              if (!merged.product_images.some((img: any) => img.id === accImg.id)) {
+                merged.product_images.push(accImg);
+              }
+            }
+            for (const accVar of INITIAL_ACCESSORY_VARIANTS) {
+              if (!merged.product_variants.some((v: any) => v.id === accVar.id)) {
+                merged.product_variants.push(accVar);
+              }
+            }
+          }
+          (merged as any)._migrated_accessories_v1 = true;
+          accessoriesBackfilled = true;
+        }
+
+        if (!libsAny._migrated_accessories_v1) {
+          for (const accLibCat of buildDefaultAccessoryCategories()) {
+            const exists = libsAny.categories.some(
+              (c: any) => c.slug === accLibCat.slug && (c.scope === 'accessories' || c.scope === 'all')
+            );
+            if (!exists) {
+              libsAny.categories.push(accLibCat);
+            }
+          }
+          libsAny._migrated_accessories_v1 = true;
+          accessoriesBackfilled = true;
+        }
+
+        if (accessoriesBackfilled) {
+          this.saveData(merged);
         }
 
         return merged;

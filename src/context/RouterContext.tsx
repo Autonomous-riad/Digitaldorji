@@ -13,7 +13,7 @@ import {
   notifyRouteNavigationStarted,
 } from '../utils/modalStack';
 
-export type CatalogBasePath = '/catalog' | '/fabric-catalog' | '/ready-made';
+export type CatalogBasePath = '/catalog' | '/fabric-catalog' | '/ready-made' | '/accessories';
 
 const NAV_STACK_STORAGE_KEY = 'digitaldorji_nav_stack_v1';
 const CATALOG_URLS_STORAGE_KEY = 'digitaldorji_catalog_urls_v1';
@@ -21,6 +21,7 @@ const CATALOG_BASE_PATHS: readonly CatalogBasePath[] = [
   '/catalog',
   '/fabric-catalog',
   '/ready-made',
+  '/accessories',
 ];
 
 function splitUrl(rawUrl: string): {

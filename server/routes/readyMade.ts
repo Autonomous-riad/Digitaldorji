@@ -12,6 +12,7 @@ import {
   INITIAL_COUPONS
 } from '../readyMadeData';
 import {
+  ProductDepartment,
   ReadyMadeProduct,
   ProductVariant,
   CustomizationGroup,
@@ -40,6 +41,32 @@ function sanitizeCoordinate(val: unknown, min: number, max: number): number | un
   const n = Number(val);
   if (!Number.isFinite(n) || n < min || n > max) return undefined;
   return Number(n.toFixed(6));
+}
+
+function resolveDepartment(val: unknown): ProductDepartment {
+  return String(val || '').trim().toLowerCase() === 'accessories' ? 'accessories' : 'ready_made';
+}
+
+function parseDepartmentQuery(val: unknown): ProductDepartment | 'all' {
+  const normalized = String(val || '').trim().toLowerCase();
+  if (normalized === 'accessories') return 'accessories';
+  if (normalized === 'all') return 'all';
+  return 'ready_made';
+}
+
+function sanitizeImageUrl(url: unknown): string | null {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith('/') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('data:image/')
+  ) {
+    return trimmed;
+  }
+  return null;
 }
 
 const router = Router();
@@ -72,11 +99,14 @@ function hydrateProductWithLookup(
   });
   const available_colors = Array.from(colorMap.entries()).map(([name, hex]) => ({ name, hex }));
 
+  const department = resolveDepartment(product.department);
+  const fallbackImage = department === 'accessories' ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg';
   const total_stock = variants.reduce((sum, v) => sum + Math.max(0, v.stock_quantity - (v.reserved_quantity || 0)), 0);
-  const primary_image = images.find(img => img.is_primary)?.image_url || images[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
+  const primary_image = images.find(img => img.is_primary)?.image_url || images[0]?.image_url || fallbackImage;
 
   return {
     ...product,
+    department,
     images,
     variants,
     customization_groups: groups,
@@ -108,13 +138,16 @@ function hydrateProduct(product: ReadyMadeProduct, includeInactiveVariants: bool
   });
   const available_colors = Array.from(colorMap.entries()).map(([name, hex]) => ({ name, hex }));
 
+  const department = resolveDepartment(product.department);
+  const fallbackImage = department === 'accessories' ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg';
   const total_stock = variants
     .filter(v => v.active)
     .reduce((sum, v) => sum + Math.max(0, v.stock_quantity - (v.reserved_quantity || 0)), 0);
-  const primary_image = images.find(img => img.is_primary)?.image_url || images[0]?.image_url || '/images/ready-made/panjabi-front.jpg';
+  const primary_image = images.find(img => img.is_primary)?.image_url || images[0]?.image_url || fallbackImage;
 
   return {
     ...product,
+    department,
     images,
     variants,
     customization_groups: groups,
@@ -137,17 +170,30 @@ router.get('/categories', (req: Request, res: Response) => {
       });
     }
 
-    const products = db.getReadyMadeProducts().filter(p => p.status === 'published');
-    
-    const enriched = rawCategories.map(cat => {
-      const count = products.filter(p => 
-        p.category_slug === cat.slug || 
-        p.category === cat.name_en ||
-        (cat.slug === 'panjabi-kurta' && p.category_slug.includes('panjabi'))
+    const targetDept = parseDepartmentQuery(req.query.department);
+    const filteredCategories =
+      targetDept === 'all'
+        ? rawCategories
+        : rawCategories.filter(cat => resolveDepartment(cat.department) === targetDept);
+
+    const products = db
+      .getReadyMadeProducts()
+      .filter(p => p.status === 'published' && (targetDept === 'all' || resolveDepartment(p.department) === targetDept));
+
+    const enriched = filteredCategories.map(cat => {
+      const catDept = resolveDepartment(cat.department);
+      const count = products.filter(p =>
+        resolveDepartment(p.department) === catDept &&
+        (
+          p.category_slug === cat.slug ||
+          p.category === cat.name_en ||
+          (cat.slug === 'panjabi-kurta' && p.category_slug.includes('panjabi'))
+        )
       ).length;
       return {
         id: cat.id,
         slug: cat.slug,
+        department: catDept,
         name_en: cat.name_en,
         name_bn: cat.name_bn,
         count: count,
@@ -176,6 +222,7 @@ router.get('/products', (req: Request, res: Response) => {
     }
 
     const {
+      department,
       gender,
       category,
       search,
@@ -188,7 +235,10 @@ router.get('/products', (req: Request, res: Response) => {
       sort
     } = req.query;
 
-    let products = rawProducts.filter(p => p.status === 'published');
+    const targetDept = parseDepartmentQuery(department);
+    let products = rawProducts.filter(
+      p => p.status === 'published' && (targetDept === 'all' || resolveDepartment(p.department) === targetDept)
+    );
 
     if (gender && typeof gender === 'string' && gender !== 'all') {
       const g = gender.toLowerCase().trim();
@@ -359,8 +409,15 @@ router.get('/products/:slug/related', (req: Request, res: Response) => {
       return res.status(404).json({ success: false, message: 'Product not found' });
     }
 
+    const currentDept = resolveDepartment(current.department);
     const related = db.getReadyMadeProducts()
-      .filter(p => p.id !== current.id && (p.category_slug === current.category_slug || p.featured))
+      .filter(
+        p =>
+          p.id !== current.id &&
+          p.status === 'published' &&
+          resolveDepartment(p.department) === currentDept &&
+          (p.category_slug === current.category_slug || p.featured)
+      )
       .slice(0, 4)
       .map(p => hydrateProduct(p));
 
@@ -1559,7 +1616,12 @@ router.use('/admin', requirePermission('readyMade', 'view'));
 // GET /api/ready-made/admin/products
 router.get('/admin/products', (req: Request, res: Response) => {
   try {
-    const products = db.getReadyMadeProducts().map(p => hydrateProduct(p, true));
+    const deptParam = typeof req.query.department === 'string' ? req.query.department.trim().toLowerCase() : '';
+    let list = db.getReadyMadeProducts();
+    if (deptParam === 'ready_made' || deptParam === 'accessories') {
+      list = list.filter(p => resolveDepartment(p.department) === deptParam);
+    }
+    const products = list.map(p => hydrateProduct(p, true));
     res.json({ success: true, data: products });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
@@ -1603,11 +1665,29 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
       });
     }
 
+    const department = resolveDepartment(payload.department);
+    if (payload.department !== undefined && !['ready_made', 'accessories'].includes(String(payload.department).trim().toLowerCase())) {
+      return res.status(400).json({ success: false, message: 'Invalid product department' });
+    }
+
+    if (Array.isArray(payload.images)) {
+      for (const img of payload.images) {
+        const rawUrl = typeof img === 'string' ? img : img?.image_url;
+        if (rawUrl !== undefined && rawUrl !== '' && !sanitizeImageUrl(rawUrl)) {
+          return res.status(400).json({ success: false, message: 'Invalid image URL protocol' });
+        }
+      }
+    }
+    if (payload.primary_image && !sanitizeImageUrl(payload.primary_image)) {
+      return res.status(400).json({ success: false, message: 'Invalid primary image URL protocol' });
+    }
+
     const newProduct: ReadyMadeProduct = {
       id,
       slug,
-      category: payload.category || 'General',
-      category_slug: payload.category_slug || (payload.category || 'general').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+      department,
+      category: payload.category || (department === 'accessories' ? 'Wallets' : 'General'),
+      category_slug: payload.category_slug || (payload.category || (department === 'accessories' ? 'wallets' : 'general')).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
       name_en: String(payload.name_en).trim(),
       name_bn: (payload.name_bn && String(payload.name_bn).trim()) || String(payload.name_en).trim(),
       description_en: payload.description_en || '',
@@ -1642,13 +1722,13 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
       if (Array.isArray(payload.images) && payload.images.length > 0) {
         data.product_images = data.product_images.filter(img => img.product_id !== id);
         payload.images.forEach((img: any, iIdx: number) => {
-          const imgUrl = typeof img === 'string' ? img : img.image_url;
-          if (imgUrl && String(imgUrl).trim()) {
+          const safeUrl = sanitizeImageUrl(typeof img === 'string' ? img : img?.image_url);
+          if (safeUrl) {
             const isPrim = img.is_primary !== undefined ? Boolean(img.is_primary) : (iIdx === 0);
             data.product_images.push({
               id: img.id || `img-${id}-${Date.now()}-${iIdx}`,
               product_id: id,
-              image_url: String(imgUrl).trim(),
+              image_url: safeUrl,
               alt_en: img.alt_en || newProduct.name_en,
               alt_bn: img.alt_bn || newProduct.name_bn,
               sort_order: img.sort_order ?? (iIdx + 1),
@@ -1662,20 +1742,23 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
           newProduct.primary_image = primaryEntry.image_url;
         }
       } else if (payload.primary_image) {
-        newProduct.primary_image = String(payload.primary_image).trim();
-        const existingImg = data.product_images.find(img => img.product_id === id && img.is_primary);
-        if (existingImg) {
-          existingImg.image_url = newProduct.primary_image;
-        } else {
-          data.product_images.push({
-            id: `img-${id}-1`,
-            product_id: id,
-            image_url: newProduct.primary_image,
-            alt_en: newProduct.name_en,
-            alt_bn: newProduct.name_bn,
-            sort_order: 1,
-            is_primary: true
-          });
+        const safePrimary = sanitizeImageUrl(payload.primary_image);
+        if (safePrimary) {
+          newProduct.primary_image = safePrimary;
+          const existingImg = data.product_images.find(img => img.product_id === id && img.is_primary);
+          if (existingImg) {
+            existingImg.image_url = newProduct.primary_image;
+          } else {
+            data.product_images.push({
+              id: `img-${id}-1`,
+              product_id: id,
+              image_url: newProduct.primary_image,
+              alt_en: newProduct.name_en,
+              alt_bn: newProduct.name_bn,
+              sort_order: 1,
+              is_primary: true
+            });
+          }
         }
       }
 
@@ -1759,6 +1842,21 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
       return res.status(409).json({ success: false, message: `Slug "${nextSlug}" is already used by another product.` });
     }
 
+    if (payload.department !== undefined && !['ready_made', 'accessories'].includes(String(payload.department).trim().toLowerCase())) {
+      return res.status(400).json({ success: false, message: 'Invalid product department' });
+    }
+    if (Array.isArray(payload.images)) {
+      for (const img of payload.images) {
+        const rawUrl = typeof img === 'string' ? img : img?.image_url;
+        if (rawUrl !== undefined && rawUrl !== '' && !sanitizeImageUrl(rawUrl)) {
+          return res.status(400).json({ success: false, message: 'Invalid image URL protocol' });
+        }
+      }
+    }
+    if (payload.primary_image && !sanitizeImageUrl(payload.primary_image)) {
+      return res.status(400).json({ success: false, message: 'Invalid primary image URL protocol' });
+    }
+
     let updatedProduct: ReadyMadeProduct | null = null;
 
     db.mutate(data => {
@@ -1770,6 +1868,7 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
       const merged: ReadyMadeProduct = {
         ...current,
         slug: nextSlug || current.slug,
+        department: payload.department !== undefined ? resolveDepartment(payload.department) : resolveDepartment(current.department),
         name_en: payload.name_en ?? current.name_en,
         name_bn: payload.name_bn ?? current.name_bn,
         category: payload.category ?? current.category,
@@ -1798,13 +1897,13 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
       if (Array.isArray(payload.images)) {
         data.product_images = data.product_images.filter(img => img.product_id !== id);
         payload.images.forEach((img: any, iIdx: number) => {
-          const imgUrl = typeof img === 'string' ? img : img.image_url;
-          if (imgUrl && String(imgUrl).trim()) {
+          const safeUrl = sanitizeImageUrl(typeof img === 'string' ? img : img?.image_url);
+          if (safeUrl) {
             const isPrim = img.is_primary !== undefined ? Boolean(img.is_primary) : (iIdx === 0);
             data.product_images.push({
               id: img.id || `img-${id}-${Date.now()}-${iIdx}`,
               product_id: id,
-              image_url: String(imgUrl).trim(),
+              image_url: safeUrl,
               alt_en: img.alt_en || merged.name_en,
               alt_bn: img.alt_bn || merged.name_bn,
               sort_order: img.sort_order ?? (iIdx + 1),
@@ -1818,20 +1917,23 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
           merged.primary_image = primaryEntry.image_url;
         }
       } else if (payload.primary_image) {
-        merged.primary_image = payload.primary_image;
-        const existingImg = data.product_images.find(img => img.product_id === id && img.is_primary);
-        if (existingImg) {
-          existingImg.image_url = payload.primary_image;
-        } else {
-          data.product_images.push({
-            id: `img-${id}-${Date.now()}`,
-            product_id: id,
-            image_url: payload.primary_image,
-            alt_en: merged.name_en,
-            alt_bn: merged.name_bn,
-            sort_order: 1,
-            is_primary: true
-          });
+        const safePrimary = sanitizeImageUrl(payload.primary_image);
+        if (safePrimary) {
+          merged.primary_image = safePrimary;
+          const existingImg = data.product_images.find(img => img.product_id === id && img.is_primary);
+          if (existingImg) {
+            existingImg.image_url = safePrimary;
+          } else {
+            data.product_images.push({
+              id: `img-${id}-${Date.now()}`,
+              product_id: id,
+              image_url: safePrimary,
+              alt_en: merged.name_en,
+              alt_bn: merged.name_bn,
+              sort_order: 1,
+              is_primary: true
+            });
+          }
         }
       }
 
@@ -1974,6 +2076,29 @@ router.put('/admin/products/:id/images', requirePermission('readyMade', 'edit'),
   try {
     const { id } = req.params;
     const { primary_image, images } = req.body;
+    let safePrimaryImage: string | undefined;
+    if (primary_image !== undefined && primary_image !== null && String(primary_image).trim() !== '') {
+      const checked = sanitizeImageUrl(primary_image);
+      if (!checked) {
+        return res.status(400).json({ success: false, message: 'Invalid primary_image URL' });
+      }
+      safePrimaryImage = checked;
+    }
+
+    let safeImages: any[] | undefined;
+    if (Array.isArray(images)) {
+      safeImages = [];
+      for (const img of images) {
+        const rawUrl = typeof img === 'string' ? img : img?.image_url;
+        if (!rawUrl || !String(rawUrl).trim()) continue;
+        const checkedUrl = sanitizeImageUrl(rawUrl);
+        if (!checkedUrl) {
+          return res.status(400).json({ success: false, message: 'Invalid image URL in images array' });
+        }
+        safeImages.push(typeof img === 'string' ? { image_url: checkedUrl } : { ...img, image_url: checkedUrl });
+      }
+    }
+
     let updatedProduct: ReadyMadeProduct | null = null;
 
     db.mutate(data => {
@@ -1981,18 +2106,18 @@ router.put('/admin/products/:id/images', requirePermission('readyMade', 'edit'),
       if (idx === -1) return;
 
       const prod = data.ready_made_products[idx];
-      if (primary_image) {
-        prod.primary_image = primary_image;
+      if (safePrimaryImage) {
+        prod.primary_image = safePrimaryImage;
       }
       prod.updated_at = new Date().toISOString();
       updatedProduct = prod;
 
-      if (Array.isArray(images) && images.length > 0) {
+      if (safeImages && safeImages.length > 0) {
         data.product_images = data.product_images.filter(img => img.product_id !== id);
-        images.forEach((img: any, iIdx: number) => {
-          const imgUrl = typeof img === 'string' ? img : img.image_url;
+        safeImages.forEach((img: any, iIdx: number) => {
+          const imgUrl = img.image_url;
           if (imgUrl) {
-            const isPrim = img.is_primary !== undefined ? img.is_primary : (primary_image ? imgUrl === primary_image : iIdx === 0);
+            const isPrim = img.is_primary !== undefined ? img.is_primary : (safePrimaryImage ? imgUrl === safePrimaryImage : iIdx === 0);
             data.product_images.push({
               id: img.id || `img-${id}-${Date.now()}-${iIdx}`,
               product_id: id,
@@ -2004,15 +2129,15 @@ router.put('/admin/products/:id/images', requirePermission('readyMade', 'edit'),
             });
           }
         });
-      } else if (primary_image) {
+      } else if (safePrimaryImage) {
         const prim = data.product_images.find(img => img.product_id === id && img.is_primary);
         if (prim) {
-          prim.image_url = primary_image;
+          prim.image_url = safePrimaryImage;
         } else {
           data.product_images.push({
             id: `img-${id}-${Date.now()}`,
             product_id: id,
-            image_url: primary_image,
+            image_url: safePrimaryImage,
             alt_en: prod.name_en,
             alt_bn: prod.name_bn,
             sort_order: 1,
