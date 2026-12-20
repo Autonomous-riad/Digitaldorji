@@ -141,9 +141,43 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const renderHeroSection = (key: string) => {
-    const visibleButtons = hero.buttons.filter((b) => b.visible && b.id !== 'hero_btn_login');
-    const primaryBtn = visibleButtons[0];
-    const secondaryBtns = visibleButtons.slice(1);
+    const isSignedInCustomer = Boolean(user && !previewMode);
+    const configuredLoginBtn = hero.buttons.find(
+      (b) => b.id === 'hero_btn_login' || b.targetType === 'login' || b.targetType === 'account'
+    );
+    const legacyTailoringBtn = hero.buttons.find((b) => b.id === 'hero_btn_tailoring');
+    const isTranslucentOldBg =
+      !configuredLoginBtn?.bgColor || configuredLoginBtn.bgColor.toLowerCase().startsWith('rgba(');
+    const primaryBtn = {
+      id: 'hero_btn_login',
+      labelEn: isSignedInCustomer
+        ? 'My Account'
+        : configuredLoginBtn?.labelEn && configuredLoginBtn.labelEn !== 'Customer Login'
+        ? configuredLoginBtn.labelEn
+        : 'Login / Create Account',
+      labelBn: isSignedInCustomer
+        ? 'আমার অ্যাকাউন্ট'
+        : configuredLoginBtn?.labelBn && configuredLoginBtn.labelBn !== 'লগইন / অ্যাকাউন্ট'
+        ? configuredLoginBtn.labelBn
+        : 'লগইন / অ্যাকাউন্ট খুলুন',
+      targetType: (isSignedInCustomer ? 'account' : 'login') as NavTargetType,
+      bgColor: isTranslucentOldBg
+        ? legacyTailoringBtn?.bgColor || '#FCFBF8'
+        : configuredLoginBtn.bgColor,
+      textColor: isTranslucentOldBg
+        ? legacyTailoringBtn?.textColor || '#0F172A'
+        : configuredLoginBtn.textColor,
+      icon: configuredLoginBtn?.icon || ('user' as const),
+      customUrl: configuredLoginBtn?.customUrl,
+    };
+    const secondaryBtns = hero.buttons.filter(
+      (b) =>
+        b.visible &&
+        b.id !== 'hero_btn_tailoring' &&
+        b.id !== 'hero_btn_login' &&
+        b.targetType !== 'login' &&
+        b.targetType !== 'account'
+    );
     const heroMutedColor = hero.mutedTextColor || hero.textColor || '#E8ECF2';
 
     const textColumn = (
@@ -164,54 +198,44 @@ export const HomePage: React.FC<HomePageProps> = ({
           </p>
         )}
 
-        {visibleButtons.length > 0 && (
-          <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center sm:justify-center gap-2.5 sm:gap-3 pt-1 sm:pt-2">
-            {primaryBtn && (
-              <button
-                key={primaryBtn.id}
-                type="button"
-                onClick={() => handleNavigateTarget(primaryBtn.targetType, primaryBtn.customUrl)}
-                style={{
-                  backgroundColor: primaryBtn.bgColor,
-                  color: primaryBtn.textColor,
-                }}
-                className="w-full sm:w-auto px-5 py-3 rounded-xl hover:opacity-95 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[44px] whitespace-nowrap"
-              >
-                {renderCustomIcon(primaryBtn.icon, 'w-4 h-4 shrink-0')}
-                <span>{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-            )}
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center sm:justify-center gap-2.5 sm:gap-3 pt-1 sm:pt-2">
+          <button
+            key={primaryBtn.id}
+            id={previewMode ? undefined : 'hero-login-button'}
+            type="button"
+            onClick={() => handleNavigateTarget(primaryBtn.targetType, primaryBtn.customUrl)}
+            style={{
+              backgroundColor: primaryBtn.bgColor,
+              color: primaryBtn.textColor,
+            }}
+            className="w-full sm:w-auto px-5 py-3 rounded-xl hover:opacity-95 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[44px] whitespace-nowrap"
+          >
+            {renderCustomIcon(primaryBtn.icon, 'w-4 h-4 shrink-0')}
+            <span>{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
+            <ArrowRight className="w-4 h-4 shrink-0" />
+          </button>
 
-            {secondaryBtns.length > 0 && (
-              <div className={`${secondaryBtns.length === 1 ? 'grid grid-cols-1' : 'grid grid-cols-2'} sm:flex items-center gap-2 sm:gap-3`}>
-                {secondaryBtns.map((btn) => {
-                  const isLoginTarget = btn.targetType === 'login' || btn.targetType === 'account';
-                  const displayLabel =
-                    isLoginTarget && user && !previewMode
-                      ? t('My Account', 'আমার প্যানেল')
-                      : t(btn.labelEn, btn.labelBn);
-                  return (
-                    <button
-                      key={btn.id}
-                      type="button"
-                      onClick={() => handleNavigateTarget(btn.targetType, btn.customUrl)}
-                      style={{
-                        backgroundColor: btn.bgColor,
-                        color: btn.textColor,
-                        borderColor: btn.borderColor || 'rgba(197,203,212,0.4)',
-                      }}
-                      className="px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl hover:opacity-90 border font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer min-h-[44px] whitespace-nowrap"
-                    >
-                      {renderCustomIcon(btn.icon, 'w-4 h-4 shrink-0')}
-                      <span className="truncate">{displayLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        )}
+          {secondaryBtns.length > 0 && (
+            <div className={`${secondaryBtns.length === 1 ? 'grid grid-cols-1' : 'grid grid-cols-2'} sm:flex items-center gap-2 sm:gap-3`}>
+              {secondaryBtns.map((btn) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => handleNavigateTarget(btn.targetType, btn.customUrl)}
+                  style={{
+                    backgroundColor: btn.bgColor,
+                    color: btn.textColor,
+                    borderColor: btn.borderColor || 'rgba(197,203,212,0.4)',
+                  }}
+                  className="px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl hover:opacity-90 border font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer min-h-[44px] whitespace-nowrap"
+                >
+                  {renderCustomIcon(btn.icon, 'w-4 h-4 shrink-0')}
+                  <span className="truncate">{t(btn.labelEn, btn.labelBn)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     );
 

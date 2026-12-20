@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
@@ -12,6 +12,7 @@ import {
 import { resolveFontFamilyCss, resolveSurfaceStyle } from '../utils/surfaceStyles';
 import { toBengaliNumerals } from '../utils/currency';
 import { PreviewSelectableZone } from './homepage/PreviewSelectableZone';
+import { ViewportPortal } from './common/ViewportPortal';
 import { 
   Scissors, 
   Layers,
@@ -29,7 +30,10 @@ import {
   ShieldCheck,
   Truck,
   Award,
-  Ruler
+  Ruler,
+  Menu,
+  X,
+  Info
 } from 'lucide-react';
 
 export const renderCustomIcon = (icon: CustomIconName, className = 'w-3.5 h-3.5 shrink-0') => {
@@ -84,6 +88,7 @@ export const Header: React.FC<HeaderProps> = ({
   const { user, logout } = useAuth();
   const { currentPath, fullUrl, search, navigate, getCatalogUrl } = useRouter();
   const { cartCount, setIsCartOpen } = useReadyMadeCart();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
 
   const buildLoginUrl = () => {
     const clean = currentPath.split('?')[0];
@@ -304,7 +309,25 @@ export const Header: React.FC<HeaderProps> = ({
     >
       <div className={`${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} mx-auto px-2.5 sm:px-6 lg:px-8`}>
         <div className={`flex items-center justify-between ${headerHeightClass} gap-1.5 sm:gap-3`}>
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              id={previewMode ? undefined : 'header-menu-button'}
+              onClick={() => !previewMode && setIsMenuOpen((prev) => !prev)}
+              aria-label={t('Open menu', 'মেনু খুলুন')}
+              aria-expanded={isMenuOpen}
+              aria-controls={previewMode ? undefined : 'header-nav-drawer'}
+              title={t('Menu', 'মেনু')}
+              style={{
+                backgroundColor: hCfg.navPillBarBgColor,
+                color: headerTextColor,
+                borderColor: headerBorderColor,
+              }}
+              className="flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl border hover:opacity-90 transition-colors shadow-2xs cursor-pointer shrink-0"
+            >
+              <Menu className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+            </button>
+
             <button
               type="button"
               onClick={() => {
@@ -401,76 +424,273 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {hCfg.showLoginButton &&
-              (user && user.role === 'customer' && !previewMode ? (
-                <div className="flex items-center gap-1 sm:gap-2" id="header-authenticated-user">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/account')}
-                    id="header-user-name-button"
-                    style={{
-                      backgroundColor: hCfg.navPillBarBgColor,
-                      color: headerTextColor,
-                      borderColor: headerBorderColor,
-                    }}
-                    className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full border transition-colors cursor-pointer text-[11px] sm:text-xs font-bold shadow-2xs min-h-[32px] sm:min-h-[36px] whitespace-nowrap shrink-0"
-                    title={t('My Customer Account', 'আমার গ্রাহক অ্যাকাউন্ট')}
-                  >
-                    <div
-                      style={{
-                        backgroundColor: hCfg.activeTabBgColor,
-                        color: hCfg.activeTabTextColor,
-                      }}
-                      className="w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
-                    >
-                      {user.name ? user.name[0].toUpperCase() : 'C'}
-                    </div>
-                    <span className="truncate max-w-[60px] sm:max-w-[140px]">{user.name}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={logout}
-                    id="header-logout-button"
-                    className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#FCFBF8] border border-[#C5CBD4] text-[#434C5E] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition-colors shadow-2xs cursor-pointer min-h-[36px] whitespace-nowrap shrink-0"
-                    title={t('Sign out of customer account', 'লগআউট')}
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>{t('Logout', 'লগআউট')}</span>
-                  </button>
-                </div>
-              ) : (
+            {user && user.role === 'customer' && !previewMode && (
+              <div className="flex items-center gap-1 sm:gap-2" id="header-authenticated-user">
                 <button
                   type="button"
-                  onClick={() => !previewMode && navigate(buildLoginUrl())}
-                  id={previewMode ? undefined : 'header-login-button'}
-                  title={t('Customer Login or Create Account', 'গ্রাহক লগইন বা নতুন অ্যাকাউন্ট খুলুন')}
+                  onClick={() => navigate('/account')}
+                  id="header-user-name-button"
                   style={{
-                    backgroundColor: hCfg.loginBgColor,
-                    color: hCfg.loginTextColor,
+                    backgroundColor: hCfg.navPillBarBgColor,
+                    color: headerTextColor,
+                    borderColor: headerBorderColor,
                   }}
-                  className="flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-4 py-1 sm:py-2 rounded-lg text-[11px] sm:text-sm font-bold hover:opacity-90 transition-colors shadow-xs cursor-pointer min-h-[32px] sm:min-h-[38px] whitespace-nowrap shrink-0"
+                  className="flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full border transition-colors cursor-pointer text-[11px] sm:text-xs font-bold shadow-2xs min-h-[32px] sm:min-h-[36px] whitespace-nowrap shrink-0"
+                  title={t('My Customer Account', 'আমার গ্রাহক অ্যাকাউন্ট')}
                 >
-                  <User className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
-                  <span>{t(hCfg.loginLabelEn || 'Login', hCfg.loginLabelBn || 'লগইন')}</span>
+                  <div
+                    style={{
+                      backgroundColor: hCfg.activeTabBgColor,
+                      color: hCfg.activeTabTextColor,
+                    }}
+                    className="w-4.5 h-4.5 sm:w-5 sm:h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0"
+                  >
+                    {user.name ? user.name[0].toUpperCase() : 'C'}
+                  </div>
+                  <span className="truncate max-w-[60px] sm:max-w-[140px]">{user.name}</span>
                 </button>
-              ))}
+
+                <button
+                  type="button"
+                  onClick={logout}
+                  id="header-logout-button"
+                  className="hidden sm:flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#FCFBF8] border border-[#C5CBD4] text-[#434C5E] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 transition-colors shadow-2xs cursor-pointer min-h-[36px] whitespace-nowrap shrink-0"
+                  title={t('Sign out of customer account', 'লগআউট')}
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>{t('Logout', 'লগআউট')}</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
     </header>
   );
 
+  const drawerExploreItems = (() => {
+    const items = visibleTabs.filter(
+      (tab) =>
+        tab.targetType !== 'login' &&
+        tab.targetType !== 'account' &&
+        tab.targetType !== 'about' &&
+        tab.targetType !== 'contact'
+    );
+    const hasTrack = items.some((tab) => tab.targetType === 'track');
+    if (!hasTrack) {
+      items.push({
+        id: 'drawer_track_order',
+        labelEn: 'Track Order',
+        labelBn: 'অর্ডার ট্র্যাক',
+        icon: 'package',
+        targetType: 'track',
+        visible: true,
+      });
+    }
+    return items;
+  })();
+
+  const handleDrawerNavigate = (targetType: NavTargetType, customUrl?: string) => {
+    setIsMenuOpen(false);
+    handleNavClick(targetType, customUrl);
+  };
+
   return (
-    <PreviewSelectableZone
-      zoneId="header"
-      label="Site Header"
-      previewMode={previewMode}
-      selectedZone={selectedZone}
-      onSelectZone={onSelectZone}
-    >
-      {headerElement}
-    </PreviewSelectableZone>
+    <>
+      <PreviewSelectableZone
+        zoneId="header"
+        label="Site Header"
+        previewMode={previewMode}
+        selectedZone={selectedZone}
+        onSelectZone={onSelectZone}
+      >
+        {headerElement}
+      </PreviewSelectableZone>
+
+      {isMenuOpen && !previewMode && (
+        <ViewportPortal onClose={() => setIsMenuOpen(false)}>
+          <div
+            className="fixed inset-0 z-[70] flex justify-start"
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('Navigation Menu', 'নেভিগেশন মেনু')}
+          >
+            <div
+              className="absolute inset-0 modal-backdrop-dorji transition-opacity animate-fadeIn cursor-pointer"
+              onClick={() => setIsMenuOpen(false)}
+              aria-hidden="true"
+            />
+
+            <aside
+              id="header-nav-drawer"
+              style={bodyFontStyle}
+              className="relative z-10 w-[290px] max-w-[85vw] h-[100dvh] bg-[#FCFBF8] text-[#1E2530] border-r border-[#C5CBD4] shadow-2xl flex flex-col"
+            >
+              {/* Drawer Header */}
+              <div className="px-4 py-3.5 border-b border-[#DCE0E6] bg-[#EFECE6] flex items-center justify-between gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleDrawerNavigate('home')}
+                  className="flex items-center gap-2.5 text-left min-w-0 cursor-pointer"
+                >
+                  {hCfg.logoImageUrl ? (
+                    <img
+                      src={hCfg.logoImageUrl}
+                      alt={hCfg.logoTitle || 'Digital Dorji'}
+                      className="w-8 h-8 rounded-lg object-cover border border-[#C5CBD4] shrink-0"
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        backgroundColor: hCfg.logoIconBgColor,
+                        color: hCfg.logoTextColor,
+                      }}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center shadow-xs shrink-0"
+                    >
+                      <Scissors className="w-4 h-4" />
+                    </div>
+                  )}
+                  <span
+                    style={headingFontStyle}
+                    className="text-base font-extrabold tracking-tight text-[#1E2530] truncate"
+                  >
+                    {hCfg.logoTitle || 'Digital Dorji'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsMenuOpen(false)}
+                  aria-label={t('Close menu', 'মেনু বন্ধ করুন')}
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#434C5E] hover:text-[#1E2530] hover:bg-[#DCE0E6]/60 transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Scrollable Navigation Groups */}
+              <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+                <div className="space-y-1">
+                  <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#5C6677]">
+                    {t('Explore & Orders', 'ঘুরে দেখুন ও অর্ডার')}
+                  </p>
+                  {drawerExploreItems.map((item) => {
+                    const isActive = activeNav === item.targetType;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleDrawerNavigate(item.targetType, item.customUrl)}
+                        className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl flex items-center gap-3 text-sm transition-colors cursor-pointer text-left ${
+                          isActive
+                            ? 'bg-[#EFECE6] text-[#1E2530] font-bold border border-[#C5CBD4]'
+                            : 'text-[#434C5E] hover:bg-[#F6F4EF] hover:text-[#1E2530] font-semibold border border-transparent'
+                        }`}
+                      >
+                        <span className={isActive ? 'text-[#2C3A52]' : 'text-[#5C6677]'}>
+                          {renderCustomIcon(item.icon, 'w-4 h-4 shrink-0')}
+                        </span>
+                        <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="pt-4 border-t border-[#DCE0E6] space-y-1">
+                  <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#5C6677]">
+                    {t('Info & Support', 'তথ্য ও সহায়তা')}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleDrawerNavigate('about')}
+                    className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl flex items-center gap-3 text-sm transition-colors cursor-pointer text-left ${
+                      activeNav === 'about'
+                        ? 'bg-[#EFECE6] text-[#1E2530] font-bold border border-[#C5CBD4]'
+                        : 'text-[#434C5E] hover:bg-[#F6F4EF] hover:text-[#1E2530] font-semibold border border-transparent'
+                    }`}
+                  >
+                    <Info className={`w-4 h-4 shrink-0 ${activeNav === 'about' ? 'text-[#2C3A52]' : 'text-[#5C6677]'}`} />
+                    <span className="truncate">{t('About Us', 'আমাদের সম্পর্কে')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDrawerNavigate('contact')}
+                    className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl flex items-center gap-3 text-sm transition-colors cursor-pointer text-left ${
+                      activeNav === 'contact'
+                        ? 'bg-[#EFECE6] text-[#1E2530] font-bold border border-[#C5CBD4]'
+                        : 'text-[#434C5E] hover:bg-[#F6F4EF] hover:text-[#1E2530] font-semibold border border-transparent'
+                    }`}
+                  >
+                    <Phone className={`w-4 h-4 shrink-0 ${activeNav === 'contact' ? 'text-[#2C3A52]' : 'text-[#5C6677]'}`} />
+                    <span className="truncate">{t('Contact Us', 'যোগাযোগ করুন')}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Pinned Account Section */}
+              <div className="p-3.5 border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-2 shrink-0">
+                {user && user.role === 'customer' ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleDrawerNavigate('account')}
+                      className={`w-full min-h-[46px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer border ${
+                        activeNav === 'account'
+                          ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
+                          : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
+                      }`}
+                    >
+                      <div
+                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
+                          activeNav === 'account'
+                            ? 'bg-[#FCFBF8] text-[#2C3A52]'
+                            : 'bg-[#2C3A52] text-[#FCFBF8]'
+                        }`}
+                      >
+                        {user.name ? user.name[0].toUpperCase() : 'C'}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold truncate leading-tight">
+                          {t('My Account', 'আমার অ্যাকাউন্ট')}
+                        </p>
+                        <p
+                          className={`text-[11px] truncate leading-tight mt-0.5 ${
+                            activeNav === 'account' ? 'text-[#E8ECF2]' : 'text-[#5C6677]'
+                          }`}
+                        >
+                          {user.name || user.phone || user.email}
+                        </p>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        logout();
+                      }}
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#DCE0E6] bg-[#FCFBF8] text-[#434C5E] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5 shrink-0" />
+                      <span>{t('Logout', 'লগআউট')}</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleDrawerNavigate('login')}
+                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2C3A52] text-[#FCFBF8] hover:opacity-95 text-sm font-bold flex items-center justify-center gap-2 shadow-xs transition-opacity cursor-pointer"
+                  >
+                    <User className="w-4 h-4 shrink-0" />
+                    <span>{t('Login / Create Account', 'লগইন / অ্যাকাউন্ট খুলুন')}</span>
+                  </button>
+                )}
+              </div>
+            </aside>
+          </div>
+        </ViewportPortal>
+      )}
+    </>
   );
 };
 
