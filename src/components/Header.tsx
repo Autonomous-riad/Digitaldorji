@@ -429,27 +429,23 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 
-  const drawerExploreItems = (() => {
-    const items = visibleTabs.filter(
-      (tab) =>
-        tab.targetType !== 'login' &&
-        tab.targetType !== 'account' &&
-        tab.targetType !== 'about' &&
-        tab.targetType !== 'contact'
-    );
-    const hasTrack = items.some((tab) => tab.targetType === 'track');
-    if (!hasTrack) {
-      items.push({
-        id: 'drawer_track_order',
-        labelEn: 'Track Order',
-        labelBn: 'অর্ডার ট্র্যাক',
-        icon: 'package',
-        targetType: 'track',
-        visible: true,
-      });
-    }
-    return items;
-  })();
+  const drawerExploreItems = visibleTabs.filter(
+    (tab) =>
+      tab.targetType !== 'login' &&
+      tab.targetType !== 'account' &&
+      tab.targetType !== 'track' &&
+      tab.targetType !== 'about' &&
+      tab.targetType !== 'contact'
+  );
+
+  const drawerTrackItem = visibleTabs.find((tab) => tab.targetType === 'track') || {
+    id: 'drawer_track_order',
+    labelEn: 'Track Order',
+    labelBn: 'অর্ডার ট্র্যাক',
+    icon: 'package' as CustomIconName,
+    targetType: 'track' as NavTargetType,
+    visible: true,
+  };
 
   const handleDrawerNavigate = (targetType: NavTargetType, customUrl?: string) => {
     setIsMenuOpen(false);
@@ -595,6 +591,20 @@ export const Header: React.FC<HeaderProps> = ({
                       <span className="truncate">{t('Log in / Create Account', 'লগইন / অ্যাকাউন্ট খুলুন')}</span>
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => handleDrawerNavigate('track')}
+                    className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl flex items-center gap-3 text-sm transition-colors cursor-pointer text-left ${
+                      activeNav === 'track'
+                        ? 'bg-[#EFECE6] text-[#1E2530] font-bold border border-[#C5CBD4]'
+                        : 'text-[#434C5E] hover:bg-[#F6F4EF] hover:text-[#1E2530] font-semibold border border-transparent'
+                    }`}
+                  >
+                    <span className={activeNav === 'track' ? 'text-[#2C3A52]' : 'text-[#5C6677]'}>
+                      {renderCustomIcon(drawerTrackItem.icon, 'w-4 h-4 shrink-0')}
+                    </span>
+                    <span className="truncate">{t(drawerTrackItem.labelEn, drawerTrackItem.labelBn)}</span>
+                  </button>
                 </div>
 
                 <div className="pt-4 border-t border-[#DCE0E6] space-y-1">

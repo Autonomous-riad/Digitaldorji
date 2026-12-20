@@ -198,7 +198,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </p>
         )}
 
-        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center sm:justify-center gap-2.5 sm:gap-3 pt-1 sm:pt-2">
+        <div className="flex flex-nowrap sm:flex-wrap items-stretch sm:items-center justify-center gap-2 sm:gap-3 pt-1 sm:pt-2">
           <button
             key={primaryBtn.id}
             id={previewMode ? undefined : 'hero-login-button'}
@@ -208,33 +208,29 @@ export const HomePage: React.FC<HomePageProps> = ({
               backgroundColor: primaryBtn.bgColor,
               color: primaryBtn.textColor,
             }}
-            className="w-full sm:w-auto px-5 py-3 rounded-xl hover:opacity-95 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer min-h-[44px] whitespace-nowrap"
+            className="min-w-0 px-2.5 min-[375px]:px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-xl hover:opacity-95 font-extrabold text-[11px] min-[375px]:text-xs sm:text-sm leading-none flex items-center justify-center gap-1 min-[375px]:gap-1.5 sm:gap-2 shadow-sm transition-all cursor-pointer min-h-[42px] sm:min-h-[44px] whitespace-nowrap"
           >
-            {renderCustomIcon(primaryBtn.icon, 'w-4 h-4 shrink-0')}
-            <span>{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
+            {renderCustomIcon(primaryBtn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
+            <span className="truncate">{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
+            <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
           </button>
 
-          {secondaryBtns.length > 0 && (
-            <div className={`${secondaryBtns.length === 1 ? 'grid grid-cols-1' : 'grid grid-cols-2'} sm:flex items-center gap-2 sm:gap-3`}>
-              {secondaryBtns.map((btn) => (
-                <button
-                  key={btn.id}
-                  type="button"
-                  onClick={() => handleNavigateTarget(btn.targetType, btn.customUrl)}
-                  style={{
-                    backgroundColor: btn.bgColor,
-                    color: btn.textColor,
-                    borderColor: btn.borderColor || 'rgba(197,203,212,0.4)',
-                  }}
-                  className="px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl hover:opacity-90 border font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all cursor-pointer min-h-[44px] whitespace-nowrap"
-                >
-                  {renderCustomIcon(btn.icon, 'w-4 h-4 shrink-0')}
-                  <span className="truncate">{t(btn.labelEn, btn.labelBn)}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          {secondaryBtns.map((btn) => (
+            <button
+              key={btn.id}
+              type="button"
+              onClick={() => handleNavigateTarget(btn.targetType, btn.customUrl)}
+              style={{
+                backgroundColor: btn.bgColor,
+                color: btn.textColor,
+                borderColor: btn.borderColor || 'rgba(197,203,212,0.4)',
+              }}
+              className="min-w-0 px-2.5 min-[375px]:px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl hover:opacity-90 border font-bold text-[11px] min-[375px]:text-xs sm:text-sm leading-none flex items-center justify-center gap-1 min-[375px]:gap-1.5 sm:gap-2 transition-all cursor-pointer min-h-[42px] sm:min-h-[44px] whitespace-nowrap"
+            >
+              {renderCustomIcon(btn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
+              <span className="truncate">{t(btn.labelEn, btn.labelBn)}</span>
+            </button>
+          ))}
         </div>
       </div>
     );
