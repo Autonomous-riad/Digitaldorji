@@ -723,12 +723,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                 {/* Bottom link to Create Account (/signup) */}
                 <div className="mt-6 text-center pt-4 border-t border-[#DCE0E6]">
                   <p className="text-xs text-[#434C5E]">
-                    {t("Don't have a customer account yet?", 'কোনো গ্রাহক অ্যাকাউন্ট নেই?')}{' '}
+                    {t("Don't have a customer account yet?", 'কোনো গ্রাহক অ্যাকাউন্ট নেই?')}
                     <button
                       type="button"
                       onClick={() => navigate('/signup')}
                       id="login-to-signup-link"
-                      className="font-bold text-[#2C3A52] hover:underline underline-offset-2 cursor-pointer"
+                      className="block mx-auto mt-1 font-bold text-[#2C3A52] hover:underline underline-offset-2 cursor-pointer"
                     >
                       {t('Create New Account', 'নতুন অ্যাকাউন্ট খুলুন')}
                     </button>
