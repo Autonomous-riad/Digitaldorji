@@ -585,8 +585,8 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     buttons: [
       {
         id: 'hero_btn_login',
-        labelEn: 'Login / Create Account',
-        labelBn: 'লগইন / অ্যাকাউন্ট খুলুন',
+        labelEn: 'Login / New Account',
+        labelBn: 'লগইন / নতুন অ্যাকাউন্ট',
         targetType: 'login',
         bgColor: '#FCFBF8',
         textColor: '#0F172A',
@@ -781,7 +781,7 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
   },
   processCoverage: {
     layoutOrder: 'process_left',
-    showProcessCard: true,
+    showProcessCard: false,
     processCardBgColor: '#FCFBF8',
     processSurface: createSurfaceBackground({
       mode: 'solid',

@@ -152,14 +152,18 @@ export const HomePage: React.FC<HomePageProps> = ({
       id: 'hero_btn_login',
       labelEn: isSignedInCustomer
         ? 'My Account'
-        : configuredLoginBtn?.labelEn && configuredLoginBtn.labelEn !== 'Customer Login'
+        : configuredLoginBtn?.labelEn &&
+          configuredLoginBtn.labelEn !== 'Customer Login' &&
+          configuredLoginBtn.labelEn !== 'Login / Create Account'
         ? configuredLoginBtn.labelEn
-        : 'Login / Create Account',
+        : 'Login / New Account',
       labelBn: isSignedInCustomer
         ? 'আমার অ্যাকাউন্ট'
-        : configuredLoginBtn?.labelBn && configuredLoginBtn.labelBn !== 'লগইন / অ্যাকাউন্ট'
+        : configuredLoginBtn?.labelBn &&
+          configuredLoginBtn.labelBn !== 'লগইন / অ্যাকাউন্ট' &&
+          configuredLoginBtn.labelBn !== 'লগইন / অ্যাকাউন্ট খুলুন'
         ? configuredLoginBtn.labelBn
-        : 'লগইন / অ্যাকাউন্ট খুলুন',
+        : 'লগইন / নতুন অ্যাকাউন্ট',
       targetType: (isSignedInCustomer ? 'account' : 'login') as NavTargetType,
       bgColor: isTranslucentOldBg
         ? legacyTailoringBtn?.bgColor || '#FCFBF8'
@@ -198,7 +202,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </p>
         )}
 
-        <div className="flex justify-center pt-1 sm:pt-2">
+        <div className="flex justify-center pt-1 sm:pt-2 -mx-2.5 sm:mx-0">
           <div
             className={`grid ${
               secondaryBtns.length === 0
@@ -206,7 +210,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 : secondaryBtns.length === 1
                 ? 'grid-cols-2 w-full sm:w-auto sm:inline-grid'
                 : 'grid-cols-2 sm:grid-cols-3 w-full sm:w-auto sm:inline-grid'
-            } items-stretch gap-2 sm:gap-3`}
+            } items-stretch gap-1.5 sm:gap-3`}
           >
             <button
               key={primaryBtn.id}
@@ -217,8 +221,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 backgroundColor: primaryBtn.bgColor,
                 color: primaryBtn.textColor,
               }}
-              className="w-full h-full min-w-0 px-1.5 min-[400px]:px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-[10px] min-[375px]:text-[10.5px] min-[420px]:text-[11.5px] sm:text-sm leading-none flex items-center justify-center shadow-sm transition-all cursor-pointer"
+              className="w-full h-full min-w-0 px-1.5 min-[400px]:px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-[9.5px] min-[375px]:text-[10.5px] min-[420px]:text-[11.5px] sm:text-sm leading-none flex items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-all cursor-pointer"
             >
+              {renderCustomIcon(primaryBtn.icon, 'w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0')}
               <span className="text-center whitespace-nowrap">{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
             </button>
 
@@ -231,8 +236,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                   backgroundColor: primaryBtn.bgColor,
                   color: primaryBtn.textColor,
                 }}
-                className="w-full h-full min-w-0 px-1.5 min-[400px]:px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-[10px] min-[375px]:text-[10.5px] min-[420px]:text-[11.5px] sm:text-sm leading-none flex items-center justify-center shadow-sm transition-all cursor-pointer"
+                className="w-full h-full min-w-0 px-1.5 min-[400px]:px-2.5 sm:px-5 py-1.5 sm:py-2 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-[9.5px] min-[375px]:text-[10.5px] min-[420px]:text-[11.5px] sm:text-sm leading-none flex items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-all cursor-pointer"
               >
+                {renderCustomIcon(btn.icon, 'w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0')}
                 <span className="text-center whitespace-nowrap">{t(btn.labelEn, btn.labelBn)}</span>
               </button>
             ))}
@@ -545,13 +551,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                   color: cardText,
                   borderColor: cardBorder,
                 }}
-                className={`${radiusClass} border p-6 shadow-xs hover:shadow-md transition-all flex flex-col justify-between`}
+                className={`${radiusClass} border p-3.5 sm:p-4 shadow-xs hover:shadow-md transition-all flex flex-col justify-between`}
               >
-                <div className="space-y-4">
+                <div className="space-y-2.5">
                   {card.imageUrl && (
                     <div
                       style={{ borderColor: cardBorder }}
-                      className="w-full h-44 rounded-xl overflow-hidden border"
+                      className="w-full h-36 sm:h-40 rounded-xl overflow-hidden border"
                     >
                       <img
                         src={card.imageUrl}
@@ -562,24 +568,24 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
                   )}
 
-                  <div className="space-y-2.5">
-                    <div className="flex items-center gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2 xl:gap-2.5">
                       <div
                         style={{ backgroundColor: card.iconBgColor }}
-                        className="w-12 h-12 rounded-2xl text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
+                        className="w-8 h-8 xl:w-9 xl:h-9 rounded-xl text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
                       >
-                        {renderCustomIcon(card.icon, 'w-6 h-6')}
+                        {renderCustomIcon(card.icon, 'w-4 h-4 xl:w-[18px] xl:h-[18px]')}
                       </div>
                       <h3
                         style={{ ...headingFontStyle, color: cardText }}
-                        className="text-lg sm:text-xl font-extrabold leading-snug min-w-0"
+                        className="text-[11.5px] min-[360px]:text-[12.5px] min-[375px]:text-[13.5px] min-[420px]:text-[15px] sm:text-lg lg:text-[12px] xl:text-[16px] font-extrabold leading-tight min-w-0 whitespace-nowrap"
                       >
                         {t(card.titleEn, card.titleBn)}
                       </h3>
                     </div>
                     <p
                       style={{ color: cardMuted }}
-                      className="text-sm font-medium leading-relaxed opacity-90"
+                      className="text-[10.5px] min-[360px]:text-[11px] min-[375px]:text-[11.5px] min-[420px]:text-xs sm:text-sm lg:text-[11px] xl:text-[13px] font-medium leading-snug opacity-90"
                     >
                       {t(card.descriptionEn, card.descriptionBn)}
                     </p>
@@ -588,11 +594,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                   {card.bullets.length > 0 && (
                     <ul
                       style={{ borderColor: cardBorder, color: cardText }}
-                      className="space-y-2 pt-2 border-t text-xs sm:text-sm font-semibold"
+                      className="space-y-1 pt-1.5 border-t text-[10.5px] min-[360px]:text-[11px] min-[375px]:text-[11.5px] min-[420px]:text-xs sm:text-sm lg:text-[11px] xl:text-[13px] leading-snug font-semibold"
                     >
                       {card.bullets.map((b) => (
-                        <li key={b.id} className="flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <li key={b.id} className="flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                           <span>{t(b.textEn, b.textBn)}</span>
                         </li>
                       ))}
@@ -607,11 +613,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                     backgroundColor: card.buttonBgColor,
                     color: card.buttonTextColor,
                   }}
-                  className="mt-6 w-full py-3.5 px-4 rounded-xl hover:opacity-95 font-extrabold text-sm flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                  className="mt-3.5 w-full py-2 sm:py-2.5 px-3 rounded-lg sm:rounded-xl hover:opacity-95 font-extrabold text-xs sm:text-sm leading-tight flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
                 >
-                  {renderCustomIcon(card.icon, 'w-4 h-4')}
+                  {renderCustomIcon(card.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
                   <span>{t(card.buttonLabelEn, card.buttonLabelBn)}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 </button>
               </div>
             );
@@ -635,103 +641,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const renderProcessCoverageSection = (key: string) => {
-    const visibleSteps = processCoverage.steps.filter((s) => s.visible);
     const visibleZones = processCoverage.zones.filter((z) => z.visible);
-
-    const processSurfaceStyle = resolveSurfaceStyle(
-      processCoverage.processSurface,
-      processCoverage.processCardBgColor
-    );
-    const processText = processCoverage.processTextColor || '#0F172A';
-    const processMuted = processCoverage.processMutedTextColor || processText;
-    const processBorder = processCoverage.processBorderColor || '#C5CBD4';
-    const stepBadgeBg = processCoverage.stepBadgeBgColor || '#2C3A52';
-    const stepBadgeText = processCoverage.stepBadgeTextColor || '#FCFBF8';
-    const stepText = processCoverage.stepTextColor || '#0F172A';
-    const stepBorder = processCoverage.stepBorderColor || '#DCE0E6';
-
-    const processCardInner = (
-      <div
-        style={{
-          ...processSurfaceStyle,
-          color: processText,
-          borderColor: processBorder,
-        }}
-        className={`${radiusClass} border p-6 shadow-xs space-y-5 h-full`}
-      >
-        <div>
-          <span
-            style={{ color: processMuted }}
-            className="text-xs font-extrabold uppercase tracking-wider opacity-85"
-          >
-            {t(processCoverage.processBadgeEn, processCoverage.processBadgeBn)}
-          </span>
-          <h3
-            style={{ ...headingFontStyle, color: processText }}
-            className="text-xl font-extrabold mt-0.5"
-          >
-            {t(processCoverage.processTitleEn, processCoverage.processTitleBn)}
-          </h3>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {visibleSteps.map((step) => (
-            <div
-              key={step.id}
-              style={{
-                backgroundColor: step.bgColor,
-                color: stepText,
-                borderColor: stepBorder,
-              }}
-              className="p-4 rounded-xl border space-y-1.5"
-            >
-              <div className="flex items-center justify-between">
-                <span
-                  style={{
-                    backgroundColor: stepBadgeBg,
-                    color: stepBadgeText,
-                  }}
-                  className="text-xs font-extrabold px-2.5 py-0.5 rounded-md"
-                >
-                  {step.stepBadge}
-                </span>
-                {renderCustomIcon(step.icon, 'w-4 h-4 opacity-80')}
-              </div>
-              <h4 style={{ color: stepText }} className="font-extrabold text-sm">
-                {t(step.titleEn, step.titleBn)}
-              </h4>
-              <p
-                style={{ color: stepText }}
-                className="text-xs font-medium leading-relaxed opacity-85"
-              >
-                {t(formatRadiusEn(step.descriptionEn), formatRadiusBn(step.descriptionBn))}
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-
-    const processCol = processCoverage.showProcessCard ? (
-      <div
-        className={
-          !processCoverage.showCoverageCard || processCoverage.layoutOrder === 'stacked'
-            ? 'lg:col-span-12'
-            : 'lg:col-span-7'
-        }
-      >
-        <PreviewSelectableZone
-          zoneId="process_card"
-          label="Process Card"
-          previewMode={previewMode}
-          selectedZone={selectedZone}
-          onSelectZone={onSelectZone}
-          className="h-full"
-        >
-          {processCardInner}
-        </PreviewSelectableZone>
-      </div>
-    ) : null;
 
     const coverageSurfaceStyle = resolveSurfaceStyle(
       processCoverage.coverageSurface,
@@ -825,13 +735,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
 
     const coverageCol = processCoverage.showCoverageCard ? (
-      <div
-        className={
-          !processCoverage.showProcessCard || processCoverage.layoutOrder === 'stacked'
-            ? 'lg:col-span-12'
-            : 'lg:col-span-5'
-        }
-      >
+      <div className="lg:col-span-12">
         <PreviewSelectableZone
           zoneId="coverage_card"
           label="Delivery Coverage Card"
@@ -845,19 +749,11 @@ export const HomePage: React.FC<HomePageProps> = ({
       </div>
     ) : null;
 
+    if (!coverageCol) return null;
+
     return (
       <section key={key} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        {processCoverage.layoutOrder === 'coverage_left' ? (
-          <>
-            {coverageCol}
-            {processCol}
-          </>
-        ) : (
-          <>
-            {processCol}
-            {coverageCol}
-          </>
-        )}
+        {coverageCol}
       </section>
     );
   };
