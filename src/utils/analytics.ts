@@ -14,7 +14,7 @@ export interface AnalyticsEvent {
 export function trackEvent({ action, category = 'atelier', label, value, params = {} }: AnalyticsEvent) {
   try {
     // 1. Log in dev console for inspection
-    if (process.env.NODE_ENV !== 'production') {
+    if (import.meta.env.DEV) {
       console.log(`[Analytics Event] 📊 ${action}`, { category, label, value, params });
     }
 

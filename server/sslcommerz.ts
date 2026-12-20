@@ -60,20 +60,60 @@ export interface SSLCommerzRefundParams {
   refe_id?: string;
 }
 
+interface SandboxPaymentSession {
+  tran_id: string;
+  amount: number;
+  orderNumber?: string;
+  orderId?: string;
+  createdAt: number;
+}
+
+const SANDBOX_SESSION_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
 export class SSLCommerzService {
-  private isSandbox: boolean = true;
+  private sandboxSessions = new Map<string, SandboxPaymentSession>();
+
+  private getCredentials() {
+    const storeId = (process.env.SSLCOMMERZ_STORE_ID || '').trim();
+    const storePasswd = (process.env.SSLCOMMERZ_STORE_PASSWD || '').trim();
+    const isLive = process.env.SSLCOMMERZ_IS_LIVE === 'true' && Boolean(storeId && storePasswd);
+    const hasExternalGateway = Boolean(storeId && storePasswd);
+    const baseUrl = hasExternalGateway
+      ? isLive
+        ? 'https://securepay.sslcommerz.com'
+        : 'https://sandbox.sslcommerz.com'
+      : '/sandbox/sslcommerz';
+
+    return {
+      storeId: storeId || 'digitaldorji_sandbox',
+      storePasswd,
+      isSandbox: !isLive,
+      hasExternalGateway,
+      baseUrl,
+    };
+  }
+
+  private pruneExpiredSessions() {
+    const now = Date.now();
+    for (const [key, session] of this.sandboxSessions.entries()) {
+      if (now - session.createdAt > SANDBOX_SESSION_TTL_MS) {
+        this.sandboxSessions.delete(key);
+      }
+    }
+  }
 
   public getConfig() {
+    const creds = this.getCredentials();
     return {
-      storeId: 'digitaldorji_sandbox',
-      isSandbox: this.isSandbox,
-      baseUrl: '/sandbox/sslcommerz',
+      storeId: creds.storeId,
+      isSandbox: creds.isSandbox,
+      baseUrl: creds.baseUrl,
     };
   }
 
   /**
-   * Initializes a payment session with the built-in SSLCommerz Sandbox Gateway.
-   * Returns the GatewayPageURL to which the customer is redirected.
+   * Initializes a payment session via real SSLCommerz v4 API (when credentials are configured)
+   * or via the built-in Sandbox Gateway with server-side session binding.
    */
   public async initSession(params: SSLCommerzInitParams): Promise<{
     status: 'SUCCESS' | 'FAILED';
@@ -83,6 +123,68 @@ export class SSLCommerzService {
     raw?: any;
     isSimulated?: boolean;
   }> {
+    const creds = this.getCredentials();
+
+    if (creds.hasExternalGateway) {
+      const formBody = new URLSearchParams({
+        store_id: creds.storeId,
+        store_passwd: creds.storePasswd,
+        total_amount: String(params.total_amount),
+        currency: params.currency || 'BDT',
+        tran_id: params.tran_id,
+        success_url: params.success_url,
+        fail_url: params.fail_url,
+        cancel_url: params.cancel_url,
+        ipn_url: params.ipn_url || params.success_url,
+        shipping_method: params.shipping_method || 'NO',
+        num_of_item: String(params.num_of_item || 1),
+        product_name: params.product_name,
+        product_category: params.product_category || 'Tailored Clothing',
+        product_profile: params.product_profile || 'general',
+        cus_name: params.cus_name,
+        cus_email: params.cus_email,
+        cus_add1: params.cus_add1,
+        cus_city: params.cus_city,
+        cus_country: params.cus_country || 'Bangladesh',
+        cus_phone: params.cus_phone,
+        value_a: params.value_a || '',
+        value_b: params.value_b || '',
+        value_c: params.value_c || '',
+        value_d: params.value_d || '',
+      });
+
+      const response = await fetch(`${creds.baseUrl}/gwprocess/v4/api.php`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: formBody.toString(),
+      });
+      const json: any = await response.json();
+      if (json?.status === 'SUCCESS' && json?.GatewayPageURL) {
+        return {
+          status: 'SUCCESS',
+          GatewayPageURL: json.GatewayPageURL,
+          sessionkey: json.sessionkey,
+          raw: json,
+          isSimulated: false,
+        };
+      }
+      return {
+        status: 'FAILED',
+        failedreason: json?.failedreason || 'SSLCommerz session initialization failed.',
+        raw: json,
+        isSimulated: false,
+      };
+    }
+
+    this.pruneExpiredSessions();
+    this.sandboxSessions.set(params.tran_id, {
+      tran_id: params.tran_id,
+      amount: Number(params.total_amount) || 0,
+      orderNumber: params.value_a,
+      orderId: params.value_b,
+      createdAt: Date.now(),
+    });
+
     const simulatedUrl = `/sandbox/sslcommerz?tran_id=${encodeURIComponent(params.tran_id)}&amount=${encodeURIComponent(String(params.total_amount))}&order_number=${encodeURIComponent(params.value_a || '')}&order_id=${encodeURIComponent(params.value_b || '')}&advance_type=${encodeURIComponent(params.value_c || 'full')}&customer_name=${encodeURIComponent(params.cus_name)}&phone=${encodeURIComponent(params.cus_phone)}`;
     return {
       status: 'SUCCESS',
@@ -94,8 +196,14 @@ export class SSLCommerzService {
 
   /**
    * Server-side Validation of payment.
+   * Uses SSLCommerz Validation API when configured; in sandbox mode requires an active
+   * server-initiated session matching tran_id and payable amount.
    */
-  public async validatePayment(val_id: string, expectedAmount?: string | number): Promise<{
+  public async validatePayment(
+    val_id: string,
+    expectedAmount?: string | number,
+    tran_id?: string
+  ): Promise<{
     isValid: boolean;
     data: SSLCommerzValidationResponse;
     error?: string;
@@ -108,14 +216,85 @@ export class SSLCommerzService {
       };
     }
 
-    const parsedAmount = expectedAmount ? String(expectedAmount) : '0';
+    const creds = this.getCredentials();
+
+    if (creds.hasExternalGateway) {
+      const validateUrl =
+        `${creds.baseUrl}/validator/api/validationserverAPI.php` +
+        `?val_id=${encodeURIComponent(val_id)}` +
+        `&store_id=${encodeURIComponent(creds.storeId)}` +
+        `&store_passwd=${encodeURIComponent(creds.storePasswd)}` +
+        `&format=json`;
+      const response = await fetch(validateUrl);
+      const data: any = await response.json();
+      const statusOk = data?.status === 'VALID' || data?.status === 'VALIDATED';
+      const tranMatches = !tran_id || !data?.tran_id || data.tran_id === tran_id;
+      if (!statusOk || !tranMatches) {
+        return {
+          isValid: false,
+          data: {
+            status: data?.status || 'INVALID_TRANSACTION',
+            tran_id: data?.tran_id || tran_id || '',
+            val_id,
+            amount: String(data?.amount || '0'),
+            currency: data?.currency || 'BDT',
+          },
+          error: !tranMatches ? 'Transaction ID mismatch during SSLCommerz validation.' : 'SSLCommerz rejected transaction.',
+        };
+      }
+      return {
+        isValid: true,
+        data: {
+          ...data,
+          status: data.status,
+          tran_id: data.tran_id || tran_id || '',
+          val_id: data.val_id || val_id,
+          amount: String(data.amount || '0'),
+          currency: data.currency || 'BDT',
+        },
+      };
+    }
+
+    this.pruneExpiredSessions();
+    if (!tran_id || typeof tran_id !== 'string') {
+      return {
+        isValid: false,
+        data: { status: 'MISSING_TRAN_ID', tran_id: '', val_id, amount: '0', currency: 'BDT' },
+        error: 'Active transaction ID (tran_id) is required for payment verification.',
+      };
+    }
+
+    const session = this.sandboxSessions.get(tran_id);
+    if (!session) {
+      return {
+        isValid: false,
+        data: { status: 'INVALID_SESSION', tran_id, val_id, amount: '0', currency: 'BDT' },
+        error: 'Payment session not found or expired. Please initiate a new payment.',
+      };
+    }
+
+    const parsedExpected = expectedAmount !== undefined && expectedAmount !== '' ? Number(expectedAmount) : session.amount;
+    if (!Number.isFinite(parsedExpected) || parsedExpected <= 0 || parsedExpected + 1 < session.amount) {
+      return {
+        isValid: false,
+        data: {
+          status: 'AMOUNT_MISMATCH',
+          tran_id,
+          val_id,
+          amount: String(Number.isFinite(parsedExpected) ? parsedExpected : 0),
+          currency: 'BDT',
+        },
+        error: 'Payment amount does not match the initiated payment session.',
+      };
+    }
+
     return {
       isValid: true,
       data: {
         status: 'VALID',
-        tran_id: val_id.replace('SANDBOX_VAL_', 'TRX_'),
+        tran_id,
         val_id,
-        amount: parsedAmount,
+        amount: String(session.amount),
         currency: 'BDT',
         bank_tran_id: `BANK-${Date.now()}`,
         card_type: 'SSLCommerz Sandbox Test Gateway',
@@ -127,7 +306,7 @@ export class SSLCommerzService {
   }
 
   /**
-   * Initiates a refund in Sandbox mode (Admin-only).
+   * Initiates a refund via SSLCommerz Refund API (when configured) or Sandbox mode (Admin-only).
    */
   public async refund(params: SSLCommerzRefundParams): Promise<{
     success: boolean;
@@ -136,6 +315,29 @@ export class SSLCommerzService {
     errorReason?: string;
     raw?: any;
   }> {
+    const creds = this.getCredentials();
+
+    if (creds.hasExternalGateway) {
+      const refundUrl =
+        `${creds.baseUrl}/validator/api/merchantTransIDvalidationAPI.php` +
+        `?refund_amount=${encodeURIComponent(String(params.refund_amount))}` +
+        `&refund_remarks=${encodeURIComponent(params.refund_remarks)}` +
+        `&bank_tran_id=${encodeURIComponent(params.bank_tran_id)}` +
+        `&store_id=${encodeURIComponent(creds.storeId)}` +
+        `&store_passwd=${encodeURIComponent(creds.storePasswd)}` +
+        `&v=1&format=json`;
+      const response = await fetch(refundUrl);
+      const json: any = await response.json();
+      const ok = json?.status === 'success' || json?.APIConnect === 'DONE';
+      return {
+        success: ok && Boolean(json?.refund_ref_id),
+        refund_ref_id: json?.refund_ref_id,
+        trans_id: json?.trans_id || params.bank_tran_id,
+        errorReason: ok ? undefined : json?.errorReason || 'SSLCommerz refund failed.',
+        raw: json,
+      };
+    }
+
     return {
       success: true,
       refund_ref_id: `REF-SANDBOX-${Date.now()}`,

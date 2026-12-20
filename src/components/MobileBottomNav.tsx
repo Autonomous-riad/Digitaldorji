@@ -100,7 +100,7 @@ export const MobileBottomNav: React.FC = () => {
         break;
       case 'account':
       case 'login': {
-        const dest = user ? '/account' : '/login';
+        const dest = user && user.role === 'customer' ? '/account' : '/login';
         if (cleanPath === dest) {
           scrollToTop();
         } else {

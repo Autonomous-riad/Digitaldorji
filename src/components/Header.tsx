@@ -169,7 +169,7 @@ export const Header: React.FC<HeaderProps> = ({
         break;
       case 'account':
       case 'login': {
-        const dest = user ? '/account' : buildLoginUrl();
+        const dest = user && user.role === 'customer' ? '/account' : buildLoginUrl();
         const destPath = dest.split('?')[0];
         if (currentPath === destPath) {
           scrollToTop();

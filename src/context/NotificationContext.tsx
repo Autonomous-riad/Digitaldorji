@@ -23,23 +23,38 @@ interface NotificationContextType {
 
 const NotificationContext = createContext<NotificationContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'digitaldorji_notifications_v1';
+const STORAGE_KEY_PREFIX = 'digitaldorji_notifications_v2';
+const LEGACY_STORAGE_KEY = 'digitaldorji_notifications_v1';
 const AUDIO_KEY = 'digitaldorji_notification_audio';
+
+function getNotificationStorageKey(userId: string): string {
+  return userId ? `${STORAGE_KEY_PREFIX}_${userId}` : `${STORAGE_KEY_PREFIX}_guest`;
+}
+
+function readStoredNotifications(storageKey: string): OrderNotification[] {
+  try {
+    const saved = localStorage.getItem(storageKey);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (Array.isArray(parsed)) {
+        return parsed.filter((n: any) => !String(n?.id || '').startsWith('demo-notif-'));
+      }
+    }
+  } catch {}
+  return [];
+}
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user } = useAuth();
+  const userIdKey = user?.id || '';
+  const storageKey = getNotificationStorageKey(userIdKey);
 
   const [notifications, setNotifications] = useState<OrderNotification[]>(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.filter((n: any) => !String(n?.id || '').startsWith('demo-notif-'));
-        }
-      }
+      // Remove legacy global unscoped key so shared devices never leak previous users' alerts
+      localStorage.removeItem(LEGACY_STORAGE_KEY);
     } catch {}
-    return [];
+    return readStoredNotifications(storageKey);
   });
 
   const [activeToast, setActiveToast] = useState<OrderNotification | null>(null);
@@ -56,19 +71,23 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
   const audioEnabledRef = useRef(audioEnabled);
   audioEnabledRef.current = audioEnabled;
+  const activeStorageKeyRef = useRef(storageKey);
 
-  // Refresh SSE authorization scope whenever user signs in or out
-  const userIdKey = user?.id || '';
+  // Isolate notification feed and refresh SSE scope whenever user signs in, switches account, or logs out
   useEffect(() => {
+    activeStorageKeyRef.current = storageKey;
+    setActiveToast(null);
+    setNotifications(readStoredNotifications(storageKey));
     realtimeNotificationService.reconnect();
-  }, [userIdKey]);
+  }, [storageKey]);
 
-  // Save notifications to localStorage
+  // Save notifications strictly under the active user's scoped key
   useEffect(() => {
+    if (activeStorageKeyRef.current !== storageKey) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(notifications.slice(0, 50)));
+      localStorage.setItem(storageKey, JSON.stringify(notifications.slice(0, 50)));
     } catch {}
-  }, [notifications]);
+  }, [notifications, storageKey]);
 
   // Save audio preference
   useEffect(() => {

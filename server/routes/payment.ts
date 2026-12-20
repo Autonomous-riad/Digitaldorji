@@ -481,9 +481,9 @@ async function processSuccessfulPayment(payload: any, res: Response) {
   const orderId = payload.value_b;
   const advanceType = payload.value_c;
 
-  // CRITICAL SECURITY: Verify with SSLCommerz Validation API server-side
+  // CRITICAL SECURITY: Verify with SSLCommerz Validation API server-side (bound to active tran_id)
   const expectedAmt = payload.amount || payload.currency_amount || payload.value_d;
-  const validation = await sslcommerz.validatePayment(val_id, expectedAmt);
+  const validation = await sslcommerz.validatePayment(val_id, expectedAmt, tran_id);
 
   if (!validation.isValid) {
     console.error('SSLCommerz Server-Side Validation REJECTED:', validation.error);
@@ -509,20 +509,16 @@ async function processSuccessfulPayment(payload: any, res: Response) {
   let finalBalanceDue = 0;
 
   db.mutate(d => {
-    // 1. Find bespoke order
-    matchedOrder = d.orders.find(o =>
-      (orderNumber && o.orderNumber === orderNumber) ||
-      (orderId && o.id === orderId) ||
-      (tran_id && (o.latestTranId === tran_id || tran_id.startsWith(o.orderNumber)))
-    );
+    // 1. Find bespoke order strictly bound to the active server-initiated tran_id
+    if (tran_id && typeof tran_id === 'string') {
+      matchedOrder = d.orders.find(o => o.latestTranId && o.latestTranId === tran_id);
 
-    // 2. Find ready-made order if bespoke was not matched
-    if (!matchedOrder && d.ready_made_orders) {
-      matchedReadyMadeOrder = d.ready_made_orders.find(ro =>
-        (orderNumber && ro.order_number.toUpperCase() === orderNumber.toUpperCase()) ||
-        (orderId && ro.id === orderId) ||
-        (tran_id && (tran_id.startsWith(ro.order_number) || (ro as any).latest_tran_id === tran_id))
-      );
+      // 2. Find ready-made order strictly bound to the active server-initiated tran_id
+      if (!matchedOrder && d.ready_made_orders) {
+        matchedReadyMadeOrder = d.ready_made_orders.find(
+          ro => (ro as any).latest_tran_id && (ro as any).latest_tran_id === tran_id
+        );
+      }
     }
 
     if (!matchedOrder && !matchedReadyMadeOrder) {
@@ -926,6 +922,16 @@ paymentRouter.post('/fail', (req: Request, res: Response) => {
               });
             }
           }
+          d.payments.unshift({
+            id: `pay-${Date.now().toString(36)}`,
+            order_id: rmo.id,
+            provider: 'sslcommerz',
+            provider_txn_id: tran_id,
+            amount: Number(req.body.amount || rmo.payable_amount || rmo.total || 0),
+            status: 'failed',
+            raw_response: req.body,
+            created_at: new Date().toISOString(),
+          });
         }
       }
     });
@@ -1004,7 +1010,7 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
           if (isFinalizedPaymentStatus(rmo.payment_status)) {
             return;
           }
-          rmo.payment_status = 'failed';
+          rmo.payment_status = 'cancelled';
           rmo.order_status = 'Cancelled';
           restoreReadyMadeOrderInventory(d, rmo, 'Online Payment Cancelled by Customer');
           for (const childOrder of d.orders) {
@@ -1022,6 +1028,16 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
               });
             }
           }
+          d.payments.unshift({
+            id: `pay-${Date.now().toString(36)}`,
+            order_id: rmo.id,
+            provider: 'sslcommerz',
+            provider_txn_id: tran_id,
+            amount: Number(req.body.amount || rmo.payable_amount || rmo.total || 0),
+            status: 'cancelled',
+            raw_response: req.body,
+            created_at: new Date().toISOString(),
+          });
         }
       }
     });
@@ -1051,27 +1067,17 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
   const { val_id, tran_id, status, value_a, value_b, value_c, amount } = req.body;
   console.log(`[SSLCommerz IPN] received for tran_id: ${tran_id}, status: ${status}, val_id: ${val_id}`);
 
-  if (val_id && (status === 'VALID' || status === 'VALIDATED')) {
-    const validation = await sslcommerz.validatePayment(val_id, amount);
+  if (val_id && tran_id && (status === 'VALID' || status === 'VALIDATED')) {
+    const validation = await sslcommerz.validatePayment(val_id, amount, tran_id);
     if (validation.isValid) {
       const valData = validation.data;
       const effectiveTrxId = valData.bank_tran_id || valData.tran_id || tran_id;
       const verifiedAmount = parseFloat(valData.amount || amount || '0') || 0;
 
       db.mutate(d => {
-        const order = d.orders.find(
-          o =>
-            (tran_id && o.latestTranId === tran_id) ||
-            (value_a && o.orderNumber === value_a) ||
-            (value_b && o.id === value_b)
-        );
+        const order = d.orders.find(o => o.latestTranId && o.latestTranId === tran_id);
         const rmo = !order
-          ? (d.ready_made_orders || []).find(
-              ro =>
-                (tran_id && (ro as any).latest_tran_id === tran_id) ||
-                (value_a && ro.order_number.toUpperCase() === String(value_a).toUpperCase()) ||
-                (value_b && ro.id === value_b)
-            )
+          ? (d.ready_made_orders || []).find(ro => (ro as any).latest_tran_id && (ro as any).latest_tran_id === tran_id)
           : null;
 
         const targetId = order ? order.id : rmo?.id;

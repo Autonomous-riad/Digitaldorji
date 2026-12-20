@@ -193,19 +193,21 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     [cart]
   );
 
-  // Calculate coupon discount
+  // Calculate coupon discount (always clamped to items subtotal so delivery fees are never discounted)
   const couponDiscount = useMemo(() => {
     if (!appliedCoupon) return 0;
     const rawTotal = subtotal + customizationSubtotal;
     if (rawTotal < appliedCoupon.min_order_amount) return 0;
+    let discount = 0;
     if (appliedCoupon.discount_type === 'percentage') {
-      let discount = Math.round((rawTotal * appliedCoupon.discount_value) / 100);
+      discount = Math.round((rawTotal * appliedCoupon.discount_value) / 100);
       if (appliedCoupon.max_discount && discount > appliedCoupon.max_discount) {
         discount = appliedCoupon.max_discount;
       }
-      return discount;
+    } else {
+      discount = appliedCoupon.discount_value;
     }
-    return appliedCoupon.discount_value;
+    return Math.max(0, Math.min(rawTotal, discount));
   }, [appliedCoupon, subtotal, customizationSubtotal]);
 
   const getDeliveryFee = (

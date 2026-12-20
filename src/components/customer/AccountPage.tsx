@@ -60,6 +60,55 @@ export const AccountPage: React.FC = () => {
   };
 
   const [activeTab, setActiveTab] = useState<'orders' | 'measurements' | 'addresses' | 'profile'>(resolveTabFromUrl);
+
+  const handleTabChange = (tab: 'orders' | 'measurements' | 'addresses' | 'profile') => {
+    setActiveTab(tab);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (tab === 'orders') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', tab);
+      }
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  };
+
+  const formatPaymentStatus = (status?: string) => {
+    switch ((status || 'unpaid').toLowerCase()) {
+      case 'paid':
+        return t('Paid', 'পরিশোধিত');
+      case 'advance_paid':
+        return t('Advance Paid', 'অগ্রিম পরিশোধিত');
+      case 'refunded':
+        return t('Refunded', 'রিফান্ড সম্পন্ন');
+      case 'failed':
+        return t('Failed', 'ব্যর্থ');
+      case 'pending':
+        return t('Pending', 'অপেক্ষমাণ');
+      case 'unpaid':
+      default:
+        return t('Unpaid', 'অপরিশোধিত');
+    }
+  };
+
+  const formatMeasurementValue = (val: unknown) => {
+    const num = Number(val);
+    return val !== undefined && val !== null && val !== '' && Number.isFinite(num) && num > 0
+      ? `${num}"`
+      : '—';
+  };
+
+  const formatUpdatedDate = (raw?: string) => {
+    if (!raw) return t('Recent', 'সাম্প্রতিক');
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return raw;
+    return parsed.toLocaleDateString(lang === 'bn' ? 'bn-BD' : 'en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
   const [loading, setLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState<any>(null);
 
@@ -641,7 +690,7 @@ export const AccountPage: React.FC = () => {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1.5 rounded-2xl bg-cream-100 border border-cream-200">
         <button
           type="button"
-          onClick={() => setActiveTab('orders')}
+          onClick={() => handleTabChange('orders')}
           className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'orders'
               ? 'bg-[#0F172A] text-cream-50 shadow-2xs'
@@ -654,7 +703,7 @@ export const AccountPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setActiveTab('measurements')}
+          onClick={() => handleTabChange('measurements')}
           className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'measurements'
               ? 'bg-[#0F172A] text-cream-50 shadow-2xs'
@@ -667,7 +716,7 @@ export const AccountPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setActiveTab('addresses')}
+          onClick={() => handleTabChange('addresses')}
           className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'addresses'
               ? 'bg-[#0F172A] text-cream-50 shadow-2xs'
@@ -680,7 +729,7 @@ export const AccountPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setActiveTab('profile')}
+          onClick={() => handleTabChange('profile')}
           className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
             activeTab === 'profile'
               ? 'bg-[#0F172A] text-cream-50 shadow-2xs'
@@ -771,10 +820,10 @@ export const AccountPage: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className={`text-xs font-semibold capitalize whitespace-nowrap ${
+                      <div className={`text-xs font-semibold whitespace-nowrap ${
                         ord.paymentStatus === 'paid' ? 'text-emerald-800' : 'text-[#334155]'
                       }`}>
-                        {ord.paymentStatus} · {(ord.paymentMethod || 'COD').toUpperCase()}
+                        {formatPaymentStatus(ord.paymentStatus)} · {(ord.paymentMethod || 'COD').toUpperCase()}
                       </div>
                     </div>
 
@@ -1054,33 +1103,33 @@ export const AccountPage: React.FC = () => {
 
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 py-2.5 border-y border-cream-300 text-xs text-center">
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">Chest</span>
-                      <span className="font-bold text-purple-950 font-mono">{prof.measurements?.chest || prof.measurements?.bust || 40}"</span>
+                      <span className="block text-[10px] text-purple-950/70">{t('Chest', 'বুক')}</span>
+                      <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.chest ?? prof.measurements?.bust)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">Length</span>
-                      <span className="font-bold text-purple-950 font-mono">{prof.measurements?.length || 42}"</span>
+                      <span className="block text-[10px] text-purple-950/70">{t('Length', 'ঝুল')}</span>
+                      <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.length)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">Shoulder</span>
-                      <span className="font-bold text-purple-950 font-mono">{prof.measurements?.shoulder || 17.5}"</span>
+                      <span className="block text-[10px] text-purple-950/70">{t('Shoulder', 'কাঁধ')}</span>
+                      <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.shoulder)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">Sleeve</span>
-                      <span className="font-bold text-purple-950 font-mono">{prof.measurements?.sleeve || 24.5}"</span>
+                      <span className="block text-[10px] text-purple-950/70">{t('Sleeve', 'হাতা')}</span>
+                      <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.sleeve)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">Waist</span>
-                      <span className="font-bold text-purple-950 font-mono">{prof.measurements?.waist || 36}"</span>
+                      <span className="block text-[10px] text-purple-950/70">{t('Waist', 'কোমর')}</span>
+                      <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.waist)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">Neck</span>
-                      <span className="font-bold text-purple-950 font-mono">{prof.measurements?.neck || 16}"</span>
+                      <span className="block text-[10px] text-purple-950/70">{t('Neck', 'কলার')}</span>
+                      <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.neck)}</span>
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between pt-1">
-                    <span className="text-[11px] text-purple-950/60">Updated: {prof.updatedAt || 'Recent'}</span>
+                  <div className="flex items-center justify-between pt-1 gap-2">
+                    <span className="text-[11px] text-purple-950/60">{t('Updated:', 'হালনাগাদ:')} {formatUpdatedDate(prof.updatedAt)}</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1155,15 +1204,15 @@ export const AccountPage: React.FC = () => {
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 pt-1">
                 {[
-                  { key: 'chest', label: 'Chest (বুক)' },
-                  { key: 'length', label: 'Length (ঝুল)' },
-                  { key: 'shoulder', label: 'Shoulder (কাঁধ)' },
-                  { key: 'sleeve', label: 'Sleeve (হাতা)' },
-                  { key: 'waist', label: 'Waist (কোমর)' },
-                  { key: 'neck', label: 'Neck (কলার)' },
+                  { key: 'chest', labelEn: 'Chest', labelBn: 'বুক' },
+                  { key: 'length', labelEn: 'Length', labelBn: 'ঝুল' },
+                  { key: 'shoulder', labelEn: 'Shoulder', labelBn: 'কাঁধ' },
+                  { key: 'sleeve', labelEn: 'Sleeve', labelBn: 'হাতা' },
+                  { key: 'waist', labelEn: 'Waist', labelBn: 'কোমর' },
+                  { key: 'neck', labelEn: 'Neck', labelBn: 'কলার' },
                 ].map(f => (
                   <div key={f.key}>
-                    <label className="block font-semibold text-purple-950 mb-1">{f.label}</label>
+                    <label className="block font-semibold text-purple-950 mb-1">{t(f.labelEn, f.labelBn)}</label>
                     <NumericInput
                       min={0}
                       step="0.25"
@@ -1203,6 +1252,27 @@ export const AccountPage: React.FC = () => {
             </button>
           </div>
 
+          {addresses.length === 0 ? (
+            <div className="bg-cream-50 rounded-2xl border border-dashed border-cream-300 p-8 sm:p-10 text-center space-y-3">
+              <MapPin className="w-10 h-10 text-[#475569] mx-auto" />
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold text-[#0F172A]">
+                  {t('No saved addresses yet', 'কোনো ঠিকানা এখনো সংরক্ষিত নেই')}
+                </h3>
+                <p className="text-xs text-[#334155]">
+                  {t('Add your home or office address for faster checkout.', 'দ্রুত চেকআউটের জন্য বাসা বা অফিসের ঠিকানা যোগ করুন।')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddressModal(true)}
+                className="min-h-[42px] px-5 py-2 bg-[#0F172A] hover:bg-[#1E293B] text-cream-50 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span>{t('Add First Address', 'প্রথম ঠিকানা যোগ করুন')}</span>
+              </button>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {addresses.map(addr => {
               const isChattogram = (addr.district || '').toLowerCase().includes('chattogram') || (addr.district || '').toLowerCase().includes('chittagong');
@@ -1259,7 +1329,7 @@ export const AccountPage: React.FC = () => {
                       })()}
                     </p>
                     {addr.landmark && (
-                      <p className="text-[11px] text-purple-950/70">Landmark: {addr.landmark}</p>
+                      <p className="text-[11px] text-purple-950/70">{t('Landmark:', 'পরিচিত স্থান:')} {addr.landmark}</p>
                     )}
                   </div>
 
@@ -1281,6 +1351,7 @@ export const AccountPage: React.FC = () => {
               );
             })}
           </div>
+          )}
 
           {/* New Address Modal */}
           {showAddressModal && (
@@ -1758,7 +1829,7 @@ export const AccountPage: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setDeleteModalOpen(false);
-                      setActiveTab('orders');
+                      handleTabChange('orders');
                     }}
                     className="text-xs font-bold text-rose-800 underline cursor-pointer"
                   >

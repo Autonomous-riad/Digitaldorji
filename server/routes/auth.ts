@@ -516,7 +516,46 @@ function normalizePhoneDigits(phone: string): string {
   return digits;
 }
 
-authRouter.post('/phone-otp/send', (req: Request, res: Response) => {
+async function dispatchProductionSmsOtp(
+  phone: string,
+  message: string
+): Promise<{ ok: boolean; error?: string }> {
+  const apiUrl = (process.env.SMS_API_URL || '').trim();
+  const apiKey = (process.env.SMS_API_KEY || '').trim();
+  if (!apiUrl || !apiKey) {
+    return { ok: false, error: 'SMS provider is not configured.' };
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(apiUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        'X-API-Key': apiKey,
+      },
+      body: JSON.stringify({
+        to: phone,
+        phone,
+        message,
+        sender: (process.env.SMS_SENDER_ID || 'DigitalDorji').trim(),
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return { ok: false, error: `SMS gateway responded with HTTP ${response.status}` };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'SMS gateway request failed' };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+authRouter.post('/phone-otp/send', async (req: Request, res: Response) => {
   const formattedPhone = formatBdPhone(req.body?.phone);
   const digits = normalizePhoneDigits(formattedPhone);
 
@@ -561,6 +600,21 @@ authRouter.post('/phone-otp/send', (req: Request, res: Response) => {
 
   // Cryptographically random 6-digit OTP when SMS provider is live; predictable dev test code in non-production
   const code = isProd ? String(crypto.randomInt(100000, 1000000)) : '123456';
+
+  if (isProd) {
+    const smsResult = await dispatchProductionSmsOtp(
+      formattedPhone,
+      `Your Digital Dorji verification code is ${code}. Valid for 5 minutes.`
+    );
+    if (!smsResult.ok) {
+      console.error('Production SMS OTP delivery failed:', smsResult.error);
+      return res.status(502).json({
+        error: 'Unable to send SMS verification code right now. Please try again shortly or sign in with email.',
+        code: 'SMS_DELIVERY_FAILED',
+      });
+    }
+  }
+
   otpStore.set(digits, { code, expiresAt: now + OTP_TTL_MS, attempts: 0, sentAt: now });
 
   res.json({
@@ -668,7 +722,7 @@ const passwordResetOtpStore = new Map<
   { code: string; expiresAt: number; attempts: number; sentAt: number; userId: string }
 >();
 
-authRouter.post('/password-reset/send', (req: Request, res: Response) => {
+authRouter.post('/password-reset/send', async (req: Request, res: Response) => {
   const formattedPhone = formatBdPhone(req.body?.phone);
   const digits = normalizePhoneDigits(formattedPhone);
 
@@ -713,6 +767,21 @@ authRouter.post('/password-reset/send', (req: Request, res: Response) => {
   }
 
   const code = isProd ? String(crypto.randomInt(100000, 1000000)) : '123456';
+
+  if (isProd) {
+    const smsResult = await dispatchProductionSmsOtp(
+      formattedPhone,
+      `Your Digital Dorji password reset code is ${code}. Valid for 5 minutes.`
+    );
+    if (!smsResult.ok) {
+      console.error('Production SMS password-reset delivery failed:', smsResult.error);
+      return res.status(502).json({
+        error: 'Unable to send password reset SMS right now. Please try again shortly.',
+        code: 'SMS_DELIVERY_FAILED',
+      });
+    }
+  }
+
   passwordResetOtpStore.set(digits, {
     code,
     expiresAt: now + OTP_TTL_MS,

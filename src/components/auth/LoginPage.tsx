@@ -164,7 +164,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
       );
       setCountdown(60);
     } catch (err: any) {
-      console.error('OTP request error:', err);
+      if (!err?.status || err.status >= 500) {
+        console.error('OTP request error:', err);
+      }
       setErrorMsg(
         err.message ||
           t(
@@ -198,7 +200,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
       await verifyPhoneOtp(phone, cleanOtp, customerName.trim());
       navigate(postLoginDestination, { replace: true });
     } catch (err: any) {
-      console.error('OTP verification error:', err);
+      if (!err?.status || err.status >= 500) {
+        console.error('OTP verification error:', err);
+      }
       setErrorMsg(
         err.message ||
           t(
@@ -399,7 +403,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
       });
       navigate(postLoginDestination, { replace: true });
     } catch (err: any) {
-      console.error('Customer signup error:', err);
+      if (!err?.status || err.status >= 500) {
+        console.error('Customer signup error:', err);
+      }
       setErrorMsg(
         err.message ||
           t(

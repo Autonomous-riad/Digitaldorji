@@ -497,7 +497,9 @@ export const CheckoutReview: React.FC = () => {
         throw new Error(initResponse.error || t('Failed to initialize payment gateway.', 'পেমেন্ট গেটওয়ে চালু করা যায়নি।'));
       }
     } catch (err: any) {
-      console.error('Order initiation failed:', err);
+      if (!err?.status || err.status >= 500) {
+        console.error('Order initiation failed:', err);
+      }
       toast.error(
         err.message ||
           t(

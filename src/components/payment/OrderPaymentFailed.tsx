@@ -111,7 +111,9 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
         navigate(`/order/${orderNumber}/success?method=cod`);
       }
     } catch (err: any) {
-      console.error('Failed to switch to COD:', err);
+      if (!err?.status || err.status >= 500) {
+        console.error('Failed to switch to COD:', err);
+      }
       const errCode = err?.code || err?.data?.code;
       const errMsg =
         (isBn ? err?.data?.errorBn : err?.data?.error) ||

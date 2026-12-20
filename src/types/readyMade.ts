@@ -226,7 +226,7 @@ export type ReadyMadeOrderStatus =
   | 'Cancelled';
 
 export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'card';
-export type PaymentStatus = 'pending' | 'paid' | 'advance_paid' | 'failed' | 'refunded';
+export type PaymentStatus = 'pending' | 'paid' | 'advance_paid' | 'failed' | 'cancelled' | 'refunded';
 
 export type DeliveryPreference = 'combined' | 'split';
 

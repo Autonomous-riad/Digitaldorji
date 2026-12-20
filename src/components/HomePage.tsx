@@ -91,7 +91,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         break;
       case 'account':
       case 'login':
-        navigate(user ? '/account' : '/login');
+        navigate(user && user.role === 'customer' ? '/account' : '/login');
         break;
       case 'about':
         navigate('/about');
@@ -141,7 +141,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   };
 
   const renderHeroSection = (key: string) => {
-    const isSignedInCustomer = Boolean(user && !previewMode);
+    const isSignedInCustomer = Boolean(user && user.role === 'customer' && !previewMode);
     const configuredLoginBtn = hero.buttons.find(
       (b) => b.id === 'hero_btn_login' || b.targetType === 'login' || b.targetType === 'account'
     );

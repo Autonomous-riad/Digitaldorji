@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { db, restoreReadyMadeOrderInventory } from '../db';
-import { requirePermission } from '../lib/permissions';
+import { requirePermission, getStaffRoleTier } from '../lib/permissions';
 import { AuthenticatedRequest, optionalAuth, requireAdmin } from '../auth';
 import { phonesMatchStrict } from '../lib/security';
 import {
@@ -419,6 +419,7 @@ router.get('/coupons/validate', (req: Request, res: Response) => {
     } else {
       discount = coupon.discount_value;
     }
+    discount = Math.max(0, Math.min(orderAmount, discount));
 
     res.json({
       success: true,
@@ -1088,6 +1089,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         } else {
           discount = coupon.discount_value;
         }
+        discount = Math.max(0, Math.min(itemsSubtotal, discount));
       }
     }
 
@@ -2271,10 +2273,33 @@ router.get('/admin/orders', (req: Request, res: Response) => {
 });
 
 // PATCH /api/ready-made/admin/orders/:id/status
-router.patch('/admin/orders/:id/status', requirePermission('readyMade', 'edit'), (req: Request, res: Response) => {
+router.patch('/admin/orders/:id/status', requirePermission('readyMade', 'edit'), (req: AuthenticatedRequest, res: Response) => {
   try {
     const { id } = req.params;
     const { status, note, payment_status } = req.body;
+
+    // Changing payment_status is a financial override restricted to Admin or Manager tier
+    if (payment_status !== undefined && payment_status !== null && payment_status !== '') {
+      const user = req.user;
+      const isFinanceAuthorized =
+        user?.role === 'admin' ||
+        (user?.role === 'staff' && getStaffRoleTier(user as any) === 'manager');
+      if (!isFinanceAuthorized) {
+        return res.status(403).json({
+          success: false,
+          error: 'Permission denied: Only Shop Admin or Managers can modify payment status.',
+          message: 'Permission denied: Only Shop Admin or Managers can modify payment status.',
+          code: 'FINANCE_MANAGER_REQUIRED',
+        });
+      }
+      const allowedPaymentStatuses = new Set(['pending', 'paid', 'advance_paid', 'failed', 'cancelled', 'refunded']);
+      if (!allowedPaymentStatuses.has(String(payment_status))) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid payment status value.',
+        });
+      }
+    }
 
     let updatedOrder: ReadyMadeOrder | null = null;
 
@@ -2282,11 +2307,13 @@ router.patch('/admin/orders/:id/status', requirePermission('readyMade', 'edit'),
       const order = data.ready_made_orders.find(o => o.id === id || o.order_number === id);
       if (!order) return;
 
+      const nowIso = new Date().toISOString();
+
       if (status) {
         order.order_status = status;
         order.status_history.push({
           status,
-          timestamp: new Date().toISOString(),
+          timestamp: nowIso,
           note: note || `Order status updated to ${status}`
         });
         if (String(status).toLowerCase() === 'cancelled') {
@@ -2295,13 +2322,47 @@ router.patch('/admin/orders/:id/status', requirePermission('readyMade', 'edit'),
       }
 
       if (payment_status) {
-        order.payment_status = payment_status;
-        if (payment_status === 'refunded') {
+        const nextPay = String(payment_status) as ReadyMadeOrder['payment_status'];
+        order.payment_status = nextPay;
+
+        if (nextPay === 'paid') {
+          const totalAmt = Number(order.total || 0);
+          order.advance_paid = totalAmt;
+          order.balance_due = 0;
+          (order as any).paidAmount = totalAmt;
+          (order as any).balanceDue = 0;
+          for (const childOrder of data.orders) {
+            if (childOrder.parentCartOrderNumber === order.order_number) {
+              const childTotal = Number(childOrder.grandTotal || 0);
+              childOrder.paymentStatus = 'paid';
+              childOrder.advancePaid = childTotal;
+              childOrder.paidAmount = childTotal;
+              childOrder.balanceDue = 0;
+            }
+          }
+        } else if (nextPay === 'refunded') {
+          order.balance_due = 0;
+          (order as any).balanceDue = 0;
           restoreReadyMadeOrderInventory(data, order, note || 'Admin Refunded Order');
+          for (const childOrder of data.orders) {
+            if (childOrder.parentCartOrderNumber === order.order_number) {
+              childOrder.paymentStatus = 'refunded';
+              childOrder.currentStage = 'cancelled';
+              childOrder.status = 'cancelled';
+              childOrder.balanceDue = 0;
+              childOrder.inventoryRestocked = true;
+            }
+          }
+        } else if (nextPay === 'pending' || nextPay === 'failed' || nextPay === 'cancelled') {
+          const totalAmt = Number(order.total || 0);
+          order.advance_paid = 0;
+          order.balance_due = totalAmt;
+          (order as any).paidAmount = 0;
+          (order as any).balanceDue = totalAmt;
         }
       }
 
-      order.updated_at = new Date().toISOString();
+      order.updated_at = nowIso;
       updatedOrder = order;
     });
 

@@ -109,6 +109,18 @@ export const orderPlacementRateLimiter = createRateLimiter({
   message: 'অর্ডার তৈরির সীমা অতিক্রম হয়েছে। কিছুক্ষণ অপেক্ষা করুন। (Too many order placement requests)',
 });
 
+export const registerRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 mins
+  max: 15,
+  message: 'খুব বেশি রেজিস্ট্রেশন চেষ্টা করা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন। (Too many registration attempts)',
+});
+
+export const orderTrackRateLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000, // 5 mins
+  max: 30,
+  message: 'অর্ডার ট্র্যাকিংয়ের সীমা অতিক্রম হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন। (Too many order lookup attempts)',
+});
+
 // ==========================================
 // 2. INPUT SANITIZATION
 // Prevents XSS, Script Injection, and Corrupted HTML

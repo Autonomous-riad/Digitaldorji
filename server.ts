@@ -22,6 +22,8 @@ import {
   sanitizationMiddleware,
   loginRateLimiter,
   orderPlacementRateLimiter,
+  registerRateLimiter,
+  orderTrackRateLimiter,
 } from './server/lib/security';
 import { getPublicShopSettings } from './server/lib/smsTemplates';
 
@@ -83,6 +85,7 @@ async function startServer() {
 
   // Rate-Limited Sensitive API Routes
   app.use('/api/auth/login', loginRateLimiter);
+  app.use('/api/auth/register', registerRateLimiter);
   app.use('/api/auth/admin-login', loginRateLimiter);
   app.use('/api/auth/staff-login', loginRateLimiter);
   app.use('/api/auth/phone-otp', loginRateLimiter);
@@ -93,6 +96,7 @@ async function startServer() {
   app.post('/api/orders', orderPlacementRateLimiter);
   app.post('/api/customer/orders', orderPlacementRateLimiter);
   app.post('/api/ready-made/orders', orderPlacementRateLimiter);
+  app.use('/api/orders/track', orderTrackRateLimiter);
   app.post('/api/contact', orderPlacementRateLimiter);
 
   app.use('/api/orders', ordersRouter);

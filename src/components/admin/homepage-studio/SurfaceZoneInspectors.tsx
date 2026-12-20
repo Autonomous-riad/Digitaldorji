@@ -234,14 +234,6 @@ export const HeaderInspector: React.FC<{
             />
             <span>Cart Button</span>
           </label>
-          <label className="flex items-center gap-1.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={h.showLoginButton}
-              onChange={(e) => updateHeader({ showLoginButton: e.target.checked })}
-            />
-            <span>Login Button</span>
-          </label>
         </div>
       </div>
 

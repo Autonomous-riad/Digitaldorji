@@ -471,10 +471,22 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     }
   }
 
-  // Generate unique Order ID / Number
-  const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-  const orderNumber = orderData.orderNumber || `DB-${new Date().getFullYear()}-${randomSuffix}`;
-  const orderId = orderData.id || `ord-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+  // Generate guaranteed unique Order ID & Order Number strictly server-side
+  const existingOrders = db.getData().orders || [];
+  const currentYear = new Date().getFullYear();
+  let orderNumber = '';
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const suffix = Math.floor(100000 + Math.random() * 900000);
+    const candidate = `DB-${currentYear}-${suffix}`;
+    if (!existingOrders.some((o: any) => o.orderNumber === candidate)) {
+      orderNumber = candidate;
+      break;
+    }
+  }
+  if (!orderNumber) {
+    orderNumber = `DB-${currentYear}-${Date.now().toString(36).toUpperCase()}`;
+  }
+  const orderId = `ord-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 8)}`;
 
   // Determine user ID (authenticated user, or guest identifier)
   const userId = req.user ? req.user.id : `guest-${Date.now().toString(36)}`;
@@ -925,15 +937,9 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     notes: pickupDescription
   };
 
-  // Atomic database save
+  // Atomic database save (never overwrite an existing order record)
   db.mutate(data => {
-    // Check if order already exists (prevent duplicate on quick double click)
-    const existingIdx = data.orders.findIndex(o => o.id === newOrder.id || o.orderNumber === newOrder.orderNumber);
-    if (existingIdx >= 0) {
-      data.orders[existingIdx] = newOrder;
-    } else {
-      data.orders.unshift(newOrder);
-    }
+    data.orders.unshift(newOrder);
 
     // Deduct fabric yardage stock when customer selected website fabric
     if (isShopFabric && selectedFabricId && Array.isArray(data.fabrics_catalog)) {

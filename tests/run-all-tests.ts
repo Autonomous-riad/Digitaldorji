@@ -4746,6 +4746,180 @@ async function runTests() {
       );
     }
 
+    // =========================================================================
+    // SECTION 18: Audit Hardening — Order Overwrite Guard, Session-Bound Payment,
+    //             Clamped Fixed Coupons & Ready-Made Finance RBAC Sync
+    // =========================================================================
+    console.log('\n🛡️ [Section 18] Codebase Audit Hardening Regression Tests');
+    {
+      // 18.1 POST /api/orders must ignore client-supplied id/orderNumber and never overwrite an existing order
+      const victimOrderId = 'ord-sec18-victim';
+      const victimOrderNum = 'DB-2026-VICTIM18';
+      db.getData().orders.unshift({
+        id: victimOrderId,
+        orderNumber: victimOrderNum,
+        customerName: 'Original Paid Customer',
+        customerPhone: '01711000111',
+        paymentStatus: 'paid',
+        grandTotal: 4500,
+        currentStage: 'stitching_in_progress',
+      } as any);
+
+      const firstGarment18 = db.getGarmentsCatalog()[0];
+      const overwriteAttemptRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: victimOrderId,
+          orderNumber: victimOrderNum,
+          customerName: 'Attacker Overwrite',
+          customerPhone: '01799000999',
+          garment: { id: firstGarment18.id, nameEn: firstGarment18.nameEn, basePrice: firstGarment18.basePrice },
+          fabricDetails: { fabricSource: 'customer_provided', lengthGaz: 2.5 },
+          pickupAddress: {
+            fullName: 'Attacker Overwrite',
+            phone: '01799000999',
+            district: 'Chattogram',
+            thana: 'Bayazid Bostami',
+            area: 'Oxygen Mor',
+            streetAddress: 'House 10, Oxygen',
+            customerLat: 22.3918,
+            customerLng: 91.8215,
+          },
+          deliverySameAsPickup: true,
+          paymentMethod: 'cod',
+        }),
+      });
+      const overwriteAttemptJson = await overwriteAttemptRes.json();
+      const victimAfter = db.getData().orders.find((o: any) => o.id === victimOrderId);
+
+      assert(
+        overwriteAttemptRes.status === 201 &&
+          overwriteAttemptJson.orderId !== victimOrderId &&
+          overwriteAttemptJson.orderNumber !== victimOrderNum &&
+          victimAfter?.customerName === 'Original Paid Customer' &&
+          victimAfter?.paymentStatus === 'paid',
+        'POST /api/orders ignores client-supplied id/orderNumber and never overwrites existing orders',
+        `status=${overwriteAttemptRes.status}, newId=${overwriteAttemptJson.orderId}, newNum=${overwriteAttemptJson.orderNumber}, victimName=${victimAfter?.customerName}`
+      );
+
+      // 18.2 Forged /api/payment/success without an active server-initiated tran_id must be rejected
+      const forgedOrderId = 'ord-sec18-unpaid';
+      const forgedOrderNum = 'DB-2026-UNPAID18';
+      db.getData().orders.unshift({
+        id: forgedOrderId,
+        orderNumber: forgedOrderNum,
+        customerName: 'Unpaid Client',
+        customerPhone: '01711223344',
+        paymentStatus: 'pending',
+        grandTotal: 2000,
+        payableAmount: 2000,
+        currentStage: 'pickup_scheduled',
+      } as any);
+
+      const forgedCallbackRes = await fetch(`${baseUrl}/api/payment/success`, {
+        method: 'POST',
+        redirect: 'manual',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          val_id: 'FORGED_VAL_9999',
+          tran_id: `${forgedOrderNum}-forged`,
+          status: 'VALID',
+          amount: '2000',
+          value_a: forgedOrderNum,
+          value_b: forgedOrderId,
+        }),
+      });
+      const forgedLoc = forgedCallbackRes.headers.get('location') || '';
+      const unpaidAfterForge = db.getData().orders.find((o: any) => o.id === forgedOrderId);
+
+      assert(
+        forgedLoc.includes('reason=validation_rejected') && unpaidAfterForge?.paymentStatus === 'pending',
+        'POST /api/payment/success rejects forged callbacks lacking an active server-initiated tran_id',
+        `loc=${forgedLoc}, status=${unpaidAfterForge?.paymentStatus}`
+      );
+
+      // 18.3 Fixed coupon discount must be clamped to order subtotal (never exceed orderAmount)
+      db.getData().coupons.push({
+        id: 'cpn-sec18-bigfixed',
+        code: 'BIGFIX5000',
+        discount_type: 'fixed',
+        discount_value: 5000,
+        min_order_amount: 100,
+        active: true,
+        expires_at: new Date(Date.now() + 86400000).toISOString(),
+      } as any);
+      const clampRes = await fetch(`${baseUrl}/api/ready-made/coupons/validate?code=BIGFIX5000&amount=800`);
+      const clampJson = await clampRes.json();
+
+      assert(
+        clampRes.status === 200 && clampJson.success === true && clampJson.data?.discount_amount === 800,
+        'GET /api/ready-made/coupons/validate clamps fixed coupon discount to order subtotal',
+        `status=${clampRes.status}, discount=${clampJson.data?.discount_amount}`
+      );
+
+      // 18.4 PATCH /api/ready-made/admin/orders/:id/status blocks non-manager payment_status override (403) and syncs balances for Admin
+      const editorUser18: any = {
+        id: 'usr-sec18-editor',
+        name: 'RM Editor Staff',
+        email: 'rm-editor18@digitaldorji.com',
+        role: 'staff',
+        phone: '01700001818',
+        active: true,
+        permissions: {
+          staffRole: 'editor',
+          modules: { readyMade: { view: true, create: false, edit: true, delete: false } },
+        },
+      };
+      const adminUser18 = db.getData().users.find((u: any) => u.role === 'admin')!;
+      db.getData().users.push(editorUser18);
+      const editorToken18 = createSession(editorUser18);
+      const adminToken18 = createSession(adminUser18);
+
+      const rmFinOrder: any = {
+        id: 'rm-sec18-fin',
+        order_number: 'RM-SEC18-FIN',
+        customer_name: 'Finance Test Buyer',
+        customer_phone: '01788112233',
+        payment_method: 'cod',
+        payment_status: 'pending',
+        order_status: 'Confirmed',
+        total: 1800,
+        advance_paid: 0,
+        balance_due: 1800,
+        items: [],
+        status_history: [],
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      };
+      db.getData().ready_made_orders.unshift(rmFinOrder);
+
+      const editorPayPatchRes = await fetch(`${baseUrl}/api/ready-made/admin/orders/${rmFinOrder.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${editorToken18}` },
+        body: JSON.stringify({ payment_status: 'paid' }),
+      });
+      const editorPayPatchJson = await editorPayPatchRes.json();
+
+      const adminPayPatchRes = await fetch(`${baseUrl}/api/ready-made/admin/orders/${rmFinOrder.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken18}` },
+        body: JSON.stringify({ status: 'Delivered', payment_status: 'paid' }),
+      });
+      const adminPayPatchJson = await adminPayPatchRes.json();
+
+      assert(
+        editorPayPatchRes.status === 403 &&
+          editorPayPatchJson.code === 'FINANCE_MANAGER_REQUIRED' &&
+          adminPayPatchRes.status === 200 &&
+          adminPayPatchJson.data?.payment_status === 'paid' &&
+          adminPayPatchJson.data?.advance_paid === 1800 &&
+          adminPayPatchJson.data?.balance_due === 0,
+        'PATCH /api/ready-made/admin/orders/:id/status blocks non-manager payment overrides (403) and syncs paid/due balances for Admin',
+        `editor=${editorPayPatchRes.status}/${editorPayPatchJson.code}, admin=${adminPayPatchRes.status}, pay=${adminPayPatchJson.data?.payment_status}, paidAmt=${adminPayPatchJson.data?.advance_paid}, due=${adminPayPatchJson.data?.balance_due}`
+      );
+    }
+
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);
     console.log('======================================================\n');
