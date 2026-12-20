@@ -198,39 +198,47 @@ export const HomePage: React.FC<HomePageProps> = ({
           </p>
         )}
 
-        <div className="flex flex-nowrap sm:flex-wrap items-stretch sm:items-center justify-center gap-2 sm:gap-3 pt-1 sm:pt-2">
-          <button
-            key={primaryBtn.id}
-            id={previewMode ? undefined : 'hero-login-button'}
-            type="button"
-            onClick={() => handleNavigateTarget(primaryBtn.targetType, primaryBtn.customUrl)}
-            style={{
-              backgroundColor: primaryBtn.bgColor,
-              color: primaryBtn.textColor,
-            }}
-            className="min-w-0 px-2.5 min-[375px]:px-3.5 sm:px-5 py-2.5 sm:py-3 rounded-xl hover:opacity-95 font-extrabold text-[11px] min-[375px]:text-xs sm:text-sm leading-none flex items-center justify-center gap-1 min-[375px]:gap-1.5 sm:gap-2 shadow-sm transition-all cursor-pointer min-h-[42px] sm:min-h-[44px] whitespace-nowrap"
+        <div className="flex justify-center pt-1 sm:pt-2">
+          <div
+            className={`grid ${
+              secondaryBtns.length === 0
+                ? 'grid-cols-1'
+                : secondaryBtns.length === 1
+                ? 'grid-cols-2 w-full sm:w-auto sm:inline-grid'
+                : 'grid-cols-2 sm:grid-cols-3 w-full sm:w-auto sm:inline-grid'
+            } items-stretch gap-2 sm:gap-3`}
           >
-            {renderCustomIcon(primaryBtn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
-            <span className="truncate">{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
-            <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
-          </button>
-
-          {secondaryBtns.map((btn) => (
             <button
-              key={btn.id}
+              key={primaryBtn.id}
+              id={previewMode ? undefined : 'hero-login-button'}
               type="button"
-              onClick={() => handleNavigateTarget(btn.targetType, btn.customUrl)}
+              onClick={() => handleNavigateTarget(primaryBtn.targetType, primaryBtn.customUrl)}
               style={{
-                backgroundColor: btn.bgColor,
-                color: btn.textColor,
-                borderColor: btn.borderColor || 'rgba(197,203,212,0.4)',
+                backgroundColor: primaryBtn.bgColor,
+                color: primaryBtn.textColor,
               }}
-              className="min-w-0 px-2.5 min-[375px]:px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-xl hover:opacity-90 border font-bold text-[11px] min-[375px]:text-xs sm:text-sm leading-none flex items-center justify-center gap-1 min-[375px]:gap-1.5 sm:gap-2 transition-all cursor-pointer min-h-[42px] sm:min-h-[44px] whitespace-nowrap"
+              className="w-full h-full min-w-0 px-2 min-[400px]:px-3 sm:px-5 py-2.5 sm:py-3 rounded-xl border border-transparent hover:opacity-95 font-bold text-[10px] min-[400px]:text-[11px] sm:text-sm leading-tight flex items-center justify-center gap-1 min-[400px]:gap-1.5 sm:gap-2 shadow-sm transition-all cursor-pointer min-h-[42px] sm:min-h-[44px]"
             >
-              {renderCustomIcon(btn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
-              <span className="truncate">{t(btn.labelEn, btn.labelBn)}</span>
+              {renderCustomIcon(primaryBtn.icon, 'w-3 h-3 min-[400px]:w-3.5 min-[400px]:h-3.5 sm:w-4 sm:h-4 shrink-0')}
+              <span className="text-center whitespace-normal sm:whitespace-nowrap">{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
             </button>
-          ))}
+
+            {secondaryBtns.map((btn) => (
+              <button
+                key={btn.id}
+                type="button"
+                onClick={() => handleNavigateTarget(btn.targetType, btn.customUrl)}
+                style={{
+                  backgroundColor: primaryBtn.bgColor,
+                  color: primaryBtn.textColor,
+                }}
+                className="w-full h-full min-w-0 px-2 min-[400px]:px-3 sm:px-5 py-2.5 sm:py-3 rounded-xl border border-transparent hover:opacity-95 font-bold text-[10px] min-[400px]:text-[11px] sm:text-sm leading-tight flex items-center justify-center gap-1 min-[400px]:gap-1.5 sm:gap-2 shadow-sm transition-all cursor-pointer min-h-[42px] sm:min-h-[44px]"
+              >
+                {renderCustomIcon(btn.icon, 'w-3 h-3 min-[400px]:w-3.5 min-[400px]:h-3.5 sm:w-4 sm:h-4 shrink-0')}
+                <span className="text-center whitespace-normal sm:whitespace-nowrap">{t(btn.labelEn, btn.labelBn)}</span>
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     );
