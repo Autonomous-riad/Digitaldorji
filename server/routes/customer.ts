@@ -4,6 +4,7 @@ import { requireCustomer, optionalAuth, AuthenticatedRequest, hashPassword } fro
 import { phonesMatchStrict } from '../lib/security';
 import { handleCreateOrder } from './orders';
 import { resolveDeliveryPricing, resolveEstimatedDeliveryDays } from '../../src/utils/geoDistance';
+import { validateDistrictAndThana } from '../../src/utils/bangladeshGeoResolver';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
 
 export const customerRouter = Router();
@@ -432,18 +433,34 @@ customerRouter.post('/addresses', requireCustomer, (req: AuthenticatedRequest, r
   const userId = req.user!.id;
   const { label, district, thana, area, street, landmark, is_default } = req.body;
 
-  if (!street || !area || !district) {
-    return res.status(400).json({ error: 'District, Area, and Street Address are required' });
+  if (!street || !String(street).trim()) {
+    return res.status(400).json({ error: 'Street Address is required.' });
   }
+
+  const geoCheck = validateDistrictAndThana({
+    district: district ? String(district).trim() : '',
+    thana: thana ? String(thana).trim() : '',
+    configuredZones: db.getData().settings?.freePickupZones,
+  });
+  if (!geoCheck.ok || !geoCheck.district || !geoCheck.thana) {
+    return res.status(400).json({
+      error: geoCheck.errorEn || 'Valid District and Thana / Upazila are required.',
+      errorBn: geoCheck.errorBn || 'সঠিক জেলা এবং থানা / উপজেলা নির্বাচন আবশ্যক।',
+      code: geoCheck.code || 'THANA_REQUIRED',
+    });
+  }
+
+  const cleanArea = String(area || '').trim() || geoCheck.thana.nameEn;
 
   const newAddr = {
     id: 'addr-' + Date.now().toString(36),
     customer_id: userId,
     label: (label || 'Home').trim(),
-    district: district.trim(),
-    thana: (thana || '').trim() || null,
-    area: area.trim(),
-    street: street.trim(),
+    district: geoCheck.district.nameEn,
+    thana: geoCheck.thana.nameEn,
+    thana_id: geoCheck.thana.id,
+    area: cleanArea,
+    street: String(street).trim(),
     landmark: (landmark || '').trim() || null,
     is_default: Boolean(is_default),
     created_at: new Date().toISOString()

@@ -44,6 +44,8 @@ import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from '../map
 import {
   getCoordinatesForBangladeshSelection,
   resolveBangladeshLocationFromPin,
+  validateDistrictAndThana,
+  formatDistrictThanaLabel,
 } from '../../utils/bangladeshGeoResolver';
 import { getStoredToken } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
@@ -210,7 +212,7 @@ export const CheckoutModal: React.FC = () => {
   const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [district, setDistrict] = useState('Chattogram');
-  const [thana, setThana] = useState(firstLocalZone?.id || 'oxygen_bayazid');
+  const [thana, setThana] = useState(firstLocalZone?.thanaId || 'oxygen_bayazid');
   const [area, setArea] = useState(firstLocalZone?.nameEn || 'Oxygen Mor & Bayazid Bostami Center');
   const [oxygenZoneId, setOxygenZoneId] = useState(firstLocalZone?.id || 'oxygen_mor');
   const [deliveryLat, setDeliveryLat] = useState<number | undefined>(undefined);
@@ -228,6 +230,7 @@ export const CheckoutModal: React.FC = () => {
   const [pickupSlot, setPickupSlot] = useState<'morning' | 'afternoon' | 'evening'>('morning');
   const [differentPickupAddress, setDifferentPickupAddress] = useState(false);
   const [pickupZoneId, setPickupZoneId] = useState(pickupZonesList[0]?.id || 'oxygen_mor');
+  const [pickupThana, setPickupThana] = useState(pickupZonesList[0]?.thanaId || 'oxygen_bayazid');
   const [pickupArea, setPickupArea] = useState(pickupZonesList[0]?.nameEn || 'Oxygen Mor & Bayazid Bostami Center');
   const [pickupAddress, setPickupAddress] = useState('');
 
@@ -263,10 +266,14 @@ export const CheckoutModal: React.FC = () => {
     () => findDistrictGeo(district) || BANGLADESH_64_DISTRICTS[0],
     [district]
   );
-  const chattogramOutsideThanas = useMemo(() => {
+  const chattogramAllThanas = useMemo(() => {
     const ctg = findDistrictGeo('chattogram');
-    return (ctg?.thanas || []).filter((th) => th.id !== 'oxygen_bayazid');
+    return ctg?.thanas || [];
   }, []);
+  const chattogramOutsideThanas = useMemo(
+    () => chattogramAllThanas.filter((th) => th.id !== 'oxygen_bayazid'),
+    [chattogramAllThanas]
+  );
 
   const isMixedOrder = hasReadyMadeItems && hasTailoredItems;
 
@@ -325,62 +332,57 @@ export const CheckoutModal: React.FC = () => {
         (z) =>
           (areaLower && z.nameEn.toLowerCase().includes(areaLower)) ||
           (areaLower && areaLower.includes(z.nameEn.toLowerCase().split(',')[0])) ||
-          (thanaLower && z.id.toLowerCase() === thanaLower)
+          (thanaLower && (z.id.toLowerCase() === thanaLower || z.thanaId.toLowerCase() === thanaLower))
       );
       if (matchedZone) {
         nextZoneId = matchedZone.id;
-        nextThanaId = matchedZone.id;
+        nextThanaId = matchedZone.thanaId || 'oxygen_bayazid';
         resolvedAreaText = matchedZone.nameEn;
         setOxygenZoneId(matchedZone.id);
-        setThana(matchedZone.id);
+        setThana(nextThanaId);
         setArea(matchedZone.nameEn);
       } else {
         nextZoneId = '__outside_local__';
         setOxygenZoneId('__outside_local__');
-        const matchedThana = (matchedGeo?.thanas || []).find(
-          (th) =>
-            (thanaLower && (th.id.toLowerCase() === thanaLower || th.nameEn.toLowerCase().includes(thanaLower))) ||
-            (areaLower && th.nameEn.toLowerCase().includes(areaLower))
-        );
-        if (matchedThana) {
-          nextThanaId = matchedThana.id;
-          resolvedAreaText = matchedThana.nameEn;
-          setThana(matchedThana.id);
-          setArea(matchedThana.nameEn);
+        const geoMatch = validateDistrictAndThana({
+          district: 'Chattogram',
+          thana: addr.thana || addr.area,
+          configuredZones: enabledAdminZones,
+        });
+        if (geoMatch.ok && geoMatch.thana) {
+          nextThanaId = geoMatch.thana.id;
+          resolvedAreaText = geoMatch.thana.nameEn;
+          setThana(nextThanaId);
+          setArea(geoMatch.thana.nameEn);
         } else {
-          resolvedAreaText = addr.area || '';
-          setThana('__other__');
-          setArea(addr.area || '');
+          nextThanaId = '';
+          resolvedAreaText = '';
+          setThana('');
+          setArea('');
         }
       }
     } else {
       setOxygenZoneId('');
-      const matchedThana = (matchedGeo?.thanas || []).find(
-        (th) =>
-          (thanaLower && (th.id.toLowerCase() === thanaLower || th.nameEn.toLowerCase().includes(thanaLower))) ||
-          (areaLower && (th.nameEn.toLowerCase().includes(areaLower) || areaLower.includes(th.nameEn.toLowerCase())))
-      );
-      if (matchedThana) {
-        nextThanaId = matchedThana.id;
-        resolvedAreaText = matchedThana.nameEn;
-        setThana(matchedThana.id);
-        setArea(matchedThana.nameEn);
-      } else if (addr.area) {
-        resolvedAreaText = addr.area;
-        setThana('__other__');
-        setArea(addr.area);
-      } else {
-        const firstTh = matchedGeo?.thanas?.[0];
-        nextThanaId = firstTh?.id || '__other__';
-        resolvedAreaText = firstTh?.nameEn || '';
+      const geoMatch = validateDistrictAndThana({
+        district: matchedDistrict,
+        thana: addr.thana || addr.area,
+      });
+      if (geoMatch.ok && geoMatch.thana) {
+        nextThanaId = geoMatch.thana.id;
+        resolvedAreaText = geoMatch.thana.nameEn;
         setThana(nextThanaId);
-        setArea(firstTh?.nameEn || '');
+        setArea(geoMatch.thana.nameEn);
+      } else {
+        nextThanaId = '';
+        resolvedAreaText = '';
+        setThana('');
+        setArea('');
       }
     }
 
     const targetCoords = getCoordinatesForBangladeshSelection({
       district: matchedDistrict,
-      thana: nextThanaId && nextThanaId !== '__other__' ? nextThanaId : undefined,
+      thana: nextThanaId || undefined,
       freePickupZoneId: nextZoneId && nextZoneId !== '__outside_local__' ? nextZoneId : undefined,
       configuredZones: enabledAdminZones,
     });
@@ -514,34 +516,27 @@ export const CheckoutModal: React.FC = () => {
 
       if (matchedZone) {
         resolvedZoneId = matchedZone.id;
-        resolvedThanaId = matchedZone.id;
+        resolvedThanaId = matchedZone.thanaId || 'oxygen_bayazid';
         resolvedArea = matchedZone.nameEn;
       } else {
         resolvedZoneId = '__outside_local__';
-        const matchedThana = (matchedGeo?.thanas || []).find(
-          (th) =>
-            (rawThanaLower &&
-              (th.id.toLowerCase() === rawThanaLower ||
-                th.nameEn.toLowerCase() === rawThanaLower ||
-                th.nameEn.toLowerCase().includes(rawThanaLower))) ||
-            (rawAreaLower &&
-              (th.nameEn.toLowerCase() === rawAreaLower || th.nameEn.toLowerCase().includes(rawAreaLower)))
-        );
-        if (matchedThana) {
-          resolvedThanaId = matchedThana.id;
-          resolvedArea = matchedThana.nameEn;
-        } else if (rawArea) {
-          resolvedThanaId = '__other__';
-          resolvedArea = rawArea;
+        const geoMatch = validateDistrictAndThana({
+          district: 'Chattogram',
+          thana: rawThana || rawArea,
+          configuredZones: enabledAdminZones,
+        });
+        if (geoMatch.ok && geoMatch.thana) {
+          resolvedThanaId = geoMatch.thana.id;
+          resolvedArea = geoMatch.thana.nameEn;
         } else {
           const fallbackZone = enabledAdminZones[0];
           if (fallbackZone && rawZoneId !== '__outside_local__') {
             resolvedZoneId = fallbackZone.id;
-            resolvedThanaId = fallbackZone.id;
+            resolvedThanaId = fallbackZone.thanaId || 'oxygen_bayazid';
             resolvedArea = fallbackZone.nameEn;
           } else {
             const firstOutside = chattogramOutsideThanas[0];
-            resolvedThanaId = firstOutside?.id || '__other__';
+            resolvedThanaId = firstOutside?.id || '';
             resolvedArea = firstOutside?.nameEn || '';
           }
         }
@@ -551,26 +546,16 @@ export const CheckoutModal: React.FC = () => {
       setArea(resolvedArea);
     } else {
       setOxygenZoneId('');
-      const matchedThana = (matchedGeo?.thanas || []).find(
-        (th) =>
-          (rawThanaLower &&
-            (th.id.toLowerCase() === rawThanaLower ||
-              th.nameEn.toLowerCase() === rawThanaLower ||
-              th.nameEn.toLowerCase().includes(rawThanaLower))) ||
-          (rawAreaLower &&
-            (th.nameEn.toLowerCase() === rawAreaLower ||
-              th.nameEn.toLowerCase().includes(rawAreaLower) ||
-              rawAreaLower.includes(th.nameEn.toLowerCase())))
-      );
-      if (matchedThana) {
-        resolvedThanaId = matchedThana.id;
-        resolvedArea = matchedThana.nameEn;
-      } else if (rawArea) {
-        resolvedThanaId = '__other__';
-        resolvedArea = rawArea;
+      const geoMatch = validateDistrictAndThana({
+        district: matchedDistrict,
+        thana: rawThana || rawArea,
+      });
+      if (geoMatch.ok && geoMatch.thana) {
+        resolvedThanaId = geoMatch.thana.id;
+        resolvedArea = geoMatch.thana.nameEn;
       } else {
         const firstTh = matchedGeo?.thanas?.[0];
-        resolvedThanaId = firstTh?.id || '__other__';
+        resolvedThanaId = firstTh?.id || '';
         resolvedArea = firstTh?.nameEn || '';
       }
       setThana(resolvedThanaId);
@@ -623,11 +608,12 @@ export const CheckoutModal: React.FC = () => {
         if (adminEval.isInsideFreeZone) {
           const pinZone = adminEval.matchedCustomZone || enabledAdminZones[0];
           if (pinZone) {
+            const fullPinZone = enabledAdminZones.find((z) => z.id === pinZone.id);
             resolvedZoneId = pinZone.id;
-            resolvedThanaId = pinZone.id;
+            resolvedThanaId = fullPinZone?.thanaId || 'oxygen_bayazid';
             resolvedArea = pinZone.nameEn;
             setOxygenZoneId(pinZone.id);
-            setThana(pinZone.id);
+            setThana(resolvedThanaId);
             setArea(pinZone.nameEn);
           }
         }
@@ -639,7 +625,7 @@ export const CheckoutModal: React.FC = () => {
       setDeliveryRouteSummary(undefined);
       const targetCoords = getCoordinatesForBangladeshSelection({
         district: matchedDistrict,
-        thana: resolvedThanaId && resolvedThanaId !== '__other__' ? resolvedThanaId : undefined,
+        thana: resolvedThanaId || undefined,
         freePickupZoneId:
           resolvedZoneId && resolvedZoneId !== '__outside_local__' ? resolvedZoneId : undefined,
         configuredZones: enabledAdminZones,
@@ -684,6 +670,17 @@ export const CheckoutModal: React.FC = () => {
         setPickupZoneId(matchedPickupZone.id);
         setPickupArea(matchedPickupZone.nameEn);
       }
+      const sepPickupGeo = validateDistrictAndThana({
+        district: 'Chattogram',
+        thana: separatePickupSrc.thana,
+        localZoneId: matchedPickupZone?.id,
+        configuredZones: enabledAdminZones,
+      });
+      setPickupThana(
+        sepPickupGeo.ok && sepPickupGeo.thana
+          ? sepPickupGeo.thana.id
+          : matchedPickupZone?.thanaId || 'oxygen_bayazid'
+      );
       const sepStreet = buildDetailedStreet(separatePickupSrc);
       if (sepStreet) {
         setPickupAddress(sepStreet);
@@ -692,9 +689,20 @@ export const CheckoutModal: React.FC = () => {
       setDifferentPickupAddress(false);
     }
 
+    const prefillGeoValid = validateDistrictAndThana({
+      district: matchedDistrict,
+      thana: resolvedThanaId,
+      localZoneId:
+        matchedDistrict === 'Chattogram' && resolvedZoneId && resolvedZoneId !== '__outside_local__'
+          ? resolvedZoneId
+          : undefined,
+      configuredZones: enabledAdminZones,
+    }).ok;
+
     const isComplete = Boolean(
       resolvedName.length > 0 &&
         isValidBdPhoneStr(resolvedPhone) &&
+        prefillGeoValid &&
         resolvedArea.trim().length > 0 &&
         resolvedStreet.length >= 6 &&
         hasLatLng
@@ -760,7 +768,7 @@ export const CheckoutModal: React.FC = () => {
       : DEFAULT_SERVICE_RADIUS_KM;
 
   // Unified 3-tier delivery pricing synced with Admin local zones, Thana & optional Map Pin
-  const effectiveThanaPayload = thana && thana !== '__other__' ? thana : undefined;
+  const effectiveThanaPayload = thana.trim() || undefined;
   const deliveryLocationDetails = {
     thana: effectiveThanaPayload,
     area: area.trim(),
@@ -822,7 +830,7 @@ export const CheckoutModal: React.FC = () => {
         ? evaluateAreaServiceability(
             {
               district: differentPickupAddress ? 'Chattogram' : district,
-              thana: differentPickupAddress ? undefined : effectiveThanaPayload || thana,
+              thana: differentPickupAddress ? pickupThana : effectiveThanaPayload || thana,
               area: differentPickupAddress ? pickupArea.trim() : area.trim(),
               localZoneId: differentPickupAddress
                 ? pickupZoneId
@@ -839,6 +847,7 @@ export const CheckoutModal: React.FC = () => {
       hasOwnFabricOrSampleInCart,
       differentPickupAddress,
       district,
+      pickupThana,
       effectiveThanaPayload,
       thana,
       pickupArea,
@@ -907,6 +916,7 @@ export const CheckoutModal: React.FC = () => {
   const pickupCheck = differentPickupAddress
     ? validatePickupEligibility({
         district: 'Chattogram',
+        thana: pickupThana,
         area: pickupArea,
         streetAddress: pickupAddress,
         zoneId: pickupZoneId,
@@ -1021,45 +1031,38 @@ export const CheckoutModal: React.FC = () => {
     if (adminEval.isInsideFreeZone) {
       setDistrict('Chattogram');
       if (adminEval.matchedCustomZone) {
+        const matchedFullZone = enabledAdminZones.find((z) => z.id === adminEval.matchedCustomZone?.id);
         setOxygenZoneId(adminEval.matchedCustomZone.id);
-        setThana(adminEval.matchedCustomZone.id);
+        setThana(matchedFullZone?.thanaId || 'oxygen_bayazid');
         setArea(adminEval.matchedCustomZone.nameEn);
       } else {
-        const fallbackZoneId = enabledAdminZones[0]?.id || 'oxygen_mor';
-        setOxygenZoneId(fallbackZoneId);
-        setThana(fallbackZoneId);
-        setArea(resolvedBD.areaName || resolvedBD.thanaNameEn || sel.displayName || 'Oxygen Mor');
+        const fallbackZone = enabledAdminZones[0];
+        setOxygenZoneId(fallbackZone?.id || 'oxygen_mor');
+        setThana(fallbackZone?.thanaId || 'oxygen_bayazid');
+        setArea(fallbackZone?.nameEn || resolvedBD.areaName || resolvedBD.thanaNameEn || 'Oxygen Mor');
       }
     } else if (resolvedBD.districtId === 'chattogram') {
       setDistrict('Chattogram');
       setOxygenZoneId('__outside_local__');
-      const matchedCtgThana = chattogramOutsideThanas.find(
-        (th) =>
-          th.id === resolvedBD.thanaId ||
-          (resolvedBD.thanaNameEn && th.nameEn.toLowerCase().includes(resolvedBD.thanaNameEn.toLowerCase()))
-      );
-      if (matchedCtgThana) {
-        setThana(matchedCtgThana.id);
-        setArea(matchedCtgThana.nameEn);
-      } else {
-        setThana('__other__');
-        setArea(resolvedBD.thanaNameEn || resolvedBD.areaName || sel.displayName || '');
-      }
+      const matchedCtgThana =
+        chattogramOutsideThanas.find(
+          (th) =>
+            th.id === resolvedBD.thanaId ||
+            (resolvedBD.thanaNameEn && th.nameEn.toLowerCase().includes(resolvedBD.thanaNameEn.toLowerCase()))
+        ) || chattogramOutsideThanas[0];
+      setThana(matchedCtgThana?.id || 'oxygen_bayazid');
+      setArea(matchedCtgThana?.nameEn || '');
     } else {
       setDistrict(matchedBdDistrictName);
       setOxygenZoneId('');
-      const matchedThana = (matchedGeo?.thanas || []).find(
-        (th) =>
-          th.id === resolvedBD.thanaId ||
-          (resolvedBD.thanaNameEn && th.nameEn.toLowerCase().includes(resolvedBD.thanaNameEn.toLowerCase()))
-      );
-      if (matchedThana) {
-        setThana(matchedThana.id);
-        setArea(matchedThana.nameEn);
-      } else {
-        setThana('__other__');
-        setArea(resolvedBD.thanaNameEn || resolvedBD.areaName || sel.displayName || '');
-      }
+      const matchedThana =
+        (matchedGeo?.thanas || []).find(
+          (th) =>
+            th.id === resolvedBD.thanaId ||
+            (resolvedBD.thanaNameEn && th.nameEn.toLowerCase().includes(resolvedBD.thanaNameEn.toLowerCase()))
+        ) || matchedGeo?.thanas?.[0];
+      setThana(matchedThana?.id || '');
+      setArea(matchedThana?.nameEn || '');
     }
 
     if (sel.source === 'place_autocomplete' && sel.formattedAddress && !deliveryAddress.trim()) {
@@ -1114,10 +1117,22 @@ export const CheckoutModal: React.FC = () => {
     }
     const cleanPhone = bdPhoneMatch[1];
 
-    if (!area.trim()) {
+    const deliveryGeoCheck = validateDistrictAndThana({
+      district,
+      thana,
+      localZoneId:
+        district === 'Chattogram' && oxygenZoneId && oxygenZoneId !== '__outside_local__'
+          ? oxygenZoneId
+          : undefined,
+      configuredZones: enabledAdminZones,
+    });
+    if (!deliveryGeoCheck.ok || !deliveryGeoCheck.district || !deliveryGeoCheck.thana) {
       setIsContactDeliveryCollapsed(false);
       showFormError(
-        t('Please select or enter your Thana / Area', 'দয়া করে আপনার থানা বা এলাকা নির্বাচন করুন')
+        t(
+          deliveryGeoCheck.errorEn || 'Please select your District and Thana / Upazila from the list.',
+          deliveryGeoCheck.errorBn || 'অনুগ্রহ করে তালিকা থেকে আপনার জেলা ও থানা / উপজেলা নির্বাচন করুন।'
+        )
       );
       return;
     }
@@ -1160,14 +1175,32 @@ export const CheckoutModal: React.FC = () => {
       return;
     }
 
+    let pickupGeoCheck: ReturnType<typeof validateDistrictAndThana> | null = null;
     if (hasOwnFabricOrSampleInCart) {
       if (!pickupDate) {
         showFormError(t('Please select a pickup date for your fabric/sample', 'কাপড় বা স্যাম্পল পিকআপের তারিখ নির্বাচন করুন'));
         return;
       }
-      if (differentPickupAddress && (!pickupAddress.trim() || pickupAddress.trim().length < 6)) {
-        showFormError(t('Please enter the detailed pickup address', 'দয়া করে পিকআপের বিস্তারিত ঠিকানা দিন'));
-        return;
+      if (differentPickupAddress) {
+        pickupGeoCheck = validateDistrictAndThana({
+          district: 'Chattogram',
+          thana: pickupThana,
+          localZoneId: pickupZoneId,
+          configuredZones: enabledAdminZones,
+        });
+        if (!pickupGeoCheck.ok || !pickupGeoCheck.thana) {
+          showFormError(
+            t(
+              pickupGeoCheck.errorEn || 'Please select your Pickup District and Thana / Upazila.',
+              pickupGeoCheck.errorBn || 'অনুগ্রহ করে পিকআপ জেলা ও থানা / উপজেলা নির্বাচন করুন।'
+            )
+          );
+          return;
+        }
+        if (!pickupAddress.trim() || pickupAddress.trim().length < 6) {
+          showFormError(t('Please enter the detailed pickup address', 'দয়া করে পিকআপের বিস্তারিত ঠিকানা দিন'));
+          return;
+        }
       }
       if (!pickupCheck.eligible) {
         showFormError(t(pickupCheck.reasonEn, pickupCheck.reasonBn));
@@ -1192,18 +1225,21 @@ export const CheckoutModal: React.FC = () => {
     try {
       const submitPaymentMethod = advanceCalc.advanceRequired ? effectiveOnlineMethod : paymentMethod;
       const idempotencyKey = `rm_idemp_${cleanPhone}_${cart.map(i => `${i.variant_id}x${i.quantity}`).join('_')}_${Math.floor(Date.now() / 15000)}`;
+      const resolvedAreaLabel = area.trim() || deliveryGeoCheck.thana.nameEn;
       const payload = {
         idempotency_key: idempotencyKey,
         customer_name: customerName.trim(),
         customer_phone: cleanPhone,
         customer_email: user?.email?.trim() || '',
         delivery_address: deliveryAddress.trim(),
-        district,
-        thana: effectiveThanaPayload || area.trim(),
-        area: area.trim(),
-        oxygen_zone_id: district === 'Chattogram' ? oxygenZoneId : undefined,
+        district: deliveryGeoCheck.district.nameEn,
+        thana: deliveryGeoCheck.thana.id,
+        area: resolvedAreaLabel,
+        oxygen_zone_id: deliveryGeoCheck.district.id === 'chattogram' ? oxygenZoneId : undefined,
         free_pickup_zone_id:
-          district === 'Chattogram' && oxygenZoneId !== '__outside_local__' ? oxygenZoneId : undefined,
+          deliveryGeoCheck.district.id === 'chattogram' && oxygenZoneId !== '__outside_local__'
+            ? oxygenZoneId
+            : undefined,
         customer_lat: deliveryLat,
         customer_lng: deliveryLng,
         delivery_method: 'standard',
@@ -1213,11 +1249,14 @@ export const CheckoutModal: React.FC = () => {
               pickupDate,
               pickupSlot,
               differentPickupAddress,
-              pickupDistrict: differentPickupAddress ? 'Chattogram' : district,
-              pickupArea: differentPickupAddress ? pickupArea.trim() : area.trim(),
+              pickupDistrict: differentPickupAddress ? 'Chattogram' : deliveryGeoCheck.district.nameEn,
+              pickupThana: differentPickupAddress
+                ? pickupGeoCheck?.thana?.id || pickupThana
+                : deliveryGeoCheck.thana.id,
+              pickupArea: differentPickupAddress ? pickupArea.trim() : resolvedAreaLabel,
               pickupZoneId: differentPickupAddress
                 ? pickupZoneId
-                : district === 'Chattogram'
+                : deliveryGeoCheck.district.id === 'chattogram'
                 ? oxygenZoneId
                 : undefined,
               pickupAddress: differentPickupAddress ? pickupAddress.trim() : deliveryAddress.trim()
@@ -1317,14 +1356,14 @@ export const CheckoutModal: React.FC = () => {
   };
 
   const chattogramSelectValue =
-    oxygenZoneId && oxygenZoneId !== '__outside_local__'
+    oxygenZoneId && oxygenZoneId !== '__outside_local__' && enabledAdminZones.some((z) => z.id === oxygenZoneId)
       ? `zone:${oxygenZoneId}`
-      : thana && thana !== '__other__' && chattogramOutsideThanas.some((th) => th.id === thana)
+      : thana && chattogramOutsideThanas.some((th) => th.id === thana)
       ? `thana:${thana}`
-      : '__other__';
+      : '';
 
   const nonCtgSelectValue =
-    thana && selectedDistrictGeo.thanas.some((th) => th.id === thana) ? thana : '__other__';
+    thana && selectedDistrictGeo.thanas.some((th) => th.id === thana) ? thana : '';
 
   const displayDistrictLabel = lang === 'bn' ? selectedDistrictGeo.nameBn : selectedDistrictGeo.nameEn;
 
@@ -1333,17 +1372,27 @@ export const CheckoutModal: React.FC = () => {
       const zObj = enabledAdminZones.find((z) => z.id === oxygenZoneId);
       if (zObj) return t(zObj.nameEn, zObj.nameBn);
     }
-    if (thana && thana !== '__other__') {
+    if (thana) {
       const thObj = selectedDistrictGeo.thanas.find((th) => th.id === thana);
       if (thObj) return lang === 'bn' ? thObj.nameBn : thObj.nameEn;
     }
     return area.trim();
   })();
 
+  const isDeliveryDistrictThanaValid = validateDistrictAndThana({
+    district,
+    thana,
+    localZoneId:
+      district === 'Chattogram' && oxygenZoneId && oxygenZoneId !== '__outside_local__'
+        ? oxygenZoneId
+        : undefined,
+    configuredZones: enabledAdminZones,
+  }).ok;
+
   const canCollapseContactDelivery = Boolean(
     customerName.trim() &&
       isValidBdPhoneStr(customerPhone) &&
-      area.trim() &&
+      isDeliveryDistrictThanaValid &&
       deliveryAddress.trim().length >= 6 &&
       typeof deliveryLat === 'number' &&
       Number.isFinite(deliveryLat) &&
@@ -1714,7 +1763,15 @@ export const CheckoutModal: React.FC = () => {
                             )}
                           </span>
                           <span className="block text-[10px] text-[#434C5E] truncate max-w-[180px]">
-                            {addr.area}, {addr.district}
+                            {(() => {
+                              const geoFmt = formatDistrictThanaLabel(
+                                addr.district,
+                                addr.thana,
+                                lang,
+                                enabledAdminZones
+                              );
+                              return geoFmt.combined || [addr.area, addr.district].filter(Boolean).join(', ');
+                            })()}
                           </span>
                         </button>
                       );
@@ -1729,6 +1786,7 @@ export const CheckoutModal: React.FC = () => {
                     {t('District (64 Districts) *', 'জেলা (৬৪ জেলা) *')}
                   </label>
                   <select
+                    required
                     value={district}
                     onChange={(e) => {
                       const nextDist = e.target.value;
@@ -1743,7 +1801,7 @@ export const CheckoutModal: React.FC = () => {
                         const firstZ = enabledAdminZones[0];
                         if (firstZ) {
                           setOxygenZoneId(firstZ.id);
-                          setThana(firstZ.id);
+                          setThana(firstZ.thanaId || 'oxygen_bayazid');
                           setArea(firstZ.nameEn);
                           focusDeliveryMapOnSelection({
                             district: nextDist,
@@ -1752,7 +1810,7 @@ export const CheckoutModal: React.FC = () => {
                         } else {
                           const firstCtgTh = chattogramOutsideThanas[0];
                           setOxygenZoneId('__outside_local__');
-                          setThana(firstCtgTh?.id || '__other__');
+                          setThana(firstCtgTh?.id || '');
                           setArea(firstCtgTh?.nameEn || '');
                           focusDeliveryMapOnSelection({
                             district: nextDist,
@@ -1762,7 +1820,7 @@ export const CheckoutModal: React.FC = () => {
                       } else {
                         setOxygenZoneId('');
                         const firstTh = nextGeo?.thanas?.[0];
-                        setThana(firstTh?.id || '__other__');
+                        setThana(firstTh?.id || '');
                         setArea(firstTh?.nameEn || '');
                         focusDeliveryMapOnSelection({
                           district: nextDist,
@@ -1787,22 +1845,19 @@ export const CheckoutModal: React.FC = () => {
                 {district === 'Chattogram' ? (
                   <div>
                     <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                      {t('Area / Thana (Chattogram) *', 'এলাকা / থানা (চট্টগ্রাম) *')}
+                      {t('Thana / Area (Chattogram) *', 'থানা / এলাকা (চট্টগ্রাম) *')}
                     </label>
                     <select
+                      required
                       value={chattogramSelectValue}
                       onChange={(e) => {
                         const val = e.target.value;
                         setSelectedAddressId(null);
-                        setDeliveryLat(undefined);
-                        setDeliveryLng(undefined);
-                        setDeliveryFormattedAddress(undefined);
-                        setDeliveryRouteSummary(undefined);
                         if (val.startsWith('zone:')) {
                           const zId = val.slice(5);
-                          setOxygenZoneId(zId);
-                          setThana(zId);
                           const zObj = enabledAdminZones.find((z) => z.id === zId);
+                          setOxygenZoneId(zId);
+                          setThana(zObj?.thanaId || 'oxygen_bayazid');
                           if (zObj) setArea(zObj.nameEn);
                           focusDeliveryMapOnSelection({
                             district: 'Chattogram',
@@ -1818,15 +1873,13 @@ export const CheckoutModal: React.FC = () => {
                             district: 'Chattogram',
                             thana: thId,
                           });
-                        } else {
-                          setOxygenZoneId('__outside_local__');
-                          setThana('__other__');
-                          setArea('');
-                          focusDeliveryMapOnSelection({ district: 'Chattogram' });
                         }
                       }}
                       className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                     >
+                      {!chattogramSelectValue && (
+                        <option value="">{t('Select Thana / Area', 'থানা / এলাকা নির্বাচন করুন')}</option>
+                      )}
                       {enabledAdminZones.length > 0 && (
                         <optgroup label={t('Inside Local Delivery Zone', 'লোকাল ডেলিভারি জোনের ভেতরে')}>
                           {enabledAdminZones.map((z) => {
@@ -1857,9 +1910,6 @@ export const CheckoutModal: React.FC = () => {
                             </option>
                           );
                         })}
-                        <option value="__other__">
-                          {t('Other Area in Chattogram District...', 'চট্টগ্রাম জেলার অন্য এলাকা লিখুন...')}
-                        </option>
                       </optgroup>
                     </select>
                   </div>
@@ -1869,27 +1919,21 @@ export const CheckoutModal: React.FC = () => {
                       {t('Thana / Upazila *', 'থানা / উপজেলা *')}
                     </label>
                     <select
+                      required
                       value={nonCtgSelectValue}
                       onChange={(e) => {
                         const val = e.target.value;
                         setSelectedAddressId(null);
-                        setDeliveryLat(undefined);
-                        setDeliveryLng(undefined);
-                        setDeliveryFormattedAddress(undefined);
-                        setDeliveryRouteSummary(undefined);
-                        if (val === '__other__') {
-                          setThana('__other__');
-                          setArea('');
-                          focusDeliveryMapOnSelection({ district });
-                        } else {
-                          const thObj = selectedDistrictGeo.thanas.find((th) => th.id === val);
-                          setThana(val);
-                          setArea(thObj?.nameEn || '');
-                          focusDeliveryMapOnSelection({ district, thana: val });
-                        }
+                        const thObj = selectedDistrictGeo.thanas.find((th) => th.id === val);
+                        setThana(val);
+                        setArea(thObj?.nameEn || '');
+                        focusDeliveryMapOnSelection({ district, thana: val });
                       }}
                       className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                     >
+                      {!nonCtgSelectValue && (
+                        <option value="">{t('Select Thana / Upazila', 'থানা / উপজেলা নির্বাচন করুন')}</option>
+                      )}
                       {selectedDistrictGeo.thanas.map((th) => {
                         const thBlocked = isThanaDisabled(selectedDistrictGeo.id, th.id, shopSettings);
                         return (
@@ -1899,13 +1943,17 @@ export const CheckoutModal: React.FC = () => {
                           </option>
                         );
                       })}
-                      <option value="__other__">
-                        {t('Other / Custom Area...', 'অন্যান্য এলাকা লিখুন...')}
-                      </option>
                     </select>
                   </div>
                 )}
               </div>
+
+              <p className="text-[11px] text-[#5C6677] -mt-1">
+                {t(
+                  'Auto-filled from map pin · You can adjust District & Thana if needed.',
+                  'ম্যাপ পিন থেকে স্বয়ংক্রিয়ভাবে পূরণ হয় · প্রয়োজনে জেলা ও থানা পরিবর্তন করতে পারবেন।'
+                )}
+              </p>
 
               {!deliveryAreaAvailability.allowed && (
                 <AreaUnavailableBanner
@@ -1914,25 +1962,6 @@ export const CheckoutModal: React.FC = () => {
                   contextLabelEn="Delivery Area"
                   contextLabelBn="ডেলিভারি এলাকা"
                 />
-              )}
-
-              {((district === 'Chattogram' && chattogramSelectValue === '__other__') ||
-                (district !== 'Chattogram' && nonCtgSelectValue === '__other__')) && (
-                <div>
-                  <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                    {t('Enter Area / Upazila Name *', 'এলাকা / উপজেলার নাম লিখুন *')}
-                  </label>
-                  <input
-                    type="text"
-                    value={area}
-                    onChange={(e) => {
-                      setSelectedAddressId(null);
-                      setArea(e.target.value);
-                    }}
-                    placeholder={t('e.g. Agrabad, Dhanmondi, Sylhet Sadar', 'যেমন: আগ্রাবাদ, ধানমন্ডি, সিলেট সদর')}
-                    className="w-full min-h-[44px] px-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
-                  />
-                </div>
               )}
 
               <div>
@@ -2030,9 +2059,43 @@ export const CheckoutModal: React.FC = () => {
 
                 {differentPickupAddress && (
                   <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                          {t('Pickup District *', 'পিকআপ জেলা *')}
+                        </label>
+                        <select
+                          value="Chattogram"
+                          disabled
+                          className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-[#EFECE6] text-[#1E2530] cursor-not-allowed"
+                        >
+                          <option value="Chattogram">{t('Chattogram', 'চট্টগ্রাম')}</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                          {t('Pickup Thana / Upazila *', 'পিকআপ থানা / উপজেলা *')}
+                        </label>
+                        <select
+                          required
+                          value={pickupThana}
+                          onChange={(e) => setPickupThana(e.target.value)}
+                          className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                        >
+                          {!pickupThana && (
+                            <option value="">{t('Select Thana / Upazila', 'থানা / উপজেলা নির্বাচন করুন')}</option>
+                          )}
+                          {chattogramAllThanas.map((th) => (
+                            <option key={th.id} value={th.id}>
+                              {lang === 'bn' ? th.nameBn : th.nameEn}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
                     <div>
                       <label className="block text-xs font-semibold text-[#1E2530] mb-1">
-                        {t('Pickup Area (Oxygen, Chattogram Zone) *', 'পিকআপ এলাকা (অক্সিজেন, চট্টগ্রাম জোন) *')}
+                        {t('Pickup Zone (Oxygen, Chattogram) *', 'পিকআপ জোন (অক্সিজেন, চট্টগ্রাম) *')}
                       </label>
                       <select
                         value={pickupZoneId}
@@ -2040,7 +2103,10 @@ export const CheckoutModal: React.FC = () => {
                           const zId = e.target.value;
                           setPickupZoneId(zId);
                           const zObj = pickupZonesList.find((z) => z.id === zId);
-                          if (zObj) setPickupArea(zObj.nameEn);
+                          if (zObj) {
+                            setPickupArea(zObj.nameEn);
+                            if (zObj.thanaId) setPickupThana(zObj.thanaId);
+                          }
                         }}
                         className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                       >

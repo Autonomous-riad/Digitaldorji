@@ -7,6 +7,10 @@ import { formatBDT } from '../../utils/currency';
 import { normalizeCanonicalStage, getStageMeta } from '../../utils/orderStageMeta';
 import { evaluateCustomerCancelEligibility } from '../../utils/orderCancelRules';
 import { BANGLADESH_64_DISTRICTS } from '../../data/bangladeshGeo';
+import {
+  validateDistrictAndThana,
+  formatDistrictThanaLabel,
+} from '../../utils/bangladeshGeoResolver';
 import { OptimizedImage } from '../common/OptimizedImage';
 import { ModalShell } from '../common/ModalShell';
 import { NumericInput } from '../common/NumericInput';
@@ -365,9 +369,26 @@ export const AccountPage: React.FC = () => {
 
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
+    const geoCheck = validateDistrictAndThana({
+      district: newAddress.district,
+      thana: newAddress.thana,
+    });
+    if (!geoCheck.ok || !geoCheck.district || !geoCheck.thana) {
+      toast.error(
+        t(
+          geoCheck.errorEn || 'Please select both District and Thana / Upazila from the list.',
+          geoCheck.errorBn || 'অনুগ্রহ করে তালিকা থেকে জেলা ও থানা / উপজেলা নির্বাচন করুন।'
+        )
+      );
+      return;
+    }
     setSavingAddress(true);
     try {
-      const res = await customerApi.addAddress(newAddress);
+      const res = await customerApi.addAddress({
+        ...newAddress,
+        district: geoCheck.district.nameEn,
+        thana: geoCheck.thana.nameEn,
+      });
       if (Array.isArray(res.addresses)) {
         setAddresses(res.addresses);
       }
@@ -414,16 +435,24 @@ export const AccountPage: React.FC = () => {
   };
 
   const handleUseAddressForOrder = (addr: any) => {
-    const matchedDistrict = BANGLADESH_64_DISTRICTS.find(
-      (d) => d.nameEn.toLowerCase() === String(addr.district || '').toLowerCase()
-    );
+    const geoCheck = validateDistrictAndThana({
+      district: addr.district,
+      thana: addr.thana || addr.area,
+    });
+    const matchedDistrict =
+      geoCheck.district ||
+      BANGLADESH_64_DISTRICTS.find(
+        (d) =>
+          d.id.toLowerCase() === String(addr.district || '').toLowerCase() ||
+          d.nameEn.toLowerCase() === String(addr.district || '').toLowerCase()
+      );
     updatePickupAddress({
       fullName: user?.name || '',
       phone: user?.phone || '',
       division: matchedDistrict?.divisionEn || addr.district || 'Chattogram',
-      district: addr.district || 'Chattogram',
-      thana: addr.thana || '',
-      area: addr.area || '',
+      district: matchedDistrict?.id || 'chattogram',
+      thana: geoCheck.ok && geoCheck.thana ? geoCheck.thana.id : '',
+      area: addr.area || geoCheck.thana?.nameEn || '',
       streetAddress: addr.street || '',
       landmark: addr.landmark || '',
     });
@@ -1221,7 +1250,20 @@ export const AccountPage: React.FC = () => {
                         </button>
                       </div>
                     </div>
-                    <p className="text-xs text-purple-950 font-medium">{addr.street}, {addr.area}, {addr.thana ? `${addr.thana}, ` : ''}{addr.district}</p>
+                    <p className="text-xs text-purple-950 font-medium">
+                      {(() => {
+                        const geoFmt = formatDistrictThanaLabel(addr.district, addr.thana, lang);
+                        const parts = [
+                          addr.street,
+                          addr.area && addr.area.toLowerCase() !== (geoFmt.thanaLabel || '').toLowerCase()
+                            ? addr.area
+                            : '',
+                          geoFmt.thanaLabel || addr.thana,
+                          geoFmt.districtLabel || addr.district,
+                        ].filter(Boolean);
+                        return parts.join(', ');
+                      })()}
+                    </p>
                     {addr.landmark && (
                       <p className="text-[11px] text-purple-950/70">Landmark: {addr.landmark}</p>
                     )}
@@ -1330,30 +1372,19 @@ export const AccountPage: React.FC = () => {
                   <label className="block font-semibold text-purple-950 mb-1">
                     {t('Thana / Upazila *', 'থানা / উপজেলা *')}
                   </label>
-                  {availableThanas.length > 0 ? (
-                    <select
-                      required
-                      value={newAddress.thana}
-                      onChange={e => setNewAddress({ ...newAddress, thana: e.target.value })}
-                      className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                    >
-                      <option value="">{t('Select Thana / Upazila', 'থানা / উপজেলা নির্বাচন করুন')}</option>
-                      {availableThanas.map((th) => (
-                        <option key={th.id} value={th.nameEn}>
-                          {lang === 'bn' ? `${th.nameBn} (${th.nameEn})` : th.nameEn}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      required
-                      placeholder={t('Enter Thana / Upazila', 'থানা / উপজেলা লিখুন')}
-                      value={newAddress.thana}
-                      onChange={e => setNewAddress({ ...newAddress, thana: e.target.value })}
-                      className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
-                    />
-                  )}
+                  <select
+                    required
+                    value={newAddress.thana}
+                    onChange={e => setNewAddress({ ...newAddress, thana: e.target.value })}
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  >
+                    <option value="">{t('Select Thana / Upazila', 'থানা / উপজেলা নির্বাচন করুন')}</option>
+                    {availableThanas.map((th) => (
+                      <option key={th.id} value={th.nameEn}>
+                        {lang === 'bn' ? `${th.nameBn} (${th.nameEn})` : th.nameEn}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

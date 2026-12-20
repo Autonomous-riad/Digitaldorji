@@ -8,6 +8,7 @@ import { normalizeCanonicalStage, getStageMeta } from '../utils/orderStageMeta';
 import { getLogisticsStatusMeta } from '../utils/googleMapsLinks';
 import { convertBengaliDigitsToAscii, TrackOrderValidationSchema } from '../utils/validation';
 import { DEFAULT_SERVICE_RADIUS_KM } from '../utils/geoDistance';
+import { formatDistrictThanaLabel } from '../utils/bangladeshGeoResolver';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
 import { Analytics } from '../utils/analytics';
 import {
@@ -1787,13 +1788,26 @@ export const OrderTracker: React.FC = () => {
                         {t('Pickup Address', 'পিকআপ ঠিকানা')}
                       </span>
                       <p className="font-medium text-[#1E2530] leading-relaxed">
-                        {[
-                          currentOrder.pickupAddress?.streetAddress,
-                          currentOrder.pickupAddress?.area,
-                          currentOrder.pickupAddress?.district || currentOrder.pickupAddress?.division,
-                        ]
-                          .filter(Boolean)
-                          .join(', ')}
+                        {(() => {
+                          const pickupGeo = formatDistrictThanaLabel(
+                            currentOrder.pickupAddress?.district || currentOrder.pickupAddress?.division,
+                            currentOrder.pickupAddress?.thana,
+                            lang
+                          );
+                          const areaVal = currentOrder.pickupAddress?.area;
+                          return [
+                            currentOrder.pickupAddress?.streetAddress,
+                            areaVal && areaVal.toLowerCase() !== (pickupGeo.thanaLabel || '').toLowerCase()
+                              ? areaVal
+                              : '',
+                            pickupGeo.thanaLabel || currentOrder.pickupAddress?.thana,
+                            pickupGeo.districtLabel ||
+                              currentOrder.pickupAddress?.district ||
+                              currentOrder.pickupAddress?.division,
+                          ]
+                            .filter(Boolean)
+                            .join(', ');
+                        })()}
                       </p>
                     </div>
                     <div className="space-y-0.5 pt-2 border-t border-[#EFECE6]">
@@ -1807,13 +1821,26 @@ export const OrderTracker: React.FC = () => {
                           : ''}
                       </p>
                       <p className="text-[#434C5E] leading-relaxed">
-                        {[
-                          currentOrder.deliveryAddress.streetAddress,
-                          currentOrder.deliveryAddress.area,
-                          currentOrder.deliveryAddress.district || currentOrder.deliveryAddress.division,
-                        ]
-                          .filter(Boolean)
-                          .join(', ')}
+                        {(() => {
+                          const delGeo = formatDistrictThanaLabel(
+                            currentOrder.deliveryAddress.district || currentOrder.deliveryAddress.division,
+                            currentOrder.deliveryAddress.thana,
+                            lang
+                          );
+                          const areaVal = currentOrder.deliveryAddress.area;
+                          return [
+                            currentOrder.deliveryAddress.streetAddress,
+                            areaVal && areaVal.toLowerCase() !== (delGeo.thanaLabel || '').toLowerCase()
+                              ? areaVal
+                              : '',
+                            delGeo.thanaLabel || currentOrder.deliveryAddress.thana,
+                            delGeo.districtLabel ||
+                              currentOrder.deliveryAddress.district ||
+                              currentOrder.deliveryAddress.division,
+                          ]
+                            .filter(Boolean)
+                            .join(', ');
+                        })()}
                       </p>
                     </div>
                   </div>
@@ -1825,14 +1852,25 @@ export const OrderTracker: React.FC = () => {
                         : t('Delivery Address', 'ডেলিভারি ঠিকানা')}
                     </span>
                     <p className="font-medium text-[#1E2530] leading-relaxed">
-                      {[
-                        (currentOrder.deliveryAddress || currentOrder.pickupAddress)?.streetAddress,
-                        (currentOrder.deliveryAddress || currentOrder.pickupAddress)?.area,
-                        (currentOrder.deliveryAddress || currentOrder.pickupAddress)?.district ||
-                          (currentOrder.deliveryAddress || currentOrder.pickupAddress)?.division,
-                      ]
-                        .filter(Boolean)
-                        .join(', ')}
+                      {(() => {
+                        const addr = currentOrder.deliveryAddress || currentOrder.pickupAddress;
+                        const geo = formatDistrictThanaLabel(
+                          addr?.district || addr?.division,
+                          addr?.thana,
+                          lang
+                        );
+                        const areaVal = addr?.area;
+                        return [
+                          addr?.streetAddress,
+                          areaVal && areaVal.toLowerCase() !== (geo.thanaLabel || '').toLowerCase()
+                            ? areaVal
+                            : '',
+                          geo.thanaLabel || addr?.thana,
+                          geo.districtLabel || addr?.district || addr?.division,
+                        ]
+                          .filter(Boolean)
+                          .join(', ');
+                      })()}
                     </p>
                   </div>
                 )}

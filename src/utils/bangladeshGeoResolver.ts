@@ -870,3 +870,197 @@ export function getCoordinatesForBangladeshSelection(params: {
 
   return null;
 }
+
+export interface DistrictThanaValidationResult {
+  ok: boolean;
+  code?: 'DISTRICT_REQUIRED' | 'INVALID_DISTRICT' | 'THANA_REQUIRED' | 'INVALID_THANA_FOR_DISTRICT';
+  errorEn?: string;
+  errorBn?: string;
+  district?: DistrictGeo;
+  thana?: ThanaArea;
+}
+
+function normalizeLookupToken(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+    .replace(/[().,/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Strictly validates that a provided (district, thana) pair exists in Bangladesh's built-in
+ * 64-district catalog and that the selected thana belongs to the selected district.
+ * Accepts canonical IDs, English names, Bangla names, and (for Chattogram local zones)
+ * configured local zone IDs resolved to their parent canonical thanaId.
+ */
+export function validateDistrictAndThana(params: {
+  district?: string | null;
+  thana?: string | null;
+  localZoneId?: string | null;
+  configuredZones?: FreePickupZone[] | null;
+}): DistrictThanaValidationResult {
+  const rawDistrict = String(params.district || '').trim();
+  if (!rawDistrict) {
+    return {
+      ok: false,
+      code: 'DISTRICT_REQUIRED',
+      errorEn: 'Please select your District.',
+      errorBn: 'অনুগ্রহ করে আপনার জেলা নির্বাচন করুন।',
+    };
+  }
+
+  const matchedDistrict =
+    getDistrictById(rawDistrict.toLowerCase()) || matchBangladeshDistrictByName(rawDistrict);
+  if (!matchedDistrict) {
+    return {
+      ok: false,
+      code: 'INVALID_DISTRICT',
+      errorEn: 'Please select a valid District from Bangladesh.',
+      errorBn: 'অনুগ্রহ করে বাংলাদেশের একটি সঠিক জেলা নির্বাচন করুন।',
+    };
+  }
+
+  const rawThana = String(params.thana || '').trim();
+  const rawThanaLower = rawThana.toLowerCase();
+  const isMissingThana = !rawThana || rawThanaLower === '__other__' || rawThanaLower === 'other';
+
+  const zones = resolveConfiguredFreePickupZones(params.configuredZones);
+  const findZoneThana = (zoneIdCandidate?: string | null): ThanaArea | undefined => {
+    const zClean = String(zoneIdCandidate || '').trim().toLowerCase();
+    if (!zClean || zClean === '__outside_local__') return undefined;
+    const zone = zones.find(
+      (z) =>
+        z.id.toLowerCase() === zClean ||
+        z.nameEn.toLowerCase() === zClean ||
+        z.nameBn === String(zoneIdCandidate || '').trim()
+    );
+    if (!zone) return undefined;
+    if (zone.districtId && zone.districtId.toLowerCase() !== matchedDistrict.id) return undefined;
+    if (zone.thanaId) {
+      return matchedDistrict.thanas.find((t) => t.id === zone.thanaId);
+    }
+    return undefined;
+  };
+
+  if (isMissingThana) {
+    // Allow resolving canonical thana from an explicit Chattogram local zone ID when selected
+    const zoneThana = findZoneThana(params.localZoneId);
+    if (zoneThana) {
+      return { ok: true, district: matchedDistrict, thana: zoneThana };
+    }
+    return {
+      ok: false,
+      code: 'THANA_REQUIRED',
+      errorEn: `Please select your Thana / Upazila in ${matchedDistrict.nameEn}.`,
+      errorBn: `অনুগ্রহ করে ${matchedDistrict.nameBn} জেলার আপনার থানা / উপজেলা নির্বাচন করুন।`,
+      district: matchedDistrict,
+    };
+  }
+
+  // 1. Direct match by canonical ID, English name, or Bangla name inside the selected district
+  const rawNorm = normalizeLookupToken(rawThana);
+  let matchedThana: ThanaArea | undefined = matchedDistrict.thanas.find((th) => {
+    const idLower = th.id.toLowerCase();
+    const enLower = th.nameEn.toLowerCase();
+    return (
+      idLower === rawThanaLower ||
+      enLower === rawThanaLower ||
+      th.nameBn === rawThana ||
+      normalizeLookupToken(th.id) === rawNorm ||
+      normalizeLookupToken(th.nameEn) === rawNorm
+    );
+  });
+
+  // 2. Match slash/comma-separated sub-names in built-in thanas (EN & BN, e.g. "Double Mooring" or "পাঁচলাইশ")
+  if (!matchedThana && rawThana.length >= 2) {
+    matchedThana = matchedDistrict.thanas.find((th) => {
+      const enParts = th.nameEn
+        .toLowerCase()
+        .replace(/\(.*?\)/g, ' ')
+        .split(/[/,&-]+/)
+        .map((p) => p.trim())
+        .filter((p) => p.length >= 3);
+      if (rawNorm.length >= 3 && enParts.some((p) => p === rawNorm)) {
+        return true;
+      }
+      const bnParts = th.nameBn
+        .replace(/\(.*?\)/g, ' ')
+        .split(/(?:[/,&-]+|\s+ও\s+)/)
+        .map((p) => p.trim())
+        .filter((p) => p.length >= 2);
+      return bnParts.some((p) => p === rawThana);
+    });
+  }
+
+  // 3. Check exact keyword aliases for major districts (e.g., "double_mooring" -> "agrabad")
+  if (!matchedThana && rawNorm.length >= 3) {
+    const aliasMap = THANA_KEYWORD_ALIASES[matchedDistrict.id];
+    if (aliasMap) {
+      for (const [thanaId, keywords] of Object.entries(aliasMap)) {
+        if (keywords.some((kw) => normalizeLookupToken(kw) === rawNorm)) {
+          const found = matchedDistrict.thanas.find((th) => th.id === thanaId);
+          if (found) {
+            matchedThana = found;
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  // 4. Fallback: if rawThana itself is an Admin local zone ID/name in this district (e.g. "oxygen_mor"), map to its parent thana
+  if (!matchedThana) {
+    matchedThana = findZoneThana(rawThana);
+  }
+
+  if (!matchedThana) {
+    return {
+      ok: false,
+      code: 'INVALID_THANA_FOR_DISTRICT',
+      errorEn: `Please select a valid Thana / Upazila from the ${matchedDistrict.nameEn} list.`,
+      errorBn: `অনুগ্রহ করে ${matchedDistrict.nameBn} জেলার তালিকা থেকে একটি সঠিক থানা / উপজেলা নির্বাচন করুন।`,
+      district: matchedDistrict,
+    };
+  }
+
+  return {
+    ok: true,
+    district: matchedDistrict,
+    thana: matchedThana,
+  };
+}
+
+/**
+ * Formats canonical or raw (district, thana) values into localized human-readable labels.
+ */
+export function formatDistrictThanaLabel(
+  district?: string | null,
+  thana?: string | null,
+  lang: 'en' | 'bn' = 'en',
+  configuredZones?: FreePickupZone[] | null
+): { districtLabel: string; thanaLabel: string; combined: string } {
+  const res = validateDistrictAndThana({ district, thana, configuredZones });
+  const distObj = res.district;
+  const thanaObj = res.thana;
+
+  const districtLabel = distObj
+    ? lang === 'bn'
+      ? distObj.nameBn
+      : distObj.nameEn
+    : String(district || '').trim();
+
+  const thanaLabel = thanaObj
+    ? lang === 'bn'
+      ? thanaObj.nameBn
+      : thanaObj.nameEn
+    : String(thana || '').trim() && String(thana || '').trim() !== '__other__'
+    ? String(thana || '').trim()
+    : '';
+
+  const combined = [thanaLabel, districtLabel].filter(Boolean).join(', ');
+  return { districtLabel, thanaLabel, combined };
+}
+

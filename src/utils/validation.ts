@@ -131,8 +131,9 @@ export const PickupAddressSchema = z.object({
 });
 
 /**
- * Minimal 4-field address validation for Stitch (সেলাই) Pickup & Delivery boxes
- * where geo coordinates, district, and zone are captured directly from the map pin.
+ * Address validation for Stitch (সেলাই) Pickup & Delivery boxes:
+ * captures contact details, canonical District & Thana (auto-filled from map pin, editable),
+ * and street/landmark details.
  */
 export const MinimalLocationSchema = z.object({
   fullName: z
@@ -145,6 +146,14 @@ export const MinimalLocationSchema = z.object({
       const cleaned = val.replace(/\s|-/g, '');
       return bdPhoneRegex.test(cleaned);
     }, { message: 'সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 01712345678)' }),
+  district: z
+    .string()
+    .trim()
+    .min(1, { message: 'অনুগ্রহ করে জেলা নির্বাচন করুন' }),
+  thana: z
+    .string()
+    .trim()
+    .min(1, { message: 'অনুগ্রহ করে থানা/উপজেলা নির্বাচন করুন' }),
   streetAddress: z
     .string()
     .trim()

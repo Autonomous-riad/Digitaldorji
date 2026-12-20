@@ -29,6 +29,8 @@ import {
   resolveBangladeshLocationFromPin,
   matchBangladeshDistrictByName,
   getCoordinatesForBangladeshSelection,
+  validateDistrictAndThana,
+  formatDistrictThanaLabel,
 } from '../src/utils/bangladeshGeoResolver';
 import {
   resolveDeliveryPricing,
@@ -708,6 +710,7 @@ async function runTests() {
         fullName: 'Pricing Integrity User',
         phone: '01788112233',
         district: 'Dhaka',
+        thana: 'dhanmondi',
         area: 'Dhanmondi',
         streetAddress: 'House 10, Road 5',
         lat: 23.7465,
@@ -861,6 +864,7 @@ async function runTests() {
         delivery_address: 'House 20, Dhanmondi, Dhaka',
         area: 'Dhanmondi',
         district: 'Dhaka',
+        thana: 'dhanmondi',
         customer_lat: 23.7465,
         customer_lng: 90.3765,
         payment_method: 'cod',
@@ -971,6 +975,8 @@ async function runTests() {
         pickupAddress: {
           fullName: 'Stitch No Pin',
           phone: '01722334455',
+          district: 'chattogram',
+          thana: 'oxygen_bayazid',
           streetAddress: 'House 5, Road 2, Oxygen'
         },
         deliverySameAsPickup: true,
@@ -1000,6 +1006,8 @@ async function runTests() {
         pickupAddress: {
           fullName: 'Stitch Out Delivery',
           phone: '01722334456',
+          district: 'chattogram',
+          thana: 'oxygen_bayazid',
           streetAddress: 'House 5, Road 2, Oxygen',
           customerLat: shopLatVal + 0.002,
           customerLng: shopLngVal + 0.002
@@ -1008,6 +1016,8 @@ async function runTests() {
         deliveryAddress: {
           fullName: 'Outside Recipient',
           phone: '01722334457',
+          district: 'dhaka',
+          thana: 'dhanmondi',
           streetAddress: 'Dhanmondi 27, Dhaka',
           customerLat: 23.7465,
           customerLng: 90.3765
@@ -1038,6 +1048,8 @@ async function runTests() {
         pickupAddress: {
           fullName: 'Stitch Valid Separate',
           phone: '01722334458',
+          district: 'chattogram',
+          thana: 'oxygen_bayazid',
           streetAddress: 'House 5, Road 2, Oxygen',
           customerLat: shopLatVal + 0.002,
           customerLng: shopLngVal + 0.002
@@ -1046,6 +1058,8 @@ async function runTests() {
         deliveryAddress: {
           fullName: 'Nearby Office Recipient',
           phone: '01722334459',
+          district: 'chattogram',
+          thana: 'oxygen_bayazid',
           streetAddress: 'House 12, Shershah Colony',
           customerLat: shopLatVal - 0.002,
           customerLng: shopLngVal - 0.002
@@ -1380,6 +1394,7 @@ async function runTests() {
           customer_phone: '01733001109',
           delivery_address: 'Zindabazar, Sylhet',
           district: 'Sylhet',
+          thana: 'kotwali_sylhet',
           area: 'Zindabazar',
           customer_lat: 24.8949,
           customer_lng: 91.8687,
@@ -1602,6 +1617,7 @@ async function runTests() {
         customer_phone: '01733009902',
         delivery_address: 'Agartala Center, Tripura',
         district: 'Cumilla',
+        thana: 'cumilla_sadar',
         area: 'Agartala',
         customer_lat: 23.8315,
         customer_lng: 91.2868,
@@ -1787,6 +1803,7 @@ async function runTests() {
           customer_phone: '01744001103',
           delivery_address: 'Zindabazar Main Road, Sylhet',
           district: 'Sylhet',
+          thana: 'kotwali_sylhet',
           area: 'Zindabazar',
           customer_lat: 24.8949,
           customer_lng: 91.8687,
@@ -1805,6 +1822,7 @@ async function runTests() {
           customer_phone: '01744001104',
           delivery_address: 'Zindabazar Main Road, Sylhet',
           district: 'Sylhet',
+          thana: 'kotwali_sylhet',
           area: 'Zindabazar',
           customer_lat: 24.8949,
           customer_lng: 91.8687,
@@ -2219,6 +2237,7 @@ async function runTests() {
           customer_phone: '01755001105',
           delivery_address: 'Road 7, Dhanmondi, Dhaka',
           district: 'Dhaka',
+          thana: 'dhanmondi',
           area: 'Dhanmondi',
           customer_lat: 23.7465,
           customer_lng: 90.3765,
@@ -2238,6 +2257,7 @@ async function runTests() {
           customer_phone: '01755001106',
           delivery_address: 'Road 7, Dhanmondi, Dhaka',
           district: 'Dhaka',
+          thana: 'dhanmondi',
           area: 'Dhanmondi',
           customer_lat: 23.7465,
           customer_lng: 90.3765,
@@ -2299,7 +2319,7 @@ async function runTests() {
         bnCheckoutRes.status === 200 &&
           bnCheckoutJson.data?.customer_phone === '01755002233' &&
           bnCheckoutJson.data?.thana === 'dhanmondi' &&
-          bnCheckoutJson.data?.area === 'dhanmondi' &&
+          String(bnCheckoutJson.data?.area || '').toLowerCase() === 'dhanmondi' &&
           bnCheckoutJson.data?.coupon_code === 'EID2026' &&
           Number(bnCheckoutJson.data?.discount || 0) > 0,
         'POST /api/ready-made/orders normalizes Bengali-numeral hyphenated phone (০১৭৫৫-০০২২৩৩ -> 01755002233), persists thana, and applies coupon EID2026',
@@ -2354,6 +2374,7 @@ async function runTests() {
           customer_phone: '01755009911',
           delivery_address: 'House 8, Oxygen, Chattogram',
           district: 'Chattogram',
+          thana: 'oxygen_bayazid',
           area: 'Oxygen',
           customer_lat: 22.3918,
           customer_lng: 91.8215,
@@ -2891,6 +2912,7 @@ async function runTests() {
             phone: '01766990002',
             division: 'Chattogram',
             district: 'Chattogram',
+            thana: 'oxygen_bayazid',
             area: 'Oxygen Mor',
             streetAddress: 'House 5, Oxygen Mor',
             customerLat: 22.3918,
@@ -2902,6 +2924,7 @@ async function runTests() {
             phone: '01766990003',
             division: 'Dhaka',
             district: 'Dhaka',
+            thana: 'gulshan',
             area: 'Gulshan',
             streetAddress: 'Road 11, Gulshan',
           },
@@ -2939,6 +2962,7 @@ async function runTests() {
             phone: '01766990005',
             division: 'Chattogram',
             district: 'Chattogram',
+            thana: 'oxygen_bayazid',
             area: 'Oxygen Mor',
             streetAddress: 'House 5, Oxygen Mor',
             customerLat: 22.3918,
@@ -2950,6 +2974,7 @@ async function runTests() {
             phone: '01766990006',
             division: 'Dhaka',
             district: 'Dhaka',
+            thana: 'gulshan',
             area: 'Gulshan',
             streetAddress: 'Road 11, Gulshan',
             customerLat: 23.7925,
@@ -4366,6 +4391,358 @@ async function runTests() {
           savedInquiry?.phone === '01744332211',
         'POST /api/contact rejects invalid inquiries and saves valid messages to contactInquiries with a real ticketNumber',
         `bad=${badContactRes.status}, good=${goodContactRes.status}, ticket=${goodContactJson.ticketNumber}, saved=${Boolean(savedInquiry)}`
+      );
+      // =========================================================================
+      // SECTION 17: Mandatory Built-In District & Thana Enforcement
+      // =========================================================================
+      console.log('\n📋 [Section 17] Mandatory Built-In District & Thana Across Orders & Saved Addresses');
+
+      // 17.1 Shared validator accepts canonical IDs, EN/BN names, local zone IDs, and rejects missing/__other__/mismatched thanas
+      const vEmptyDist = validateDistrictAndThana({ district: '', thana: 'dhanmondi' });
+      const vBadDist = validateDistrictAndThana({ district: 'Atlantis', thana: 'dhanmondi' });
+      const vEmptyThana = validateDistrictAndThana({ district: 'Dhaka', thana: '' });
+      const vOtherThana = validateDistrictAndThana({ district: 'Dhaka', thana: '__other__' });
+      const vMismatchThana = validateDistrictAndThana({ district: 'Dhaka', thana: 'panchlaish' });
+      const vInvalidThanaWithLocalZone = validateDistrictAndThana({
+        district: 'Chattogram',
+        thana: 'fake_thana_xyz',
+        localZoneId: 'oxygen_mor',
+      });
+      const vValidBn = validateDistrictAndThana({ district: 'ঢাকা', thana: 'ধানমন্ডি' });
+      const vValidLocalZone = validateDistrictAndThana({
+        district: 'Chattogram',
+        thana: '',
+        localZoneId: 'oxygen_mor',
+      });
+      const fmtEn = formatDistrictThanaLabel('chattogram', 'oxygen_bayazid', 'en');
+      const fmtBn = formatDistrictThanaLabel('chattogram', 'oxygen_bayazid', 'bn');
+
+      assert(
+        !vEmptyDist.ok &&
+          vEmptyDist.code === 'DISTRICT_REQUIRED' &&
+          !vBadDist.ok &&
+          vBadDist.code === 'INVALID_DISTRICT' &&
+          !vEmptyThana.ok &&
+          vEmptyThana.code === 'THANA_REQUIRED' &&
+          !vOtherThana.ok &&
+          vOtherThana.code === 'THANA_REQUIRED' &&
+          !vMismatchThana.ok &&
+          vMismatchThana.code === 'INVALID_THANA_FOR_DISTRICT' &&
+          !vInvalidThanaWithLocalZone.ok &&
+          vInvalidThanaWithLocalZone.code === 'INVALID_THANA_FOR_DISTRICT' &&
+          vValidBn.ok &&
+          vValidBn.district?.id === 'dhaka' &&
+          vValidBn.thana?.id === 'dhanmondi' &&
+          vValidLocalZone.ok &&
+          vValidLocalZone.thana?.id === 'oxygen_bayazid' &&
+          fmtEn.combined.includes('Chattogram') &&
+          fmtBn.combined.includes('চট্টগ্রাম'),
+        'validateDistrictAndThana & formatDistrictThanaLabel strictly enforce built-in 64-district thana list and reject __other__/mismatched pairs',
+        `emptyDist=${vEmptyDist.code}, badDist=${vBadDist.code}, emptyTh=${vEmptyThana.code}, other=${vOtherThana.code}, mismatch=${vMismatchThana.code}, badWithZone=${vInvalidThanaWithLocalZone.code}, bn=${vValidBn.thana?.id}, zone=${vValidLocalZone.thana?.id}`
+      );
+
+      // 17.2 POST /api/orders rejects missing/invalid thana on primary and separate delivery addresses, and persists canonical district & thana
+      const sec17Garment = db.getGarmentsCatalog()[0];
+      const sec17Fabric = db.getFabricsCatalog().find((f: any) => f.inStock && (f.stockGaz ?? 0) >= 10) || db.getFabricsCatalog()[0];
+      const ordMissingThanaRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'Sec17 Missing Thana',
+          customerPhone: '01788110001',
+          garment: { id: sec17Garment.id, nameEn: sec17Garment.nameEn, basePrice: sec17Garment.basePrice },
+          gender: sec17Garment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: { fabricSource: 'shop_fabric', selectedShopFabricId: sec17Fabric.id, lengthGaz: 2.5 },
+          pickupAddress: {
+            fullName: 'Sec17 Missing Thana',
+            phone: '01788110001',
+            district: 'Dhaka',
+            thana: '__other__',
+            streetAddress: 'House 1, Road 2',
+            customerLat: 23.7465,
+            customerLng: 90.3765,
+          },
+          deliverySameAsPickup: true,
+          paymentMethod: 'sslcommerz',
+          advanceOption: 'full',
+        }),
+      });
+      const ordMissingThanaJson = await ordMissingThanaRes.json();
+
+      const ordBadSepDeliveryRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'Sec17 Bad Separate Delivery',
+          customerPhone: '01788110002',
+          garment: { id: sec17Garment.id, nameEn: sec17Garment.nameEn, basePrice: sec17Garment.basePrice },
+          gender: sec17Garment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: { fabricSource: 'customer_provided', hasFabricAtHome: true, lengthGaz: 2.5 },
+          pickupAddress: {
+            fullName: 'Sec17 Bad Separate Delivery',
+            phone: '01788110002',
+            district: 'Chattogram',
+            thana: 'Oxygen / Bayazid',
+            streetAddress: 'House 5, Oxygen',
+            customerLat: shopLatVal + 0.001,
+            customerLng: shopLngVal + 0.001,
+          },
+          deliverySameAsPickup: false,
+          deliveryAddress: {
+            fullName: 'Sep Recip',
+            phone: '01788110003',
+            district: 'Chattogram',
+            thana: 'gulshan',
+            streetAddress: 'House 8, Bayazid',
+            customerLat: shopLatVal - 0.001,
+            customerLng: shopLngVal - 0.001,
+          },
+          paymentMethod: 'cod',
+        }),
+      });
+      const ordBadSepDeliveryJson = await ordBadSepDeliveryRes.json();
+
+      const ordValidCanonRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerName: 'Sec17 Canonical Order',
+          customerPhone: '01788110004',
+          garment: { id: sec17Garment.id, nameEn: sec17Garment.nameEn, basePrice: sec17Garment.basePrice },
+          gender: sec17Garment.gender || 'men',
+          measurementMethod: 'standard_size',
+          measurements: { chest: 40 },
+          selectedCustomizations: {},
+          fabricDetails: { fabricSource: 'customer_provided', hasFabricAtHome: true, lengthGaz: 2.5 },
+          pickupAddress: {
+            fullName: 'Sec17 Canonical Order',
+            phone: '01788110004',
+            district: 'চট্টগ্রাম',
+            thana: 'অক্সিজেন মোড় ও বায়েজিদ বোস্তামী (লোকাল ওয়ার্কশপ জোন)',
+            streetAddress: 'House 5, Oxygen Mor',
+            customerLat: shopLatVal + 0.001,
+            customerLng: shopLngVal + 0.001,
+          },
+          deliverySameAsPickup: false,
+          deliveryAddress: {
+            fullName: 'Sep Valid Recip',
+            phone: '01788110005',
+            district: 'Chattogram',
+            thana: 'Panchlaish',
+            streetAddress: 'House 9, Shershah',
+            customerLat: shopLatVal - 0.001,
+            customerLng: shopLngVal - 0.001,
+          },
+          paymentMethod: 'cod',
+        }),
+      });
+      const ordValidCanonJson = await ordValidCanonRes.json();
+
+      assert(
+        ordMissingThanaRes.status === 400 &&
+          ordMissingThanaJson.code === 'THANA_REQUIRED' &&
+          ordBadSepDeliveryRes.status === 400 &&
+          ordBadSepDeliveryJson.code === 'INVALID_THANA_FOR_DISTRICT' &&
+          ordValidCanonRes.status === 201 &&
+          ordValidCanonJson.order?.pickupAddress?.district === 'chattogram' &&
+          ordValidCanonJson.order?.pickupAddress?.thana === 'oxygen_bayazid' &&
+          ordValidCanonJson.order?.deliveryAddress?.district === 'chattogram' &&
+          ordValidCanonJson.order?.deliveryAddress?.thana === 'panchlaish',
+        'POST /api/orders enforces built-in District & Thana on primary and separate delivery addresses and persists canonical IDs',
+        `miss=${ordMissingThanaRes.status}/${ordMissingThanaJson.code}, badSep=${ordBadSepDeliveryRes.status}/${ordBadSepDeliveryJson.code}, ok=${ordValidCanonRes.status}, p=${ordValidCanonJson.order?.pickupAddress?.district}/${ordValidCanonJson.order?.pickupAddress?.thana}, d=${ordValidCanonJson.order?.deliveryAddress?.district}/${ordValidCanonJson.order?.deliveryAddress?.thana}`
+      );
+
+      // 17.3 POST /api/ready-made/orders enforces built-in District & Thana on delivery and separate pickup_schedule
+      const sec17Var = db.getProductVariants().find((v: any) => v.active && v.stock_quantity >= 4);
+      const sec17Prod = sec17Var ? db.getReadyMadeProducts().find((p: any) => p.id === sec17Var.product_id) : null;
+      if (sec17Prod && sec17Var) {
+        const rmOtherThanaRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'Sec17 RM Other Thana',
+            customer_phone: '01788110011',
+            delivery_address: 'House 12, Road 3, Dhanmondi',
+            district: 'Dhaka',
+            thana: '__other__',
+            area: 'Custom Place',
+            customer_lat: 23.7465,
+            customer_lng: 90.3765,
+            payment_method: 'bkash',
+            items: [{ product_id: sec17Prod.id, variant_id: sec17Var.id, quantity: 1 }],
+          }),
+        });
+        const rmOtherThanaJson = await rmOtherThanaRes.json();
+
+        const rmBadSepPickupRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'Sec17 RM Bad Sep Pickup',
+            customer_phone: '01788110012',
+            delivery_address: 'House 12, Oxygen Mor',
+            district: 'Chattogram',
+            thana: 'oxygen_bayazid',
+            area: 'Oxygen Mor',
+            free_pickup_zone_id: 'oxygen_mor',
+            customer_lat: 22.3918,
+            customer_lng: 91.8215,
+            payment_method: 'cod',
+            pickup_schedule: {
+              pickupDate: '2026-12-25',
+              pickupSlot: 'morning',
+              differentPickupAddress: true,
+              pickupDistrict: 'Chattogram',
+              pickupThana: 'not_a_real_thana',
+              pickupZoneId: 'oxygen_mor',
+              pickupArea: 'Oxygen Mor',
+              pickupAddress: 'House 4, Oxygen Mor',
+            },
+            items: [
+              {
+                item_type: 'tailored',
+                product_name: 'Own Fabric Panjabi',
+                unit_price: 1200,
+                quantity: 1,
+                tailor_details: {
+                  garmentId: sec17Garment.id,
+                  fabricSource: 'customer_provided',
+                  isOwnFabric: true,
+                  lengthGaz: 2.5,
+                },
+              },
+            ],
+          }),
+        });
+        const rmBadSepPickupJson = await rmBadSepPickupRes.json();
+
+        const rmValidSepPickupRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'Sec17 RM Valid Sep Pickup',
+            customer_phone: '01788110013',
+            delivery_address: 'House 12, Oxygen Mor',
+            district: 'Chattogram',
+            thana: 'Oxygen / Bayazid',
+            area: 'Oxygen Mor',
+            free_pickup_zone_id: 'oxygen_mor',
+            customer_lat: 22.3918,
+            customer_lng: 91.8215,
+            payment_method: 'cod',
+            pickup_schedule: {
+              pickupDate: '2026-12-25',
+              pickupSlot: 'morning',
+              differentPickupAddress: true,
+              pickupDistrict: 'Chattogram',
+              pickupThana: 'Panchlaish',
+              pickupZoneId: 'oxygen_mor',
+              pickupArea: 'Oxygen Mor',
+              pickupAddress: 'House 4, Oxygen Mor',
+            },
+            items: [
+              {
+                item_type: 'tailored',
+                product_name: 'Own Fabric Panjabi',
+                unit_price: 1200,
+                quantity: 1,
+                tailor_details: {
+                  garmentId: sec17Garment.id,
+                  fabricSource: 'customer_provided',
+                  isOwnFabric: true,
+                  lengthGaz: 2.5,
+                },
+              },
+            ],
+          }),
+        });
+        const rmValidSepPickupJson = await rmValidSepPickupRes.json();
+
+        assert(
+          rmOtherThanaRes.status === 400 &&
+            rmOtherThanaJson.code === 'THANA_REQUIRED' &&
+            rmBadSepPickupRes.status === 400 &&
+            rmBadSepPickupJson.code === 'INVALID_THANA_FOR_DISTRICT' &&
+            rmValidSepPickupRes.status === 200 &&
+            rmValidSepPickupJson.data?.district === 'Chattogram' &&
+            rmValidSepPickupJson.data?.thana === 'oxygen_bayazid' &&
+            rmValidSepPickupJson.data?.pickup_schedule?.pickupThana === 'panchlaish',
+          'POST /api/ready-made/orders enforces built-in District & Thana on delivery and separate pickup_schedule and persists canonical values',
+          `other=${rmOtherThanaRes.status}/${rmOtherThanaJson.code}, badSep=${rmBadSepPickupRes.status}/${rmBadSepPickupJson.code}, ok=${rmValidSepPickupRes.status}, del=${rmValidSepPickupJson.data?.district}/${rmValidSepPickupJson.data?.thana}, sepTh=${rmValidSepPickupJson.data?.pickup_schedule?.pickupThana}`
+        );
+      }
+
+      // 17.4 POST /api/customer/addresses requires built-in District & Thana and saves canonical district, thana, and thana_id
+      const sec17RegRes = await fetch(`${baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Sec17 Address Customer',
+          email: 'sec17.addr@example.com',
+          phone: '01788110099',
+          password: 'Password123!',
+        }),
+      });
+      const sec17RegJson = await sec17RegRes.json();
+      const sec17CustToken = sec17RegJson.token;
+
+      const addrMissingThanaRes = await fetch(`${baseUrl}/api/customer/addresses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sec17CustToken}` },
+        body: JSON.stringify({
+          label: 'Home',
+          district: 'Dhaka',
+          thana: '',
+          area: 'Gulshan',
+          street: 'House 5, Road 10',
+        }),
+      });
+      const addrMissingThanaJson = await addrMissingThanaRes.json();
+
+      const addrMismatchRes = await fetch(`${baseUrl}/api/customer/addresses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sec17CustToken}` },
+        body: JSON.stringify({
+          label: 'Home',
+          district: 'Dhaka',
+          thana: 'Panchlaish',
+          area: 'Gulshan',
+          street: 'House 5, Road 10',
+        }),
+      });
+      const addrMismatchJson = await addrMismatchRes.json();
+
+      const addrValidRes = await fetch(`${baseUrl}/api/customer/addresses`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sec17CustToken}` },
+        body: JSON.stringify({
+          label: 'Office',
+          district: 'চট্টগ্রাম',
+          thana: 'পাঁচলাইশ',
+          area: 'GEC Circle',
+          street: 'House 18, Road 4',
+        }),
+      });
+      const addrValidJson = await addrValidRes.json();
+      const savedSec17Addr = (addrValidJson.addresses || []).find((a: any) => a.label === 'Office');
+
+      assert(
+        addrMissingThanaRes.status === 400 &&
+          addrMissingThanaJson.code === 'THANA_REQUIRED' &&
+          addrMismatchRes.status === 400 &&
+          addrMismatchJson.code === 'INVALID_THANA_FOR_DISTRICT' &&
+          addrValidRes.status === 201 &&
+          savedSec17Addr?.district === 'Chattogram' &&
+          savedSec17Addr?.thana === 'Panchlaish, Polytechnic & Medical Area' &&
+          savedSec17Addr?.thana_id === 'panchlaish',
+        'POST /api/customer/addresses rejects missing/mismatched thanas (400) and saves canonical district, thana, and thana_id',
+        `miss=${addrMissingThanaRes.status}/${addrMissingThanaJson.code}, mismatch=${addrMismatchRes.status}/${addrMismatchJson.code}, ok=${addrValidRes.status}, saved=${savedSec17Addr?.district}/${savedSec17Addr?.thana}/${savedSec17Addr?.thana_id}`
       );
     }
 

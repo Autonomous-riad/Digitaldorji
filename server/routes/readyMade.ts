@@ -27,7 +27,10 @@ import {
   resolveDeliveryPricing,
   resolveMixedDeliverySplitPolicy,
 } from '../../src/utils/geoDistance';
-import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
+import {
+  isPointInsideBangladesh,
+  validateDistrictAndThana,
+} from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
 import { calculateCartShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
@@ -498,6 +501,32 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
     const garmentsCatalog = db.getGarmentsCatalog();
     const fabrics = db.getFabricsCatalog();
 
+    // Strictly validate delivery District & Thana against Bangladesh's 64-district catalog
+    const deliveryGeoCheck = validateDistrictAndThana({
+      district: district ? String(district).trim() : '',
+      thana: cleanThana,
+      localZoneId:
+        free_pickup_zone_id
+          ? String(free_pickup_zone_id).trim()
+          : oxygen_zone_id
+          ? String(oxygen_zone_id).trim()
+          : undefined,
+      configuredZones: settings.freePickupZones,
+    });
+    if (!deliveryGeoCheck.ok || !deliveryGeoCheck.district || !deliveryGeoCheck.thana) {
+      return res.status(400).json({
+        success: false,
+        code: deliveryGeoCheck.code || 'THANA_REQUIRED',
+        message: deliveryGeoCheck.errorEn || 'Please select a valid District and Thana / Upazila.',
+        messageBn: deliveryGeoCheck.errorBn || 'অনুগ্রহ করে সঠিক জেলা এবং থানা / উপজেলা নির্বাচন করুন।',
+        error: deliveryGeoCheck.errorEn || 'Please select a valid District and Thana / Upazila.',
+        errorBn: deliveryGeoCheck.errorBn || 'অনুগ্রহ করে সঠিক জেলা এবং থানা / উপজেলা নির্বাচন করুন।',
+      });
+    }
+    const canonicalDistrictName = deliveryGeoCheck.district.nameEn;
+    const canonicalThanaId = deliveryGeoCheck.thana.id;
+    const canonicalThanaNameEn = deliveryGeoCheck.thana.nameEn;
+
     // Build authoritative option lookup for ready-made customizations
     const rmOptionDeltaById = new Map<string, number>();
     rmCustomGroups.forEach(group => {
@@ -506,29 +535,67 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       });
     });
 
-    const sanitizedPickupSchedule =
-      pickup_schedule && typeof pickup_schedule === 'object'
-        ? {
-            pickupDate: String(pickup_schedule.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0]).slice(0, 20),
-            pickupSlot: (['morning', 'afternoon', 'evening'].includes(pickup_schedule.pickupSlot)
-              ? pickup_schedule.pickupSlot
-              : 'morning') as 'morning' | 'afternoon' | 'evening',
-            differentPickupAddress: Boolean(pickup_schedule.differentPickupAddress),
-            pickupDistrict: String(pickup_schedule.pickupDistrict || district || 'Chattogram').trim(),
-            pickupArea: String(pickup_schedule.pickupArea || area || 'Oxygen, Chattogram').trim(),
-            pickupZoneId: pickup_schedule.pickupZoneId ? String(pickup_schedule.pickupZoneId).trim() : oxygen_zone_id,
-            pickupAddress: String(pickup_schedule.pickupAddress || cleanDeliveryAddress).trim()
-          }
-        : null;
+    let sanitizedPickupSchedule: {
+      pickupDate: string;
+      pickupSlot: 'morning' | 'afternoon' | 'evening';
+      differentPickupAddress: boolean;
+      pickupDistrict: string;
+      pickupThana: string;
+      pickupArea: string;
+      pickupZoneId?: string;
+      pickupAddress: string;
+    } | null = null;
+
+    if (pickup_schedule && typeof pickup_schedule === 'object') {
+      const isDiffPickup = Boolean(pickup_schedule.differentPickupAddress);
+      let resolvedPickupDist = canonicalDistrictName;
+      let resolvedPickupThana = canonicalThanaId;
+      let resolvedPickupArea = String(pickup_schedule.pickupArea || area || canonicalThanaNameEn).trim();
+
+      if (isDiffPickup) {
+        const pickupGeoCheck = validateDistrictAndThana({
+          district: String(pickup_schedule.pickupDistrict || '').trim(),
+          thana: String(pickup_schedule.pickupThana || '').trim(),
+          localZoneId: pickup_schedule.pickupZoneId ? String(pickup_schedule.pickupZoneId).trim() : undefined,
+          configuredZones: settings.freePickupZones,
+        });
+        if (!pickupGeoCheck.ok || !pickupGeoCheck.district || !pickupGeoCheck.thana) {
+          return res.status(400).json({
+            success: false,
+            code: pickupGeoCheck.code || 'THANA_REQUIRED',
+            message: pickupGeoCheck.errorEn || 'Please select a valid Pickup District and Thana / Upazila.',
+            messageBn: pickupGeoCheck.errorBn || 'অনুগ্রহ করে পিকআপের সঠিক জেলা এবং থানা / উপজেলা নির্বাচন করুন।',
+            error: pickupGeoCheck.errorEn || 'Please select a valid Pickup District and Thana / Upazila.',
+            errorBn: pickupGeoCheck.errorBn || 'অনুগ্রহ করে পিকআপের সঠিক জেলা এবং থানা / উপজেলা নির্বাচন করুন।',
+          });
+        }
+        resolvedPickupDist = pickupGeoCheck.district.nameEn;
+        resolvedPickupThana = pickupGeoCheck.thana.id;
+        if (!resolvedPickupArea) resolvedPickupArea = pickupGeoCheck.thana.nameEn;
+      }
+
+      sanitizedPickupSchedule = {
+        pickupDate: String(pickup_schedule.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0]).slice(0, 20),
+        pickupSlot: (['morning', 'afternoon', 'evening'].includes(pickup_schedule.pickupSlot)
+          ? pickup_schedule.pickupSlot
+          : 'morning') as 'morning' | 'afternoon' | 'evening',
+        differentPickupAddress: isDiffPickup,
+        pickupDistrict: resolvedPickupDist,
+        pickupThana: resolvedPickupThana,
+        pickupArea: resolvedPickupArea,
+        pickupZoneId: pickup_schedule.pickupZoneId ? String(pickup_schedule.pickupZoneId).trim() : oxygen_zone_id,
+        pickupAddress: String(pickup_schedule.pickupAddress || cleanDeliveryAddress).trim()
+      };
+    }
 
     // Enforce Admin disabled service areas (Districts, Thanas/Upazilas, Local Zones)
     const rawOrderLat = sanitizeCoordinate(customer_lat, -90, 90);
     const rawOrderLng = sanitizeCoordinate(customer_lng, -180, 180);
     const deliveryAreaAvailability = evaluateAreaServiceability(
       {
-        district: district ? String(district).trim() : '',
-        thana: cleanThana,
-        area: area ? String(area).trim() : '',
+        district: canonicalDistrictName,
+        thana: canonicalThanaId,
+        area: area ? String(area).trim() : canonicalThanaNameEn,
         localZoneId: free_pickup_zone_id
           ? String(free_pickup_zone_id).trim()
           : oxygen_zone_id
@@ -559,7 +626,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       const pickupAreaAvailability = evaluateAreaServiceability(
         {
           district: sanitizedPickupSchedule.pickupDistrict,
-          thana: pickup_schedule?.pickupThana ? String(pickup_schedule.pickupThana).trim() : '',
+          thana: sanitizedPickupSchedule.pickupThana,
           area: sanitizedPickupSchedule.pickupArea,
           localZoneId: sanitizedPickupSchedule.pickupZoneId || '',
           lat: rawPickupSchedLat,
@@ -1089,9 +1156,9 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       customer_email: customer_email ? String(customer_email).trim() : '',
       customer_phone: cleanPhone,
       delivery_address: cleanDeliveryAddress,
-      district: district || (deliveryPricing.isChattogramDistrict ? 'Chattogram' : 'Dhaka'),
-      ...(cleanThana ? { thana: cleanThana } : {}),
-      area: area ? String(area).trim() : cleanThana,
+      district: canonicalDistrictName,
+      thana: canonicalThanaId,
+      area: area ? String(area).trim() : canonicalThanaNameEn,
       ...(safeCustomerLat !== undefined ? { customerLat: safeCustomerLat } : {}),
       ...(safeCustomerLng !== undefined ? { customerLng: safeCustomerLng } : {}),
       delivery_method: 'standard',
@@ -1281,7 +1348,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               phone: cleanPhone,
               division: activePickupDistrict || 'Chattogram',
               district: activePickupDistrict || 'Chattogram',
-              thana: sanitizedPickupSchedule?.differentPickupAddress ? '' : (thana || ''),
+              thana: sanitizedPickupSchedule?.pickupThana || canonicalThanaId,
               area: activePickupArea || activePickupDistrict || 'Oxygen, Chattogram',
               streetAddress: activePickupStreet || cleanDeliveryAddress,
               apartmentFloor: '',
@@ -1298,10 +1365,10 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
             deliveryAddress: {
               fullName: cleanName,
               phone: cleanPhone,
-              division: district || 'Chattogram',
-              district: district || 'Chattogram',
-              thana: thana || '',
-              area: area || district || 'Oxygen, Chattogram',
+              division: deliveryGeoCheck.district.divisionEn,
+              district: canonicalDistrictName,
+              thana: canonicalThanaId,
+              area: area || canonicalThanaNameEn,
               streetAddress: cleanDeliveryAddress,
               apartmentFloor: '',
               oxygenZoneId: cleanOxygenZoneId,

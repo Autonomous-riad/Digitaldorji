@@ -12,7 +12,10 @@ import {
   resolveDeliveryPricing,
   resolveEstimatedDeliveryDays
 } from '../../src/utils/geoDistance';
-import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
+import {
+  isPointInsideBangladesh,
+  validateDistrictAndThana,
+} from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
 import { calculateDirectShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
@@ -83,11 +86,9 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   const fullName = String(orderData.pickupAddress?.fullName || orderData.customerName || '').trim();
   const rawPhone = orderData.pickupAddress?.phone || orderData.customerPhone;
   const phone = normalizeServerBDPhone(rawPhone);
-  const division = orderData.pickupAddress?.division || 'Chattogram';
-  const district = orderData.pickupAddress?.district || division;
-  const thana = orderData.pickupAddress?.thana || '';
+  const rawDistrictInput = String(orderData.pickupAddress?.district || '').trim();
+  const rawThanaInput = String(orderData.pickupAddress?.thana || '').trim();
   const streetAddress = orderData.pickupAddress?.streetAddress;
-  const area = orderData.pickupAddress?.area || thana || district || streetAddress || '';
 
   if (!fullName || !rawPhone) {
     return res.status(400).json({
@@ -119,6 +120,29 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   const orderType = isShopFabric ? 'fabric_and_tailoring' : 'custom_own_fabric';
   const settings = db.getData().settings;
 
+  // Strictly validate primary address District & Thana against Bangladesh's 64-district catalog
+  const primaryGeoCheck = validateDistrictAndThana({
+    district: rawDistrictInput,
+    thana: rawThanaInput,
+    localZoneId:
+      orderData.pickupAddress?.freePickupZoneId ||
+      orderData.pickupAddress?.oxygenZoneId ||
+      undefined,
+    configuredZones: settings.freePickupZones,
+  });
+  if (!primaryGeoCheck.ok || !primaryGeoCheck.district || !primaryGeoCheck.thana) {
+    return res.status(400).json({
+      error: primaryGeoCheck.errorEn || 'Valid District and Thana / Upazila are required.',
+      errorBn: primaryGeoCheck.errorBn || 'সঠিক জেলা এবং থানা / উপজেলা নির্বাচন আবশ্যক।',
+      code: primaryGeoCheck.code || 'THANA_REQUIRED',
+    });
+  }
+
+  const division = orderData.pickupAddress?.division || primaryGeoCheck.district.divisionEn;
+  const district = primaryGeoCheck.district.id;
+  const thana = primaryGeoCheck.thana.id;
+  const area = orderData.pickupAddress?.area || primaryGeoCheck.thana.nameEn || streetAddress || '';
+
   const isSampleRunnerPickup =
     orderData.measurementMethod === 'reference_sample' &&
     orderData.referenceClothDetails?.pickupMode !== 'photo_only' &&
@@ -138,6 +162,33 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     !deliverySameAsPickup && orderData.deliveryAddress
       ? orderData.deliveryAddress
       : orderData.pickupAddress;
+
+  // Validate separate delivery address District & Thana when delivery differs from pickup
+  let separateDeliveryGeo: { districtId: string; divisionEn: string; thanaId: string; thanaNameEn: string } | null = null;
+  if (!deliverySameAsPickup && orderData.deliveryAddress) {
+    const delivGeoCheck = validateDistrictAndThana({
+      district: String(orderData.deliveryAddress.district || '').trim(),
+      thana: String(orderData.deliveryAddress.thana || '').trim(),
+      localZoneId:
+        orderData.deliveryAddress.freePickupZoneId ||
+        orderData.deliveryAddress.oxygenZoneId ||
+        undefined,
+      configuredZones: settings.freePickupZones,
+    });
+    if (!delivGeoCheck.ok || !delivGeoCheck.district || !delivGeoCheck.thana) {
+      return res.status(400).json({
+        error: delivGeoCheck.errorEn || 'Valid Delivery District and Thana / Upazila are required.',
+        errorBn: delivGeoCheck.errorBn || 'সঠিক ডেলিভারি জেলা এবং থানা / উপজেলা নির্বাচন আবশ্যক।',
+        code: delivGeoCheck.code || 'THANA_REQUIRED',
+      });
+    }
+    separateDeliveryGeo = {
+      districtId: delivGeoCheck.district.id,
+      divisionEn: delivGeoCheck.district.divisionEn,
+      thanaId: delivGeoCheck.thana.id,
+      thanaNameEn: delivGeoCheck.thana.nameEn,
+    };
+  }
 
   const matchedConfiguredDeliveryZone = findMatchingConfiguredZone(settings.freePickupZones, {
     freePickupZoneId: effectiveDeliveryInput?.freePickupZoneId,
@@ -480,7 +531,7 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       fullName,
       phone,
       division,
-      district: orderData.pickupAddress?.district || division,
+      district,
       thana,
       area,
       streetAddress,
@@ -534,10 +585,10 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
         phone: effectiveDeliveryInput?.phone
           ? normalizeServerBDPhone(effectiveDeliveryInput.phone) || phone
           : phone,
-        division: delivDivision,
-        district: delivDistrict,
-        thana: effectiveDeliveryInput?.thana || '',
-        area: effectiveDeliveryInput?.area || effectiveDeliveryInput?.streetAddress || '',
+        division: separateDeliveryGeo?.divisionEn || delivDivision,
+        district: separateDeliveryGeo?.districtId || delivDistrict,
+        thana: separateDeliveryGeo?.thanaId || effectiveDeliveryInput?.thana || '',
+        area: effectiveDeliveryInput?.area || separateDeliveryGeo?.thanaNameEn || effectiveDeliveryInput?.streetAddress || '',
         streetAddress: effectiveDeliveryInput?.streetAddress || '',
         apartmentFloor: effectiveDeliveryInput?.apartmentFloor || '',
         landmark: effectiveDeliveryInput?.landmark || '',
