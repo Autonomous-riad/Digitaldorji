@@ -309,7 +309,7 @@ export const Header: React.FC<HeaderProps> = ({
     >
       <div className={`${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} mx-auto px-2.5 sm:px-6 lg:px-8`}>
         <div className={`flex items-center justify-between ${headerHeightClass} gap-1.5 sm:gap-3`}>
-          <div className="flex items-center gap-3.5 sm:gap-5 shrink-0">
+          <div className="flex items-center gap-6 sm:gap-5 shrink-0">
             <button
               type="button"
               id={previewMode ? undefined : 'header-menu-button'}
