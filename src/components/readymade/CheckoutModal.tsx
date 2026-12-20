@@ -869,7 +869,7 @@ export const CheckoutModal: React.FC = () => {
   const deliveryEstimate = resolveEstimatedDeliveryDays({
     hasTailoredItems,
     isMixedOrder,
-    deliveryPreference: splitPolicy.effectivePreference,
+    deliveryPreference: 'combined',
     tier: deliveryPricing.tier,
     stitchingDays: shopSettings?.standardDays,
   });
@@ -1493,7 +1493,10 @@ export const CheckoutModal: React.FC = () => {
 
                 <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434C5E] tabular-nums">
                   <span>
-                    {t('Estimated Delivery', 'সম্ভাব্য ডেলিভারি')} · {t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)}
+                    {hasTailoredItems
+                      ? t('Stitched Items Delivery', 'সেলাই পোশাক ডেলিভারি')
+                      : t('Estimated Delivery', 'সম্ভাব্য ডেলিভারি')}{' '}
+                    · {t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)}
                     {typeof deliveryLat === 'number' && typeof deliveryLng === 'number' && (
                       <span className="text-[#166534] font-semibold">
                         {' · '}
@@ -1590,7 +1593,10 @@ export const CheckoutModal: React.FC = () => {
                     <span>{t('2. Delivery Address', '২. ডেলিভারি ঠিকানা')}</span>
                   </h3>
                   <p className="text-[11px] text-[#5C6677] mt-0.5 tabular-nums">
-                    {t('Estimated Delivery', 'সম্ভাব্য ডেলিভারি')} · {t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)}
+                    {hasTailoredItems
+                      ? t('Stitched Items Delivery', 'সেলাই পোশাক ডেলিভারি')
+                      : t('Estimated Delivery', 'সম্ভাব্য ডেলিভারি')}{' '}
+                    · {t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)}
                     {deliveryPricing.tier === 'outside_chattogram'
                       ? ` (${t('Nationwide', 'সারাদেশে')})`
                       : deliveryPricing.tier === 'local_zone'
