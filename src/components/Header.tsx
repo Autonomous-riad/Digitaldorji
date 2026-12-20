@@ -309,7 +309,7 @@ export const Header: React.FC<HeaderProps> = ({
     >
       <div className={`${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} mx-auto px-2.5 sm:px-6 lg:px-8`}>
         <div className={`flex items-center justify-between ${headerHeightClass} gap-1.5 sm:gap-3`}>
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-3.5 sm:gap-5 shrink-0">
             <button
               type="button"
               id={previewMode ? undefined : 'header-menu-button'}
@@ -431,6 +431,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   const drawerExploreItems = visibleTabs.filter(
     (tab) =>
+      tab.targetType !== 'home' &&
       tab.targetType !== 'login' &&
       tab.targetType !== 'account' &&
       tab.targetType !== 'track' &&
@@ -529,7 +530,7 @@ export const Header: React.FC<HeaderProps> = ({
               <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
                 <div className="space-y-1">
                   <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#5C6677]">
-                    {t('Explore & Orders', 'ঘুরে দেখুন ও অর্ডার')}
+                    {t('Products and Services', 'পণ্য ও সেবা')}
                   </p>
                   {drawerExploreItems.map((item) => {
                     const isActive = activeNav === item.targetType;
