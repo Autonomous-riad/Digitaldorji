@@ -598,6 +598,46 @@ export const Header: React.FC<HeaderProps> = ({
 
                 <div className="pt-4 border-t border-[#DCE0E6] space-y-1">
                   <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#5C6677]">
+                    {t('Account', 'অ্যাকাউন্ট')}
+                  </p>
+                  {user && user.role === 'customer' ? (
+                    <button
+                      type="button"
+                      onClick={() => handleDrawerNavigate('account')}
+                      className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl flex items-center gap-3 text-sm transition-colors cursor-pointer text-left ${
+                        activeNav === 'account'
+                          ? 'bg-[#EFECE6] text-[#1E2530] font-bold border border-[#C5CBD4]'
+                          : 'text-[#434C5E] hover:bg-[#F6F4EF] hover:text-[#1E2530] font-semibold border border-transparent'
+                      }`}
+                    >
+                      <User className={`w-4 h-4 shrink-0 ${activeNav === 'account' ? 'text-[#2C3A52]' : 'text-[#5C6677]'}`} />
+                      <div className="min-w-0 flex-1">
+                        <span className="block truncate leading-tight">{t('My Account', 'আমার অ্যাকাউন্ট')}</span>
+                        {(user.name || user.phone || user.email) && (
+                          <span className="block text-[11px] font-normal text-[#5C6677] truncate leading-tight mt-0.5">
+                            {user.name || user.phone || user.email}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleDrawerNavigate('login')}
+                      className={`w-full min-h-[44px] px-3 py-2.5 rounded-xl flex items-center gap-3 text-sm transition-colors cursor-pointer text-left ${
+                        activeNav === 'login'
+                          ? 'bg-[#EFECE6] text-[#1E2530] font-bold border border-[#C5CBD4]'
+                          : 'text-[#434C5E] hover:bg-[#F6F4EF] hover:text-[#1E2530] font-semibold border border-transparent'
+                      }`}
+                    >
+                      <User className={`w-4 h-4 shrink-0 ${activeNav === 'login' ? 'text-[#2C3A52]' : 'text-[#5C6677]'}`} />
+                      <span className="truncate">{t('Log in / Create Account', 'লগইন / অ্যাকাউন্ট খুলুন')}</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="pt-4 border-t border-[#DCE0E6] space-y-1">
+                  <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#5C6677]">
                     {t('Info & Support', 'তথ্য ও সহায়তা')}
                   </p>
                   <button
@@ -627,65 +667,22 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               </div>
 
-              {/* Pinned Account Section */}
-              <div className="p-3.5 border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-2 shrink-0">
-                {user && user.role === 'customer' ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleDrawerNavigate('account')}
-                      className={`w-full min-h-[46px] px-3 py-2 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer border ${
-                        activeNav === 'account'
-                          ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
-                          : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
-                      }`}
-                    >
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
-                          activeNav === 'account'
-                            ? 'bg-[#FCFBF8] text-[#2C3A52]'
-                            : 'bg-[#2C3A52] text-[#FCFBF8]'
-                        }`}
-                      >
-                        {user.name ? user.name[0].toUpperCase() : 'C'}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold truncate leading-tight">
-                          {t('My Account', 'আমার অ্যাকাউন্ট')}
-                        </p>
-                        <p
-                          className={`text-[11px] truncate leading-tight mt-0.5 ${
-                            activeNav === 'account' ? 'text-[#E8ECF2]' : 'text-[#5C6677]'
-                          }`}
-                        >
-                          {user.name || user.phone || user.email}
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMenuOpen(false);
-                        logout();
-                      }}
-                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#DCE0E6] bg-[#FCFBF8] text-[#434C5E] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <LogOut className="w-3.5 h-3.5 shrink-0" />
-                      <span>{t('Logout', 'লগআউট')}</span>
-                    </button>
-                  </>
-                ) : (
+              {/* Pinned Logout Footer (signed-in customers only) */}
+              {user && user.role === 'customer' && (
+                <div className="p-3.5 border-t border-[#DCE0E6] bg-[#F6F4EF] shrink-0">
                   <button
                     type="button"
-                    onClick={() => handleDrawerNavigate('login')}
-                    className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2C3A52] text-[#FCFBF8] hover:opacity-95 text-sm font-bold flex items-center justify-center gap-2 shadow-xs transition-opacity cursor-pointer"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      logout();
+                    }}
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#DCE0E6] bg-[#FCFBF8] text-[#434C5E] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
-                    <User className="w-4 h-4 shrink-0" />
-                    <span>{t('Login / Create Account', 'লগইন / অ্যাকাউন্ট খুলুন')}</span>
+                    <LogOut className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('Logout', 'লগআউট')}</span>
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </aside>
           </div>
         </ViewportPortal>
