@@ -41,24 +41,72 @@ export function normalizeCanonicalStage(stage?: string): CanonicalOrderStage {
     case 'stitching_in_progress':
       return 'stitching_in_progress';
     case 'ready':
+    case 'ready_for_delivery':
+    case 'ready for delivery':
     case 'quality_check':
     case 'quality_and_ironing':
     case 'processing':
+    case 'packed':
     case 'ironing':
       return 'quality_and_ironing';
     case 'out_for_delivery':
+    case 'out for delivery':
     case 'dispatched':
     case 'shipped':
       return 'out_for_delivery';
     case 'delivered':
     case 'completed':
+    case 'exchange_requested':
+    case 'exchange requested':
       return 'delivered';
     case 'cancelled':
     case 'canceled':
+    case 'returned':
     case 'refunded':
       return 'cancelled';
     default:
       return 'pickup_scheduled';
+  }
+}
+
+/**
+ * Maps Ready-Made & Accessories order statuses (including Packed, Out for Delivery,
+ * Exchange Requested, and Returned) cleanly onto the 4-stage tracking pipeline.
+ */
+export function mapReadyMadeStatusToStage(status?: string): CanonicalOrderStage {
+  const norm = String(status || '').trim().toLowerCase();
+  switch (norm) {
+    case 'payment pending':
+    case 'payment_pending':
+    case 'pending':
+    case 'confirmed':
+    case 'ready_made_confirmed':
+      return 'fabric_received_at_shop';
+    case 'processing':
+    case 'packed':
+    case 'ready':
+    case 'ready_for_delivery':
+    case 'ready for delivery':
+    case 'quality_check':
+    case 'quality_and_ironing':
+      return 'quality_and_ironing';
+    case 'dispatched':
+    case 'shipped':
+    case 'out for delivery':
+    case 'out_for_delivery':
+      return 'out_for_delivery';
+    case 'delivered':
+    case 'completed':
+    case 'exchange requested':
+    case 'exchange_requested':
+      return 'delivered';
+    case 'cancelled':
+    case 'canceled':
+    case 'returned':
+    case 'refunded':
+      return 'cancelled';
+    default:
+      return 'fabric_received_at_shop';
   }
 }
 

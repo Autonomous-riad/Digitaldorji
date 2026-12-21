@@ -266,7 +266,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
       setPassword('');
       setSuccessMsg(
         t(
-          'Password reset successful! You can now sign in with your email or phone number and new password.',
+          'Password reset successful! You can now log in with your email or phone number and new password.',
           'পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে! এখন আপনার ইমেইল বা মোবাইল নম্বর ও নতুন পাসওয়ার্ড দিয়ে লগইন করুন।'
         )
       );
@@ -405,8 +405,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                     'নতুন পাসওয়ার্ড সেট করতে নিবন্ধিত মোবাইল নম্বর যাচাই করুন'
                   )
                 : t(
-                    'Sign in with your email or mobile number and password',
-                    'আপনার ইমেইল বা মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে সাইন ইন করুন'
+                    'Log in with your email or mobile number and password',
+                    'আপনার ইমেইল বা মোবাইল নম্বর ও পাসওয়ার্ড দিয়ে লগইন করুন'
                   )
               : t(
                   'Create a free account for faster checkout & saved measurements',
@@ -529,11 +529,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                       {submitting ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin" />
-                          <span>{t('Signing in...', 'সাইন ইন হচ্ছে...')}</span>
+                          <span>{t('Logging in...', 'লগইন হচ্ছে...')}</span>
                         </>
                       ) : (
                         <>
-                          <span>{t('Sign in', 'সাইন ইন করুন')}</span>
+                          <span>{t('Log in', 'লগইন করুন')}</span>
                           <ArrowRight className="w-4 h-4" />
                         </>
                       )}
@@ -563,7 +563,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                         }}
                         className="text-xs font-semibold text-[#2C3A52] hover:underline shrink-0 cursor-pointer"
                       >
-                        {t('Back to Sign in', 'সাইন ইনে ফিরুন')}
+                        {t('Back to Log in', 'লগইনে ফিরুন')}
                       </button>
                     </div>
 
@@ -875,7 +875,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                       onClick={() => navigate('/login')}
                       className="font-bold text-[#2C3A52] hover:underline underline-offset-2 cursor-pointer"
                     >
-                      {t('Sign in Here', 'সাইন ইন করুন')}
+                      {t('Log in Here', 'লগইন করুন')}
                     </button>
                   </p>
                 </div>

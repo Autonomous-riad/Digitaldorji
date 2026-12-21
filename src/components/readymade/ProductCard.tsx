@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { toast } from 'sonner';
 import { 
   Sparkles, 
   Clock, 
@@ -7,11 +8,13 @@ import {
   Check, 
   AlertTriangle,
   SlidersHorizontal,
-  ShoppingBag
+  ShoppingBag,
+  Plus
 } from 'lucide-react';
 import { ReadyMadeProduct } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
+import { useReadyMadeCart } from '../../context/ReadyMadeCartContext';
 import { formatBDT } from '../../utils/currency';
 import { getReadyMadeAvailabilityStatus } from '../../utils/stockAvailability';
 
@@ -43,6 +46,15 @@ const CATEGORY_BN_MAP: Record<string, string> = {
 export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false, categoryNameBn }) => {
   const { t, lang } = useTailor();
   const { navigate } = useRouter();
+  const { addToCart } = useReadyMadeCart();
+  const [justAdded, setJustAdded] = useState(false);
+  const addedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current);
+    };
+  }, []);
 
   const isSale = product.sale_price !== null && product.sale_price < product.base_price;
   const discountPercent = isSale
@@ -63,15 +75,54 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       ? categoryNameBn || CATEGORY_BN_MAP[(product.category_slug || '').toLowerCase()] || product.category
       : product.category;
 
+  const formatOptionLabel = (val: string) =>
+    val === 'Standard' ? t('Standard', 'স্ট্যান্ডার্ড') : val;
+
   const sizes = product.available_sizes || [];
+  const localizedSizes = sizes.map(formatOptionLabel);
   const sizeSummary =
-    sizes.length > 3
-      ? `${sizes.slice(0, 3).join(', ')} +${sizes.length - 3}`
-      : sizes.length > 0
-      ? sizes.join(', ')
+    localizedSizes.length > 3
+      ? `${localizedSizes.slice(0, 3).join(', ')} +${localizedSizes.length - 3}`
+      : localizedSizes.length > 0
+      ? localizedSizes.join(', ')
       : isAccessory
-      ? 'Standard'
+      ? t('Standard', 'স্ট্যান্ডার্ড')
       : 'S-XL';
+
+  const activeVariants = (product.variants || []).filter((v) => v.active !== false);
+  const distinctOptionSizes = Array.from(
+    new Set((activeVariants.length > 0 ? activeVariants.map((v) => v.size) : sizes).filter(Boolean))
+  );
+  const defaultQuickVariant = activeVariants.find(
+    (v) => Math.max(0, v.stock_quantity - (v.reserved_quantity || 0)) > 0
+  );
+  const canQuickAdd = Boolean(
+    isAccessory && !isOutOfStock && distinctOptionSizes.length <= 1 && defaultQuickVariant
+  );
+
+  const handleQuickAdd = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!defaultQuickVariant) {
+      navigate(detailPath);
+      return;
+    }
+    const res = addToCart(product, defaultQuickVariant, [], 1, false);
+    if (!res.success) {
+      toast.error(
+        res.message || t('Could not add to cart.', 'কার্টে যোগ করা যায়নি।')
+      );
+      return;
+    }
+    setJustAdded(true);
+    if (addedTimerRef.current) window.clearTimeout(addedTimerRef.current);
+    addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1600);
+    toast.success(
+      t(
+        `Added ${product.name_en} (${defaultQuickVariant.color || defaultQuickVariant.size}) to cart`,
+        `${product.name_bn || product.name_en} কার্টে যোগ হয়েছে`
+      )
+    );
+  };
 
   return (
     <div 
@@ -218,19 +269,54 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => navigate(detailPath)}
-            disabled={isOutOfStock}
-            className={`w-full sm:w-auto px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
-              isOutOfStock
-                ? 'bg-cream-300 text-purple-950/40 cursor-not-allowed'
-                : 'bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50'
-            }`}
-          >
-            <ShoppingBag className="w-3.5 h-3.5 text-cream-50 shrink-0" />
-            <span>{isOutOfStock ? t('Sold Out', 'স্টক শেষ') : t('View & Buy', 'দেখুন ও কিনুন')}</span>
-          </button>
+          {canQuickAdd ? (
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={handleQuickAdd}
+                className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-[0.98] duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
+                  justAdded
+                    ? 'bg-emerald-700 text-white'
+                    : 'bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50'
+                }`}
+              >
+                {justAdded ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('Added', 'যুক্ত')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('Add', 'কার্টে যোগ')}</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(detailPath)}
+                aria-label={t(`View ${product.name_en} details`, `${product.name_bn || product.name_en} বিস্তারিত দেখুন`)}
+                title={t('View details', 'বিস্তারিত দেখুন')}
+                className="w-9 h-[38px] sm:h-[40px] sm:w-9 rounded-xl bg-cream-200 hover:bg-cream-300 border border-cream-300 text-purple-950 flex items-center justify-center shrink-0 transition-colors cursor-pointer active:scale-[0.97]"
+              >
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigate(detailPath)}
+              disabled={isOutOfStock}
+              className={`w-full sm:w-auto px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
+                isOutOfStock
+                  ? 'bg-cream-300 text-purple-950/40 cursor-not-allowed'
+                  : 'bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50'
+              }`}
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-cream-50 shrink-0" />
+              <span>{isOutOfStock ? t('Sold Out', 'স্টক শেষ') : t('View & Buy', 'দেখুন ও কিনুন')}</span>
+            </button>
+          )}
         </div>
       </div>
     </div>

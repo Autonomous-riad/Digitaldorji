@@ -91,7 +91,9 @@ export interface ReadyMadeProduct {
   description_en: string;
   description_bn: string;
   fabric_description: string;
+  fabric_description_bn?: string;
   care_instructions: string;
+  care_instructions_bn?: string;
   base_price: number;
   sale_price?: number | null;
   status: ProductStatus;
@@ -185,6 +187,7 @@ export interface ReadyMadeCartItem {
   id: string;
   cart_id: string;
   item_type?: 'ready_made' | 'tailored' | 'fabric';
+  department?: ProductDepartment;
   product_id: string;
   variant_id: string;
   sku: string;
@@ -261,6 +264,7 @@ export interface ReadyMadeOrderItem {
   id: string;
   order_id: string;
   item_type?: 'ready_made' | 'fabric' | 'tailored';
+  department?: ProductDepartment;
   product_id: string;
   variant_id: string;
   sku: string;

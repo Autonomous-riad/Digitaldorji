@@ -587,8 +587,8 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     buttons: [
       {
         id: 'hero_btn_login',
-        labelEn: 'Sign in / Create new',
-        labelBn: 'সাইন ইন / নতুন অ্যাকাউন্ট',
+        labelEn: 'Log in / Create new',
+        labelBn: 'লগইন / নতুন অ্যাকাউন্ট',
         targetType: 'login',
         bgColor: '#FCFBF8',
         textColor: '#0F172A',

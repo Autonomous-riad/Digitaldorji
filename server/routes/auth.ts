@@ -162,7 +162,7 @@ export const handleAdminLogin = (req: Request, res: Response) => {
   // Strictly separate Staff accounts into the dedicated /staff portal
   if (user.role === 'staff') {
     return res.status(403).json({
-      error: 'This portal is strictly for Shop Master Administrators. Workshop & Delivery Staff must sign in at the Staff Portal (/staff).',
+      error: 'This portal is strictly for Shop Master Administrators. Workshop & Delivery Staff must log in at the Staff Portal (/staff).',
       code: 'STAFF_MUST_USE_STAFF_PORTAL'
     });
   }
@@ -323,7 +323,7 @@ authRouter.post('/register', (req: Request, res: Response) => {
   if (phoneDigits) {
     const existingPhone = allUsers.find(u => normalizePhoneDigits(u.phone || '') === phoneDigits);
     if (existingPhone) {
-      return res.status(409).json({ error: 'An account with this mobile number already exists. Please sign in instead.' });
+      return res.status(409).json({ error: 'An account with this mobile number already exists. Please log in instead.' });
     }
   }
 
@@ -742,7 +742,7 @@ authRouter.post('/password-reset/verify', (req: Request, res: Response) => {
 
   res.json({
     success: true,
-    message: 'Password has been reset successfully. You can now sign in with your new password.',
+    message: 'Password has been reset successfully. You can now log in with your new password.',
   });
 });
 

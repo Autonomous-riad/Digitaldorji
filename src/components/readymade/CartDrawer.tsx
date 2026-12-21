@@ -11,6 +11,7 @@ import {
   Scissors,
   Layers,
   Shirt,
+  Briefcase,
   Pencil,
   ChevronDown,
   ChevronUp,
@@ -78,14 +79,20 @@ export const CartDrawer: React.FC = () => {
     !isTailoredItem(item) &&
     (item.item_type === 'fabric' || item.category === 'fabric' || Boolean(item.fabric_details));
 
+  const isAccessoryItem = (item: (typeof cart)[number]) =>
+    !isTailoredItem(item) && !isFabricOnlyItem(item) && item.department === 'accessories';
+
   const tailoredCount = cart
     .filter((i) => isTailoredItem(i))
     .reduce((sum, i) => sum + i.quantity, 0);
   const fabricCount = cart
     .filter((i) => isFabricOnlyItem(i))
     .reduce((sum, i) => sum + i.quantity, 0);
+  const accessoryCount = cart
+    .filter((i) => isAccessoryItem(i))
+    .reduce((sum, i) => sum + i.quantity, 0);
   const readyMadeCount = cart
-    .filter((i) => !isTailoredItem(i) && !isFabricOnlyItem(i))
+    .filter((i) => !isTailoredItem(i) && !isFabricOnlyItem(i) && !isAccessoryItem(i))
     .reduce((sum, i) => sum + i.quantity, 0);
 
   const toggleExpand = (id: string) => {
@@ -127,10 +134,11 @@ export const CartDrawer: React.FC = () => {
     toast.success(t('Cart cleared', 'কার্ট খালি করা হয়েছে'));
   };
 
-  const handleOpenReadyMadeProduct = (slug?: string) => {
-    if (!slug) return;
+  const handleOpenReadyMadeProduct = (item: (typeof cart)[number]) => {
+    if (!item.product_slug) return;
     setIsCartOpen(false);
-    navigate(`/ready-made/${slug}`);
+    const basePath = item.department === 'accessories' ? '/accessories' : '/ready-made';
+    navigate(`${basePath}/${item.product_slug}`);
   };
 
   const cartSubtotal = subtotal + customizationSubtotal;
@@ -158,6 +166,9 @@ export const CartDrawer: React.FC = () => {
   const headerCategoryParts: string[] = [];
   if (readyMadeCount > 0) {
     headerCategoryParts.push(`${fmtNum(readyMadeCount)} ${t('Ready-Made', 'রেডিমেড')}`);
+  }
+  if (accessoryCount > 0) {
+    headerCategoryParts.push(`${fmtNum(accessoryCount)} ${t('Accessories', 'অ্যাক্সেসরিজ')}`);
   }
   if (tailoredCount > 0) {
     headerCategoryParts.push(`${fmtNum(tailoredCount)} ${t('Tailoring', 'টেইলারিং')}`);
@@ -198,6 +209,8 @@ export const CartDrawer: React.FC = () => {
                             ? t('Custom Tailoring', 'কাস্টম টেইলারিং')
                             : fabricCount > 0
                             ? t('Store Fabric', 'স্টোর কাপড়')
+                            : accessoryCount > 0
+                            ? t('Accessories', 'অ্যাক্সেসরিজ')
                             : t('Ready-Made Clothes', 'রেডিমেড পোশাক')
                         }`}
                   </p>
@@ -262,8 +275,8 @@ export const CartDrawer: React.FC = () => {
                   </h3>
                   <p className="text-xs text-[#434C5E] max-w-xs mb-6 leading-relaxed">
                     {t(
-                      'Combine ready-made clothes, store-fabric stitching, and own-fabric tailoring together in one single order.',
-                      'রেডিমেড পোশাক, দোকানের কাপড়ে সেলাই এবং নিজস্ব কাপড় সেলাই—সব একসাথে একই অর্ডারে যুক্ত করুন।'
+                      'Combine ready-made clothes, accessories, store-fabric stitching, and own-fabric tailoring together in one single order.',
+                      'রেডিমেড পোশাক, অ্যাক্সেসরিজ, দোকানের কাপড়ে সেলাই এবং নিজস্ব কাপড় সেলাই—সব একসাথে একই অর্ডারে যুক্ত করুন।'
                     )}
                   </p>
                   <div className="flex flex-col gap-2 w-full max-w-xs">
@@ -302,12 +315,24 @@ export const CartDrawer: React.FC = () => {
                         <span>{t('Ready-Made', 'রেডিমেড')}</span>
                       </button>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsCartOpen(false);
+                        navigate('/accessories');
+                      }}
+                      className="w-full min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Briefcase className="w-3.5 h-3.5" />
+                      <span>{t('Browse Accessories', 'অ্যাক্সেসরিজ দেখুন')}</span>
+                    </button>
                   </div>
                 </div>
               ) : (
                 cart.map((item) => {
                   const isTailored = isTailoredItem(item);
                   const isFabricOnly = isFabricOnlyItem(item);
+                  const isAccessory = isAccessoryItem(item);
                   const tailor = item.tailor_details;
                   const fabricDetails = item.fabric_details;
                   const isOwnFabric =
@@ -330,6 +355,11 @@ export const CartDrawer: React.FC = () => {
                   const isLinkableReadyMade = !isTailored && !isFabricOnly && Boolean(item.product_slug);
                   const itemDisplayName =
                     lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en;
+                  const fallbackThumb = isAccessory
+                    ? '/images/accessories/wallet.jpg'
+                    : isTailored
+                    ? '/images/garments/panjabi-kurta.jpg'
+                    : '/images/ready-made/panjabi-front.jpg';
 
                   return (
                     <div
@@ -341,7 +371,7 @@ export const CartDrawer: React.FC = () => {
                         {isLinkableReadyMade ? (
                           <button
                             type="button"
-                            onClick={() => handleOpenReadyMadeProduct(item.product_slug)}
+                            onClick={() => handleOpenReadyMadeProduct(item)}
                             className="shrink-0 rounded-xl overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/40 cursor-pointer self-start"
                             aria-label={t(`View ${item.product_name_en} details`, `${itemDisplayName} বিস্তারিত দেখুন`)}
                           >
@@ -351,7 +381,7 @@ export const CartDrawer: React.FC = () => {
                               className="w-16 h-20 object-cover rounded-xl border border-[#DCE0E6] bg-[#EFECE6] hover:opacity-90 transition-opacity"
                               referrerPolicy="no-referrer"
                               onError={(e) => {
-                                (e.target as HTMLImageElement).src = '/images/ready-made/panjabi-front.jpg';
+                                (e.target as HTMLImageElement).src = fallbackThumb;
                               }}
                             />
                           </button>
@@ -362,9 +392,7 @@ export const CartDrawer: React.FC = () => {
                             className="w-16 h-20 object-cover rounded-xl border border-[#DCE0E6] shrink-0 bg-[#EFECE6] self-start"
                             referrerPolicy="no-referrer"
                             onError={(e) => {
-                              (e.target as HTMLImageElement).src = isTailored
-                                ? '/images/garments/panjabi-kurta.jpg'
-                                : '/images/ready-made/panjabi-front.jpg';
+                              (e.target as HTMLImageElement).src = fallbackThumb;
                             }}
                           />
                         )}
@@ -388,6 +416,11 @@ export const CartDrawer: React.FC = () => {
                                     <Layers className="w-3 h-3 shrink-0" />
                                     <span>{t('Store Fabric', 'স্টোর কাপড়')}</span>
                                   </>
+                                ) : isAccessory ? (
+                                  <>
+                                    <Briefcase className="w-3 h-3 shrink-0" />
+                                    <span>{t('Accessories', 'অ্যাক্সেসরিজ')}</span>
+                                  </>
                                 ) : (
                                   <>
                                     <Shirt className="w-3 h-3 shrink-0" />
@@ -400,7 +433,7 @@ export const CartDrawer: React.FC = () => {
                               {isLinkableReadyMade ? (
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenReadyMadeProduct(item.product_slug)}
+                                  onClick={() => handleOpenReadyMadeProduct(item)}
                                   className="text-left text-sm font-bold text-[#1E2530] hover:text-[#2C3A52] hover:underline underline-offset-2 leading-snug line-clamp-2 mt-0.5 cursor-pointer block max-w-full"
                                 >
                                   {itemDisplayName}
@@ -532,7 +565,12 @@ export const CartDrawer: React.FC = () => {
                             <div className="mt-1.5 space-y-1 text-xs text-[#434C5E]">
                               <p className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5">
                                 <span>
-                                  {t('Size', 'সাইজ')}: <strong className="text-[#1E2530]">{item.selected_size}</strong>
+                                  {isAccessory ? t('Option', 'অপশন') : t('Size', 'সাইজ')}:{' '}
+                                  <strong className="text-[#1E2530]">
+                                    {item.selected_size === 'Standard'
+                                      ? t('Standard', 'স্ট্যান্ডার্ড')
+                                      : item.selected_size}
+                                  </strong>
                                 </span>
                                 {item.selected_color && (
                                   <>

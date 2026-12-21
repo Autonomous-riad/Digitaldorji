@@ -316,13 +316,24 @@ export const ReadyMadeDetailPage: React.FC = () => {
       : product.delivery_time_days?.replace(/Dhaka/gi, 'Chattogram') ||
         '1–2 days in Chattogram | 3–5 days nationwide';
 
+  const availableSizes = product.available_sizes || [];
+  const hideRedundantSizeSelector = isAccessoryRoute && availableSizes.length <= 1 && !hasSizeChart;
+  const formatOptionLabel = (val: string) =>
+    val === 'Standard' ? t('Standard', 'স্ট্যান্ডার্ড') : val;
+  const displaySelectedSize = formatOptionLabel(selectedSize);
+
   const handleAddToCart = (openCheckout = false) => {
     if (!activeVariant || isOutOfStock) {
       showTransientNotice(
-        t(
-          'This size and color combination is out of stock.',
-          'এই সাইজ এবং রঙের পণ্যটি বর্তমানে স্টকে নেই।'
-        )
+        hideRedundantSizeSelector
+          ? t(
+              'This color option is currently out of stock.',
+              'এই রঙের পণ্যটি বর্তমানে স্টকে নেই।'
+            )
+          : t(
+              'This size and color combination is out of stock.',
+              'এই সাইজ এবং রঙের পণ্যটি বর্তমানে স্টকে নেই।'
+            )
       );
       return;
     }
@@ -346,10 +357,13 @@ export const ReadyMadeDetailPage: React.FC = () => {
     if (openCheckout) {
       setIsCheckoutOpen(true);
     } else {
+      const variantTag = hideRedundantSizeSelector
+        ? activeVariant.color || formatOptionLabel(activeVariant.size)
+        : formatOptionLabel(activeVariant.size);
       toast.success(
         t(
-          `Added ${product.name_en} (${activeVariant.size}) to cart`,
-          `${product.name_bn || product.name_en} (${activeVariant.size}) কার্টে যোগ হয়েছে`
+          `Added ${product.name_en} (${variantTag}) to cart`,
+          `${product.name_bn || product.name_en} (${variantTag}) কার্টে যোগ হয়েছে`
         )
       );
     }
@@ -604,10 +618,15 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   <div className="flex items-center gap-1.5 text-rose-700 font-bold">
                     <AlertCircle className="w-4 h-4 shrink-0" />
                     <span>
-                      {t(
-                        'Currently Out of Stock in this size & color',
-                        'এই সাইজ ও রঙে বর্তমানে স্টক শেষ'
-                      )}
+                      {hideRedundantSizeSelector
+                        ? t(
+                            'Currently Out of Stock in this color',
+                            'এই রঙে বর্তমানে স্টক শেষ'
+                          )
+                        : t(
+                            'Currently Out of Stock in this size & color',
+                            'এই সাইজ ও রঙে বর্তমানে স্টক শেষ'
+                          )}
                     </span>
                   </div>
                 ) : isLowStock ? (
@@ -632,6 +651,9 @@ export const ReadyMadeDetailPage: React.FC = () => {
             </div>
 
             {/* Selectors: Size, Color & Customizations */}
+            {(!hideRedundantSizeSelector ||
+              (product.available_colors && product.available_colors.length > 0) ||
+              addNotice) && (
             <div className="bg-cream-50 p-4 sm:p-6 rounded-2xl border border-cream-300 shadow-2xs space-y-5">
               {/* Variant Auto-Switch / Stock Notice */}
               {addNotice && (
@@ -641,7 +663,8 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Size / Option Selector */}
+              {/* Size / Option Selector (auto-hidden on single-option accessories to save mobile space) */}
+              {!hideRedundantSizeSelector && (
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-bold text-purple-950 tracking-wide">
@@ -649,7 +672,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                       ? t('Select Size / Edition', 'সাইজ / সংস্করণ নির্বাচন করুন')
                       : t('Select Size', 'সাইজ নির্বাচন করুন')}
                     :{' '}
-                    <strong className="text-purple-950">{selectedSize}</strong>
+                    <strong className="text-purple-950">{displaySelectedSize}</strong>
                   </span>
                   {(!isAccessoryRoute || hasSizeChart) && (
                     <button
@@ -686,7 +709,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                             ? t('Out of stock', 'স্টক শেষ')
                             : !inStockSelectedColor
                             ? t('Available in another color', 'অন্য রঙে পাওয়া যাবে')
-                            : size
+                            : formatOptionLabel(size)
                         }
                         className={`min-w-[48px] py-2 px-3.5 rounded-xl text-xs font-bold border transition-all min-h-[42px] ${
                           isSelected
@@ -698,12 +721,13 @@ export const ReadyMadeDetailPage: React.FC = () => {
                             : 'bg-cream-100/60 text-purple-950/65 border-dashed border-cream-400 hover:border-purple-800 hover:bg-cream-200 cursor-pointer'
                         }`}
                       >
-                        {size}
+                        {formatOptionLabel(size)}
                       </button>
                     );
                   })}
                 </div>
               </div>
+              )}
 
               {/* Color Swatches */}
               {product.available_colors && product.available_colors.length > 0 && (
@@ -765,6 +789,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
               )}
 
             </div>
+            )}
 
             {/* Quantity and Actions Bar */}
             <div className="bg-cream-50 p-4 sm:p-6 rounded-2xl border border-cream-300 shadow-sm space-y-4">
@@ -889,8 +914,20 @@ export const ReadyMadeDetailPage: React.FC = () => {
               </div>
 
               <div className="p-4 sm:p-5 text-xs text-purple-950/80 leading-relaxed">
-                {activeTab === 'fabric' && <p>{product.fabric_description}</p>}
-                {activeTab === 'care' && <p>{product.care_instructions}</p>}
+                {activeTab === 'fabric' && (
+                  <p>
+                    {lang === 'bn'
+                      ? product.fabric_description_bn || product.fabric_description
+                      : product.fabric_description}
+                  </p>
+                )}
+                {activeTab === 'care' && (
+                  <p>
+                    {lang === 'bn'
+                      ? product.care_instructions_bn || product.care_instructions
+                      : product.care_instructions}
+                  </p>
+                )}
                 {activeTab === 'delivery' && (
                   <div className="space-y-2">
                     <p>
@@ -961,8 +998,12 @@ export const ReadyMadeDetailPage: React.FC = () => {
         <div className="md:hidden fixed bottom-[56px] left-0 right-0 z-40 bg-cream-50/95 backdrop-blur-md border-t border-cream-300 px-3 py-2 shadow-[0_-4px_12px_rgba(30,37,48,0.08)]">
           <div className="flex items-center justify-between gap-2 max-w-lg mx-auto">
             <div className="min-w-0 shrink-0 tabular-nums">
-              <span className="text-[10px] text-[#434C5E] block leading-none truncate max-w-[110px]">
-                {selectedSize ? `${selectedSize} · ×${quantity}` : t('Total', 'মোট')}
+              <span className="text-[10px] text-[#434C5E] block leading-none truncate max-w-[115px]">
+                {hideRedundantSizeSelector
+                  ? `${selectedColor || displaySelectedSize || t('Total', 'মোট')} · ×${quantity}`
+                  : displaySelectedSize
+                  ? `${displaySelectedSize} · ×${quantity}`
+                  : t('Total', 'মোট')}
               </span>
               <span className="text-base font-extrabold text-purple-950 font-mono leading-tight whitespace-nowrap">
                 {formatPrice(liveTotalPrice)}

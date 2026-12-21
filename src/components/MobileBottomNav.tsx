@@ -134,12 +134,14 @@ export const MobileBottomNav: React.FC = () => {
     }
   };
 
-  const isReadyMadeDetail = cleanPath.startsWith('/ready-made/') && cleanPath !== '/ready-made/';
+  const isProductDetail =
+    (cleanPath.startsWith('/ready-made/') && cleanPath !== '/ready-made/') ||
+    (cleanPath.startsWith('/accessories/') && cleanPath !== '/accessories/');
 
   const showResumeBanner =
     Boolean(activeGarment) &&
     !isPickingFabricForOrder &&
-    !isReadyMadeDetail &&
+    !isProductDetail &&
     activeStep !== 'catalog' &&
     activeStep !== 'order_success' &&
     !cleanPath.startsWith('/order/') &&

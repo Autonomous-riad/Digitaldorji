@@ -231,7 +231,7 @@ const AppRouterContent: React.FC = () => {
     }
     return (
       <Suspense fallback={<StorefrontLoadingFallback />}>
-        <SEOHead title="সাইন ইন (Customer Sign in) | Digital Dorji" />
+        <SEOHead title="লগইন (Customer Log in) | Digital Dorji" />
         <LoginPage initialTab="signin" />
       </Suspense>
     );

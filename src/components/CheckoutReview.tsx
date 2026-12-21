@@ -619,8 +619,8 @@ export const CheckoutReview: React.FC = () => {
               </p>
               <p className="hidden sm:block text-[11px] text-[#5C6677] truncate mt-0.5">
                 {t(
-                  'Track anytime using your Order ID & phone number, or sign in to save measurements.',
-                  'অর্ডার আইডি ও ফোন নম্বর দিয়েই ট্র্যাক করতে পারবেন, অথবা মাপ সেভ করতে সাইন ইন করুন।'
+                  'Track anytime using your Order ID & phone number, or log in to save measurements.',
+                  'অর্ডার আইডি ও ফোন নম্বর দিয়েই ট্র্যাক করতে পারবেন, অথবা মাপ সেভ করতে লগইন করুন।'
                 )}
               </p>
             </div>
@@ -631,8 +631,8 @@ export const CheckoutReview: React.FC = () => {
             onClick={() => setAuthModalOpen(true)}
             className="min-h-[36px] px-2.5 sm:px-3 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] rounded-lg font-bold text-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
-            <span className="sm:hidden">{t('Sign in', 'সাইন ইন')}</span>
-            <span className="hidden sm:inline">{t('Sign in / Save Sizes', 'সাইন ইন বা মাপ সেভ')}</span>
+            <span className="sm:hidden">{t('Log in', 'লগইন')}</span>
+            <span className="hidden sm:inline">{t('Log in / Save Sizes', 'লগইন বা মাপ সেভ')}</span>
           </button>
         </div>
       )}

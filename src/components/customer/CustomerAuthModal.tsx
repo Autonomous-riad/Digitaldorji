@@ -91,11 +91,11 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
         if (!parseResult.success) {
           const errors = formatZodErrors(parseResult.error);
           setFieldErrors(errors);
-          toast.error(t('Please fix the errors in the sign in form', 'সাইন ইন ফর্মের ভুলগুলো সংশোধন করুন'));
+          toast.error(t('Please fix the errors in the log in form', 'লগইন ফর্মের ভুলগুলো সংশোধন করুন'));
           return;
         }
         await login(trimmedIdentifier, password);
-        toast.success(t('Signed in successfully!', 'সফলভাবে সাইন ইন হয়েছে!'));
+        toast.success(t('Logged in successfully!', 'সফলভাবে লগইন হয়েছে!'));
       } else {
         const normalizedPhone = normalizeBDPhone(phone);
         const parseResult = RegisterValidationSchema.safeParse({
@@ -150,7 +150,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
       title={
         <span id="auth-modal-title" className="font-serif-title text-[#1E2530]">
           {mode === 'login'
-            ? t('Customer Account Sign in', 'গ্রাহক একাউন্ট সাইন ইন')
+            ? t('Customer Account Log in', 'গ্রাহক একাউন্ট লগইন')
             : t('Create Customer Account', 'নতুন একাউন্ট খুলুন')}
         </span>
       }
@@ -170,7 +170,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
             {isLoading
               ? t('Processing...', 'প্রক্রিয়াধীন...')
               : mode === 'login'
-              ? t('Sign in to My Account', 'সাইন ইন করুন')
+              ? t('Log in to My Account', 'লগইন করুন')
               : t('Complete Registration', 'রেজিস্ট্রেশন সম্পন্ন করুন')}
           </button>
 
@@ -202,7 +202,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
                   }}
                   className="text-[#2C3A52] font-bold hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-[#2C3A52] rounded px-1"
                 >
-                  {t('Sign in', 'সাইন ইন করুন')}
+                  {t('Log in', 'লগইন করুন')}
                 </button>
               </p>
             )}

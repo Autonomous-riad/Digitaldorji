@@ -747,6 +747,27 @@ class Database {
           accessoriesBackfilled = true;
         }
 
+        // Non-destructive backfill for Bengali material/care descriptions on seeded starter accessories
+        if (Array.isArray(merged.ready_made_products)) {
+          const starterAccById = new Map(INITIAL_ACCESSORY_PRODUCTS.map((p) => [p.id, p]));
+          for (const existing of merged.ready_made_products) {
+            const seed = starterAccById.get(existing.id);
+            if (!seed) continue;
+            if (!existing.fabric_description_bn && seed.fabric_description_bn) {
+              existing.fabric_description_bn = seed.fabric_description_bn;
+              accessoriesBackfilled = true;
+            }
+            if (!existing.care_instructions_bn && seed.care_instructions_bn) {
+              existing.care_instructions_bn = seed.care_instructions_bn;
+              accessoriesBackfilled = true;
+            }
+            if (existing.delivery_time_days === '24-48 hours' && seed.delivery_time_days) {
+              existing.delivery_time_days = seed.delivery_time_days;
+              accessoriesBackfilled = true;
+            }
+          }
+        }
+
         if (!libsAny._migrated_accessories_v1) {
           for (const accLibCat of buildDefaultAccessoryCategories()) {
             const exists = libsAny.categories.some(

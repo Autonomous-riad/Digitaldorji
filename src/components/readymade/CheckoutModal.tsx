@@ -276,6 +276,26 @@ export const CheckoutModal: React.FC = () => {
   );
 
   const isMixedOrder = hasReadyMadeItems && hasTailoredItems;
+  const hasAccessoryItems = useMemo(
+    () => cart.some((item) => item.item_type !== 'tailored' && !item.tailor_details && item.department === 'accessories'),
+    [cart]
+  );
+  const hasClothesItems = useMemo(
+    () => cart.some((item) => item.item_type !== 'tailored' && !item.tailor_details && item.department !== 'accessories'),
+    [cart]
+  );
+  const readyItemsLabelEn =
+    hasAccessoryItems && hasClothesItems
+      ? 'ready-made & accessories'
+      : hasAccessoryItems
+      ? 'accessories'
+      : 'ready-made garments';
+  const readyItemsLabelBn =
+    hasAccessoryItems && hasClothesItems
+      ? 'রেডিমেড ও অ্যাক্সেসরিজ'
+      : hasAccessoryItems
+      ? 'অ্যাক্সেসরিজ'
+      : 'রেডিমেড পোশাক';
 
   const hasShopFabricTailoringInCart = useMemo(
     () => cart.some((item) => isCartItemShopFabricTailoring(item)),
@@ -2156,7 +2176,10 @@ export const CheckoutModal: React.FC = () => {
                       <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
                         <Package className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                         <span>
-                          {t('Deliver ready-made garments first', 'রেডিমেড পোশাক আগে ডেলিভারি নিন')}
+                          {t(
+                            `Deliver ${readyItemsLabelEn} first`,
+                            `${readyItemsLabelBn} আগে ডেলিভারি নিন`
+                          )}
                         </span>
                       </span>
                       <span
@@ -2172,12 +2195,12 @@ export const CheckoutModal: React.FC = () => {
                     <p className="text-[11px] text-[#434C5E] leading-snug">
                       {deliveryPricing.isInsideLocalZone
                         ? t(
-                            'Receive ready-made items in 1–2 Days; custom stitched garments will be delivered once ready.',
-                            'রেডিমেড পোশাক ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে; সেলাই সম্পন্ন হলে কাস্টম পোশাক পরে ডেলিভারি হবে।'
+                            `Receive ${readyItemsLabelEn} in 1–2 Days; custom stitched garments will be delivered once ready.`,
+                            `${readyItemsLabelBn} ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে; সেলাই সম্পন্ন হলে কাস্টম পোশাক পরে ডেলিভারি হবে।`
                           )
                         : t(
-                            `Receive ready-made items in 1–2 Days. Outside our local zone in Chattogram, an extra ${formatPrice(deliveryPricing.chattogramDistrictFee)} delivery charge applies for the separate dispatch.`,
-                            `রেডিমেড পোশাক ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে। চট্টগ্রামে লোকাল জোনের বাইরে আলাদা ডেলিভারির জন্য নির্ধারিত ${formatPrice(deliveryPricing.chattogramDistrictFee)} চার্জ প্রযোজ্য হবে।`
+                            `Receive ${readyItemsLabelEn} in 1–2 Days. Outside our local zone in Chattogram, an extra ${formatPrice(deliveryPricing.chattogramDistrictFee)} delivery charge applies for the separate dispatch.`,
+                            `${readyItemsLabelBn} ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে। চট্টগ্রামে লোকাল জোনের বাইরে আলাদা ডেলিভারির জন্য নির্ধারিত ${formatPrice(deliveryPricing.chattogramDistrictFee)} চার্জ প্রযোজ্য হবে।`
                           )}
                     </p>
                   </div>
@@ -2200,8 +2223,8 @@ export const CheckoutModal: React.FC = () => {
                     <p className="leading-relaxed">
                       {advanceCalc.isMixedCart
                         ? t(
-                            `Shop-Fabric Advance Rule: ${advanceCalc.percent}% advance (${formatPrice(advanceCalc.advanceAmount)}) applies only to your Shop-Fabric tailored item(s). Ready-Made items & remaining balance stay Cash on Delivery.`,
-                            `দোকানের ফেব্রিক অগ্রিম নিয়ম: ${fmtNum(advanceCalc.percent)}% অগ্রিম (${formatPrice(advanceCalc.advanceAmount)}) শুধুমাত্র শপ-ফেব্রিক সেলাই আইটেমে প্রযোজ্য। রেডিমেড পোশাক ও বাকি টাকা ক্যাশ অন ডেলিভারি থাকবে।`
+                            `Shop-Fabric Advance Rule: ${advanceCalc.percent}% advance (${formatPrice(advanceCalc.advanceAmount)}) applies only to your Shop-Fabric tailored item(s). Your ${readyItemsLabelEn} & remaining balance stay Cash on Delivery.`,
+                            `দোকানের ফেব্রিক অগ্রিম নিয়ম: ${fmtNum(advanceCalc.percent)}% অগ্রিম (${formatPrice(advanceCalc.advanceAmount)}) শুধুমাত্র শপ-ফেব্রিক সেলাই আইটেমে প্রযোজ্য। ${readyItemsLabelBn} ও বাকি টাকা ক্যাশ অন ডেলিভারি থাকবে।`
                           )
                         : t(
                             `Shop-Fabric Advance Rule: ${advanceCalc.percent}% upfront online payment (${formatPrice(advanceCalc.advanceAmount)}) is required before cutting your cloth.`,
@@ -2518,7 +2541,10 @@ export const CheckoutModal: React.FC = () => {
                   <Truck className="w-3.5 h-3.5 text-[#2C3A52]" />
                   <span>
                     {splitPolicy.extraSplitFee > 0
-                      ? t('Delivery Charge · Ready-Made First', 'ডেলিভারি চার্জ · রেডিমেড আগে')
+                      ? t(
+                          `Delivery Charge · ${hasAccessoryItems && !hasClothesItems ? 'Accessories First' : 'Ready Items First'}`,
+                          `ডেলিভারি চার্জ · ${readyItemsLabelBn} আগে`
+                        )
                       : t('Single Delivery Charge', 'একক ডেলিভারি চার্জ')}{' '}
                     ({displayDistrictLabel})
                   </span>

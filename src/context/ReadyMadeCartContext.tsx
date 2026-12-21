@@ -332,15 +332,21 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       };
       setCart(updatedCart);
     } else {
+      const department = product.department === 'accessories' ? 'accessories' : 'ready_made';
+      const fallbackImg =
+        department === 'accessories'
+          ? '/images/accessories/wallet.jpg'
+          : '/images/ready-made/panjabi-front.jpg';
       const primaryImg =
         product.images?.find(i => i.is_primary)?.image_url ||
         product.primary_image ||
-        '/images/ready-made/panjabi-front.jpg';
+        fallbackImg;
 
       const newItem: ReadyMadeCartItem = {
         id: `rm-cart-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         cart_id: 'active_cart',
         item_type: 'ready_made',
+        department,
         product_id: product.id,
         variant_id: variant.id,
         sku: variant.sku,

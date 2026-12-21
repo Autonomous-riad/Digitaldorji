@@ -1,22 +1,22 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
+import { useRouter } from '../context/RouterContext';
 import { OrderStage, TailorOrder } from '../types/tailor';
 import { customerApi, getStoredToken, ordersApi } from '../services/api';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { normalizeCanonicalStage, getStageMeta } from '../utils/orderStageMeta';
 import { getLogisticsStatusMeta } from '../utils/googleMapsLinks';
-import { convertBengaliDigitsToAscii, TrackOrderValidationSchema } from '../utils/validation';
+import {
+  convertBengaliDigitsToAscii,
+  createTrackOrderValidationSchema,
+  formatBDPhoneInput,
+} from '../utils/validation';
 import { DEFAULT_SERVICE_RADIUS_KM } from '../utils/geoDistance';
 import { formatDistrictThanaLabel } from '../utils/bangladeshGeoResolver';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
 import { Analytics } from '../utils/analytics';
-import {
-  getRecentGuestOrders,
-  saveRecentGuestOrder,
-  clearRecentGuestOrders,
-  RecentGuestOrder,
-} from '../utils/guestOrders';
+import { saveRecentGuestOrder } from '../utils/guestOrders';
 import { evaluateCustomerCancelEligibility } from '../utils/orderCancelRules';
 import { CancelOrderModal } from './common/CancelOrderModal';
 import { toast } from 'sonner';
@@ -38,6 +38,7 @@ import {
   FlaskConical,
   Calendar,
   Shirt,
+  ShoppingBag,
   Copy,
   Check,
   CreditCard,
@@ -46,6 +47,7 @@ import {
   Loader2,
   RefreshCw,
   XCircle,
+  X,
   MessageCircle,
 } from 'lucide-react';
 
@@ -94,6 +96,7 @@ export const OrderTracker: React.FC = () => {
   } = useTailor();
 
   const { user, isAdmin } = useAuth();
+  const { search } = useRouter();
   const isStaffOrAdmin =
     isAdmin ||
     user?.role === 'admin' ||
@@ -122,15 +125,52 @@ export const OrderTracker: React.FC = () => {
 
   // Logged-in customer orders (Tailoring + Ready-Made + Combined)
   const [customerOrders, setCustomerOrders] = useState<TailorOrder[]>([]);
-  const [isLoadingCustomerOrders, setIsLoadingCustomerOrders] = useState(false);
 
   // Utility interaction states
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [isRetryingPayment, setIsRetryingPayment] = useState(false);
-  const [recentGuestOrders, setRecentGuestOrders] = useState<RecentGuestOrder[]>(() =>
-    getRecentGuestOrders()
-  );
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
+
+  // Mobile compact timeline & collapsible section states
+  const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({});
+  const [mobileSections, setMobileSections] = useState<{
+    items: boolean;
+    payment: boolean;
+    delivery: boolean;
+  }>({
+    items: false,
+    payment: false,
+    delivery: false,
+  });
+
+  const resolveTrackErrorMessage = useCallback(
+    (err: any, fallbackEn: string, fallbackBn: string): string => {
+      if (lang === 'bn' && err?.data?.errorBn) {
+        return err.data.errorBn;
+      }
+      const code = String(err?.code || err?.data?.code || '').toUpperCase();
+      if (code === 'ORDER_NOT_FOUND') {
+        return t(
+          'No order found matching this Order ID. Please verify it from your receipt or SMS.',
+          'এই অর্ডার নম্বরের কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে রসিদ বা SMS থেকে নম্বরটি মিলিয়ে নিন।'
+        );
+      }
+      if (code === 'PHONE_MISMATCH') {
+        return t(
+          'The phone number entered does not match the contact number for this Order ID.',
+          'প্রদত্ত মোবাইল নম্বরটি এই অর্ডারের সাথে মিলছে না।'
+        );
+      }
+      if (code === 'MISSING_TRACK_FIELDS') {
+        return t(
+          'Please enter both your Order ID and mobile phone number.',
+          'অনুগ্রহ করে অর্ডার নম্বর এবং মোবাইল নম্বর উভয়ই লিখুন।'
+        );
+      }
+      return err?.message || t(fallbackEn, fallbackBn);
+    },
+    [lang, t]
+  );
 
   const handleCopyText = async (value: string, key: string, labelEn: string, labelBn: string) => {
     if (!value) return;
@@ -155,7 +195,6 @@ export const OrderTracker: React.FC = () => {
       return;
     }
     let active = true;
-    setIsLoadingCustomerOrders(true);
     customerApi
       .getOrders()
       .then((res) => {
@@ -165,9 +204,6 @@ export const OrderTracker: React.FC = () => {
       })
       .catch(() => {
         if (active) setCustomerOrders([]);
-      })
-      .finally(() => {
-        if (active) setIsLoadingCustomerOrders(false);
       });
     return () => {
       active = false;
@@ -192,66 +228,72 @@ export const OrderTracker: React.FC = () => {
     );
   }, [customerOrders, orders]);
 
-  // Auto-fill and auto-track from URL parameters (payment success, notification, account)
+  // Auto-fill and auto-track from URL parameters (reacts to live query changes too)
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(search || window.location.search);
     const orderIdParam = (params.get('orderId') || params.get('orderNumber') || '').trim();
     const phoneParam = (params.get('phone') || '').trim();
 
-    if (orderIdParam) {
-      setSearchOrderId(orderIdParam);
-      if (phoneParam) {
-        setSearchPhone(phoneParam);
-        setIsSearching(true);
-        ordersApi
-          .trackOrder(orderIdParam, phoneParam)
-          .then((res) => {
-            if (res?.order) {
-              setSearchedOrder(res.order);
-              setIsSearchExpanded(false);
-              setRecentGuestOrders(
-                saveRecentGuestOrder({
-                  orderNumber: res.order.orderNumber || orderIdParam,
-                  phone: phoneParam,
-                  garmentSummary: res.order.garment?.nameEn,
-                  total: Number(res.order.grandTotal ?? res.order.total ?? 0) || undefined,
-                })
-              );
-              realtimeNotificationService.setTrackedOrder(
-                res.order.orderNumber || orderIdParam,
-                phoneParam
-              );
+    if (!orderIdParam) return;
+
+    let cancelled = false;
+    setSearchError(null);
+    setSearchOrderId(orderIdParam);
+
+    if (phoneParam) {
+      setSearchPhone(formatBDPhoneInput(phoneParam) || phoneParam);
+      setIsSearching(true);
+      ordersApi
+        .trackOrder(orderIdParam, phoneParam)
+        .then((res) => {
+          if (cancelled) return;
+          if (res?.order) {
+            setSearchedOrder(res.order);
+            setIsSearchExpanded(false);
+            if (!user) {
+              saveRecentGuestOrder({
+                orderNumber: res.order.orderNumber || orderIdParam,
+                phone: phoneParam,
+                garmentSummary: res.order.garment?.nameEn,
+                total: Number(res.order.grandTotal ?? res.order.total ?? 0) || undefined,
+              });
             }
-          })
-          .catch((err: any) => {
-            setSearchError(
-              err?.message ||
-                t(
-                  'Could not locate this order automatically. Please verify your Order ID and phone number.',
-                  'অর্ডারটি স্বয়ংক্রিয়ভাবে পাওয়া যায়নি। অনুগ্রহ করে অর্ডার নম্বর ও ফোন নম্বর যাচাই করুন।'
-                )
+            realtimeNotificationService.setTrackedOrder(
+              res.order.orderNumber || orderIdParam,
+              phoneParam
             );
-            setIsSearchExpanded(true);
-          })
-          .finally(() => {
-            setIsSearching(false);
-          });
-      }
+          }
+        })
+        .catch((err: any) => {
+          if (cancelled) return;
+          setSearchError(
+            resolveTrackErrorMessage(
+              err,
+              'Could not locate this order automatically. Please verify your Order ID and phone number.',
+              'অর্ডারটি স্বয়ংক্রিয়ভাবে পাওয়া যায়নি। অনুগ্রহ করে অর্ডার নম্বর ও ফোন নম্বর যাচাই করুন।'
+            )
+          );
+          setIsSearchExpanded(true);
+        })
+        .finally(() => {
+          if (!cancelled) setIsSearching(false);
+        });
+    } else {
+      setHasSearched(false);
+      setSearchedOrder(null);
     }
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [search, user, resolveTrackErrorMessage]);
 
   // Resolve the active order to display
   const currentOrder: TailorOrder | null = useMemo(() => {
     if (searchedOrder) return searchedOrder;
-    if (!hasSearched && activeTrackingId) {
-      const byActive = availableOrders.find(
-        (o) => o.id === activeTrackingId || o.orderNumber === activeTrackingId
-      );
-      if (byActive) return byActive;
-    }
     if (!hasSearched && typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
+      const params = new URLSearchParams(search || window.location.search);
       const urlOrderId = (params.get('orderId') || params.get('orderNumber') || '').trim().toLowerCase();
       if (urlOrderId) {
         const byUrl = availableOrders.find(
@@ -262,17 +304,25 @@ export const OrderTracker: React.FC = () => {
         if (byUrl) return byUrl;
       }
     }
+    if (!hasSearched && activeTrackingId) {
+      const byActive = availableOrders.find(
+        (o) => o.id === activeTrackingId || o.orderNumber === activeTrackingId
+      );
+      if (byActive) return byActive;
+    }
     // Logged-in customer convenience: auto-open their most recent order when visiting directly
     if (!hasSearched && user && availableOrders.length > 0) {
       return availableOrders[0];
     }
     return null;
-  }, [searchedOrder, hasSearched, activeTrackingId, availableOrders, user]);
+  }, [searchedOrder, hasSearched, activeTrackingId, availableOrders, user, search]);
 
-  // Auto-collapse search form once an order is active; keep expanded when empty
+  // Auto-collapse search form & reset mobile accordion states when switching orders
   useEffect(() => {
     if (currentOrder) {
       setIsSearchExpanded(false);
+      setExpandedStages({});
+      setMobileSections({ items: false, payment: false, delivery: false });
       const phone = currentOrder.customerPhone || currentOrder.pickupAddress?.phone || user?.phone;
       if (currentOrder.orderNumber && phone) {
         realtimeNotificationService.setTrackedOrder(currentOrder.orderNumber, phone);
@@ -339,7 +389,7 @@ export const OrderTracker: React.FC = () => {
     setSearchError(null);
     setHasSearched(true);
 
-    const validationResult = TrackOrderValidationSchema.safeParse({
+    const validationResult = createTrackOrderValidationSchema(lang).safeParse({
       orderNumber: searchOrderId.trim(),
       phone: searchPhone,
     });
@@ -367,14 +417,12 @@ export const OrderTracker: React.FC = () => {
         setSearchedOrder(res.order);
         setIsSearchExpanded(false);
         if (!user) {
-          setRecentGuestOrders(
-            saveRecentGuestOrder({
-              orderNumber: res.order.orderNumber || cleanOrderNumber,
-              phone: cleanPhone,
-              garmentSummary: res.order.garment?.nameEn,
-              total: Number(res.order.grandTotal ?? res.order.total ?? 0) || undefined,
-            })
-          );
+          saveRecentGuestOrder({
+            orderNumber: res.order.orderNumber || cleanOrderNumber,
+            phone: cleanPhone,
+            garmentSummary: res.order.garment?.nameEn,
+            total: Number(res.order.grandTotal ?? res.order.total ?? 0) || undefined,
+          });
         }
         realtimeNotificationService.setTrackedOrder(
           res.order.orderNumber || cleanOrderNumber,
@@ -392,45 +440,14 @@ export const OrderTracker: React.FC = () => {
         toast.error(notFoundMsg);
       }
     } catch (err: any) {
-      const errMsg =
-        err?.message ||
-        t(
-          'Could not track order. Please verify that the Order ID and Phone Number match your receipt.',
-          'অর্ডার ট্র্যাক করা যায়নি। অনুগ্রহ করে রসিদের অর্ডার নম্বর ও ফোন নম্বর মিলিয়ে নিন।'
-        );
+      const errMsg = resolveTrackErrorMessage(
+        err,
+        'Could not track order. Please verify that the Order ID and Phone Number match your receipt.',
+        'অর্ডার ট্র্যাক করা যায়নি। অনুগ্রহ করে রসিদের অর্ডার নম্বর ও ফোন নম্বর মিলিয়ে নিন।'
+      );
       setSearchError(errMsg);
       setSearchedOrder(null);
       toast.error(errMsg);
-    } finally {
-      setIsSearching(false);
-    }
-  };
-
-  const handleQuickTrackGuestOrder = async (entry: RecentGuestOrder) => {
-    setSearchOrderId(entry.orderNumber);
-    setSearchPhone(entry.phone);
-    setSearchError(null);
-    setHasSearched(true);
-    setIsSearching(true);
-    try {
-      const res = await ordersApi.trackOrder(entry.orderNumber, entry.phone);
-      if (res?.order) {
-        setSearchedOrder(res.order);
-        setIsSearchExpanded(false);
-        realtimeNotificationService.setTrackedOrder(
-          res.order.orderNumber || entry.orderNumber,
-          entry.phone
-        );
-      }
-    } catch (err: any) {
-      const msg =
-        err?.message ||
-        t(
-          'Could not load this saved order right now.',
-          'সংরক্ষিত অর্ডারটি এই মুহূর্তে লোড করা যায়নি।'
-        );
-      setSearchError(msg);
-      toast.error(msg);
     } finally {
       setIsSearching(false);
     }
@@ -551,6 +568,22 @@ export const OrderTracker: React.FC = () => {
       ? shopSettings.pickupServiceRadiusKm
       : DEFAULT_SERVICE_RADIUS_KM;
 
+  const nonTailoredOrderItems = useMemo(
+    () =>
+      Array.isArray(currentOrder?.items)
+        ? currentOrder.items.filter((i: any) => i.item_type !== 'tailored' && !i.tailor_details)
+        : [],
+    [currentOrder?.items]
+  );
+  const hasAccessoriesItems =
+    Boolean((currentOrder as any)?.hasAccessories) ||
+    nonTailoredOrderItems.some((i: any) => i.department === 'accessories');
+  const hasClothesItems = nonTailoredOrderItems.some((i: any) => i.department !== 'accessories');
+  const isAccessoriesOnlyOrder =
+    resolvedOrderType === 'ready_made' &&
+    (Boolean((currentOrder as any)?.isAccessoriesOnly) ||
+      (hasAccessoriesItems && !hasClothesItems));
+
   const allStagesMeta: {
     stage: OrderStage;
     labelEn: string;
@@ -650,8 +683,10 @@ export const OrderTracker: React.FC = () => {
           ? 'কোয়ালিটি চেক ও নিরাপদ প্যাকিং'
           : 'কোয়ালিটি চেক ও স্টিম আয়রন',
       descEn:
-        resolvedOrderType === 'ready_made' || resolvedOrderType === 'combined_order'
-          ? 'Final garment inspection and protective delivery packaging complete'
+        isAccessoriesOnlyOrder
+          ? 'Final quality inspection and protective delivery packaging complete'
+          : resolvedOrderType === 'ready_made' || resolvedOrderType === 'combined_order'
+          ? 'Final item inspection and protective delivery packaging complete'
           : 'Measurement check, thread finishing, steam press, and protective packing',
       descBn:
         resolvedOrderType === 'ready_made' || resolvedOrderType === 'combined_order'
@@ -694,8 +729,10 @@ export const OrderTracker: React.FC = () => {
           ? 'Order delivered to your doorstep. Thank you for shopping with us.'
           : 'Order delivered to your doorstep. 7-day free alteration guarantee is active.',
       descBn:
-        resolvedOrderType === 'ready_made'
-          ? 'পোশাক সফলভাবে হস্তান্তর সম্পন্ন হয়েছে। আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ।'
+        isAccessoriesOnlyOrder
+          ? 'অ্যাক্সেসরিজ অর্ডার সফলভাবে হস্তান্তর সম্পন্ন হয়েছে। আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ।'
+          : resolvedOrderType === 'ready_made'
+          ? 'অর্ডারটি সফলভাবে হস্তান্তর সম্পন্ন হয়েছে। আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ।'
           : 'পোশাক সফলভাবে হস্তান্তর সম্পন্ন হয়েছে। ৭ দিনের ফ্রি অলটারেশন নিশ্চয়তা চালু রয়েছে।',
       icon: ShieldCheck,
     },
@@ -848,14 +885,24 @@ export const OrderTracker: React.FC = () => {
     };
   }, [currentOrder, isCancelledOrder, t]);
 
-  const orderTypeLabel =
-    resolvedOrderType === 'combined_order'
-      ? t('Combined Order', 'একীভূত অর্ডার')
-      : resolvedOrderType === 'ready_made'
-      ? t('Ready-Made', 'রেডিমেড পোশাক')
-      : resolvedOrderType === 'fabric_and_tailoring'
-      ? t('Website Fabric + Tailoring', 'ওয়েবসাইট কাপড় + সেলাই')
-      : t('Own Fabric Tailoring', 'নিজস্ব কাপড়ে সেলাই');
+  const orderTypeLabel = currentOrder?.orderTypeLabelEn
+    ? t(
+        currentOrder.orderTypeLabelEn,
+        currentOrder.orderTypeLabelBn || currentOrder.orderTypeLabelEn
+      )
+    : resolvedOrderType === 'combined_order'
+    ? hasAccessoriesItems && !hasClothesItems
+      ? t('Combined Order (Accessories + Tailoring)', 'একীভূত অর্ডার (অ্যাক্সেসরিজ + টেইলারিং)')
+      : t('Combined Order', 'একীভূত অর্ডার')
+    : resolvedOrderType === 'ready_made'
+    ? isAccessoriesOnlyOrder
+      ? t('Accessories', 'অ্যাক্সেসরিজ')
+      : hasAccessoriesItems && hasClothesItems
+      ? t('Clothes & Accessories', 'পোশাক ও অ্যাক্সেসরিজ')
+      : t('Ready-Made', 'রেডিমেড পোশাক')
+    : resolvedOrderType === 'fabric_and_tailoring'
+    ? t('Website Fabric + Tailoring', 'ওয়েবসাইট কাপড় + সেলাই')
+    : t('Own Fabric Tailoring', 'নিজস্ব কাপড়ে সেলাই');
 
   const estimatedDeliveryDisplay = currentOrder
     ? currentOrder.estimatedDeliveryLabelEn
@@ -889,21 +936,27 @@ export const OrderTracker: React.FC = () => {
   const handleConfirmOrderCancel = async (reason: string) => {
     if (!currentOrder) return;
     const phoneForCancel =
+      searchPhone ||
       currentOrder.customerPhone ||
       currentOrder.pickupAddress?.phone ||
-      searchPhone ||
       user?.phone ||
       '';
 
-    const res =
-      user?.role === 'customer'
-        ? await customerApi.cancelOrder(currentOrder.id || currentOrder.orderNumber, reason)
-        : await ordersApi.cancelTrackedOrder(currentOrder.orderNumber, phoneForCancel, reason);
+    const isCustomerOwnAccountOrder =
+      user?.role === 'customer' &&
+      customerOrders.some(
+        (o) =>
+          (o.id && o.id === currentOrder.id) ||
+          (o.orderNumber && o.orderNumber === currentOrder.orderNumber)
+      );
+
+    const res = isCustomerOwnAccountOrder
+      ? await customerApi.cancelOrder(currentOrder.id || currentOrder.orderNumber, reason)
+      : await ordersApi.cancelTrackedOrder(currentOrder.orderNumber, phoneForCancel, reason);
 
     const updatedCancelled: TailorOrder = {
       ...currentOrder,
       currentStage: 'cancelled' as any,
-      ...(res?.order?.rawOrderStatus ? {} : {}),
       statusHistory: [
         ...(currentOrder.statusHistory || []),
         {
@@ -948,264 +1001,177 @@ export const OrderTracker: React.FC = () => {
     return null;
   };
 
+  const shouldRenderLookupCard = !currentOrder || isSearchExpanded;
+
+  const activeAddressPreview = useMemo(() => {
+    if (!currentOrder) return '';
+    if (currentOrder.courierName) {
+      return currentOrder.courierName;
+    }
+    const addr = currentOrder.deliveryAddress || currentOrder.pickupAddress;
+    if (!addr) return '';
+    const geo = formatDistrictThanaLabel(addr.district || addr.division, addr.thana, lang);
+    return [geo.thanaLabel || addr.thana, geo.districtLabel || addr.district || addr.division]
+      .filter(Boolean)
+      .join(', ');
+  }, [currentOrder, lang]);
+
+  const toggleMobileSection = (key: 'items' | 'payment' | 'delivery') => {
+    setMobileSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const toggleStageDetail = (stageKey: string) => {
+    setExpandedStages((prev) => ({ ...prev, [stageKey]: !prev[stageKey] }));
+  };
+
+  const quickSummaryStatusText = isCancelledOrder
+    ? t('Cancelled', 'বাতিল')
+    : activeStageMeta
+    ? t(activeStageMeta.labelEn, activeStageMeta.labelBn)
+    : t('Confirmed', 'নিশ্চিত');
+
+  const quickSummaryPaymentText = paymentInfo
+    ? paymentInfo.balanceDue === 0
+      ? t('Paid', 'পরিশোধিত')
+      : formatPrice(paymentInfo.canRetryOnline ? paymentInfo.payableNow : paymentInfo.balanceDue)
+    : '';
+
+  const quickSummaryPaymentLabel = paymentInfo
+    ? paymentInfo.balanceDue === 0
+      ? t('Payment', 'পেমেন্ট')
+      : paymentInfo.canRetryOnline
+      ? t('Payable Now', 'এখন প্রদেয়')
+      : t('Balance Due', 'বকেয়া')
+    : t('Payment', 'পেমেন্ট');
+
   return (
-    <div className="max-w-5xl mx-auto space-y-5 sm:space-y-6 pb-12 text-[#1E2530]">
-      {/* Section 1 (Focused): Compact Auto-Collapsing Order Lookup Card + Logged-In Order Switcher */}
-      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden">
-        {currentOrder && !isSearchExpanded ? (
-          <div className="px-4 py-3 sm:px-5 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Search className="w-4 h-4 text-[#2C3A52] shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-bold text-[#1E2530] truncate">
-                  {t('Tracking', 'ট্র্যাক করা হচ্ছে')}{' '}
-                  <span className="font-mono tabular-nums text-[#2C3A52]">
-                    {currentOrder.orderNumber}
-                  </span>
-                </p>
+    <div className="max-w-5xl mx-auto space-y-3.5 sm:space-y-5 pb-12 text-[#1E2530]">
+      {/* Section 1: Collapsible Order Lookup Form (hidden when an order is active to remove duplicate top bar) */}
+      {shouldRenderLookupCard && (
+        <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden">
+          <div className="p-4 sm:p-6 space-y-3.5 sm:space-y-4">
+              <div className="flex items-start justify-between gap-3 pb-2.5 sm:pb-3 border-b border-[#DCE0E6]">
+                <div className="min-w-0">
+                  <p className="text-[11px] sm:text-xs font-medium text-[#434C5E]">
+                    {t('Live Order Tracking · No login required', 'লাইভ অর্ডার ট্র্যাকিং · লগইন ছাড়াই দেখুন')}
+                  </p>
+                  <h1 className="text-lg sm:text-2xl font-bold text-[#1E2530] mt-0.5 font-serif-title">
+                    {t('Track Your Order', 'আপনার অর্ডার ট্র্যাক করুন')}
+                  </h1>
+                </div>
+                {currentOrder && (
+                  <button
+                    type="button"
+                    onClick={() => setIsSearchExpanded(false)}
+                    aria-expanded={true}
+                    className="min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-xs font-semibold text-[#434C5E] flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    <span>{t('Hide', 'লুকান')}</span>
+                    <ChevronUp className="w-4 h-4" />
+                  </button>
+                )}
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsSearchExpanded(true)}
-              aria-expanded={false}
-              className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <span>{t('Track Another Order', 'অন্য অর্ডার খুঁজুন')}</span>
-              <ChevronDown className="w-4 h-4 text-[#434C5E]" />
-            </button>
-          </div>
-        ) : (
-          <div className="p-4 sm:p-6 space-y-4">
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#DCE0E6]">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-[#434C5E]">
-                  {t('Live Order Tracking · No login required', 'লাইভ অর্ডার ট্র্যাকিং · লগইন ছাড়াই দেখুন')}
-                </p>
-                <h1 className="text-lg sm:text-2xl font-bold text-[#1E2530] mt-0.5 font-serif-title">
-                  {t('Track Your Order', 'আপনার অর্ডার ট্র্যাক করুন')}
-                </h1>
-              </div>
-              {currentOrder && (
-                <button
-                  type="button"
-                  onClick={() => setIsSearchExpanded(false)}
-                  aria-expanded={true}
-                  className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-xs font-semibold text-[#434C5E] flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+
+              <form onSubmit={handleTrackSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-3">
+                <div className="sm:col-span-5">
+                  <label
+                    htmlFor="track-order-id"
+                    className="block text-xs font-semibold text-[#1E2530] mb-1"
+                  >
+                    {t('Order ID / Number', 'অর্ডার আইডি / নম্বর')}
+                  </label>
+                  <div className="relative">
+                    <Hash className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="track-order-id"
+                      type="text"
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      value={searchOrderId}
+                      onChange={(e) => setSearchOrderId(e.target.value)}
+                      placeholder={t('e.g. DB-2026-1001 or RM-...', 'যেমন: DB-2026-1001 বা RM-...')}
+                      className="w-full min-h-[44px] pl-9 pr-9 text-sm sm:text-xs font-mono font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                    />
+                    {searchOrderId && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchOrderId('')}
+                        aria-label={t('Clear Order ID', 'অর্ডার নম্বর মুছুন')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F6F4EF] hover:text-[#1E2530] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label
+                    htmlFor="track-order-phone"
+                    className="block text-xs font-semibold text-[#1E2530] mb-1"
+                  >
+                    {t('Mobile Phone Number', 'মোবাইল নম্বর')}
+                  </label>
+                  <div className="relative">
+                    <Phone className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="track-order-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      value={searchPhone}
+                      onChange={(e) => setSearchPhone(formatBDPhoneInput(e.target.value))}
+                      placeholder={t('01XXXXXXXXX', '০১XXXXXXXXX')}
+                      className="w-full min-h-[44px] pl-9 pr-9 text-sm sm:text-xs font-mono tabular-nums font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                    />
+                    {searchPhone && (
+                      <button
+                        type="button"
+                        onClick={() => setSearchPhone('')}
+                        aria-label={t('Clear phone number', 'মোবাইল নম্বর মুছুন')}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg flex items-center justify-center text-[#64748B] hover:bg-[#F6F4EF] hover:text-[#1E2530] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="sm:col-span-3 flex items-end">
+                  <button
+                    type="submit"
+                    disabled={isSearching}
+                    className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#162030] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                  >
+                    {isSearching ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Search className="w-4 h-4" />
+                    )}
+                    <span>{isSearching ? t('Checking...', 'যাচাই হচ্ছে...') : t('Track Order', 'ট্র্যাক করুন')}</span>
+                  </button>
+                </div>
+              </form>
+
+              {searchError && (
+                <div
+                  role="alert"
+                  className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2 text-xs text-[#991B1B]"
                 >
-                  <span>{t('Hide', 'লুকান')}</span>
-                  <ChevronUp className="w-4 h-4" />
-                </button>
+                  <AlertCircle className="w-4 h-4 text-[#991B1B] shrink-0 mt-0.5" />
+                  <span>{searchError}</span>
+                </div>
               )}
             </div>
-
-            <form onSubmit={handleTrackSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-              <div className="sm:col-span-5">
-                <label
-                  htmlFor="track-order-id"
-                  className="block text-xs font-semibold text-[#1E2530] mb-1.5"
-                >
-                  {t('Order ID / Number', 'অর্ডার আইডি / নম্বর')}
-                </label>
-                <div className="relative">
-                  <Hash className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="track-order-id"
-                    type="text"
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    value={searchOrderId}
-                    onChange={(e) => setSearchOrderId(e.target.value)}
-                    placeholder={t('e.g. DB-2026-1001 or RM-...', 'যেমন: DB-2026-1001 বা RM-...')}
-                    className="w-full min-h-[44px] pl-9 pr-3 text-sm sm:text-xs font-mono font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
-                  />
-                </div>
-              </div>
-
-              <div className="sm:col-span-4">
-                <label
-                  htmlFor="track-order-phone"
-                  className="block text-xs font-semibold text-[#1E2530] mb-1.5"
-                >
-                  {t('Mobile Phone Number', 'মোবাইল নম্বর')}
-                </label>
-                <div className="relative">
-                  <Phone className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="track-order-phone"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    value={searchPhone}
-                    onChange={(e) => setSearchPhone(e.target.value)}
-                    placeholder={t('01XXXXXXXXX', '০১XXXXXXXXX')}
-                    className="w-full min-h-[44px] pl-9 pr-3 text-sm sm:text-xs font-mono tabular-nums font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
-                  />
-                </div>
-              </div>
-
-              <div className="sm:col-span-3 flex items-end">
-                <button
-                  type="submit"
-                  disabled={isSearching}
-                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#162030] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                >
-                  {isSearching ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Search className="w-4 h-4" />
-                  )}
-                  <span>{isSearching ? t('Checking...', 'যাচাই হচ্ছে...') : t('Track Order', 'ট্র্যাক করুন')}</span>
-                </button>
-              </div>
-            </form>
-
-            {searchError && (
-              <div
-                role="alert"
-                className="p-3 bg-red-50 border border-red-200 rounded-xl flex items-start gap-2 text-xs text-[#991B1B]"
-              >
-                <AlertCircle className="w-4 h-4 text-[#991B1B] shrink-0 mt-0.5" />
-                <span>{searchError}</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* 1-Tap Recent Order Switcher for Logged-In Customers */}
-        {(availableOrders.length > 0 || isLoadingCustomerOrders) && (
-          <div className="px-4 py-3 sm:px-5 bg-[#F6F4EF] border-t border-[#DCE0E6]">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-semibold text-[#434C5E]">
-                {user
-                  ? t('Your Recent Orders', 'আপনার সাম্প্রতিক অর্ডারসমূহ')
-                  : t('Recent Orders on This Device', 'এই ডিভাইসের সাম্প্রতিক অর্ডার')}
-              </span>
-              {isLoadingCustomerOrders && (
-                <Loader2 className="w-3.5 h-3.5 text-[#434C5E] animate-spin" />
-              )}
-            </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              {availableOrders.slice(0, 8).map((ord) => {
-                const isSelected =
-                  currentOrder &&
-                  (ord.id === currentOrder.id || ord.orderNumber === currentOrder.orderNumber);
-                const stageInfo = getStageMeta(ord.currentStage);
-                return (
-                  <button
-                    key={ord.orderNumber || ord.id}
-                    type="button"
-                    onClick={() => {
-                      setSearchError(null);
-                      setHasSearched(false);
-                      setSearchedOrder(ord);
-                      setActiveTrackingId(ord.id);
-                      setIsSearchExpanded(false);
-                    }}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left transition-colors cursor-pointer shrink-0 ${
-                      isSelected
-                        ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
-                        : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
-                    }`}
-                  >
-                    <p className="text-xs font-mono font-bold tabular-nums whitespace-nowrap">
-                      {ord.orderNumber}
-                    </p>
-                    <p
-                      className={`text-[11px] truncate max-w-[170px] ${
-                        isSelected ? 'text-[#DCE0E6]' : 'text-[#434C5E]'
-                      }`}
-                    >
-                      {t(stageInfo.stageTitleEn, stageInfo.stageTitleBn)}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* 1-Tap Recent Guest Orders remembered on this browser */}
-        {!user && recentGuestOrders.length > 0 && (
-          <div className="px-4 py-3 sm:px-5 bg-[#F6F4EF] border-t border-[#DCE0E6]">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-semibold text-[#434C5E]">
-                {t('Recent Orders on This Device', 'এই ডিভাইসে সাম্প্রতিক অর্ডারসমূহ')}
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  clearRecentGuestOrders();
-                  setRecentGuestOrders([]);
-                }}
-                className="text-[11px] font-semibold text-[#5C6677] hover:text-[#1E2530] cursor-pointer"
-              >
-                {t('Clear list', 'তালিকা মুছুন')}
-              </button>
-            </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              {recentGuestOrders.map((entry) => {
-                const isSelected =
-                  currentOrder &&
-                  (currentOrder.orderNumber || '').toLowerCase() === entry.orderNumber.toLowerCase();
-                return (
-                  <button
-                    key={entry.orderNumber}
-                    type="button"
-                    onClick={() => handleQuickTrackGuestOrder(entry)}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-xl border text-left transition-colors cursor-pointer shrink-0 ${
-                      isSelected
-                        ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
-                        : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
-                    }`}
-                  >
-                    <p className="text-xs font-mono font-bold tabular-nums whitespace-nowrap">
-                      {entry.orderNumber}
-                    </p>
-                    <p
-                      className={`text-[11px] truncate max-w-[180px] ${
-                        isSelected ? 'text-[#DCE0E6]' : 'text-[#434C5E]'
-                      }`}
-                    >
-                      {entry.garmentSummary || entry.phone}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Empty State when no order is selected/found */}
-      {!currentOrder ? (
-        <div className="max-w-2xl mx-auto text-center py-12 px-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs">
-          <div className="w-14 h-14 rounded-2xl bg-[#F6F4EF] border border-[#DCE0E6] flex items-center justify-center mx-auto mb-4">
-            <Truck className="w-7 h-7 text-[#2C3A52]" />
-          </div>
-          <h2 className="text-lg sm:text-xl font-bold text-[#1E2530] mb-2 font-serif-title">
-            {t('Enter Your Order Details Above', 'উপরে আপনার অর্ডার তথ্য দিন')}
-          </h2>
-          <p className="text-xs sm:text-sm text-[#434C5E] mb-6 max-w-md mx-auto leading-relaxed">
-            {t(
-              'Check live workshop progress, payment balance, and delivery updates for Tailoring, Ready-Made, or Combined orders.',
-              'টেইলারিং, রেডিমেড বা একীভূত অর্ডারের লাইভ অগ্রগতি, পেমেন্ট ও ডেলিভারি আপডেট দেখুন।'
-            )}
-          </p>
-          <button
-            type="button"
-            onClick={() => setActiveStep('catalog')}
-            className="min-h-[44px] px-6 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
-          >
-            {t('Browse Garments & Order', 'পোশাকের তালিকা দেখুন')}
-          </button>
         </div>
-      ) : (
+      )}
+
+      {currentOrder && (
         <>
-          {/* Section 2 (Focused): Clean Active Order Status Header Card */}
-          <div className="bg-[#FCFBF8] p-4 sm:p-6 rounded-2xl border border-[#DCE0E6] shadow-xs space-y-4">
+          {/* Section 2: Compact Active Order Status Header Card + 1-Row Quick Summary Strip */}
+          <div className="bg-[#FCFBF8] p-3.5 sm:p-5 rounded-2xl border border-[#DCE0E6] shadow-xs space-y-3 sm:space-y-4">
             {isDemoOrder && (
-              <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] flex items-center gap-2 text-xs text-[#2C3A52]">
+              <div className="p-2.5 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] flex items-center gap-2 text-xs text-[#2C3A52]">
                 <FlaskConical className="w-4 h-4 shrink-0" />
                 <span>
                   {t(
@@ -1216,32 +1182,49 @@ export const OrderTracker: React.FC = () => {
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                {/* Clean unboxed metadata kicker (Zero-Pill Discipline) */}
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#434C5E]">
-                  <span className="font-semibold text-[#2C3A52]">{orderTypeLabel}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    {currentOrder.deliveryMode === 'nationwide_courier'
-                      ? t('Nationwide Courier', 'নেশনওয়াইড কুরিয়ার')
-                      : t('Local Delivery', 'লোকাল ডেলিভারি')}
-                  </span>
-                  {currentOrder.logisticsStatus && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-medium text-[#1E2530]">
-                        {t(
-                          getLogisticsStatusMeta(currentOrder.logisticsStatus).labelEn,
-                          getLogisticsStatusMeta(currentOrder.logisticsStatus).labelBn
-                        )}
-                      </span>
-                    </>
-                  )}
-                </div>
+            {/* Top Kicker + Merged "Track Another" Toggle */}
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] sm:text-xs text-[#434C5E] min-w-0 pt-1">
+                <span className="font-semibold text-[#2C3A52]">{orderTypeLabel}</span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {currentOrder.deliveryMode === 'nationwide_courier'
+                    ? t('Nationwide Courier', 'নেশনওয়াইড কুরিয়ার')
+                    : t('Local Delivery', 'লোকাল ডেলিভারি')}
+                </span>
+                {currentOrder.logisticsStatus && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-medium text-[#1E2530]">
+                      {t(
+                        getLogisticsStatusMeta(currentOrder.logisticsStatus).labelEn,
+                        getLogisticsStatusMeta(currentOrder.logisticsStatus).labelBn
+                      )}
+                    </span>
+                  </>
+                )}
+              </div>
 
+              <button
+                type="button"
+                onClick={() => setIsSearchExpanded((prev) => !prev)}
+                aria-expanded={isSearchExpanded}
+                className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E2530] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <Search className="w-3.5 h-3.5 text-[#2C3A52]" />
+                <span>
+                  {isSearchExpanded
+                    ? t('Close Search', 'খোঁজা বন্ধ')
+                    : t('Track Another', 'অন্য অর্ডার')}
+                </span>
+              </button>
+            </div>
+
+            {/* Order ID Row + Actions */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0 space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl sm:text-2xl font-bold text-[#1E2530] font-mono tabular-nums tracking-tight">
+                  <h2 className="text-lg sm:text-2xl font-bold text-[#1E2530] font-mono tabular-nums tracking-tight">
                     {currentOrder.orderNumber}
                   </h2>
                   <button
@@ -1254,20 +1237,23 @@ export const OrderTracker: React.FC = () => {
                         'অর্ডার নম্বর'
                       )
                     }
-                    className="min-h-[36px] px-2.5 py-1 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[32px] px-2 py-1 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                     aria-label={t('Copy Order ID', 'অর্ডার নম্বর কপি করুন')}
                   >
                     {copiedKey === 'order-num' ? (
-                      <Check className="w-3.5 h-3.5 text-[#166534]" />
+                      <Check className="w-3 h-3 text-[#166534]" />
                     ) : (
-                      <Copy className="w-3.5 h-3.5" />
+                      <Copy className="w-3 h-3" />
                     )}
                     <span>{copiedKey === 'order-num' ? t('Copied', 'কপি হয়েছে') : t('Copy', 'কপি')}</span>
                   </button>
                 </div>
 
-                <p className="text-xs text-[#434C5E] break-words">
-                  {t(currentOrder.garment?.nameEn || 'Order', currentOrder.garment?.nameBn || currentOrder.garment?.nameEn || 'অর্ডার')}
+                <p className="text-xs text-[#434C5E] line-clamp-2 sm:line-clamp-none break-words">
+                  {t(
+                    currentOrder.garment?.nameEn || 'Order',
+                    currentOrder.garment?.nameBn || currentOrder.garment?.nameEn || 'অর্ডার'
+                  )}
                   {(currentOrder.customerName || currentOrder.pickupAddress?.fullName) && (
                     <>
                       {' · '}
@@ -1279,222 +1265,100 @@ export const OrderTracker: React.FC = () => {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 self-start shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {canCustomerCancel && (
                   <button
                     type="button"
                     onClick={() => setCancelModalOpen(true)}
-                    className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <XCircle className="w-3.5 h-3.5" />
-                    <span>{t('Cancel Order', 'অর্ডার বাতিল করুন')}</span>
+                    <span>{t('Cancel Order', 'অর্ডার বাতিল')}</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={handleRefreshOrder}
                   disabled={isRefreshing}
-                  className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#2C3A52] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#2C3A52] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-                  <span>{t('Refresh Status', 'রিফ্রেশ করুন')}</span>
+                  <span>{t('Refresh', 'রিফ্রেশ')}</span>
                 </button>
               </div>
             </div>
 
-            {/* Active Milestone & Estimated Delivery Summary Bar */}
-            <div className="pt-3 border-t border-[#DCE0E6] space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[#434C5E] shrink-0">{t('Current Status:', 'বর্তমান অবস্থা:')}</span>
-                  <span
-                    className={`font-bold truncate ${
-                      isCancelledOrder ? 'text-[#991B1B]' : 'text-[#1E2530]'
-                    }`}
-                  >
-                    {isCancelledOrder
-                      ? t('Order Cancelled', 'অর্ডার বাতিল করা হয়েছে')
-                      : activeStageMeta
-                      ? t(activeStageMeta.labelEn, activeStageMeta.labelBn)
-                      : t('Order Confirmed', 'অর্ডার নিশ্চিত হয়েছে')}
-                  </span>
-                </div>
-
-                {!isCancelledOrder && estimatedDeliveryDisplay && (
-                  <div className="flex items-center gap-1.5 text-[#2C3A52] font-semibold tabular-nums shrink-0">
-                    <Calendar className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {t('Estimated Delivery:', 'সম্ভাব্য ডেলিভারি:')} {estimatedDeliveryDisplay}
-                    </span>
-                  </div>
-                )}
+            {/* 1-Row Quick Summary Strip (Current Status · Est. Delivery · Balance/Paid) */}
+            <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-[#DCE0E6]">
+              <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]/80 px-2.5 py-2 min-w-0">
+                <p className="text-[10px] font-medium text-[#5C6677] truncate">
+                  {t('Current Status', 'বর্তমান ধাপ')}
+                </p>
+                <p
+                  className={`text-[11px] sm:text-xs font-bold truncate mt-0.5 ${
+                    isCancelledOrder ? 'text-[#991B1B]' : 'text-[#1E2530]'
+                  }`}
+                >
+                  {quickSummaryStatusText}
+                </p>
               </div>
 
-              {!isCancelledOrder && (
-                <div className="space-y-1">
-                  <div className="h-1.5 w-full rounded-full bg-[#EFECE6] overflow-hidden">
-                    <div
-                      className="h-full rounded-full bg-[#2C3A52] transition-all duration-300"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between text-[11px] text-[#434C5E] tabular-nums">
-                    <span>
-                      {t(
-                        `Step ${currentStageIndex + 1} of ${stageKeys.length}`,
-                        `ধাপ ${fmtNum(currentStageIndex + 1)} / ${fmtNum(stageKeys.length)}`
-                      )}
-                    </span>
-                    <span className="font-semibold text-[#2C3A52]">
-                      {fmtNum(progressPercent)}%
-                    </span>
-                  </div>
-                </div>
-              )}
+              <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]/80 px-2.5 py-2 min-w-0">
+                <p className="text-[10px] font-medium text-[#5C6677] truncate">
+                  {t('Est. Delivery', 'সম্ভাব্য ডেলিভারি')}
+                </p>
+                <p className="text-[11px] sm:text-xs font-bold text-[#2C3A52] truncate mt-0.5 tabular-nums">
+                  {isCancelledOrder
+                    ? t('N/A', 'প্রযোজ্য নয়')
+                    : estimatedDeliveryDisplay || t('Scheduled', 'নির্ধারিত')}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]/80 px-2.5 py-2 min-w-0">
+                <p className="text-[10px] font-medium text-[#5C6677] truncate">
+                  {quickSummaryPaymentLabel}
+                </p>
+                <p
+                  className={`text-[11px] sm:text-xs font-bold font-mono truncate mt-0.5 tabular-nums ${
+                    paymentInfo?.balanceDue === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                  }`}
+                >
+                  {quickSummaryPaymentText || '—'}
+                </p>
+              </div>
             </div>
+
+            {/* Slim Progress Bar */}
+            {!isCancelledOrder && (
+              <div className="space-y-1">
+                <div className="h-1.5 w-full rounded-full bg-[#EFECE6] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[#2C3A52] transition-all duration-300"
+                    style={{ width: `${progressPercent}%` }}
+                  />
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-[#434C5E] tabular-nums">
+                  <span>
+                    {t(
+                      `Step ${currentStageIndex + 1} of ${stageKeys.length}`,
+                      `ধাপ ${fmtNum(currentStageIndex + 1)} / ${fmtNum(stageKeys.length)}`
+                    )}
+                  </span>
+                  <span className="font-semibold text-[#2C3A52]">
+                    {fmtNum(progressPercent)}%
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Main 2-Column Responsive Layout */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 sm:gap-6 items-start">
-            {/* Section 3 (Focused): Left 2 Columns — Combined/Items Card + Clean Vertical Timeline */}
-            <div className="lg:col-span-2 space-y-5 sm:space-y-6">
-              {Array.isArray(currentOrder.items) && currentOrder.items.length > 0 && (
-                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-6 shadow-xs space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DCE0E6]">
-                    <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2">
-                      <Package className="w-4 h-4 text-[#2C3A52]" />
-                      <span>
-                        {resolvedOrderType === 'combined_order'
-                          ? t('Order Items & Live Progress', 'অর্ডারের আইটেম ও লাইভ অগ্রগতি')
-                          : t('Order Items', 'অর্ডারের আইটেম')}
-                      </span>
-                    </h3>
-                    {resolvedOrderType === 'combined_order' && (
-                      <span className="text-xs font-semibold text-[#2C3A52]">
-                        {currentOrder.deliveryPreference === 'split'
-                          ? t('Ready-Made Delivered First', 'রেডিমেড আগে ডেলিভারি')
-                          : t('Delivered Together', 'একসাথে ডেলিভারি')}
-                      </span>
-                    )}
-                  </div>
-
-                  {resolvedOrderType === 'combined_order' && currentOrder.deliveryPreference === 'split' && (
-                    <p className="text-xs text-[#434C5E] bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl px-3.5 py-2.5 leading-relaxed">
-                      {t(
-                        'Your ready-made garments ship first (1–2 days). Your custom tailored items will be delivered as soon as workshop stitching finishes.',
-                        'আপনার রেডিমেড পোশাক আগে (১–২ দিনে) ডেলিভারি হবে এবং সেলাই করা পোশাক ওয়ার্কশপের কাজ শেষ হলে পাঠানো হবে।'
-                      )}
-                    </p>
-                  )}
-
-                  {currentOrder.pickupSchedule && (
-                    <div className="px-3.5 py-2.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs text-[#1E2530] flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-[#2C3A52]" />
-                        <span>{t('Pickup Scheduled', 'পিকআপ নির্ধারিত')}</span>
-                      </span>
-                      <span className="text-[#434C5E] tabular-nums">
-                        {currentOrder.pickupSchedule.pickupDate} · {currentOrder.pickupSchedule.pickupSlot}
-                        {currentOrder.pickupSchedule.pickupArea
-                          ? ` · ${currentOrder.pickupSchedule.pickupArea}`
-                          : ''}
-                      </span>
-                    </div>
-                  )}
-
-                  <div className="divide-y divide-[#EFECE6]">
-                    {currentOrder.items.map((item: any, idx: number) => {
-                      const isTailored = item.item_type === 'tailored' || Boolean(item.tailor_details);
-                      const isOwnFab =
-                        isTailored && item.tailor_details?.fabricSource === 'customer_provided';
-                      const matchedChild = isTailored
-                        ? (currentOrder.childTailoringOrders || []).find(
-                            (c) =>
-                              c.orderNumber === `${currentOrder.orderNumber}-T${idx + 1}` ||
-                              c.garmentNameEn === item.product_name_en
-                          )
-                        : null;
-                      const childStageMeta = matchedChild
-                        ? getStageMeta(matchedChild.currentStage)
-                        : null;
-
-                      return (
-                        <div
-                          key={item.id || idx}
-                          className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                        >
-                          <div className="flex items-start gap-3 min-w-0">
-                            {item.product_image ? (
-                              <img
-                                src={item.product_image}
-                                alt={item.product_name_en}
-                                className="w-12 h-14 rounded-lg object-cover border border-[#DCE0E6] shrink-0 bg-[#EFECE6]"
-                                referrerPolicy="no-referrer"
-                              />
-                            ) : (
-                              <div className="w-12 h-14 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] flex items-center justify-center shrink-0">
-                                {isTailored ? (
-                                  <Scissors className="w-4 h-4 text-[#2C3A52]" />
-                                ) : (
-                                  <Shirt className="w-4 h-4 text-[#2C3A52]" />
-                                )}
-                              </div>
-                            )}
-                            <div className="min-w-0">
-                              <p className="text-[11px] font-semibold text-[#2C3A52]">
-                                {isTailored
-                                  ? isOwnFab
-                                    ? t('Own Fabric Stitching', 'নিজস্ব কাপড়ে সেলাই')
-                                    : t('Store Fabric Stitching', 'স্টোর কাপড়ে সেলাই')
-                                  : t('Ready-Made', 'রেডিমেড পোশাক')}
-                              </p>
-                              <p className="text-xs sm:text-sm font-bold text-[#1E2530] truncate">
-                                {t(item.product_name_en, item.product_name_bn || item.product_name_en)}
-                              </p>
-                              <p className="text-xs text-[#434C5E] tabular-nums">
-                                {[
-                                  item.selected_size,
-                                  item.selected_color,
-                                  `${t('Qty', 'পরিমাণ')} ${fmtNum(item.quantity || 1)}`,
-                                  formatPrice(Number(item.total_price || 0)),
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')}
-                              </p>
-                            </div>
-                          </div>
-
-                          <div className="sm:text-right shrink-0 pl-15 sm:pl-0">
-                            {isTailored && childStageMeta ? (
-                              <div className="space-y-0.5">
-                                <p className="text-xs font-bold text-[#2C3A52]">
-                                  {t(childStageMeta.stageTitleEn, childStageMeta.stageTitleBn)}
-                                </p>
-                                {matchedChild?.orderNumber && (
-                                  <p className="text-[11px] font-mono text-[#434C5E]">
-                                    {matchedChild.orderNumber}
-                                  </p>
-                                )}
-                              </div>
-                            ) : (
-                              <p className="text-xs font-semibold text-[#434C5E]">
-                                {t(
-                                  getStageMeta(currentOrder.currentStage).stageTitleEn,
-                                  getStageMeta(currentOrder.currentStage).stageTitleBn
-                                )}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* Order Progress Timeline Card */}
-              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-6 shadow-xs space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DCE0E6]">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-5 items-start">
+            {/* Left 2 Columns: Timeline first on mobile readability + Collapsible Order Items */}
+            <div className="lg:col-span-2 space-y-3.5 sm:space-y-5">
+              {/* Order Progress Timeline Card (Compact tap-to-expand stages on mobile) */}
+              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-3.5 sm:space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#DCE0E6]">
                   <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2">
                     <Truck className="w-4 h-4 text-[#2C3A52]" />
                     <span>
@@ -1509,7 +1373,7 @@ export const OrderTracker: React.FC = () => {
                       type="button"
                       id="simulate-next-stage-button"
                       onClick={() => handleSimulateStage()}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-xs font-bold flex items-center gap-1.5 transition-colors border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-xs font-bold flex items-center gap-1.5 transition-colors border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>{t('Advance Stage', 'পরবর্তী ধাপ')}</span>
@@ -1518,9 +1382,9 @@ export const OrderTracker: React.FC = () => {
                 </div>
 
                 {isCancelledOrder && (
-                  <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-[#991B1B] flex items-start gap-3 text-xs">
+                  <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#991B1B] flex items-start gap-2.5 text-xs">
                     <AlertCircle className="w-5 h-5 text-[#991B1B] shrink-0 mt-0.5" />
-                    <div className="space-y-1">
+                    <div className="space-y-0.5">
                       <p className="font-bold text-sm">
                         {t('Order Cancelled', 'অর্ডার বাতিল করা হয়েছে')}
                       </p>
@@ -1536,7 +1400,7 @@ export const OrderTracker: React.FC = () => {
 
                 {/* Authorized Staff / Demo Stage Controls */}
                 {canSimulate && !isCancelledOrder && (
-                  <div className="bg-[#F6F4EF] rounded-xl p-3.5 border border-[#DCE0E6] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="bg-[#F6F4EF] rounded-xl p-3 border border-[#DCE0E6] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
                     <div>
                       <p className="text-xs font-bold text-[#1E2530]">
                         {isDemoOrder
@@ -1554,7 +1418,7 @@ export const OrderTracker: React.FC = () => {
                         type="button"
                         id="simulate-fabric-picked-button"
                         onClick={() => handleSimulateStage('fabric_received_at_shop')}
-                        className="min-h-[36px] px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
+                        className="min-h-[34px] px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
                       >
                         {t('Received', 'গৃহীত')}
                       </button>
@@ -1562,7 +1426,7 @@ export const OrderTracker: React.FC = () => {
                         type="button"
                         id="simulate-sewing-button"
                         onClick={() => handleSimulateStage('stitching_in_progress')}
-                        className="min-h-[36px] px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
+                        className="min-h-[34px] px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
                       >
                         {t('Stitching', 'সেলাই চলছে')}
                       </button>
@@ -1570,7 +1434,7 @@ export const OrderTracker: React.FC = () => {
                         type="button"
                         id="simulate-ready-button"
                         onClick={() => handleSimulateStage('quality_and_ironing')}
-                        className="min-h-[36px] px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
+                        className="min-h-[34px] px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
                       >
                         {t('Ready', 'প্রস্তুত')}
                       </button>
@@ -1578,19 +1442,20 @@ export const OrderTracker: React.FC = () => {
                   </div>
                 )}
 
-                {/* Vertical Milestone List */}
-                <ol className="relative pl-7 sm:pl-9 space-y-4 before:absolute before:left-[11px] sm:before:left-[15px] before:top-3 before:bottom-3 before:w-px before:bg-[#C5CBD4]">
+                {/* Vertical Milestone List (active step always expanded; non-active steps compact & tappable on mobile) */}
+                <ol className="relative pl-7 sm:pl-9 space-y-2.5 sm:space-y-3.5 before:absolute before:left-[11px] sm:before:left-[15px] before:top-3 before:bottom-3 before:w-px before:bg-[#C5CBD4]">
                   {stagesMeta.map((meta, idx) => {
                     const isPassed = idx < currentStageIndex;
                     const isCurrent = idx === currentStageIndex;
                     const StageIcon = meta.icon;
                     const latestHistory = getLatestStageHistory(meta.stage);
+                    const isMobileExpanded = isCurrent || Boolean(expandedStages[meta.stage]);
 
                     return (
                       <li key={meta.stage} className="relative">
                         {/* Step Node */}
                         <span
-                          className={`absolute -left-7 sm:-left-9 top-1 w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border transition-colors ${
+                          className={`absolute -left-7 sm:-left-9 top-1.5 w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border transition-colors ${
                             isPassed
                               ? 'bg-[#166534] border-[#166534] text-white'
                               : isCurrent
@@ -1607,351 +1472,653 @@ export const OrderTracker: React.FC = () => {
 
                         {/* Step Body */}
                         <div
-                          className={`rounded-xl px-3.5 py-3 border transition-colors ${
+                          className={`rounded-xl border transition-colors ${
                             isCurrent
-                              ? 'bg-[#F6F4EF] border-[#2C3A52]/35'
+                              ? 'bg-[#F6F4EF] border-[#2C3A52]/35 px-3 py-2.5 sm:px-3.5 sm:py-3'
                               : isPassed
-                              ? 'bg-white border-[#DCE0E6]'
-                              : 'bg-transparent border-transparent opacity-65'
+                              ? 'bg-white border-[#DCE0E6] px-3 py-2 sm:px-3.5 sm:py-3'
+                              : 'bg-transparent border-transparent px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 opacity-70'
                           }`}
                         >
-                          <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!isCurrent) toggleStageDetail(meta.stage);
+                            }}
+                            aria-expanded={isMobileExpanded}
+                            className={`w-full flex items-center justify-between gap-2 text-left ${
+                              !isCurrent ? 'cursor-pointer sm:cursor-default' : 'cursor-default'
+                            }`}
+                          >
                             <h4
-                              className={`text-xs sm:text-sm font-bold ${
+                              className={`text-xs sm:text-sm font-bold leading-snug ${
                                 isCurrent || isPassed ? 'text-[#1E2530]' : 'text-[#5C6677]'
                               }`}
                             >
                               {t(meta.labelEn, meta.labelBn)}
                             </h4>
-                            <span
-                              className={`text-[11px] font-semibold whitespace-nowrap ${
-                                isCurrent
-                                  ? 'text-[#2C3A52]'
+                            <span className="flex items-center gap-1 shrink-0">
+                              <span
+                                className={`text-[11px] font-semibold whitespace-nowrap ${
+                                  isCurrent
+                                    ? 'text-[#2C3A52]'
+                                    : isPassed
+                                    ? 'text-[#166534]'
+                                    : 'text-[#64748B]'
+                                }`}
+                              >
+                                {isCurrent
+                                  ? t('In Progress', 'চলমান')
                                   : isPassed
-                                  ? 'text-[#166534]'
-                                  : 'text-[#64748B]'
-                              }`}
-                            >
-                              {isCurrent
-                                ? t('In Progress', 'চলমান')
-                                : isPassed
-                                ? t('Done', 'সম্পন্ন')
-                                : t('Upcoming', 'পরবর্তী')}
+                                  ? t('Done', 'সম্পন্ন')
+                                  : t('Upcoming', 'পরবর্তী')}
+                              </span>
+                              {!isCurrent && (
+                                <ChevronDown
+                                  className={`w-3.5 h-3.5 text-[#64748B] sm:hidden transition-transform ${
+                                    isMobileExpanded ? 'rotate-180' : ''
+                                  }`}
+                                />
+                              )}
                             </span>
+                          </button>
+
+                          <div className={isMobileExpanded ? 'block' : 'hidden sm:block'}>
+                            <p className="text-xs text-[#434C5E] mt-1 leading-relaxed">
+                              {t(meta.descEn, meta.descBn)}
+                            </p>
+
+                            {latestHistory && (
+                              <div className="mt-2 pt-2 border-t border-[#DCE0E6]/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434C5E]">
+                                <span className="min-w-0 break-words">
+                                  {t(
+                                    latestHistory.noteEn || '',
+                                    latestHistory.noteBn || latestHistory.noteEn || ''
+                                  )}
+                                </span>
+                                <span className="font-mono tabular-nums text-[10px] text-[#5C6677] shrink-0 whitespace-nowrap">
+                                  {formatHistoryDateTime(latestHistory.timestamp, lang)}
+                                </span>
+                              </div>
+                            )}
                           </div>
-
-                          <p className="text-xs text-[#434C5E] mt-1 leading-relaxed">
-                            {t(meta.descEn, meta.descBn)}
-                          </p>
-
-                          {latestHistory && (
-                            <div className="mt-2 pt-2 border-t border-[#DCE0E6]/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434C5E]">
-                              <span className="min-w-0 break-words">
-                                {t(latestHistory.noteEn || '', latestHistory.noteBn || latestHistory.noteEn || '')}
-                              </span>
-                              <span className="font-mono tabular-nums text-[10px] text-[#5C6677] shrink-0 whitespace-nowrap">
-                                {formatHistoryDateTime(latestHistory.timestamp, lang)}
-                              </span>
-                            </div>
-                          )}
                         </div>
                       </li>
                     );
                   })}
                 </ol>
               </div>
-            </div>
 
-            {/* Right Column: Payment & Balance Card + Delivery & Shop Helpline + Conditional Fit Guarantee */}
-            <div className="space-y-5 sm:space-y-6">
-              {/* Payment & Balance Summary Card */}
-              {paymentInfo && (
-                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 shadow-xs space-y-3.5 text-xs">
-                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#DCE0E6]">
-                    <h3 className="text-sm font-bold text-[#1E2530] flex items-center gap-2">
-                      <CreditCard className="w-4 h-4 text-[#2C3A52]" />
-                      <span>{t('Payment & Balance', 'পেমেন্ট ও বকেয়া হিসাব')}</span>
+              {/* Order Items Card (Collapsible on mobile, expanded on lg desktop) */}
+              {Array.isArray(currentOrder.items) && currentOrder.items.length > 0 && (
+                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleMobileSection('items')}
+                    aria-expanded={mobileSections.items}
+                    className="w-full px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between gap-2 text-left cursor-pointer lg:cursor-default"
+                  >
+                    <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 min-w-0">
+                      {isAccessoriesOnlyOrder ? (
+                        <ShoppingBag className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                      ) : (
+                        <Package className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                      )}
+                      <span className="truncate">
+                        {resolvedOrderType === 'combined_order'
+                          ? t('Order Items & Live Progress', 'অর্ডারের আইটেম ও লাইভ অগ্রগতি')
+                          : t('Order Items', 'অর্ডারের আইটেম')}
+                      </span>
                     </h3>
-                    <span className="text-[11px] font-semibold text-[#434C5E]">
-                      {paymentInfo.methodLabel}
-                    </span>
-                  </div>
-
-                  <p className={`text-xs font-bold ${paymentInfo.statusLabel.tone}`}>
-                    {t(paymentInfo.statusLabel.en, paymentInfo.statusLabel.bn)}
-                  </p>
-
-                  <div className="space-y-2 pt-1 tabular-nums">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#434C5E]">{t('Order Total', 'সর্বমোট মূল্য')}</span>
-                      <span className="font-mono font-bold text-[#1E2530]">
-                        {formatPrice(paymentInfo.grandTotal)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#434C5E]">{t('Delivery Charge', 'ডেলিভারি চার্জ')}</span>
-                      <span
-                        className={`font-mono font-semibold ${
-                          paymentInfo.deliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
-                        }`}
-                      >
-                        {paymentInfo.deliveryFee === 0
-                          ? t('FREE (৳0)', 'ফ্রি (৳০)')
-                          : formatPrice(paymentInfo.deliveryFee)}
-                      </span>
-                    </div>
-                    {paymentInfo.discountAmount > 0 && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[#434C5E]">
-                          {t('Discount', 'ডিসকাউন্ট')}
-                          {currentOrder.appliedPromoCode ? ` (${currentOrder.appliedPromoCode})` : ''}
-                        </span>
-                        <span className="font-mono font-semibold text-[#166534]">
-                          -{formatPrice(paymentInfo.discountAmount)}
-                        </span>
-                      </div>
-                    )}
-                    {paymentInfo.paidAmount > 0 && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[#434C5E]">{t('Paid Online', 'পরিশোধিত')}</span>
-                        <span className="font-mono font-semibold text-[#166534]">
-                          {formatPrice(paymentInfo.paidAmount)}
-                        </span>
-                      </div>
-                    )}
-                    <div className="pt-2 border-t border-[#DCE0E6] flex items-center justify-between gap-2 text-sm">
-                      <span className="font-bold text-[#1E2530]">
-                        {paymentInfo.balanceDue === 0
-                          ? t('Balance Due', 'বকেয়া')
-                          : paymentInfo.canRetryOnline
-                          ? t('Payable Now', 'এখন প্রদেয়')
-                          : t('Due on Delivery', 'ডেলিভারিতে প্রদেয়')}
-                      </span>
-                      <span className="font-mono font-bold text-[#2C3A52]">
-                        {formatPrice(
-                          paymentInfo.canRetryOnline
-                            ? paymentInfo.payableNow
-                            : paymentInfo.balanceDue
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-semibold text-[#434C5E] tabular-nums">
+                        {t(
+                          `${currentOrder.items.length} ${currentOrder.items.length === 1 ? 'item' : 'items'}`,
+                          `${fmtNum(currentOrder.items.length)}টি আইটেম`
                         )}
                       </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#434C5E] lg:hidden transition-transform ${
+                          mobileSections.items ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  <div
+                    className={`${
+                      mobileSections.items ? 'block' : 'hidden'
+                    } lg:block px-3.5 pb-3.5 sm:px-5 sm:pb-5 pt-3 border-t border-[#DCE0E6] space-y-3.5`}
+                  >
+                    {resolvedOrderType === 'combined_order' && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[#2C3A52]">
+                          {currentOrder.deliveryPreference === 'split'
+                            ? hasAccessoriesItems && !hasClothesItems
+                              ? t('Accessories Delivered First', 'অ্যাক্সেসরিজ আগে ডেলিভারি')
+                              : t('Ready-Made Delivered First', 'রেডিমেড আগে ডেলিভারি')
+                            : t('Delivered Together', 'একসাথে ডেলিভারি')}
+                        </span>
+                      </div>
+                    )}
+
+                    {resolvedOrderType === 'combined_order' && currentOrder.deliveryPreference === 'split' && (
+                      <p className="text-xs text-[#434C5E] bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl px-3 py-2 leading-relaxed">
+                        {hasAccessoriesItems && !hasClothesItems
+                          ? t(
+                              'Your accessories ship first (1–2 days). Your custom tailored items will be delivered as soon as workshop stitching finishes.',
+                              'আপনার অ্যাক্সেসরিজ আগে (১–২ দিনে) ডেলিভারি হবে এবং সেলাই করা পোশাক ওয়ার্কশপের কাজ শেষ হলে পাঠানো হবে।'
+                            )
+                          : t(
+                              'Your ready items ship first (1–2 days). Your custom tailored items will be delivered as soon as workshop stitching finishes.',
+                              'আপনার রেডিমেড আইটেম আগে (১–২ দিনে) ডেলিভারি হবে এবং সেলাই করা পোশাক ওয়ার্কশপের কাজ শেষ হলে পাঠানো হবে।'
+                            )}
+                      </p>
+                    )}
+
+                    {currentOrder.pickupSchedule && (
+                      <div className="px-3 py-2 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs text-[#1E2530] flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-[#2C3A52]" />
+                          <span>{t('Pickup Scheduled', 'পিকআপ নির্ধারিত')}</span>
+                        </span>
+                        <span className="text-[#434C5E] tabular-nums">
+                          {currentOrder.pickupSchedule.pickupDate} · {currentOrder.pickupSchedule.pickupSlot}
+                          {currentOrder.pickupSchedule.pickupArea
+                            ? ` · ${currentOrder.pickupSchedule.pickupArea}`
+                            : ''}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="divide-y divide-[#EFECE6]">
+                      {currentOrder.items.map((item: any, idx: number) => {
+                        const isTailored = item.item_type === 'tailored' || Boolean(item.tailor_details);
+                        const isAccessory = !isTailored && item.department === 'accessories';
+                        const isOwnFab =
+                          isTailored && item.tailor_details?.fabricSource === 'customer_provided';
+                        const matchedChild = isTailored
+                          ? (currentOrder.childTailoringOrders || []).find(
+                              (c) =>
+                                c.orderNumber === `${currentOrder.orderNumber}-T${idx + 1}` ||
+                                c.garmentNameEn === item.product_name_en
+                            )
+                          : null;
+                        const childStageMeta = matchedChild
+                          ? getStageMeta(matchedChild.currentStage)
+                          : null;
+                        const displaySize =
+                          item.selected_size && !(isAccessory && item.selected_size === 'Standard')
+                            ? item.selected_size
+                            : '';
+
+                        return (
+                          <div
+                            key={item.id || idx}
+                            className="py-2.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                          >
+                            <div className="flex items-start gap-3 min-w-0">
+                              {item.product_image ? (
+                                <img
+                                  src={item.product_image}
+                                  alt={item.product_name_en}
+                                  className="w-11 h-12 sm:w-12 sm:h-14 rounded-lg object-cover border border-[#DCE0E6] shrink-0 bg-[#EFECE6]"
+                                  referrerPolicy="no-referrer"
+                                />
+                              ) : (
+                                <div className="w-11 h-12 sm:w-12 sm:h-14 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] flex items-center justify-center shrink-0">
+                                  {isTailored ? (
+                                    <Scissors className="w-4 h-4 text-[#2C3A52]" />
+                                  ) : isAccessory ? (
+                                    <ShoppingBag className="w-4 h-4 text-[#2C3A52]" />
+                                  ) : (
+                                    <Shirt className="w-4 h-4 text-[#2C3A52]" />
+                                  )}
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <p className="text-[11px] font-semibold text-[#2C3A52]">
+                                  {isTailored
+                                    ? isOwnFab
+                                      ? t('Own Fabric Stitching', 'নিজস্ব কাপড়ে সেলাই')
+                                      : t('Store Fabric Stitching', 'স্টোর কাপড়ে সেলাই')
+                                    : isAccessory
+                                    ? t('Accessories', 'অ্যাক্সেসরিজ')
+                                    : t('Ready-Made', 'রেডিমেড পোশাক')}
+                                </p>
+                                <p className="text-xs sm:text-sm font-bold text-[#1E2530] truncate">
+                                  {t(item.product_name_en, item.product_name_bn || item.product_name_en)}
+                                </p>
+                                <p className="text-xs text-[#434C5E] tabular-nums">
+                                  {[
+                                    displaySize,
+                                    item.selected_color,
+                                    `${t('Qty', 'পরিমাণ')} ${fmtNum(item.quantity || 1)}`,
+                                    formatPrice(Number(item.total_price || 0)),
+                                  ]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="sm:text-right shrink-0 pl-14 sm:pl-0">
+                              {isTailored && childStageMeta ? (
+                                <div className="space-y-0.5">
+                                  <p className="text-xs font-bold text-[#2C3A52]">
+                                    {t(childStageMeta.stageTitleEn, childStageMeta.stageTitleBn)}
+                                  </p>
+                                  {matchedChild?.orderNumber && (
+                                    <p className="text-[11px] font-mono text-[#434C5E]">
+                                      {matchedChild.orderNumber}
+                                    </p>
+                                  )}
+                                </div>
+                              ) : (
+                                <p className="text-xs font-semibold text-[#434C5E]">
+                                  {activeStageMeta
+                                    ? t(activeStageMeta.labelEn, activeStageMeta.labelBn)
+                                    : t(
+                                        getStageMeta(currentOrder.currentStage).stageTitleEn,
+                                        getStageMeta(currentOrder.currentStage).stageTitleBn
+                                      )}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Right Column: Collapsible Payment & Balance + Collapsible Delivery Details + Clean 2-Button Helpline */}
+            <div className="space-y-3.5 sm:space-y-5">
+              {/* Payment & Balance Summary Card (Collapsible on mobile; Pay Now always visible) */}
+              {paymentInfo && (
+                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden text-xs">
+                  <button
+                    type="button"
+                    onClick={() => toggleMobileSection('payment')}
+                    aria-expanded={mobileSections.payment}
+                    className="w-full px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between gap-2 text-left cursor-pointer lg:cursor-default"
+                  >
+                    <h3 className="text-sm font-bold text-[#1E2530] flex items-center gap-2 min-w-0">
+                      <CreditCard className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                      <span className="truncate">{t('Payment & Balance', 'পেমেন্ট ও বকেয়া হিসাব')}</span>
+                    </h3>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-xs font-bold font-mono tabular-nums ${
+                          paymentInfo.balanceDue === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                        }`}
+                      >
+                        {paymentInfo.balanceDue === 0
+                          ? t('Paid', 'পরিশোধিত')
+                          : `${t('Due', 'বকেয়া')} ${formatPrice(
+                              paymentInfo.canRetryOnline
+                                ? paymentInfo.payableNow
+                                : paymentInfo.balanceDue
+                            )}`}
+                      </span>
+                      <ChevronDown
+                        className={`w-4 h-4 text-[#434C5E] lg:hidden transition-transform ${
+                          mobileSections.payment ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </div>
+                  </button>
+
+                  <div
+                    className={`${
+                      mobileSections.payment ? 'block' : 'hidden'
+                    } lg:block px-3.5 pb-3.5 sm:px-5 sm:pb-5 pt-3 border-t border-[#DCE0E6] space-y-3`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <p className={`text-xs font-bold ${paymentInfo.statusLabel.tone}`}>
+                        {t(paymentInfo.statusLabel.en, paymentInfo.statusLabel.bn)}
+                      </p>
+                      <span className="text-[11px] font-semibold text-[#434C5E]">
+                        {paymentInfo.methodLabel}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5 tabular-nums">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#434C5E]">{t('Order Total', 'সর্বমোট মূল্য')}</span>
+                        <span className="font-mono font-bold text-[#1E2530]">
+                          {formatPrice(paymentInfo.grandTotal)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#434C5E]">{t('Delivery Charge', 'ডেলিভারি চার্জ')}</span>
+                        <span
+                          className={`font-mono font-semibold ${
+                            paymentInfo.deliveryFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
+                          }`}
+                        >
+                          {paymentInfo.deliveryFee === 0
+                            ? t('FREE (৳0)', 'ফ্রি (৳০)')
+                            : formatPrice(paymentInfo.deliveryFee)}
+                        </span>
+                      </div>
+                      {paymentInfo.discountAmount > 0 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[#434C5E]">
+                            {t('Discount', 'ডিসকাউন্ট')}
+                            {currentOrder.appliedPromoCode ? ` (${currentOrder.appliedPromoCode})` : ''}
+                          </span>
+                          <span className="font-mono font-semibold text-[#166534]">
+                            -{formatPrice(paymentInfo.discountAmount)}
+                          </span>
+                        </div>
+                      )}
+                      {paymentInfo.paidAmount > 0 && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[#434C5E]">{t('Paid Online', 'পরিশোধিত')}</span>
+                          <span className="font-mono font-semibold text-[#166534]">
+                            {formatPrice(paymentInfo.paidAmount)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="pt-2 border-t border-[#DCE0E6] flex items-center justify-between gap-2 text-sm">
+                        <span className="font-bold text-[#1E2530]">
+                          {paymentInfo.balanceDue === 0
+                            ? t('Balance Due', 'বকেয়া')
+                            : paymentInfo.canRetryOnline
+                            ? t('Payable Now', 'এখন প্রদেয়')
+                            : t('Due on Delivery', 'ডেলিভারিতে প্রদেয়')}
+                        </span>
+                        <span className="font-mono font-bold text-[#2C3A52]">
+                          {formatPrice(
+                            paymentInfo.canRetryOnline
+                              ? paymentInfo.payableNow
+                              : paymentInfo.balanceDue
+                          )}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
                   {paymentInfo.canRetryOnline && (
-                    <button
-                      type="button"
-                      onClick={handleRetryOnlinePayment}
-                      disabled={isRetryingPayment}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                    >
-                      {isRetryingPayment ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <CreditCard className="w-4 h-4" />
-                      )}
-                      <span>
-                        {isRetryingPayment
-                          ? t('Connecting...', 'সংযোগ হচ্ছে...')
-                          : t(
-                              `Pay Now (${formatPrice(paymentInfo.payableNow)})`,
-                              `এখনই পেমেন্ট করুন (${formatPrice(paymentInfo.payableNow)})`
-                            )}
-                      </span>
-                    </button>
+                    <div className="px-3.5 pb-3.5 sm:px-5 sm:pb-5 pt-0">
+                      <button
+                        type="button"
+                        onClick={handleRetryOnlinePayment}
+                        disabled={isRetryingPayment}
+                        className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {isRetryingPayment ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <CreditCard className="w-4 h-4" />
+                        )}
+                        <span>
+                          {isRetryingPayment
+                            ? t('Connecting...', 'সংযোগ হচ্ছে...')
+                            : t(
+                                `Pay Now (${formatPrice(paymentInfo.payableNow)})`,
+                                `এখনই পেমেন্ট করুন (${formatPrice(paymentInfo.payableNow)})`
+                              )}
+                        </span>
+                      </button>
+                    </div>
                   )}
                 </div>
               )}
 
-              {/* Delivery, Courier & Address Details Card */}
-              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 shadow-xs space-y-3.5 text-xs">
-                <h3 className="text-sm font-bold text-[#1E2530] flex items-center gap-2 pb-2.5 border-b border-[#DCE0E6]">
-                  <MapPin className="w-4 h-4 text-[#2C3A52]" />
-                  <span>{t('Delivery & Order Details', 'ডেলিভারি ও ঠিকানার বিবরণ')}</span>
-                </h3>
-
-                {currentOrder.fabricDetails && (
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="text-[#434C5E] shrink-0">{t('Fabric:', 'কাপড়:')}</span>
-                    <span className="font-semibold text-[#1E2530] text-right break-words">
-                      {fmtNum(currentOrder.fabricDetails.lengthGaz || 0)} {t('Gaz', 'গজ')}
-                      {currentOrder.fabricDetails.fabricType
-                        ? ` · ${currentOrder.fabricDetails.fabricType}`
-                        : ''}
+              {/* Delivery, Courier & Address Details Card (Collapsible on mobile) */}
+              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden text-xs">
+                <button
+                  type="button"
+                  onClick={() => toggleMobileSection('delivery')}
+                  aria-expanded={mobileSections.delivery}
+                  className="w-full px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between gap-2 text-left cursor-pointer lg:cursor-default"
+                >
+                  <h3 className="text-sm font-bold text-[#1E2530] flex items-center gap-2 min-w-0">
+                    <MapPin className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                    <span className="truncate">
+                      {t('Delivery & Address', 'ডেলিভারি ও ঠিকানার বিবরণ')}
                     </span>
+                  </h3>
+                  <div className="flex items-center gap-2 shrink-0 max-w-[45%]">
+                    {activeAddressPreview && (
+                      <span className="text-[11px] font-medium text-[#434C5E] truncate lg:hidden">
+                        {activeAddressPreview}
+                      </span>
+                    )}
+                    <ChevronDown
+                      className={`w-4 h-4 text-[#434C5E] shrink-0 lg:hidden transition-transform ${
+                        mobileSections.delivery ? 'rotate-180' : ''
+                      }`}
+                    />
                   </div>
-                )}
+                </button>
 
-                {currentOrder.deliverySameAsPickup === false && currentOrder.deliveryAddress ? (
-                  <div className="space-y-3 pt-1">
+                <div
+                  className={`${
+                    mobileSections.delivery ? 'block' : 'hidden'
+                  } lg:block px-3.5 pb-3.5 sm:px-5 sm:pb-5 pt-3 border-t border-[#DCE0E6] space-y-3`}
+                >
+                  {currentOrder.fabricDetails && (
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-[#434C5E] shrink-0">{t('Fabric:', 'কাপড়:')}</span>
+                      <span className="font-semibold text-[#1E2530] text-right break-words">
+                        {fmtNum(currentOrder.fabricDetails.lengthGaz || 0)} {t('Gaz', 'গজ')}
+                        {currentOrder.fabricDetails.fabricType
+                          ? ` · ${currentOrder.fabricDetails.fabricType}`
+                          : ''}
+                      </span>
+                    </div>
+                  )}
+
+                  {currentOrder.deliverySameAsPickup === false && currentOrder.deliveryAddress ? (
+                    <div className="space-y-2.5">
+                      <div className="space-y-0.5">
+                        <span className="text-[11px] font-semibold text-[#434C5E] block">
+                          {t('Pickup Address', 'পিকআপ ঠিকানা')}
+                        </span>
+                        <p className="font-medium text-[#1E2530] leading-relaxed">
+                          {(() => {
+                            const pickupGeo = formatDistrictThanaLabel(
+                              currentOrder.pickupAddress?.district || currentOrder.pickupAddress?.division,
+                              currentOrder.pickupAddress?.thana,
+                              lang
+                            );
+                            const areaVal = currentOrder.pickupAddress?.area;
+                            return [
+                              currentOrder.pickupAddress?.streetAddress,
+                              areaVal && areaVal.toLowerCase() !== (pickupGeo.thanaLabel || '').toLowerCase()
+                                ? areaVal
+                                : '',
+                              pickupGeo.thanaLabel || currentOrder.pickupAddress?.thana,
+                              pickupGeo.districtLabel ||
+                                currentOrder.pickupAddress?.district ||
+                                currentOrder.pickupAddress?.division,
+                            ]
+                              .filter(Boolean)
+                              .join(', ');
+                          })()}
+                        </p>
+                      </div>
+                      <div className="space-y-0.5 pt-2 border-t border-[#EFECE6]">
+                        <span className="text-[11px] font-semibold text-[#434C5E] block">
+                          {t('Delivery Address', 'ডেলিভারি ঠিকানা')}
+                        </span>
+                        <p className="font-bold text-[#1E2530]">
+                          {currentOrder.deliveryAddress.fullName}
+                          {currentOrder.deliveryAddress.phone
+                            ? ` · ${currentOrder.deliveryAddress.phone}`
+                            : ''}
+                        </p>
+                        <p className="text-[#434C5E] leading-relaxed">
+                          {(() => {
+                            const delGeo = formatDistrictThanaLabel(
+                              currentOrder.deliveryAddress.district || currentOrder.deliveryAddress.division,
+                              currentOrder.deliveryAddress.thana,
+                              lang
+                            );
+                            const areaVal = currentOrder.deliveryAddress.area;
+                            return [
+                              currentOrder.deliveryAddress.streetAddress,
+                              areaVal && areaVal.toLowerCase() !== (delGeo.thanaLabel || '').toLowerCase()
+                                ? areaVal
+                                : '',
+                              delGeo.thanaLabel || currentOrder.deliveryAddress.thana,
+                              delGeo.districtLabel ||
+                                currentOrder.deliveryAddress.district ||
+                                currentOrder.deliveryAddress.division,
+                            ]
+                              .filter(Boolean)
+                              .join(', ');
+                          })()}
+                        </p>
+                      </div>
+                    </div>
+                  ) : (
                     <div className="space-y-0.5">
                       <span className="text-[11px] font-semibold text-[#434C5E] block">
-                        {t('Pickup Address', 'পিকআপ ঠিকানা')}
+                        {hasPickupStages
+                          ? t('Pickup & Delivery Address', 'পিকআপ ও ডেলিভারি ঠিকানা')
+                          : t('Delivery Address', 'ডেলিভারি ঠিকানা')}
                       </span>
                       <p className="font-medium text-[#1E2530] leading-relaxed">
                         {(() => {
-                          const pickupGeo = formatDistrictThanaLabel(
-                            currentOrder.pickupAddress?.district || currentOrder.pickupAddress?.division,
-                            currentOrder.pickupAddress?.thana,
+                          const addr = currentOrder.deliveryAddress || currentOrder.pickupAddress;
+                          const geo = formatDistrictThanaLabel(
+                            addr?.district || addr?.division,
+                            addr?.thana,
                             lang
                           );
-                          const areaVal = currentOrder.pickupAddress?.area;
+                          const areaVal = addr?.area;
                           return [
-                            currentOrder.pickupAddress?.streetAddress,
-                            areaVal && areaVal.toLowerCase() !== (pickupGeo.thanaLabel || '').toLowerCase()
+                            addr?.streetAddress,
+                            areaVal && areaVal.toLowerCase() !== (geo.thanaLabel || '').toLowerCase()
                               ? areaVal
                               : '',
-                            pickupGeo.thanaLabel || currentOrder.pickupAddress?.thana,
-                            pickupGeo.districtLabel ||
-                              currentOrder.pickupAddress?.district ||
-                              currentOrder.pickupAddress?.division,
+                            geo.thanaLabel || addr?.thana,
+                            geo.districtLabel || addr?.district || addr?.division,
                           ]
                             .filter(Boolean)
                             .join(', ');
                         })()}
                       </p>
                     </div>
-                    <div className="space-y-0.5 pt-2 border-t border-[#EFECE6]">
+                  )}
+
+                  {currentOrder.courierName && (
+                    <div className="pt-2.5 border-t border-[#DCE0E6] space-y-1">
                       <span className="text-[11px] font-semibold text-[#434C5E] block">
-                        {t('Delivery Address', 'ডেলিভারি ঠিকানা')}
+                        {t('Courier Dispatch', 'কুরিয়ার তথ্য')}
                       </span>
-                      <p className="font-bold text-[#1E2530]">
-                        {currentOrder.deliveryAddress.fullName}
-                        {currentOrder.deliveryAddress.phone
-                          ? ` · ${currentOrder.deliveryAddress.phone}`
-                          : ''}
-                      </p>
-                      <p className="text-[#434C5E] leading-relaxed">
-                        {(() => {
-                          const delGeo = formatDistrictThanaLabel(
-                            currentOrder.deliveryAddress.district || currentOrder.deliveryAddress.division,
-                            currentOrder.deliveryAddress.thana,
-                            lang
-                          );
-                          const areaVal = currentOrder.deliveryAddress.area;
-                          return [
-                            currentOrder.deliveryAddress.streetAddress,
-                            areaVal && areaVal.toLowerCase() !== (delGeo.thanaLabel || '').toLowerCase()
-                              ? areaVal
-                              : '',
-                            delGeo.thanaLabel || currentOrder.deliveryAddress.thana,
-                            delGeo.districtLabel ||
-                              currentOrder.deliveryAddress.district ||
-                              currentOrder.deliveryAddress.division,
-                          ]
-                            .filter(Boolean)
-                            .join(', ');
-                        })()}
-                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#1E2530] break-all">
+                          {currentOrder.courierName}
+                          {currentOrder.courierTrackingNumber
+                            ? ` · ${currentOrder.courierTrackingNumber}`
+                            : ''}
+                        </span>
+                        {currentOrder.courierTrackingNumber && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopyText(
+                                currentOrder.courierTrackingNumber || '',
+                                'courier-track',
+                                'Tracking number',
+                                'ট্র্যাকিং নম্বর'
+                              )
+                            }
+                            className="min-h-[32px] px-2 py-1 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                          >
+                            {copiedKey === 'courier-track' ? (
+                              <Check className="w-3 h-3 text-[#166534]" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            <span>{t('Copy', 'কপি')}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <div className="space-y-0.5">
-                    <span className="text-[11px] font-semibold text-[#434C5E] block">
-                      {hasPickupStages
-                        ? t('Pickup & Delivery Address', 'পিকআপ ও ডেলিভারি ঠিকানা')
-                        : t('Delivery Address', 'ডেলিভারি ঠিকানা')}
-                    </span>
-                    <p className="font-medium text-[#1E2530] leading-relaxed">
-                      {(() => {
-                        const addr = currentOrder.deliveryAddress || currentOrder.pickupAddress;
-                        const geo = formatDistrictThanaLabel(
-                          addr?.district || addr?.division,
-                          addr?.thana,
-                          lang
-                        );
-                        const areaVal = addr?.area;
-                        return [
-                          addr?.streetAddress,
-                          areaVal && areaVal.toLowerCase() !== (geo.thanaLabel || '').toLowerCase()
-                            ? areaVal
-                            : '',
-                          geo.thanaLabel || addr?.thana,
-                          geo.districtLabel || addr?.district || addr?.division,
-                        ]
-                          .filter(Boolean)
-                          .join(', ');
-                      })()}
-                    </p>
-                  </div>
-                )}
+                  )}
 
-                {currentOrder.courierName && (
-                  <div className="pt-2.5 border-t border-[#DCE0E6] space-y-1">
-                    <span className="text-[11px] font-semibold text-[#434C5E] block">
-                      {t('Courier Dispatch', 'কুরিয়ার তথ্য')}
-                    </span>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-[#1E2530]">
-                        {currentOrder.courierName}
-                        {currentOrder.courierTrackingNumber
-                          ? ` · ${currentOrder.courierTrackingNumber}`
-                          : ''}
-                      </span>
-                      {currentOrder.courierTrackingNumber && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyText(
-                              currentOrder.courierTrackingNumber || '',
-                              'courier-track',
-                              'Tracking number',
-                              'ট্র্যাকিং নম্বর'
-                            )
-                          }
-                          className="min-h-[32px] px-2 py-1 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-[11px] font-semibold flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
-                        >
-                          {copiedKey === 'courier-track' ? (
-                            <Check className="w-3 h-3 text-[#166534]" />
-                          ) : (
-                            <Copy className="w-3 h-3" />
-                          )}
-                          <span>{t('Copy', 'কপি')}</span>
-                        </button>
-                      )}
+                  {/* Read-only assigned rider info when assigned */}
+                  {currentOrder.assignedDeliveryMan?.name && (
+                    <div className="pt-2.5 border-t border-[#DCE0E6] flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-full bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] font-bold flex items-center justify-center shrink-0">
+                        <User className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] text-[#434C5E]">
+                          {t('Assigned Delivery Rider', 'নির্ধারিত ডেলিভারি রাইডার')}
+                        </p>
+                        <p className="text-xs font-bold text-[#1E2530] truncate">
+                          {currentOrder.assignedDeliveryMan.name}
+                          {currentOrder.assignedDeliveryMan.vehicleNumber
+                            ? ` · ${currentOrder.assignedDeliveryMan.vehicleNumber}`
+                            : ''}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                )}
-
-                {/* Read-only assigned rider info when assigned (no fake call/SMS controls) */}
-                {currentOrder.assignedDeliveryMan?.name && (
-                  <div className="pt-2.5 border-t border-[#DCE0E6] flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] font-bold flex items-center justify-center shrink-0">
-                      <User className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[11px] text-[#434C5E]">
-                        {t('Assigned Delivery Rider', 'নির্ধারিত ডেলিভারি রাইডার')}
-                      </p>
-                      <p className="text-xs font-bold text-[#1E2530] truncate">
-                        {currentOrder.assignedDeliveryMan.name}
-                        {currentOrder.assignedDeliveryMan.vehicleNumber
-                          ? ` · ${currentOrder.assignedDeliveryMan.vehicleNumber}`
-                          : ''}
-                      </p>
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
 
-              {/* Shop Helpline Support Card (Single clean real phone contact) */}
-              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 shadow-xs space-y-3 text-xs">
-                <div className="flex items-center gap-2 text-[#1E2530] font-bold text-sm">
-                  <Phone className="w-4 h-4 text-[#2C3A52]" />
-                  <span>{t('Shop Helpline', 'শপ হেল্পলাইন')}</span>
+              {/* Shop Helpline Support Card (Clean 2-button mobile layout + inline copy icon) */}
+              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-2.5 sm:space-y-3 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-[#1E2530] font-bold text-sm">
+                    <Phone className="w-4 h-4 text-[#2C3A52]" />
+                    <span>{t('Shop Helpline', 'শপ হেল্পলাইন')}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono tabular-nums text-xs font-semibold text-[#2C3A52]">
+                      {shopHelplineNumber}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopyText(
+                          shopHelplineNumber,
+                          'helpline',
+                          'Helpline number',
+                          'হেল্পলাইন নম্বর'
+                        )
+                      }
+                      className="w-7 h-7 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                      aria-label={t('Copy helpline number', 'হেল্পলাইন নম্বর কপি করুন')}
+                    >
+                      {copiedKey === 'helpline' ? (
+                        <Check className="w-3.5 h-3.5 text-[#166534]" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 text-[#434C5E]" />
+                      )}
+                    </button>
+                  </div>
                 </div>
+
                 <p className="text-[#434C5E] leading-relaxed">
-                  {t(
-                    'Need help with delivery timing, address updates, or alterations? Call our shop helpline with your Order ID.',
-                    'ডেলিভারি সময়, ঠিকানা বা অলটারেশন সংক্রান্ত যেকোনো সহায়তার জন্য আপনার অর্ডার নম্বরসহ আমাদের শপ হেল্পলাইনে কল করুন।'
-                  )}
+                  {resolvedOrderType === 'ready_made'
+                    ? t(
+                        'Need help with delivery timing or address updates? Reach out to our shop helpline with your Order ID.',
+                        'ডেলিভারি সময় বা ঠিকানা সংক্রান্ত যেকোনো সহায়তার জন্য আপনার অর্ডার নম্বরসহ আমাদের শপ হেল্পলাইনে যোগাযোগ করুন।'
+                      )
+                    : t(
+                        'Need help with delivery timing, address updates, or alterations? Call our shop helpline with your Order ID.',
+                        'ডেলিভারি সময়, ঠিকানা বা অলটারেশন সংক্রান্ত যেকোনো সহায়তার জন্য আপনার অর্ডার নম্বরসহ আমাদের শপ হেল্পলাইনে যোগাযোগ করুন।'
+                      )}
                 </p>
+
                 {currentOrder &&
                   !isDemoOrder &&
                   !isCancelledOrder &&
                   normalizedCurrentStage !== 'delivered' &&
                   cancelEligibility &&
                   !cancelEligibility.canCancel && (
-                    <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[11px] text-[#434C5E] leading-relaxed">
+                    <div className="p-2.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[11px] text-[#434C5E] leading-relaxed">
                       <p className="font-semibold text-[#1E2530] mb-0.5">
                         {t('Need to change or cancel?', 'পরিবর্তন বা বাতিল করতে চান?')}
                       </p>
@@ -1959,51 +2126,35 @@ export const OrderTracker: React.FC = () => {
                     </div>
                   )}
 
-                <div className="flex items-center justify-between gap-2 pt-1">
+                <div
+                  className={`grid gap-2 pt-0.5 ${
+                    shopWhatsappLink ? 'grid-cols-2' : 'grid-cols-1'
+                  }`}
+                >
                   <a
                     href={`tel:${shopHelplineDial}`}
-                    className="flex-1 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-2 transition-colors whitespace-nowrap font-mono tabular-nums"
+                    className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                   >
                     <Phone className="w-3.5 h-3.5 shrink-0" />
-                    <span>{shopHelplineNumber}</span>
+                    <span>{t('Call Helpline', 'কল করুন')}</span>
                   </a>
                   {shopWhatsappLink && (
                     <a
                       href={shopWhatsappLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 whitespace-nowrap"
+                      className="min-h-[42px] px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                     >
-                      <MessageCircle className="w-3.5 h-3.5" />
+                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                       <span>WhatsApp</span>
                     </a>
                   )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleCopyText(
-                        shopHelplineNumber,
-                        'helpline',
-                        'Helpline number',
-                        'হেল্পলাইন নম্বর'
-                      )
-                    }
-                    className="min-h-[44px] px-3 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
-                    aria-label={t('Copy helpline number', 'হেল্পলাইন নম্বর কপি করুন')}
-                  >
-                    {copiedKey === 'helpline' ? (
-                      <Check className="w-3.5 h-3.5 text-[#166534]" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5 text-[#434C5E]" />
-                    )}
-                    <span>{copiedKey === 'helpline' ? t('Copied', 'কপি') : t('Copy', 'কপি')}</span>
-                  </button>
                 </div>
               </div>
 
               {/* 7-Day Free Alteration Guarantee (Tailored & Mixed Orders ONLY) */}
               {resolvedOrderType !== 'ready_made' && (
-                <div className="bg-[#F6F4EF] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-2.5 text-xs">
+                <div className="bg-[#F6F4EF] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-5 space-y-2 text-xs">
                   <div className="flex items-center gap-2 text-[#1E2530] font-bold text-sm">
                     <ShieldCheck className="w-4 h-4 text-[#2C3A52]" />
                     <span>{t('7-Day Free Alteration Guarantee', '৭ দিনের ফ্রি অলটারেশন নিশ্চয়তা')}</span>

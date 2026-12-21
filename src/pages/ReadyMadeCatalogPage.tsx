@@ -622,7 +622,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
     setOnlyInStock(false);
     setOnlyOnSale(false);
     setSortBy('featured');
-    replaceUrl('/ready-made');
+    replaceUrl(basePath);
   };
 
   const drawerActiveCount =
@@ -656,9 +656,15 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
     });
 
     if (selectedSize) {
+      const displaySizeLabel =
+        selectedSize === 'Standard'
+          ? t('Standard', 'স্ট্যান্ডার্ড')
+          : selectedSize === 'Free / Standard'
+          ? t('Free / Standard', 'ফ্রি / স্ট্যান্ডার্ড')
+          : selectedSize;
       pills.push({
         key: 'size',
-        label: `${t('Size:', 'সাইজ:')} ${selectedSize}`,
+        label: `${isAccessories ? t('Option:', 'অপশন:') : t('Size:', 'সাইজ:')} ${displaySizeLabel}`,
         onRemove: () => setSelectedSize(''),
       });
     }
@@ -728,13 +734,13 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
   ]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-6 sm:space-y-8 pb-28 sm:pb-24">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3 sm:py-6 space-y-4 sm:space-y-8 pb-28 sm:pb-24">
       {/* Filter and Search Controls */}
       <div className="space-y-2">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-1.5 sm:gap-2 bg-cream-50 p-1.5 sm:px-3 sm:py-2 rounded-xl border border-cream-300 shadow-xs">
-          {/* Primary Gender Switcher Tabs (Clothes) or Department Title (Accessories) */}
+          {/* Primary Gender Switcher Tabs (Clothes) or Department Title (Accessories — desktop inline, compact on mobile) */}
           {isAccessories ? (
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-cream-200 border border-cream-300 shrink-0">
+            <div className="hidden lg:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-cream-200 border border-cream-300 shrink-0">
               <Briefcase className="w-3.5 h-3.5 text-purple-950 shrink-0" />
               <span className="text-xs font-bold text-purple-950 whitespace-nowrap">
                 {t('Accessories', 'অ্যাক্সেসরিজ')}
@@ -924,7 +930,11 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
         <div
           className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs"
           role="group"
-          aria-label="রেডিমেড ক্যাটাগরি ফিল্টার"
+          aria-label={
+            isAccessories
+              ? t('Accessories category filter', 'অ্যাক্সেসরিজ ক্যাটাগরি ফিল্টার')
+              : t('Ready-made category filter', 'রেডিমেড ক্যাটাগরি ফিল্টার')
+          }
         >
           <span className="text-[11px] font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-1 flex items-center gap-1">
             <SlidersHorizontal className="w-3 h-3" />
@@ -993,7 +1003,9 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
             <div className="flex items-center justify-between border-b border-cream-200 pb-2">
               <span className="font-bold text-purple-950 text-xs uppercase tracking-wider flex items-center gap-1.5">
                 <SlidersHorizontal className="w-3.5 h-3.5" />
-                {t('Size, Color, Price & Offers', 'সাইজ, রঙ, দাম ও অফার ফিল্টার')}
+                {isAccessories
+                  ? t('Option, Color, Price & Offers', 'অপশন, রঙ, দাম ও অফার ফিল্টার')
+                  : t('Size, Color, Price & Offers', 'সাইজ, রঙ, দাম ও অফার ফিল্টার')}
               </span>
               {drawerActiveCount > 0 && (
                 <button
@@ -1012,11 +1024,13 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
               )}
             </div>
 
-            {/* Dynamic Cross-Filtered Size Chips inside Filter Panel */}
+            {/* Dynamic Cross-Filtered Size / Option Chips inside Filter Panel */}
             {visibleSizeFacets.length > 0 && (
               <div>
                 <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
-                  {t('Available Sizes:', 'সাইজ নির্বাচন করুন:')}
+                  {isAccessories
+                    ? t('Available Options / Sizes:', 'অপশন / সাইজ নির্বাচন করুন:')
+                    : t('Available Sizes:', 'সাইজ নির্বাচন করুন:')}
                 </span>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {visibleSizeFacets.map(({ size, count }) => {
@@ -1034,7 +1048,9 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                         }`}
                       >
                         <span>
-                          {size === 'Free / Standard'
+                          {size === 'Standard'
+                            ? t('Standard', 'স্ট্যান্ডার্ড')
+                            : size === 'Free / Standard'
                             ? t('Free / Standard', 'ফ্রি / স্ট্যান্ডার্ড')
                             : size === 'Kids'
                             ? t('Kids (2-9 Yrs)', 'ছোটদের (২-৯ বছর)')
@@ -1184,8 +1200,8 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
             <ActiveFilterBar
               shownCount={filteredProducts.length}
               totalCount={products.length}
-              itemLabelEn="ready-made garments"
-              itemLabelBn="টি রেডিমেড পোশাক"
+              itemLabelEn={isAccessories ? 'accessories' : 'ready-made garments'}
+              itemLabelBn={isAccessories ? 'টি অ্যাক্সেসরিজ' : 'টি রেডিমেড পোশাক'}
               pills={activeFilterPills}
               onResetAll={clearAllFilters}
               t={t}

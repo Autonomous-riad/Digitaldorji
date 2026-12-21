@@ -212,25 +212,37 @@ export const RegisterValidationSchema = z.object({
 });
 
 /**
- * Order Tracking Schema
+ * Order Tracking Schema (supports both English and Bangla messages)
  */
-export const TrackOrderValidationSchema = z.object({
-  orderNumber: z
-    .string()
-    .trim()
-    .min(3, { message: 'অর্ডার নম্বর লিখুন (যেমন: DB-2026-1234)' }),
-  phone: z
-    .string()
-    .transform((val) => {
-      const ascii = convertBengaliDigitsToAscii(val).replace(/[\s\-()]/g, '').trim();
-      if (/^8801[3-9]\d{8}$/.test(ascii)) return `+${ascii}`;
-      if (/^1[3-9]\d{8}$/.test(ascii)) return `0${ascii}`;
-      return ascii;
-    })
-    .refine((val) => bdPhoneRegex.test(val), {
-      message: 'অর্ডারের সাথে যুক্ত ১১ ডিজিটের ফোন নম্বর দিন',
-    }),
-});
+export function createTrackOrderValidationSchema(lang: 'en' | 'bn' = 'bn') {
+  return z.object({
+    orderNumber: z
+      .string()
+      .trim()
+      .min(3, {
+        message:
+          lang === 'bn'
+            ? 'অর্ডার নম্বর লিখুন (যেমন: DB-2026-1234 বা RM-...)'
+            : 'Enter your Order ID (e.g. DB-2026-1234 or RM-...)',
+      }),
+    phone: z
+      .string()
+      .transform((val) => {
+        const ascii = convertBengaliDigitsToAscii(val).replace(/[\s\-()]/g, '').trim();
+        if (/^8801[3-9]\d{8}$/.test(ascii)) return `+${ascii}`;
+        if (/^1[3-9]\d{8}$/.test(ascii)) return `0${ascii}`;
+        return ascii;
+      })
+      .refine((val) => bdPhoneRegex.test(val), {
+        message:
+          lang === 'bn'
+            ? 'অর্ডারের সাথে যুক্ত ১১ ডিজিটের মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)'
+            : 'Enter the 11-digit mobile number used for this order (e.g. 017XXXXXXXX)',
+      }),
+  });
+}
+
+export const TrackOrderValidationSchema = createTrackOrderValidationSchema('bn');
 
 /**
  * Helper to extract field errors cleanly

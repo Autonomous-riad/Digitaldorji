@@ -624,7 +624,7 @@ export const Header: React.FC<HeaderProps> = ({
                       }`}
                     >
                       <User className={`w-4 h-4 shrink-0 ${activeNav === 'login' ? 'text-[#2C3A52]' : 'text-[#5C6677]'}`} />
-                      <span className="truncate">{t('Sign in / Create Account', 'সাইন ইন / অ্যাকাউন্ট খুলুন')}</span>
+                      <span className="truncate">{t('Log in / Create Account', 'লগইন / অ্যাকাউন্ট খুলুন')}</span>
                     </button>
                   )}
                   <button

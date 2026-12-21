@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, AlertTriangle, Loader2, ShieldAlert } from 'lucide-react';
 import { CUSTOMER_CANCEL_REASONS } from '../../utils/orderCancelRules';
 
@@ -28,6 +28,17 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !submitting) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, submitting, onClose]);
+
   if (!isOpen) return null;
 
   const handleConfirm = async () => {
@@ -46,8 +57,10 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
       setCustomNote('');
       onClose();
     } catch (err: any) {
+      const serverBn = err?.data?.errorBn;
       setError(
-        err?.message ||
+        (lang === 'bn' && serverBn) ||
+          err?.message ||
           (lang === 'bn'
             ? 'অর্ডারটি বাতিল করা সম্ভব হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
             : 'Unable to cancel this order right now. Please try again.')
@@ -59,25 +72,30 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="cancel-order-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !submitting) {
+          onClose();
+        }
+      }}
     >
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl">
-        <div className="flex items-start justify-between border-b border-stone-200 bg-rose-50/70 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
+      <div className="w-full max-w-md max-h-[90vh] flex flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-xl">
+        <div className="flex items-start justify-between border-b border-stone-200 bg-rose-50/70 px-4 sm:px-6 py-3.5 sm:py-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
               <AlertTriangle className="h-5 w-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <h3
                 id="cancel-order-modal-title"
-                className="text-base font-bold text-slate-900"
+                className="text-sm sm:text-base font-bold text-slate-900"
               >
                 {lang === 'bn' ? 'অর্ডার বাতিল করুন' : 'Cancel Order'}
               </h3>
-              <p className="text-xs font-medium text-slate-600 tabular-nums">
+              <p className="text-xs font-medium text-slate-600 tabular-nums truncate">
                 #{orderNumber}
                 {garmentLabel ? ` • ${garmentLabel}` : ''}
               </p>
@@ -87,16 +105,16 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-slate-800"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-white hover:text-slate-800 cursor-pointer"
             aria-label={lang === 'bn' ? 'বন্ধ করুন' : 'Close'}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="space-y-4 px-6 py-5">
+        <div className="space-y-3.5 sm:space-y-4 px-4 sm:px-6 py-4 sm:py-5 overflow-y-auto flex-1">
           {hasPaidOnline && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs leading-relaxed text-amber-900">
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
               <div>
                 <p className="font-semibold">
@@ -125,7 +143,7 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
                 return (
                   <label
                     key={reason.id}
-                    className={`flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition ${
+                    className={`flex min-h-[42px] cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-xs sm:text-sm transition ${
                       isSelected
                         ? 'border-slate-900 bg-stone-50 font-medium text-slate-900'
                         : 'border-stone-200 text-slate-700 hover:border-stone-300'
@@ -137,7 +155,7 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
                       value={reason.id}
                       checked={isSelected}
                       onChange={() => setSelectedReasonId(reason.id)}
-                      className="h-4 w-4 accent-slate-900"
+                      className="h-4 w-4 accent-slate-900 shrink-0"
                     />
                     <span>{lang === 'bn' ? reason.labelBn : reason.labelEn}</span>
                   </label>
@@ -162,7 +180,7 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
                   ? 'আপনি চাইলে সংক্ষেপে বিস্তারিত লিখতে পারেন...'
                   : 'Add any brief note for our shop team...'
               }
-              className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
+              className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
             />
           </div>
 
@@ -172,12 +190,12 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
             </div>
           )}
 
-          <div className="flex flex-col-reverse gap-2.5 pt-1 sm:flex-row sm:justify-end">
+          <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="min-h-[44px] rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-stone-50"
+              className="min-h-[44px] rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-stone-50 cursor-pointer"
             >
               {lang === 'bn' ? 'অর্ডার রাখুন' : 'Keep Order'}
             </button>
@@ -185,7 +203,7 @@ export const CancelOrderModal: React.FC<CancelOrderModalProps> = ({
               type="button"
               onClick={handleConfirm}
               disabled={submitting}
-              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60"
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700 disabled:opacity-60 cursor-pointer"
             >
               {submitting ? (
                 <>

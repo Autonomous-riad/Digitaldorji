@@ -11,7 +11,8 @@ import {
   Truck,
   Calendar,
   Scissors,
-  Shirt
+  Shirt,
+  Briefcase
 } from 'lucide-react';
 import { ReadyMadeOrder } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
@@ -48,7 +49,26 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
 
   const hasReadyMade = order.items.some((i) => i.item_type !== 'tailored' && !i.tailor_details);
   const hasTailored = order.items.some((i) => i.item_type === 'tailored' || !!i.tailor_details);
+  const hasAccessories = order.items.some(
+    (i) => i.item_type !== 'tailored' && !i.tailor_details && i.department === 'accessories'
+  );
+  const hasClothes = order.items.some(
+    (i) => i.item_type !== 'tailored' && !i.tailor_details && i.department !== 'accessories'
+  );
   const isMixed = hasReadyMade && hasTailored;
+  const continueShoppingPath = hasAccessories && !hasClothes ? '/accessories' : '/ready-made';
+  const readyLabelEn =
+    hasAccessories && hasClothes
+      ? 'ready-made & accessories'
+      : hasAccessories
+      ? 'accessories'
+      : 'ready-made clothes';
+  const readyLabelBn =
+    hasAccessories && hasClothes
+      ? 'রেডিমেড ও অ্যাক্সেসরিজ'
+      : hasAccessories
+      ? 'অ্যাক্সেসরিজ'
+      : 'রেডিমেড পোশাক';
 
   const matchedDistrict = matchBangladeshDistrictByName(order.district);
   const isChattogram =
@@ -185,8 +205,8 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
             <p className="text-xs sm:text-sm text-[#434C5E] max-w-md mx-auto">
               {isMixed
                 ? t(
-                    'Thank you! Your ready-made clothes and custom tailoring items are confirmed under one unified order.',
-                    'ধন্যবাদ! আপনার রেডিমেড পোশাক এবং কাস্টম টেইলারিং আইটেমগুলো একই অর্ডারে নিশ্চিত করা হয়েছে।'
+                    `Thank you! Your ${readyLabelEn} and custom tailoring items are confirmed under one unified order.`,
+                    `ধন্যবাদ! আপনার ${readyLabelBn} এবং কাস্টম টেইলারিং আইটেমগুলো একই অর্ডারে নিশ্চিত করা হয়েছে।`
                   )
                 : t(
                     'Thank you for ordering with Digital Dorji. Your items are reserved and being prepared.',
@@ -247,7 +267,11 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                   <p>
                     <span>{t('Dispatch:', 'ডিসপ্যাচ:')}</span>{' '}
                     <span className="font-semibold text-[#2C3A52]">
-                      {t('Ready-Made First', 'রেডিমেড আগে')}
+                      {hasAccessories && !hasClothes
+                        ? t('Accessories First', 'অ্যাক্সেসরিজ আগে')
+                        : hasAccessories
+                        ? t('Ready Items First', 'রেডিমেড ও অ্যাক্সেসরিজ আগে')
+                        : t('Ready-Made First', 'রেডিমেড আগে')}
                     </span>
                   </p>
                 )}
@@ -282,7 +306,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
               <div className="divide-y divide-[#EFECE6] border border-[#DCE0E6] rounded-xl overflow-hidden">
                 {order.items.map((item, idx) => {
                   const isTailored = item.item_type === 'tailored' || !!item.tailor_details;
+                  const isAccessory = !isTailored && item.department === 'accessories';
                   const isOwnFabric = isTailored && item.tailor_details?.fabricSource === 'customer_provided';
+                  const displaySize =
+                    item.selected_size === 'Standard' ? t('Standard', 'স্ট্যান্ডার্ড') : item.selected_size;
                   return (
                     <div key={idx} className="p-3 bg-white flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -291,6 +318,11 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                           alt={item.product_name_en}
                           className="w-10 h-12 object-cover rounded-lg bg-[#EFECE6] shrink-0 border border-[#DCE0E6]"
                           referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            (e.target as HTMLImageElement).src = isAccessory
+                              ? '/images/accessories/wallet.jpg'
+                              : '/images/ready-made/panjabi-front.jpg';
+                          }}
                         />
                         <div className="min-w-0">
                           <p className="text-[10px] font-semibold text-[#2C3A52] flex items-center gap-1">
@@ -303,6 +335,11 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                                     : t('Store Fabric Stitching', 'স্টোর কাপড়ে সেলাই')}
                                 </span>
                               </>
+                            ) : isAccessory ? (
+                              <>
+                                <Briefcase className="w-2.5 h-2.5" />
+                                <span>{t('Accessories', 'অ্যাক্সেসরিজ')}</span>
+                              </>
                             ) : (
                               <>
                                 <Shirt className="w-2.5 h-2.5" />
@@ -314,7 +351,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                             {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
                           </p>
                           <p className="text-[11px] text-[#434C5E] tabular-nums">
-                            {item.selected_size}
+                            {displaySize}
                             {item.selected_color ? ` · ${item.selected_color}` : ''} · {t('Qty:', 'পরিমাণ:')} {item.quantity}
                           </p>
                         </div>
@@ -343,7 +380,11 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
               <div className="flex justify-between text-[#434C5E]">
                 <span>
                   {isMixed && order.delivery_preference === 'split'
-                    ? t('Delivery Fee (Ready-Made First)', 'ডেলিভারি ফি (রেডিমেড আগে)')
+                    ? hasAccessories && !hasClothes
+                      ? t('Delivery Fee (Accessories First)', 'ডেলিভারি ফি (অ্যাক্সেসরিজ আগে)')
+                      : hasAccessories
+                      ? t('Delivery Fee (Ready Items First)', 'ডেলিভারি ফি (রেডিমেড ও অ্যাক্সেসরিজ আগে)')
+                      : t('Delivery Fee (Ready-Made First)', 'ডেলিভারি ফি (রেডিমেড আগে)')
                     : t('Single Delivery Fee', 'একক ডেলিভারি ফি')}
                 </span>
                 <span className="font-mono">
@@ -414,7 +455,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                 type="button"
                 onClick={() => {
                   onClose();
-                  navigate('/ready-made');
+                  navigate(continueShoppingPath);
                 }}
                 className="min-h-[44px] flex items-center justify-center gap-1 px-4 py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-bold transition-colors cursor-pointer"
               >

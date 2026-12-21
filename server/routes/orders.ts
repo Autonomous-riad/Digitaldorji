@@ -21,6 +21,7 @@ import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
 import { calculateDirectShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
+import { mapReadyMadeStatusToStage } from '../../src/utils/orderStageMeta';
 
 export const ordersRouter = Router();
 
@@ -1058,7 +1059,9 @@ function handleTrackOrder(req: Request, res: Response) {
 
   if (!orderIdQuery.trim() || !phoneQuery.trim()) {
     return res.status(400).json({
-      error: 'Both Order ID / Number and Customer Phone Number are required to track an order.'
+      error: 'Both Order ID / Number and Customer Phone Number are required to track an order.',
+      errorBn: 'অর্ডার ট্র্যাক করতে অর্ডার নম্বর এবং মোবাইল নম্বর উভয়ই প্রয়োজন।',
+      code: 'MISSING_TRACK_FIELDS',
     });
   }
 
@@ -1090,20 +1093,23 @@ function handleTrackOrder(req: Request, res: Response) {
       if (!phoneMatches) {
         return res.status(403).json({
           error: 'Security Verification Failed: The phone number entered does not match the contact number for this Order ID.',
+          errorBn: 'নিরাপত্তা যাচাই ব্যর্থ হয়েছে: প্রদত্ত মোবাইল নম্বরটি এই অর্ডারের সাথে মিলছে না।',
           code: 'PHONE_MISMATCH'
         });
       }
 
-      const stageMap: Record<string, string> = {
-        'Payment Pending': 'fabric_received_at_shop',
-        'Pending': 'fabric_received_at_shop',
-        'Confirmed': 'fabric_received_at_shop',
-        'Processing': 'quality_and_ironing',
-        'Dispatched': 'out_for_delivery',
-        'Shipped': 'out_for_delivery',
-        'Delivered': 'delivered',
-        'Cancelled': 'cancelled'
-      };
+      const productDeptMap = new Map<string, string>();
+      for (const prod of db.getReadyMadeProducts()) {
+        if (prod?.id && prod.department) {
+          productDeptMap.set(prod.id, prod.department);
+        }
+      }
+
+      const enrichedItems = (matchedRM.items || []).map((item: any) => {
+        if (item.department) return item;
+        const resolvedDept = productDeptMap.get(item.product_id);
+        return resolvedDept ? { ...item, department: resolvedDept } : item;
+      });
 
       const childWorkshopOrders = orders
         .filter(o => o.parentCartOrderNumber === matchedRM.order_number)
@@ -1121,13 +1127,61 @@ function handleTrackOrder(req: Request, res: Response) {
           grandTotal: Number(o.grandTotal || 0)
         }));
 
-      const hasRMItems = matchedRM.items.some(i => i.item_type !== 'tailored' && !i.tailor_details);
-      const hasTailorItems = matchedRM.items.some(i => i.item_type === 'tailored' || Boolean(i.tailor_details));
+      const nonTailoredItems = enrichedItems.filter(
+        (i: any) => i.item_type !== 'tailored' && !i.tailor_details
+      );
+      const hasRMItems = nonTailoredItems.length > 0;
+      const hasTailorItems = enrichedItems.some(
+        (i: any) => i.item_type === 'tailored' || Boolean(i.tailor_details)
+      );
+      const hasAccessories = nonTailoredItems.some((i: any) => i.department === 'accessories');
+      const hasClothes = nonTailoredItems.some((i: any) => i.department !== 'accessories');
+      const isAccessoriesOnly = hasAccessories && !hasClothes && !hasTailorItems;
+
       const resolvedOrderType = hasRMItems && hasTailorItems
         ? 'combined_order'
         : hasTailorItems
-        ? (matchedRM.items.some(i => i.tailor_details?.fabricSource === 'customer_provided') ? 'custom_own_fabric' : 'fabric_and_tailoring')
+        ? (enrichedItems.some((i: any) => i.tailor_details?.fabricSource === 'customer_provided') ? 'custom_own_fabric' : 'fabric_and_tailoring')
         : 'ready_made';
+
+      const orderTypeLabelEn =
+        resolvedOrderType === 'combined_order'
+          ? hasAccessories && !hasClothes
+            ? 'Combined Order (Accessories + Tailoring)'
+            : 'Combined Order (Ready-Made + Tailoring)'
+          : resolvedOrderType === 'fabric_and_tailoring'
+          ? 'Shop Fabric + Tailoring'
+          : resolvedOrderType === 'custom_own_fabric'
+          ? 'Own Fabric Tailoring'
+          : isAccessoriesOnly
+          ? 'Accessories'
+          : hasAccessories && hasClothes
+          ? 'Clothes & Accessories'
+          : 'Ready-Made Clothing';
+
+      const orderTypeLabelBn =
+        resolvedOrderType === 'combined_order'
+          ? hasAccessories && !hasClothes
+            ? 'একীভূত অর্ডার (অ্যাক্সেসরিজ + টেইলারিং)'
+            : 'একীভূত অর্ডার (রেডিমেড + টেইলারিং)'
+          : resolvedOrderType === 'fabric_and_tailoring'
+          ? 'দোকানের কাপড় + সেলাই'
+          : resolvedOrderType === 'custom_own_fabric'
+          ? 'নিজস্ব কাপড়ে সেলাই'
+          : isAccessoriesOnly
+          ? 'অ্যাক্সেসরিজ'
+          : hasAccessories && hasClothes
+          ? 'পোশাক ও অ্যাক্সেসরিজ'
+          : 'রেডিমেড পোশাক';
+
+      const formatItemSummary = (i: any, useBn: boolean) => {
+        const baseName = useBn ? (i.product_name_bn || i.product_name_en) : i.product_name_en;
+        const sizeLabel =
+          i.selected_size && !(i.department === 'accessories' && i.selected_size === 'Standard')
+            ? ` (${i.selected_size})`
+            : '';
+        return `${baseName}${sizeLabel}`;
+      };
 
       const settings = db.getData().settings;
       const pricingInfo = resolveDeliveryPricing({
@@ -1170,19 +1224,29 @@ function handleTrackOrder(req: Request, res: Response) {
         id: matchedRM.id,
         orderNumber: matchedRM.order_number,
         orderType: resolvedOrderType,
+        orderTypeLabelEn,
+        orderTypeLabelBn,
+        hasAccessories,
+        isAccessoriesOnly,
         customerName: matchedRM.customer_name,
         customerPhone: matchedRM.customer_phone,
         customerEmail: matchedRM.customer_email,
         createdAt: matchedRM.created_at,
         garment: {
-          id: matchedRM.items[0]?.product_id || 'ready-made',
-          nameEn: matchedRM.items.map(i => `${i.product_name_en}${i.selected_size ? ` (${i.selected_size})` : ''}`).join(', ') || 'Ready-Made Garment',
-          nameBn: matchedRM.items.map(i => `${i.product_name_bn || i.product_name_en}${i.selected_size ? ` (${i.selected_size})` : ''}`).join(', ') || 'রেডিমেড পোশাক',
+          id: enrichedItems[0]?.product_id || (isAccessoriesOnly ? 'accessories' : 'ready-made'),
+          nameEn:
+            enrichedItems.map((i: any) => formatItemSummary(i, false)).join(', ') ||
+            (isAccessoriesOnly ? 'Accessories Item' : 'Ready-Made Garment'),
+          nameBn:
+            enrichedItems.map((i: any) => formatItemSummary(i, true)).join(', ') ||
+            (isAccessoriesOnly ? 'অ্যাক্সেসরিজ আইটেম' : 'রেডিমেড পোশাক'),
           gender: 'men',
           basePrice: grandTotal,
-          image: matchedRM.items[0]?.product_image || '/images/ready-made/panjabi-front.jpg'
+          image:
+            enrichedItems[0]?.product_image ||
+            (isAccessoriesOnly ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg')
         },
-        items: matchedRM.items,
+        items: enrichedItems,
         deliveryPreference: matchedRM.delivery_preference || 'combined',
         pickupSchedule: matchedRM.pickup_schedule || null,
         childTailoringOrders: childWorkshopOrders,
@@ -1216,11 +1280,11 @@ function handleTrackOrder(req: Request, res: Response) {
         payableAmount: Number((matchedRM as any).payable_amount ?? (rawDue > 0 ? rawDue : grandTotal)),
         paymentMethod: matchedRM.payment_method,
         paymentStatus: matchedRM.payment_status,
-        currentStage: stageMap[matchedRM.order_status] || 'fabric_received_at_shop',
+        currentStage: mapReadyMadeStatusToStage(matchedRM.order_status),
         rawOrderStatus: matchedRM.order_status,
         isReadyMade: true,
         statusHistory: matchedRM.status_history?.map(h => ({
-          stage: stageMap[h.status] || 'fabric_received_at_shop',
+          stage: mapReadyMadeStatusToStage(h.status),
           timestamp: h.timestamp,
           noteEn: h.note,
           noteBn: h.note
@@ -1239,6 +1303,7 @@ function handleTrackOrder(req: Request, res: Response) {
   if (!matchedOrder) {
     return res.status(404).json({
       error: `No order found matching Order ID "${orderIdQuery}". Please verify your order number from your confirmation receipt or SMS.`,
+      errorBn: `"${orderIdQuery}" নম্বরের কোনো অর্ডার পাওয়া যায়নি। অনুগ্রহ করে রসিদ বা SMS থেকে অর্ডার নম্বরটি মিলিয়ে নিন।`,
       code: 'ORDER_NOT_FOUND'
     });
   }
@@ -1259,6 +1324,7 @@ function handleTrackOrder(req: Request, res: Response) {
   if (!phoneMatches) {
     return res.status(403).json({
       error: 'Security Verification Failed: The phone number entered does not match the contact number for this Order ID.',
+      errorBn: 'নিরাপত্তা যাচাই ব্যর্থ হয়েছে: প্রদত্ত মোবাইল নম্বরটি এই অর্ডারের সাথে মিলছে না।',
       code: 'PHONE_MISMATCH'
     });
   }
@@ -1353,6 +1419,7 @@ ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res
   if (!result.ok) {
     return res.status(result.status).json({
       error: result.error,
+      errorBn: result.errorBn,
       code: result.code,
     });
   }

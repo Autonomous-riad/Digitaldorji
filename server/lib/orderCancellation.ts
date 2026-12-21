@@ -12,6 +12,7 @@ export interface CustomerCancelResult {
   status: number;
   code?: string;
   error?: string;
+  errorBn?: string;
   order?: any;
   isReadyMade?: boolean;
   refundRequired?: boolean;
@@ -36,6 +37,7 @@ export function executeCustomerOrderCancellation(params: {
       status: 400,
       code: 'MISSING_ORDER_ID',
       error: 'Order ID or Order Number is required.',
+      errorBn: 'অর্ডার আইডি বা অর্ডার নম্বর দেওয়া আবশ্যক।',
     };
   }
 
@@ -62,10 +64,11 @@ export function executeCustomerOrderCancellation(params: {
       status: 404,
       code: 'ORDER_NOT_FOUND',
       error: 'No matching order was found.',
+      errorBn: 'এই নম্বরের কোনো অর্ডার পাওয়া যায়নি।',
     };
   }
 
-  // 1. Strict ownership verification
+  // 1. Strict ownership verification (accept either authenticated owner OR verified guest phone)
   const isOwner = (() => {
     if (params.customerUser) {
       const u = params.customerUser;
@@ -73,20 +76,24 @@ export function executeCustomerOrderCancellation(params: {
       if (matchedBespoke) {
         const oPhone = matchedBespoke.customerPhone || matchedBespoke.pickupAddress?.phone || '';
         const oEmail = (matchedBespoke.customerEmail || '').trim().toLowerCase();
-        return (
+        if (
           matchedBespoke.userId === u.id ||
           phonesMatchStrict(u.phone, oPhone) ||
           Boolean(uEmail && oEmail && uEmail === oEmail)
-        );
+        ) {
+          return true;
+        }
       }
       if (matchedRm) {
         const roPhone = matchedRm.customer_phone || '';
         const roEmail = (matchedRm.customer_email || '').trim().toLowerCase();
-        return (
+        if (
           matchedRm.customer_id === u.id ||
           phonesMatchStrict(u.phone, roPhone) ||
           Boolean(uEmail && roEmail && uEmail === roEmail)
-        );
+        ) {
+          return true;
+        }
       }
     }
 
@@ -110,6 +117,7 @@ export function executeCustomerOrderCancellation(params: {
       status: 403,
       code: 'ORDER_OWNERSHIP_FAILED',
       error: 'You do not have permission to cancel this order. Please verify your Order ID and mobile number.',
+      errorBn: 'এই অর্ডারটি বাতিল করার অনুমতি নেই। অনুগ্রহ করে অর্ডার নম্বর ও মোবাইল নম্বর যাচাই করুন।',
     };
   }
 
@@ -132,6 +140,7 @@ export function executeCustomerOrderCancellation(params: {
       status: 400,
       code: eligibility.reasonCode || 'CANCELLATION_NOT_ALLOWED',
       error: eligibility.messageEn,
+      errorBn: eligibility.messageBn,
     };
   }
 
@@ -269,6 +278,7 @@ export function executeCustomerOrderCancellation(params: {
       status: 500,
       code: 'CANCEL_FAILED',
       error: 'Unable to cancel the order right now. Please try again.',
+      errorBn: 'এই মুহূর্তে অর্ডারটি বাতিল করা সম্ভব হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
     };
   }
 

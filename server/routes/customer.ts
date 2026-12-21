@@ -6,6 +6,7 @@ import { handleCreateOrder } from './orders';
 import { resolveDeliveryPricing, resolveEstimatedDeliveryDays } from '../../src/utils/geoDistance';
 import { validateDistrictAndThana } from '../../src/utils/bangladeshGeoResolver';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
+import { mapReadyMadeStatusToStage } from '../../src/utils/orderStageMeta';
 
 export const customerRouter = Router();
 
@@ -98,6 +99,13 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
     };
   });
 
+  const productDeptMap = new Map<string, string>();
+  for (const prod of db.getReadyMadeProducts()) {
+    if (prod?.id && prod.department) {
+      productDeptMap.set(prod.id, prod.department);
+    }
+  }
+
   const readyMadeOrders = db.getReadyMadeOrders().filter(ro => {
     const roPhone = ro.customer_phone || '';
     const roEmail = (ro.customer_email || '').trim().toLowerCase();
@@ -105,22 +113,12 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
       phonesMatchStrict(userPhone, roPhone) ||
       (normUserEmail && roEmail && roEmail === normUserEmail);
   }).map(ro => {
-    const stageMap: Record<string, string> = {
-      'Payment Pending': 'fabric_received_at_shop',
-      'Pending': 'fabric_received_at_shop',
-      'Confirmed': 'fabric_received_at_shop',
-      'Processing': 'quality_and_ironing',
-      'Dispatched': 'out_for_delivery',
-      'Shipped': 'out_for_delivery',
-      'Delivered': 'delivered',
-      'Cancelled': 'cancelled',
-      'pending': 'fabric_received_at_shop',
-      'confirmed': 'fabric_received_at_shop',
-      'processing': 'quality_and_ironing',
-      'shipped': 'out_for_delivery',
-      'delivered': 'delivered',
-      'cancelled': 'cancelled'
-    };
+    const enrichedItems = (ro.items || []).map((item: any) => {
+      if (item.department) return item;
+      const resolvedDept = productDeptMap.get(item.product_id);
+      return resolvedDept ? { ...item, department: resolvedDept } : item;
+    });
+
     const grandTotal = Number(ro.total || 0);
     const pStatus = (ro.payment_status || 'pending').toLowerCase();
     const paidAmount =
@@ -150,28 +148,57 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
         grandTotal: Number(o.grandTotal || 0)
       }));
 
-    const hasRM = ro.items.some(i => i.item_type !== 'tailored' && !i.tailor_details);
-    const hasTailored = ro.items.some(i => i.item_type === 'tailored' || Boolean(i.tailor_details));
+    const nonTailoredItems = enrichedItems.filter(
+      (i: any) => i.item_type !== 'tailored' && !i.tailor_details
+    );
+    const hasRM = nonTailoredItems.length > 0;
+    const hasTailored = enrichedItems.some(
+      (i: any) => i.item_type === 'tailored' || Boolean(i.tailor_details)
+    );
+    const hasAccessories = nonTailoredItems.some((i: any) => i.department === 'accessories');
+    const hasClothes = nonTailoredItems.some((i: any) => i.department !== 'accessories');
+    const isAccessoriesOnly = hasAccessories && !hasClothes && !hasTailored;
     const isMixed = hasRM && hasTailored;
     const orderType = isMixed
       ? 'combined_order'
       : hasTailored
-      ? (ro.items.some(i => i.tailor_details?.fabricSource === 'customer_provided') ? 'custom_own_fabric' : 'fabric_and_tailoring')
+      ? (enrichedItems.some((i: any) => i.tailor_details?.fabricSource === 'customer_provided') ? 'custom_own_fabric' : 'fabric_and_tailoring')
       : 'ready_made';
     const orderTypeLabelEn = isMixed
-      ? 'Combined Order (Ready-Made + Tailoring)'
+      ? hasAccessories && !hasClothes
+        ? 'Combined Order (Accessories + Tailoring)'
+        : 'Combined Order (Ready-Made + Tailoring)'
       : orderType === 'fabric_and_tailoring'
       ? 'Shop Fabric + Tailoring'
       : orderType === 'custom_own_fabric'
       ? 'Own Fabric Tailoring'
+      : isAccessoriesOnly
+      ? 'Accessories'
+      : hasAccessories && hasClothes
+      ? 'Clothes & Accessories'
       : 'Ready-Made Clothing';
     const orderTypeLabelBn = isMixed
-      ? 'একীভূত অর্ডার (রেডিমেড + টেইলারিং)'
+      ? hasAccessories && !hasClothes
+        ? 'একীভূত অর্ডার (অ্যাক্সেসরিজ + টেইলারিং)'
+        : 'একীভূত অর্ডার (রেডিমেড + টেইলারিং)'
       : orderType === 'fabric_and_tailoring'
       ? 'দোকানের কাপড় + সেলাই'
       : orderType === 'custom_own_fabric'
       ? 'নিজস্ব কাপড়ে সেলাই'
+      : isAccessoriesOnly
+      ? 'অ্যাক্সেসরিজ'
+      : hasAccessories && hasClothes
+      ? 'পোশাক ও অ্যাক্সেসরিজ'
       : 'রেডিমেড পোশাক';
+
+    const formatItemSummary = (i: any, useBn: boolean) => {
+      const baseName = useBn ? (i.product_name_bn || i.product_name_en) : i.product_name_en;
+      const sizeLabel =
+        i.selected_size && !(i.department === 'accessories' && i.selected_size === 'Standard')
+          ? ` (${i.selected_size})`
+          : '';
+      return `${baseName}${sizeLabel}`;
+    };
 
     const pricingInfo = resolveDeliveryPricing({
       district: ro.district,
@@ -198,20 +225,28 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
       orderType,
       orderTypeLabelEn,
       orderTypeLabelBn,
+      hasAccessories,
+      isAccessoriesOnly,
       userId: ro.customer_id || userId,
       customerName: ro.customer_name,
       customerPhone: ro.customer_phone,
       customerEmail: ro.customer_email,
       createdAt: ro.created_at,
       garment: {
-        id: ro.items[0]?.product_id || 'ready-made',
-        nameEn: ro.items.map(i => `${i.product_name_en}${i.selected_size ? ` (${i.selected_size})` : ''}`).join(', ') || 'Ready-Made Garment',
-        nameBn: ro.items.map(i => `${i.product_name_bn || i.product_name_en}${i.selected_size ? ` (${i.selected_size})` : ''}`).join(', ') || 'রেডিমেড পোশাক',
+        id: enrichedItems[0]?.product_id || (isAccessoriesOnly ? 'accessories' : 'ready-made'),
+        nameEn:
+          enrichedItems.map((i: any) => formatItemSummary(i, false)).join(', ') ||
+          (isAccessoriesOnly ? 'Accessories Item' : 'Ready-Made Garment'),
+        nameBn:
+          enrichedItems.map((i: any) => formatItemSummary(i, true)).join(', ') ||
+          (isAccessoriesOnly ? 'অ্যাক্সেসরিজ আইটেম' : 'রেডিমেড পোশাক'),
         gender: 'men',
         basePrice: grandTotal,
-        image: ro.items[0]?.product_image || '/images/ready-made/panjabi-front.jpg'
+        image:
+          enrichedItems[0]?.product_image ||
+          (isAccessoriesOnly ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg')
       },
-      items: ro.items,
+      items: enrichedItems,
       deliveryPreference: ro.delivery_preference || 'combined',
       pickupSchedule: ro.pickup_schedule || null,
       childTailoringOrders,
@@ -245,11 +280,11 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
       payableAmount: Number((ro as any).payable_amount ?? (dueAmount > 0 ? dueAmount : grandTotal)),
       paymentMethod: ro.payment_method,
       paymentStatus: ro.payment_status,
-      currentStage: stageMap[ro.order_status] || 'fabric_received_at_shop',
+      currentStage: mapReadyMadeStatusToStage(ro.order_status),
       rawOrderStatus: ro.order_status,
       isReadyMade: true,
       statusHistory: ro.status_history?.map(h => ({
-        stage: stageMap[h.status] || 'fabric_received_at_shop',
+        stage: mapReadyMadeStatusToStage(h.status),
         timestamp: h.timestamp,
         noteEn: h.note,
         noteBn: h.note
@@ -355,6 +390,7 @@ customerRouter.post('/orders/:id/cancel', requireCustomer, (req: AuthenticatedRe
   if (!result.ok) {
     return res.status(result.status).json({
       error: result.error,
+      errorBn: result.errorBn,
       code: result.code,
     });
   }

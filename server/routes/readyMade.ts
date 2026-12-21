@@ -943,16 +943,23 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       subtotal += unit * qty;
       customization_total += customTotal * qty;
 
+      const productDept = resolveDepartment(product.department);
+      const defaultProductImg =
+        productDept === 'accessories'
+          ? '/images/accessories/wallet.jpg'
+          : '/images/ready-made/panjabi-front.jpg';
+
       computedItems.push({
         id: `rm-item-${Date.now()}-${idx + 1}`,
         order_id: '',
         item_type: 'ready_made',
+        department: productDept,
         product_id: product.id,
         variant_id: variant.id,
         sku: variant.sku,
         product_name_en: product.name_en,
         product_name_bn: product.name_bn || product.name_en,
-        product_image: item.product_image || product.primary_image || '/images/ready-made/panjabi-front.jpg',
+        product_image: item.product_image || product.primary_image || defaultProductImg,
         selected_size: variant.size,
         selected_color: variant.color,
         selected_options: sanitizedOptions,
@@ -1693,7 +1700,9 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
       description_en: payload.description_en || '',
       description_bn: payload.description_bn || '',
       fabric_description: payload.fabric_description || '',
+      fabric_description_bn: payload.fabric_description_bn || '',
       care_instructions: payload.care_instructions || '',
+      care_instructions_bn: payload.care_instructions_bn || '',
       base_price: basePrice,
       sale_price: salePrice,
       status: payload.status || 'published',
@@ -1876,7 +1885,9 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
         description_en: payload.description_en ?? current.description_en,
         description_bn: payload.description_bn ?? current.description_bn,
         fabric_description: payload.fabric_description ?? current.fabric_description,
+        fabric_description_bn: payload.fabric_description_bn ?? current.fabric_description_bn,
         care_instructions: payload.care_instructions ?? current.care_instructions,
+        care_instructions_bn: payload.care_instructions_bn ?? current.care_instructions_bn,
         base_price: effectiveBasePrice,
         sale_price: effectiveSalePrice ?? null,
         status: payload.status ?? current.status,

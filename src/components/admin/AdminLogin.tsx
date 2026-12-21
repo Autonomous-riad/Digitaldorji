@@ -81,7 +81,7 @@ export const AdminLogin: React.FC = () => {
           {t('Digital Dorji Owner Portal', 'ডিজিটাল দর্জি মালিক পোর্টাল')}
         </h1>
         <p className="mt-1.5 text-center text-xs sm:text-sm text-[#475569]">
-          {t('Sign in to manage orders, workshop & deliveries', 'অর্ডার, সেলাই ওয়ার্কশপ ও ডেলিভারি পরিচালনায় প্রবেশ করুন')}
+          {t('Log in to manage orders, workshop & deliveries', 'অর্ডার, সেলাই ওয়ার্কশপ ও ডেলিভারি পরিচালনায় প্রবেশ করুন')}
         </p>
       </div>
 
@@ -153,8 +153,8 @@ export const AdminLogin: React.FC = () => {
               <KeyRound className="w-4 h-4" />
               <span>
                 {isSubmitting
-                  ? t('Signing In...', 'যাচাই করা হচ্ছে...')
-                  : t('Sign In to Owner Portal', 'মালিক পোর্টালে প্রবেশ করুন')}
+                  ? t('Logging in...', 'যাচাই করা হচ্ছে...')
+                  : t('Log in to Owner Portal', 'মালিক পোর্টালে প্রবেশ করুন')}
               </span>
             </button>
           </form>

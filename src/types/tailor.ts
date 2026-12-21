@@ -305,6 +305,10 @@ export interface TailorOrder {
   id: string;
   orderNumber: string;
   orderType?: OrderType;
+  orderTypeLabelEn?: string;
+  orderTypeLabelBn?: string;
+  hasAccessories?: boolean;
+  isAccessoriesOnly?: boolean;
   userId?: string;
   customerName?: string;
   customerPhone?: string;

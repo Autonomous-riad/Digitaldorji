@@ -32,7 +32,7 @@ export const StaffLogin: React.FC = () => {
       setErrorMessage(
         err.message ||
           t(
-            'Could not sign in. Please check your staff email and password.',
+            'Could not log in. Please check your staff email and password.',
             'লগইন ব্যর্থ হয়েছে: সঠিক স্টাফ ইমেইল ও পাসওয়ার্ড দিন।'
           )
       );
@@ -88,7 +88,7 @@ export const StaffLogin: React.FC = () => {
         </h1>
         <p className="mt-1.5 text-center text-xs sm:text-sm text-[#475569]">
           {t(
-            'Sign in for workshop tailors, managers, and delivery riders.',
+            'Log in for workshop tailors, managers, and delivery riders.',
             'ওয়ার্কশপ কারিগর, ম্যানেজার ও ডেলিভারি রাইডারদের লগইন।'
           )}
         </p>
@@ -148,8 +148,8 @@ export const StaffLogin: React.FC = () => {
               className="w-full min-h-[46px] py-2.5 px-4 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-sm font-semibold rounded-xl transition-colors cursor-pointer"
             >
               {isSubmitting
-                ? t('Signing in...', 'লগইন হচ্ছে...')
-                : t('Sign In', 'প্রবেশ করুন')}
+                ? t('Logging in...', 'লগইন হচ্ছে...')
+                : t('Log in', 'প্রবেশ করুন')}
             </button>
           </form>
         </div>

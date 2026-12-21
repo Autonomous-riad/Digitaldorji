@@ -5272,14 +5272,16 @@
       "featured": true,
       "rating": 4.9,
       "review_count": 34,
-      "delivery_time_days": "24-48 hours",
+      "delivery_time_days": "1-2 days in Chattogram | 3-5 days nationwide",
       "ready_to_ship": true,
       "return_policy_en": "7-day easy replacement & quality guarantee",
       "return_policy_bn": "৭ দিনের সহজ রিপ্লেসমেন্ট ও কোয়ালিটি গ্যারান্টি",
       "size_chart": [],
       "customization_group_ids": [],
       "created_at": "2026-02-15T10:00:00.000Z",
-      "updated_at": "2026-02-15T10:00:00.000Z"
+      "updated_at": "2026-02-15T10:00:00.000Z",
+      "fabric_description_bn": "১০০% ভেজিটেবল-ট্যান্ড ফুল-গ্রেইন গরুর চামড়া এবং ভেতরে সূক্ষ্ম টুইল কাপড়ের লাইনিং।",
+      "care_instructions_bn": "নরম শুকনো কাপড় দিয়ে মুছুন। মাঝে মাঝে নিউট্রাল লেদার বাম ব্যবহার করুন এবং দীর্ঘ সময় পানি বা আর্দ্রতা থেকে দূরে রাখুন।"
     },
     {
       "id": "prod-acc-bag-02",
@@ -5299,14 +5301,16 @@
       "featured": true,
       "rating": 4.8,
       "review_count": 27,
-      "delivery_time_days": "24-48 hours",
+      "delivery_time_days": "1-2 days in Chattogram | 3-5 days nationwide",
       "ready_to_ship": true,
       "return_policy_en": "7-day easy replacement & hardware warranty",
       "return_policy_bn": "৭ দিনের সহজ রিপ্লেসমেন্ট ও হার্ডওয়্যার ওয়ারেন্টি",
       "size_chart": [],
       "customization_group_ids": [],
       "created_at": "2026-02-16T10:00:00.000Z",
-      "updated_at": "2026-02-16T10:00:00.000Z"
+      "updated_at": "2026-02-16T10:00:00.000Z",
+      "fabric_description_bn": "বাইরে টপ-গ্রেইন মিল্ড চামড়া, অ্যান্টিক ব্রাস ফিটিংস এবং ভেতরে প্যাডেড কটন-ক্যানভাস লাইনিং।",
+      "care_instructions_bn": "ব্যবহার না করলে সাথে থাকা ডাস্ট ব্যাগে সংরক্ষণ করুন। শুকনো মাইক্রোফাইবার কাপড় দিয়ে আলতোভাবে পরিষ্কার করুন।"
     },
     {
       "id": "prod-acc-belt-03",
@@ -5326,14 +5330,16 @@
       "featured": true,
       "rating": 4.9,
       "review_count": 41,
-      "delivery_time_days": "24-48 hours",
+      "delivery_time_days": "1-2 days in Chattogram | 3-5 days nationwide",
       "ready_to_ship": true,
       "return_policy_en": "7-day easy size exchange",
       "return_policy_bn": "৭ দিনের সহজ সাইজ পরিবর্তন",
       "size_chart": [],
       "customization_group_ids": [],
       "created_at": "2026-02-17T10:00:00.000Z",
-      "updated_at": "2026-02-17T10:00:00.000Z"
+      "updated_at": "2026-02-17T10:00:00.000Z",
+      "fabric_description_bn": "৩৫ মিমি ফুল-গ্রেইন ব্রাইডল লেদার স্ট্র্যাপ এবং সলিড ব্রাশড ব্রাস বাকল ও কিপার লুপ।",
+      "care_instructions_bn": "ব্যবহারের পর সোজা করে ঝুলিয়ে রাখুন এবং সরাসরি তাপ বা পানি থেকে দূরে রাখুন।"
     },
     {
       "id": "prod-acc-gift-04",
@@ -5353,14 +5359,16 @@
       "featured": true,
       "rating": 5,
       "review_count": 19,
-      "delivery_time_days": "24-48 hours",
+      "delivery_time_days": "1-2 days in Chattogram | 3-5 days nationwide",
       "ready_to_ship": true,
       "return_policy_en": "7-day easy replacement in original gift box",
       "return_policy_bn": "মূল গিফট বক্সসহ ৭ দিনের সহজ রিপ্লেসমেন্ট",
       "size_chart": [],
       "customization_group_ids": [],
       "created_at": "2026-02-18T10:00:00.000Z",
-      "updated_at": "2026-02-18T10:00:00.000Z"
+      "updated_at": "2026-02-18T10:00:00.000Z",
+      "fabric_description_bn": "ফুল-গ্রেইন লেদার কার্ডহোল্ডার, ১০০% মালবেরি সিল্ক টাই ও পকেট স্কয়ার এবং ব্রাশড ব্রাস কাফলিংকস।",
+      "care_instructions_bn": "সিল্ক টাই ও পকেট স্কয়ার শুধু ড্রাই ক্লিন করুন; চামড়া ও পিতলের অংশ শুকনো কাপড়ে মুছে পরিষ্কার রাখুন।"
     }
   ],
   "product_variants": [
