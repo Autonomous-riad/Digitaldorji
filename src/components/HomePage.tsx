@@ -133,10 +133,10 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const heroPaddingClass =
     hero.paddingSize === 'compact'
-      ? 'p-4 sm:p-6 lg:p-8'
+      ? 'px-4 py-3 sm:px-6 sm:py-4 lg:px-8 lg:py-5'
       : hero.paddingSize === 'spacious'
-      ? 'p-6 sm:p-12 lg:p-16'
-      : 'p-5 sm:p-10 lg:p-12';
+      ? 'px-5 py-5 sm:px-10 sm:py-8 lg:px-14 lg:py-10'
+      : 'px-4 py-3.5 sm:px-8 sm:py-6 lg:px-10 lg:py-7';
 
   const heroBackgroundStyle: React.CSSProperties = {
     ...resolveSurfaceStyle(hero.surfaceBackground, hero.bgSolidColor),
@@ -195,7 +195,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     const heroMutedColor = hero.mutedTextColor || hero.textColor || '#E8ECF2';
 
     const textColumn = (
-      <div className="lg:col-span-12 space-y-3.5 sm:space-y-5">
+      <div className="lg:col-span-12 space-y-2 sm:space-y-3">
         <h1
           style={{ ...headingFontStyle, color: hero.textColor }}
           className={`${heroHeadingSizeClass} font-extrabold tracking-tight leading-snug sm:leading-tight [text-wrap:balance] text-center`}
@@ -212,7 +212,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </p>
         )}
 
-        <div className="flex justify-center pt-1 sm:pt-2">
+        <div className="flex justify-center pt-0.5 sm:pt-1">
           <div
             className={`grid ${
               secondaryBtns.length === 0
@@ -220,7 +220,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 : secondaryBtns.length === 1
                 ? 'grid-cols-1 min-[380px]:grid-cols-2 w-full sm:w-auto sm:inline-grid'
                 : 'grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 w-full sm:w-auto sm:inline-grid'
-            } items-stretch gap-2 sm:gap-3`}
+            } items-stretch gap-2 sm:gap-2.5`}
           >
             <button
               key={primaryBtn.id}
@@ -231,7 +231,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 backgroundColor: primaryBtn.bgColor,
                 color: primaryBtn.textColor,
               }}
-              className="w-full h-full min-w-0 min-h-[42px] px-3.5 sm:px-5 py-2 rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+              className="w-full h-full min-w-0 min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-5 py-1.5 rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
             >
               {renderCustomIcon(primaryBtn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
               <span className="text-center whitespace-nowrap">{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
@@ -246,7 +246,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   backgroundColor: primaryBtn.bgColor,
                   color: primaryBtn.textColor,
                 }}
-                className="w-full h-full min-w-0 min-h-[42px] px-3.5 sm:px-5 py-2 rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                className="w-full h-full min-w-0 min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-5 py-1.5 rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
               >
                 {renderCustomIcon(btn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
                 <span className="text-center whitespace-nowrap">{t(btn.labelEn, btn.labelBn)}</span>

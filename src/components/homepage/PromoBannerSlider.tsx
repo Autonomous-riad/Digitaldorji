@@ -256,13 +256,13 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
               }}
             >
               <div
-                className={`px-3.5 sm:px-12 py-3 sm:py-3.5 ${
-                  slideCount > 1 && config.showDots ? 'pb-6 sm:pb-6' : ''
-                } flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4`}
+                className={`px-3 sm:px-11 py-2 sm:py-2.5 ${
+                  slideCount > 1 && config.showDots ? 'pb-4.5 sm:pb-4.5' : ''
+                } flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3`}
               >
                 {/* Left: Category Tag + Message */}
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     {badgeText && (
                       <span
                         style={{
@@ -282,7 +282,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
                     </p>
                   </div>
                   {subtitleText && (
-                    <p className="hidden sm:block text-xs font-medium opacity-85 leading-relaxed truncate">
+                    <p className="hidden sm:block text-xs font-medium opacity-85 leading-snug truncate">
                       {subtitleText}
                     </p>
                   )}
@@ -306,7 +306,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
                           backgroundColor: slide.ctaBgColor,
                           color: slide.ctaTextColor,
                         }}
-                        className="min-h-[40px] sm:min-h-[38px] px-3.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[34px] px-3 sm:px-3.5 py-1 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <span>{ctaText}</span>
                         <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -326,7 +326,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
                             goPrev();
                           }}
                           aria-label={t('Previous banner', 'আগের ব্যানার')}
-                          className="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 text-current flex items-center justify-center transition-colors cursor-pointer"
+                          className="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-current flex items-center justify-center transition-colors cursor-pointer"
                         >
                           <ChevronLeft className="w-4 h-4" />
                         </button>
@@ -338,7 +338,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
                             goNext(true);
                           }}
                           aria-label={t('Next banner', 'পরের ব্যানার')}
-                          className="w-9 h-9 rounded-lg bg-white/15 hover:bg-white/25 text-current flex items-center justify-center transition-colors cursor-pointer"
+                          className="w-8 h-8 rounded-lg bg-white/15 hover:bg-white/25 text-current flex items-center justify-center transition-colors cursor-pointer"
                         >
                           <ChevronRight className="w-4 h-4" />
                         </button>
@@ -362,7 +362,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
               goPrev();
             }}
             aria-label={t('Previous banner', 'আগের ব্যানার')}
-            className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-lg bg-black/15 hover:bg-black/30 text-current items-center justify-center transition-colors cursor-pointer"
+            className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-lg bg-black/15 hover:bg-black/30 text-current items-center justify-center transition-colors cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
@@ -373,7 +373,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
               goNext(true);
             }}
             aria-label={t('Next banner', 'পরের ব্যানার')}
-            className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-lg bg-black/15 hover:bg-black/30 text-current items-center justify-center transition-colors cursor-pointer"
+            className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-lg bg-black/15 hover:bg-black/30 text-current items-center justify-center transition-colors cursor-pointer"
           >
             <ChevronRight className="w-4 h-4" />
           </button>
@@ -383,7 +383,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
       {/* Slide Indicator Dots */}
       {slideCount > 1 && config.showDots && (
         <div
-          className="absolute bottom-1.5 inset-x-0 z-10 flex items-center justify-center gap-1.5 pointer-events-auto"
+          className="absolute bottom-0.5 inset-x-0 z-10 flex items-center justify-center gap-1.5 pointer-events-auto"
           role="tablist"
           aria-label={t('Choose promotional slide', 'প্রমোশনাল স্লাইড নির্বাচন করুন')}
         >
@@ -400,7 +400,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
                   e.stopPropagation();
                   goToSlide(idx, true);
                 }}
-                className="p-1 flex items-center justify-center cursor-pointer"
+                className="p-0.5 flex items-center justify-center cursor-pointer"
               >
                 <span
                   className={`block h-1.5 rounded-full transition-all duration-200 ${

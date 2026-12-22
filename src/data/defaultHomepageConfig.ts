@@ -649,8 +649,8 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     ],
   },
   sections: [
-    { id: 'sec_promo_slider', type: 'promo_slider', title: 'Promo Banner Slider', visible: true },
     { id: 'sec_hero', type: 'hero', title: '1. Hero Banner & Shop Card', visible: true },
+    { id: 'sec_promo_slider', type: 'promo_slider', title: 'Promo Banner Slider', visible: true },
     { id: 'sec_divisions', type: 'divisions', title: '2. Service & Product Divisions', visible: true },
     { id: 'sec_process', type: 'process_coverage', title: '3. How It Works & Delivery Zones', visible: true },
   ],
@@ -1206,12 +1206,24 @@ export function mergeHomepageConfig(
       : DEFAULT_HOMEPAGE_CONFIG.sections;
 
   const hasPromoSliderSection = baseSections.some((s) => s.type === 'promo_slider');
-  const mergedSections: HomepageSectionEntry[] = hasPromoSliderSection
-    ? baseSections
-    : [
-        { id: 'sec_promo_slider', type: 'promo_slider', title: 'Promo Banner Slider', visible: true },
-        ...baseSections,
+  const mergedSections: HomepageSectionEntry[] = (() => {
+    if (hasPromoSliderSection) return baseSections;
+    const promoEntry: HomepageSectionEntry = {
+      id: 'sec_promo_slider',
+      type: 'promo_slider',
+      title: 'Promo Banner Slider',
+      visible: true,
+    };
+    const heroIdx = baseSections.findIndex((s) => s.type === 'hero');
+    if (heroIdx >= 0) {
+      return [
+        ...baseSections.slice(0, heroIdx + 1),
+        promoEntry,
+        ...baseSections.slice(heroIdx + 1),
       ];
+    }
+    return [promoEntry, ...baseSections];
+  })();
 
   const mergedPromoSlider: PromoSliderConfig = {
     ...DEFAULT_HOMEPAGE_CONFIG.promoSlider,
