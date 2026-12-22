@@ -15,6 +15,7 @@ import {
   resolveSurfaceStyle,
 } from '../utils/surfaceStyles';
 import { CustomSectionRenderer } from './homepage/CustomSectionRenderer';
+import { PromoBannerSlider } from './homepage/PromoBannerSlider';
 import { PreviewSelectableZone } from './homepage/PreviewSelectableZone';
 import {
   ShieldCheck,
@@ -85,6 +86,9 @@ export const HomePage: React.FC<HomePageProps> = ({
         break;
       case 'clothes':
         navigate('/ready-made');
+        break;
+      case 'accessories':
+        navigate('/accessories');
         break;
       case 'track':
         setActiveStep('track_orders');
@@ -785,11 +789,60 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   };
 
+  const renderPromoSliderSection = (key: string) => {
+    const sliderConfig = hpConfig.promoSlider;
+    const hasVisibleSlides =
+      sliderConfig?.enabled &&
+      Array.isArray(sliderConfig.slides) &&
+      sliderConfig.slides.some((s) => s.visible);
+
+    if (!hasVisibleSlides) {
+      if (!previewMode) return null;
+      return (
+        <PreviewSelectableZone
+          key={key}
+          zoneId="promo_slider"
+          label="Promo Banner Slider (Hidden)"
+          previewMode={previewMode}
+          selectedZone={selectedZone}
+          onSelectZone={onSelectZone}
+        >
+          <div className={`${radiusClass} border border-dashed border-[#C5CBD4] bg-[#FCFBF8] px-4 py-3 text-center text-xs font-semibold text-[#475569]`}>
+            {t(
+              'Promo Banner Slider is currently hidden — click to enable or add slides',
+              'প্রমো ব্যানার স্লাইডার বন্ধ আছে — চালু করতে এখানে ক্লিক করুন'
+            )}
+          </div>
+        </PreviewSelectableZone>
+      );
+    }
+
+    return (
+      <PreviewSelectableZone
+        key={key}
+        zoneId="promo_slider"
+        label="Promo Banner Slider"
+        previewMode={previewMode}
+        selectedZone={selectedZone}
+        onSelectZone={onSelectZone}
+      >
+        <PromoBannerSlider
+          config={sliderConfig}
+          cardRadius={pageTheme.cardRadius}
+          headingFontStyle={headingFontStyle}
+          onNavigateTarget={handleNavigateTarget}
+          previewMode={previewMode}
+        />
+      </PreviewSelectableZone>
+    );
+  };
+
   return (
     <div style={bodyFontStyle} className={spacingClass}>
       {hpConfig.sections
         .filter((sec) => sec.visible)
         .map((sec) => {
+          if (sec.type === 'promo_slider') return renderPromoSliderSection(sec.id);
           if (sec.type === 'hero') return renderHeroSection(sec.id);
           if (sec.type === 'divisions') return renderDivisionsSection(sec.id);
           if (sec.type === 'process_coverage') return renderProcessCoverageSection(sec.id);

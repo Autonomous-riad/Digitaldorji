@@ -21,6 +21,7 @@ import {
   HeroInspector,
   ProcessCardInspector,
 } from './homepage-studio/SurfaceZoneInspectors';
+import { PromoSliderInspector } from './homepage-studio/PromoSliderInspector';
 import {
   ArrowLeft,
   Eye,
@@ -28,6 +29,7 @@ import {
   Footprints,
   Layout,
   MapPin,
+  Megaphone,
   Navigation,
   Palette,
   Redo2,
@@ -107,6 +109,7 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
     { id: 'sections', labelEn: 'Sections', labelBn: 'সেকশনসমূহ', icon: Layout },
     { id: 'theme', labelEn: 'Page & Fonts', labelBn: 'পেজ ও ফন্ট', icon: Palette },
     { id: 'header', labelEn: 'Header', labelBn: 'হেডার', icon: Navigation },
+    { id: 'promo_slider', labelEn: 'Promo Banner', labelBn: 'প্রমো ব্যানার', icon: Megaphone },
     { id: 'hero', labelEn: 'Hero Banner', labelBn: 'হিরো ব্যানার', icon: Sparkles },
     { id: 'hero_card', labelEn: 'Hero Card', labelBn: 'হিরো কার্ড', icon: Store },
     { id: 'divisions', labelEn: 'Divisions', labelBn: 'বিভাগসমূহ', icon: Layers },
@@ -328,6 +331,10 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
 
             {selectedZone === 'header' && (
               <HeaderInspector config={config} updateConfig={updateConfig} />
+            )}
+
+            {selectedZone === 'promo_slider' && (
+              <PromoSliderInspector config={config} updateConfig={updateConfig} />
             )}
 
             {selectedZone === 'hero' && (

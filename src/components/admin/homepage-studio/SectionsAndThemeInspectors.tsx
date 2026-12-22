@@ -41,6 +41,7 @@ export const TARGET_OPTIONS: { value: NavTargetType; label: string }[] = [
   { value: 'tailoring', label: 'Custom Tailoring (/catalog)' },
   { value: 'fabrics', label: 'Fabric Store (/fabric-catalog)' },
   { value: 'clothes', label: 'Ready-Made Store (/ready-made)' },
+  { value: 'accessories', label: 'Accessories Store (/accessories)' },
   { value: 'track', label: 'Order Tracking (/track-orders)' },
   { value: 'login', label: 'Customer Login (/login)' },
   { value: 'account', label: 'Customer Account (/account)' },
@@ -390,7 +391,9 @@ export const SectionsManagerPanel: React.FC<{
       <div className="space-y-2">
         {config.sections.map((sec, idx) => {
           const targetZone: StudioZoneId =
-            sec.type === 'hero'
+            sec.type === 'promo_slider'
+              ? 'promo_slider'
+              : sec.type === 'hero'
               ? 'hero'
               : sec.type === 'divisions'
               ? 'divisions'

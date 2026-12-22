@@ -60,6 +60,7 @@ export type CardRadiusPreset = 'sharp' | 'md' | 'lg' | 'xl';
 export type StudioZoneId =
   | 'theme'
   | 'header'
+  | 'promo_slider'
   | 'hero'
   | 'hero_card'
   | 'divisions'
@@ -68,6 +69,110 @@ export type StudioZoneId =
   | 'footer'
   | 'sections'
   | `section:${string}`;
+
+export type PromoBannerSlideType = 'offer' | 'new_items' | 'clearance' | 'announcement';
+
+export interface PromoBannerSlideConfig {
+  id: string;
+  type: PromoBannerSlideType;
+  visible: boolean;
+  badgeEn: string;
+  badgeBn: string;
+  titleEn: string;
+  titleBn: string;
+  subtitleEn: string;
+  subtitleBn: string;
+  ctaLabelEn: string;
+  ctaLabelBn: string;
+  targetType: NavTargetType;
+  customUrl?: string;
+  bgFrom: string;
+  bgTo: string;
+  textColor: string;
+  badgeBgColor: string;
+  badgeTextColor: string;
+  ctaBgColor: string;
+  ctaTextColor: string;
+}
+
+export interface PromoSliderConfig {
+  enabled: boolean;
+  autoPlay: boolean;
+  intervalSeconds: number;
+  showArrows: boolean;
+  showDots: boolean;
+  slides: PromoBannerSlideConfig[];
+}
+
+export const PROMO_SLIDE_TYPE_PRESETS: Record<
+  PromoBannerSlideType,
+  {
+    labelEn: string;
+    labelBn: string;
+    badgeEn: string;
+    badgeBn: string;
+    bgFrom: string;
+    bgTo: string;
+    textColor: string;
+    badgeBgColor: string;
+    badgeTextColor: string;
+    ctaBgColor: string;
+    ctaTextColor: string;
+  }
+> = {
+  offer: {
+    labelEn: 'Offer',
+    labelBn: 'অফার',
+    badgeEn: 'Special Offer',
+    badgeBn: 'বিশেষ অফার',
+    bgFrom: '#1E2530',
+    bgTo: '#2C3A52',
+    textColor: '#FCFBF8',
+    badgeBgColor: 'rgba(252,251,248,0.16)',
+    badgeTextColor: '#FCFBF8',
+    ctaBgColor: '#FCFBF8',
+    ctaTextColor: '#0F172A',
+  },
+  new_items: {
+    labelEn: 'New Items',
+    labelBn: 'নতুন আইটেম',
+    badgeEn: 'New Arrivals',
+    badgeBn: 'নতুন কালেকশন',
+    bgFrom: '#064E3B',
+    bgTo: '#065F46',
+    textColor: '#FCFBF8',
+    badgeBgColor: 'rgba(252,251,248,0.16)',
+    badgeTextColor: '#FCFBF8',
+    ctaBgColor: '#FCFBF8',
+    ctaTextColor: '#064E3B',
+  },
+  clearance: {
+    labelEn: 'Clearance Sale',
+    labelBn: 'ক্লিয়ারেন্স সেল',
+    badgeEn: 'Clearance Sale',
+    badgeBn: 'ক্লিয়ারেন্স সেল',
+    bgFrom: '#7C2D12',
+    bgTo: '#9A3412',
+    textColor: '#FCFBF8',
+    badgeBgColor: 'rgba(252,251,248,0.18)',
+    badgeTextColor: '#FCFBF8',
+    ctaBgColor: '#FCFBF8',
+    ctaTextColor: '#7C2D12',
+  },
+  announcement: {
+    labelEn: 'Announcement',
+    labelBn: 'ঘোষণা',
+    badgeEn: 'Atelier Update',
+    badgeBn: 'দর্জির আপডেট',
+    bgFrom: '#312E81',
+    bgTo: '#3730A3',
+    textColor: '#FCFBF8',
+    badgeBgColor: 'rgba(252,251,248,0.16)',
+    badgeTextColor: '#FCFBF8',
+    ctaBgColor: '#FCFBF8',
+    ctaTextColor: '#1E1B4B',
+  },
+};
 
 export interface HeaderNavTabConfig {
   id: string;
@@ -203,7 +308,7 @@ export interface CustomBlockFaqItem {
 
 export interface HomepageSectionEntry {
   id: string;
-  type: 'hero' | 'divisions' | 'process_coverage' | 'custom_block';
+  type: 'promo_slider' | 'hero' | 'divisions' | 'process_coverage' | 'custom_block';
   title: string;
   visible: boolean;
   customBlock?: {
@@ -289,6 +394,7 @@ export interface HomepageCustomizationConfig {
     navTabs: HeaderNavTabConfig[];
   };
   sections: HomepageSectionEntry[];
+  promoSlider: PromoSliderConfig;
   hero: {
     bgType: 'gradient' | 'solid' | 'image';
     bgGradientFrom: string;
@@ -543,10 +649,86 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     ],
   },
   sections: [
+    { id: 'sec_promo_slider', type: 'promo_slider', title: 'Promo Banner Slider', visible: true },
     { id: 'sec_hero', type: 'hero', title: '1. Hero Banner & Shop Card', visible: true },
     { id: 'sec_divisions', type: 'divisions', title: '2. Service & Product Divisions', visible: true },
     { id: 'sec_process', type: 'process_coverage', title: '3. How It Works & Delivery Zones', visible: true },
   ],
+  promoSlider: {
+    enabled: true,
+    autoPlay: true,
+    intervalSeconds: 2.5,
+    showArrows: true,
+    showDots: true,
+    slides: [
+      {
+        id: 'promo_offer_1',
+        type: 'offer',
+        visible: true,
+        badgeEn: 'Special Offer',
+        badgeBn: 'বিশেষ অফার',
+        titleEn: 'Up to 25% Off Selected Ready-Made Panjabis & Shirts',
+        titleBn: 'নির্বাচিত রেডিমেড পাঞ্জাবি ও শার্টে ২৫% পর্যন্ত ছাড়',
+        subtitleEn: 'Limited-time atelier discounts with nationwide delivery.',
+        subtitleBn: 'সীমিত সময়ের বিশেষ ডিসকাউন্ট — সারাদেশে দ্রুত ডেলিভারি।',
+        ctaLabelEn: 'Shop Offers',
+        ctaLabelBn: 'অফার দেখুন',
+        targetType: 'custom_url',
+        customUrl: '/ready-made?on_sale=true',
+        bgFrom: '#1E2530',
+        bgTo: '#2C3A52',
+        textColor: '#FCFBF8',
+        badgeBgColor: 'rgba(252,251,248,0.16)',
+        badgeTextColor: '#FCFBF8',
+        ctaBgColor: '#FCFBF8',
+        ctaTextColor: '#0F172A',
+      },
+      {
+        id: 'promo_new_items_1',
+        type: 'new_items',
+        visible: true,
+        badgeEn: 'New Arrivals',
+        badgeBn: 'নতুন কালেকশন',
+        titleEn: 'Fresh Linen, Egyptian Cotton & Festive Ready-Made Arrivals',
+        titleBn: 'নতুন লিনেন, ইজিপশিয়ান কটন ও উৎসবের রেডিমেড কালেকশন এসেছে',
+        subtitleEn: 'Explore our newest styles just added to the storefront.',
+        subtitleBn: 'স্টোরে সদ্য যুক্ত হওয়া নতুন ডিজাইন ও পোশাক দেখুন।',
+        ctaLabelEn: 'View New Items',
+        ctaLabelBn: 'নতুন আইটেম',
+        targetType: 'custom_url',
+        customUrl: '/ready-made?sort=newest',
+        bgFrom: '#064E3B',
+        bgTo: '#065F46',
+        textColor: '#FCFBF8',
+        badgeBgColor: 'rgba(252,251,248,0.16)',
+        badgeTextColor: '#FCFBF8',
+        ctaBgColor: '#FCFBF8',
+        ctaTextColor: '#064E3B',
+      },
+      {
+        id: 'promo_clearance_1',
+        type: 'clearance',
+        visible: true,
+        badgeEn: 'Clearance Sale',
+        badgeBn: 'ক্লিয়ারেন্স সেল',
+        titleEn: 'Season Clearance — Final Stock at Lowest Atelier Prices',
+        titleBn: 'সিজন ক্লিয়ারেন্স সেল — শেষ স্টকে সর্বনিম্ন মূল্যে পোশাক',
+        subtitleEn: 'Grab remaining sizes before they are gone for good.',
+        subtitleBn: 'স্টক শেষ হওয়ার আগেই পছন্দের সাইজ সংগ্রহ করুন।',
+        ctaLabelEn: 'Clearance Deals',
+        ctaLabelBn: 'সেল দেখুন',
+        targetType: 'custom_url',
+        customUrl: '/ready-made?on_sale=true&sort=price_asc',
+        bgFrom: '#7C2D12',
+        bgTo: '#9A3412',
+        textColor: '#FCFBF8',
+        badgeBgColor: 'rgba(252,251,248,0.18)',
+        badgeTextColor: '#FCFBF8',
+        ctaBgColor: '#FCFBF8',
+        ctaTextColor: '#7C2D12',
+      },
+    ],
+  },
   hero: {
     bgType: 'gradient',
     bgGradientFrom: '#1E2530',
@@ -1018,6 +1200,32 @@ export function mergeHomepageConfig(
     ? custom.divisions.cards
     : DEFAULT_HOMEPAGE_CONFIG.divisions.cards;
 
+  const baseSections: HomepageSectionEntry[] =
+    Array.isArray(custom.sections) && custom.sections.length > 0
+      ? custom.sections
+      : DEFAULT_HOMEPAGE_CONFIG.sections;
+
+  const hasPromoSliderSection = baseSections.some((s) => s.type === 'promo_slider');
+  const mergedSections: HomepageSectionEntry[] = hasPromoSliderSection
+    ? baseSections
+    : [
+        { id: 'sec_promo_slider', type: 'promo_slider', title: 'Promo Banner Slider', visible: true },
+        ...baseSections,
+      ];
+
+  const mergedPromoSlider: PromoSliderConfig = {
+    ...DEFAULT_HOMEPAGE_CONFIG.promoSlider,
+    ...(custom.promoSlider || {}),
+    intervalSeconds:
+      typeof custom.promoSlider?.intervalSeconds === 'number' &&
+      Number.isFinite(custom.promoSlider.intervalSeconds)
+        ? Math.min(8, Math.max(1.5, custom.promoSlider.intervalSeconds))
+        : DEFAULT_HOMEPAGE_CONFIG.promoSlider.intervalSeconds,
+    slides: Array.isArray(custom.promoSlider?.slides)
+      ? custom.promoSlider.slides
+      : DEFAULT_HOMEPAGE_CONFIG.promoSlider.slides,
+  };
+
   return {
     pageTheme: {
       ...DEFAULT_HOMEPAGE_CONFIG.pageTheme,
@@ -1032,10 +1240,8 @@ export function mergeHomepageConfig(
         ? custom.header.navTabs
         : DEFAULT_HOMEPAGE_CONFIG.header.navTabs,
     },
-    sections:
-      Array.isArray(custom.sections) && custom.sections.length > 0
-        ? custom.sections
-        : DEFAULT_HOMEPAGE_CONFIG.sections,
+    sections: mergedSections,
+    promoSlider: mergedPromoSlider,
     hero: {
       ...DEFAULT_HOMEPAGE_CONFIG.hero,
       ...(custom.hero || {}),
