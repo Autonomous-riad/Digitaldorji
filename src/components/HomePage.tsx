@@ -213,15 +213,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         )}
 
         <div className="flex justify-center pt-0.5 sm:pt-1">
-          <div
-            className={`grid ${
-              secondaryBtns.length === 0
-                ? 'grid-cols-1'
-                : secondaryBtns.length === 1
-                ? 'grid-cols-1 min-[380px]:grid-cols-2 w-full sm:w-auto sm:inline-grid'
-                : 'grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 w-full sm:w-auto sm:inline-grid'
-            } items-stretch gap-2 sm:gap-2.5`}
-          >
+          <div className="flex flex-nowrap items-center justify-center gap-1.5 sm:gap-2.5 max-w-full">
             <button
               key={primaryBtn.id}
               id={previewMode ? undefined : 'hero-login-button'}
@@ -231,7 +223,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 backgroundColor: primaryBtn.bgColor,
                 color: primaryBtn.textColor,
               }}
-              className="w-full h-full min-w-0 min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-5 py-1.5 rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+              className="min-h-[34px] sm:min-h-[38px] px-2.5 min-[380px]:px-3 sm:px-4.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
             >
               {renderCustomIcon(primaryBtn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
               <span className="text-center whitespace-nowrap">{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
@@ -246,7 +238,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   backgroundColor: primaryBtn.bgColor,
                   color: primaryBtn.textColor,
                 }}
-                className="w-full h-full min-w-0 min-h-[38px] sm:min-h-[40px] px-3.5 sm:px-5 py-1.5 rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                className="min-h-[34px] sm:min-h-[38px] px-2.5 min-[380px]:px-3 sm:px-4.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
                 {renderCustomIcon(btn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
                 <span className="text-center whitespace-nowrap">{t(btn.labelEn, btn.labelBn)}</span>
