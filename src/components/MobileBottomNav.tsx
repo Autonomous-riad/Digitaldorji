@@ -221,7 +221,7 @@ export const MobileBottomNav: React.FC = () => {
                   }`
                 )}
               </div>
-              <span className="text-[10px] mt-0.5 font-semibold tracking-tight truncate max-w-full">
+              <span className="text-xs mt-0.5 font-semibold leading-tight tracking-tight truncate max-w-full">
                 {t(tab.labelEn, tab.labelBn)}
               </span>
             </button>

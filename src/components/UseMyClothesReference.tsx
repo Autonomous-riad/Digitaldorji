@@ -198,7 +198,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = () =>
             <Truck className="w-5 h-5 text-[#2C3A52] stroke-[2.25]" />
           </div>
           <div>
-            <div className="flex items-center gap-2 text-[11px] text-[#D6DEE8] font-medium">
+            <div className="flex items-center gap-2 text-xs text-[#D6DEE8] font-medium">
               <span>{t('Sample Pickup', 'স্যাম্পল পিকআপ')}</span>
               <span aria-hidden="true">·</span>
               <span className="font-mono tabular-nums font-bold text-white">
@@ -245,7 +245,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = () =>
                   <span className="block text-xs font-bold leading-snug">
                     {t(opt.labelEn, opt.labelBn)}
                   </span>
-                  <span className={`block text-[11px] mt-0.5 leading-snug ${isSelected ? 'text-[#D6DEE8]' : 'text-[#434C5E]'}`}>
+                  <span className={`block text-xs mt-0.5 leading-snug ${isSelected ? 'text-[#D6DEE8]' : 'text-[#434C5E]'}`}>
                     {t(opt.descEn, opt.descBn)}
                   </span>
                 </div>
@@ -269,7 +269,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = () =>
               'e.g. Make length 1 inch longer than sample, keep sleeves slightly looser',
               'যেমন: স্যাম্পলের চেয়ে ঝুল ১ ইঞ্চি বড় রাখবেন, হাতা আধ ইঞ্চি ঢিলা করবেন'
             )}
-            className="w-full px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-xs text-[#1E2530] placeholder:text-[#6E7787] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 focus:border-[#2C3A52] resize-none"
+            className="w-full px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-sm text-[#1E2530] placeholder:text-[#6E7787] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 focus:border-[#2C3A52] resize-none"
           />
         </div>
       </div>
@@ -286,7 +286,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = () =>
               )}
             </span>
           </h4>
-          <span className="text-[11px] text-[#434C5E] font-medium font-mono tabular-nums">
+          <span className="text-xs text-[#434C5E] font-medium font-mono tabular-nums">
             {photosList.length > 0
               ? t(
                   `${photosList.length}/${MAX_SAMPLE_PHOTOS} photo(s) attached`,
@@ -318,7 +318,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = () =>
                 ? t('Maximum photo limit reached', 'সর্বোচ্চ ছবির সীমা পূর্ণ হয়েছে')
                 : t('Tap to upload or drag sample photo(s)', 'স্যাম্পলের ছবি দিতে ট্যাপ করুন বা টেনে আনুন')}
             </p>
-            <p className="text-[11px] text-[#434C5E] mt-1">
+            <p className="text-xs text-[#434C5E] mt-1">
               {t(
                 'JPG, PNG or WebP — auto-optimized for fast mobile upload.',
                 'JPG, PNG বা WebP — মোবাইলের জন্য স্বয়ংক্রিয়ভাবে অপ্টিমাইজ হবে।'
@@ -363,7 +363,7 @@ export const UseMyClothesReference: React.FC<UseMyClothesReferenceProps> = () =>
                     >
                       <X className="w-3 h-3" />
                     </button>
-                    <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#1E2530]/80 text-[10px] font-mono tabular-nums font-bold text-white">
+                    <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#1E2530]/80 text-xs font-mono tabular-nums font-bold text-white">
                       #{fmtNum(idx + 1)}
                     </span>
                   </div>

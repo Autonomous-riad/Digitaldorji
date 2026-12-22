@@ -1440,12 +1440,12 @@ export const CheckoutModal: React.FC = () => {
                 <Lock className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
               <div className="min-w-0">
-                <h2 className="text-sm sm:text-lg font-bold text-[#1E2530] leading-tight truncate">
+                <h2 className="text-base sm:text-lg font-bold text-[#1E2530] leading-tight truncate">
                   {isMixedOrder
                     ? t('Unified Order Checkout', 'একীভূত অর্ডার চেকআউট')
                     : t('Secure Checkout', 'নিরাপদ চেকআউট')}
                 </h2>
-                <p className="text-[11px] sm:text-xs text-[#434C5E] font-medium tabular-nums truncate">
+                <p className="text-xs text-[#434C5E] font-medium tabular-nums truncate">
                   {fmtNum(cartCount)} {cartCount === 1 ? t('item', 'টি আইটেম') : t('items', 'টি আইটেম')} ·{' '}
                   {splitPolicy.extraSplitFee > 0
                     ? t('Ready-made first selected', 'রেডিমেড আগে ডেলিভারি নির্বাচিত')
@@ -1474,7 +1474,7 @@ export const CheckoutModal: React.FC = () => {
           >
             {/* Compact Item Preview Strip (scrolls with form for max mobile viewport space) */}
             <div className="bg-[#F6F4EF] px-3 py-2.5 rounded-xl border border-[#DCE0E6] overflow-x-auto flex items-center gap-2.5">
-              <span className="text-[11px] font-bold text-[#434C5E] shrink-0">
+              <span className="text-xs font-bold text-[#434C5E] shrink-0">
                 {t('Items:', 'আইটেম:')}
               </span>
               <div className="flex items-center gap-2">
@@ -1493,10 +1493,10 @@ export const CheckoutModal: React.FC = () => {
                         referrerPolicy="no-referrer"
                       />
                       <div className="max-w-[140px] sm:max-w-[170px] truncate">
-                        <p className="font-bold text-[#1E2530] truncate text-[11px] leading-tight">
+                        <p className="font-bold text-[#1E2530] truncate text-xs leading-tight">
                           {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
                         </p>
-                        <p className="text-[10px] text-[#434C5E] truncate tabular-nums">
+                        <p className="text-xs text-[#434C5E] truncate tabular-nums">
                           {isTailored
                             ? isOwnFabric
                               ? t('Own Fabric', 'নিজস্ব কাপড়')
@@ -1527,7 +1527,7 @@ export const CheckoutModal: React.FC = () => {
               <div className="rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] p-3.5 sm:p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-[#166534] flex items-center gap-1.5">
+                    <p className="text-xs font-bold text-[#166534] flex items-center gap-1.5">
                       <Check className="w-3.5 h-3.5 shrink-0" />
                       <span>
                         {prefilledFromStitching
@@ -1546,9 +1546,9 @@ export const CheckoutModal: React.FC = () => {
                   </button>
                 </div>
 
-                <div className="space-y-1 text-xs">
+                <div className="space-y-1 text-sm">
                   <p className="text-[#1E2530] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="font-bold text-sm">{customerName.trim()}</span>
+                    <span className="font-bold">{customerName.trim()}</span>
                     <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                     <span className="font-mono tabular-nums font-semibold text-[#2C3A52]">
                       {customerPhone.trim()}
@@ -1560,7 +1560,7 @@ export const CheckoutModal: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#434C5E] tabular-nums">
+                <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-xs text-[#434C5E] tabular-nums">
                   <span>
                     {hasTailoredItems
                       ? t('Stitched Items Delivery', 'সেলাই পোশাক ডেলিভারি')
@@ -1611,7 +1611,7 @@ export const CheckoutModal: React.FC = () => {
 
                 {/* Section 1: Customer Contact (Name & Phone only — fast Bangladesh checkout) */}
                 <div className="space-y-3">
-                  <h3 className="text-xs font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
+                  <h3 className="text-sm font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5 text-[#2C3A52]" />
                     <span>{t('1. Customer Contact', '১. ক্রেতার যোগাযোগের তথ্য')}</span>
                   </h3>
@@ -1628,7 +1628,7 @@ export const CheckoutModal: React.FC = () => {
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
-                    className="w-full min-h-[44px] px-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    className="w-full min-h-[44px] px-3.5 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                   />
                 </div>
 
@@ -1646,7 +1646,7 @@ export const CheckoutModal: React.FC = () => {
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       placeholder={t('01XXXXXXXXX', '০১XXXXXXXXX')}
-                      className="w-full min-h-[44px] pl-9 pr-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 font-mono tabular-nums"
+                      className="w-full min-h-[44px] pl-9 pr-3.5 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 font-mono tabular-nums"
                     />
                   </div>
                 </div>
@@ -1657,11 +1657,11 @@ export const CheckoutModal: React.FC = () => {
             <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
               <div className="flex items-start sm:items-center justify-between gap-2 flex-wrap">
                 <div>
-                  <h3 className="text-xs font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
+                  <h3 className="text-sm font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-[#2C3A52]" />
                     <span>{t('2. Delivery Address', '২. ডেলিভারি ঠিকানা')}</span>
                   </h3>
-                  <p className="text-[11px] text-[#5C6677] mt-0.5 tabular-nums">
+                  <p className="text-xs text-[#5C6677] mt-0.5 tabular-nums">
                     {hasTailoredItems
                       ? t('Stitched Items Delivery', 'সেলাই পোশাক ডেলিভারি')
                       : t('Estimated Delivery', 'সম্ভাব্য ডেলিভারি')}{' '}
@@ -1744,7 +1744,7 @@ export const CheckoutModal: React.FC = () => {
               {/* 1-Click Saved Addresses */}
               {savedAddresses.length > 0 && (
                 <div className="space-y-1.5">
-                  <span className="text-[11px] font-medium text-[#434C5E] flex items-center gap-1">
+                  <span className="text-xs font-medium text-[#434C5E] flex items-center gap-1">
                     <BookmarkCheck className="w-3.5 h-3.5 text-[#2C3A52]" />
                     {t('Quick fill saved address:', 'সংরক্ষিত ঠিকানা বেছে নিন:')}
                   </span>
@@ -1777,12 +1777,12 @@ export const CheckoutModal: React.FC = () => {
                           <span className="flex items-center gap-1.5 font-bold text-[#1E2530]">
                             <span>{addr.label}</span>
                             {!savedAvail.allowed && (
-                              <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-800 text-[9px] font-bold">
+                              <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-800 text-xs font-bold leading-none">
                                 {t('Unavailable', 'সার্ভিস বন্ধ')}
                               </span>
                             )}
                           </span>
-                          <span className="block text-[10px] text-[#434C5E] truncate max-w-[180px]">
+                          <span className="block text-xs text-[#434C5E] truncate max-w-[180px]">
                             {(() => {
                               const geoFmt = formatDistrictThanaLabel(
                                 addr.district,
@@ -1848,7 +1848,7 @@ export const CheckoutModal: React.FC = () => {
                         });
                       }
                     }}
-                    className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                    className="w-full min-h-[44px] px-3 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                   >
                     {ORDERED_BD_DISTRICTS.map((d) => {
                       const distBlocked = isDistrictDisabled(d.id, shopSettings);
@@ -1895,7 +1895,7 @@ export const CheckoutModal: React.FC = () => {
                           });
                         }
                       }}
-                      className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                      className="w-full min-h-[44px] px-3 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                     >
                       {!chattogramSelectValue && (
                         <option value="">{t('Select Thana / Area', 'থানা / এলাকা নির্বাচন করুন')}</option>
@@ -1949,7 +1949,7 @@ export const CheckoutModal: React.FC = () => {
                         setArea(thObj?.nameEn || '');
                         focusDeliveryMapOnSelection({ district, thana: val });
                       }}
-                      className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                      className="w-full min-h-[44px] px-3 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                     >
                       {!nonCtgSelectValue && (
                         <option value="">{t('Select Thana / Upazila', 'থানা / উপজেলা নির্বাচন করুন')}</option>
@@ -1968,7 +1968,7 @@ export const CheckoutModal: React.FC = () => {
                 )}
               </div>
 
-              <p className="text-[11px] text-[#5C6677] -mt-1">
+              <p className="text-xs text-[#5C6677] -mt-1">
                 {t(
                   'Auto-filled from map pin · You can adjust District & Thana if needed.',
                   'ম্যাপ পিন থেকে স্বয়ংক্রিয়ভাবে পূরণ হয় · প্রয়োজনে জেলা ও থানা পরিবর্তন করতে পারবেন।'
@@ -1998,7 +1998,7 @@ export const CheckoutModal: React.FC = () => {
                     setDeliveryAddress(e.target.value);
                   }}
                   placeholder={t('House #, Road #, Flat/Apartment, Landmark', 'বাড়ি নং, রোড নং, ফ্ল্যাট, পরিচিত এলাকা')}
-                  className="w-full px-3.5 py-2.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 resize-none"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 resize-none"
                 />
               </div>
             </div>
@@ -2008,7 +2008,7 @@ export const CheckoutModal: React.FC = () => {
             {/* Section 2B: Smart Own-Fabric / Sample Pickup Schedule (Conditional) */}
             {hasOwnFabricOrSampleInCart && (
               <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
-                <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+                <h3 className="text-sm font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
                   <Scissors className="w-3.5 h-3.5 text-[#2C3A52]" />
                   <span>{t('Own Fabric / Sample Home Pickup', 'নিজস্ব কাপড় / স্যাম্পল হোম পিকআপ')}</span>
                 </h3>
@@ -2087,7 +2087,7 @@ export const CheckoutModal: React.FC = () => {
                         <select
                           value="Chattogram"
                           disabled
-                          className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-[#EFECE6] text-[#1E2530] cursor-not-allowed"
+                          className="w-full min-h-[44px] px-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#EFECE6] text-[#1E2530] cursor-not-allowed"
                         >
                           <option value="Chattogram">{t('Chattogram', 'চট্টগ্রাম')}</option>
                         </select>
@@ -2100,7 +2100,7 @@ export const CheckoutModal: React.FC = () => {
                           required
                           value={pickupThana}
                           onChange={(e) => setPickupThana(e.target.value)}
-                          className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                          className="w-full min-h-[44px] px-3 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                         >
                           {!pickupThana && (
                             <option value="">{t('Select Thana / Upazila', 'থানা / উপজেলা নির্বাচন করুন')}</option>
@@ -2128,7 +2128,7 @@ export const CheckoutModal: React.FC = () => {
                             if (zObj.thanaId) setPickupThana(zObj.thanaId);
                           }
                         }}
-                        className="w-full min-h-[44px] px-3 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                        className="w-full min-h-[44px] px-3 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                       >
                         {pickupZonesList.map((z) => (
                           <option key={z.id} value={z.id}>
@@ -2147,7 +2147,7 @@ export const CheckoutModal: React.FC = () => {
                         value={pickupAddress}
                         onChange={(e) => setPickupAddress(e.target.value)}
                         placeholder={t('House #, Road #, Floor, Landmark', 'বাড়ি নং, রোড নং, তলা, পরিচিত স্থান')}
-                        className="w-full min-h-[44px] px-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                        className="w-full min-h-[44px] px-3.5 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                       />
                     </div>
                   </div>
@@ -2173,7 +2173,7 @@ export const CheckoutModal: React.FC = () => {
                   />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
+                      <span className="text-sm font-bold text-[#1E2530] flex items-center gap-1.5">
                         <Package className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                         <span>
                           {t(
@@ -2183,7 +2183,7 @@ export const CheckoutModal: React.FC = () => {
                         </span>
                       </span>
                       <span
-                        className={`text-[11px] font-mono tabular-nums font-bold shrink-0 ${
+                        className={`text-xs font-mono tabular-nums font-bold shrink-0 ${
                           deliveryPricing.isInsideLocalZone ? 'text-[#166534]' : 'text-[#2C3A52]'
                         }`}
                       >
@@ -2192,7 +2192,7 @@ export const CheckoutModal: React.FC = () => {
                           : `+${formatPrice(deliveryPricing.chattogramDistrictFee)}`}
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#434C5E] leading-snug">
+                    <p className="text-xs text-[#434C5E] leading-snug">
                       {deliveryPricing.isInsideLocalZone
                         ? t(
                             `Receive ${readyItemsLabelEn} in 1–2 Days; custom stitched garments will be delivered once ready.`,
@@ -2210,7 +2210,7 @@ export const CheckoutModal: React.FC = () => {
 
             {/* Section 3: Payment Method (Shop-Fabric Advance or COD/Online) */}
             <div className="space-y-3 pt-4 border-t border-[#DCE0E6]">
-              <h3 className="text-xs font-bold text-[#1E2530] uppercase tracking-wider flex items-center gap-1.5">
+              <h3 className="text-sm font-bold text-[#1E2530] tracking-wide flex items-center gap-1.5">
                 <CreditCard className="w-3.5 h-3.5 text-[#2C3A52]" />
                 <span>{t('3. Payment Method', '৩. পেমেন্ট পদ্ধতি')}</span>
               </h3>
@@ -2263,7 +2263,7 @@ export const CheckoutModal: React.FC = () => {
                           {formatPrice(advanceCalc.advanceAmount)}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#434C5E] mt-1 font-mono tabular-nums leading-snug">
+                      <p className="text-xs text-[#434C5E] mt-1 font-mono tabular-nums leading-snug">
                         {advanceCalc.canUseAdvancePlusCod
                           ? t(
                               `Online now: ${formatPrice(advanceCalc.advanceAmount)} · Due on delivery: ${formatPrice(advanceCalc.remainingCodAmount)}`,
@@ -2288,14 +2288,14 @@ export const CheckoutModal: React.FC = () => {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#1E2530]">
+                        <span className="text-sm font-bold text-[#1E2530]">
                           {t('Pay 100% Online', '১০০% সম্পূর্ণ অনলাইন')}
                         </span>
-                        <span className="text-xs font-mono tabular-nums font-bold text-[#1E2530] shrink-0">
+                        <span className="text-sm font-mono tabular-nums font-bold text-[#1E2530] shrink-0">
                           {formatPrice(grandTotal)}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#434C5E] mt-1 leading-snug">
+                      <p className="text-xs text-[#434C5E] mt-1 leading-snug">
                         {t(
                           'Pay the full bill now — nothing to pay on delivery.',
                           'সম্পূর্ণ বিল এখনই পরিশোধ করুন — ডেলিভারিতে কোনো বাকি থাকবে না।'
@@ -2306,7 +2306,7 @@ export const CheckoutModal: React.FC = () => {
 
                   {/* Online Payment Channel Selector */}
                   <div className="space-y-1.5">
-                    <span className="text-[11px] font-semibold text-[#434C5E]">
+                    <span className="text-xs font-semibold text-[#434C5E]">
                       {t('Choose Online Payment Channel:', 'অনলাইন পেমেন্ট মাধ্যম বেছে নিন:')}
                     </span>
                     <div className="grid grid-cols-3 gap-2">
@@ -2337,8 +2337,8 @@ export const CheckoutModal: React.FC = () => {
                               : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50'
                           }`}
                         >
-                          <p className="text-xs font-bold leading-tight text-[#1E2530]">{m.label}</p>
-                          <span className="text-[10px] block mt-1 text-[#434C5E]">{m.sub}</span>
+                          <p className="text-sm font-bold leading-tight text-[#1E2530]">{m.label}</p>
+                          <span className="text-xs block mt-1 text-[#434C5E]">{m.sub}</span>
                         </button>
                       ))}
                     </div>
@@ -2387,10 +2387,10 @@ export const CheckoutModal: React.FC = () => {
                             : 'border-[#DCE0E6] bg-white text-[#434C5E] hover:border-[#2C3A52]/50 cursor-pointer'
                         }`}
                       >
-                        <p className={`text-xs font-bold leading-tight ${m.disabled ? 'text-[#64748B]' : 'text-[#1E2530]'}`}>
+                        <p className={`text-sm font-bold leading-tight ${m.disabled ? 'text-[#64748B]' : 'text-[#1E2530]'}`}>
                           {m.label}
                         </p>
-                        <span className={`text-[10px] block mt-1 ${m.disabled ? 'text-[#9A5B06] font-semibold' : 'text-[#434C5E]'}`}>
+                        <span className={`text-xs block mt-1 ${m.disabled ? 'text-[#9A5B06] font-semibold' : 'text-[#434C5E]'}`}>
                           {m.sub}
                         </span>
                       </button>
@@ -2482,19 +2482,19 @@ export const CheckoutModal: React.FC = () => {
                               }
                             }}
                             placeholder={t('Enter coupon code (e.g. EID2026)', 'কুপন কোড লিখুন (যেমন EID2026)')}
-                            className="flex-1 min-h-[42px] px-3 text-xs font-mono uppercase rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                            className="flex-1 min-h-[42px] px-3 text-sm font-mono uppercase rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                           />
                           <button
                             type="button"
                             disabled={isApplyingCoupon || !couponCodeInput.trim()}
                             onClick={handleApplyCheckoutCoupon}
-                            className="min-h-[42px] px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 text-[#FCFBF8] text-xs font-bold transition-colors cursor-pointer shrink-0"
+                            className="min-h-[42px] px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-50 text-[#FCFBF8] text-sm font-bold transition-colors cursor-pointer shrink-0"
                           >
                             {isApplyingCoupon ? t('Checking...', 'যাচাই...') : t('Apply', 'প্রয়োগ')}
                           </button>
                         </div>
                         {couponError && (
-                          <p className="text-[11px] text-[#991B1B] font-medium">{couponError}</p>
+                          <p className="text-xs text-[#991B1B] font-medium">{couponError}</p>
                         )}
                       </div>
                     )}
@@ -2511,7 +2511,7 @@ export const CheckoutModal: React.FC = () => {
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder={t('e.g. Call before pickup/delivery, gift wrap requested', 'যেমন: ডেলিভারির আগে কল করবেন')}
-                  className="w-full min-h-[44px] px-3.5 text-sm sm:text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                  className="w-full min-h-[44px] px-3.5 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
                 />
               </div>
             </div>

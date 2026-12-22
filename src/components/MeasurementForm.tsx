@@ -209,12 +209,12 @@ export const MeasurementForm: React.FC = () => {
         <h3 className="text-lg font-bold text-[#1E2530] font-serif-title mb-1">
           {t('Select Garment to Measure', 'মাপ নিতে পোশাক নির্বাচন করুন')}
         </h3>
-        <p className="text-xs text-[#434C5E] mb-6">
+        <p className="text-sm text-[#434C5E] mb-6">
           {t('Please choose a garment style first to enter or load bespoke measurement specifications.', 'কাস্টম সাইজ ও মাপ দেওয়ার জন্য অনুগ্রহ করে প্রথমে পোশাকের ডিজাইন নির্বাচন করুন।')}
         </p>
         <button
           onClick={() => setActiveStep('catalog')}
-          className="w-full py-3 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#161F2E] text-[#FCFBF8] rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+          className="w-full py-3 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#161F2E] text-[#FCFBF8] rounded-xl text-sm font-bold transition-all shadow-xs cursor-pointer"
         >
           {t('Browse Garment Catalog', 'পোশাক ক্যাটালগ দেখুন')}
         </button>
@@ -527,7 +527,7 @@ export const MeasurementForm: React.FC = () => {
             <Ruler className="w-4.5 h-4.5" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[11px] font-semibold text-[#434C5E] leading-none">
+            <p className="text-xs font-semibold text-[#434C5E] leading-none">
               {t('Step 2 of 4 · Fit & Sizing', 'ধাপ ২/৪ · মাপ ও সাইজ')}
             </p>
             <h2 className="text-base sm:text-lg font-bold text-[#1E2530] mt-1 font-serif-title whitespace-normal break-words leading-snug">
@@ -542,7 +542,7 @@ export const MeasurementForm: React.FC = () => {
             <button
               type="button"
               onClick={() => setDisplayUnit('inch')}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight min-h-[30px] ${
+              className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer whitespace-nowrap leading-tight min-h-[30px] ${
                 displayUnit === 'inch'
                   ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
                   : 'text-[#434C5E] hover:text-[#1E2530]'
@@ -553,7 +553,7 @@ export const MeasurementForm: React.FC = () => {
             <button
               type="button"
               onClick={() => setDisplayUnit('cm')}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight min-h-[30px] ${
+              className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer whitespace-nowrap leading-tight min-h-[30px] ${
                 displayUnit === 'cm'
                   ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
                   : 'text-[#434C5E] hover:text-[#1E2530]'
@@ -604,11 +604,11 @@ export const MeasurementForm: React.FC = () => {
                 {measurementMethod === 'custom_manual' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
               </div>
             </div>
-            <h3 className="text-[11px] sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
+            <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
               <span className="sm:hidden">{t('Tape Fit', 'ফিতার মাপ')}</span>
               <span className="hidden sm:inline">{t('Manual Tape Fit', 'কাস্টম ফিতার মাপ')}</span>
             </h3>
-            <p className="text-[11px] sm:text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
+            <p className="text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
               {t('Input exact body measurements for shoulder, chest, length, and sleeves.', 'ঝুল, বুক, হাতা ও কলারের সরাসরি পরিমাপ ফিতা দিয়ে মেপে বসান।')}
             </p>
           </div>
@@ -642,11 +642,11 @@ export const MeasurementForm: React.FC = () => {
                 {measurementMethod === 'preset_size' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
               </div>
             </div>
-            <h3 className="text-[11px] sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
+            <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
               <span className="sm:hidden">{t('Size S–XXL', 'রেডি সাইজ')}</span>
               <span className="hidden sm:inline">{t('Standard Size (S–XXL)', 'রেডি সাইজ প্রিসেট')}</span>
             </h3>
-            <p className="text-[11px] sm:text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
+            <p className="text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
               {t('Pick S, M, L, XL or XXL in 1 tap and optionally fine-tune any number.', 'স্ট্যান্ডার্ড সাইজ বাছাই করুন এবং চাইলে নির্দিষ্ট মাপ পরিবর্তন করুন।')}
             </p>
           </div>
@@ -680,10 +680,10 @@ export const MeasurementForm: React.FC = () => {
                 {measurementMethod === 'reference_sample' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
               </div>
             </div>
-            <h3 className="text-[11px] sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
+            <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
               {t('Sample Pickup', 'স্যাম্পল পিকআপ')}
             </h3>
-            <p className="text-[11px] sm:text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
+            <p className="text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
               {t(
                 'Hand over a well-fitting sample garment to our rider with optional photos & fit notes.',
                 'রাইডারের হাতে আপনার পছন্দের স্যাম্পল পোশাক দিন, সাথে ছবি ও ফিট নোট যুক্ত করুন।'
@@ -713,7 +713,7 @@ export const MeasurementForm: React.FC = () => {
                   <UserCheck className="w-3.5 h-3.5 text-[#2C3A52]" />
                   <span>{t('Load Saved Measurements (1-Tap):', 'সংরক্ষিত মাপ লোড করুন (১-ট্যাপ):')}</span>
                 </span>
-                <span className="text-[11px] text-[#5C6677] font-mono tabular-nums">
+                <span className="text-xs text-[#5C6677] font-mono tabular-nums">
                   {fmtNum(sortedSavedProfiles.length)} {t('saved', 'টি সেভকৃত')}
                 </span>
               </div>
@@ -734,11 +734,11 @@ export const MeasurementForm: React.FC = () => {
                     >
                       {isApplied && <Check className="w-3.5 h-3.5 shrink-0" />}
                       <span className="font-bold">{prof.profileName}</span>
-                      <span className={`text-[11px] ${isApplied ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
+                      <span className={`text-xs ${isApplied ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
                         · {prof.personName}
                       </span>
                       {isExactGarment && !isApplied && (
-                        <span className="text-[10px] font-bold text-[#2C3A52]">
+                        <span className="text-xs font-bold text-[#2C3A52]">
                           ({t('Match', 'মিল')})
                         </span>
                       )}
@@ -761,7 +761,7 @@ export const MeasurementForm: React.FC = () => {
                       : t('Quick Starting Size:', 'দ্রুত শুরুর সাইজ (ঐচ্ছিক):')}
                   </span>
                 </div>
-                <span className="text-[11px] text-[#5C6677] hidden sm:inline">
+                <span className="text-xs text-[#5C6677] hidden sm:inline">
                   {t('Auto-fills proportional measurements', 'আনুপাতিক মাপ স্বয়ংক্রিয়ভাবে পূরণ হবে')}
                 </span>
               </div>
@@ -797,7 +797,7 @@ export const MeasurementForm: React.FC = () => {
                 <Shirt className="w-3.5 h-3.5 text-[#2C3A52]" />
                 {t('Wearing Comfort & Fit:', 'ফিটিং স্বাচ্ছন্দ্য:')}
               </span>
-              <span className="text-[11px] text-[#2C3A52] font-semibold">
+              <span className="text-xs text-[#2C3A52] font-semibold">
                 {fitSilhouette === 'slim' && t('Body Contoured (-0.5" ease)', 'বডি ফিট (-০.৫" লুজ)')}
                 {fitSilhouette === 'regular' && t('Standard Tailor Drape (+0" ease)', 'স্ট্যান্ডার্ড ফিট (+০" লুজ)')}
                 {fitSilhouette === 'comfort' && t('Relaxed & Breezy (+1" ease)', 'আরামদায়ক ঢিলেঢালা (+১" লুজ)')}
@@ -823,7 +823,7 @@ export const MeasurementForm: React.FC = () => {
                     }`}
                   >
                     <span className="block text-xs font-bold leading-tight">{t(fit.labelEn, fit.labelBn)}</span>
-                    <span className={`text-[10px] hidden sm:block mt-0.5 ${isSelected ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
+                    <span className={`text-xs hidden sm:block mt-0.5 ${isSelected ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
                       {t(fit.descEn, fit.descBn)}
                     </span>
                   </button>
@@ -837,10 +837,10 @@ export const MeasurementForm: React.FC = () => {
             <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div>
-                  <h3 className="text-xs sm:text-sm font-bold text-[#1E2530]">
+                  <h3 className="text-sm font-bold text-[#1E2530]">
                     {t('Selected Size Summary', 'নির্বাচিত সাইজের মাপের সারসংক্ষেপ')}
                   </h3>
-                  <p className="text-[11px] text-[#434C5E]">
+                  <p className="text-xs text-[#434C5E]">
                     {selectedSizePreset
                       ? t(
                           `Size ${selectedSizePreset} · ${schemaFields.length} tailor points ready`,
@@ -879,7 +879,7 @@ export const MeasurementForm: React.FC = () => {
                           : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
                       }`}
                     >
-                      <span className="text-[11px] text-[#434C5E] truncate">{t(field.label_en, field.label_bn)}</span>
+                      <span className="text-xs text-[#434C5E] truncate">{t(field.label_en, field.label_bn)}</span>
                       <span className="font-mono tabular-nums font-bold shrink-0">
                         {fmtNum(displayVal)}{displayUnit === 'inch' ? '"' : ` ${unitShort}`}
                       </span>
@@ -896,13 +896,13 @@ export const MeasurementForm: React.FC = () => {
               {/* Header Bar with Points count and Guide Toggle */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm sm:text-base font-bold text-[#1E2530]">
+                  <h3 className="text-base font-bold text-[#1E2530]">
                     {t(
                       `Garment Measurements (${displayUnit === 'inch' ? 'Inches' : 'CM'})`,
                       `পোশাকের প্রতিটি অংশের মাপ (${displayUnit === 'inch' ? 'ইঞ্চিতে' : 'সেমিতে'})`
                     )}
                   </h3>
-                  <p className="text-[11px] text-[#5C6677]">
+                  <p className="text-xs text-[#5C6677]">
                     {t('Tap Guide on any field for step-by-step measuring instructions.', 'যেকোনো মাপের পাশে থাকা "গাইড" বাটনে ট্যাপ করে চিত্রসহ মাপার নিয়ম দেখুন।')}
                   </p>
                 </div>
@@ -1031,7 +1031,7 @@ export const MeasurementForm: React.FC = () => {
 
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <h4 className="text-sm sm:text-[15px] font-bold text-[#1E2530] leading-snug">
+                                <h4 className="text-sm font-bold text-[#1E2530] leading-snug">
                                   {t(field.label_en, field.label_bn)}
                                   {field.required !== false && (
                                     <span className="text-[#B91C1C] ml-0.5" aria-hidden="true">*</span>
@@ -1043,24 +1043,24 @@ export const MeasurementForm: React.FC = () => {
                                     e.stopPropagation();
                                     setActiveInteractiveModalField(field);
                                   }}
-                                  className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-md cursor-pointer transition-colors font-semibold bg-[#EFECE6] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-md cursor-pointer transition-colors font-semibold bg-[#EFECE6] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] whitespace-nowrap"
                                 >
                                   <Eye className="w-3 h-3 shrink-0" />
                                   <span>{t('Guide', 'গাইড')}</span>
                                 </button>
                               </div>
-                              <p className="text-[11px] text-[#434C5E] line-clamp-1">
+                              <p className="text-xs text-[#434C5E] line-clamp-1">
                                 {t(field.hint_en || '', field.hint_bn || '')}
                               </p>
                             </div>
                           </div>
 
                           <div className="text-right shrink-0">
-                            <span className="text-[11px] font-mono tabular-nums text-[#434C5E] font-medium block">
+                            <span className="text-xs font-mono tabular-nums text-[#434C5E] font-medium block">
                               {fmtNum(minDisplay)}–{fmtNum(maxDisplay)} {unitShort}
                             </span>
                             {displayUnit === 'cm' && (
-                              <span className="text-[10px] text-[#5C6677] font-mono tabular-nums block mt-0.5">
+                              <span className="text-xs text-[#5C6677] font-mono tabular-nums block mt-0.5">
                                 ≈ {fmtNum(inchVal.toFixed(1))}"
                               </span>
                             )}
@@ -1093,7 +1093,7 @@ export const MeasurementForm: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleStepChange(field, -1, 'small')}
-                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-[11px] font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
+                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
                               title={displayUnit === 'cm' ? t('-0.5 cm', '-০.৫ সেমি') : t(`-${field.step || 0.25} inch`, `-${fmtNum(field.step || 0.25)} ইঞ্চি`)}
                             >
                               {smallStepLabelNeg}
@@ -1113,14 +1113,14 @@ export const MeasurementForm: React.FC = () => {
                               onValueChange={(val) => handleValueChange(field, val)}
                               className="w-14 sm:w-16 text-center font-bold text-base sm:text-lg text-[#1E2530] bg-transparent focus:outline-none font-mono tabular-nums"
                             />
-                            <span className="text-[11px] font-bold text-[#2C3A52] shrink-0 whitespace-nowrap">{unitShort}</span>
+                            <span className="text-xs font-bold text-[#2C3A52] shrink-0 whitespace-nowrap">{unitShort}</span>
                           </div>
 
                           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => handleStepChange(field, 1, 'small')}
-                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-[11px] font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
+                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
                               title={displayUnit === 'cm' ? t('+0.5 cm', '+০.৫ সেমি') : t(`+${field.step || 0.25} inch`, `+${fmtNum(field.step || 0.25)} ইঞ্চি`)}
                             >
                               {smallStepLabelPos}
@@ -1212,14 +1212,14 @@ export const MeasurementForm: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowSaveProfileModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#1E2530] bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] cursor-pointer"
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-[#1E2530] bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] cursor-pointer"
               >
                 {t('Cancel', 'বাতিল')}
               </button>
               <button
                 type="button"
                 onClick={handleSaveProfile}
-                className="px-4 py-2 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold shadow-xs cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold shadow-xs cursor-pointer"
               >
                 {t('Save Profile', 'সেভ করুন')}
               </button>
@@ -1236,7 +1236,7 @@ export const MeasurementForm: React.FC = () => {
               value={profileNameInput}
               onChange={(e) => setProfileNameInput(e.target.value)}
               placeholder={t('My Comfort Fit Panjabi', 'আমার পছন্দের পাঞ্জাবির মাপ')}
-              className="w-full p-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 focus:border-[#2C3A52]"
+              className="w-full p-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 focus:border-[#2C3A52]"
             />
           </div>
 
@@ -1249,7 +1249,7 @@ export const MeasurementForm: React.FC = () => {
               value={personNameInput}
               onChange={(e) => setPersonNameInput(e.target.value)}
               placeholder={t('Tanvir / Nuha / Dad / Mom', 'তানভীর / নুহা / আব্বু / আম্মু')}
-              className="w-full p-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 focus:border-[#2C3A52]"
+              className="w-full p-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 focus:border-[#2C3A52]"
             />
           </div>
         </ModalShell>
@@ -1338,14 +1338,14 @@ export const MeasurementForm: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowQuickCartModal(false)}
-                className="px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-semibold cursor-pointer"
+                className="px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-sm font-semibold cursor-pointer"
               >
                 {t('Cancel', 'বাতিল')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmQuickAddToCart}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>
@@ -1390,7 +1390,7 @@ export const MeasurementForm: React.FC = () => {
                       <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
                     )}
                   </div>
-                  <p className="text-[11px] text-[#434C5E] mt-1">
+                  <p className="text-xs text-[#434C5E] mt-1">
                     {t('Rider picks up your cloth from home at checkout.', 'চেকআউটে পিকআপ স্লট দিলে রাইডার বাসা থেকে কাপড় নেবেন।')}
                   </p>
                 </button>
@@ -1428,7 +1428,7 @@ export const MeasurementForm: React.FC = () => {
                     <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
                   )}
                 </div>
-                <p className="text-[11px] text-[#434C5E] mt-1">
+                <p className="text-xs text-[#434C5E] mt-1">
                   {selectedShopFabric
                     ? `${lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn} (${fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} ${t('Gaz', 'গজ')})`
                     : t('Pick cloth from our catalog and return here.', 'ক্যাটালগ থেকে কাপড় বেছে আবার এখানে ফিরুন।')}
@@ -1450,7 +1450,7 @@ export const MeasurementForm: React.FC = () => {
                   <p className="font-bold text-[#1E2530] truncate">
                     {lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn}
                   </p>
-                  <p className="text-[11px] text-[#434C5E] font-mono tabular-nums">
+                  <p className="text-xs text-[#434C5E] font-mono tabular-nums">
                     {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} × {fmtCurrency(selectedShopFabric.pricePerGaz)}
                   </p>
                 </div>
@@ -1474,7 +1474,7 @@ export const MeasurementForm: React.FC = () => {
               <span className="font-bold text-[#1E2530] block">
                 {t('Add Soft Cotton Lining (Astra)', 'ভিতরে সুতি এস্টার/লাইনিং যোগ করুন')}
               </span>
-              <span className="text-[11px] text-[#434C5E]">
+              <span className="text-xs text-[#434C5E]">
                 {t('Recommended for sheer fabrics (+৳150)', 'পাতলা কাপড়ের জন্য আরামদায়ক (+৳১৫০)')}
               </span>
             </div>
@@ -1496,7 +1496,7 @@ export const MeasurementForm: React.FC = () => {
               value={quickCartNote}
               onChange={(e) => setQuickCartNote(e.target.value)}
               placeholder={t('e.g. Keep sleeves slightly loose, matching buttons', 'যেমন: হাতা একটু ঢিলা রাখবেন')}
-              className="w-full px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-xs text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+              className="w-full px-3 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
             />
           </div>
 
@@ -1569,7 +1569,7 @@ export const MeasurementForm: React.FC = () => {
                 {fmtCurrency(postAddSummary.totalPrice)}
               </span>
             </div>
-            <p className="text-[11px] text-[#434C5E]">
+            <p className="text-xs text-[#434C5E]">
               {t(postAddSummary.fabricLabelEn, postAddSummary.fabricLabelBn)}
             </p>
           </div>
@@ -1582,7 +1582,7 @@ export const MeasurementForm: React.FC = () => {
                 clearActiveWizardDraft();
                 setIsCartOpen(true);
               }}
-              className="w-full py-3 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              className="w-full py-3 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>{t('View Cart & Checkout All Items', 'কার্ট দেখুন ও একসাথে অর্ডার করুন')}</span>
@@ -1596,7 +1596,7 @@ export const MeasurementForm: React.FC = () => {
                 clearActiveWizardDraft();
                 setActiveStep('catalog');
               }}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4 text-[#2C3A52]" />
               <span>{t('Tailor Another Garment', 'আরও একটি পোশাক সেলাই করুন')}</span>
@@ -1609,7 +1609,7 @@ export const MeasurementForm: React.FC = () => {
                 clearActiveWizardDraft();
                 navigate('/ready-made');
               }}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Shirt className="w-4 h-4 text-[#2C3A52]" />
               <span>{t('Browse Ready-Made Clothes', 'রেডিমেড পোশাক দেখুন')}</span>

@@ -192,7 +192,7 @@ export const MeasurementGuideModal: React.FC<Props> = ({ isOpen, onClose, garmen
                 <p className="text-xs text-[#434C5E] leading-relaxed mb-2.5">
                   {t(item.descEn, item.descBn)}
                 </p>
-                <div className="text-[11px] bg-[#F6F4EF] text-[#434C5E] p-2 rounded-lg font-medium flex items-center gap-1.5 border border-[#DCE0E6]">
+                <div className="text-xs bg-[#F6F4EF] text-[#434C5E] p-2 rounded-lg font-medium flex items-center gap-1.5 border border-[#DCE0E6]">
                   <span className="font-bold text-[#2C3A52]">💡 {t('Pro Tip:', 'টিপস:')}</span>
                   <span>{t(item.tipEn, item.tipBn)}</span>
                 </div>

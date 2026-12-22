@@ -46,15 +46,15 @@ export const AreaUnavailableBanner: React.FC<AreaUnavailableBannerProps> = ({
           <Ban className="h-3.5 w-3.5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className={`${compact ? 'text-xs' : 'text-[13px]'} font-bold leading-snug text-red-900`}>
+          <p className={`${compact ? 'text-xs' : 'text-sm'} font-bold leading-snug text-red-900`}>
             {heading}
             {areaLabel ? (
-              <span className="ml-1.5 inline-block rounded bg-red-100/90 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">
+              <span className="ml-1.5 inline-block rounded bg-red-100/90 px-1.5 py-0.5 text-xs font-semibold text-red-800">
                 {areaLabel}
               </span>
             ) : null}
           </p>
-          <p className={`${compact ? 'text-[11px]' : 'text-xs'} mt-1 leading-relaxed text-red-800`}>
+          <p className="text-xs mt-1 leading-relaxed text-red-800">
             {message}
           </p>
         </div>

@@ -112,7 +112,7 @@ export const OrderSuccessModal: React.FC = () => {
         <p className="text-sm text-slate-600">{t('No recent order found.', 'কোনো সাম্প্রতিক অর্ডার পাওয়া যায়নি।')}</p>
         <button
           onClick={() => setActiveStep('catalog')}
-          className="mt-4 px-4 py-2 bg-indigo-700 text-white rounded-xl text-xs font-semibold hover:bg-indigo-800 cursor-pointer"
+          className="mt-4 px-4 py-2.5 bg-indigo-700 text-white rounded-xl text-sm font-semibold hover:bg-indigo-800 cursor-pointer"
         >
           {t('Go to Catalog', 'ক্যাটালগে যান')}
         </button>
@@ -141,10 +141,10 @@ export const OrderSuccessModal: React.FC = () => {
           <span className="text-xs font-bold text-[#E8ECF2] bg-[#1E2530]/60 px-3.5 py-1 rounded-full border border-[#9BA3B0]/50 uppercase tracking-wider">
             {t('Digital Dorji Atelier Order Confirmed', 'ডিজিটাল দর্জি আটেলিয়ার অর্ডার নিশ্চিত হয়েছে')}
           </span>
-          <h2 className="text-2xl sm:text-3xl font-bold text-[#FCFBF8] mt-2 font-serif-title">
+          <h2 className="text-xl sm:text-2xl font-bold text-[#FCFBF8] mt-2 font-serif-title">
             {t('Your Tailoring Order is Scheduled!', 'আপনার সেলাই অর্ডারের শিডিউল সম্পন্ন!')}
           </h2>
-          <p className="text-xs sm:text-sm text-[#DCE0E6] max-w-xl mx-auto mt-1 leading-relaxed">
+          <p className="text-sm text-[#DCE0E6] max-w-xl mx-auto mt-1 leading-relaxed">
             {t(
               'Our master tailors have received your specifications and your order is now queued in our atelier workflow.',
               'আমাদের মাস্টার টেইলার আপনার পোশাকের মাপ ও ডিজাইন বুঝে পেয়েছেন এবং কাজ শুরু হয়েছে।'
@@ -155,14 +155,14 @@ export const OrderSuccessModal: React.FC = () => {
         {/* Order Reference Number Banner */}
         <div className="bg-[#1E2530]/75 border border-[#9BA3B0]/40 p-4 rounded-xl inline-flex flex-col sm:flex-row items-center gap-4 text-left">
           <div>
-            <span className="text-[11px] text-[#C5CBD4] block">{t('Order Tracking Number:', 'অর্ডার ট্র্যাকিং নম্বর:')}</span>
-            <span className="text-xl font-black text-[#FCFBF8] font-mono tracking-wider">
+            <span className="text-xs text-[#C5CBD4] block">{t('Order Tracking Number:', 'অর্ডার ট্র্যাকিং নম্বর:')}</span>
+            <span className="text-xl font-black text-[#FCFBF8] font-mono tracking-wider tabular-nums">
               {activeOrder.orderNumber || activeOrder.order_number}
             </span>
           </div>
           <div className="hidden sm:block w-px h-8 bg-[#9BA3B0]/40"></div>
           <div>
-            <span className="text-[11px] text-[#C5CBD4] block">{t('Estimated Ready & Delivery:', 'সম্ভাব্য হোম ডেলিভারি:')}</span>
+            <span className="text-xs text-[#C5CBD4] block">{t('Estimated Ready & Delivery:', 'সম্ভাব্য হোম ডেলিভারি:')}</span>
             <span className="text-sm font-bold text-[#FCFBF8]">
               {activeOrder.estimatedDeliveryDate 
                 ? new Date(activeOrder.estimatedDeliveryDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -179,7 +179,7 @@ export const OrderSuccessModal: React.FC = () => {
                 <Sparkles className="w-3.5 h-3.5" />
                 {t('Guest Order Tracking Active', 'গেস্ট ট্র্যাকিং সুবিধা')}
               </span>
-              <p className="text-[11px] text-[#DCE0E6] leading-relaxed">
+              <p className="text-xs text-[#DCE0E6] leading-relaxed">
                 {t(
                   `Track anytime with Order ID (${activeOrder.orderNumber || activeOrder.order_number}) and your Phone (${activeOrder.pickupAddress?.phone || activeOrder.customerPhone || activeOrder.customer_phone || ''}) from our Track Order page without logging in.`,
                   `কোনো পাসওয়ার্ড বা লগইন ছাড়াই ওয়েবসাইট থেকে আপনার অর্ডার নম্বর (${activeOrder.orderNumber || activeOrder.order_number}) ও ফোন নম্বর (${activeOrder.pickupAddress?.phone || activeOrder.customerPhone || activeOrder.customer_phone || ''}) দিয়ে ট্র্যাক করতে পারবেন।`
@@ -188,7 +188,7 @@ export const OrderSuccessModal: React.FC = () => {
             </div>
             <button
               onClick={() => setAuthModalOpen(true)}
-              className="shrink-0 px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] rounded-lg text-[11px] font-bold transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+              className="shrink-0 px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
             >
               <KeyRound className="w-3 h-3 text-[#2C3A52]" />
               <span>{t('Save Profile (Optional)', 'অ্যাকাউন্ট খুলুন')}</span>
@@ -251,7 +251,7 @@ export const OrderSuccessModal: React.FC = () => {
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">
           <button
             onClick={handlePrintSlip}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4 text-[#434C5E]" />
             <span>{t('Print Order Receipt', 'রসিদ প্রিন্ট করুন')}</span>
@@ -260,14 +260,14 @@ export const OrderSuccessModal: React.FC = () => {
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <button
               onClick={() => setActiveStep('catalog')}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] text-xs font-semibold cursor-pointer"
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] text-sm font-semibold cursor-pointer"
             >
               {t('Order Another Garment', 'নতুন পোশাক সেলাই')}
             </button>
 
             <button
               onClick={handleGoToTracking}
-              className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+              className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
             >
               <Truck className="w-4 h-4 text-[#FCFBF8]" />
               <span>{t('Track Live Progress', 'লাইভ অগ্রগতি দেখুন')}</span>

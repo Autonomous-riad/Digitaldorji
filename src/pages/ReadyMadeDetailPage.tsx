@@ -592,11 +592,11 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 </div>
               </div>
 
-              <h1 className="text-xl sm:text-3xl font-extrabold text-purple-950 font-serif-title leading-tight">
+              <h1 className="text-xl sm:text-2xl font-extrabold text-purple-950 font-serif-title leading-tight">
                 {lang === 'bn' ? product.name_bn : product.name_en}
               </h1>
 
-              <p className="text-xs sm:text-sm text-purple-950/75 leading-relaxed">
+              <p className="text-sm text-purple-950/75 leading-relaxed">
                 {lang === 'bn' ? product.description_bn : product.description_en}
               </p>
 
@@ -821,7 +821,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
 
                 {/* Live total display */}
                 <div className="text-right flex-1 tabular-nums">
-                  <span className="text-[11px] text-purple-950/70 block">
+                  <span className="text-xs text-purple-950/70 block">
                     {t('Total for', 'মোট')} {quantity} {t('piece(s)', 'টি')}
                   </span>
                   <span className="text-xl sm:text-2xl font-extrabold text-purple-950 font-mono">
@@ -836,7 +836,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   type="button"
                   onClick={() => handleAddToCart(false)}
                   disabled={isOutOfStock}
-                  className="py-3.5 px-2.5 sm:px-4 bg-cream-200 hover:bg-cream-300 border border-cream-300 disabled:opacity-40 text-purple-950 rounded-xl text-xs sm:text-sm font-bold shadow-2xs hover:shadow-xs transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
+                  className="py-3.5 px-2.5 sm:px-4 bg-cream-200 hover:bg-cream-300 border border-cream-300 disabled:opacity-40 text-purple-950 rounded-xl text-sm font-bold shadow-2xs hover:shadow-xs transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
                 >
                   <ShoppingBag className="w-4 h-4 shrink-0" />
                   <span className="truncate">{t('Add to Cart', 'কার্টে যোগ করুন')}</span>
@@ -846,7 +846,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   type="button"
                   onClick={() => handleAddToCart(true)}
                   disabled={isOutOfStock}
-                  className="py-3.5 px-2.5 sm:px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
+                  className="py-3.5 px-2.5 sm:px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
                 >
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span className="truncate">{t('Buy Now', 'এখনই অর্ডার')}</span>
@@ -854,7 +854,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
               </div>
 
               {/* Assurances (Live store delivery charge & return policy) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-cream-200 text-[11px] text-purple-950/75">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-cream-200 text-xs text-purple-950/75">
                 <div className="flex items-center gap-1.5">
                   <Truck className="w-3.5 h-3.5 text-purple-800 shrink-0" />
                   <span className="tabular-nums">
@@ -913,7 +913,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 </button>
               </div>
 
-              <div className="p-4 sm:p-5 text-xs text-purple-950/80 leading-relaxed">
+              <div className="p-4 sm:p-5 text-sm text-purple-950/80 leading-relaxed">
                 {activeTab === 'fabric' && (
                   <p>
                     {lang === 'bn'
@@ -960,7 +960,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
           <div className="mt-12 sm:mt-16 space-y-5 pt-8 sm:pt-10 border-t border-cream-300">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-lg sm:text-2xl font-bold text-purple-950 font-serif-title">
+                <h3 className="text-xl sm:text-2xl font-bold text-purple-950 font-serif-title">
                   {t('You May Also Like', 'সম্পর্কিত আরও কালেকশন')}
                 </h3>
                 <p className="text-xs text-[#434C5E]">
@@ -978,7 +978,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => navigate(catalogBasePath)}
-                className="text-xs font-bold text-purple-950 hover:underline shrink-0 cursor-pointer"
+                className="text-sm font-bold text-purple-950 hover:underline shrink-0 cursor-pointer"
               >
                 {t('View All', 'সবগুলো দেখুন')} →
               </button>
@@ -998,7 +998,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
         <div className="md:hidden fixed bottom-[56px] left-0 right-0 z-40 bg-cream-50/95 backdrop-blur-md border-t border-cream-300 px-3 py-2 shadow-[0_-4px_12px_rgba(30,37,48,0.08)]">
           <div className="flex items-center justify-between gap-2 max-w-lg mx-auto">
             <div className="min-w-0 shrink-0 tabular-nums">
-              <span className="text-[10px] text-[#434C5E] block leading-none truncate max-w-[115px]">
+              <span className="text-xs text-[#434C5E] block leading-none truncate max-w-[115px]">
                 {hideRedundantSizeSelector
                   ? `${selectedColor || displaySelectedSize || t('Total', 'মোট')} · ×${quantity}`
                   : displaySelectedSize
@@ -1026,7 +1026,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 type="button"
                 onClick={() => handleAddToCart(true)}
                 disabled={isOutOfStock}
-                className="flex-1 min-w-0 max-w-[195px] h-11 px-3 py-2 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="flex-1 min-w-0 max-w-[195px] h-11 px-3 py-2 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span className="truncate">{isOutOfStock ? t('Sold Out', 'স্টক শেষ') : t('Buy Now', 'এখনই অর্ডার')}</span>

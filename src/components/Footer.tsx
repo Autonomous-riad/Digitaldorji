@@ -88,7 +88,7 @@ export const Footer: React.FC<FooterProps> = ({
       <div className={`${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} mx-auto px-4 sm:px-6 lg:px-8`}>
         <div
           style={{ color: textColor }}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 text-xs"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 text-sm"
         >
           {/* Col 1: Business Identity & Overview */}
           <div className="space-y-3 lg:col-span-2">
@@ -115,17 +115,17 @@ export const Footer: React.FC<FooterProps> = ({
               <div>
                 <span
                   style={{ ...headingFontStyle, color: textColor }}
-                  className="text-xl font-extrabold tracking-tight block"
+                  className="text-lg font-extrabold tracking-tight block leading-snug"
                 >
                   {fCfg.brandTitle || 'Digital Dorji BD'}
                 </span>
-                <span style={{ color: mutedColor }} className="block text-[11px] opacity-85 font-medium">
+                <span style={{ color: mutedColor }} className="block text-xs opacity-85 font-medium">
                   {t(fCfg.brandSubtitleEn, fCfg.brandSubtitleBn)}
                 </span>
               </div>
             </button>
 
-            <p style={{ color: mutedColor }} className="text-xs leading-relaxed max-w-md opacity-90">
+            <p style={{ color: mutedColor }} className="text-sm leading-relaxed max-w-md opacity-90">
               {t(fCfg.descriptionEn, fCfg.descriptionBn)}
             </p>
           </div>
@@ -139,7 +139,7 @@ export const Footer: React.FC<FooterProps> = ({
               >
                 {t(fCfg.legalTitleEn, fCfg.legalTitleBn)}
               </h4>
-              <ul className="space-y-2 text-xs">
+              <ul className="space-y-2 text-sm">
                 <li>
                   <button
                     type="button"
@@ -193,7 +193,7 @@ export const Footer: React.FC<FooterProps> = ({
               >
                 {t(fCfg.companyTitleEn, fCfg.companyTitleBn)}
               </h4>
-              <ul className="space-y-2 text-xs">
+              <ul className="space-y-2 text-sm">
                 <li>
                   <button
                     type="button"
@@ -237,7 +237,7 @@ export const Footer: React.FC<FooterProps> = ({
               >
                 {t(fCfg.hotlineTitleEn, fCfg.hotlineTitleBn)}
               </h4>
-              <div style={{ color: mutedColor }} className="space-y-2 text-xs">
+              <div style={{ color: mutedColor }} className="space-y-2 text-sm">
                 <p className="flex items-start gap-2">
                   <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-80" />
                   <span>{resolvedAddress}</span>
@@ -289,7 +289,7 @@ export const Footer: React.FC<FooterProps> = ({
                     </a>
                   </p>
                 )}
-                <p className="flex items-center gap-2 text-[11px] opacity-85">
+                <p className="flex items-center gap-2 text-xs opacity-85">
                   <Clock className="w-3.5 h-3.5 shrink-0 opacity-80" />
                   <span>{resolvedHours}</span>
                 </p>
@@ -301,7 +301,7 @@ export const Footer: React.FC<FooterProps> = ({
         {/* Bottom Bar: Copyright */}
         <div
           style={{ borderColor, color: mutedColor }}
-          className="pt-8 mt-8 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-[11px] opacity-80"
+          className="pt-8 mt-8 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs opacity-80"
         >
           <p>
             © {new Date().getFullYear()} {fCfg.brandTitle || 'Digital Dorji BD'}.{' '}

@@ -1193,7 +1193,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
               zIndex={10}
             >
               <div className="flex flex-col items-center pointer-events-none select-none">
-                <div className="px-2 py-0.5 rounded-md bg-[#2C3A52] text-[#FCFBF8] text-[10px] font-bold shadow-sm border border-white/85 flex items-center gap-1 whitespace-nowrap">
+                <div className="px-2 py-0.5 rounded-md bg-[#2C3A52] text-[#FCFBF8] text-xs font-bold shadow-sm border border-white/85 flex items-center gap-1 whitespace-nowrap">
                   <Store className="w-2.5 h-2.5 text-amber-300 shrink-0" />
                   <span>{t('Store', 'স্টোর')}</span>
                 </div>
@@ -1230,7 +1230,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
             </div>
           </div>
 
-          <div className="pointer-events-none absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-[#FCFBF8]/95 border border-[#DCE0E6] shadow-2xs text-[11px] font-semibold text-[#1E2530]">
+          <div className="pointer-events-none absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-[#FCFBF8]/95 border border-[#DCE0E6] shadow-2xs text-xs font-semibold text-[#1E2530]">
             {evaluation.hasCoordinates
               ? t('Tap to adjust', 'সরাতে ট্যাপ করুন')
               : t('Tap to pin', 'পিন করতে ট্যাপ করুন')}
@@ -1336,7 +1336,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       </div>
 
       {gpsError && !isPickerOpen && (
-        <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
+        <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>{gpsError}</span>
         </div>
@@ -1366,7 +1366,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                   <h2 className="text-base font-bold text-[#1E2530] tracking-tight truncate">
                     {t('Confirm location', 'অবস্থান নিশ্চিত করুন')}
                   </h2>
-                  <p className="text-[11px] text-[#5C6677] truncate">
+                  <p className="text-xs text-[#5C6677] truncate">
                     {t(
                       'Search an area or move the map to place the pin',
                       'এলাকা সার্চ করুন অথবা পিন বসাতে ম্যাপ সরান'
@@ -1386,7 +1386,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
             </div>
 
             {gpsError && (
-              <div className="relative z-20 shrink-0 px-3.5 py-2 bg-amber-50 border-b border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
+              <div className="relative z-20 shrink-0 px-3.5 py-2 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex items-center gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                 <span className="flex-1">{gpsError}</span>
                 <button
@@ -1435,7 +1435,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                   zIndex={10}
                 >
                   <div className="flex flex-col items-center pointer-events-none select-none">
-                    <div className="px-2 py-0.5 rounded-md bg-[#2C3A52] text-[#FCFBF8] text-[10px] font-bold shadow-md border border-white/85 flex items-center gap-1 whitespace-nowrap">
+                    <div className="px-2 py-0.5 rounded-md bg-[#2C3A52] text-[#FCFBF8] text-xs font-bold shadow-md border border-white/85 flex items-center gap-1 whitespace-nowrap">
                       <Store className="w-3 h-3 text-amber-300 shrink-0" />
                       <span>{t('Our Store', 'আমাদের স্টোর')}</span>
                     </div>
@@ -1543,7 +1543,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                       <div className="text-xs font-bold text-red-950">
                         {t('Outside Bangladesh — Service Unavailable', 'বাংলাদেশের বাইরে — ডেলিভারি উপলব্ধ নয়')}
                       </div>
-                      <p className="text-[11px] text-red-900 leading-snug">
+                      <p className="text-xs text-red-900 leading-snug">
                         {t(
                           'Delivery is only available within Bangladesh. Please move the pin inside Bangladesh.',
                           'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে পিনটি বাংলাদেশের ভেতরে সরান।'
@@ -1558,7 +1558,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                           `সার্ভিস বন্ধ — ${draftAreaAvailability.areaLabelBn}`
                         )}
                       </div>
-                      <p className="text-[11px] text-red-900 leading-snug">
+                      <p className="text-xs text-red-900 leading-snug">
                         {t(draftAreaAvailability.messageEn, draftAreaAvailability.messageBn)}
                       </p>
                     </>
@@ -1602,7 +1602,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                       </div>
 
                       {draftEvaluation.isInsideFreeZone && draftResolvedBD.districtNameEn && (
-                        <p className="text-[11px] opacity-85 truncate">
+                        <p className="text-xs opacity-85 truncate">
                           {draftLocation.formattedAddress ||
                             [
                               draftResolvedBD.thanaNameEn ? t(draftResolvedBD.thanaNameEn, draftResolvedBD.thanaNameBn) : '',
@@ -1614,13 +1614,13 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                       )}
 
                       {!draftEvaluation.isInsideFreeZone && !blockOutOfZoneConfirm && draftLocation.formattedAddress && (
-                        <p className="text-[11px] opacity-85 truncate">
+                        <p className="text-xs opacity-85 truncate">
                           {draftLocation.formattedAddress}
                         </p>
                       )}
 
                       {!draftEvaluation.isInsideFreeZone && blockOutOfZoneConfirm && (
-                        <p className="text-[11px] opacity-85 leading-snug line-clamp-2">
+                        <p className="text-xs opacity-85 leading-snug line-clamp-2">
                           {t(
                             outOfZoneMessageEn ||
                               `Move pin inside the green ${safeRadiusKm.toFixed(1)} km circle around our store.`,
@@ -1897,7 +1897,7 @@ const StoreFreeZoneMapAdminInner: React.FC<StoreFreeZoneMapProps> = ({
       </div>
 
       {gpsError && (
-        <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 flex items-center gap-2">
+        <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center gap-2">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>{gpsError}</span>
         </div>
@@ -1975,7 +1975,7 @@ const StoreFreeZoneMapAdminInner: React.FC<StoreFreeZoneMapProps> = ({
         </GoogleMap>
 
         {/* Compact Top-Left Map Legend */}
-        <div className="pointer-events-none absolute top-2.5 left-2.5 bg-white/95 backdrop-blur-xs border border-stone-200 rounded-lg px-2.5 py-1.5 text-[11px] text-stone-700 flex flex-wrap items-center gap-x-3 gap-y-1 shadow-xs max-w-[calc(100%-56px)]">
+        <div className="pointer-events-none absolute top-2.5 left-2.5 bg-white/95 backdrop-blur-xs border border-stone-200 rounded-lg px-2.5 py-1.5 text-xs text-stone-700 flex flex-wrap items-center gap-x-3 gap-y-1 shadow-xs max-w-[calc(100%-56px)]">
           <span className="inline-flex items-center gap-1 font-semibold text-purple-950">
             <span className="w-2.5 h-2.5 rounded-full bg-[#3B0764] inline-block shrink-0" />
             {t('Store', 'স্টোর')}
@@ -2011,11 +2011,11 @@ const StoreFreeZoneMapAdminInner: React.FC<StoreFreeZoneMapProps> = ({
             <Store className="w-4 h-4 text-purple-900 shrink-0" />
             <span className="font-semibold text-stone-900 truncate">{shopName}</span>
             <span className="text-stone-400">·</span>
-            <span className="font-mono text-[11px] text-stone-600 tabular-nums">
+            <span className="font-mono text-xs text-stone-600 tabular-nums">
               {safeShopLat.toFixed(5)}, {safeShopLng.toFixed(5)}
             </span>
           </div>
-          <span className="text-[11px] font-semibold text-emerald-800 tabular-nums">
+          <span className="text-xs font-semibold text-emerald-800 tabular-nums">
             {t(
               `Service Circle: ${safeRadiusKm.toFixed(1)} km · ${mappedZones.length} pinned zones`,
               `সার্ভিস বৃত্ত: ${safeRadiusKm.toFixed(1)} কি.মি. · ${mappedZones.length}টি পিন করা জোন`
@@ -2034,7 +2034,7 @@ export const StoreFreeZoneMap: React.FC<StoreFreeZoneMapProps> = (props) => {
         <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
         <div>
           <p className="font-bold">Google Maps API key is not configured.</p>
-          <p className="text-[11px] text-amber-900/80 mt-0.5">
+          <p className="text-xs text-amber-900/80 mt-0.5">
             Set <code className="font-mono">VITE_GOOGLE_MAPS_API_KEY</code> in your environment to enable interactive map selection.
           </p>
         </div>

@@ -89,7 +89,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
       <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2 sm:space-y-2.5">
         <div className="space-y-1 sm:space-y-1.5">
           {/* Subheader / SKU / Category Tag */}
-          <div className="text-[10px] sm:text-xs font-mono font-semibold text-[#3B4454] uppercase tracking-wider line-clamp-1">
+          <div className="text-xs font-mono font-semibold text-[#3B4454] uppercase tracking-wider line-clamp-1">
             {isGarment && garment && (
               <span>{t(garment.categoryEn, garment.categoryBn)}</span>
             )}
@@ -109,24 +109,24 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
           </div>
 
           {/* Title Area: line-clamp-2, min-height so 1-line and 2-line titles occupy equal space */}
-          <div className="min-h-[2.4rem] sm:min-h-[3.4rem] flex flex-col justify-start">
-            <h3 className="font-bold text-xs sm:text-[17px] font-serif-title text-purple-950 leading-snug sm:leading-normal line-clamp-2">
+          <div className="min-h-[2.6rem] sm:min-h-[3.4rem] flex flex-col justify-start">
+            <h3 className="font-bold text-sm sm:text-base font-serif-title text-purple-950 leading-snug line-clamp-2">
               {t(item.nameEn, item.nameBn)}
             </h3>
             {lang === 'en' && item.nameBn && (
-              <span className="text-[11px] sm:text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed font-bengali">
+              <span className="text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed font-bengali">
                 {item.nameBn}
               </span>
             )}
             {lang === 'bn' && item.nameEn && (
-              <span className="text-[11px] sm:text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed">
+              <span className="text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed">
                 {item.nameEn}
               </span>
             )}
           </div>
 
           {/* Description */}
-          <p className="text-[13px] text-[#364050] line-clamp-2 leading-relaxed hidden sm:block">
+          <p className="text-sm text-[#364050] line-clamp-2 leading-relaxed hidden sm:block">
             {t(item.descriptionEn, item.descriptionBn)}
           </p>
 
@@ -134,7 +134,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
           {isGarment && garment && (
             <>
               {/* Compact single-line pill on mobile */}
-              <div className="sm:hidden flex items-center justify-between px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-[11px] font-semibold text-purple-950">
+              <div className="sm:hidden flex items-center justify-between px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-xs font-semibold text-purple-950">
                 <span className="truncate">{garment.recommendedFabricGaz} {t('Gaz', 'গজ')}</span>
                 <span className="text-cream-400">•</span>
                 <span className="shrink-0">{garment.standardDays} {t('Days', 'দিন')}</span>
@@ -160,7 +160,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
           {!isGarment && fabric && fabricStock && (
             <>
               {/* Compact single-line pill on mobile */}
-              <div className="sm:hidden flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-[11px] min-w-0">
+              <div className="sm:hidden flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-xs min-w-0">
                 <span className="font-semibold text-purple-950 truncate min-w-0 flex-1">
                   {fabric.materialComposition}
                 </span>
@@ -192,10 +192,10 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
           {isGarment && garment && (
             <>
               <div className="flex items-baseline justify-between gap-1.5 sm:block min-w-0">
-                <span className="text-[10px] sm:text-[11px] font-medium text-[#3B4454] block leading-none mb-0.5 truncate">
+                <span className="text-xs font-medium text-[#3B4454] block leading-none mb-0.5 truncate">
                   {t('Stitching', 'সেলাই চার্জ')}
                 </span>
-                <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono tabular-nums leading-tight shrink-0 whitespace-nowrap">
+                <span className="text-sm sm:text-base font-extrabold text-purple-950 font-mono tabular-nums leading-tight shrink-0 whitespace-nowrap">
                   {formatBDT(garment.basePrice, { useBanglaNumerals: lang === 'bn' })}
                 </span>
               </div>
@@ -217,23 +217,23 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
             <>
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-baseline justify-between gap-1 sm:block min-w-0">
-                  <span className="text-[10px] text-purple-950/70 block leading-none truncate">
+                  <span className="text-xs text-purple-950/70 block leading-none truncate">
                     {t('Price', 'কাপড়ের মূল্য')}
                   </span>
                   <div className="flex items-baseline gap-0.5 shrink-0 whitespace-nowrap">
-                    <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono tabular-nums">
+                    <span className="text-sm sm:text-base font-extrabold text-purple-950 font-mono tabular-nums">
                       {formatBDT(fabric.pricePerGaz, { useBanglaNumerals: lang === 'bn' })}
                     </span>
-                    <span className="text-[10px] text-purple-950/70 font-medium">{t('/Gaz', '/গজ')}</span>
+                    <span className="text-xs text-purple-950/70 font-medium">{t('/Gaz', '/গজ')}</span>
                   </div>
                 </div>
                 {props.estimatedTotalLabel && (
-                  <span className="text-[11px] font-semibold text-[#2C3A52] font-mono tabular-nums block leading-snug truncate">
+                  <span className="text-xs font-semibold text-[#2C3A52] font-mono tabular-nums block leading-snug truncate">
                     {props.estimatedTotalLabel}
                   </span>
                 )}
                 {props.stockWarningLabel && (
-                  <span className="text-[10px] font-bold text-amber-800 block leading-snug">
+                  <span className="text-xs font-bold text-amber-800 block leading-snug">
                     {props.stockWarningLabel}
                   </span>
                 )}

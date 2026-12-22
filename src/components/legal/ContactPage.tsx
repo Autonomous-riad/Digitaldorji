@@ -100,7 +100,7 @@ export const ContactPage: React.FC = () => {
       </button>
 
       <div className="text-center max-w-2xl mx-auto mb-10">
-        <h1 className="text-2xl sm:text-4xl font-bold font-serif-title text-[#1E2530]">
+        <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#1E2530]">
           {t('Contact & Customer Support', 'যোগাযোগ ও কাস্টমার সাপোর্ট')}
         </h1>
         <p className="text-sm text-[#434C5E] mt-2 leading-relaxed">
@@ -115,7 +115,7 @@ export const ContactPage: React.FC = () => {
         {/* Live Shop Settings Contact Information Card */}
         <div className="lg:col-span-5 space-y-4">
           <div className="bg-[#FCFBF8] rounded-3xl border border-[#DCE0E6] p-6 shadow-xs space-y-5">
-            <h2 className="text-base font-bold text-[#1E2530] font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-[#1E2530] font-serif-title flex items-center gap-2">
               <Building2 className="w-5 h-5 text-[#2C3A52]" />
               <span>{shopName}</span>
             </h2>
@@ -200,7 +200,7 @@ export const ContactPage: React.FC = () => {
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 w-full min-h-[46px] py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-xs"
+              className="flex items-center justify-center gap-2 w-full min-h-[46px] py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-colors shadow-xs"
             >
               <MessageSquare className="w-4 h-4" />
               <span>
@@ -213,7 +213,7 @@ export const ContactPage: React.FC = () => {
         {/* Real Server-Backed Contact Form */}
         <div className="lg:col-span-7">
           <div className="bg-[#FCFBF8] rounded-3xl border border-[#DCE0E6] p-6 sm:p-8 shadow-xs">
-            <h2 className="text-lg font-bold text-[#1E2530] font-serif-title mb-1">
+            <h2 className="text-base sm:text-lg font-bold text-[#1E2530] font-serif-title mb-1">
               {t('Send a Message to Our Shop Team', 'আমাদের টিমকে বার্তা পাঠান')}
             </h2>
             <p className="text-xs text-[#434C5E] mb-6">
@@ -249,7 +249,7 @@ export const ContactPage: React.FC = () => {
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center gap-2 transition-colors"
                   >
                     <MessageSquare className="w-4 h-4" />
                     <span>{t('Follow Up on WhatsApp', 'হোয়াটসঅ্যাপে ফলো-আপ করুন')}</span>
@@ -257,7 +257,7 @@ export const ContactPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setTicketNumber(null)}
-                    className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-bold transition-colors cursor-pointer"
+                    className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E2530] text-sm font-bold transition-colors cursor-pointer"
                   >
                     {t('Send Another Message', 'আরেকটি বার্তা পাঠান')}
                   </button>
@@ -287,7 +287,7 @@ export const ContactPage: React.FC = () => {
                       placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-xs text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     />
                   </div>
 
@@ -301,7 +301,7 @@ export const ContactPage: React.FC = () => {
                       placeholder="01712345678"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-xs font-mono tabular-nums text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm font-mono tabular-nums text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     />
                   </div>
                 </div>
@@ -316,7 +316,7 @@ export const ContactPage: React.FC = () => {
                       placeholder="name@example.com"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-xs text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     />
                   </div>
 
@@ -327,7 +327,7 @@ export const ContactPage: React.FC = () => {
                     <select
                       value={formData.subject}
                       onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-xs text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     >
                       <option value="Bespoke Order Inquiry">
                         {t('Bespoke Tailoring Inquiry', 'কাস্টম সেলাই সংক্রান্ত তথ্য')}
@@ -362,14 +362,14 @@ export const ContactPage: React.FC = () => {
                     )}
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl border border-[#C5CBD4] bg-white text-xs text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52] resize-none"
+                    className="w-full px-4 py-3 rounded-xl border border-[#C5CBD4] bg-white text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52] resize-none"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full min-h-[46px] py-3 rounded-xl bg-[#2C3A52] hover:bg-[#1E2530] disabled:opacity-60 text-[#FCFBF8] font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                  className="w-full min-h-[46px] py-3 rounded-xl bg-[#2C3A52] hover:bg-[#1E2530] disabled:opacity-60 text-[#FCFBF8] font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
                 >
                   {submitting ? (
                     <>

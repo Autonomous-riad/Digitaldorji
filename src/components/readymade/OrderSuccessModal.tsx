@@ -202,7 +202,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
             <h3 className="text-xl sm:text-2xl font-bold text-[#1E2530] font-serif-title mb-1">
               {t('Order Confirmed!', 'অর্ডার সফলভাবে সম্পন্ন হয়েছে!')}
             </h3>
-            <p className="text-xs sm:text-sm text-[#434C5E] max-w-md mx-auto">
+            <p className="text-sm text-[#434C5E] max-w-md mx-auto">
               {isMixed
                 ? t(
                     `Thank you! Your ${readyLabelEn} and custom tailoring items are confirmed under one unified order.`,
@@ -289,7 +289,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                   {order.pickup_schedule.pickupDate} · {formatSlot(order.pickup_schedule.pickupSlot)}
                 </p>
                 {order.pickup_schedule.pickupAddress && (
-                  <p className="text-[11px] text-[#434C5E]">
+                  <p className="text-xs text-[#434C5E]">
                     {t('Pickup from:', 'পিকআপ ঠিকানা:')} {order.pickup_schedule.pickupAddress}
                     {order.pickup_schedule.pickupArea ? `, ${order.pickup_schedule.pickupArea}` : ''}
                   </p>
@@ -325,7 +325,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                           }}
                         />
                         <div className="min-w-0">
-                          <p className="text-[10px] font-semibold text-[#2C3A52] flex items-center gap-1">
+                          <p className="text-xs font-semibold text-[#2C3A52] flex items-center gap-1">
                             {isTailored ? (
                               <>
                                 <Scissors className="w-2.5 h-2.5" />
@@ -347,16 +347,16 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                               </>
                             )}
                           </p>
-                          <p className="font-bold text-[#1E2530] truncate">
+                          <p className="text-sm font-bold text-[#1E2530] truncate">
                             {lang === 'bn' ? item.product_name_bn || item.product_name_en : item.product_name_en}
                           </p>
-                          <p className="text-[11px] text-[#434C5E] tabular-nums">
+                          <p className="text-xs text-[#434C5E] tabular-nums">
                             {displaySize}
                             {item.selected_color ? ` · ${item.selected_color}` : ''} · {t('Qty:', 'পরিমাণ:')} {item.quantity}
                           </p>
                         </div>
                       </div>
-                      <div className="text-right shrink-0 font-bold text-[#1E2530] text-xs font-mono tabular-nums">
+                      <div className="text-right shrink-0 font-bold text-[#1E2530] text-sm font-mono tabular-nums">
                         {formatPrice(item.total_price)}
                       </div>
                     </div>
@@ -428,7 +428,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
             <button
               type="button"
               onClick={handlePrint}
-              className="min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#1E2530] hover:bg-[#DCE0E6]/60 rounded-xl transition-colors cursor-pointer"
+              className="min-h-[44px] flex items-center justify-center gap-1.5 px-3.5 py-2.5 text-sm font-semibold text-[#1E2530] hover:bg-[#DCE0E6]/60 rounded-xl transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
               <span>{t('Print Receipt', 'রিসিট প্রিন্ট')}</span>
@@ -445,7 +445,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                     )}`
                   );
                 }}
-                className="min-h-[44px] flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+                className="min-h-[44px] flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-sm font-bold transition-colors shadow-2xs cursor-pointer"
               >
                 <Truck className="w-3.5 h-3.5" />
                 <span>{t('Live Tracking', 'লাইভ ট্র্যাকিং')}</span>
@@ -457,7 +457,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                   onClose();
                   navigate(continueShoppingPath);
                 }}
-                className="min-h-[44px] flex items-center justify-center gap-1 px-4 py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-bold transition-colors cursor-pointer"
+                className="min-h-[44px] flex items-center justify-center gap-1 px-4 py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-sm font-bold transition-colors cursor-pointer"
               >
                 <span>{t('Continue Shopping', 'আরও দেখুন')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />

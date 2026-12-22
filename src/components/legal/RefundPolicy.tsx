@@ -23,7 +23,7 @@ export const RefundPolicy: React.FC = () => {
             <RefreshCw className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold font-serif-title text-purple-950">
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950">
               {t('Refund & Alteration Policy', 'রিফান্ড ও অলটারেশন নীতিমালা')}
             </h1>
             <p className="text-xs text-purple-950/60 mt-1">
@@ -34,7 +34,7 @@ export const RefundPolicy: React.FC = () => {
 
         <div className="prose prose-purple max-w-none text-sm text-purple-950/80 space-y-6 leading-relaxed">
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               {t('1. 7-Day Free Doorstep Alteration Guarantee', '১. ৭ দিনের ফ্রি ডোরস্টেপ অলটারেশন')}
             </h2>
@@ -47,7 +47,7 @@ export const RefundPolicy: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-orange-600" />
               {t('2. Fabric Replacement & Reimbursement', '২. ফ্যাব্রিক ক্ষতিপূরণ ও রিফান্ড গ্যারান্টি')}
             </h2>
@@ -64,7 +64,7 @@ export const RefundPolicy: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <HeartHandshake className="w-4 h-4 text-orange-600" />
               {t('3. How to Request an Alteration or Refund', '৩. যেভাবে রিফান্ড বা অলটারেশনের আবেদন করবেন')}
             </h2>

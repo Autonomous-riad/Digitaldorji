@@ -158,7 +158,7 @@ export const FabricPickupForm: React.FC = () => {
         <p className="text-sm text-[#434C5E]">{t('Please select a garment first.', 'অনুগ্রহ করে প্রথমে একটি পোশাক বেছে নিন।')}</p>
         <button
           onClick={() => setActiveStep('catalog')}
-          className="mt-4 px-5 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold cursor-pointer transition-colors"
+          className="mt-4 px-5 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-sm font-bold cursor-pointer transition-colors"
         >
           {t('Back to Catalog', 'ক্যাটালগে ফিরে যান')}
         </button>
@@ -1769,12 +1769,12 @@ export const FabricPickupForm: React.FC = () => {
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-              <span className="text-[11px] font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
+              <span className="text-xs font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
                 {isOwnFabric || isSampleRunnerActive
                   ? t('Step 3 of 4: Fabric, Pickup & Delivery', 'ধাপ ৩/৪: কাপড়, পিকআপ ও ডেলিভারি')
                   : t('Step 3 of 4: Fabric & Delivery Address', 'ধাপ ৩/৪: কাপড় ও ডেলিভারি ঠিকানা')}
               </span>
-              <span className="text-[11px] text-[#434C5E] font-semibold whitespace-normal break-words leading-snug min-w-0">
+              <span className="text-xs text-[#434C5E] font-semibold whitespace-normal break-words leading-snug min-w-0">
                 {t(activeGarment.nameEn, activeGarment.nameBn)}
               </span>
             </div>
@@ -1802,7 +1802,7 @@ export const FabricPickupForm: React.FC = () => {
                 <Layers className="w-4 h-4 text-[#2C3A52] shrink-0" />
                 <span>{t('1. How Would You Like to Provide Fabric?', '১. কাপড়ের উৎস নির্বাচন করুন')}</span>
               </h3>
-              <span className="text-[11px] bg-[#EFECE6] text-[#1E2530] font-bold px-2.5 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
+              <span className="text-xs bg-[#EFECE6] text-[#1E2530] font-bold px-2.5 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
                 {t('Recommended:', 'প্রয়োজনীয় কাপড়:')} {fmtNum(activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')}
               </span>
             </div>
@@ -1830,7 +1830,7 @@ export const FabricPickupForm: React.FC = () => {
                     </span>
                     {isOwnFabric && <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />}
                   </div>
-                  <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed whitespace-normal break-words">
+                  <p className="text-xs text-[#434C5E] mt-1 leading-relaxed whitespace-normal break-words">
                     {t('Pay for stitching only. Our rider will collect your fabric from your doorstep.', 'শুধুমাত্র সেলাই মজুরি প্রযোজ্য। আমাদের রাইডার আপনার বাসা থেকে কাপড় সংগ্রহ করবে।')}
                   </p>
                 </div>
@@ -1857,7 +1857,7 @@ export const FabricPickupForm: React.FC = () => {
                     </span>
                     {!isOwnFabric && <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />}
                   </div>
-                  <p className="text-[11px] text-[#434C5E] mt-1 leading-relaxed whitespace-normal break-words">
+                  <p className="text-xs text-[#434C5E] mt-1 leading-relaxed whitespace-normal break-words">
                     {t('Direct cutting in our workshop from 100% authentic Egyptian cotton, linen, or silk.', 'আমাদের স্টোরের প্রিমিয়াম কাপড় দিয়ে সরাসরি কাটিং ও সেলাই — কোনো পিকআপ ঝামেলা নেই।')}
                   </p>
                 </div>
@@ -1875,7 +1875,7 @@ export const FabricPickupForm: React.FC = () => {
           >
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
               <div className="w-full sm:w-auto sm:flex-1 min-w-0">
-                <span className="text-[11px] font-semibold text-[#2C3A52] block whitespace-normal break-words leading-snug">
+                <span className="text-xs font-semibold text-[#2C3A52] block whitespace-normal break-words leading-snug">
                   {t('Selected Atelier Catalog Fabric', 'বাছাইকৃত অ্যাটেলিয়ার কাপড়')}
                 </span>
                 <h4 className="text-base font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
@@ -1935,7 +1935,7 @@ export const FabricPickupForm: React.FC = () => {
                   </div>
 
                   <div className="w-full sm:w-auto sm:min-w-[235px] shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-[#DCE0E6] sm:pl-4 flex flex-col justify-center gap-0.5">
-                    <div className="flex items-center justify-between gap-3 text-[11px] leading-[1.25] text-[#434C5E]">
+                    <div className="flex items-center justify-between gap-3 text-xs leading-[1.25] text-[#434C5E]">
                       <span className="whitespace-nowrap">
                         {t('Fabric', 'কাপড়')}{' '}
                         <span className="font-mono tabular-nums text-[#5C6677]">
@@ -1947,7 +1947,7 @@ export const FabricPickupForm: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 text-[11px] leading-[1.25] text-[#434C5E]">
+                    <div className="flex items-center justify-between gap-3 text-xs leading-[1.25] text-[#434C5E]">
                       <span className="whitespace-nowrap">
                         {hasStitchingExtras
                           ? t('Stitching & Extras', 'সেলাই ও অতিরিক্ত')
@@ -1959,7 +1959,7 @@ export const FabricPickupForm: React.FC = () => {
                     </div>
 
                     <div className="flex items-baseline justify-between gap-3 mt-1 pt-1 border-t border-[#E6E3DC] leading-none">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#2C3A52] whitespace-nowrap">
+                      <span className="text-xs font-bold uppercase tracking-wider text-[#2C3A52] whitespace-nowrap">
                         {t('Total', 'মোট')}
                       </span>
                       <span className="text-base sm:text-lg font-black text-[#1E2530] font-mono tabular-nums whitespace-nowrap leading-none">
@@ -1979,7 +1979,7 @@ export const FabricPickupForm: React.FC = () => {
                     <Clock className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                     <span>{t('Sample Garment Pickup Schedule', 'স্যাম্পল পোশাক পিকআপের সময়সূচি')}</span>
                   </span>
-                  <span className="text-[11px] font-semibold text-emerald-800">
+                  <span className="text-xs font-semibold text-emerald-800">
                     {t('Free Rider Collection', 'ফ্রি রাইডার কালেকশন')}
                   </span>
                 </div>
@@ -1994,7 +1994,7 @@ export const FabricPickupForm: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handlePickupDateChange(tomorrowISO)}
-                          className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer ${
+                          className={`px-2 py-0.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
                             (pickupAddress.pickupDate || tomorrowISO) === tomorrowISO
                               ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                               : 'bg-[#F6F4EF] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
@@ -2005,7 +2005,7 @@ export const FabricPickupForm: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handlePickupDateChange(dayAfterISO)}
-                          className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border transition-colors cursor-pointer ${
+                          className={`px-2 py-0.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
                             pickupAddress.pickupDate === dayAfterISO
                               ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                               : 'bg-[#F6F4EF] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
@@ -2022,7 +2022,7 @@ export const FabricPickupForm: React.FC = () => {
                         min={todayISO}
                         value={pickupAddress.pickupDate || tomorrowISO}
                         onChange={(e) => handlePickupDateChange(e.target.value)}
-                        className="w-full pl-8 pr-2.5 py-2.5 text-xs rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                        className="w-full pl-8 pr-2.5 py-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                       />
                     </div>
                   </div>
@@ -2034,7 +2034,7 @@ export const FabricPickupForm: React.FC = () => {
                     <select
                       value={pickupAddress.pickupSlot || 'morning'}
                       onChange={(e) => handlePickupSlotChange(e.target.value as 'morning' | 'afternoon' | 'evening')}
-                      className="w-full p-2.5 text-xs rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-semibold focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 cursor-pointer"
+                      className="w-full p-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-semibold focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 cursor-pointer"
                     >
                       <option value="morning">{t('Morning (10 AM – 1 PM)', 'সকাল (১০টা – ১টা)')}</option>
                       <option value="afternoon">{t('Afternoon (2 PM – 5 PM)', 'দুপুর (২টা – ৫টা)')}</option>
@@ -2050,7 +2050,7 @@ export const FabricPickupForm: React.FC = () => {
           <div className="p-4 sm:p-5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <span className="text-[11px] font-bold text-[#2C3A52]">
+                <span className="text-xs font-bold text-[#2C3A52]">
                   {t('Doorstep Fabric Pickup · Manual Tape, Standard Size & Sample', 'হোম কাপড় পিকআপ · সব সাইজ অপশনের জন্য')}
                 </span>
                 <h4 className="text-sm sm:text-base font-bold text-[#1E2530] mt-0.5">
@@ -2072,7 +2072,7 @@ export const FabricPickupForm: React.FC = () => {
                   value={fabricDetails.fabricType}
                   onChange={(e) => updateFabricDetails({ fabricType: e.target.value })}
                   placeholder={t('e.g. Cotton, Linen, Silk', 'যেমন: সুতি, লিনেন, সিল্ক')}
-                  className="w-full p-2.5 text-xs rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                  className="w-full p-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                 />
               </div>
 
@@ -2085,7 +2085,7 @@ export const FabricPickupForm: React.FC = () => {
                   value={fabricDetails.colorName}
                   onChange={(e) => updateFabricDetails({ colorName: e.target.value })}
                   placeholder={t('e.g. Navy Blue, White Check', 'যেমন: নেভি ব্লু, সাদা চেক')}
-                  className="w-full p-2.5 text-xs rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                  className="w-full p-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                 />
               </div>
 
@@ -2098,7 +2098,7 @@ export const FabricPickupForm: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handlePickupDateChange(tomorrowISO)}
-                      className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border transition-colors cursor-pointer ${
+                      className={`px-1.5 py-0.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                         (pickupAddress.pickupDate || tomorrowISO) === tomorrowISO
                           ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                           : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
@@ -2109,7 +2109,7 @@ export const FabricPickupForm: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handlePickupDateChange(dayAfterISO)}
-                      className={`px-1.5 py-0.5 text-[10px] font-semibold rounded border transition-colors cursor-pointer ${
+                      className={`px-1.5 py-0.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
                         pickupAddress.pickupDate === dayAfterISO
                           ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                           : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
@@ -2126,7 +2126,7 @@ export const FabricPickupForm: React.FC = () => {
                     min={todayISO}
                     value={pickupAddress.pickupDate || tomorrowISO}
                     onChange={(e) => handlePickupDateChange(e.target.value)}
-                    className="w-full pl-8 pr-2.5 py-2.5 text-xs rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                    className="w-full pl-8 pr-2.5 py-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                   />
                 </div>
               </div>
@@ -2138,7 +2138,7 @@ export const FabricPickupForm: React.FC = () => {
                 <select
                   value={pickupAddress.pickupSlot || 'morning'}
                   onChange={(e) => handlePickupSlotChange(e.target.value as 'morning' | 'afternoon' | 'evening')}
-                  className="w-full p-2.5 text-xs rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-semibold focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 cursor-pointer"
+                  className="w-full p-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-semibold focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 cursor-pointer"
                 >
                   <option value="morning">{t('Morning (10 AM – 1 PM)', 'সকাল (১০টা – ১টা)')}</option>
                   <option value="afternoon">{t('Afternoon (2 PM – 5 PM)', 'দুপুর (২টা – ৫টা)')}</option>
@@ -2161,7 +2161,7 @@ export const FabricPickupForm: React.FC = () => {
                     {t('Fabric Photos for Rider (Optional)', 'কাপড়ের ছবি আপলোড (ঐচ্ছিক)')}
                   </span>
                 </span>
-                <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5C6677] shrink-0 tabular-nums">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-[#5C6677] shrink-0 tabular-nums">
                   <span>
                     {ownFabricPhotos.length > 0
                       ? t(`${ownFabricPhotos.length}/4 added`, `${fmtNum(ownFabricPhotos.length)}/৪টি যুক্ত`)
@@ -2177,7 +2177,7 @@ export const FabricPickupForm: React.FC = () => {
 
               {isPhotoSectionOpen && (
                 <div className="mt-2.5 space-y-2.5 animate-fadeIn">
-                  <p className="text-[11px] text-[#5C6677]">
+                  <p className="text-xs text-[#5C6677]">
                     {t('Helps our pickup rider identify your unstitched cloth (up to 4 photos).', 'পিকআপ রাইডার সহজে আপনার কাপড় চিনে নিতে পারবেন (সর্বোচ্চ ৪টি ছবি)।')}
                   </p>
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -2236,7 +2236,7 @@ export const FabricPickupForm: React.FC = () => {
                 {t('Special Tailoring Notes (Optional)', 'টেইলারের জন্য বিশেষ নির্দেশনা (ঐচ্ছিক)')}
               </span>
             </span>
-            <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#5C6677] shrink-0">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-[#5C6677] shrink-0">
               <span>
                 {fabricDetails.specialInstructions?.trim()
                   ? t('Added', 'যুক্ত আছে')
@@ -2260,7 +2260,7 @@ export const FabricPickupForm: React.FC = () => {
                   'e.g., Keep side slit 14 inches, use matching piping, double stitch on seams...',
                   'যেমন: সাইড চেরা ১৪ ইঞ্চি রাখবেন, পাইপিং ম্যাচিং করবেন, হাতার মুখে নিখুঁত ফিনিশিং দিবেন...'
                 )}
-                className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
+                className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
               />
             </div>
           )}
@@ -2423,7 +2423,7 @@ export const FabricPickupForm: React.FC = () => {
                   <span>{t('Minimum Pickup Address Details', 'ন্যূনতম পিকআপ ঠিকানা ও যোগাযোগ')}</span>
                 </span>
                 {pickupAddress.formattedAddress && (
-                  <span className="text-[11px] text-[#5C6677] truncate max-w-[220px]">
+                  <span className="text-xs text-[#5C6677] truncate max-w-[220px]">
                     {pickupAddress.formattedAddress}
                   </span>
                 )}
@@ -2448,13 +2448,13 @@ export const FabricPickupForm: React.FC = () => {
                         if (fieldErrors.fullName) setFieldErrors(prev => ({ ...prev, fullName: '' }));
                       }}
                       placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
-                      className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                      className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-sm rounded-xl border ${
                         fieldErrors.fullName ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                       } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
                     />
                   </div>
                   {fieldErrors.fullName && (
-                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.fullName}</p>
+                    <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.fullName}</p>
                   )}
                 </div>
 
@@ -2473,13 +2473,13 @@ export const FabricPickupForm: React.FC = () => {
                       onChange={(e) => handlePhoneInputChange(e.target.value)}
                       placeholder="01712345678"
                       maxLength={14}
-                      className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                      className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-sm rounded-xl border ${
                         fieldErrors.phone ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                       } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-mono tabular-nums font-bold`}
                     />
                   </div>
                   {fieldErrors.phone && (
-                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.phone}</p>
+                    <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.phone}</p>
                   )}
                 </div>
 
@@ -2491,7 +2491,7 @@ export const FabricPickupForm: React.FC = () => {
                   <select
                     value={pickupAddress.district || currentDistrict.id}
                     onChange={(e) => handleStitchPickupDistrictChange(e.target.value)}
-                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl border ${
                       fieldErrors.district ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                     } bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
                   >
@@ -2506,7 +2506,7 @@ export const FabricPickupForm: React.FC = () => {
                     })}
                   </select>
                   {fieldErrors.district && (
-                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.district}</p>
+                    <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.district}</p>
                   )}
                 </div>
 
@@ -2518,7 +2518,7 @@ export const FabricPickupForm: React.FC = () => {
                   <select
                     value={pickupAddress.thana || ''}
                     onChange={(e) => handleStitchPickupThanaChange(e.target.value)}
-                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl border ${
                       fieldErrors.thana ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                     } bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
                   >
@@ -2539,14 +2539,14 @@ export const FabricPickupForm: React.FC = () => {
                       );
                     })}
                   </select>
-                  <p className="text-[11px] text-[#5C6677] mt-1">
+                  <p className="text-xs text-[#5C6677] mt-1">
                     {t(
                       'Auto-filled from map pin · You can adjust if needed',
                       'ম্যাপ পিন থেকে অটো-ফিল হয়েছে · প্রয়োজনে পরিবর্তন করতে পারবেন'
                     )}
                   </p>
                   {fieldErrors.thana && (
-                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.thana}</p>
+                    <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.thana}</p>
                   )}
                 </div>
 
@@ -2565,12 +2565,12 @@ export const FabricPickupForm: React.FC = () => {
                       if (fieldErrors.streetAddress) setFieldErrors(prev => ({ ...prev, streetAddress: '' }));
                     }}
                     placeholder={t('e.g. House 24, Road 5/A, Oxygen', 'যেমন: বাড়ি ২৪, রোড ৫/এ, অক্সিজেন')}
-                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                    className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl border ${
                       fieldErrors.streetAddress ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                     } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]`}
                   />
                   {fieldErrors.streetAddress && (
-                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.streetAddress}</p>
+                    <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.streetAddress}</p>
                   )}
                 </div>
 
@@ -2588,7 +2588,7 @@ export const FabricPickupForm: React.FC = () => {
                       syncSamplePickupAddress({ apartmentFloor: e.target.value });
                     }}
                     placeholder={t('e.g. Flat 5B, Near Bayazid Gate', 'যেমন: ফ্ল্যাট ৫বি, বায়েজিদ গেটের পাশে')}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
                   />
                 </div>
               </div>
@@ -2815,7 +2815,7 @@ export const FabricPickupForm: React.FC = () => {
                       <span>{t('Minimum Delivery Address Details', 'ন্যূনতম ডেলিভারি ঠিকানা ও প্রাপক')}</span>
                     </span>
                     {deliveryAddress.formattedAddress && (
-                      <span className="text-[11px] text-[#5C6677] truncate max-w-[220px]">
+                      <span className="text-xs text-[#5C6677] truncate max-w-[220px]">
                         {deliveryAddress.formattedAddress}
                       </span>
                     )}
@@ -2839,13 +2839,13 @@ export const FabricPickupForm: React.FC = () => {
                             if (fieldErrors.delivery_fullName) setFieldErrors(prev => ({ ...prev, delivery_fullName: '' }));
                           }}
                           placeholder={t('e.g. Tanvir Ahmed (Office)', 'যেমন: তানভীর আহমেদ (অফিস)')}
-                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-sm rounded-xl border ${
                             fieldErrors.delivery_fullName ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                           } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
                         />
                       </div>
                       {fieldErrors.delivery_fullName && (
-                        <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_fullName}</p>
+                        <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.delivery_fullName}</p>
                       )}
                     </div>
 
@@ -2864,13 +2864,13 @@ export const FabricPickupForm: React.FC = () => {
                           onChange={(e) => handleDeliveryPhoneInputChange(e.target.value)}
                           placeholder="01712345678"
                           maxLength={14}
-                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                          className={`w-full min-h-[44px] pl-10 pr-3.5 py-2.5 text-sm rounded-xl border ${
                             fieldErrors.delivery_phone ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                           } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-mono tabular-nums font-bold`}
                         />
                       </div>
                       {fieldErrors.delivery_phone && (
-                        <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_phone}</p>
+                        <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.delivery_phone}</p>
                       )}
                     </div>
 
@@ -2882,7 +2882,7 @@ export const FabricPickupForm: React.FC = () => {
                       <select
                         value={deliveryAddress.district || deliveryCurrentDistrict.id}
                         onChange={(e) => handleStitchDeliveryDistrictChange(e.target.value)}
-                        className={`w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                        className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl border ${
                           fieldErrors.delivery_district ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                         } bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
                       >
@@ -2897,7 +2897,7 @@ export const FabricPickupForm: React.FC = () => {
                         })}
                       </select>
                       {fieldErrors.delivery_district && (
-                        <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_district}</p>
+                        <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.delivery_district}</p>
                       )}
                     </div>
 
@@ -2909,7 +2909,7 @@ export const FabricPickupForm: React.FC = () => {
                       <select
                         value={deliveryAddress.thana || ''}
                         onChange={(e) => handleStitchDeliveryThanaChange(e.target.value)}
-                        className={`w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                        className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl border ${
                           fieldErrors.delivery_thana ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                         } bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
                       >
@@ -2930,14 +2930,14 @@ export const FabricPickupForm: React.FC = () => {
                           );
                         })}
                       </select>
-                      <p className="text-[11px] text-[#5C6677] mt-1">
+                      <p className="text-xs text-[#5C6677] mt-1">
                         {t(
                           'Auto-filled from map pin · You can adjust if needed',
                           'ম্যাপ পিন থেকে অটো-ফিল হয়েছে · প্রয়োজনে পরিবর্তন করতে পারবেন'
                         )}
                       </p>
                       {fieldErrors.delivery_thana && (
-                        <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_thana}</p>
+                        <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.delivery_thana}</p>
                       )}
                     </div>
 
@@ -2955,12 +2955,12 @@ export const FabricPickupForm: React.FC = () => {
                           if (fieldErrors.delivery_streetAddress) setFieldErrors(prev => ({ ...prev, delivery_streetAddress: '' }));
                         }}
                         placeholder={t('e.g. House 12, Road 3, Oxygen Mor', 'যেমন: বাড়ি ১২, রোড ৩, অক্সিজেন মোড়')}
-                        className={`w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border ${
+                        className={`w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl border ${
                           fieldErrors.delivery_streetAddress ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                         } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]`}
                       />
                       {fieldErrors.delivery_streetAddress && (
-                        <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_streetAddress}</p>
+                        <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.delivery_streetAddress}</p>
                       )}
                     </div>
 
@@ -2975,7 +2975,7 @@ export const FabricPickupForm: React.FC = () => {
                         value={deliveryAddress.apartmentFloor}
                         onChange={(e) => updateDeliveryAddress({ apartmentFloor: e.target.value })}
                         placeholder={t('e.g. Level 4, Reception Desk', 'যেমন: ৪র্থ তলা, রিসেপশন ডেস্ক')}
-                        className="w-full min-h-[44px] px-3.5 py-2.5 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
+                        className="w-full min-h-[44px] px-3.5 py-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
                       />
                     </div>
                   </div>
@@ -3008,7 +3008,7 @@ export const FabricPickupForm: React.FC = () => {
                 )}
               </p>
             ) : (
-              <p className="text-[11px] text-[#5C6677] mt-1 font-mono tabular-nums">
+              <p className="text-xs text-[#5C6677] mt-1 font-mono tabular-nums">
                 {t(
                   `Local Zone: ${deliveryPricing.localFee === 0 ? 'Free (৳0)' : `৳${deliveryPricing.localFee}`} · Within Chittagong District: ৳${deliveryPricing.chattogramDistrictFee} · Outside Chittagong: ৳${deliveryPricing.outsideChattogramFee}`,
                   `লোকাল জোন: ${deliveryPricing.localFee === 0 ? 'ফ্রি (৳০)' : formatBDT(deliveryPricing.localFee, { useBanglaNumerals: true })} · চট্টগ্রাম জেলা: ${formatBDT(deliveryPricing.chattogramDistrictFee, { useBanglaNumerals: true })} · চট্টগ্রামের বাইরে: ${formatBDT(deliveryPricing.outsideChattogramFee, { useBanglaNumerals: true })}`
@@ -3037,7 +3037,7 @@ export const FabricPickupForm: React.FC = () => {
                 <h4 className="text-sm font-bold text-[#1E2530]">
                   {t('A. Pickup Location & Contact Details', 'ক. পিকআপ অবস্থান ও যোগাযোগের তথ্য')}
                 </h4>
-                <p className="text-[11px] text-[#5C6677] tabular-nums">
+                <p className="text-xs text-[#5C6677] tabular-nums">
                   {isOwnFabric && isSampleRunnerActive
                     ? t(`Own Fabric + Sample Pickup · Within ${storeRadiusKm.toFixed(1)} km green zone`, `নিজস্ব কাপড় + স্যাম্পল পিকআপ · ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সবুজ জোন`)
                     : isSampleRunnerActive
@@ -3226,13 +3226,13 @@ export const FabricPickupForm: React.FC = () => {
                         if (fieldErrors.fullName) setFieldErrors(prev => ({ ...prev, fullName: '' }));
                       }}
                       placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
-                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 text-xs sm:text-sm rounded-xl border ${
+                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 text-sm rounded-xl border ${
                         fieldErrors.fullName ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                       } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
                     />
                   </div>
                   {fieldErrors.fullName && (
-                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.fullName}</p>
+                    <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.fullName}</p>
                   )}
                 </div>
 
@@ -3251,15 +3251,15 @@ export const FabricPickupForm: React.FC = () => {
                       onChange={(e) => handlePhoneInputChange(e.target.value)}
                       placeholder="01712345678"
                       maxLength={14}
-                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 text-xs sm:text-sm rounded-xl border ${
+                      className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 text-sm rounded-xl border ${
                         fieldErrors.phone ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                       } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-mono tabular-nums font-bold`}
                     />
                   </div>
                   {fieldErrors.phone ? (
-                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.phone}</p>
+                    <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.phone}</p>
                   ) : (
-                    <p className="text-[10px] text-[#5C6677] mt-1">
+                    <p className="text-xs text-[#5C6677] mt-1">
                       {t('SMS updates will be sent to this number', 'এই নম্বরে অর্ডারের আপডেট পাঠানো হবে')}
                     </p>
                   )}
@@ -3273,7 +3273,7 @@ export const FabricPickupForm: React.FC = () => {
                   <select
                     value={pickupAddress.division || 'Chattogram'}
                     onChange={(e) => handleDivisionChange(e.target.value)}
-                    className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
+                    className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                   >
                     {BANGLADESH_DIVISIONS.map(div => (
                       <option key={div.id} value={div.nameEn}>
@@ -3291,7 +3291,7 @@ export const FabricPickupForm: React.FC = () => {
                   <select
                     value={pickupAddress.district || currentDistrict.id}
                     onChange={(e) => handleDistrictChange(e.target.value)}
-                    className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
+                    className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                   >
                     {availableDistricts.map(dist => {
                       const distBlocked = isDistrictDisabled(dist.id, shopSettings);
@@ -3313,7 +3313,7 @@ export const FabricPickupForm: React.FC = () => {
                   <select
                     value={pickupAddress.thana || ''}
                     onChange={(e) => handleThanaChange(e.target.value)}
-                    className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
+                    className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                   >
                     <option value="">{t('-- Select Thana / Upazila --', '-- থানা/উপজেলা বেছে নিন --')}</option>
                     {availableThanas.map(tOption => {
@@ -3327,7 +3327,7 @@ export const FabricPickupForm: React.FC = () => {
                     })}
                   </select>
                   {fieldErrors.thana && (
-                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.thana}</p>
+                    <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.thana}</p>
                   )}
                 </div>
 
@@ -3357,12 +3357,12 @@ export const FabricPickupForm: React.FC = () => {
                       if (fieldErrors.streetAddress) setFieldErrors(prev => ({ ...prev, streetAddress: '' }));
                     }}
                     placeholder={t('e.g. House 24, Road 5/A, Oxygen', 'যেমন: বাড়ি ২৪, রোড ৫/এ, অক্সিজেন')}
-                    className={`w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border ${
+                    className={`w-full p-2.5 sm:p-3 text-sm rounded-xl border ${
                       fieldErrors.streetAddress ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                     } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]`}
                   />
                   {fieldErrors.streetAddress && (
-                    <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.streetAddress}</p>
+                    <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.streetAddress}</p>
                   )}
                 </div>
 
@@ -3379,7 +3379,7 @@ export const FabricPickupForm: React.FC = () => {
                       syncSamplePickupAddress({ apartmentFloor: e.target.value });
                     }}
                     placeholder={t('e.g. Flat 5B (5th Floor), Near Bayazid Link Road', 'যেমন: ফ্ল্যাট ৫বি, বায়েজিদ লিংক রোডের পাশে')}
-                    className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
+                    className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
                   />
                 </div>
               </div>
@@ -3433,7 +3433,7 @@ export const FabricPickupForm: React.FC = () => {
                     'পিকআপ ও ডেলিভারির অবস্থান এবং তথ্য একই'
                   )}
                 </span>
-                <span className="text-[11px] text-[#5C6677] block mt-0.5">
+                <span className="text-xs text-[#5C6677] block mt-0.5">
                   {deliverySameAsPickup
                     ? t(
                         'Auto-filled and synced live as you edit Pickup details above. Untick to deliver to a separate location anywhere in Bangladesh.',
@@ -3471,7 +3471,7 @@ export const FabricPickupForm: React.FC = () => {
                     <h4 className="text-sm font-bold text-[#1E2530]">
                       {t('B. Separate Garment Delivery Location & Details', 'খ. আলাদা পোশাক ডেলিভারির অবস্থান ও তথ্য')}
                     </h4>
-                    <p className="text-[11px] text-[#5C6677] tabular-nums">
+                    <p className="text-xs text-[#5C6677] tabular-nums">
                       {t('Available anywhere in Bangladesh', 'বাংলাদেশের যেকোনো স্থানে ডেলিভারি')} ·{' '}
                       {separateDeliveryMapEval.isInsideFreeZone
                         ? t(`Local Rider (${storeRadiusKm.toFixed(1)} km)`, `লোকাল রাইডার (${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)`)
@@ -3577,7 +3577,7 @@ export const FabricPickupForm: React.FC = () => {
                         </span>
                       </h5>
                       {deliveryAddress.area && (
-                        <span className="text-[11px] font-semibold text-[#5C6677] truncate max-w-[240px]">
+                        <span className="text-xs font-semibold text-[#5C6677] truncate max-w-[240px]">
                           {t('Selected area:', 'নির্বাচিত এলাকা:')}{' '}
                           <strong className="text-[#1E2530]">{deliveryAddress.area}</strong>
                         </span>
@@ -3602,13 +3602,13 @@ export const FabricPickupForm: React.FC = () => {
                               if (fieldErrors.delivery_fullName) setFieldErrors(prev => ({ ...prev, delivery_fullName: '' }));
                             }}
                             placeholder={t('e.g. Tanvir Ahmed (Office)', 'যেমন: তানভীর আহমেদ (অফিস)')}
-                            className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 text-xs sm:text-sm rounded-xl border ${
+                            className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 text-sm rounded-xl border ${
                               fieldErrors.delivery_fullName ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                             } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-medium`}
                           />
                         </div>
                         {fieldErrors.delivery_fullName && (
-                          <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_fullName}</p>
+                          <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.delivery_fullName}</p>
                         )}
                       </div>
 
@@ -3627,13 +3627,13 @@ export const FabricPickupForm: React.FC = () => {
                             onChange={(e) => handleDeliveryPhoneInputChange(e.target.value)}
                             placeholder="01712345678"
                             maxLength={14}
-                            className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 text-xs sm:text-sm rounded-xl border ${
+                            className={`w-full pl-10 pr-3.5 py-2.5 sm:py-3 text-sm rounded-xl border ${
                               fieldErrors.delivery_phone ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                             } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530] font-mono tabular-nums font-bold`}
                           />
                         </div>
                         {fieldErrors.delivery_phone && (
-                          <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_phone}</p>
+                          <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.delivery_phone}</p>
                         )}
                       </div>
 
@@ -3645,7 +3645,7 @@ export const FabricPickupForm: React.FC = () => {
                         <select
                           value={deliveryAddress.division || 'Chattogram'}
                           onChange={(e) => handleDeliveryDivisionChange(e.target.value)}
-                          className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
+                          className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                         >
                           {BANGLADESH_DIVISIONS.map(div => (
                             <option key={div.id} value={div.nameEn}>
@@ -3663,7 +3663,7 @@ export const FabricPickupForm: React.FC = () => {
                         <select
                           value={deliveryAddress.district || deliveryCurrentDistrict.id}
                           onChange={(e) => handleDeliveryDistrictChange(e.target.value)}
-                          className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
+                          className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                         >
                           {deliveryAvailableDistricts.map(dist => {
                             const distBlocked = isDistrictDisabled(dist.id, shopSettings);
@@ -3685,7 +3685,7 @@ export const FabricPickupForm: React.FC = () => {
                         <select
                           value={deliveryAddress.thana || ''}
                           onChange={(e) => handleDeliveryThanaChange(e.target.value)}
-                          className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
+                          className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 font-semibold cursor-pointer text-[#1E2530]"
                         >
                           <option value="">{t('-- Select Thana / Upazila --', '-- থানা/উপজেলা বেছে নিন --')}</option>
                           {deliveryAvailableThanas.map(tOption => {
@@ -3699,7 +3699,7 @@ export const FabricPickupForm: React.FC = () => {
                           })}
                         </select>
                         {fieldErrors.delivery_thana && (
-                          <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_thana}</p>
+                          <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.delivery_thana}</p>
                         )}
                       </div>
 
@@ -3728,12 +3728,12 @@ export const FabricPickupForm: React.FC = () => {
                             if (fieldErrors.delivery_streetAddress) setFieldErrors(prev => ({ ...prev, delivery_streetAddress: '' }));
                           }}
                           placeholder={t('e.g. House 12, Road 7, Dhanmondi', 'যেমন: বাড়ি ১২, রোড ৭, ধানমন্ডি')}
-                          className={`w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border ${
+                          className={`w-full p-2.5 sm:p-3 text-sm rounded-xl border ${
                             fieldErrors.delivery_streetAddress ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
                           } bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]`}
                         />
                         {fieldErrors.delivery_streetAddress && (
-                          <p className="text-[11px] text-[#991B1B] mt-1">{fieldErrors.delivery_streetAddress}</p>
+                          <p className="text-xs text-[#991B1B] mt-1">{fieldErrors.delivery_streetAddress}</p>
                         )}
                       </div>
 
@@ -3747,7 +3747,7 @@ export const FabricPickupForm: React.FC = () => {
                           value={deliveryAddress.apartmentFloor}
                           onChange={(e) => updateDeliveryAddress({ apartmentFloor: e.target.value })}
                           placeholder={t('e.g. Level 4, Reception Desk, Near City Centre', 'যেমন: ৪র্থ তলা, রিসেপশন ডেস্ক, সিটি সেন্টারের পাশে')}
-                          className="w-full p-2.5 sm:p-3 text-xs sm:text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
+                          className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
                         />
                       </div>
                     </div>
@@ -3774,7 +3774,7 @@ export const FabricPickupForm: React.FC = () => {
             setActiveStep('measurements');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="px-5 py-3 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer"
+          className="px-5 py-3 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>{t('Back to Fit & Size', 'মাপ ও সাইজে ফিরে যান')}</span>

@@ -196,7 +196,7 @@ export const CartDrawer: React.FC = () => {
                   <ShoppingBag className="w-4.5 h-4.5" />
                 </div>
                 <div className="min-w-0">
-                  <h2 className="text-base sm:text-lg font-bold text-[#1E2530] leading-tight">
+                  <h2 className="text-base font-bold text-[#1E2530] leading-tight">
                     {t('Shopping Cart', 'শপিং কার্ট')}
                   </h2>
                   <p className="text-xs text-[#434C5E] font-medium truncate tabular-nums">
@@ -252,7 +252,7 @@ export const CartDrawer: React.FC = () => {
 
             {/* Quiet Pickup Notice when Own Fabric or Reference Sample is in Cart */}
             {cart.length > 0 && hasOwnFabricOrSampleInCart && (
-              <div className="bg-[#F6F4EF] px-4 py-2 text-[11px] text-[#2C3A52] border-b border-[#DCE0E6] flex items-start gap-2">
+              <div className="bg-[#F6F4EF] px-4 py-2 text-xs text-[#2C3A52] border-b border-[#DCE0E6] flex items-start gap-2">
                 <Truck className="w-3.5 h-3.5 text-[#2C3A52] shrink-0 mt-0.5" />
                 <p className="leading-snug">
                   {t(
@@ -273,7 +273,7 @@ export const CartDrawer: React.FC = () => {
                   <h3 className="text-base font-bold text-[#1E2530] mb-1">
                     {t('Your cart is empty', 'আপনার কার্ট খালি রয়েছে')}
                   </h3>
-                  <p className="text-xs text-[#434C5E] max-w-xs mb-6 leading-relaxed">
+                  <p className="text-sm text-[#434C5E] max-w-xs mb-6 leading-relaxed">
                     {t(
                       'Combine ready-made clothes, accessories, store-fabric stitching, and own-fabric tailoring together in one single order.',
                       'রেডিমেড পোশাক, অ্যাক্সেসরিজ, দোকানের কাপড়ে সেলাই এবং নিজস্ব কাপড় সেলাই—সব একসাথে একই অর্ডারে যুক্ত করুন।'
@@ -286,7 +286,7 @@ export const CartDrawer: React.FC = () => {
                         setIsCartOpen(false);
                         navigate('/catalog');
                       }}
-                      className="w-full min-h-[44px] px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold transition-colors shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-sm font-bold transition-colors shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Scissors className="w-4 h-4" />
                       <span>{t('Custom Tailoring (Own / Store Fabric)', 'কাস্টম টেইলারিং শুরু করুন')}</span>
@@ -298,7 +298,7 @@ export const CartDrawer: React.FC = () => {
                           setIsCartOpen(false);
                           navigate('/fabric-catalog');
                         }}
-                        className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Layers className="w-3.5 h-3.5" />
                         <span>{t('Store Fabrics', 'স্টোর কাপড়')}</span>
@@ -309,7 +309,7 @@ export const CartDrawer: React.FC = () => {
                           setIsCartOpen(false);
                           navigate('/ready-made');
                         }}
-                        className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                        className="min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                       >
                         <Shirt className="w-3.5 h-3.5" />
                         <span>{t('Ready-Made', 'রেডিমেড')}</span>
@@ -321,7 +321,7 @@ export const CartDrawer: React.FC = () => {
                         setIsCartOpen(false);
                         navigate('/accessories');
                       }}
-                      className="w-full min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="w-full min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Briefcase className="w-3.5 h-3.5" />
                       <span>{t('Browse Accessories', 'অ্যাক্সেসরিজ দেখুন')}</span>
@@ -401,7 +401,7 @@ export const CartDrawer: React.FC = () => {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               {/* Quiet unboxed category kicker */}
-                              <p className="text-[11px] font-semibold text-[#2C3A52] flex items-center gap-1">
+                              <p className="text-xs font-semibold text-[#2C3A52] flex items-center gap-1">
                                 {isTailored ? (
                                   <>
                                     <Scissors className="w-3 h-3 shrink-0" />
@@ -505,7 +505,7 @@ export const CartDrawer: React.FC = () => {
                               </p>
 
                               {(tailor.needLiningAstra || tailor.stitchingSpecs?.hasMonogram) && (
-                                <p className="text-[11px] text-[#2C3A52] font-medium tabular-nums">
+                                <p className="text-xs text-[#2C3A52] font-medium tabular-nums">
                                   {[
                                     tailor.needLiningAstra
                                       ? `${t('Cotton Lining', 'কটন আস্তর')} (+${formatPrice(tailor.liningFee || 150)})`
@@ -555,7 +555,7 @@ export const CartDrawer: React.FC = () => {
                                 )}
                               </p>
                               {fabricDetails?.widthInches && (
-                                <p className="text-[11px] text-[#434C5E] tabular-nums">
+                                <p className="text-xs text-[#434C5E] tabular-nums">
                                   {t('Width', 'প্রস্থ')}: {fmtNum(fabricDetails.widthInches)}"
                                   {fabricDetails.gsm ? ` · ${fmtNum(fabricDetails.gsm)} GSM` : ''}
                                 </p>
@@ -588,7 +588,7 @@ export const CartDrawer: React.FC = () => {
                                 )}
                               </p>
                               {item.selected_options && item.selected_options.length > 0 && (
-                                <p className="text-[11px] text-[#434C5E] line-clamp-2">
+                                <p className="text-xs text-[#434C5E] line-clamp-2">
                                   <span className="font-semibold text-[#1E2530]">{t('Custom:', 'কাস্টম:')}</span>{' '}
                                   {item.selected_options
                                     .map((opt) => (lang === 'bn' ? opt.label_bn || opt.label_en : opt.label_en))
@@ -604,7 +604,7 @@ export const CartDrawer: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => handleEditTailoredItem(item)}
-                                className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 cursor-pointer py-1"
+                                className="inline-flex items-center gap-1 text-xs font-bold text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 cursor-pointer py-1"
                               >
                                 <Pencil className="w-3 h-3" />
                                 <span>{t('Edit design & size', 'ডিজাইন ও মাপ বদলান')}</span>
@@ -613,7 +613,7 @@ export const CartDrawer: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => toggleExpand(item.id)}
-                                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-[#434C5E] hover:text-[#1E2530] cursor-pointer py-1"
+                                  className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#434C5E] hover:text-[#1E2530] cursor-pointer py-1"
                                   aria-expanded={isExpanded}
                                 >
                                   <span>{isExpanded ? t('Hide details', 'বিস্তারিত লুকান') : t('Details', 'বিস্তারিত')}</span>
@@ -631,7 +631,7 @@ export const CartDrawer: React.FC = () => {
 
                       {/* Expandable Tailored Specs Panel */}
                       {isTailored && tailor && isExpanded && hasTailorExpandableSpecs && (
-                        <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[11px] text-[#434C5E] space-y-1.5 leading-relaxed">
+                        <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs text-[#434C5E] space-y-1.5 leading-relaxed">
                           {item.selected_options && item.selected_options.length > 0 && (
                             <div>
                               <span className="font-bold text-[#1E2530]">{t('Style Choices:', 'স্টাইল পছন্দ:')} </span>
@@ -713,7 +713,7 @@ export const CartDrawer: React.FC = () => {
                               }
                               if (parts.length <= 1 && item.quantity <= 1) return null;
                               return (
-                                <div className="text-[10px] text-[#434C5E] leading-tight mt-0.5 font-sans">
+                                <div className="text-xs text-[#434C5E] leading-tight mt-0.5 font-sans">
                                   <span className="font-mono">{parts.join(' + ')}</span>
                                   {item.quantity > 1 ? ` ${t('/pc', '/পিস')}` : ''}
                                 </div>
@@ -722,7 +722,7 @@ export const CartDrawer: React.FC = () => {
 
                           {/* Clear rate detail for Fabric-Only items */}
                           {isFabricOnly && fabricDetails?.pricePerYard && (
-                            <div className="text-[10px] text-[#434C5E] leading-tight mt-0.5">
+                            <div className="text-xs text-[#434C5E] leading-tight mt-0.5">
                               {formatPrice(fabricDetails.pricePerYard)}/{t('Gaz', 'গজ')}
                               {item.quantity > 1 ? ` × ${fmtNum(item.quantity)}` : ''}
                             </div>
@@ -730,7 +730,7 @@ export const CartDrawer: React.FC = () => {
 
                           {/* Unit price math for multi-qty Ready-Made items */}
                           {!isTailored && !isFabricOnly && (item.quantity > 1 || item.customization_total > 0) && (
-                            <div className="text-[10px] text-[#434C5E] leading-tight mt-0.5">
+                            <div className="text-xs text-[#434C5E] leading-tight mt-0.5">
                               {item.quantity > 1
                                 ? `${formatPrice(item.unit_price + item.customization_total)} × ${fmtNum(item.quantity)}`
                                 : `+${formatPrice(item.customization_total)} ${t('custom', 'কাস্টম')}`}

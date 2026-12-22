@@ -316,6 +316,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       console.error(e);
     }
   }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.documentElement.lang = lang;
+    document.documentElement.classList.toggle('lang-bn', lang === 'bn');
+  }, [lang]);
   const { currentPath, search, previousUrl, canGoBack, navigate, goBack, getCatalogUrl } = useRouter();
   const [role, setRole] = useState<AppRole>('customer');
   const [activeStep, setActiveStepRaw] = useState<AppStep>(() => {

@@ -232,7 +232,7 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
             <h3 className="text-sm sm:text-base font-bold font-serif-title text-[#FCFBF8] truncate leading-tight">
               {t(option.labelEn, option.labelBn)}
             </h3>
-            <div className="flex items-center gap-1.5 text-[11px] text-[#C5CBD4] truncate mt-0.5">
+            <div className="flex items-center gap-1.5 text-xs text-[#C5CBD4] truncate mt-0.5">
               {option.guide?.badge && (
                 <>
                   <span className="truncate">{option.guide.badge}</span>
@@ -337,7 +337,7 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
               type="button"
               onClick={handleResetZoom}
               title={t('Reset zoom to 100%', '১০০% জুমে ফিরুন')}
-              className="px-2 h-8 text-[11px] font-mono tabular-nums font-bold text-[#FCFBF8] hover:bg-white/10 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="px-2 h-8 text-xs font-mono tabular-nums font-bold text-[#FCFBF8] hover:bg-white/10 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               {zoomPercentLabel}
             </button>
@@ -406,7 +406,7 @@ export const FullScreenStylePreviewModal: React.FC<FullScreenStylePreviewModalPr
                     {option.guide.visualHighlights.slice(0, 3).map((item, idx) => (
                       <span
                         key={idx}
-                        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#434C5E]"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#434C5E]"
                       >
                         <Check className="w-3 h-3 text-[#2C3A52] shrink-0" />
                         <span>{item}</span>

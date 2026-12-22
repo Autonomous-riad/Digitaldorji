@@ -130,11 +130,11 @@ export const MobileOrderStepBar: React.FC = () => {
                     : 'bg-[#F6F4EF] text-[#6E7787] border border-[#DCE0E6] w-[30px] cursor-not-allowed shrink-0'
                 }`}
               >
-                <span className="font-mono tabular-nums font-bold text-[11px] leading-none flex items-center justify-center shrink-0">
+                <span className="font-mono tabular-nums font-bold text-xs leading-none flex items-center justify-center shrink-0">
                   {isCompleted ? <Check className="w-3 h-3" /> : fmtNum(step.num)}
                 </span>
                 {isActive && (
-                  <span className="text-[11px] font-bold leading-tight whitespace-normal break-words text-left max-w-[110px]">
+                  <span className="text-xs font-bold leading-tight whitespace-normal break-words text-left max-w-[110px]">
                     {t(step.shortEn, step.shortBn)}
                   </span>
                 )}
@@ -151,7 +151,7 @@ export const MobileOrderStepBar: React.FC = () => {
             className="w-7 h-7 rounded-lg object-cover border border-[#C5CBD4]"
             referrerPolicy="no-referrer"
           />
-          <span className="text-[11px] font-mono tabular-nums font-bold text-[#2C3A52]">
+          <span className="text-xs font-mono tabular-nums font-bold text-[#2C3A52]">
             {fmtNum(currentIdx + 1)}/{fmtNum(4)}
           </span>
         </div>
@@ -215,7 +215,7 @@ export const MobileOrderStepBar: React.FC = () => {
                 }`}
               >
                 <span
-                  className={`w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-mono tabular-nums font-bold shrink-0 ${
+                  className={`w-4 h-4 rounded-full flex items-center justify-center text-xs font-mono tabular-nums font-bold leading-none shrink-0 ${
                     isActive
                       ? 'bg-[#FCFBF8] text-[#2C3A52]'
                       : isCompleted

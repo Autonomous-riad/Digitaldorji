@@ -87,10 +87,10 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
 
   const headingSizeClass =
     block.headingSize === 'sm'
-      ? 'text-lg sm:text-2xl'
+      ? 'text-lg sm:text-xl'
       : block.headingSize === 'lg'
-      ? 'text-2xl sm:text-4xl'
-      : 'text-xl sm:text-3xl';
+      ? 'text-2xl sm:text-3xl'
+      : 'text-xl sm:text-2xl';
 
   const alignClass =
     block.textAlign === 'left'
@@ -127,7 +127,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
               ·
             </span>
           )}
-          <p className="text-xs sm:text-sm font-extrabold">
+          <p className="text-sm font-bold">
             {t(block.headingEn, block.headingBn)}
           </p>
         </div>
@@ -142,7 +142,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
               backgroundColor: block.buttonBgColor || '#FCFBF8',
               color: block.buttonTextColor || '#0F172A',
             }}
-            className="px-4 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs whitespace-nowrap"
+            className="px-4 py-2 rounded-lg text-sm font-bold flex items-center gap-1.5 shrink-0 cursor-pointer shadow-2xs whitespace-nowrap"
           >
             <span>{t(block.buttonLabelEn || '', block.buttonLabelBn || '')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
@@ -204,7 +204,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
                 backgroundColor: block.buttonBgColor || '#2C3A52',
                 color: block.buttonTextColor || '#FCFBF8',
               }}
-              className="px-5 py-3 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
+              className="px-5 py-3 rounded-xl text-sm font-bold inline-flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
             >
               <span>{t(block.buttonLabelEn || '', block.buttonLabelBn || '')}</span>
               <ArrowRight className="w-4 h-4" />
@@ -253,7 +253,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
               {t(block.headingEn, block.headingBn)}
             </h2>
             {(block.bodyEn || block.bodyBn) && (
-              <p style={{ color: mutedColor }} className="text-xs sm:text-sm opacity-90">
+              <p style={{ color: mutedColor }} className="text-sm opacity-90">
                 {t(block.bodyEn || '', block.bodyBn || '')}
               </p>
             )}
@@ -269,7 +269,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
                 backgroundColor: block.buttonBgColor || '#2C3A52',
                 color: block.buttonTextColor || '#FCFBF8',
               }}
-              className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 shrink-0 cursor-pointer whitespace-nowrap"
+              className="px-4 py-2.5 rounded-xl text-sm font-bold inline-flex items-center gap-2 shrink-0 cursor-pointer whitespace-nowrap"
             >
               <span>{t(block.buttonLabelEn || '', block.buttonLabelBn || '')}</span>
               <ArrowRight className="w-4 h-4" />
@@ -324,16 +324,16 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
                   <div className="p-4 space-y-1.5 flex-1 flex flex-col justify-between">
                     <div>
                       {prod.category_name && (
-                        <span style={{ color: mutedColor }} className="text-[11px] font-semibold uppercase tracking-wide opacity-80 block">
+                        <span style={{ color: mutedColor }} className="text-xs font-semibold uppercase tracking-wide opacity-80 block">
                           {prod.category_name}
                         </span>
                       )}
-                      <h3 className="text-sm sm:text-base font-bold leading-snug">
+                      <h3 className="text-sm font-bold leading-snug">
                         {t(prod.name_en, prod.name_bn || prod.name_en)}
                       </h3>
                     </div>
                     <div className="flex items-baseline gap-2 pt-1 font-mono tabular-nums">
-                      <span className="text-sm sm:text-base font-extrabold">
+                      <span className="text-sm font-extrabold">
                         ৳{Number(effectivePrice || 0).toLocaleString()}
                       </span>
                       {prod.discount_price && prod.discount_price < prod.base_price && (
@@ -376,10 +376,10 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
               style={{ borderColor }}
               className="rounded-xl border p-4 space-y-1 bg-black/[0.02]"
             >
-              <div className="text-2xl sm:text-3xl font-extrabold font-mono tabular-nums">
+              <div className="text-xl sm:text-2xl font-extrabold font-mono tabular-nums">
                 {item.value}
               </div>
-              <div className="text-xs sm:text-sm font-bold">
+              <div className="text-sm font-bold">
                 {t(item.labelEn, item.labelBn)}
               </div>
               {(item.detailEn || item.detailBn) && (
@@ -420,12 +420,12 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
             >
               <div className="space-y-2.5">
                 <Quote className="w-5 h-5 opacity-45" />
-                <p className="text-xs sm:text-sm leading-relaxed font-medium">
+                <p className="text-sm leading-relaxed font-normal">
                   “{t(item.quoteEn, item.quoteBn)}”
                 </p>
               </div>
               <div className="pt-3 border-t" style={{ borderColor }}>
-                <p className="text-xs sm:text-sm font-extrabold">{item.name}</p>
+                <p className="text-sm font-bold">{item.name}</p>
                 <p style={{ color: mutedColor }} className="text-xs opacity-80">
                   {t(item.roleEn, item.roleBn)}
                 </p>
@@ -454,7 +454,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
             {t(block.headingEn, block.headingBn)}
           </h2>
           {(block.bodyEn || block.bodyBn) && (
-            <p style={{ color: mutedColor }} className="text-xs sm:text-sm opacity-90 max-w-2xl">
+            <p style={{ color: mutedColor }} className="text-sm opacity-90 max-w-2xl">
               {t(block.bodyEn || '', block.bodyBn || '')}
             </p>
           )}
@@ -467,7 +467,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
                 <button
                   type="button"
                   onClick={() => setOpenFaqId(isOpen ? null : faq.id)}
-                  className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3 font-bold text-xs sm:text-sm cursor-pointer hover:bg-black/[0.02]"
+                  className="w-full px-4 py-3.5 text-left flex items-center justify-between gap-3 font-bold text-sm cursor-pointer hover:bg-black/[0.02]"
                 >
                   <span>{t(faq.questionEn, faq.questionBn)}</span>
                   <ChevronDown
@@ -479,7 +479,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
                 {isOpen && (
                   <div
                     style={{ color: mutedColor }}
-                    className="px-4 pb-4 text-xs sm:text-sm leading-relaxed opacity-90"
+                    className="px-4 pb-4 text-sm leading-relaxed opacity-90"
                   >
                     {t(faq.answerEn, faq.answerBn)}
                   </div>
@@ -523,7 +523,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
           {t(block.headingEn, block.headingBn)}
         </h2>
         {(block.bodyEn || block.bodyBn) && (
-          <p style={{ color: mutedColor }} className="text-xs sm:text-sm font-medium max-w-3xl leading-relaxed opacity-90">
+          <p style={{ color: mutedColor }} className="text-sm font-normal max-w-3xl leading-relaxed opacity-90">
             {t(block.bodyEn || '', block.bodyBn || '')}
           </p>
         )}
@@ -539,7 +539,7 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
                 backgroundColor: block.buttonBgColor || '#2C3A52',
                 color: block.buttonTextColor || '#FCFBF8',
               }}
-              className="px-5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
+              className="px-5 py-2.5 rounded-xl text-sm font-bold flex items-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
             >
               <span>{t(block.buttonLabelEn || '', block.buttonLabelBn || '')}</span>
               <ArrowRight className="w-4 h-4" />

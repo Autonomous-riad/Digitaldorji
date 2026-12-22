@@ -23,7 +23,7 @@ export const PrivacyPolicy: React.FC = () => {
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold font-serif-title text-purple-950">
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950">
               {t('Privacy Policy', 'গোপনীয়তা নীতিমালা')}
             </h1>
             <p className="text-xs text-purple-950/60 mt-1">
@@ -34,7 +34,7 @@ export const PrivacyPolicy: React.FC = () => {
 
         <div className="prose prose-purple max-w-none text-sm text-purple-950/80 space-y-6 leading-relaxed">
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Lock className="w-4 h-4 text-orange-600" />
               {t('1. Introduction & Scope', '১. ভূমিকা ও পরিধি')}
             </h2>
@@ -47,7 +47,7 @@ export const PrivacyPolicy: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Eye className="w-4 h-4 text-orange-600" />
               {t('2. Information We Collect', '২. সংগৃহীত তথ্যাবলী')}
             </h2>
@@ -60,7 +60,7 @@ export const PrivacyPolicy: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <FileText className="w-4 h-4 text-orange-600" />
               {t('3. How We Use & Protect Your Data', '৩. তথ্যের ব্যবহার ও নিরাপত্তা')}
             </h2>
@@ -73,7 +73,7 @@ export const PrivacyPolicy: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Phone className="w-4 h-4 text-orange-600" />
               {t('4. Contact Data Privacy Officer', '৪. যোগাযোগ ও অভিযোগ কর্মকর্তা')}
             </h2>

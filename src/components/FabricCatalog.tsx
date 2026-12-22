@@ -737,7 +737,7 @@ export const FabricCatalog: React.FC = () => {
               className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover border border-[#DCE0E6] shrink-0"
             />
             <div className="min-w-0">
-              <h2 className="text-base sm:text-lg font-bold text-[#1E2530] font-serif-title leading-snug">
+              <h2 className="text-xl sm:text-2xl font-bold text-[#1E2530] font-serif-title leading-snug">
                 {t(
                   `Choose Atelier Fabric for ${activeGarment.nameEn}`,
                   `${activeGarment.nameBn}-এর জন্য অ্যাটেলিয়ার কাপড় বেছে নিন`
@@ -812,7 +812,7 @@ export const FabricCatalog: React.FC = () => {
               role="tab"
               aria-selected={selectedGender === 'all'}
               aria-label={t('All fabrics', 'সব কাপড়')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'all'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
@@ -820,7 +820,7 @@ export const FabricCatalog: React.FC = () => {
             >
               <span className="whitespace-nowrap">{t('All', 'সব')}</span>
               <span
-                className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                className={`text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -835,7 +835,7 @@ export const FabricCatalog: React.FC = () => {
                 role="tab"
                 aria-selected={selectedGender === 'men'}
                 aria-label={t("Men's fabrics", 'পুরুষদের কাপড়')}
-                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                   selectedGender === 'men'
                     ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                     : 'text-purple-950 hover:text-purple-900'
@@ -844,7 +844,7 @@ export const FabricCatalog: React.FC = () => {
                 <User className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
                 <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
                 <span
-                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                  className={`text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                     selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                   }`}
                 >
@@ -860,7 +860,7 @@ export const FabricCatalog: React.FC = () => {
                 role="tab"
                 aria-selected={selectedGender === 'women'}
                 aria-label={t("Women's fabrics", 'নারীদের কাপড়')}
-                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                   selectedGender === 'women'
                     ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                     : 'text-purple-950 hover:text-purple-900'
@@ -873,7 +873,7 @@ export const FabricCatalog: React.FC = () => {
                 />
                 <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
                 <span
-                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                  className={`text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                     selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                   }`}
                 >
@@ -889,7 +889,7 @@ export const FabricCatalog: React.FC = () => {
                 role="tab"
                 aria-selected={selectedGender === 'kids'}
                 aria-label={t("Kids' fabrics", 'ছোটদের কাপড়')}
-                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-[11px] sm:text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                   selectedGender === 'kids'
                     ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                     : 'text-purple-950 hover:text-purple-900'
@@ -898,7 +898,7 @@ export const FabricCatalog: React.FC = () => {
                 <Baby className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'kids' ? 'text-cream-50' : 'text-purple-950'}`} />
                 <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
                 <span
-                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                  className={`text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                     selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                   }`}
                 >
@@ -921,7 +921,7 @@ export const FabricCatalog: React.FC = () => {
                   'Search Giza Cotton, Linen, Silk, Color, Pattern, SKU...',
                   'গিজা কটন, লিনেন, সিল্ক, রঙ, প্যাটার্ন বা SKU খুঁজুন...'
                 )}
-                className="w-full h-9 sm:h-[34px] pl-8 pr-8 py-1 text-xs sm:text-[13px] rounded-lg border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
+                className="w-full h-9 sm:h-[34px] pl-8 pr-8 py-1 text-sm rounded-lg border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
               />
               {searchQuery && (
                 <button
@@ -942,7 +942,7 @@ export const FabricCatalog: React.FC = () => {
                 aria-label={t('Sort fabrics', 'কাপড় সাজান')}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as FabricSortBy)}
-                className="w-full min-w-0 h-9 sm:h-[34px] pl-6.5 sm:pl-7 pr-2 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors truncate"
+                className="w-full min-w-0 h-9 sm:h-[34px] pl-6.5 sm:pl-7 pr-2 py-1 text-xs font-semibold rounded-lg border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors truncate"
               >
                 <option value="featured">{t('Featured', 'জনপ্রিয়')}</option>
                 <option value="price_low">{t('Price/Gaz: Low to High', 'দাম: কম থেকে বেশি')}</option>
@@ -956,7 +956,7 @@ export const FabricCatalog: React.FC = () => {
               type="button"
               onClick={() => setOnlyInStock((prev) => !prev)}
               aria-pressed={onlyInStock}
-              className={`h-9 sm:h-[34px] w-full sm:w-auto px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
+              className={`h-9 sm:h-[34px] w-full sm:w-auto px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 onlyInStock
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 shadow-2xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
@@ -972,7 +972,7 @@ export const FabricCatalog: React.FC = () => {
               type="button"
               onClick={() => setIsFilterPanelOpen((prev) => !prev)}
               aria-expanded={isFilterPanelOpen}
-              className={`h-9 sm:h-[34px] w-full sm:w-auto flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
+              className={`h-9 sm:h-[34px] w-full sm:w-auto flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 isFilterPanelOpen || drawerActiveFiltersCount > 0
                   ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
@@ -983,7 +983,7 @@ export const FabricCatalog: React.FC = () => {
               <span className="sm:hidden truncate">{t('Filters', 'ফিল্টার')}</span>
               <span className="hidden sm:inline">{t('More Filters', 'আরো ফিল্টার')}</span>
               {drawerActiveFiltersCount > 0 && (
-                <span className="px-1 py-0.5 rounded-full text-[10px] bg-amber-400 text-purple-950 font-bold shrink-0 tabular-nums leading-none">
+                <span className="px-1.5 py-0.5 rounded-full text-xs bg-amber-400 text-purple-950 font-bold shrink-0 tabular-nums leading-none">
                   {drawerActiveFiltersCount}
                 </span>
               )}
@@ -997,7 +997,7 @@ export const FabricCatalog: React.FC = () => {
           role="group"
           aria-label="কাপড়ের উপাদান ফিল্টার"
         >
-          <span className="text-[11px] font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-1 flex items-center gap-1">
+          <span className="text-xs font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-1 flex items-center gap-1">
             <SlidersHorizontal className="w-3 h-3" />
             {t('Material:', 'কাপড়:')}
           </span>
@@ -1014,7 +1014,7 @@ export const FabricCatalog: React.FC = () => {
           >
             <span>{t('All Materials', 'সব কাপড়')}</span>
             <span
-              className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+              className={`text-xs px-1.5 py-0.5 rounded-full font-bold leading-none ${
                 selectedMaterials.length === 0
                   ? 'bg-purple-900 text-cream-50'
                   : 'bg-cream-200 text-purple-950'
@@ -1045,7 +1045,7 @@ export const FabricCatalog: React.FC = () => {
                 {isSelected && <Check className="w-3 h-3 shrink-0" />}
                 <span>{facet.label}</span>
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                  className={`text-xs px-1.5 py-0.5 rounded-full font-bold leading-none ${
                     isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
                   }`}
                 >
@@ -1079,7 +1079,7 @@ export const FabricCatalog: React.FC = () => {
             {/* Row 1: Best For Garment */}
             {garmentFacets.length > 0 && (
               <div>
-                <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-xs">
                   {t('Best For Garment:', 'কোন পোশাকের জন্য উপযোগী:')}
                 </span>
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -1104,7 +1104,7 @@ export const FabricCatalog: React.FC = () => {
                         {isSelected && <Check className="w-3 h-3 shrink-0" />}
                         <span>{gf.label}</span>
                         <span
-                          className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                          className={`text-xs px-1.5 py-0.5 rounded-full font-bold leading-none ${
                             isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
                           }`}
                         >
@@ -1122,7 +1122,7 @@ export const FabricCatalog: React.FC = () => {
               {/* Season / Occasion */}
               {seasonFacets.length > 0 && (
                 <div>
-                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-xs">
                     {t('Season & Occasion:', 'মৌসুম ও উপলক্ষ:')}
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -1136,7 +1136,7 @@ export const FabricCatalog: React.FC = () => {
                           disabled={isZero}
                           onClick={() => setSelectedSeasons((prev) => toggleArrayValue(prev, sf.key))}
                           aria-pressed={isSelected}
-                          className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors flex items-center gap-1 min-h-[30px] ${
+                          className={`px-2.5 py-1 rounded-lg font-semibold text-xs transition-colors flex items-center gap-1 min-h-[30px] ${
                             isSelected
                               ? 'bg-purple-950 text-cream-50 font-bold cursor-pointer'
                               : isZero
@@ -1147,7 +1147,7 @@ export const FabricCatalog: React.FC = () => {
                           {isSelected && <Check className="w-3 h-3 shrink-0" />}
                           <span>{sf.label}</span>
                           <span
-                            className={`text-[10px] px-1 rounded-full font-bold ${
+                            className={`text-xs px-1.5 rounded-full font-bold ${
                               isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
                             }`}
                           >
@@ -1163,7 +1163,7 @@ export const FabricCatalog: React.FC = () => {
               {/* Dynamic Price Per Gaz Brackets */}
               {priceBracketFacets.length > 0 && (
                 <div>
-                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-xs">
                     {t('Price per Gaz:', 'প্রতি গজ মূল্য:')}
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -1179,7 +1179,7 @@ export const FabricCatalog: React.FC = () => {
                             setSelectedPriceBrackets((prev) => toggleArrayValue(prev, br.id))
                           }
                           aria-pressed={isSelected}
-                          className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors flex items-center gap-1 min-h-[30px] ${
+                          className={`px-2.5 py-1 rounded-lg font-semibold text-xs transition-colors flex items-center gap-1 min-h-[30px] ${
                             isSelected
                               ? 'bg-purple-950 text-cream-50 font-bold cursor-pointer'
                               : isZero
@@ -1190,7 +1190,7 @@ export const FabricCatalog: React.FC = () => {
                           {isSelected && <Check className="w-3 h-3 shrink-0" />}
                           <span>{lang === 'bn' ? br.labelBn : br.labelEn}</span>
                           <span
-                            className={`text-[10px] px-1 rounded-full font-bold ${
+                            className={`text-xs px-1.5 rounded-full font-bold ${
                               isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
                             }`}
                           >
@@ -1209,7 +1209,7 @@ export const FabricCatalog: React.FC = () => {
               {/* Pattern Multi-Select */}
               {patternFacets.length > 0 && (
                 <div>
-                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-xs">
                     {t('Pattern & Weave:', 'প্যাটার্ন ও উইভ:')}
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -1223,7 +1223,7 @@ export const FabricCatalog: React.FC = () => {
                           disabled={isZero}
                           onClick={() => setSelectedPatterns((prev) => toggleArrayValue(prev, pf.key))}
                           aria-pressed={isSelected}
-                          className={`px-2.5 py-1 rounded-lg font-semibold text-[11px] transition-colors flex items-center gap-1 min-h-[30px] ${
+                          className={`px-2.5 py-1 rounded-lg font-semibold text-xs transition-colors flex items-center gap-1 min-h-[30px] ${
                             isSelected
                               ? 'bg-purple-950 text-cream-50 font-bold cursor-pointer'
                               : isZero
@@ -1234,7 +1234,7 @@ export const FabricCatalog: React.FC = () => {
                           {isSelected && <Check className="w-3 h-3 shrink-0" />}
                           <span>{pf.label}</span>
                           <span
-                            className={`text-[10px] px-1 rounded-full font-bold ${
+                            className={`text-xs px-1.5 rounded-full font-bold ${
                               isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
                             }`}
                           >
@@ -1250,7 +1250,7 @@ export const FabricCatalog: React.FC = () => {
               {/* All Available Color Swatches (No 8-item cap, Multi-Select with Live Counts) */}
               {colorFacets.length > 0 && (
                 <div>
-                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-[11px]">
+                  <span className="text-purple-950/70 font-bold block mb-1.5 uppercase tracking-wide text-xs">
                     {t('Color Shades:', 'রঙের শেড:')}
                   </span>
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -1266,7 +1266,7 @@ export const FabricCatalog: React.FC = () => {
                           aria-label={`রঙ ফিল্টার: ${c.label}`}
                           aria-pressed={isSelected}
                           title={`${c.label} (${c.count})`}
-                          className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[11px] font-semibold border transition-all min-h-[30px] ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all min-h-[30px] ${
                             isSelected
                               ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-2xs cursor-pointer'
                               : isZero
@@ -1280,7 +1280,7 @@ export const FabricCatalog: React.FC = () => {
                           />
                           <span className="max-w-[96px] truncate">{c.label}</span>
                           <span
-                            className={`text-[10px] px-1 rounded-full font-bold ${
+                            className={`text-xs px-1.5 rounded-full font-bold ${
                               isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
                             }`}
                           >
@@ -1483,7 +1483,7 @@ export const FabricCatalog: React.FC = () => {
                   loading="lazy"
                   className="w-full h-full object-cover"
                 />
-                <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-[10px] rounded font-bold">
+                <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-xs rounded font-bold">
                   {t('Fabric Texture Macro', 'ফেব্রিক ম্যাক্রো টেক্সচার')}
                 </span>
               </div>
@@ -1495,7 +1495,7 @@ export const FabricCatalog: React.FC = () => {
                   loading="lazy"
                   className="w-full h-full object-cover"
                 />
-                <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-[10px] rounded font-bold">
+                <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-xs rounded font-bold">
                   {t('Weave & Draping View', 'উইভ ও ড্রাপিং ভিউ')}
                 </span>
               </div>
@@ -1509,7 +1509,7 @@ export const FabricCatalog: React.FC = () => {
                 loading="lazy"
                 className="w-full h-full object-cover"
               />
-              <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-[10px] rounded font-bold">
+              <span className="absolute bottom-2 left-2 px-2 py-0.5 bg-purple-950/85 text-cream-50 text-xs rounded font-bold">
                 {t('Fabric Texture & Weave', 'কাপড়ের টেক্সচার ও উইভ')}
               </span>
             </div>
@@ -1520,7 +1520,7 @@ export const FabricCatalog: React.FC = () => {
             <h4 className="text-xs font-bold text-purple-950/70 uppercase tracking-wider mb-1">
               {t('Fabric Overview', 'কাপড়ের বিস্তারিত')}
             </h4>
-            <p className="text-xs sm:text-sm text-purple-950 leading-relaxed">
+            <p className="text-sm text-purple-950 leading-relaxed">
               {t(inspectFabric.descriptionEn, inspectFabric.descriptionBn)}
             </p>
           </div>
@@ -1586,13 +1586,13 @@ export const FabricCatalog: React.FC = () => {
             </span>
           }
           subtitle={
-            <span className="text-[#2C3A52] font-bold uppercase tracking-wide text-[11px]">
+            <span className="text-[#2C3A52] font-bold uppercase tracking-wide text-xs">
               {t('Step 2: Choose Garment to Tailor', 'ধাপ ২: পোশাক নির্বাচন করুন')}
             </span>
           }
           bodyClassName="p-4 sm:p-5 space-y-4"
         >
-              <p className="text-xs text-purple-950/80">
+              <p className="text-sm text-purple-950/80">
                 {t(
                   'Select the garment you want our master tailors to craft using this fabric. Estimated stitching + fabric total is calculated automatically.',
                   'এই কাপড় দিয়ে যে পোশাকটি তৈরি করতে চান তা নির্বাচন করুন। সেলাই চার্জ ও প্রয়োজনীয় কাপড়ের মোট আনুমানিক মূল্য স্বয়ংক্রিয়ভাবে হিসাব করা আছে।'
@@ -1624,7 +1624,7 @@ export const FabricCatalog: React.FC = () => {
                       >
                         <span className="truncate">{tab.label}</span>
                         <span
-                          className={`text-[10px] px-1 rounded-full font-bold tabular-nums ${
+                          className={`text-xs px-1.5 rounded-full font-bold tabular-nums ${
                             active ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                           }`}
                         >
@@ -1643,7 +1643,7 @@ export const FabricCatalog: React.FC = () => {
                       value={modalGarmentSearch}
                       onChange={(e) => setModalGarmentSearch(e.target.value)}
                       placeholder={t('Filter garments by name...', 'পোশাকের নাম দিয়ে খুঁজুন...')}
-                      className="w-full h-9 pl-8 pr-7 text-xs rounded-lg border border-cream-300 bg-cream-50 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20"
+                      className="w-full h-9 pl-8 pr-7 text-sm rounded-lg border border-cream-300 bg-cream-50 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20"
                     />
                     {modalGarmentSearch && (
                       <button
@@ -1703,25 +1703,25 @@ export const FabricCatalog: React.FC = () => {
                             className="w-12 h-12 rounded-lg object-cover border border-cream-300 shrink-0"
                           />
                           <div className="min-w-0 flex-1">
-                            <h4 className="font-bold text-xs sm:text-sm text-purple-950 group-hover:text-purple-800 transition-colors leading-snug">
+                            <h4 className="font-bold text-sm text-purple-950 group-hover:text-purple-800 transition-colors leading-snug">
                               {t(garment.nameEn, garment.nameBn)}
                             </h4>
-                            <span className="text-[10px] text-purple-950/70 block">
+                            <span className="text-xs text-purple-950/70 block">
                               {t(garment.categoryEn, garment.categoryBn)}
                             </span>
                             {!enoughStock ? (
-                              <span className="block mt-0.5 text-[10px] font-bold text-amber-800">
+                              <span className="block mt-0.5 text-xs font-bold text-amber-800">
                                 {t(`Insufficient fabric (${reqGaz} Gaz needed)`, `পর্যাপ্ত কাপড় নেই (${reqGaz} গজ প্রয়োজন)`)}
                               </span>
                             ) : isRecommended ? (
-                              <span className="block mt-0.5 text-[9px] font-bold text-purple-950 bg-cream-200 border border-cream-300 px-1.5 py-0.2 rounded w-fit">
+                              <span className="block mt-0.5 text-xs font-bold text-purple-950 bg-cream-200 border border-cream-300 px-1.5 py-0.5 rounded w-fit leading-none">
                                 ★ {t('Best Match', 'সেরা মানানসই')}
                               </span>
                             ) : null}
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-cream-300 space-y-1 text-[11px]">
+                        <div className="pt-2 border-t border-cream-300 space-y-1 text-xs">
                           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-purple-950/75 font-mono tabular-nums">
                             <span className="whitespace-nowrap">
                               {reqGaz} {t('Gaz', 'গজ')} ({formatBDT(totalEstFabricCost, { useBanglaNumerals: lang === 'bn' })})
@@ -1731,8 +1731,8 @@ export const FabricCatalog: React.FC = () => {
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-2 font-bold text-purple-950 font-mono tabular-nums">
-                            <span className="font-sans text-[11px] truncate">{t('Est. Total', 'আনুমানিক মোট')}</span>
-                            <span className="text-xs sm:text-sm shrink-0 whitespace-nowrap">
+                            <span className="font-sans text-xs truncate">{t('Est. Total', 'আনুমানিক মোট')}</span>
+                            <span className="text-sm shrink-0 whitespace-nowrap">
                               {formatBDT(combinedTotal, { useBanglaNumerals: lang === 'bn' })}
                             </span>
                           </div>

@@ -226,10 +226,10 @@ export const Header: React.FC<HeaderProps> = ({
 
   const titleSizeClass =
     hCfg.titleSize === 'sm'
-      ? 'text-[13px] sm:text-xl'
+      ? 'text-base sm:text-lg'
       : hCfg.titleSize === 'lg'
-      ? 'text-[16px] sm:text-3xl'
-      : 'text-[15px] sm:text-2xl';
+      ? 'text-lg sm:text-2xl'
+      : 'text-base sm:text-xl';
 
   const navAlignClass =
     hCfg.navAlignment === 'left'
@@ -255,7 +255,7 @@ export const Header: React.FC<HeaderProps> = ({
                   borderBottomColor:
                     linkStyle === 'underline' && isActive ? hCfg.activeTabBgColor : 'transparent',
                 }}
-                className={`py-1.5 text-[13px] sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`py-1.5 text-sm transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                   linkStyle === 'underline' ? 'border-b-2' : ''
                 } ${isActive ? 'font-bold opacity-100' : 'font-semibold opacity-85 hover:opacity-100'}`}
               >
@@ -291,7 +291,7 @@ export const Header: React.FC<HeaderProps> = ({
                     }
                   : { color: headerMutedColor }
               }
-              className={`px-3.5 sm:px-4 py-1.5 rounded-full text-[13px] sm:text-sm transition-all flex items-center gap-1.5 cursor-pointer min-h-[36px] whitespace-nowrap shrink-0 ${
+              className={`px-3.5 sm:px-4 py-1.5 rounded-full text-sm transition-all flex items-center gap-1.5 cursor-pointer min-h-[36px] whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'shadow-xs font-bold'
                   : 'hover:bg-black/5 font-semibold opacity-90 hover:opacity-100'
@@ -395,10 +395,10 @@ export const Header: React.FC<HeaderProps> = ({
                   color: headerTextColor,
                   borderColor: headerBorderColor,
                 }}
-                className="flex items-center gap-1 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-bold hover:opacity-90 transition-colors cursor-pointer border shadow-2xs min-h-[32px] sm:min-h-[36px] whitespace-nowrap shrink-0"
+                className="flex items-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-bold hover:opacity-90 transition-colors cursor-pointer border shadow-2xs min-h-[34px] sm:min-h-[38px] whitespace-nowrap shrink-0"
                 title={t('Switch Language', 'ভাষা পরিবর্তন করুন')}
               >
-                <Globe className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 opacity-85" />
+                <Globe className="w-3.5 h-3.5 shrink-0 opacity-85" />
                 <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
               </button>
             )}
@@ -417,7 +417,7 @@ export const Header: React.FC<HeaderProps> = ({
                   color: hCfg.cartTextColor,
                   borderColor: headerBorderColor,
                 }}
-                className="relative flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3.5 py-1 sm:py-2 rounded-lg text-[11px] sm:text-sm font-bold border hover:opacity-90 transition-colors shadow-2xs cursor-pointer min-h-[32px] sm:min-h-[38px] whitespace-nowrap shrink-0"
+                className="relative flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1 sm:py-2 rounded-lg text-xs sm:text-sm font-bold border hover:opacity-90 transition-colors shadow-2xs cursor-pointer min-h-[34px] sm:min-h-[38px] whitespace-nowrap shrink-0"
               >
                 <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 <span>{t(hCfg.cartLabelEn || 'Cart', hCfg.cartLabelBn || 'কার্ট')}</span>
@@ -427,7 +427,7 @@ export const Header: React.FC<HeaderProps> = ({
                       backgroundColor: hCfg.activeTabBgColor,
                       color: hCfg.activeTabTextColor,
                     }}
-                    className="px-1 sm:px-1.5 py-0.2 text-[10px] sm:text-[11px] font-bold rounded-full flex items-center justify-center min-w-[16px] sm:min-w-[18px] h-[16px] sm:h-[18px] shadow-xs tabular-nums"
+                    className="px-1.5 py-0.5 text-xs font-bold leading-none rounded-full flex items-center justify-center min-w-[18px] h-[18px] shadow-xs tabular-nums"
                   >
                     {lang === 'bn' ? toBengaliNumerals(cartCount) : cartCount}
                   </span>
@@ -564,7 +564,7 @@ export const Header: React.FC<HeaderProps> = ({
               {/* Scrollable Navigation Groups */}
               <div className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
                 <div className="space-y-1">
-                  <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#5C6677]">
+                  <p className="px-3 pb-1 text-xs font-bold uppercase tracking-wider text-[#5C6677]">
                     {t('Products and Services', 'পণ্য ও সেবা')}
                   </p>
                   {drawerExploreItems.map((item) => {
@@ -590,7 +590,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
 
                 <div className="pt-4 border-t border-[#DCE0E6] space-y-1">
-                  <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#5C6677]">
+                  <p className="px-3 pb-1 text-xs font-bold uppercase tracking-wider text-[#5C6677]">
                     {t('Account', 'অ্যাকাউন্ট')}
                   </p>
                   {user && user.role === 'customer' ? (
@@ -607,7 +607,7 @@ export const Header: React.FC<HeaderProps> = ({
                       <div className="min-w-0 flex-1">
                         <span className="block truncate leading-tight">{t('My Account', 'আমার অ্যাকাউন্ট')}</span>
                         {(user.name || user.phone || user.email) && (
-                          <span className="block text-[11px] font-normal text-[#5C6677] truncate leading-tight mt-0.5">
+                          <span className="block text-xs font-normal text-[#5C6677] truncate leading-tight mt-0.5">
                             {user.name || user.phone || user.email}
                           </span>
                         )}
@@ -644,7 +644,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
 
                 <div className="pt-4 border-t border-[#DCE0E6] space-y-1">
-                  <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#5C6677]">
+                  <p className="px-3 pb-1 text-xs font-bold uppercase tracking-wider text-[#5C6677]">
                     {t('Info & Support', 'তথ্য ও সহায়তা')}
                   </p>
                   <button
@@ -683,9 +683,9 @@ export const Header: React.FC<HeaderProps> = ({
                       setIsMenuOpen(false);
                       logout();
                     }}
-                    className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#DCE0E6] bg-[#FCFBF8] text-[#434C5E] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                    className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#DCE0E6] bg-[#FCFBF8] text-[#434C5E] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
                   >
-                    <LogOut className="w-3.5 h-3.5 shrink-0" />
+                    <LogOut className="w-4 h-4 shrink-0" />
                     <span>{t('Logout', 'লগআউট')}</span>
                   </button>
                 </div>

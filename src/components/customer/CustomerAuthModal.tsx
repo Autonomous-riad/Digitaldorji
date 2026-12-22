@@ -164,7 +164,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
           <button
             type="submit"
             disabled={isLoading}
-            className="w-full min-h-[44px] py-2.5 px-4 bg-[#2C3A52] hover:bg-[#1E2530] text-[#FCFBF8] font-bold rounded-xl transition-colors cursor-pointer shadow-xs text-xs flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-[#2C3A52] focus-visible:outline-none disabled:opacity-50"
+            className="w-full min-h-[44px] py-2.5 px-4 bg-[#2C3A52] hover:bg-[#1E2530] text-[#FCFBF8] font-bold rounded-xl transition-colors cursor-pointer shadow-xs text-sm flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-[#2C3A52] focus-visible:outline-none disabled:opacity-50"
           >
             {isLoading && <Loader2 className="w-4 h-4 animate-spin" />}
             {isLoading
@@ -239,10 +239,10 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
               placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
               className={`w-full min-h-[42px] pl-9 pr-3 py-2 bg-[#F6F4EF] border ${
                 fieldErrors.name ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-[#C5CBD4]'
-              } rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
+              } rounded-xl text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
             />
           </div>
-          {fieldErrors.name && <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.name}</p>}
+          {fieldErrors.name && <p className="text-xs text-rose-600 mt-1">{fieldErrors.name}</p>}
         </div>
       )}
 
@@ -272,11 +272,11 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
               placeholder={t('name@example.com or 01712345678', 'name@example.com অথবা 01712345678')}
               className={`w-full min-h-[42px] pl-9 pr-3 py-2 bg-[#F6F4EF] border ${
                 fieldErrors.identifier ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-[#C5CBD4]'
-              } rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
+              } rounded-xl text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
             />
           </div>
           {fieldErrors.identifier && (
-            <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.identifier}</p>
+            <p className="text-xs text-rose-600 mt-1">{fieldErrors.identifier}</p>
           )}
         </div>
       ) : (
@@ -298,10 +298,10 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
               placeholder="name@example.com"
               className={`w-full min-h-[42px] pl-9 pr-3 py-2 bg-[#F6F4EF] border ${
                 fieldErrors.email ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-[#C5CBD4]'
-              } rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
+              } rounded-xl text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
             />
           </div>
-          {fieldErrors.email && <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.email}</p>}
+          {fieldErrors.email && <p className="text-xs text-rose-600 mt-1">{fieldErrors.email}</p>}
         </div>
       )}
 
@@ -323,7 +323,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
             placeholder="••••••••"
             className={`w-full min-h-[42px] pl-9 pr-10 py-2 bg-[#F6F4EF] border ${
               fieldErrors.password ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-[#C5CBD4]'
-            } rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
+            } rounded-xl text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
           />
           <button
             type="button"
@@ -339,7 +339,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
           </button>
         </div>
         {fieldErrors.password && (
-          <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.password}</p>
+          <p className="text-xs text-rose-600 mt-1">{fieldErrors.password}</p>
         )}
       </div>
 
@@ -362,11 +362,11 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
                 placeholder="01712345678"
                 className={`w-full min-h-[42px] pl-9 pr-3 py-2 bg-[#F6F4EF] border ${
                   fieldErrors.phone ? 'border-rose-500 ring-1 ring-rose-500/20' : 'border-[#C5CBD4]'
-                } rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
+                } rounded-xl text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]`}
               />
             </div>
             {fieldErrors.phone && (
-              <p className="text-[11px] text-rose-600 mt-1">{fieldErrors.phone}</p>
+              <p className="text-xs text-rose-600 mt-1">{fieldErrors.phone}</p>
             )}
           </div>
           <div>
@@ -381,7 +381,7 @@ export const CustomerAuthModal: React.FC<CustomerAuthModalProps> = ({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder={t('House, Road, Area, Chattogram', 'বাসা, রোড, এলাকা, চট্টগ্রাম')}
-                className="w-full min-h-[42px] pl-9 pr-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]"
+                className="w-full min-h-[42px] pl-9 pr-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]"
               />
             </div>
           </div>

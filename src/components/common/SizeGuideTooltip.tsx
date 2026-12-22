@@ -399,7 +399,7 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#FCFBF8] hover:bg-[#E8ECF2] text-[#2C3A52] text-[10px] sm:text-[11px] font-bold leading-tight transition-colors cursor-pointer border border-[#C5CBD4] shadow-2xs whitespace-nowrap min-w-0 max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${className}`}
+          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md bg-[#FCFBF8] hover:bg-[#E8ECF2] text-[#2C3A52] text-xs font-bold leading-tight transition-colors cursor-pointer border border-[#C5CBD4] shadow-2xs whitespace-nowrap min-w-0 max-w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${className}`}
           title={t('Interactive Size Guide & Measurement Calculator', 'ইন্টারেক্টিভ সাইজ গাইড ও মাপ ক্যালকুলেটর')}
         >
           <Sliders className="w-3 h-3 text-[#2C3A52] shrink-0" />
@@ -591,7 +591,7 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                             key={mode}
                             type="button"
                             onClick={() => handleSetFitEase(mode)}
-                            className={`py-2 px-2 rounded-xl text-[11px] font-bold border transition-all cursor-pointer whitespace-nowrap ${
+                            className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all cursor-pointer whitespace-nowrap ${
                               fitEase === mode
                                 ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs'
                                 : 'bg-[#FCFBF8] text-[#434C5E] border-[#C5CBD4] hover:border-[#2C3A52]'
@@ -610,7 +610,7 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                   {recommendedRow && (
                     <div className="mt-2 p-3.5 bg-[#FCFBF8] rounded-xl border border-[#C5CBD4] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                       <div className="space-y-0.5">
-                        <span className="text-[11px] font-semibold text-[#434C5E] block">
+                        <span className="text-xs font-semibold text-[#434C5E] block">
                           {t('Recommended Size Match', 'প্রস্তাবিত সাইজ')}
                         </span>
                         <div className="flex items-baseline gap-2 flex-wrap">
@@ -647,7 +647,7 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                     <h4 className="font-bold text-xs tracking-wide text-[#1E2530]">
                       {t(chartMeta.titleEn, chartMeta.titleBn)} ({unit === 'inch' ? t('Inches', 'ইঞ্চি') : t('CM', 'সেমি')})
                     </h4>
-                    <span className="text-[11px] text-[#434C5E]">
+                    <span className="text-xs text-[#434C5E]">
                       {t('Standard Tailored Dimensions', 'স্ট্যান্ডার্ড দর্জি মাপ')}
                     </span>
                   </div>
@@ -698,7 +698,7 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleSelectAndClose(row)}
-                                    className={`px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                                    className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                                       isCurrentPreset
                                         ? 'bg-[#2C3A52] text-[#FCFBF8]'
                                         : isRecommended
@@ -769,7 +769,7 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleSelectAndClose(row)}
-                                    className={`px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                                    className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                                       isCurrentPreset
                                         ? 'bg-[#2C3A52] text-[#FCFBF8]'
                                         : isRecommended
@@ -812,7 +812,7 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
 
               {/* Modal Footer */}
               <div className="p-4 bg-[#F6F4EF] border-t border-[#DCE0E6] flex items-center justify-between gap-3 shrink-0">
-                <span className="text-[11px] font-semibold text-[#434C5E]">
+                <span className="text-xs font-semibold text-[#434C5E]">
                   {selectedPresetKey
                     ? `${t('Active Preset:', 'বর্তমান সাইজ:')} ${selectedPresetKey}`
                     : t('Selecting any row applies dimensions immediately', 'যেকোনো সাইজ বাছাই করলে সাথে সাথে মাপ যুক্ত হবে')}

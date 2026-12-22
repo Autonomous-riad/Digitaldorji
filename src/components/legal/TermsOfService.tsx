@@ -23,7 +23,7 @@ export const TermsOfService: React.FC = () => {
             <Scale className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold font-serif-title text-purple-950">
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950">
               {t('Terms & Conditions', 'সেবার শর্তাবলী')}
             </h1>
             <p className="text-xs text-purple-950/60 mt-1">
@@ -34,7 +34,7 @@ export const TermsOfService: React.FC = () => {
 
         <div className="prose prose-purple max-w-none text-sm text-purple-950/80 space-y-6 leading-relaxed">
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Scissors className="w-4 h-4 text-orange-600" />
               {t('1. Bespoke Tailoring Services', '১. কাস্টম টেইলারিং সেবা')}
             </h2>
@@ -47,7 +47,7 @@ export const TermsOfService: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Truck className="w-4 h-4 text-orange-600" />
               {t('2. Doorstep Fabric Pickup & Custody', '২. ডোরস্টেপ ফ্যাব্রিক কালেকশন ও দায়বদ্ধতা')}
             </h2>
@@ -59,7 +59,7 @@ export const TermsOfService: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <FileCheck className="w-4 h-4 text-orange-600" />
               {t('3. Turnaround Timelines & Delivery', '৩. ডেলিভারি সময়সীমা')}
             </h2>
@@ -72,7 +72,7 @@ export const TermsOfService: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-orange-600" />
               {t('4. Payment & Cancellation', '৪. পেমেন্ট ও অর্ডার বাতিল')}
             </h2>

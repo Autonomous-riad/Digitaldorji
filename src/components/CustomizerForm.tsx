@@ -172,14 +172,14 @@ export const CustomizerForm: React.FC = () => {
           <div className="flex items-start justify-between gap-1.5 min-w-0">
             <div className="min-w-0 flex-1">
               <span
-                className={`text-[13px] sm:text-[14px] font-bold block leading-snug whitespace-normal break-words ${
+                className={`text-sm font-bold block leading-snug whitespace-normal break-words ${
                   isSelected ? 'text-[#1E2530] font-extrabold' : 'text-[#1E2530]'
                 }`}
               >
                 {t(option.labelEn, option.labelBn)}
               </span>
               {option.id === group.defaultOptionId && (
-                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#2C3A52] bg-[#EFECE6] px-1.5 py-0.2 rounded mt-0.5 border border-[#C5CBD4] whitespace-normal leading-tight">
+                <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#2C3A52] bg-[#EFECE6] px-1.5 py-0.5 rounded mt-0.5 border border-[#C5CBD4] whitespace-normal leading-tight">
                   ★ {t('Tailor Pick', 'টেইলার্স চয়েস')}
                 </span>
               )}
@@ -190,11 +190,11 @@ export const CustomizerForm: React.FC = () => {
         {/* Compact Single-Row Bottom Bar: Always-Visible Stacked Charge + Compact Icon (<md) / Full Text (md+) Button */}
         <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#DCE0E6] min-w-0">
           <div className="flex flex-col items-start min-w-0">
-            <span className="text-[#5C6677] font-medium text-[10.5px] leading-tight shrink-0">
+            <span className="text-[#5C6677] font-medium text-xs leading-tight shrink-0">
               {t('Charge', 'চার্জ')}
             </span>
             <span
-              className={`text-[13px] font-bold font-mono tabular-nums leading-tight whitespace-nowrap shrink-0 ${
+              className={`text-sm font-bold font-mono tabular-nums leading-tight whitespace-nowrap shrink-0 ${
                 (option.priceDelta || 0) > 0
                   ? 'text-[#2C3A52] font-extrabold'
                   : (option.priceDelta || 0) < 0
@@ -214,7 +214,7 @@ export const CustomizerForm: React.FC = () => {
             }}
             aria-pressed={isSelected}
             aria-label={isSelected ? t(`Selected: ${option.labelEn}`, `নির্বাচিত: ${option.labelBn}`) : t(`Select ${option.labelEn}`, `${option.labelBn} বাছাই করুন`)}
-            className={`w-9 h-9 md:w-auto md:h-auto p-0 md:px-2.5 md:py-1 rounded-lg md:rounded-md text-[11px] font-bold leading-tight inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+            className={`w-9 h-9 md:w-auto md:h-auto p-0 md:px-2.5 md:py-1 rounded-lg md:rounded-md text-xs font-bold leading-tight inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
               isSelected
                 ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs'
                 : 'bg-[#EFECE6] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border-[#C5CBD4]'
@@ -238,7 +238,7 @@ export const CustomizerForm: React.FC = () => {
         <p className="text-sm text-[#434C5E] font-medium">{t('Please select a garment first.', 'অনুগ্রহ করে প্রথমে একটি পোশাক বেছে নিন।')}</p>
         <button
           onClick={() => setActiveStep('catalog')}
-          className="mt-4 px-5 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold cursor-pointer shadow-xs transition-colors"
+          className="mt-4 px-5 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-sm font-bold cursor-pointer shadow-xs transition-colors"
         >
           {t('Back to Catalog', 'ক্যাটালগে ফিরে যান')}
         </button>
@@ -393,16 +393,16 @@ export const CustomizerForm: React.FC = () => {
         <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-3">
           <div className="min-w-0 flex-1 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[11px] font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
+              <span className="text-xs font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
                 {t('Step 1 of 4: Custom Styling', 'ধাপ ১/৪: স্টাইল নির্বাচন')}
               </span>
             </div>
             <span aria-hidden="true" className="hidden sm:inline text-[#C5CBD4]">·</span>
-            <h2 className="text-sm sm:text-base font-bold text-[#1E2530] font-serif-title whitespace-normal break-words leading-snug">
+            <h2 className="text-base sm:text-lg font-bold text-[#1E2530] font-serif-title whitespace-normal break-words leading-snug">
               {t(activeGarment.nameEn, activeGarment.nameBn)}
             </h2>
           </div>
-          <p className="text-[11px] text-[#434C5E] hidden lg:block shrink-0 text-right">
+          <p className="text-xs text-[#434C5E] hidden lg:block shrink-0 text-right">
             {t(
               'Choose necklines, sleeves, pockets & fit details.',
               'কলার, হাতা, পকেট ও ফিটিংয়ের ধরন বেছে নিন।'
@@ -424,14 +424,14 @@ export const CustomizerForm: React.FC = () => {
             />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-[#2C3A52] bg-[#FCFBF8] px-1.5 py-0.5 rounded border border-[#C5CBD4] whitespace-nowrap">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#2C3A52] bg-[#FCFBF8] px-1.5 py-0.5 rounded border border-[#C5CBD4] whitespace-nowrap">
                   {t('Shop Fabric', 'শপের কাপড়')}
                 </span>
-                <span className="text-xs font-bold text-[#1E2530] whitespace-normal break-words leading-snug">
+                <span className="text-sm font-bold text-[#1E2530] whitespace-normal break-words leading-snug">
                   {t(fabricDetails.selectedShopFabric.nameEn, fabricDetails.selectedShopFabric.nameBn)}
                 </span>
               </div>
-              <p className="text-[11px] text-[#434C5E] whitespace-normal break-words leading-snug mt-0.5 tabular-nums">
+              <p className="text-xs text-[#434C5E] whitespace-normal break-words leading-snug mt-0.5 tabular-nums">
                 {fabricDetails.selectedShopFabric.materialComposition} · {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} ({fmtMoney(fabricDetails.selectedShopFabric.pricePerGaz)}/{t('Gaz', 'গজ')})
               </p>
             </div>
@@ -462,14 +462,14 @@ export const CustomizerForm: React.FC = () => {
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
-                <span className="text-[11px] font-mono tabular-nums font-semibold text-[#434C5E] whitespace-nowrap">
+                <span className="text-xs font-mono tabular-nums font-semibold text-[#434C5E] whitespace-nowrap">
                   {t('Style Extra:', 'অতিরিক্ত চার্জ:')} {formatDelta(pricing.customizationTotal, 'amount')}
                 </span>
                 {totalCustomChanges > 0 && (
                   <button
                     type="button"
                     onClick={handleResetToDefaults}
-                    className="px-2 py-0.5 rounded-md bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#2C3A52] border border-[#C5CBD4] text-[11px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-2 py-0.5 rounded-md bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#2C3A52] border border-[#C5CBD4] text-xs font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                     title={t('Reset to Tailor Pick defaults', 'ডিফল্ট স্টাইলে ফিরে যান')}
                   >
                     <RotateCcw className="w-3 h-3 shrink-0" />
@@ -484,7 +484,7 @@ export const CustomizerForm: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setSelectedGroupTab('all')}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   selectedGroupTab === 'all'
                     ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
                     : 'bg-[#EFECE6] text-[#1E2530] hover:bg-[#E8ECF2] border border-[#C5CBD4]'
@@ -503,7 +503,7 @@ export const CustomizerForm: React.FC = () => {
                     key={group.id}
                     type="button"
                     onClick={() => setSelectedGroupTab(group.id)}
-                    className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] sm:text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
+                    className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0 ${
                       isTabActive
                         ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-xs'
                         : 'bg-[#EFECE6] text-[#1E2530] hover:bg-[#E8ECF2] border border-[#C5CBD4]'
@@ -511,7 +511,7 @@ export const CustomizerForm: React.FC = () => {
                   >
                     <span>{t(group.titleEn, group.titleBn)}</span>
                     {currentOpt && (
-                      <span className={`text-[10px] px-1 rounded font-mono ${
+                      <span className={`text-xs px-1 rounded font-mono ${
                         isTabActive ? 'bg-[#FCFBF8] text-[#2C3A52] font-bold' : 'bg-[#FCFBF8] text-[#434C5E] border border-[#C5CBD4]'
                       }`}>
                         ✓
@@ -562,11 +562,11 @@ export const CustomizerForm: React.FC = () => {
                     {/* Group Header */}
                     <div className="flex items-center justify-between gap-2.5 mb-2.5 pb-2 border-b border-[#DCE0E6]">
                       <div className="flex items-center gap-2 flex-1 min-w-0 flex-wrap">
-                        <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title whitespace-normal break-words leading-snug">
+                        <h3 className="text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title whitespace-normal break-words leading-snug">
                           <span className="w-2 h-2 rounded-full bg-[#2C3A52] shrink-0"></span>
                           <span>{t(group.titleEn, group.titleBn)}</span>
                         </h3>
-                        <span className="text-[11px] text-[#434C5E] hidden md:inline whitespace-normal leading-snug">
+                        <span className="text-xs text-[#434C5E] hidden md:inline whitespace-normal leading-snug">
                           · {t('Choose cut and finish', 'কাট ও ফিনিশিং নির্বাচন করুন')}
                         </span>
                       </div>
@@ -791,14 +791,14 @@ export const CustomizerForm: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowQuickCartModal(false)}
-                className="px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-semibold cursor-pointer"
+                className="px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-sm font-semibold cursor-pointer"
               >
                 {t('Cancel', 'বাতিল')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmQuickAddToCart}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>
@@ -843,7 +843,7 @@ export const CustomizerForm: React.FC = () => {
                       <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
                     )}
                   </div>
-                  <p className="text-[11px] text-[#434C5E] mt-1">
+                  <p className="text-xs text-[#434C5E] mt-1">
                     {t('Rider picks up your cloth from home at checkout.', 'চেকআউটে পিকআপ স্লট দিলে রাইডার বাসা থেকে কাপড় নেবেন।')}
                   </p>
                 </button>
@@ -881,7 +881,7 @@ export const CustomizerForm: React.FC = () => {
                     <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
                   )}
                 </div>
-                <p className="text-[11px] text-[#434C5E] mt-1">
+                <p className="text-xs text-[#434C5E] mt-1">
                   {selectedShopFabric
                     ? `${lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn} (${fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} ${t('Gaz', 'গজ')})`
                     : t('Pick cloth from our catalog and return here.', 'ক্যাটালগ থেকে কাপড় বেছে আবার এখানে ফিরুন।')}
@@ -903,7 +903,7 @@ export const CustomizerForm: React.FC = () => {
                   <p className="font-bold text-[#1E2530] truncate">
                     {lang === 'bn' ? selectedShopFabric.nameBn : selectedShopFabric.nameEn}
                   </p>
-                  <p className="text-[11px] text-[#434C5E] font-mono tabular-nums">
+                  <p className="text-xs text-[#434C5E] font-mono tabular-nums">
                     {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} × {fmtMoney(selectedShopFabric.pricePerGaz)}
                   </p>
                 </div>
@@ -927,7 +927,7 @@ export const CustomizerForm: React.FC = () => {
               <span className="font-bold text-[#1E2530] block">
                 {t('Add Soft Cotton Lining (Astra)', 'ভিতরে সুতি এস্টার/লাইনিং যোগ করুন')}
               </span>
-              <span className="text-[11px] text-[#434C5E]">
+              <span className="text-xs text-[#434C5E]">
                 {t('Recommended for sheer fabrics (+৳150)', 'পাতলা কাপড়ের জন্য আরামদায়ক (+৳১৫০)')}
               </span>
             </div>
@@ -949,7 +949,7 @@ export const CustomizerForm: React.FC = () => {
               value={quickCartNote}
               onChange={(e) => setQuickCartNote(e.target.value)}
               placeholder={t('e.g. Keep sleeves slightly loose, matching buttons', 'যেমন: হাতা একটু ঢিলা রাখবেন')}
-              className="w-full px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-xs text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+              className="w-full px-3 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
             />
           </div>
 
@@ -1022,7 +1022,7 @@ export const CustomizerForm: React.FC = () => {
                 {fmtMoney(postAddSummary.totalPrice)}
               </span>
             </div>
-            <p className="text-[11px] text-[#434C5E]">
+            <p className="text-xs text-[#434C5E]">
               {t(postAddSummary.fabricLabelEn, postAddSummary.fabricLabelBn)}
             </p>
           </div>
@@ -1035,7 +1035,7 @@ export const CustomizerForm: React.FC = () => {
                 clearActiveWizardDraft();
                 setIsCartOpen(true);
               }}
-              className="w-full py-3 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs sm:text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
+              className="w-full py-3 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer shadow-xs"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>{t('View Cart & Checkout All Items', 'কার্ট দেখুন ও একসাথে অর্ডার করুন')}</span>
@@ -1049,7 +1049,7 @@ export const CustomizerForm: React.FC = () => {
                 clearActiveWizardDraft();
                 setActiveStep('catalog');
               }}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4 text-[#2C3A52]" />
               <span>{t('Tailor Another Garment', 'আরও একটি পোশাক সেলাই করুন')}</span>
@@ -1062,7 +1062,7 @@ export const CustomizerForm: React.FC = () => {
                 clearActiveWizardDraft();
                 navigate('/ready-made');
               }}
-              className="w-full py-2.5 px-4 rounded-xl bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-xl bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer"
             >
               <Shirt className="w-4 h-4 text-[#2C3A52]" />
               <span>{t('Browse Ready-Made Clothes', 'রেডিমেড পোশাক দেখুন')}</span>

@@ -824,7 +824,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
             <Ruler className="w-5 h-5 text-[#2C3A52] stroke-[2.25]" />
           </div>
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-[#D6DEE8] flex items-center gap-1 leading-none">
+            <p className="text-xs font-semibold text-[#D6DEE8] flex items-center gap-1 leading-none">
               <Sparkles className="w-3 h-3 text-[#D6DEE8] shrink-0" />
               <span className="truncate">{t('Step-by-Step Measuring Guide', 'ধাপে ধাপে মাপার নির্দেশিকা')}</span>
             </p>
@@ -847,7 +847,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
             title={isAutoPlaying ? t('Pause Walkthrough', 'ডেমো থামান') : t('Play Step-by-Step Walkthrough', 'স্বয়ংক্রিয় ডেমো দেখুন')}
           >
             {isAutoPlaying ? <Pause className="w-3.5 h-3.5 text-[#1E2530]" /> : <Play className="w-3.5 h-3.5 fill-current text-white" />}
-            <span className="text-[11px] hidden sm:inline whitespace-nowrap">
+            <span className="text-xs hidden sm:inline whitespace-nowrap">
               {isAutoPlaying ? t('Pause', 'থামান') : t('Auto Demo', 'অটো ডেমো')}
             </span>
           </button>
@@ -883,7 +883,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
       {/* 2. Interactive Animated Diagram Canvas */}
       <div className="relative bg-[#F6F4EF] p-3 sm:p-4 border-b border-[#DCE0E6] flex flex-col items-center justify-center overflow-hidden min-h-[185px] sm:min-h-[220px]">
         {/* Start / End Point Summary */}
-        <div className="w-full flex items-center justify-between gap-2 text-[11px] text-[#434C5E] mb-2 px-1 z-10">
+        <div className="w-full flex items-center justify-between gap-2 text-xs text-[#434C5E] mb-2 px-1 z-10">
           <span className={`truncate max-w-[48%] ${currentStepIndex === 0 ? 'text-[#1E2530] font-bold' : 'font-medium'}`}>
             {t('1. Start:', '১. শুরু:')} {t(geometry.startPoint.labelEn, geometry.startPoint.labelBn)}
           </span>
@@ -1055,14 +1055,14 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
         {/* Live Measurement Readout & Unit Switch */}
         <div className="mt-2.5 z-10 flex items-center gap-2.5 flex-wrap justify-center">
           <div className="bg-[#2C3A52] text-[#FCFBF8] px-3 py-1 rounded-lg text-xs font-mono tabular-nums font-bold flex items-center gap-1.5">
-            <span className="text-[#D6DEE8] text-[11px] font-sans font-semibold">{t('Current:', 'বর্তমান মাপ:')}</span>
+            <span className="text-[#D6DEE8] text-xs font-sans font-semibold">{t('Current:', 'বর্তমান মাপ:')}</span>
             <span>{fmtNum(displayVal.toFixed(1))} {unitLabel}</span>
-            <span className="text-[#C5CBD4] text-[11px] font-normal">
+            <span className="text-[#C5CBD4] text-xs font-normal">
               ({activeUnit === 'inch' ? `${fmtNum(inchToCm(simulatedValue))} ${altUnitLabel}` : `${fmtNum(simulatedValue.toFixed(1))} ${altUnitLabel}`})
             </span>
           </div>
 
-          <div className="flex bg-[#EFECE6] rounded-lg p-0.5 border border-[#C5CBD4] text-[11px] font-bold">
+          <div className="flex bg-[#EFECE6] rounded-lg p-0.5 border border-[#C5CBD4] text-xs font-bold">
             <button
               type="button"
               onClick={() => handleSelectUnit('inch')}
@@ -1110,14 +1110,14 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
                   />
                 )}
                 <div className="flex items-center gap-1">
-                  <span className={`w-4 h-4 rounded-full text-[10px] font-mono tabular-nums flex items-center justify-center font-bold ${
+                  <span className={`w-4 h-4 rounded-full text-xs font-mono tabular-nums flex items-center justify-center font-bold ${
                     isCurrent ? 'bg-[#FCFBF8] text-[#2C3A52]' : 'bg-[#DCE0E6] text-[#1E2530]'
                   }`}>
                     {fmtNum(idx + 1)}
                   </span>
-                  <span className="text-[11px] truncate hidden sm:inline">{t(`Step ${idx + 1}`, `ধাপ ${fmtNum(idx + 1)}`)}</span>
+                  <span className="text-xs truncate hidden sm:inline">{t(`Step ${idx + 1}`, `ধাপ ${fmtNum(idx + 1)}`)}</span>
                 </div>
-                <span className="text-[10px] truncate max-w-[95px] leading-tight mt-0.5">
+                <span className="text-xs truncate max-w-[95px] leading-tight mt-0.5">
                   {cleanStepLabel}
                 </span>
               </button>
@@ -1132,7 +1132,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
               <CheckCircle2 className="w-4 h-4 text-[#2C3A52] shrink-0" />
               <span className="truncate">{t(activeStep.titleEn, activeStep.titleBn)}</span>
             </h4>
-            <span className="text-[11px] font-mono tabular-nums font-semibold text-[#434C5E] shrink-0">
+            <span className="text-xs font-mono tabular-nums font-semibold text-[#434C5E] shrink-0">
               {t(`Step ${currentStepIndex + 1}/3`, `ধাপ ${fmtNum(currentStepIndex + 1)}/${fmtNum(3)}`)}
             </span>
           </div>
@@ -1142,7 +1142,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
           </p>
 
           {/* Pro-Tip Box */}
-          <div className="p-2.5 rounded-lg bg-[#FCFBF8] border border-[#DCE0E6] flex items-start gap-2 text-[11px] text-[#434C5E]">
+          <div className="p-2.5 rounded-lg bg-[#FCFBF8] border border-[#DCE0E6] flex items-start gap-2 text-xs text-[#434C5E]">
             <Lightbulb className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
             <div>
               <span className="font-bold text-[#1E2530] block">{t('Master Tailor Tip:', 'মাস্টার দর্জির টিপস:')}</span>
@@ -1203,7 +1203,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
 
         {/* Interactive Measurement Range & Slider */}
         <div className="pt-2.5 border-t border-[#DCE0E6] space-y-2">
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-xs">
             <span className="font-semibold text-[#434C5E]">
               {t('Valid Range:', 'অনুমোদিত সীমা:')}
             </span>
@@ -1221,7 +1221,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
             >
               -
             </button>
-            <span className="text-[10px] text-[#5C6677] font-mono tabular-nums shrink-0">{fmtNum(minDisplay)}</span>
+            <span className="text-xs text-[#5C6677] font-mono tabular-nums shrink-0">{fmtNum(minDisplay)}</span>
             <input
               type="range"
               min={field.min}
@@ -1235,7 +1235,7 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
               }}
               className="flex-1 accent-[#2C3A52] cursor-pointer h-2 bg-[#DCE0E6] rounded-lg"
             />
-            <span className="text-[10px] text-[#5C6677] font-mono tabular-nums shrink-0">{fmtNum(maxDisplay)}</span>
+            <span className="text-xs text-[#5C6677] font-mono tabular-nums shrink-0">{fmtNum(maxDisplay)}</span>
             <button
               type="button"
               onClick={() => handleStepDirection(1)}
@@ -1248,11 +1248,11 @@ export const HowToMeasureInteractiveGuide: React.FC<Props> = ({
 
           {/* Pro Tailor Ease & Common Mistake Warning */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-            <div className="p-2.5 rounded-lg bg-[#EDF7F0] border border-[#BBDFC5] text-[11px] text-[#14532D] flex items-start gap-1.5">
+            <div className="p-2.5 rounded-lg bg-[#EDF7F0] border border-[#BBDFC5] text-xs text-[#14532D] flex items-start gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5 text-[#166534] shrink-0 mt-0.5" />
               <span><strong>{t('Fit Ease:', 'ফিট ছাড়:')}</strong> {t(guideData.easeRecommendationEn, guideData.easeRecommendationBn)}</span>
             </div>
-            <div className="p-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-[11px] text-[#991B1B] flex items-start gap-1.5">
+            <div className="p-2.5 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#991B1B] flex items-start gap-1.5">
               <AlertTriangle className="w-3.5 h-3.5 text-[#B91C1C] shrink-0 mt-0.5" />
               <span><strong>{t('Avoid:', 'সাধারণ ভুল:')}</strong> {t(guideData.commonMistakeEn, guideData.commonMistakeBn)}</span>
             </div>

@@ -85,7 +85,7 @@ export const SavedMeasurementsManager: React.FC = () => {
             <h1 className="text-xl sm:text-2xl font-bold text-purple-950 font-serif-title">
               {t('My Saved Measurement Profiles', 'আমার সংরক্ষিত সাইজ ও পরিমাপ প্রোফাইল')}
             </h1>
-            <p className="text-xs text-purple-950/60 mt-0.5">
+            <p className="text-sm text-purple-950/60 mt-1">
               {t(
                 'Save bespoke body measurements for yourself, family, and colleagues. Re-order any outfit in 1 tap without measuring again.',
                 'নিজের বা পরিবারের সদস্যদের মাপ একবার সেভ করে রাখুন এবং পরবর্তীতে বারবার এক ক্লিকেই নিখুঁত সেলাই অর্ডার করুন।'
@@ -97,7 +97,7 @@ export const SavedMeasurementsManager: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowCreateModal(true)}
-          className="w-full sm:w-auto px-4 py-2.5 bg-orange-700 hover:bg-orange-800 active:bg-orange-900 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all shadow-md shadow-orange-700/20 cursor-pointer shrink-0"
+          className="w-full sm:w-auto px-4 py-2.5 bg-orange-700 hover:bg-orange-800 active:bg-orange-900 text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all shadow-md shadow-orange-700/20 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>{t('Add New Size Profile', 'নতুন সাইজ প্রোফাইল যোগ করুন')}</span>
@@ -122,7 +122,7 @@ export const SavedMeasurementsManager: React.FC = () => {
             <h3 className="text-lg font-bold text-purple-950 font-serif-title">
               {t('No Saved Measurements Yet', 'এখনো কোনো সাইজ প্রোফাইল নেই')}
             </h3>
-            <p className="text-xs text-purple-950/60 mt-1">
+            <p className="text-sm text-purple-950/60 mt-1">
               {t(
                 'Add a new profile with your measurements or select a garment from the catalog to tailor your first bespoke outfit.',
                 'নতুন প্রোফাইল তৈরি করুন অথবা ক্যাটালগ থেকে যেকোনো পোশাক নির্বাচন করে প্রথম অর্ডার শুরু করুন।'
@@ -132,13 +132,13 @@ export const SavedMeasurementsManager: React.FC = () => {
           <div className="flex flex-col sm:flex-row gap-2.5 pt-2 justify-center">
             <button
               onClick={() => setShowCreateModal(true)}
-              className="px-5 py-2.5 bg-orange-700 hover:bg-orange-800 text-white rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+              className="px-5 py-2.5 bg-orange-700 hover:bg-orange-800 text-white rounded-xl text-sm font-bold transition-all shadow-sm cursor-pointer"
             >
               {t('Create Size Profile', 'প্রোফাইল তৈরি করুন')}
             </button>
             <button
               onClick={() => setActiveStep('catalog')}
-              className="px-5 py-2.5 bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-xl text-xs font-semibold transition-all cursor-pointer"
+              className="px-5 py-2.5 bg-purple-100 hover:bg-purple-200 text-purple-900 rounded-xl text-sm font-semibold transition-all cursor-pointer"
             >
               {t('Browse Catalog', 'পোশাক ক্যাটালগ')}
             </button>
@@ -190,7 +190,7 @@ export const SavedMeasurementsManager: React.FC = () => {
 
                   {/* Measurements Preview Chips */}
                   <div className="pt-3 space-y-2">
-                    <span className="text-[10px] font-bold text-purple-950/60 uppercase tracking-wider block">
+                    <span className="text-xs font-bold text-purple-950/60 uppercase tracking-wider block">
                       {t('Key Specs (Inches):', 'পরিমাপ (ইঞ্চিতে):')}
                     </span>
                     <div className="grid grid-cols-2 gap-1.5">
@@ -198,9 +198,9 @@ export const SavedMeasurementsManager: React.FC = () => {
                         (garment.measurementFields || []).slice(0, 4).map((f) => {
                           const fieldKey = f.key || f.id;
                           return (
-                          <div key={fieldKey} className="p-1.5 rounded-lg bg-purple-50 border border-purple-200/80 flex items-center justify-between text-[11px]">
+                          <div key={fieldKey} className="p-1.5 rounded-lg bg-purple-50 border border-purple-200/80 flex items-center justify-between text-xs">
                             <span className="text-purple-800/80 font-medium truncate pr-1">{t(f.nameEn, f.nameBn)}:</span>
-                            <span className="font-bold text-purple-950 font-mono shrink-0">
+                            <span className="font-bold text-purple-950 font-mono tabular-nums shrink-0">
                               {profile.measurements[fieldKey] ?? profile.measurements[f.id] ?? f.defaultInch}"
                             </span>
                           </div>
@@ -208,9 +208,9 @@ export const SavedMeasurementsManager: React.FC = () => {
                         })
                       ) : (
                         measurementKeys.slice(0, 4).map((key) => (
-                          <div key={key} className="p-1.5 rounded-lg bg-purple-50 border border-purple-200/80 flex items-center justify-between text-[11px]">
+                          <div key={key} className="p-1.5 rounded-lg bg-purple-50 border border-purple-200/80 flex items-center justify-between text-xs">
                             <span className="text-purple-800/80 font-medium capitalize truncate pr-1">{key}:</span>
-                            <span className="font-bold text-purple-950 font-mono shrink-0">
+                            <span className="font-bold text-purple-950 font-mono tabular-nums shrink-0">
                               {profile.measurements[key]}"
                             </span>
                           </div>
@@ -224,7 +224,7 @@ export const SavedMeasurementsManager: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleUseProfileToOrder(profile)}
-                  className="w-full py-2.5 bg-orange-50 hover:bg-orange-700 text-orange-950 hover:text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all border border-orange-200 hover:border-orange-700 cursor-pointer shadow-2xs"
+                  className="w-full py-2.5 bg-orange-50 hover:bg-orange-700 text-orange-950 hover:text-white rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition-all border border-orange-200 hover:border-orange-700 cursor-pointer shadow-2xs"
                 >
                   <Scissors className="w-3.5 h-3.5" />
                   <span>{t('Tailor with this Size', 'এই মাপে সেলাই অর্ডার করুন')}</span>
@@ -273,7 +273,7 @@ export const SavedMeasurementsManager: React.FC = () => {
                     const found = activeGarments.find(g => g.id === e.target.value);
                     if (found) setSelectedGarmentForNew(found);
                   }}
-                  className="w-full p-2.5 text-xs sm:text-sm rounded-xl border border-purple-300 bg-purple-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 font-semibold"
+                  className="w-full p-2.5 text-sm rounded-xl border border-purple-300 bg-purple-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500 font-semibold"
                 >
                   {activeGarments.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -294,7 +294,7 @@ export const SavedMeasurementsManager: React.FC = () => {
                   placeholder="e.g. Tanvir, Nuha, Dad"
                   value={personName}
                   onChange={(e) => setPersonName(e.target.value)}
-                  className="w-full p-2.5 text-xs sm:text-sm rounded-xl border border-purple-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full p-2.5 text-sm rounded-xl border border-purple-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
                 />
               </div>
 
@@ -308,7 +308,7 @@ export const SavedMeasurementsManager: React.FC = () => {
                   placeholder="e.g. Eid Panjabi Fit, Office Regular"
                   value={profileName}
                   onChange={(e) => setProfileName(e.target.value)}
-                  className="w-full p-2.5 text-xs sm:text-sm rounded-xl border border-purple-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="w-full p-2.5 text-sm rounded-xl border border-purple-300 focus:outline-none focus:ring-2 focus:ring-orange-500"
                 />
               </div>
             </div>
@@ -317,14 +317,14 @@ export const SavedMeasurementsManager: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowCreateModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold text-purple-800/80 hover:bg-purple-100 cursor-pointer"
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-purple-800/80 hover:bg-purple-100 cursor-pointer"
               >
                 {t('Cancel', 'বাতিল')}
               </button>
               <button
                 type="button"
                 onClick={handleCreateProfile}
-                className="px-5 py-2.5 bg-orange-700 hover:bg-orange-800 active:bg-orange-900 text-white text-xs font-bold rounded-xl shadow-xs cursor-pointer"
+                className="px-5 py-2.5 bg-orange-700 hover:bg-orange-800 active:bg-orange-900 text-white text-sm font-bold rounded-xl shadow-xs cursor-pointer"
               >
                 {t('Save Profile', 'প্রোফাইল সংরক্ষণ করুন')}
               </button>

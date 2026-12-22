@@ -216,7 +216,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
               : t('Payment Confirmed via SSLCommerz', 'এসএসএলকমার্জ পেমেন্ট সফল')}
           </p>
 
-          <h1 className="text-2xl sm:text-3xl font-bold font-serif-title text-[#1E2530]">
+          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#1E2530]">
             {isReadyMadeOrder
               ? t('Thank You! Your Order is Confirmed', 'ধন্যবাদ! আপনার অর্ডারটি নিশ্চিত হয়েছে')
               : t('Thank You! Your Tailoring Order is Placed', 'ধন্যবাদ! আপনার টেইলারিং অর্ডার গৃহীত হয়েছে')}
@@ -243,7 +243,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
         {/* 4-Cell Receipt Metadata Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-left pt-4 border-t border-[#DCE0E6]">
           <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
-            <span className="text-[11px] text-[#5A6475] block font-medium">
+            <span className="text-xs text-[#5A6475] block font-medium">
               {t('Order Number', 'অর্ডার নম্বর')}
             </span>
             <span className="text-xs sm:text-sm font-bold font-mono tabular-nums text-[#1E2530] block mt-0.5 break-all">
@@ -252,7 +252,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
           </div>
 
           <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
-            <span className="text-[11px] text-[#5A6475] block font-medium">
+            <span className="text-xs text-[#5A6475] block font-medium">
               {t('Payment Status', 'পেমেন্ট স্ট্যাটাস')}
             </span>
             <span className="text-xs sm:text-sm font-bold text-emerald-700 block mt-0.5">
@@ -265,7 +265,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
           </div>
 
           <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
-            <span className="text-[11px] text-[#5A6475] block font-medium">
+            <span className="text-xs text-[#5A6475] block font-medium">
               {isCod
                 ? t('Payable Amount', 'পরিশোধযোগ্য টাকা')
                 : isAdvancePaid
@@ -278,7 +278,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
           </div>
 
           <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
-            <span className="text-[11px] text-[#5A6475] block font-medium">
+            <span className="text-xs text-[#5A6475] block font-medium">
               {t('Transaction ID', 'ট্রানজেকশন আইডি')}
             </span>
             <span
@@ -294,7 +294,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
         {isAdvancePaid && balanceDue > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left p-3.5 bg-[#EFECE6]/70 rounded-xl border border-[#C5CBD4]">
             <div>
-              <span className="text-[11px] text-[#5A6475] block font-medium">
+              <span className="text-xs text-[#5A6475] block font-medium">
                 {t('Total Order Bill', 'সর্বমোট অর্ডার বিল')}
               </span>
               <span className="text-sm font-bold font-mono tabular-nums text-[#1E2530] block mt-0.5">
@@ -302,7 +302,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
               </span>
             </div>
             <div>
-              <span className="text-[11px] text-emerald-800 block font-medium">
+              <span className="text-xs text-emerald-800 block font-medium">
                 {t('Advance Paid Online', 'অনলাইনে অগ্রিম পরিশোধিত')}
               </span>
               <span className="text-sm font-bold font-mono tabular-nums text-emerald-700 block mt-0.5">
@@ -310,7 +310,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
               </span>
             </div>
             <div>
-              <span className="text-[11px] text-[#7A4704] block font-medium">
+              <span className="text-xs text-[#7A4704] block font-medium">
                 {t('Remaining COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')}
               </span>
               <span className="text-sm font-bold font-mono tabular-nums text-[#7A4704] block mt-0.5">
@@ -333,11 +333,11 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
                 {t('SMS Confirmation Sent:', 'এসএমএস নিশ্চিতকরণ পাঠানো হয়েছে:')}{' '}
                 <span className="font-mono tabular-nums text-[#2C3A52]">{customerPhone}</span>
               </span>
-              <span className="text-[11px] font-semibold text-emerald-700">
+              <span className="text-xs font-semibold text-emerald-700">
                 ✓ {t('Sent', 'পাঠানো হয়েছে')}
               </span>
             </div>
-            <div className="p-2.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-[12px] text-[#434C5E] leading-relaxed">
+            <div className="p-2.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-xs text-[#434C5E] leading-relaxed">
               {isCod
                 ? `অর্ডার কনফার্ম হয়েছে (ক্যাশ অন ডেলিভারি ${formattedAmount})। অর্ডার নং: ${displayOrderNum}। ডিজিটাল দর্জিতে আপনার অর্ডারটি প্রসেসিং শুরু হয়েছে।`
                 : isAdvancePaid && balanceDue > 0
@@ -350,7 +350,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
 
       {/* Next Steps & Logistics Details */}
       <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-5 space-y-4 shadow-xs">
-        <h2 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
+        <h2 className="text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
           <Truck className="w-4 h-4 text-[#2C3A52]" />
           <span>{t('Order & Delivery Details', 'অর্ডার ও ডেলিভারির বিবরণ')}</span>
         </h2>
@@ -366,7 +366,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
               {isReadyMadeOrder ? t('Order Summary', 'অর্ডারের বিবরণ') : t('Garment Specifications', 'পোশাকের বিবরণ')}
             </span>
             <p className="text-[#1E2530] font-semibold text-sm">{garmentName}</p>
-            <p className="text-[11px] text-[#5A6475] leading-relaxed">
+            <p className="text-xs text-[#5A6475] leading-relaxed">
               {isReadyMadeOrder
                 ? t(
                     'Items are being quality-checked and packed for delivery.',
@@ -387,7 +387,7 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
             </span>
             <p className="text-[#434C5E] leading-relaxed">{displayDeliveryAddress}</p>
             {displayPickupAddress && (
-              <p className="text-[11px] text-[#5A6475] pt-1 border-t border-[#DCE0E6] leading-relaxed">
+              <p className="text-xs text-[#5A6475] pt-1 border-t border-[#DCE0E6] leading-relaxed">
                 <span className="font-semibold text-[#2C3A52]">
                   {t('Pickup:', 'পিকআপ:')}
                 </span>{' '}

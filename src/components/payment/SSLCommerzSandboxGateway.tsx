@@ -274,7 +274,7 @@ export const SSLCommerzSandboxGateway: React.FC = () => {
               <h1 className="font-serif-title font-bold text-base sm:text-lg text-[#1E2530] leading-tight">
                 {t('Digital Dorji Pay', 'ডিজিটাল দর্জি পেমেন্ট')}
               </h1>
-              <p className="text-[11px] text-[#5A6475] font-medium">
+              <p className="text-xs text-[#5A6475] font-medium">
                 {t('Secured by SSLCommerz', 'এসএসএলকমার্জ দ্বারা সুরক্ষিত')}
               </p>
             </div>
@@ -316,7 +316,7 @@ export const SSLCommerzSandboxGateway: React.FC = () => {
         <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-4 sm:p-5 shadow-xs">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 space-y-1">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5A6475] block">
+              <span className="text-xs font-semibold uppercase tracking-wide text-[#5A6475] block">
                 {t('Order Reference', 'অর্ডার নম্বর')}
               </span>
               <p className="font-mono tabular-nums font-bold text-sm sm:text-base text-[#1E2530] truncate">
@@ -326,7 +326,7 @@ export const SSLCommerzSandboxGateway: React.FC = () => {
             </div>
 
             <div className="text-right shrink-0">
-              <span className="text-[11px] font-semibold uppercase tracking-wide text-[#5A6475] block">
+              <span className="text-xs font-semibold uppercase tracking-wide text-[#5A6475] block">
                 {advanceType === 'advance'
                   ? t('Advance Payable Now', 'এখন পরিশোধযোগ্য অগ্রিম')
                   : t('Total Payable', 'মোট পরিশোধযোগ্য')}
@@ -646,7 +646,7 @@ export const SSLCommerzSandboxGateway: React.FC = () => {
 
           {showDemoHelper && (
             <div className="px-4 pb-4 pt-2 border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-3">
-              <p className="text-[11px] text-[#5A6475] leading-relaxed">
+              <p className="text-xs text-[#5A6475] leading-relaxed">
                 {t(
                   'Sandbox test session — no real money will be charged. Use quick-fill below or test a declined payment.',
                   'এটি একটি ডেমো স্যান্ডবক্স সেশন — আসল কোনো টাকা কাটা হবে না। দ্রুত পরীক্ষার জন্য নিচের অটোফিল বা ডিক্লাইন অপশন ব্যবহার করুন।'
@@ -680,7 +680,7 @@ export const SSLCommerzSandboxGateway: React.FC = () => {
                 </button>
               </div>
 
-              <div className="pt-1 flex items-center justify-between gap-2 text-[11px]">
+              <div className="pt-1 flex items-center justify-between gap-2 text-xs">
                 <span className="text-[#5A6475] font-mono truncate">
                   {t('Trx:', 'ট্রানজেকশন:')} {tranId}
                 </span>
@@ -701,7 +701,7 @@ export const SSLCommerzSandboxGateway: React.FC = () => {
       </div>
 
       {/* Minimal Security Footer */}
-      <footer className="max-w-xl mx-auto w-full pt-6 text-center text-[11px] text-[#5A6475]">
+      <footer className="max-w-xl mx-auto w-full pt-6 text-center text-xs text-[#5A6475]">
         <p className="inline-flex items-center justify-center gap-1.5">
           <Lock className="w-3 h-3 text-[#2C3A52]" />
           <span>

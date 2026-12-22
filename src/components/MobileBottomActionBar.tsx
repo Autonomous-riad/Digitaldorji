@@ -90,7 +90,7 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
         <div className="flex items-center justify-between gap-2 max-w-md mx-auto">
           {/* Left Side: Summary / Price */}
           <div className="flex flex-col min-w-0 shrink-0 pr-0.5">
-            <span className="text-[10.5px] text-[#434C5E] uppercase tracking-wider font-bold truncate max-w-[125px] min-[410px]:max-w-[155px]">
+            <span className="text-xs text-[#434C5E] uppercase tracking-wider font-bold truncate max-w-[130px] min-[410px]:max-w-[160px]">
               {overrideSummaryLabel
                 ? overrideSummaryLabel
                 : step === 'checkout' || step === 'pickup_details'
@@ -98,10 +98,10 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
                 : t('Garment & Style', 'পোশাক ও স্টাইল')}
             </span>
             <div className="flex items-baseline gap-1.5 mt-0.5">
-              <span className="text-base min-[380px]:text-lg font-black text-[#1E2530] font-mono tabular-nums leading-none whitespace-nowrap">
+              <span className="text-base font-extrabold text-[#1E2530] font-mono tabular-nums leading-none whitespace-nowrap">
                 {formattedAmount}
               </span>
-              <span className="text-[10.5px] text-[#2C3A52] font-semibold font-mono tabular-nums whitespace-nowrap">
+              <span className="text-xs text-[#2C3A52] font-semibold font-mono tabular-nums whitespace-nowrap">
                 · {formattedDays}{t('d', ' দিন')}
               </span>
             </div>
@@ -114,7 +114,7 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
                 type="button"
                 disabled={isProcessing}
                 onClick={onAddToCart}
-                className="w-11 h-11 px-0 min-[410px]:w-auto min-[410px]:px-3 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0 border border-[#C5CBD4] whitespace-nowrap disabled:opacity-50"
+                className="w-11 h-11 px-0 min-[410px]:w-auto min-[410px]:px-3 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0 border border-[#C5CBD4] whitespace-nowrap disabled:opacity-50"
                 title={addToCartLabel || t('Add to Cart', 'কার্টে যোগ করুন')}
                 aria-label={addToCartLabel || t('Add to Cart', 'কার্টে যোগ করুন')}
               >
@@ -128,7 +128,7 @@ export const MobileBottomActionBar: React.FC<MobileBottomActionBarProps> = ({
               type="button"
               disabled={isProcessing}
               onClick={handleNextClick}
-              className="flex-1 min-w-0 max-w-[205px] h-11 px-3 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#161F2E] text-[#FCFBF8] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs active:scale-[0.98] duration-100 ease-out cursor-pointer disabled:opacity-50 border border-[#243044] whitespace-nowrap"
+              className="flex-1 min-w-0 max-w-[210px] h-11 px-3.5 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#161F2E] text-[#FCFBF8] rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs active:scale-[0.98] duration-100 ease-out cursor-pointer disabled:opacity-50 border border-[#243044] whitespace-nowrap"
             >
               {step === 'customize' && (
                 <>

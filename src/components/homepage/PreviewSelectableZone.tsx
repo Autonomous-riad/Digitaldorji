@@ -56,7 +56,7 @@ export const PreviewSelectableZone: React.FC<PreviewSelectableZoneProps> = ({
         }`}
       />
       <span
-        className={`pointer-events-none absolute top-2 left-2 z-30 px-2 py-0.5 rounded-md text-[11px] font-bold shadow-sm transition-opacity ${
+        className={`pointer-events-none absolute top-2 left-2 z-30 px-2 py-0.5 rounded-md text-xs font-bold shadow-sm transition-opacity ${
           isSelected
             ? 'opacity-100 bg-indigo-600 text-white'
             : 'opacity-0 group-hover/zone:opacity-100 bg-slate-900/90 text-white'

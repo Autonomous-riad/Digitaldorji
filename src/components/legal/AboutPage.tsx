@@ -23,7 +23,7 @@ export const AboutPage: React.FC = () => {
             <Scissors className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold font-serif-title text-purple-950">
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950">
               {t('About Digital Dorji', 'ডিজিটাল দর্জি সম্পর্কে')}
             </h1>
             <p className="text-xs text-purple-950/60 mt-1">
@@ -34,7 +34,7 @@ export const AboutPage: React.FC = () => {
 
         <div className="prose prose-purple max-w-none text-sm text-purple-950/80 space-y-6 leading-relaxed">
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-orange-600" />
               {t('Our Story & Vision', 'আমাদের গল্প ও লক্ষ্য')}
             </h2>
@@ -79,7 +79,7 @@ export const AboutPage: React.FC = () => {
           </div>
 
           <section className="space-y-3">
-            <h2 className="text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <MapPin className="w-5 h-5 text-orange-600" />
               {t('Our Central Atelier & Craftsmanship Hub', 'আমাদের কেন্দ্রীয় কারখানা ও স্টুডিও')}
             </h2>

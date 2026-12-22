@@ -23,7 +23,7 @@ export const ShippingPolicy: React.FC = () => {
             <Truck className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-2xl sm:text-3xl font-bold font-serif-title text-purple-950">
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950">
               {t('Shipping & Doorstep Logistics Policy', 'শিপিং ও ডোরস্টেপ ডেলিভারি নীতিমালা')}
             </h1>
             <p className="text-xs text-purple-950/60 mt-1">
@@ -34,28 +34,28 @@ export const ShippingPolicy: React.FC = () => {
 
         <div className="prose prose-purple max-w-none text-sm text-purple-950/80 space-y-6 leading-relaxed">
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <MapPin className="w-4 h-4 text-orange-600" />
               {t('1. Geographic Coverage Zones', '১. সার্ভিস কভারেজ এরিয়া')}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 my-3">
               <div className="bg-purple-50 p-3.5 rounded-2xl border border-purple-200">
-                <h3 className="font-bold text-xs text-purple-950">Dhaka Metro</h3>
-                <p className="text-[11px] text-purple-950/70 mt-1">Dhanmondi, Gulshan, Banani, Uttara, Mirpur, Mohammadpur, Bashundhara, Lalmatia, Motijheel, Old Dhaka.</p>
+                <h3 className="font-bold text-sm text-purple-950">Dhaka Metro</h3>
+                <p className="text-xs text-purple-950/70 mt-1">Dhanmondi, Gulshan, Banani, Uttara, Mirpur, Mohammadpur, Bashundhara, Lalmatia, Motijheel, Old Dhaka.</p>
               </div>
               <div className="bg-purple-50 p-3.5 rounded-2xl border border-purple-200">
-                <h3 className="font-bold text-xs text-purple-950">Chattogram Metro</h3>
-                <p className="text-[11px] text-purple-950/70 mt-1">GEC Circle, Nasirabad, Agrabad, Khulshi, Panchlaish, Halishahar.</p>
+                <h3 className="font-bold text-sm text-purple-950">Chattogram Metro</h3>
+                <p className="text-xs text-purple-950/70 mt-1">GEC Circle, Nasirabad, Agrabad, Khulshi, Panchlaish, Halishahar.</p>
               </div>
               <div className="bg-purple-50 p-3.5 rounded-2xl border border-purple-200">
-                <h3 className="font-bold text-xs text-purple-950">Sylhet Metro</h3>
-                <p className="text-[11px] text-purple-950/70 mt-1">Zindabazar, Amberkhana, Upashahar, Shibganj, Kumarpara.</p>
+                <h3 className="font-bold text-sm text-purple-950">Sylhet Metro</h3>
+                <p className="text-xs text-purple-950/70 mt-1">Zindabazar, Amberkhana, Upashahar, Shibganj, Kumarpara.</p>
               </div>
             </div>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Clock className="w-4 h-4 text-orange-600" />
               {t('2. Pickup & Delivery Timelines', '২. সময়সূচী ও ডেলিভারি স্পিড')}
             </h2>
@@ -67,7 +67,7 @@ export const ShippingPolicy: React.FC = () => {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-bold text-purple-950 font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <PackageCheck className="w-4 h-4 text-orange-600" />
               {t('3. Tamper-Proof Packaging & OTP Verification', '৩. বারকোড ব্যাগ ও ওটিপি ভেরিফিকেশন')}
             </h2>

@@ -177,7 +177,7 @@ export const CheckoutReview: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveStep('catalog')}
-          className="mt-4 px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs font-bold cursor-pointer transition-colors"
+          className="mt-4 px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-sm font-bold cursor-pointer transition-colors"
         >
           {t('Back to Catalog', 'ক্যাটালগে ফিরে যান')}
         </button>
@@ -532,14 +532,14 @@ export const CheckoutReview: React.FC = () => {
       <div className="bg-[#FCFBF8] px-3.5 py-2.5 sm:px-5 sm:py-3.5 rounded-xl border border-[#DCE0E6] shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 overflow-hidden">
         <div className="w-full sm:w-auto sm:flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <span className="text-[11px] font-bold text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
+            <span className="text-xs font-bold text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
               {t('Step 4 of 4: Review & Payment', 'ধাপ ৪/৪: রিভিউ ও পেমেন্ট')}
             </span>
-            <span className="text-[11px] text-[#5C6677] hidden md:inline whitespace-normal break-words leading-snug">
+            <span className="text-xs text-[#5C6677] hidden md:inline whitespace-normal break-words leading-snug">
               · {t('Confirm details, measurements & payment', 'পোশাক, মাপ ও পেমেন্ট যাচাই করুন')}
             </span>
           </div>
-          <h2 className="text-base sm:text-xl font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
+          <h2 className="text-base sm:text-lg font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
             {t('Review Your Bespoke Order', 'আপনার অর্ডারের পূর্ণ বিবরণ')}
           </h2>
         </div>
@@ -553,7 +553,7 @@ export const CheckoutReview: React.FC = () => {
             <ArrowLeft className="w-3.5 h-3.5 text-[#2C3A52]" />
             <span>{t('Back to Address', 'ঠিকানায় ফিরুন')}</span>
           </button>
-          <div className="bg-[#F6F4EF] border border-[#DCE0E6] px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-[11px] font-semibold text-[#1E2530] whitespace-nowrap">
+          <div className="bg-[#F6F4EF] border border-[#DCE0E6] px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-[#1E2530] whitespace-nowrap">
             <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0" />
             <span>{t('7-Day Free Alteration', '৭ দিনের ফ্রি অলটারেশন')}</span>
           </div>
@@ -601,7 +601,7 @@ export const CheckoutReview: React.FC = () => {
                 {t('Ordering as: ', 'গ্রাহক: ')}
                 {user?.name}
               </span>
-              <span className="text-[11px] text-[#166534] font-medium hidden sm:block truncate">
+              <span className="text-xs text-[#166534] font-medium hidden sm:block truncate">
                 {user?.phone || user?.email} · {t('Auto-synced to your account & saved sizes.', 'স্বয়ংক্রিয়ভাবে আপনার অ্যাকাউন্টে যুক্ত হবে।')}
               </span>
             </div>
@@ -617,7 +617,7 @@ export const CheckoutReview: React.FC = () => {
               <p className="font-bold text-[#1E2530] text-xs truncate">
                 {t('Guest Order · No account needed', 'গেস্ট অর্ডার — লগইন ছাড়াই অর্ডার করুন')}
               </p>
-              <p className="hidden sm:block text-[11px] text-[#5C6677] truncate mt-0.5">
+              <p className="hidden sm:block text-xs text-[#5C6677] truncate mt-0.5">
                 {t(
                   'Track anytime using your Order ID & phone number, or log in to save measurements.',
                   'অর্ডার আইডি ও ফোন নম্বর দিয়েই ট্র্যাক করতে পারবেন, অথবা মাপ সেভ করতে লগইন করুন।'
@@ -688,7 +688,7 @@ export const CheckoutReview: React.FC = () => {
                     return (
                       <span
                         key={g.id}
-                        className="text-[11px] bg-[#F6F4EF] text-[#1E2530] px-2 py-0.5 rounded-md border border-[#DCE0E6]"
+                        className="text-xs bg-[#F6F4EF] text-[#1E2530] px-2 py-0.5 rounded-md border border-[#DCE0E6]"
                       >
                         <strong className="font-semibold text-[#434C5E]">{t(g.titleEn, g.titleBn)}:</strong>{' '}
                         {t(opt.labelEn, opt.labelBn)}
@@ -705,7 +705,7 @@ export const CheckoutReview: React.FC = () => {
                     );
                   })}
                   {stitchingSpecs.hasMonogram && stitchingSpecs.monogramText?.trim() && (
-                    <span className="text-[11px] bg-[#EFECE6] text-[#1E2530] px-2 py-0.5 rounded-md border border-[#C5CBD4] font-semibold">
+                    <span className="text-xs bg-[#EFECE6] text-[#1E2530] px-2 py-0.5 rounded-md border border-[#C5CBD4] font-semibold">
                       <strong>{t('Monogram', 'মনোগ্রাম')}:</strong> "{stitchingSpecs.monogramText.trim()}" (
                       {getMonogramPlacementLabel(stitchingSpecs.monogramPlacement)})
                     </span>
@@ -763,7 +763,7 @@ export const CheckoutReview: React.FC = () => {
                     · {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} ·{' '}
                     {fmtMoney(fabricDetails.selectedShopFabric.pricePerGaz)}/{t('Gaz', 'গজ')}
                   </p>
-                  <span className="inline-flex items-center gap-1 mt-1.5 text-[11px] text-[#166534] font-semibold bg-[#EDF7F0] px-2 py-0.5 rounded-md border border-[#B8E1C6]">
+                  <span className="inline-flex items-center gap-1 mt-1.5 text-xs text-[#166534] font-semibold bg-[#EDF7F0] px-2 py-0.5 rounded-md border border-[#B8E1C6]">
                     <Check className="w-3 h-3 shrink-0" />
                     <span>{t('Ready in atelier — Direct cutting', 'আতেলিয়ারে প্রস্তুত — সরাসরি কাটিং হবে')}</span>
                   </span>
@@ -788,7 +788,7 @@ export const CheckoutReview: React.FC = () => {
                       .join(' · ')}
                   </p>
                   {fabricDetails.specialInstructions && (
-                    <p className="text-[11px] text-[#5C6677] italic pt-0.5 break-words">
+                    <p className="text-xs text-[#5C6677] italic pt-0.5 break-words">
                       "{fabricDetails.specialInstructions}"
                     </p>
                   )}
@@ -829,7 +829,7 @@ export const CheckoutReview: React.FC = () => {
                     </span>
                   </span>
                   {referenceClothDetails.tagNumber && (
-                    <span className="font-mono text-[11px] font-bold text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4]">
+                    <span className="font-mono text-xs font-bold text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4]">
                       {referenceClothDetails.tagNumber}
                     </span>
                   )}
@@ -865,7 +865,7 @@ export const CheckoutReview: React.FC = () => {
                   )}
 
                   {(referenceClothDetails.adjustmentNotes || referenceClothDetails.description) && (
-                    <div className="p-2.5 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] text-[11px] text-[#1E2530]">
+                    <div className="p-2.5 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] text-xs text-[#1E2530]">
                       <span className="font-bold text-[#2C3A52] block mb-0.5">
                         {t('Fit & Adjustment Notes:', 'ফিট ও পরিবর্তনের নোট:')}
                       </span>
@@ -879,7 +879,7 @@ export const CheckoutReview: React.FC = () => {
 
                   {samplePhotosList.length > 0 && (
                     <div className="space-y-1.5">
-                      <span className="text-[11px] font-bold text-[#1E2530] block">
+                      <span className="text-xs font-bold text-[#1E2530] block">
                         {t('Uploaded Sample Photos:', 'আপলোডকৃত স্যাম্পল ছবি:')}
                       </span>
                       <div className="flex flex-wrap gap-2">
@@ -897,7 +897,7 @@ export const CheckoutReview: React.FC = () => {
 
                   {/* Only show Runner Pickup Location box when runner pickup is actually active */}
                   {isSampleRunnerActive && (
-                    <div className="p-2.5 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] text-[11px] space-y-1 text-[#1E2530]">
+                    <div className="p-2.5 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] text-xs space-y-1 text-[#1E2530]">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span>
                           <strong>{t('Sample Pickup Area:', 'স্যাম্পল পিকআপ এলাকা:')}</strong>{' '}
@@ -949,7 +949,7 @@ export const CheckoutReview: React.FC = () => {
                         </>
                       )}
 
-                      <p className="text-[11px] font-semibold text-[#166534] pt-0.5">
+                      <p className="text-xs font-semibold text-[#166534] pt-0.5">
                         {referenceClothDetails.useAsDefaultDelivery === false
                           ? t('Separate final delivery address selected below', 'নিচে আলাদা চূড়ান্ত ডেলিভারি ঠিকানা দেওয়া হয়েছে')
                           : t('Same address set for sample pickup & final delivery', 'স্যাম্পল পিকআপ ও চূড়ান্ত ডেলিভারির জন্য একই ঠিকানা সেট করা')}
@@ -977,7 +977,7 @@ export const CheckoutReview: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <span className="text-[11px] text-[#5C6677]">{t('Dimensions in inches', 'সব মাপ ইঞ্চিতে')}</span>
+                  <span className="text-xs text-[#5C6677]">{t('Dimensions in inches', 'সব মাপ ইঞ্চিতে')}</span>
                 </div>
 
                 {/* Mobile Foldable Toggle for Detailed Measurements */}
@@ -1014,7 +1014,7 @@ export const CheckoutReview: React.FC = () => {
                     const value = measurements[fieldKey] ?? measurements[f.id] ?? f.defaultInch;
                     return (
                       <div key={fieldKey} className="p-2 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6]">
-                        <span className="text-[#5C6677] block text-[11px] truncate">{t(f.nameEn, f.nameBn)}</span>
+                        <span className="text-[#5C6677] block text-xs truncate">{t(f.nameEn, f.nameBn)}</span>
                         <span className="font-bold text-[#1E2530] text-sm font-mono tabular-nums">
                           {fmtNum(value)}"
                         </span>
@@ -1063,10 +1063,10 @@ export const CheckoutReview: React.FC = () => {
                 {/* Pickup Address Block */}
                 <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-1">
                   <div className="flex items-center justify-between gap-2 pb-1 border-b border-[#DCE0E6]">
-                    <span className="text-[11px] font-bold text-[#1E2530]">
+                    <span className="text-xs font-bold text-[#1E2530]">
                       {t('Pickup Location', 'পিকআপ ঠিকানা')}
                     </span>
-                    <span className="text-[11px] font-semibold text-[#166534]">
+                    <span className="text-xs font-semibold text-[#166534]">
                       {t('Local Rider', 'লোকাল রাইডার')}
                     </span>
                   </div>
@@ -1084,7 +1084,7 @@ export const CheckoutReview: React.FC = () => {
                     {[thanaName, districtName, divisionName].filter(Boolean).join(', ')}
                   </p>
                   {pickupAddress.pickupDate && (
-                    <p className="text-[11px] text-[#2C3A52] font-semibold pt-1 tabular-nums">
+                    <p className="text-xs text-[#2C3A52] font-semibold pt-1 tabular-nums">
                       {t('Pickup:', 'পিকআপ:')} {pickupAddress.pickupDate} · {getPickupSlotLabel(pickupAddress.pickupSlot)}
                     </p>
                   )}
@@ -1093,11 +1093,11 @@ export const CheckoutReview: React.FC = () => {
                 {/* Separate Delivery Address Block */}
                 <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-1">
                   <div className="flex items-center justify-between gap-2 pb-1 border-b border-[#DCE0E6]">
-                    <span className="text-[11px] font-bold text-[#1E2530]">
+                    <span className="text-xs font-bold text-[#1E2530]">
                       {t('Final Delivery', 'চূড়ান্ত ডেলিভারি ঠিকানা')}
                     </span>
                     <span
-                      className={`text-[11px] font-bold font-mono tabular-nums ${
+                      className={`text-xs font-bold font-mono tabular-nums ${
                         pricing.doorstepPickupFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
                       }`}
                     >
@@ -1119,7 +1119,7 @@ export const CheckoutReview: React.FC = () => {
                   <p className="text-[#5C6677]">
                     {[delivThanaName, delivDistrictName, delivDivisionName].filter(Boolean).join(', ')}
                   </p>
-                  <p className="text-[11px] text-[#2C3A52] font-semibold pt-1 tabular-nums">
+                  <p className="text-xs text-[#2C3A52] font-semibold pt-1 tabular-nums">
                     {pricing.estimatedDays === 0
                       ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
                       : t(
@@ -1140,7 +1140,7 @@ export const CheckoutReview: React.FC = () => {
                     )}
                   </p>
                   <span
-                    className={`text-[11px] font-bold font-mono tabular-nums ${
+                    className={`text-xs font-bold font-mono tabular-nums ${
                       pricing.doorstepPickupFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
                     }`}
                   >
@@ -1157,7 +1157,7 @@ export const CheckoutReview: React.FC = () => {
                   {[delivThanaName, delivDistrictName, delivDivisionName].filter(Boolean).join(', ')}
                 </p>
                 {needsPickup && (
-                  <p className="text-[11px] text-[#166534] font-semibold pt-0.5">
+                  <p className="text-xs text-[#166534] font-semibold pt-0.5">
                     {t(
                       'Same address: Rider picks up from & delivers back here',
                       'একই ঠিকানা: রাইডার এখান থেকে পিকআপ ও এখানেই ডেলিভারি দেবেন'
@@ -1166,7 +1166,7 @@ export const CheckoutReview: React.FC = () => {
                     {pickupAddress.pickupSlot ? ` (${getPickupSlotLabel(pickupAddress.pickupSlot)})` : ''}
                   </p>
                 )}
-                <div className="pt-1.5 mt-1 border-t border-[#DCE0E6] text-[11px] text-[#1E2530] font-semibold flex items-center justify-between tabular-nums">
+                <div className="pt-1.5 mt-1 border-t border-[#DCE0E6] text-xs text-[#1E2530] font-semibold flex items-center justify-between tabular-nums">
                   <span>
                     {pricing.estimatedDays === 0
                       ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
@@ -1188,7 +1188,7 @@ export const CheckoutReview: React.FC = () => {
                 <Wallet className="w-4 h-4 text-[#2C3A52] shrink-0" />
                 <span>{t('Select Payment Method', 'পেমেন্ট মাধ্যম নির্বাচন')}</span>
               </h3>
-              <span className="text-[11px] font-bold text-[#166534] bg-[#EDF7F0] px-2 py-0.5 rounded-md border border-[#B8E1C6] flex items-center gap-1 shrink-0 whitespace-nowrap">
+              <span className="text-xs font-bold text-[#166534] bg-[#EDF7F0] px-2 py-0.5 rounded-md border border-[#B8E1C6] flex items-center gap-1 shrink-0 whitespace-nowrap">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#166534] shrink-0" />
                 <span>{t('Secured Checkout', 'নিরাপদ পেমেন্ট')}</span>
               </span>
@@ -1240,7 +1240,7 @@ export const CheckoutReview: React.FC = () => {
                               )}
                             </h4>
                             {advanceCalc.canUseAdvancePlusCod && (
-                              <span className="px-1.5 py-0.5 bg-[#2C3A52] text-[#FCFBF8] rounded text-[10.5px] font-bold shrink-0 whitespace-nowrap">
+                              <span className="px-1.5 py-0.5 bg-[#2C3A52] text-[#FCFBF8] rounded text-xs font-bold shrink-0 whitespace-nowrap">
                                 {t('Recommended', 'প্রস্তাবিত')}
                               </span>
                             )}
@@ -1250,7 +1250,7 @@ export const CheckoutReview: React.FC = () => {
                               {fmtMoney(advanceCalc.advanceAmount)} {t('Now', 'এখন')}
                             </span>
                           ) : (
-                            <span className="text-[11px] font-bold text-[#9A5B06] shrink-0 whitespace-nowrap">
+                            <span className="text-xs font-bold text-[#9A5B06] shrink-0 whitespace-nowrap">
                               {!isCodAllowed
                                 ? t('COD off in this district', 'এই জেলায় COD বন্ধ')
                                 : t('100% online required', '১০০% অনলাইন প্রযোজ্য')}
@@ -1260,7 +1260,7 @@ export const CheckoutReview: React.FC = () => {
 
                         {advanceCalc.canUseAdvancePlusCod ? (
                           <>
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#434C5E] font-mono tabular-nums">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#434C5E] font-mono tabular-nums">
                               <span>
                                 <strong className="text-[#166534]">{t('Online Now:', 'এখন অনলাইনে:')}</strong>{' '}
                                 {fmtMoney(advanceCalc.advanceAmount)}
@@ -1271,7 +1271,7 @@ export const CheckoutReview: React.FC = () => {
                                 {fmtMoney(advanceCalc.remainingCodAmount)}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 pt-0.5 flex-wrap text-[10.5px] font-semibold text-[#434C5E]">
+                            <div className="flex items-center gap-1.5 pt-0.5 flex-wrap text-xs font-semibold text-[#434C5E]">
                               <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('bKash', 'বিকাশ')}</span>
                               <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Nagad', 'নগদ')}</span>
                               <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Rocket', 'রকেট')}</span>
@@ -1279,7 +1279,7 @@ export const CheckoutReview: React.FC = () => {
                             </div>
                           </>
                         ) : (
-                          <p className="text-[11px] text-[#7A4704] leading-snug">
+                          <p className="text-xs text-[#7A4704] leading-snug">
                             {!isCodAllowed
                               ? t(codEligibility.messageEn, codEligibility.messageBn)
                               : t(
@@ -1306,7 +1306,7 @@ export const CheckoutReview: React.FC = () => {
                     }`}
                   >
                     <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] flex items-center justify-center shrink-0 font-black text-[11px]">
+                      <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] flex items-center justify-center shrink-0 font-black text-xs">
                         SSL
                       </div>
                       <div className="min-w-0 flex-1">
@@ -1318,7 +1318,7 @@ export const CheckoutReview: React.FC = () => {
                             {fmtMoney(pricing.grandTotal)} · {t('0% Fee', '০% চার্জ')}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#434C5E] mt-1">
+                        <p className="text-xs text-[#434C5E] mt-1">
                           {t(
                             'Pay the full amount securely now via bKash, Nagad, Rocket or Card — nothing left to pay at delivery.',
                             'বিকাশ, নগদ, রকেট বা কার্ডে সম্পূর্ণ বিল এখনই পরিশোধ করুন — ডেলিভারির সময় আর কোনো টাকা দিতে হবে না।'
@@ -1361,7 +1361,7 @@ export const CheckoutReview: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0 font-black text-[11px] shadow-xs">
+                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0 font-black text-xs shadow-xs">
                       SSL
                     </div>
                     <div className="min-w-0 flex-1">
@@ -1370,17 +1370,17 @@ export const CheckoutReview: React.FC = () => {
                           <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
                             {t('SSLCommerz Online Payment', 'এসএসএলকমার্জ অনলাইন পেমেন্ট')}
                           </h4>
-                          <span className="px-1.5 py-0.5 bg-[#2C3A52] text-[#FCFBF8] rounded text-[10.5px] font-bold shrink-0 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 bg-[#2C3A52] text-[#FCFBF8] rounded text-xs font-bold shrink-0 whitespace-nowrap">
                             {t('Recommended', 'প্রস্তাবিত')}
                           </span>
                         </div>
-                        <span className="text-[11px] sm:text-xs font-mono font-bold text-[#166534] shrink-0 whitespace-nowrap">
+                        <span className="text-xs font-mono font-bold text-[#166534] shrink-0 whitespace-nowrap">
                           {t('0% Fee', '০% চার্জ')}
                         </span>
                       </div>
 
                       {/* Compact partner labels */}
-                      <div className="flex items-center gap-1.5 mt-2 flex-wrap text-[10.5px] font-semibold text-[#434C5E]">
+                      <div className="flex items-center gap-1.5 mt-2 flex-wrap text-xs font-semibold text-[#434C5E]">
                         <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('bKash', 'বিকাশ')}</span>
                         <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Nagad', 'নগদ')}</span>
                         <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Rocket', 'রকেট')}</span>
@@ -1426,7 +1426,7 @@ export const CheckoutReview: React.FC = () => {
                         {t('Cash on Delivery (COD)', 'ক্যাশ অন ডেলিভারি (হাতে পেয়ে পেমেন্ট)')}
                       </h4>
                       {!isCodAllowed ? (
-                        <span className="text-[11px] font-bold text-[#9A5B06] shrink-0 whitespace-nowrap">
+                        <span className="text-xs font-bold text-[#9A5B06] shrink-0 whitespace-nowrap">
                           {t('Not available in this district', 'এই জেলায় বন্ধ রয়েছে')}
                         </span>
                       ) : (
@@ -1436,7 +1436,7 @@ export const CheckoutReview: React.FC = () => {
                       )}
                     </div>
                     {!isCodAllowed && (
-                      <p className="text-[11px] text-[#7A4704] mt-1 leading-snug">
+                      <p className="text-xs text-[#7A4704] mt-1 leading-snug">
                         {t(codEligibility.messageEn, codEligibility.messageBn)}
                       </p>
                     )}
@@ -1555,7 +1555,7 @@ export const CheckoutReview: React.FC = () => {
                   <span className="text-xs font-bold text-[#1E2530] block">
                     {t('Total Order Value', 'সর্বমোট বিল')}
                   </span>
-                  <span className="text-[11px] text-[#5C6677]">
+                  <span className="text-xs text-[#5C6677]">
                     {pricing.estimatedDays === 0
                       ? t('Same-day delivery assurance', 'একই দিনে ডেলিভারি নিশ্চয়তা')
                       : t(
@@ -1608,7 +1608,7 @@ export const CheckoutReview: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleRemovePromo}
-                    className="min-h-[32px] px-2 py-1 rounded-md bg-[#FCFBF8] hover:bg-red-50 text-[#434C5E] hover:text-red-700 border border-[#C5CBD4] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                    className="min-h-[32px] px-2 py-1 rounded-md bg-[#FCFBF8] hover:bg-red-50 text-[#434C5E] hover:text-red-700 border border-[#C5CBD4] text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0"
                     aria-label={t('Remove coupon', 'কুপন সরান')}
                   >
                     <X className="w-3 h-3" />
@@ -1623,7 +1623,7 @@ export const CheckoutReview: React.FC = () => {
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value)}
                     placeholder={t('e.g. DORJI100', 'যেমন: DORJI100')}
-                    className="flex-1 min-w-0 min-h-[40px] px-2.5 py-2 text-xs uppercase rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                    className="flex-1 min-w-0 min-h-[40px] px-3 py-2 text-sm uppercase rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                   />
                   <button
                     type="submit"
@@ -1635,7 +1635,7 @@ export const CheckoutReview: React.FC = () => {
               )}
 
               {promoFeedback && (
-                <p className={`text-[11px] font-semibold ${promoFeedback.success ? 'text-[#166534]' : 'text-red-700'}`}>
+                <p className={`text-xs font-semibold ${promoFeedback.success ? 'text-[#166534]' : 'text-red-700'}`}>
                   {promoFeedback.message}
                 </p>
               )}
@@ -1646,7 +1646,7 @@ export const CheckoutReview: React.FC = () => {
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="w-full py-3 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] font-bold text-xs lg:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
+                className="w-full py-3 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
               >
                 <ShoppingBag className="w-4 h-4 text-[#2C3A52] shrink-0" />
                 <span className="truncate">
@@ -1736,7 +1736,7 @@ export const CheckoutReview: React.FC = () => {
                     ? t('Cart Item Updated!', 'কার্ট আইটেম আপডেট হয়েছে!')
                     : t('Added to Shopping Cart!', 'কার্টে সফলভাবে যুক্ত হয়েছে!')}
                 </h3>
-                <p className="text-xs text-[#434C5E] mt-1">
+                <p className="text-sm text-[#434C5E] mt-1">
                   {t(
                     `Your custom tailored ${activeGarment.nameEn} is saved in your cart (${cartCount} total items) so you can combine it with ready-made clothes or more tailoring pieces.`,
                     `আপনার কাস্টমাইজড ${activeGarment.nameBn} কার্টে সংরক্ষিত হয়েছে (মোট ${fmtNum(cartCount)}টি আইটেম) — এখন রেডিমেড বা আরও সেলাই পোশাক একসাথে অর্ডার করতে পারবেন।`
@@ -1745,13 +1745,13 @@ export const CheckoutReview: React.FC = () => {
               </div>
 
               <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-left text-xs space-y-1">
-                <div className="flex justify-between gap-2 font-bold text-[#1E2530]">
+                <div className="flex justify-between gap-2 font-bold text-[#1E2530] text-sm">
                   <span className="truncate">{t(activeGarment.nameEn, activeGarment.nameBn)}</span>
                   <span className="font-mono tabular-nums text-[#2C3A52] shrink-0">
                     {fmtMoney(pricing.basePrice + pricing.customizationTotal + pricing.fabricCost + pricing.liningFee)}
                   </span>
                 </div>
-                <p className="text-[#434C5E] text-[11px]">
+                <p className="text-[#434C5E] text-xs">
                   {fabricDetails.fabricSource === 'shop_fabric' && selectedShopFabric
                     ? `${t('Fabric:', 'কাপড়:')} ${t(
                         selectedShopFabric.nameEn,
@@ -1772,7 +1772,7 @@ export const CheckoutReview: React.FC = () => {
                     clearActiveWizardDraft();
                     setIsCartOpen(true);
                   }}
-                  className="w-full py-3 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
+                  className="w-full py-3 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
                 >
                   <ShoppingBag className="w-4 h-4" />
                   <span>{t('View Cart & Checkout All Items', 'কার্ট দেখুন ও সব আইটেম একসাথে অর্ডার করুন')}</span>
@@ -1786,7 +1786,7 @@ export const CheckoutReview: React.FC = () => {
                     clearActiveWizardDraft();
                     setActiveStep('catalog');
                   }}
-                  className="w-full py-2.5 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full py-2.5 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{t('Tailor Another Garment', 'অন্য আরেকটি পোশাক সেলাই করুন')}</span>
@@ -1799,7 +1799,7 @@ export const CheckoutReview: React.FC = () => {
                     clearActiveWizardDraft();
                     navigate('/ready-made');
                   }}
-                  className="w-full py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full py-2.5 bg-[#FCFBF8] hover:bg-[#F6F4EF] text-[#1E2530] border border-[#DCE0E6] rounded-xl text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Package className="w-4 h-4 text-[#2C3A52]" />
                   <span>{t('Browse Ready-Made Clothes', 'রেডিমেড পোশাক দেখুন')}</span>

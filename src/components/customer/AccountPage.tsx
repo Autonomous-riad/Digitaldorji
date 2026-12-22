@@ -599,7 +599,7 @@ export const AccountPage: React.FC = () => {
             {user?.name ? user.name[0].toUpperCase() : 'C'}
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg sm:text-xl font-bold font-serif-title text-[#0F172A] truncate leading-tight">
+            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] truncate leading-tight">
               {user?.name || t('Customer Account', 'গ্রাহক অ্যাকাউন্ট')}
             </h1>
             <div className="text-xs text-[#334155] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -745,7 +745,7 @@ export const AccountPage: React.FC = () => {
       {activeTab === 'orders' && (
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-base font-bold text-[#0F172A] font-serif-title flex items-center gap-2">
+            <h2 className="text-base sm:text-lg font-bold text-[#0F172A] font-serif-title flex items-center gap-2">
               <Package className="w-5 h-5 text-[#0F172A] shrink-0" />
               <span>{t('Your Orders', 'আপনার অর্ডারসমূহ')}</span>
             </h2>
@@ -845,7 +845,7 @@ export const AccountPage: React.FC = () => {
                             </p>
                           )}
                           {hasSeparateDelivery ? (
-                            <div className="space-y-1 text-[11px] text-[#434C5E]">
+                            <div className="space-y-1 text-xs text-[#434C5E]">
                               <p className="flex items-start gap-1.5">
                                 <MapPin className="w-3.5 h-3.5 text-[#2C3A52] shrink-0 mt-0.5" />
                                 <span>
@@ -862,13 +862,13 @@ export const AccountPage: React.FC = () => {
                               </p>
                             </div>
                           ) : (
-                            <p className="text-[11px] text-[#434C5E] flex items-center gap-1.5">
+                            <p className="text-xs text-[#434C5E] flex items-center gap-1.5">
                               <MapPin className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                               <span>{ord.pickupAddress?.streetAddress}, {ord.pickupAddress?.area}</span>
                             </p>
                           )}
                           {ord.courierName && (
-                            <p className="text-[11px] font-mono font-bold text-emerald-800">
+                            <p className="text-xs font-mono font-bold text-emerald-800">
                               {t('Courier:', 'কুরিয়ার:')} {ord.courierName} {ord.courierTrackingNumber ? `(#${ord.courierTrackingNumber})` : ''}
                             </p>
                           )}
@@ -895,7 +895,7 @@ export const AccountPage: React.FC = () => {
                     {/* Combined / Multi-item Breakdown & Child Workshop Stages */}
                     {Array.isArray(ord.items) && ord.items.length > 0 && (
                       <div className="p-3 bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] space-y-2 text-xs">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-[#1E2530]">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#1E2530]">
                           <span>
                             {t('Items in this Order', 'এই অর্ডারের আইটেমসমূহ')} ({ord.items.length})
                           </span>
@@ -929,7 +929,7 @@ export const AccountPage: React.FC = () => {
                                     {t(item.product_name_en, item.product_name_bn || item.product_name_en)}{' '}
                                     <span className="text-[#434C5E] font-normal tabular-nums">×{item.quantity}</span>
                                   </p>
-                                  <p className="text-[11px] text-[#434C5E] truncate">
+                                  <p className="text-xs text-[#434C5E] truncate">
                                     {isTailored
                                       ? isOwnFab
                                         ? t('Own Fabric Stitching', 'নিজস্ব কাপড়ে সেলাই')
@@ -939,11 +939,11 @@ export const AccountPage: React.FC = () => {
                                   </p>
                                 </div>
                                 <div className="text-right shrink-0 flex flex-col items-end">
-                                  <span className="text-[11px] font-bold text-[#1E2530] font-mono tabular-nums whitespace-nowrap">
+                                  <span className="text-xs font-bold text-[#1E2530] font-mono tabular-nums whitespace-nowrap">
                                     {formatBDT(item.total_price || 0)}
                                   </span>
                                   {stageMeta && (
-                                    <span className="text-[10px] font-semibold text-[#2C3A52] whitespace-nowrap">
+                                    <span className="text-xs font-semibold text-[#2C3A52] whitespace-nowrap">
                                       {t(stageMeta.stageTitleEn, stageMeta.stageTitleBn)}
                                     </span>
                                   )}
@@ -1009,7 +1009,7 @@ export const AccountPage: React.FC = () => {
                             return (
                               <div
                                 key={st.key}
-                                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 ${
+                                className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold flex items-center gap-1.5 ${
                                   isCurrent
                                     ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs'
                                     : isDone
@@ -1017,7 +1017,7 @@ export const AccountPage: React.FC = () => {
                                     : 'bg-[#FCFBF8] text-[#64748B] border-[#DCE0E6]'
                                 }`}
                               >
-                                <span className={`w-4 h-4 rounded-full text-[10px] flex items-center justify-center shrink-0 ${
+                                <span className={`w-4 h-4 rounded-full text-xs flex items-center justify-center shrink-0 ${
                                   isCurrent ? 'bg-[#FCFBF8] text-[#1E2530]' : isDone ? 'bg-emerald-600 text-white' : 'bg-[#EFECE6] text-[#1E2530]'
                                 }`}>
                                   {isDone && !isCurrent ? '✓' : idx + 1}
@@ -1042,7 +1042,7 @@ export const AccountPage: React.FC = () => {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-[#0F172A] font-serif-title flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-bold text-[#0F172A] font-serif-title flex items-center gap-2">
                 <Ruler className="w-5 h-5 text-[#0F172A] shrink-0" />
                 <span>{t('Saved Measurements', 'সংরক্ষিত মাপ')}</span>
               </h2>
@@ -1078,10 +1078,10 @@ export const AccountPage: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-sm font-bold text-purple-950">{prof.profileName}</h3>
-                      <p className="text-[11px] text-purple-950/70">{prof.garmentName} • {prof.personName}</p>
+                      <p className="text-xs text-purple-950/70">{prof.garmentName} • {prof.personName}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-cream-200 text-[#0F172A]">
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase bg-cream-200 text-[#0F172A]">
                         {prof.gender}
                       </span>
                       <button
@@ -1103,33 +1103,33 @@ export const AccountPage: React.FC = () => {
 
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 py-2.5 border-y border-cream-300 text-xs text-center">
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">{t('Chest', 'বুক')}</span>
+                      <span className="block text-xs text-purple-950/70">{t('Chest', 'বুক')}</span>
                       <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.chest ?? prof.measurements?.bust)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">{t('Length', 'ঝুল')}</span>
+                      <span className="block text-xs text-purple-950/70">{t('Length', 'ঝুল')}</span>
                       <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.length)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">{t('Shoulder', 'কাঁধ')}</span>
+                      <span className="block text-xs text-purple-950/70">{t('Shoulder', 'কাঁধ')}</span>
                       <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.shoulder)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">{t('Sleeve', 'হাতা')}</span>
+                      <span className="block text-xs text-purple-950/70">{t('Sleeve', 'হাতা')}</span>
                       <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.sleeve)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">{t('Waist', 'কোমর')}</span>
+                      <span className="block text-xs text-purple-950/70">{t('Waist', 'কোমর')}</span>
                       <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.waist)}</span>
                     </div>
                     <div>
-                      <span className="block text-[10px] text-purple-950/70">{t('Neck', 'কলার')}</span>
+                      <span className="block text-xs text-purple-950/70">{t('Neck', 'কলার')}</span>
                       <span className="font-bold text-purple-950 font-mono tabular-nums">{formatMeasurementValue(prof.measurements?.neck)}</span>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between pt-1 gap-2">
-                    <span className="text-[11px] text-purple-950/60">{t('Updated:', 'হালনাগাদ:')} {formatUpdatedDate(prof.updatedAt)}</span>
+                    <span className="text-xs text-purple-950/60">{t('Updated:', 'হালনাগাদ:')} {formatUpdatedDate(prof.updatedAt)}</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -1161,7 +1161,7 @@ export const AccountPage: React.FC = () => {
               title={<span className="font-serif-title">{t('Save Body Measurement Profile (Inches)', 'শারীরিক মাপের নতুন প্রোফাইল সংরক্ষণ (ইঞ্চি)')}</span>}
               bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
               footer={
-                <div className="flex items-center justify-end gap-2 text-xs">
+                <div className="flex items-center justify-end gap-2 text-sm">
                   <button
                     type="button"
                     onClick={() => setShowMeasurementModal(false)}
@@ -1187,7 +1187,7 @@ export const AccountPage: React.FC = () => {
                     required
                     value={newProfileForm.profileName}
                     onChange={e => setNewProfileForm({ ...newProfileForm, profileName: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950"
                   />
                 </div>
                 <div>
@@ -1197,7 +1197,7 @@ export const AccountPage: React.FC = () => {
                     required
                     value={newProfileForm.garmentName}
                     onChange={e => setNewProfileForm({ ...newProfileForm, garmentName: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950"
                   />
                 </div>
               </div>
@@ -1219,7 +1219,7 @@ export const AccountPage: React.FC = () => {
                       required
                       value={(newProfileForm as any)[f.key]}
                       onValueChange={(val) => setNewProfileForm({ ...newProfileForm, [f.key]: val })}
-                      className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950 font-mono"
+                      className="w-full px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950 font-mono"
                     />
                   </div>
                 ))}
@@ -1234,7 +1234,7 @@ export const AccountPage: React.FC = () => {
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-[#0F172A] font-serif-title flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-bold text-[#0F172A] font-serif-title flex items-center gap-2">
                 <MapPin className="w-5 h-5 text-[#0F172A] shrink-0" />
                 <span>{t('Saved Addresses', 'সংরক্ষিত ঠিকানা')}</span>
               </h2>
@@ -1286,14 +1286,14 @@ export const AccountPage: React.FC = () => {
                       </div>
                       <div className="flex items-center gap-1.5">
                         {addr.is_default ? (
-                          <span className="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase bg-emerald-100 text-emerald-900 border border-emerald-300">
+                          <span className="px-2 py-0.5 rounded-md text-xs font-bold uppercase bg-emerald-100 text-emerald-900 border border-emerald-300">
                             {t('Default', 'ডিফল্ট')}
                           </span>
                         ) : (
                           <button
                             type="button"
                             onClick={() => handleSetDefaultAddress(addr.id)}
-                            className="text-[11px] font-semibold text-purple-950 hover:underline cursor-pointer"
+                            className="text-xs font-semibold text-purple-950 hover:underline cursor-pointer"
                           >
                             {t('Set Default', 'ডিফল্ট করুন')}
                           </button>
@@ -1329,12 +1329,12 @@ export const AccountPage: React.FC = () => {
                       })()}
                     </p>
                     {addr.landmark && (
-                      <p className="text-[11px] text-purple-950/70">{t('Landmark:', 'পরিচিত স্থান:')} {addr.landmark}</p>
+                      <p className="text-xs text-purple-950/70">{t('Landmark:', 'পরিচিত স্থান:')} {addr.landmark}</p>
                     )}
                   </div>
 
                   <div className="pt-2 border-t border-cream-300 flex items-center justify-between gap-2">
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                       isChattogram ? 'bg-emerald-100 text-emerald-900' : 'bg-cream-200 text-[#0F172A]'
                     }`}>
                       {isChattogram ? t('Chattogram Zone', 'চট্টগ্রাম জোন') : t('Nationwide Courier', 'সারাদেশে কুরিয়ার')}
@@ -1366,7 +1366,7 @@ export const AccountPage: React.FC = () => {
               title={<span className="font-serif-title">{t('Add New Address', 'নতুন ঠিকানা যোগ করুন')}</span>}
               bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
               footer={
-                <div className="flex items-center justify-end gap-2 text-xs">
+                <div className="flex items-center justify-end gap-2 text-sm">
                   <button
                     type="button"
                     onClick={() => setShowAddressModal(false)}
@@ -1395,7 +1395,7 @@ export const AccountPage: React.FC = () => {
                     placeholder={t('e.g. Home', 'যেমন: বাসা')}
                     value={newAddress.label}
                     onChange={e => setNewAddress({ ...newAddress, label: e.target.value })}
-                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950"
                   />
                 </div>
                 <div>
@@ -1408,7 +1408,7 @@ export const AccountPage: React.FC = () => {
                     placeholder={t('e.g. Oxygen Moor, GEC Circle', 'যেমন: অক্সিজেন মোড়, জিইসি')}
                     value={newAddress.area}
                     onChange={e => setNewAddress({ ...newAddress, area: e.target.value })}
-                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950"
                   />
                 </div>
               </div>
@@ -1424,7 +1424,7 @@ export const AccountPage: React.FC = () => {
                     onChange={e =>
                       setNewAddress({ ...newAddress, district: e.target.value, thana: '' })
                     }
-                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950"
                   >
                     {BANGLADESH_64_DISTRICTS.map((dist) => (
                       <option key={dist.id} value={dist.nameEn}>
@@ -1441,7 +1441,7 @@ export const AccountPage: React.FC = () => {
                     required
                     value={newAddress.thana}
                     onChange={e => setNewAddress({ ...newAddress, thana: e.target.value })}
-                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950"
                   >
                     <option value="">{t('Select Thana / Upazila', 'থানা / উপজেলা নির্বাচন করুন')}</option>
                     {availableThanas.map((th) => (
@@ -1463,7 +1463,7 @@ export const AccountPage: React.FC = () => {
                   placeholder={t('e.g. House 12, Road 2, Floor 3B', 'যেমন: বাসা ১২, রোড ২, ৩য় তলা')}
                   value={newAddress.street}
                   onChange={e => setNewAddress({ ...newAddress, street: e.target.value })}
-                  className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950"
                 />
               </div>
 
@@ -1476,7 +1476,7 @@ export const AccountPage: React.FC = () => {
                   placeholder={t('e.g. Opposite mosque or main gate', 'যেমন: মসজিদের বিপরীতে')}
                   value={newAddress.landmark}
                   onChange={e => setNewAddress({ ...newAddress, landmark: e.target.value })}
-                  className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-purple-950"
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950"
                 />
               </div>
             </ModalShell>
@@ -1489,7 +1489,7 @@ export const AccountPage: React.FC = () => {
         <div className="space-y-6">
             {/* Personal & Contact Details */}
             <div className="bg-cream-50 rounded-3xl border border-cream-300 p-6 sm:p-8 shadow-xs">
-              <h2 className="text-base font-bold text-purple-950 font-serif-title mb-1 flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title mb-1 flex items-center gap-2">
                 <User className="w-5 h-5 text-purple-950" />
                 <span>{t('Personal & Contact Information', 'ব্যক্তিগত ও যোগাযোগ তথ্য')}</span>
               </h2>
@@ -1520,7 +1520,7 @@ export const AccountPage: React.FC = () => {
                     required
                     value={name}
                     onChange={e => setName(e.target.value)}
-                    className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                    className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-sm text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
                   />
                 </div>
 
@@ -1534,7 +1534,7 @@ export const AccountPage: React.FC = () => {
                       required
                       value={phone}
                       onChange={e => setPhone(e.target.value)}
-                      className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-950"
+                      className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-sm text-purple-950 font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-purple-950"
                     />
                   </div>
 
@@ -1547,10 +1547,10 @@ export const AccountPage: React.FC = () => {
                       value={email}
                       onChange={e => setEmail(e.target.value)}
                       placeholder="name@example.com"
-                      className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                      className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-sm text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
                     />
                     {isOtpOnlyAccount && (
-                      <p className="text-[11px] text-purple-950/60 mt-1">
+                      <p className="text-xs text-purple-950/60 mt-1">
                         {t('This placeholder email was created for your account. You can replace it with your personal email anytime.', 'এটি আপনার অ্যাকাউন্টের অস্থায়ী ইমেইল। চাইলে যেকোনো সময় আপনার ব্যক্তিগত ইমেইল যোগ করতে পারেন।')}
                       </p>
                     )}
@@ -1561,7 +1561,7 @@ export const AccountPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={savingProfile}
-                    className="min-h-[44px] px-6 py-2.5 rounded-xl bg-purple-950 hover:bg-purple-900 text-cream-50 font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                    className="min-h-[44px] px-6 py-2.5 rounded-xl bg-purple-950 hover:bg-purple-900 text-cream-50 font-bold text-sm shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                   >
                     {savingProfile ? t('Saving...', 'সংরক্ষণ হচ্ছে...') : t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন')}
                   </button>
@@ -1572,7 +1572,7 @@ export const AccountPage: React.FC = () => {
             {/* Change Password Card */}
             {!isOtpOnlyAccount && (
               <div className="bg-cream-50 rounded-3xl border border-cream-300 p-6 sm:p-8 shadow-xs">
-                <h2 className="text-base font-bold text-purple-950 font-serif-title mb-1 flex items-center gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title mb-1 flex items-center gap-2">
                   <Lock className="w-5 h-5 text-purple-950" />
                   <span>{t('Change Password', 'পাসওয়ার্ড পরিবর্তন করুন')}</span>
                 </h2>
@@ -1605,7 +1605,7 @@ export const AccountPage: React.FC = () => {
                         autoComplete="current-password"
                         value={currentPassword}
                         onChange={e => setCurrentPassword(e.target.value)}
-                        className="w-full min-h-[42px] pl-4 pr-10 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                        className="w-full min-h-[42px] pl-4 pr-10 py-2.5 rounded-xl border border-cream-300 bg-white text-sm text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
                       />
                       <button
                         type="button"
@@ -1631,7 +1631,7 @@ export const AccountPage: React.FC = () => {
                           autoComplete="new-password"
                           value={newPassword}
                           onChange={e => setNewPassword(e.target.value)}
-                          className="w-full min-h-[42px] pl-4 pr-10 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                          className="w-full min-h-[42px] pl-4 pr-10 py-2.5 rounded-xl border border-cream-300 bg-white text-sm text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
                         />
                         <button
                           type="button"
@@ -1655,7 +1655,7 @@ export const AccountPage: React.FC = () => {
                         autoComplete="new-password"
                         value={confirmNewPassword}
                         onChange={e => setConfirmNewPassword(e.target.value)}
-                        className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-xs text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
+                        className="w-full min-h-[42px] px-4 py-2.5 rounded-xl border border-cream-300 bg-white text-sm text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950"
                       />
                     </div>
                   </div>
@@ -1663,7 +1663,7 @@ export const AccountPage: React.FC = () => {
                   <button
                     type="submit"
                     disabled={savingPassword}
-                    className="min-h-[44px] px-6 py-2.5 rounded-xl bg-purple-950 hover:bg-purple-900 text-cream-50 font-bold text-xs shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                    className="min-h-[44px] px-6 py-2.5 rounded-xl bg-purple-950 hover:bg-purple-900 text-cream-50 font-bold text-sm shadow-xs transition-colors cursor-pointer disabled:opacity-60"
                   >
                     {savingPassword ? t('Updating...', 'আপডেট হচ্ছে...') : t('Update Password', 'পাসওয়ার্ড আপডেট করুন')}
                   </button>
@@ -1673,7 +1673,7 @@ export const AccountPage: React.FC = () => {
 
             {/* Danger Zone: Delete Account */}
             <div className="bg-rose-50/60 rounded-3xl border border-rose-200 p-6 sm:p-8 space-y-3">
-              <h2 className="text-base font-bold text-rose-900 font-serif-title flex items-center gap-2">
+              <h2 className="text-base sm:text-lg font-bold text-rose-900 font-serif-title flex items-center gap-2">
                 <AlertTriangle className="w-5 h-5 text-rose-600" />
                 <span>{t('Delete Account', 'অ্যাকাউন্ট মুছে ফেলুন')}</span>
               </h2>
@@ -1692,7 +1692,7 @@ export const AccountPage: React.FC = () => {
                   setBlockingActiveOrders([]);
                   setDeleteModalOpen(true);
                 }}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-300 font-bold text-xs transition-colors cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-white hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-300 font-bold text-sm transition-colors cursor-pointer"
               >
                 {t('Delete My Account', 'আমার অ্যাকাউন্ট স্থায়ীভাবে মুছুন')}
               </button>
@@ -1734,7 +1734,7 @@ export const AccountPage: React.FC = () => {
           }
           bodyClassName="p-5 text-xs text-purple-950/80 leading-relaxed"
           footer={
-            <div className="flex items-center justify-end gap-2 text-xs">
+            <div className="flex items-center justify-end gap-2 text-sm">
               <button
                 type="button"
                 onClick={() => setPendingDeleteItem(null)}
@@ -1777,7 +1777,7 @@ export const AccountPage: React.FC = () => {
           }
           bodyClassName="p-5 sm:p-6 space-y-4 text-xs"
           footer={
-            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 text-sm">
               <button
                 type="button"
                 disabled={deletingAccount}
@@ -1819,7 +1819,7 @@ export const AccountPage: React.FC = () => {
                     {blockingActiveOrders.map((ao) => (
                       <span
                         key={ao.orderNumber}
-                        className="font-mono font-bold text-[11px] bg-white border border-rose-200 px-2 py-0.5 rounded-md text-rose-900"
+                        className="font-mono font-bold text-xs bg-white border border-rose-200 px-2 py-0.5 rounded-md text-rose-900"
                       >
                         #{ao.orderNumber}
                       </span>

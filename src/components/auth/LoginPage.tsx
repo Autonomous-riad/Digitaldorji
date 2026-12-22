@@ -397,7 +397,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
             </span>
           </button>
 
-          <p className="mt-1.5 sm:mt-2.5 text-xs sm:text-sm text-[#434C5E]">
+          <p className="mt-1.5 sm:mt-2.5 text-sm text-[#434C5E]">
             {authTab === 'signin'
               ? isForgotMode
                 ? t(
@@ -543,10 +543,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DCE0E6]">
                       <div>
-                        <h2 className="text-sm font-bold text-[#1E2530]">
+                        <h2 className="text-base font-bold text-[#1E2530]">
                           {t('Reset Your Password', 'পাসওয়ার্ড রিসেট করুন')}
                         </h2>
-                        <p className="text-[11px] text-[#434C5E]">
+                        <p className="text-xs text-[#434C5E]">
                           {t(
                             'Verify your registered mobile number with a 6-digit SMS code.',
                             'আপনার নিবন্ধিত মোবাইল নম্বরে ৬-সংখ্যার কোড দিয়ে নতুন পাসওয়ার্ড সেট করুন।'
@@ -761,7 +761,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                         value={regName}
                         onChange={(e) => setRegName(e.target.value)}
                         placeholder={t('e.g. Rahim Chowdhury', 'যেমন: রহিম চৌধুরী')}
-                        className="block w-full pl-9 pr-3 py-2 sm:py-2.5 text-[13px] sm:text-sm bg-[#F4F1EA] border border-[#C5CBD4] rounded-lg sm:rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] placeholder-[#5C6677]/60 outline-none transition-all"
+                        className="block w-full pl-9 pr-3 py-2 sm:py-2.5 text-sm bg-[#F4F1EA] border border-[#C5CBD4] rounded-lg sm:rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] placeholder-[#5C6677]/60 outline-none transition-all"
                       />
                     </div>
                   </div>
@@ -786,7 +786,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                         value={regPhone}
                         onChange={(e) => setRegPhone(formatBDPhoneInput(e.target.value))}
                         placeholder="01712345678"
-                        className="block w-full pl-9 pr-3 py-2 sm:py-2.5 text-[13px] sm:text-sm bg-[#F4F1EA] border border-[#C5CBD4] rounded-lg sm:rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] placeholder-[#5C6677]/60 outline-none transition-all tabular-nums"
+                        className="block w-full pl-9 pr-3 py-2 sm:py-2.5 text-sm bg-[#F4F1EA] border border-[#C5CBD4] rounded-lg sm:rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] placeholder-[#5C6677]/60 outline-none transition-all tabular-nums"
                       />
                     </div>
                   </div>
@@ -809,7 +809,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                         value={regEmail}
                         onChange={(e) => setRegEmail(e.target.value)}
                         placeholder="you@example.com"
-                        className="block w-full pl-9 pr-3 py-2 sm:py-2.5 text-[13px] sm:text-sm bg-[#F4F1EA] border border-[#C5CBD4] rounded-lg sm:rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] placeholder-[#5C6677]/60 outline-none transition-all"
+                        className="block w-full pl-9 pr-3 py-2 sm:py-2.5 text-sm bg-[#F4F1EA] border border-[#C5CBD4] rounded-lg sm:rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] placeholder-[#5C6677]/60 outline-none transition-all"
                       />
                     </div>
                   </div>
@@ -833,7 +833,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                         value={regPassword}
                         onChange={(e) => setRegPassword(e.target.value)}
                         placeholder={t('At least 6 characters', 'কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড')}
-                        className="block w-full pl-9 pr-9 py-2 sm:py-2.5 text-[13px] sm:text-sm bg-[#F4F1EA] border border-[#C5CBD4] rounded-lg sm:rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] placeholder-[#5C6677]/60 outline-none transition-all"
+                        className="block w-full pl-9 pr-9 py-2 sm:py-2.5 text-sm bg-[#F4F1EA] border border-[#C5CBD4] rounded-lg sm:rounded-xl focus:ring-2 focus:ring-[#2C3A52] focus:bg-[#FCFBF8] text-[#1E2530] placeholder-[#5C6677]/60 outline-none transition-all"
                       />
                       <button
                         type="button"
@@ -851,7 +851,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialTab = 'signin' }) =
                     type="submit"
                     disabled={submitting || authLoading}
                     id="signup-submit-button"
-                    className="w-full min-h-[40px] sm:min-h-[44px] mt-1 sm:mt-2 py-2 sm:py-2.5 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-60 text-[#FCFBF8] font-bold rounded-lg sm:rounded-xl text-[13px] sm:text-sm flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                    className="w-full min-h-[40px] sm:min-h-[44px] mt-1 sm:mt-2 py-2 sm:py-2.5 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] disabled:opacity-60 text-[#FCFBF8] font-bold rounded-lg sm:rounded-xl text-sm flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
                   >
                     {submitting ? (
                       <>

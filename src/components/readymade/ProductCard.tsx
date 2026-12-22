@@ -153,14 +153,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
         {/* Top Badges (Simplified on <sm to prevent corner collision on 2-col mobile cards) */}
         <div className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 flex flex-col gap-1 z-10">
           {isSale && (
-            <span className="px-1.5 sm:px-2 py-0.5 bg-rose-600 text-white text-[10px] font-extrabold rounded-md shadow-sm tracking-wide tabular-nums whitespace-nowrap">
+            <span className="px-2 py-0.5 bg-rose-600 text-white text-xs font-bold rounded-md shadow-sm tracking-wide tabular-nums whitespace-nowrap">
               {discountPercent}% {t('OFF', 'ছাড়')}
             </span>
           )}
 
           {product.featured && (
-            <span className={`${isSale ? 'hidden sm:flex' : 'flex'} px-1.5 sm:px-2 py-0.5 bg-amber-500 text-purple-950 text-[10px] font-bold rounded-md shadow-sm items-center gap-1 whitespace-nowrap`}>
-              <Sparkles className="w-2.5 h-2.5 text-purple-950 shrink-0" />
+            <span className={`${isSale ? 'hidden sm:flex' : 'flex'} px-2 py-0.5 bg-amber-500 text-purple-950 text-xs font-bold rounded-md shadow-sm items-center gap-1 whitespace-nowrap`}>
+              <Sparkles className="w-3 h-3 text-purple-950 shrink-0" />
               <span>{t('Featured', 'বিশেষ')}</span>
             </span>
           )}
@@ -169,18 +169,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
         {/* Stock Status Badge (Top-right: urgent states always visible; routine In Stock desktop-only) */}
         <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 z-10">
           {isOutOfStock ? (
-            <span className="px-1.5 sm:px-2 py-0.5 bg-purple-950/95 text-cream-50 text-[9px] font-bold rounded-md shadow-xs whitespace-nowrap">
+            <span className="px-2 py-0.5 bg-purple-950/95 text-cream-50 text-xs font-bold rounded-md shadow-xs whitespace-nowrap">
               {t('Sold Out', 'স্টক শেষ')}
             </span>
           ) : isLowStock ? (
-            <span className="px-1.5 sm:px-2 py-0.5 bg-amber-500 text-purple-950 text-[9px] font-bold rounded-md flex items-center gap-1 shadow-xs whitespace-nowrap">
-              <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+            <span className="px-2 py-0.5 bg-amber-500 text-purple-950 text-xs font-bold rounded-md flex items-center gap-1 shadow-xs whitespace-nowrap">
+              <AlertTriangle className="w-3 h-3 shrink-0" />
               <span className="sm:hidden">{t(stockStatus.compactEn, stockStatus.compactBn)}</span>
               <span className="hidden sm:inline">{t(stockStatus.labelEn, stockStatus.labelBn)}</span>
             </span>
           ) : (
-            <span className="hidden sm:flex px-1.5 py-0.5 bg-emerald-700/95 text-white text-[9px] font-semibold rounded-md items-center gap-1 shadow-xs whitespace-nowrap">
-              <Check className="w-2.5 h-2.5 shrink-0" />
+            <span className="hidden sm:flex px-2 py-0.5 bg-emerald-700/95 text-white text-xs font-semibold rounded-md items-center gap-1 shadow-xs whitespace-nowrap">
+              <Check className="w-3 h-3 shrink-0" />
               <span>{t('In Stock', 'স্টকে আছে')}</span>
             </span>
           )}
@@ -191,43 +191,43 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2 sm:space-y-2.5">
         <div className="space-y-1 sm:space-y-1.5">
           {/* Category & Rating Subheader */}
-          <div className="flex items-center justify-between text-[10px] sm:text-xs font-semibold text-[#3B4454] tracking-wide line-clamp-1">
+          <div className="flex items-center justify-between text-xs font-semibold text-[#3B4454] tracking-wide line-clamp-1">
             <span className="truncate">{localizedCategory}</span>
             <div className="flex items-center gap-0.5 sm:gap-1 text-purple-950 font-sans font-bold shrink-0 ml-1 tabular-nums">
               <Star className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-500 fill-amber-500" />
               <span>{product.rating.toFixed(1)}</span>
-              <span className="text-[10px] sm:text-[11px] text-[#4B5565] hidden xs:inline">({product.review_count})</span>
+              <span className="text-xs text-[#4B5565] hidden xs:inline">({product.review_count})</span>
             </div>
           </div>
 
           {/* Bilingual Title Area: min-height identical to ItemCard */}
-          <div className="min-h-[2.4rem] sm:min-h-[3.4rem] flex flex-col justify-start">
+          <div className="min-h-[2.6rem] sm:min-h-[3.4rem] flex flex-col justify-start">
             <h3 
               onClick={() => navigate(detailPath)}
-              className="font-bold text-xs sm:text-[17px] font-serif-title text-purple-950 leading-snug sm:leading-normal line-clamp-2 cursor-pointer group-hover:text-purple-800 transition-colors"
+              className="font-bold text-sm sm:text-base font-serif-title text-purple-950 leading-snug line-clamp-2 cursor-pointer group-hover:text-purple-800 transition-colors"
             >
               {lang === 'bn' ? product.name_bn : product.name_en}
             </h3>
             {lang === 'en' && product.name_bn && (
-              <span className="text-[11px] sm:text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed font-bengali">
+              <span className="text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed font-bengali">
                 {product.name_bn}
               </span>
             )}
             {lang === 'bn' && product.name_en && (
-              <span className="text-[11px] sm:text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed">
+              <span className="text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed">
                 {product.name_en}
               </span>
             )}
           </div>
 
           {/* Description */}
-          <p className="text-[13px] text-[#364050] line-clamp-2 leading-relaxed hidden sm:block">
+          <p className="text-sm text-[#364050] line-clamp-2 leading-relaxed hidden sm:block">
             {lang === 'bn' ? product.description_bn : product.description_en}
           </p>
 
           {/* Specs / Meta Container */}
           {/* Compact single-line summary on mobile */}
-          <div className="sm:hidden flex items-center justify-between px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-[11px] font-semibold text-purple-950">
+          <div className="sm:hidden flex items-center justify-between px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-xs font-semibold text-purple-950">
             <span className="truncate">{sizeSummary}</span>
             <span className="text-cream-400 mx-1">·</span>
             <span className="shrink-0">{t('1–2d', '১–২ দিন')}</span>
@@ -254,15 +254,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
         {/* Pricing and Action: bottom aligned with mt-auto */}
         <div className="mt-auto pt-2 sm:pt-2.5 border-t border-cream-300 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
           <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="hidden sm:block text-[11px] font-medium text-[#3B4454] leading-none">
+            <span className="hidden sm:block text-xs font-medium text-[#3B4454] leading-none">
               {isSale ? t('Offer', 'অফার মূল্য') : t('Price', 'মূল্য')}
             </span>
             <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
-              <span className="text-sm sm:text-lg font-extrabold text-purple-950 font-mono leading-tight shrink-0 whitespace-nowrap">
+              <span className="text-sm sm:text-base font-extrabold text-purple-950 font-mono leading-tight shrink-0 whitespace-nowrap">
                 {formatBDT(product.sale_price ?? product.base_price, { useBanglaNumerals: lang === 'bn' })}
               </span>
               {isSale && (
-                <span className="text-[11px] sm:text-xs text-[#656B60] line-through font-mono shrink-0 whitespace-nowrap">
+                <span className="text-xs text-[#656B60] line-through font-mono shrink-0 whitespace-nowrap">
                   {formatBDT(product.base_price, { useBanglaNumerals: lang === 'bn' })}
                 </span>
               )}
@@ -274,7 +274,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
               <button
                 type="button"
                 onClick={handleQuickAdd}
-                className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-2 rounded-xl text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-[0.98] duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial px-2.5 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-[0.98] duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
                   justAdded
                     ? 'bg-emerald-700 text-white'
                     : 'bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50'
@@ -307,7 +307,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
               type="button"
               onClick={() => navigate(detailPath)}
               disabled={isOutOfStock}
-              className={`w-full sm:w-auto px-3 sm:px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
+              className={`w-full sm:w-auto px-3 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] duration-100 ease-out min-h-[38px] sm:min-h-[40px] whitespace-nowrap ${
                 isOutOfStock
                   ? 'bg-cream-300 text-purple-950/40 cursor-not-allowed'
                   : 'bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50'
