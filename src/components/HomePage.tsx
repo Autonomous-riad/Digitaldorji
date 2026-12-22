@@ -510,7 +510,6 @@ export const HomePage: React.FC<HomePageProps> = ({
       : undefined;
 
     const divTextColor = divisions.textColor || pageTheme.primaryTextColor || '#0F172A';
-    const divMutedColor = divisions.mutedTextColor || pageTheme.mutedTextColor || '#334155';
     const divBorderColor = divisions.borderColor || pageTheme.borderColor || '#DCE0E6';
 
     const sectionEl = (
@@ -520,21 +519,37 @@ export const HomePage: React.FC<HomePageProps> = ({
         className={`space-y-5 ${hasSectionBg ? `${radiusClass} border p-5 sm:p-7` : ''}`}
       >
         {divisions.showSectionHeader && (
-          <div
-            style={{ borderColor: divBorderColor }}
-            className="flex flex-col items-center text-center gap-1.5 border-b pb-4"
-          >
-            <div>
+          <div className="flex flex-col items-center text-center">
+            <div className="max-w-full">
               <h2
                 style={{ ...headingFontStyle, color: divTextColor }}
-                className="text-xl sm:text-2xl font-extrabold text-center leading-snug"
+                className="text-xs min-[355px]:text-sm min-[420px]:text-base sm:text-2xl font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
               >
                 {t(divisions.titleEn, divisions.titleBn)}
               </h2>
             </div>
-            <p style={{ color: divMutedColor }} className="text-sm font-medium text-center">
-              {t(divisions.subtitleEn, divisions.subtitleBn)}
-            </p>
+            <div className="mt-1.5 sm:mt-2 w-full flex items-start" aria-hidden="true">
+              <span
+                style={{ backgroundColor: divBorderColor }}
+                className="h-px flex-1"
+              />
+              <svg
+                viewBox="0 0 24 14"
+                className="w-5 h-3 sm:w-6 sm:h-3.5 shrink-0 drop-shadow-[0_2px_2px_rgba(15,23,42,0.22)]"
+                fill="none"
+                aria-hidden="true"
+              >
+                <polygon points="0,0 12,13 24,0" fill={divTextColor} opacity="0.9" />
+                <polygon points="0,0 12,13 12,0" fill="#FFFFFF" opacity="0.28" />
+                <polygon points="12,0 12,13 24,0" fill="#000000" opacity="0.24" />
+                <line x1="12" y1="0.4" x2="12" y2="12.5" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.8" />
+                <line x1="0.5" y1="0.4" x2="23.5" y2="0.4" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="0.8" />
+              </svg>
+              <span
+                style={{ backgroundColor: divBorderColor }}
+                className="h-px flex-1"
+              />
+            </div>
           </div>
         )}
 
