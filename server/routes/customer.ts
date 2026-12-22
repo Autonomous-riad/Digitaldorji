@@ -7,6 +7,7 @@ import { resolveDeliveryPricing, resolveEstimatedDeliveryDays } from '../../src/
 import { validateDistrictAndThana } from '../../src/utils/bangladeshGeoResolver';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
 import { mapReadyMadeStatusToStage } from '../../src/utils/orderStageMeta';
+import { stripPublicOrderCosts, stripPublicOrderItemCosts } from '../lib/costAccounting';
 
 export const customerRouter = Router();
 
@@ -80,7 +81,7 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
       stitchingDays: settings?.standardDays,
     });
 
-    return {
+    return stripPublicOrderCosts({
       ...o,
       orderType,
       orderTypeLabelEn: orderType === 'fabric_and_tailoring' ? 'Shop Fabric + Tailoring' : 'Own Fabric Tailoring',
@@ -96,7 +97,7 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
       dueAmount,
       paymentMethod: o.paymentMethod || 'cod',
       paymentStatus: o.paymentStatus || 'pending'
-    };
+    });
   });
 
   const productDeptMap = new Map<string, string>();
@@ -114,9 +115,10 @@ function getUserAllOrders(userId: string, userPhone?: string, userEmail?: string
       (normUserEmail && roEmail && roEmail === normUserEmail);
   }).map(ro => {
     const enrichedItems = (ro.items || []).map((item: any) => {
-      if (item.department) return item;
-      const resolvedDept = productDeptMap.get(item.product_id);
-      return resolvedDept ? { ...item, department: resolvedDept } : item;
+      const cleanItem = stripPublicOrderItemCosts(item);
+      if (cleanItem.department) return cleanItem;
+      const resolvedDept = productDeptMap.get(cleanItem.product_id);
+      return resolvedDept ? { ...cleanItem, department: resolvedDept } : cleanItem;
     });
 
     const grandTotal = Number(ro.total || 0);

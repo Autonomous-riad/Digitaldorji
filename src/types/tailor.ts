@@ -169,6 +169,13 @@ export interface FabricProduct {
   colorHex: string;
   pricePerGaz: number; // in BDT ৳ (1 Gaz = 0.9144 Meters / 1 Yard)
   pricePerMeter: number; // in BDT ৳
+  // Admin-only landed cost breakdown per Gaz (stripped from public storefront API responses)
+  buyingCostPerGaz?: number;
+  transportCostPerGaz?: number;
+  packagingCostPerGaz?: number;
+  otherCostPerGaz?: number;
+  totalUnitCostPerGaz?: number;
+  costNotes?: string;
   weightGsm: number; // grams per square meter (e.g. 130 GSM)
   yarnCount: string; // e.g. '80/2 Compact Yarn'
   season: string;

@@ -58,11 +58,7 @@ import {
   isLocalZoneDisabled,
 } from '../../utils/areaAvailability';
 import { AreaUnavailableBanner } from '../common/AreaUnavailableBanner';
-import {
-  calculateCartShopFabricAdvance,
-  isCartItemShopFabricTailoring,
-  resolveShopFabricAdvanceConfig,
-} from '../../utils/shopFabricAdvance';
+import { calculateCartShopFabricAdvance } from '../../utils/shopFabricAdvance';
 
 const PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
 const ORDERED_BD_DISTRICTS: DistrictGeo[] = [
@@ -297,40 +293,11 @@ export const CheckoutModal: React.FC = () => {
       ? 'অ্যাক্সেসরিজ'
       : 'রেডিমেড পোশাক';
 
-  const hasShopFabricTailoringInCart = useMemo(
-    () => cart.some((item) => isCartItemShopFabricTailoring(item)),
-    [cart]
-  );
-  const shopFabricAdvanceConfig = useMemo(
-    () => resolveShopFabricAdvanceConfig(shopSettings),
-    [shopSettings]
-  );
-  const cartRequiresShopFabricAdvance =
-    shopFabricAdvanceConfig.enabled && hasShopFabricTailoringInCart;
-
   const codEligibility = useMemo(
     () => evaluateCodEligibility(district, shopSettings?.codAllowedDistricts),
     [district, shopSettings?.codAllowedDistricts]
   );
   const isCodAllowed = codEligibility.allowed;
-
-  // Auto-switch from COD to online payment whenever district disallows COD or Shop-Fabric advance is required
-  useEffect(() => {
-    if ((!isCodAllowed || cartRequiresShopFabricAdvance) && paymentMethod === 'cod') {
-      setPaymentMethod('bkash');
-    }
-  }, [isCodAllowed, cartRequiresShopFabricAdvance, paymentMethod]);
-
-  // Force 100% online plan when COD is disabled in the selected district or advance % is 100%
-  useEffect(() => {
-    if (
-      cartRequiresShopFabricAdvance &&
-      (!isCodAllowed || shopFabricAdvanceConfig.percent >= 100) &&
-      paymentPlan !== 'full_online'
-    ) {
-      setPaymentPlan('full_online');
-    }
-  }, [cartRequiresShopFabricAdvance, isCodAllowed, shopFabricAdvanceConfig.percent, paymentPlan]);
 
   const applySavedAddress = useCallback((addr: SavedAddressItem) => {
     setSelectedAddressId(addr.id);
@@ -962,9 +929,28 @@ export const CheckoutModal: React.FC = () => {
     items: cart,
     grandTotal,
     discount: couponDiscount,
+    deliveryFee,
     settings: shopSettings,
     isCodAllowedInDistrict: isCodAllowed,
   });
+
+  // Auto-switch from COD to online payment whenever district disallows COD or any division advance rule is active
+  useEffect(() => {
+    if ((!isCodAllowed || advanceCalc.advanceRequired) && paymentMethod === 'cod') {
+      setPaymentMethod('bkash');
+    }
+  }, [isCodAllowed, advanceCalc.advanceRequired, paymentMethod]);
+
+  // Force 100% online plan when COD is disabled in the selected district or advance covers 100% of grandTotal
+  useEffect(() => {
+    if (
+      advanceCalc.advanceRequired &&
+      !advanceCalc.canUseAdvancePlusCod &&
+      paymentPlan !== 'full_online'
+    ) {
+      setPaymentPlan('full_online');
+    }
+  }, [advanceCalc.advanceRequired, advanceCalc.canUseAdvancePlusCod, paymentPlan]);
   const effectiveAdvanceOption: 'advance' | 'full' = advanceCalc.advanceRequired
     ? advanceCalc.canUseAdvancePlusCod && paymentPlan === 'advance_cod'
       ? 'advance'
@@ -2221,15 +2207,7 @@ export const CheckoutModal: React.FC = () => {
                   <div className="bg-[#F6F4EF] p-3 rounded-xl border border-[#C5CBD4] text-xs text-[#1E2530] flex items-start gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
                     <p className="leading-relaxed">
-                      {advanceCalc.isMixedCart
-                        ? t(
-                            `Shop-Fabric Advance Rule: ${advanceCalc.percent}% advance (${formatPrice(advanceCalc.advanceAmount)}) applies only to your Shop-Fabric tailored item(s). Your ${readyItemsLabelEn} & remaining balance stay Cash on Delivery.`,
-                            `দোকানের ফেব্রিক অগ্রিম নিয়ম: ${fmtNum(advanceCalc.percent)}% অগ্রিম (${formatPrice(advanceCalc.advanceAmount)}) শুধুমাত্র শপ-ফেব্রিক সেলাই আইটেমে প্রযোজ্য। ${readyItemsLabelBn} ও বাকি টাকা ক্যাশ অন ডেলিভারি থাকবে।`
-                          )
-                        : t(
-                            `Shop-Fabric Advance Rule: ${advanceCalc.percent}% upfront online payment (${formatPrice(advanceCalc.advanceAmount)}) is required before cutting your cloth.`,
-                            `দোকানের ফেব্রিক অগ্রিম নিয়ম: কাপড় কাটার আগে ${fmtNum(advanceCalc.percent)}% অগ্রিম অনলাইন পেমেন্ট (${formatPrice(advanceCalc.advanceAmount)}) প্রয়োজন।`
-                          )}
+                      {t(advanceCalc.bannerTextEn, advanceCalc.bannerTextBn)}
                     </p>
                   </div>
 
@@ -2254,10 +2232,7 @@ export const CheckoutModal: React.FC = () => {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-bold text-[#1E2530]">
-                          {t(
-                            `Pay ${advanceCalc.percent}% Advance + COD`,
-                            `${fmtNum(advanceCalc.percent)}% অগ্রিম + বাকি COD`
-                          )}
+                          {t(advanceCalc.planTitleEn, advanceCalc.planTitleBn)}
                         </span>
                         <span className="text-xs font-mono tabular-nums font-bold text-[#166534] shrink-0">
                           {formatPrice(advanceCalc.advanceAmount)}
@@ -2358,6 +2333,17 @@ export const CheckoutModal: React.FC = () => {
                 </div>
               ) : (
                 <>
+                  {advanceCalc.freeDeliveryWaivedAdvance && isCodAllowed && (
+                    <div className="bg-[#EDF7F0] p-2.5 rounded-xl border border-[#B8E1C6] text-xs text-[#166534] flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-[#166534] shrink-0" />
+                      <span className="leading-snug">
+                        {t(
+                          'Free delivery unlocked (৳0) — no advance payment needed. Full Cash on Delivery is available.',
+                          'ফ্রি ডেলিভারি (৳০) পাওয়ায় কোনো অগ্রিম লাগছে না — সম্পূর্ণ ক্যাশ অন ডেলিভারি চালু রয়েছে।'
+                        )}
+                      </span>
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
                       {
@@ -2573,8 +2559,8 @@ export const CheckoutModal: React.FC = () => {
                   <div className="flex justify-between font-bold text-[#166534]">
                     <span>
                       {t(
-                        `Pay Online Now (${advanceCalc.percent}% Advance)`,
-                        `এখন অনলাইনে অগ্রিম (${fmtNum(advanceCalc.percent)}%)`
+                        `Pay Online Now (${advanceCalc.summaryLabelEn})`,
+                        `এখন অনলাইনে অগ্রিম (${advanceCalc.summaryLabelBn})`
                       )}
                     </span>
                     <span className="font-mono tabular-nums">{formatPrice(payableOnlineNow)}</span>
@@ -2640,7 +2626,7 @@ export const CheckoutModal: React.FC = () => {
                     {!advanceCalc.advanceRequired && paymentMethod === 'cod'
                       ? `${t('Confirm & Place Order', 'অর্ডার নিশ্চিত করুন')} · ${formatPrice(grandTotal)}`
                       : advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance'
-                      ? `${t(`Pay ${advanceCalc.percent}% Advance Online`, `${fmtNum(advanceCalc.percent)}% অগ্রিম অনলাইন পেমেন্ট`)} · ${formatPrice(payableOnlineNow)}`
+                      ? `${t(`Pay Advance Online (${advanceCalc.summaryLabelEn})`, `অগ্রিম অনলাইন পেমেন্ট (${advanceCalc.summaryLabelBn})`)} · ${formatPrice(payableOnlineNow)}`
                       : `${t('Proceed to 100% Online Payment', '১০০% অনলাইন পেমেন্টে যান')} · ${formatPrice(grandTotal)}`}
                   </span>
                   <ArrowRight className="w-4 h-4 shrink-0" />

@@ -96,6 +96,13 @@ export interface ReadyMadeProduct {
   care_instructions_bn?: string;
   base_price: number;
   sale_price?: number | null;
+  // Admin-only landed cost breakdown (stripped from public storefront API responses)
+  buying_cost?: number;
+  transport_cost?: number;
+  packaging_cost?: number;
+  other_cost?: number;
+  total_unit_cost?: number;
+  cost_notes?: string;
   status: ProductStatus;
   featured: boolean;
   rating: number;
@@ -279,6 +286,17 @@ export interface ReadyMadeOrderItem {
   unit_price: number;
   customization_total: number;
   total_price: number;
+  // Admin-only historical locked unit cost snapshot at order creation time
+  unit_cost?: number;
+  line_cost_total?: number;
+  unit_cost_breakdown?: {
+    buying_cost: number;
+    transport_cost: number;
+    packaging_cost: number;
+    other_cost: number;
+    total_unit_cost: number;
+  };
+  cost_locked_at?: string;
   fabric_details?: {
     fabricId?: string;
     fabricSource?: string;
@@ -315,6 +333,8 @@ export interface ReadyMadeOrder {
   discount: number;
   coupon_code?: string;
   total: number;
+  // Admin-only locked total item COGS for accurate P&L
+  total_item_cost?: number;
   notes?: string;
   status_history: {
     status: ReadyMadeOrderStatus;

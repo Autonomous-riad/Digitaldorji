@@ -33,6 +33,11 @@ import { createNotificationFromOrder } from '../utils/orderStageMeta';
 import { HomepageCustomizationConfig, mergeHomepageConfig } from '../data/defaultHomepageConfig';
 import { ProductLibraries } from '../types/productStudio';
 import { useRouter } from './RouterContext';
+import {
+  AdvancePaymentRulesConfig,
+  DEFAULT_ADVANCE_PAYMENT_RULES,
+  resolveAdvancePaymentRules,
+} from '../utils/shopFabricAdvance';
 
 export type AppLanguage = 'en' | 'bn';
 export type AppRole = 'customer' | 'tailor_master';
@@ -153,6 +158,7 @@ interface TailorContextType {
     disabledAreaNoticeBn?: string;
     shopFabricAdvanceEnabled: boolean;
     shopFabricAdvancePercent: number;
+    advancePaymentRules?: AdvancePaymentRulesConfig;
     homepageCustomization?: HomepageCustomizationConfig;
   };
   updateShopSettingsState: (newSettings: Record<string, any>) => void;
@@ -558,6 +564,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     disabledAreaNoticeBn?: string;
     shopFabricAdvanceEnabled: boolean;
     shopFabricAdvancePercent: number;
+    advancePaymentRules?: AdvancePaymentRulesConfig;
     homepageCustomization?: HomepageCustomizationConfig;
   }>({
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
@@ -586,7 +593,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     disabledAreaNoticeEn: '',
     disabledAreaNoticeBn: '',
     shopFabricAdvanceEnabled: true,
-    shopFabricAdvancePercent: 50
+    shopFabricAdvancePercent: 50,
+    advancePaymentRules: {
+      shopFabric: { ...DEFAULT_ADVANCE_PAYMENT_RULES.shopFabric },
+      clothes: { ...DEFAULT_ADVANCE_PAYMENT_RULES.clothes },
+      accessories: { ...DEFAULT_ADVANCE_PAYMENT_RULES.accessories },
+    },
   });
 
   const homepageConfig = useMemo<HomepageCustomizationConfig>(
@@ -618,7 +630,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       disabledAreaNoticeEn: typeof newSettings.disabledAreaNoticeEn === 'string' ? newSettings.disabledAreaNoticeEn : prev.disabledAreaNoticeEn,
       disabledAreaNoticeBn: typeof newSettings.disabledAreaNoticeBn === 'string' ? newSettings.disabledAreaNoticeBn : prev.disabledAreaNoticeBn,
       shopFabricAdvanceEnabled: typeof newSettings.shopFabricAdvanceEnabled === 'boolean' ? newSettings.shopFabricAdvanceEnabled : prev.shopFabricAdvanceEnabled,
-      shopFabricAdvancePercent: typeof newSettings.shopFabricAdvancePercent === 'number' ? newSettings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent
+      shopFabricAdvancePercent: typeof newSettings.shopFabricAdvancePercent === 'number' ? newSettings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent,
+      advancePaymentRules: newSettings.advancePaymentRules
+        ? resolveAdvancePaymentRules({ ...prev, ...newSettings })
+        : prev.advancePaymentRules
     }));
   };
 
@@ -684,7 +699,8 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               disabledAreaNoticeEn: typeof sData.settings.disabledAreaNoticeEn === 'string' ? sData.settings.disabledAreaNoticeEn : prev.disabledAreaNoticeEn,
               disabledAreaNoticeBn: typeof sData.settings.disabledAreaNoticeBn === 'string' ? sData.settings.disabledAreaNoticeBn : prev.disabledAreaNoticeBn,
               shopFabricAdvanceEnabled: typeof sData.settings.shopFabricAdvanceEnabled === 'boolean' ? sData.settings.shopFabricAdvanceEnabled : prev.shopFabricAdvanceEnabled,
-              shopFabricAdvancePercent: typeof sData.settings.shopFabricAdvancePercent === 'number' ? sData.settings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent
+              shopFabricAdvancePercent: typeof sData.settings.shopFabricAdvancePercent === 'number' ? sData.settings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent,
+              advancePaymentRules: resolveAdvancePaymentRules({ ...prev, ...sData.settings })
             }));
           }
         }

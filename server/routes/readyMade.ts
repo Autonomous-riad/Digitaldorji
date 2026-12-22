@@ -35,6 +35,15 @@ import {
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
 import { calculateCartShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
+import {
+  computeProductCostFields,
+  getProductUnitCostBreakdown,
+  getFabricUnitCostBreakdown,
+  buildFabricCostSnapshot,
+  roundMoney,
+  stripPublicProductCosts,
+  stripPublicOrderCosts,
+} from '../lib/costAccounting';
 
 function sanitizeCoordinate(val: unknown, min: number, max: number): number | undefined {
   if (val === undefined || val === null || val === '') return undefined;
@@ -104,8 +113,10 @@ function hydrateProductWithLookup(
   const total_stock = variants.reduce((sum, v) => sum + Math.max(0, v.stock_quantity - (v.reserved_quantity || 0)), 0);
   const primary_image = images.find(img => img.is_primary)?.image_url || images[0]?.image_url || fallbackImage;
 
+  const publicProduct = stripPublicProductCosts(product);
+
   return {
-    ...product,
+    ...publicProduct,
     department,
     images,
     variants,
@@ -145,8 +156,10 @@ function hydrateProduct(product: ReadyMadeProduct, includeInactiveVariants: bool
     .reduce((sum, v) => sum + Math.max(0, v.stock_quantity - (v.reserved_quantity || 0)), 0);
   const primary_image = images.find(img => img.is_primary)?.image_url || images[0]?.image_url || fallbackImage;
 
+  const baseProduct = includeInactiveVariants ? product : stripPublicProductCosts(product);
+
   return {
-    ...product,
+    ...baseProduct,
     department,
     images,
     variants,
@@ -547,7 +560,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         return res.status(200).json({
           success: true,
           message: 'Order already created (idempotent)',
-          data: existingOrder
+          data: stripPublicOrderCosts(existingOrder)
         });
       }
     }
@@ -713,6 +726,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
     let requiresHomePickup = false;
 
     const computedItems: ReadyMadeOrderItem[] = [];
+    const costLockedAt = new Date().toISOString();
     let subtotal = 0;
     let customization_total = 0;
 
@@ -818,6 +832,14 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         subtotal += authoritativeUnitPrice * qty;
         customization_total += (clampedUnitWithCustom - authoritativeUnitPrice) * qty;
 
+        const tailoredFabBreakdown = !isOwnFabric && matchedShopFab
+          ? getFabricUnitCostBreakdown(matchedShopFab)
+          : null;
+        const tailoredUnitCost = tailoredFabBreakdown
+          ? roundMoney(tailoredFabBreakdown.totalUnitCostPerGaz * lengthGaz)
+          : 0;
+        const tailoredLineCostTotal = roundMoney(tailoredUnitCost * qty);
+
         computedItems.push({
           id: `rm-item-${Date.now()}-${idx + 1}`,
           order_id: '',
@@ -835,6 +857,20 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
           unit_price: authoritativeUnitPrice,
           customization_total: authoritativeCustomTotal,
           total_price: lineTotal,
+          unit_cost: tailoredUnitCost,
+          line_cost_total: tailoredLineCostTotal,
+          ...(tailoredFabBreakdown
+            ? {
+                unit_cost_breakdown: {
+                  buying_cost: roundMoney(tailoredFabBreakdown.buyingCostPerGaz * lengthGaz),
+                  transport_cost: roundMoney(tailoredFabBreakdown.transportCostPerGaz * lengthGaz),
+                  packaging_cost: roundMoney(tailoredFabBreakdown.packagingCostPerGaz * lengthGaz),
+                  other_cost: roundMoney(tailoredFabBreakdown.otherCostPerGaz * lengthGaz),
+                  total_unit_cost: tailoredUnitCost,
+                },
+              }
+            : {}),
+          cost_locked_at: costLockedAt,
           fabric_details: item.fabric_details,
           tailor_details: {
             ...tDetails,
@@ -879,6 +915,10 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         const lineTotal = unit * qty;
         subtotal += lineTotal;
 
+        const fabCostBreakdown = getFabricUnitCostBreakdown(fab);
+        const fabUnitCost = roundMoney(fabCostBreakdown.totalUnitCostPerGaz * yards);
+        const fabLineCostTotal = roundMoney(fabUnitCost * qty);
+
         computedItems.push({
           id: `rm-item-${Date.now()}-${idx + 1}`,
           order_id: '',
@@ -896,6 +936,16 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
           unit_price: unit,
           customization_total: 0,
           total_price: lineTotal,
+          unit_cost: fabUnitCost,
+          line_cost_total: fabLineCostTotal,
+          unit_cost_breakdown: {
+            buying_cost: roundMoney(fabCostBreakdown.buyingCostPerGaz * yards),
+            transport_cost: roundMoney(fabCostBreakdown.transportCostPerGaz * yards),
+            packaging_cost: roundMoney(fabCostBreakdown.packagingCostPerGaz * yards),
+            other_cost: roundMoney(fabCostBreakdown.otherCostPerGaz * yards),
+            total_unit_cost: fabUnitCost,
+          },
+          cost_locked_at: costLockedAt,
           fabric_details: {
             ...item.fabric_details,
             fabricId: fab.id,
@@ -949,6 +999,10 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
           ? '/images/accessories/wallet.jpg'
           : '/images/ready-made/panjabi-front.jpg';
 
+      const prodCost = getProductUnitCostBreakdown(product);
+      const rmUnitCost = prodCost.total_unit_cost;
+      const rmLineCostTotal = roundMoney(rmUnitCost * qty);
+
       computedItems.push({
         id: `rm-item-${Date.now()}-${idx + 1}`,
         order_id: '',
@@ -966,7 +1020,17 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         quantity: qty,
         unit_price: unit,
         customization_total: customTotal,
-        total_price: lineTotal
+        total_price: lineTotal,
+        unit_cost: rmUnitCost,
+        line_cost_total: rmLineCostTotal,
+        unit_cost_breakdown: {
+          buying_cost: prodCost.buying_cost,
+          transport_cost: prodCost.transport_cost,
+          packaging_cost: prodCost.packaging_cost,
+          other_cost: prodCost.other_cost,
+          total_unit_cost: prodCost.total_unit_cost,
+        },
+        cost_locked_at: costLockedAt
       });
     }
 
@@ -1171,12 +1235,13 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       ? payment_method
       : 'cod';
 
-    // Authoritative Shop-Fabric Advance Payment Enforcement for Pure & Mixed Cart Orders
+    // Authoritative Multi-Division Advance Payment Enforcement for Pure & Mixed Cart Orders
     const codCheckForAdvance = evaluateCodEligibility(district, settings.codAllowedDistricts);
     const advanceCalc = calculateCartShopFabricAdvance({
       items: computedItems,
       grandTotal: total,
       discount,
+      deliveryFee: delivery_fee,
       settings,
       isCodAllowedInDistrict: codCheckForAdvance.allowed,
     });
@@ -1184,9 +1249,10 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
     if (advanceCalc.advanceRequired && allowedPaymentMethod === 'cod') {
       return res.status(400).json({
         success: false,
-        message: `Orders with Shop-Fabric tailoring require a ${advanceCalc.percent}% online advance payment (৳${advanceCalc.advanceAmount}) before cutting. Please pay the advance or 100% online.`,
-        messageBn: `দোকানের ফেব্রিক দিয়ে সেলাই আইটেম থাকায় কাটিং শুরু করার আগে ${advanceCalc.percent}% (৳${advanceCalc.advanceAmount}) অগ্রিম অনলাইন পেমেন্ট বাধ্যতামূলক।`,
+        message: advanceCalc.errorEn,
+        messageBn: advanceCalc.errorBn,
         code: 'ADVANCE_PAYMENT_REQUIRED',
+        advanceMode: advanceCalc.mode,
         advancePercent: advanceCalc.percent,
         advanceAmount: advanceCalc.advanceAmount,
         remainingCodAmount: advanceCalc.remainingCodAmount,
@@ -1240,6 +1306,9 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       discount,
       coupon_code: appliedCouponCode,
       total,
+      total_item_cost: roundMoney(
+        computedItems.reduce((sum, ci) => sum + (Number(ci.line_cost_total) || 0), 0)
+      ),
       advance_option: resolvedAdvanceOption,
       ...(advanceCalc.advanceRequired ? { advance_percent: advanceCalc.percent } : {}),
       advance_paid: 0,
@@ -1460,6 +1529,16 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
             discountAmount: 0,
             grandTotal: item.total_price,
             quantity: item.quantity,
+            ...(isShopFab && shopFabId
+              ? (() => {
+                  const snap = buildFabricCostSnapshot(
+                    data.fabrics_catalog?.find((f: any) => f.id === shopFabId),
+                    usedGaz,
+                    costLockedAt
+                  );
+                  return snap ? { fabricCostSnapshot: snap, totalItemCost: snap.totalFabricCost } : {};
+                })()
+              : { totalItemCost: 0 }),
             paymentMethod: allowedPaymentMethod,
             paymentStatus: allowedPaymentMethod === 'cod' ? 'pay_on_delivery' : 'pending',
             currentStage: workshopStage,
@@ -1535,7 +1614,7 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       success: true,
       message: 'Order created successfully',
       data: {
-        ...newOrder,
+        ...stripPublicOrderCosts(newOrder),
         childTailoringOrders: createdChildSummaries
       }
     });
@@ -1607,7 +1686,7 @@ router.get('/orders/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res
       }
     }
 
-    res.json({ success: true, data: order });
+    res.json({ success: true, data: isStaffOrAdmin ? order : stripPublicOrderCosts(order) });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -1689,6 +1768,11 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
       return res.status(400).json({ success: false, message: 'Invalid primary image URL protocol' });
     }
 
+    const costValidation = computeProductCostFields(payload);
+    if (!costValidation.ok) {
+      return res.status(400).json({ success: false, message: costValidation.error });
+    }
+
     const newProduct: ReadyMadeProduct = {
       id,
       slug,
@@ -1705,6 +1789,7 @@ router.post('/admin/products', requirePermission('readyMade', 'create'), (req: R
       care_instructions_bn: payload.care_instructions_bn || '',
       base_price: basePrice,
       sale_price: salePrice,
+      ...costValidation.fields,
       status: payload.status || 'published',
       featured: Boolean(payload.featured),
       rating: payload.rating || 5.0,
@@ -1866,6 +1951,11 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
       return res.status(400).json({ success: false, message: 'Invalid primary image URL protocol' });
     }
 
+    const costValidation = computeProductCostFields(payload, existing);
+    if (!costValidation.ok) {
+      return res.status(400).json({ success: false, message: costValidation.error });
+    }
+
     let updatedProduct: ReadyMadeProduct | null = null;
 
     db.mutate(data => {
@@ -1890,6 +1980,7 @@ router.put('/admin/products/:id', requirePermission('readyMade', 'edit'), (req: 
         care_instructions_bn: payload.care_instructions_bn ?? current.care_instructions_bn,
         base_price: effectiveBasePrice,
         sale_price: effectiveSalePrice ?? null,
+        ...costValidation.fields,
         status: payload.status ?? current.status,
         featured: payload.featured !== undefined ? Boolean(payload.featured) : current.featured,
         delivery_time_days: payload.delivery_time_days ?? current.delivery_time_days,

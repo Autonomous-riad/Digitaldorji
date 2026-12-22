@@ -25,6 +25,8 @@ import {
   Scissors,
   Layers,
   Shirt,
+  Briefcase,
+  Package,
   Wallet,
   CreditCard,
   Search,
@@ -234,6 +236,12 @@ export const AdminReports: React.FC = () => {
   };
 
   const summary = data?.summary || {};
+  const itemCostBreakdown = data?.itemCostBreakdown || {
+    fabricCost: 0,
+    clothesCost: 0,
+    accessoriesCost: 0,
+    missingCostItemsCount: 0
+  };
   const divisionBreakdown = data?.divisionBreakdown || [];
   const paymentMethodBreakdown = data?.paymentMethodBreakdown || [];
   const expenses = data?.expenses || [];
@@ -260,8 +268,12 @@ export const AdminReports: React.FC = () => {
     TIMEFRAME_OPTIONS.find((item) => item.id === timeframe) || TIMEFRAME_OPTIONS[2];
 
   const activeSales = summary.activeRevenue ?? 0;
+  const activeItemCost = summary.activeItemCost ?? 0;
+  const activeGrossProfit = summary.activeGrossProfit ?? activeSales - activeItemCost;
   const activeExpenses = summary.activeExpenses ?? 0;
-  const activeProfit = summary.activeProfit ?? activeSales - activeExpenses;
+  const activeProfit = summary.activeProfit ?? activeGrossProfit - activeExpenses;
+  const netMarginPct =
+    activeSales > 0 ? Math.round((activeProfit / activeSales) * 1000) / 10 : 0;
   const activeOrdersCount = summary.activeOrders ?? 0;
   const activeCollected = summary.activeCollected ?? 0;
   const activeDue = summary.activeDue ?? 0;
@@ -299,17 +311,35 @@ export const AdminReports: React.FC = () => {
       [],
       [t('Financial Summary (BDT)', 'আর্থিক সারসংক্ষেপ (টাকা)')],
       [t('Active Sales Revenue', 'নির্বাচিত সময়ের বিক্রি'), activeSales],
+      [t('Item Buying & Landed Cost (COGS)', 'পণ্য ও কাপড়ের ক্রয়খরচ (COGS)'), activeItemCost],
+      [t('  - Fabrics COGS', '  - কাপড়ের ক্রয়খরচ'), itemCostBreakdown.fabricCost || 0],
+      [t('  - Ready-Made Clothes COGS', '  - রেডিমেড পোশাকের ক্রয়খরচ'), itemCostBreakdown.clothesCost || 0],
+      [t('  - Accessories COGS', '  - অ্যাক্সেসরিজের ক্রয়খরচ'), itemCostBreakdown.accessoriesCost || 0],
+      [t('Gross Profit (Sales - Item Cost)', 'গ্রস লাভ (বিক্রি - ক্রয়খরচ)'), activeGrossProfit],
+      [t('Workshop Expenses', 'ওয়ার্কশপ ও অন্যান্য খরচ'), activeExpenses],
+      [t('Net Profit / Loss', 'নিট লাভ / লোকসান'), activeProfit],
       [t('Collected (Paid + Advance)', 'আদায়কৃত টাকা'), activeCollected],
       [t('Balance Due', 'বকেয়া টাকা'), activeDue],
-      [t('Expenses', 'মোট খরচ'), activeExpenses],
-      [t('Net Profit', 'নিট লাভ'), activeProfit],
       [t('Orders Count', 'অর্ডার সংখ্যা'), activeOrdersCount],
       [t('All-Time Total Sales', 'সর্বমোট বিক্রি'), summary.totalRevenue || 0],
-      [t('All-Time Net Profit', 'সর্বমোট নিট লাভ'), summary.netProfit || 0],
+      [t('All-Time Item Cost (COGS)', 'সর্বমোট ক্রয়খরচ'), summary.totalItemCost || 0],
+      [t('All-Time Net Profit / Loss', 'সর্বমোট নিট লাভ / লোকসান'), summary.netProfit || 0],
       [],
-      [t('3 Business Divisions Breakdown', '৩টি ব্যবসায়িক বিভাগ অনুযায়ী বিক্রি')],
-      [t('Division', 'বিভাগ'), t('Orders', 'অর্ডার'), t('Revenue (BDT)', 'আয় (টাকা)')],
-      ...divisionBreakdown.map((d: any) => [t(d.nameEn, d.nameBn), d.ordersCount, d.revenue]),
+      [t('4 Business Divisions Profit & Loss', '৪টি ব্যবসায়িক বিভাগ অনুযায়ী লাভ-ক্ষতি')],
+      [
+        t('Division', 'বিভাগ'),
+        t('Orders', 'অর্ডার'),
+        t('Revenue (BDT)', 'আয় (টাকা)'),
+        t('Item Cost (BDT)', 'ক্রয়খরচ (টাকা)'),
+        t('Gross Profit (BDT)', 'গ্রস লাভ (টাকা)')
+      ],
+      ...divisionBreakdown.map((d: any) => [
+        t(d.nameEn, d.nameBn),
+        d.ordersCount,
+        d.revenue,
+        d.itemCost || 0,
+        d.grossProfit ?? (d.revenue || 0) - (d.itemCost || 0)
+      ]),
       [],
       [t('Payment Method Breakdown', 'পেমেন্ট মাধ্যম অনুযায়ী হিসাব')],
       [
@@ -515,96 +545,147 @@ export const AdminReports: React.FC = () => {
             </div>
           </div>
 
-          {/* Primary Financial KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6]">
-              <div className="flex items-center justify-between text-[#475569] text-xs font-semibold">
-                <span>
+          {/* Primary Financial P&L KPI Cards (Mobile-First 1 -> 2 -> 4 Grid) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5 sm:gap-4">
+            {/* 1. Sales Revenue */}
+            <div className="p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] min-w-0">
+              <div className="flex items-center justify-between gap-2 text-[#475569] text-xs font-semibold">
+                <span className="truncate">
                   {t('Sales Revenue', 'মোট বিক্রি')} ({t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
                 </span>
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
                   <TrendingUp className="w-4 h-4" />
                 </div>
               </div>
-              <div className="mt-3">
-                <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-[#0F172A] block">
+              <div className="mt-2.5">
+                <span className="text-2xl font-bold font-mono tabular-nums text-[#0F172A] block truncate">
                   {fmtMoney(activeSales)}
                 </span>
-                <div className="text-xs text-[#475569] font-medium mt-1.5 flex items-center gap-1.5 flex-wrap">
-                  <span className="text-emerald-700 font-semibold">
-                    {t('Collected', 'আদায়')}: {fmtMoney(activeCollected)}
+                <div className="text-[11px] text-[#475569] font-medium mt-1.5 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap">
+                  <span className="text-emerald-700 font-semibold font-mono tabular-nums">
+                    {t('Paid', 'আদায়')}: {fmtMoney(activeCollected)}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span className={activeDue > 0 ? 'text-[#B45309] font-semibold' : ''}>
+                  <span className={`font-mono tabular-nums ${activeDue > 0 ? 'text-[#B45309] font-semibold' : ''}`}>
                     {t('Due', 'বকেয়া')}: {fmtMoney(activeDue)}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    {fmtNum(activeOrdersCount)} {t('orders', 'টি অর্ডার')}
+                    {fmtNum(activeOrdersCount)} {t('orders', 'টি')}
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6]">
-              <div className="flex items-center justify-between text-[#475569] text-xs font-semibold">
-                <span>
-                  {t('Expenses', 'মোট খরচ')} ({t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
+            {/* 2. Item Cost (COGS) */}
+            <div className="p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] min-w-0">
+              <div className="flex items-center justify-between gap-2 text-[#475569] text-xs font-semibold">
+                <span className="truncate">
+                  {t('Item Cost (COGS)', 'পণ্যের ক্রয়খরচ')} ({t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
                 </span>
-                <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-800 flex items-center justify-center shrink-0">
+                  <Package className="w-4 h-4" />
+                </div>
+              </div>
+              <div className="mt-2.5">
+                <span className="text-2xl font-bold font-mono tabular-nums text-amber-900 block truncate">
+                  {fmtMoney(activeItemCost)}
+                </span>
+                <div className="text-[11px] text-[#475569] font-medium mt-1.5 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap font-mono tabular-nums">
+                  <span>{t('Fab', 'কাপড়')}: {fmtMoney(itemCostBreakdown.fabricCost || 0)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t('Clothes', 'পোশাক')}: {fmtMoney(itemCostBreakdown.clothesCost || 0)}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t('Acc', 'অ্যাক্সে.')}: {fmtMoney(itemCostBreakdown.accessoriesCost || 0)}</span>
+                </div>
+                {itemCostBreakdown.missingCostItemsCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/admin/products?tab=fabrics')}
+                    className="mt-1.5 text-[11px] font-semibold text-amber-800 hover:underline cursor-pointer block text-left"
+                  >
+                    {fmtNum(itemCostBreakdown.missingCostItemsCount)}{' '}
+                    {t('sold item(s) missing cost — Set costs', 'টি বিক্রিত পণ্যের ক্রয়খরচ সেট নেই — সেট করুন')}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* 3. Workshop Expenses */}
+            <div className="p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] min-w-0">
+              <div className="flex items-center justify-between gap-2 text-[#475569] text-xs font-semibold">
+                <span className="truncate">
+                  {t('Workshop Expenses', 'ওয়ার্কশপ খরচ')} ({t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
+                </span>
+                <div className="w-8 h-8 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
                   <TrendingDown className="w-4 h-4" />
                 </div>
               </div>
-              <div className="mt-3">
-                <span className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-rose-700 block">
+              <div className="mt-2.5">
+                <span className="text-2xl font-bold font-mono tabular-nums text-rose-700 block truncate">
                   {fmtMoney(activeExpenses)}
                 </span>
-                <div className="text-xs text-[#475569] font-medium mt-1.5 flex items-center gap-1.5 flex-wrap">
+                <div className="text-[11px] text-[#475569] font-medium mt-1.5 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap">
                   <span>
                     {fmtNum(expenses.length)} {t('vouchers', 'টি ভাউচার')}
                   </span>
                   <span aria-hidden="true">·</span>
-                  <span>
+                  <span className="font-mono tabular-nums">
                     {t('All-time', 'সর্বমোট')}: {fmtMoney(summary.totalExpenses || 0)}
                   </span>
                 </div>
               </div>
             </div>
 
-            <div className="p-4 sm:p-5 bg-[#1E293B] text-[#FCFBF8] rounded-2xl border border-[#334155]">
-              <div className="flex items-center justify-between text-[#CBD5E1] text-xs font-semibold">
-                <span>
-                  {t('Net Profit', 'নিট লাভ')} ({t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
+            {/* 4. Net Profit / Loss */}
+            <div className="p-4 sm:p-5 bg-[#1E293B] text-[#FCFBF8] rounded-2xl border border-[#334155] min-w-0">
+              <div className="flex items-center justify-between gap-2 text-[#CBD5E1] text-xs font-semibold">
+                <span className="truncate">
+                  {activeProfit >= 0 ? t('Net Profit', 'নিট লাভ') : t('Net Loss', 'নিট লোকসান')} (
+                  {t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)})
                 </span>
-                <div className="w-8 h-8 rounded-xl bg-[#FCFBF8] text-[#0F172A] flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-[#FCFBF8] text-[#0F172A] flex items-center justify-center shrink-0">
                   <Wallet className="w-4 h-4" />
                 </div>
               </div>
-              <div className="mt-3">
+              <div className="mt-2.5">
                 <span
-                  className={`text-2xl sm:text-3xl font-bold font-mono tabular-nums block ${
+                  className={`text-2xl font-bold font-mono tabular-nums block truncate ${
                     activeProfit >= 0 ? 'text-emerald-300' : 'text-rose-300'
                   }`}
                 >
-                  {activeProfit >= 0 ? '+' : ''}
-                  {fmtMoney(activeProfit)}
+                  {activeProfit >= 0 ? '+' : '−'}
+                  {fmtMoney(Math.abs(activeProfit))}
                 </span>
-                <span className="block text-xs text-[#CBD5E1] font-medium mt-1.5">
-                  {t('All-Time Net Profit', 'সর্বমোট নিট লাভ')}: {fmtMoney(summary.netProfit || 0)}
-                </span>
+                <div className="text-[11px] text-[#CBD5E1] font-medium mt-1.5 space-y-0.5 font-mono tabular-nums">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{t('Gross Profit', 'গ্রস লাভ')}:</span>
+                    <span className="font-semibold text-[#FCFBF8]">
+                      {activeGrossProfit >= 0 ? '+' : '−'}
+                      {fmtMoney(Math.abs(activeGrossProfit))}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{t('Margin', 'মার্জিন')}:</span>
+                    <span className={activeProfit >= 0 ? 'text-emerald-300 font-semibold' : 'text-rose-300 font-semibold'}>
+                      {netMarginPct >= 0 ? '+' : '−'}
+                      {fmtNum(Math.abs(netMarginPct))}%
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* 3 Business Divisions + Payment Method Breakdown */}
+          {/* 4 Business Divisions P&L + Payment Method Breakdown */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div className="bg-[#FCFBF8] p-4 sm:p-5 rounded-2xl border border-[#DCE0E6] space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
                   <DollarSign className="w-4 h-4 text-[#334155]" />
-                  <span>{t('Sales by Business Division', '৩টি ব্যবসায়িক বিভাগ অনুযায়ী বিক্রি')}</span>
+                  <span>{t('Profit & Loss by Business Division', '৪টি বিভাগ অনুযায়ী আয়, খরচ ও লাভ')}</span>
                 </h2>
-                <span className="text-[11px] text-[#475569] font-medium">
+                <span className="text-[11px] text-[#475569] font-medium shrink-0">
                   {t(activeTimeframeMeta.labelEn, activeTimeframeMeta.labelBn)}
                 </span>
               </div>
@@ -616,28 +697,45 @@ export const AdminReports: React.FC = () => {
                       ? Scissors
                       : div.key === 'fabric_and_tailoring'
                       ? Layers
+                      : div.key === 'accessories'
+                      ? Briefcase
                       : Shirt;
-                  const sharePct =
-                    activeSales > 0 ? Math.round(((Number(div.revenue) || 0) / activeSales) * 100) : 0;
+                  const divRev = Number(div.revenue) || 0;
+                  const divCost = Number(div.itemCost) || 0;
+                  const divGross = div.grossProfit !== undefined ? Number(div.grossProfit) : divRev - divCost;
+                  const divMargin = divRev > 0 ? Math.round((divGross / divRev) * 100) : 0;
+                  const sharePct = activeSales > 0 ? Math.round((divRev / activeSales) * 100) : 0;
 
                   return (
-                    <div key={div.key} className="py-3 flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-8 h-8 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[#1E293B] flex items-center justify-center shrink-0">
-                          <DivIcon className="w-4 h-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <span className="text-xs sm:text-sm font-bold text-[#0F172A] block truncate">
-                            {t(div.nameEn, div.nameBn)}
+                    <div key={div.key} className="py-3 space-y-1.5">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-8 h-8 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[#1E293B] flex items-center justify-center shrink-0">
+                            <DivIcon className="w-4 h-4" />
                           </span>
-                          <span className="text-[11px] text-[#475569] block">
-                            {fmtNum(div.ordersCount)} {t('orders', 'টি অর্ডার')} · {fmtNum(sharePct)}%
-                          </span>
+                          <div className="min-w-0">
+                            <span className="text-xs sm:text-sm font-bold text-[#0F172A] block truncate">
+                              {t(div.nameEn, div.nameBn)}
+                            </span>
+                            <span className="text-[11px] text-[#475569] block">
+                              {fmtNum(div.ordersCount)} {t('orders', 'টি অর্ডার')} · {fmtNum(sharePct)}%
+                            </span>
+                          </div>
                         </div>
+                        <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-[#0F172A] shrink-0">
+                          {fmtMoney(divRev)}
+                        </span>
                       </div>
-                      <span className="text-sm sm:text-base font-bold font-mono tabular-nums text-[#0F172A] shrink-0">
-                        {fmtMoney(div.revenue || 0)}
-                      </span>
+                      <div className="pl-10 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
+                        <span className="text-[#475569]">
+                          {t('Item Cost', 'ক্রয়খরচ')}: <strong className="text-[#334155]">{fmtMoney(divCost)}</strong>
+                        </span>
+                        <span className={`font-semibold ${divGross >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                          {divGross >= 0 ? t('Gross Profit', 'গ্রস লাভ') : t('Loss', 'লোকসান')}{' '}
+                          {divGross >= 0 ? '+' : '−'}
+                          {fmtMoney(Math.abs(divGross))} ({fmtNum(divMargin)}%)
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
@@ -704,8 +802,14 @@ export const AdminReports: React.FC = () => {
                 </h2>
                 <p className="text-xs text-[#475569] mt-0.5">
                   {t(
-                    'Fabric purchases, tailor wages, courier charges, and shop rent for the selected timeframe.',
-                    'নির্বাচিত সময়ের কাপড় ক্রয়, কারিগর মজুরি, কুরিয়ার ও দোকান ভাড়ার বিস্তারিত হিসাব।'
+                    'Tailor wages, shop rent, utilities, and general overheads for the selected timeframe.',
+                    'নির্বাচিত সময়ের কারিগর মজুরি, দোকান ভাড়া, বিদ্যুৎ ও সাধারণ খরচের খাতা।'
+                  )}
+                </p>
+                <p className="text-[11px] text-[#475569] bg-[#F6F4EF] border border-[#DCE0E6] rounded-lg px-2.5 py-1.5 mt-2">
+                  {t(
+                    'Note: Per-item buying, transport & packaging costs for Fabrics, Clothes, and Accessories are deducted automatically above via Shop Products. Avoid logging the same item purchase twice here.',
+                    'নোট: কাপড়, রেডিমেড পোশাক ও অ্যাক্সেসরিজের ক্রয় ও আনুষঙ্গিক খরচ উপরে স্বয়ংক্রিয়ভাবে বাদ দেওয়া হয়। দ্বৈত হিসাব এড়াতে একই পণ্যের ক্রয়খরচ এখানে আবার লিখবেন না।'
                   )}
                 </p>
               </div>

@@ -256,33 +256,33 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
               }}
             >
               <div
-                className={`px-3 sm:px-11 py-2 sm:py-2.5 ${
-                  slideCount > 1 && config.showDots ? 'pb-4.5 sm:pb-4.5' : ''
-                } flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3`}
+                className={`px-3 sm:px-11 lg:px-14 py-2 sm:py-2.5 lg:py-9 lg:min-h-[148px] ${
+                  slideCount > 1 && config.showDots ? 'pb-4.5 sm:pb-4.5 lg:pb-10' : ''
+                } flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 lg:gap-6`}
               >
                 {/* Left: Category Tag + Message */}
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <div className="min-w-0 flex-1 space-y-0.5 lg:space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-x-2 lg:gap-x-2.5 gap-y-0.5">
                     {badgeText && (
                       <span
                         style={{
                           backgroundColor: slide.badgeBgColor,
                           color: slide.badgeTextColor,
                         }}
-                        className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold tracking-wide whitespace-nowrap shrink-0"
+                        className="inline-flex items-center px-2 lg:px-2.5 py-0.5 lg:py-1 rounded-md text-xs font-bold tracking-wide whitespace-nowrap shrink-0"
                       >
                         {badgeText}
                       </span>
                     )}
                     <p
                       style={headingFontStyle}
-                      className="text-sm sm:text-base font-bold leading-snug text-pretty"
+                      className="text-sm sm:text-base lg:text-xl font-bold leading-snug text-pretty"
                     >
                       {titleText}
                     </p>
                   </div>
                   {subtitleText && (
-                    <p className="hidden sm:block text-xs font-medium opacity-85 leading-snug truncate">
+                    <p className="hidden sm:block text-xs lg:text-sm font-medium opacity-85 leading-snug truncate">
                       {subtitleText}
                     </p>
                   )}
@@ -306,7 +306,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
                           backgroundColor: slide.ctaBgColor,
                           color: slide.ctaTextColor,
                         }}
-                        className="min-h-[34px] px-3 sm:px-3.5 py-1 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[34px] lg:min-h-[42px] px-3 sm:px-3.5 lg:px-5 py-1 lg:py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <span>{ctaText}</span>
                         <ArrowRight className="w-3.5 h-3.5 shrink-0" />
@@ -362,9 +362,9 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
               goPrev();
             }}
             aria-label={t('Previous banner', 'আগের ব্যানার')}
-            className="hidden sm:flex absolute left-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-lg bg-black/15 hover:bg-black/30 text-current items-center justify-center transition-colors cursor-pointer"
+            className="hidden sm:flex absolute left-2 lg:left-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 lg:w-9 lg:h-9 rounded-lg bg-black/15 hover:bg-black/30 text-current items-center justify-center transition-colors cursor-pointer"
           >
-            <ChevronLeft className="w-4 h-4" />
+            <ChevronLeft className="w-4 h-4 lg:w-5 lg:h-5" />
           </button>
           <button
             type="button"
@@ -373,9 +373,9 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
               goNext(true);
             }}
             aria-label={t('Next banner', 'পরের ব্যানার')}
-            className="hidden sm:flex absolute right-2 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-lg bg-black/15 hover:bg-black/30 text-current items-center justify-center transition-colors cursor-pointer"
+            className="hidden sm:flex absolute right-2 lg:right-3 top-1/2 -translate-y-1/2 z-10 w-7 h-7 lg:w-9 lg:h-9 rounded-lg bg-black/15 hover:bg-black/30 text-current items-center justify-center transition-colors cursor-pointer"
           >
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-4 h-4 lg:w-5 lg:h-5" />
           </button>
         </>
       )}
@@ -383,7 +383,7 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
       {/* Slide Indicator Dots */}
       {slideCount > 1 && config.showDots && (
         <div
-          className="absolute bottom-0.5 inset-x-0 z-10 flex items-center justify-center gap-1.5 pointer-events-auto"
+          className="absolute bottom-0.5 lg:bottom-2.5 inset-x-0 z-10 flex items-center justify-center gap-1.5 pointer-events-auto"
           role="tablist"
           aria-label={t('Choose promotional slide', 'প্রমোশনাল স্লাইড নির্বাচন করুন')}
         >

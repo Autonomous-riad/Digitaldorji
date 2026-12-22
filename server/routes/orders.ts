@@ -22,6 +22,7 @@ import { calculateDirectShopFabricAdvance } from '../../src/utils/shopFabricAdva
 import { renderSmsTemplate } from '../lib/smsTemplates';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
 import { mapReadyMadeStatusToStage } from '../../src/utils/orderStageMeta';
+import { buildFabricCostSnapshot, stripPublicOrderCosts } from '../lib/costAccounting';
 
 export const ordersRouter = Router();
 
@@ -715,20 +716,22 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   const allowedPaymentMethods = new Set(['cod', 'pay_after_pickup', 'sslcommerz', 'bkash', 'nagad', 'rocket', 'card']);
   const resolvedPaymentMethod = allowedPaymentMethods.has(orderData.paymentMethod) ? orderData.paymentMethod : 'cod';
 
-  // Authoritative Shop-Fabric Advance Payment Enforcement
+  // Authoritative Advance Payment Enforcement (Delivery Charge, Percentage, or Fixed Amount)
   const delivCodEligibility = evaluateCodEligibility(delivDistrict, settings.codAllowedDistricts);
   const advanceCalc = calculateDirectShopFabricAdvance({
     isShopFabric,
     grandTotal: resolvedGrandTotal,
+    deliveryFee: resolvedDoorstepPickupFee,
     settings,
     isCodAllowedInDistrict: delivCodEligibility.allowed,
   });
 
   if (advanceCalc.advanceRequired && (resolvedPaymentMethod === 'cod' || resolvedPaymentMethod === 'pay_after_pickup')) {
     return res.status(400).json({
-      error: `Shop-fabric tailoring orders require a ${advanceCalc.percent}% online advance payment (৳${advanceCalc.advanceAmount}) before cutting. Please pay the advance or 100% online.`,
-      errorBn: `দোকানের ফেব্রিক দিয়ে সেলাই অর্ডারে কাটিং শুরু করার আগে ${advanceCalc.percent}% (৳${advanceCalc.advanceAmount}) অগ্রিম অনলাইন পেমেন্ট বাধ্যতামূলক। অনুগ্রহ করে অগ্রিম অথবা ১০০% অনলাইন পেমেন্ট বেছে নিন।`,
+      error: advanceCalc.errorEn,
+      errorBn: advanceCalc.errorBn,
       code: 'ADVANCE_PAYMENT_REQUIRED',
+      advanceMode: advanceCalc.mode,
       advancePercent: advanceCalc.percent,
       advanceAmount: advanceCalc.advanceAmount,
       remainingCodAmount: advanceCalc.remainingCodAmount,
@@ -759,6 +762,13 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       ? 'pay_on_delivery'
       : 'pending';
 
+  // Lock authoritative shop-fabric landed cost snapshot at order creation time
+  const orderCreatedIso = new Date().toISOString();
+  const lockedFabricCostSnapshot =
+    isShopFabric && catalogFabric
+      ? buildFabricCostSnapshot(catalogFabric, requiredGaz, orderCreatedIso)
+      : undefined;
+
   // Create unified order record
   const newOrder = {
     id: orderId,
@@ -769,7 +779,7 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     customerName: fullName,
     customerPhone: phone,
     customerEmail: req.user?.email || orderData.customerEmail || '',
-    createdAt: new Date().toISOString(),
+    createdAt: orderCreatedIso,
     garment: orderData.garment,
     gender: orderData.gender || orderData.garment.gender || 'women',
     measurementMethod: orderData.measurementMethod || 'custom_manual',
@@ -802,6 +812,12 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     discountAmount: resolvedDiscountAmount,
     appliedPromoCode: resolvedPromoCode,
     grandTotal: resolvedGrandTotal,
+    ...(lockedFabricCostSnapshot
+      ? {
+          fabricCostSnapshot: lockedFabricCostSnapshot,
+          totalItemCost: lockedFabricCostSnapshot.totalFabricCost,
+        }
+      : { totalItemCost: 0 }),
 
     // Payment details (online orders always start pending until gateway validation)
     paymentMethod: resolvedPaymentMethod,
@@ -1041,7 +1057,7 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     message: 'Tailoring order placed successfully',
     orderNumber: newOrder.orderNumber,
     orderId: newOrder.id,
-    order: newOrder,
+    order: stripPublicOrderCosts(newOrder),
     isGuest
   });
 }
@@ -1386,7 +1402,7 @@ function handleTrackOrder(req: Request, res: Response) {
   // Return tracked order details with current stage, milestone history, and concierge info
   res.json({
     found: true,
-    order: matchedOrder
+    order: stripPublicOrderCosts(matchedOrder)
   });
 }
 
@@ -1459,7 +1475,7 @@ ordersRouter.get('/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res:
 
   // 1. Isolated fictional demo orders are accessible for interactive simulation
   if (targetOrder.isDemo || targetOrder.isFictionalDemo || (targetOrder.orderNumber && targetOrder.orderNumber.startsWith('DEMO-'))) {
-    return res.json({ success: true, order: targetOrder, isDemo: true, isReadyMade: !!rmOrder });
+    return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isDemo: true, isReadyMade: !!rmOrder });
   }
 
   // 2. Authorized Admin or Staff can view any order
@@ -1470,19 +1486,19 @@ ordersRouter.get('/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res:
   // 3. Authenticated customer who owns this order
   const orderUserId = targetOrder.userId || targetOrder.customer_id;
   if (req.user && orderUserId && req.user.id === orderUserId) {
-    return res.json({ success: true, order: targetOrder, isReadyMade: !!rmOrder });
+    return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isReadyMade: !!rmOrder });
   }
 
   // 4. Authenticated customer whose registered phone matches
   const targetPhone = targetOrder.customerPhone || targetOrder.pickupAddress?.phone || targetOrder.customer_phone || '';
   if (req.user && req.user.phone && phonesMatchStrict(req.user.phone, targetPhone)) {
-    return res.json({ success: true, order: targetOrder, isReadyMade: !!rmOrder });
+    return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isReadyMade: !!rmOrder });
   }
 
   // 5. Unauthenticated guest or phone-based verification (strict full phone match)
   const providedPhone = String(req.query.phone || req.headers['x-order-phone'] || '');
   if (phonesMatchStrict(providedPhone, targetPhone)) {
-    return res.json({ success: true, order: targetOrder, isReadyMade: !!rmOrder });
+    return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isReadyMade: !!rmOrder });
   }
 
   // Privacy protection: Unauthenticated guest without valid matching phone is blocked!

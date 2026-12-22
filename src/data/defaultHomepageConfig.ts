@@ -646,6 +646,14 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
         targetType: 'clothes',
         visible: true,
       },
+      {
+        id: 'tab_accessories',
+        labelEn: 'Accessories',
+        labelBn: 'অ্যাক্সেসরিজ',
+        icon: 'briefcase',
+        targetType: 'accessories',
+        visible: true,
+      },
     ],
   },
   sections: [

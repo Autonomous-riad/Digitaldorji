@@ -25,7 +25,19 @@ import {
   sanitizeDisabledLocalZoneIds,
   sanitizeDisabledAreaNotice,
 } from '../../src/utils/areaAvailability';
-import { sanitizeShopFabricAdvancePercent } from '../../src/utils/shopFabricAdvance';
+import {
+  ADVANCE_RULE_DIVISIONS,
+  resolveAdvancePaymentRules,
+  sanitizeAdvanceFixedAmount,
+  sanitizeAdvanceMode,
+  sanitizeShopFabricAdvancePercent,
+} from '../../src/utils/shopFabricAdvance';
+import {
+  computeFabricCostFields,
+  getFabricUnitCostBreakdown,
+  getProductUnitCostBreakdown,
+  roundMoney,
+} from '../lib/costAccounting';
 
 export const adminRouter = Router();
 
@@ -1495,12 +1507,22 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       ? rawTimeframe
       : 'lifetime';
 
-  // Unified list of top-level revenue-bearing orders across all 3 divisions (excluding cancelled/returned/refunded)
+  const fabricsById = new Map<string, any>(
+    (data.fabrics_catalog || []).map((f: any) => [f.id, f])
+  );
+  const productsById = new Map<string, any>(
+    (data.ready_made_products || []).map((p: any) => [p.id, p])
+  );
+
+  type DivisionKey = 'custom_own_fabric' | 'fabric_and_tailoring' | 'ready_made' | 'accessories';
+
+  // Unified list of top-level revenue-bearing orders across all 4 divisions (excluding cancelled/returned/refunded)
   const unifiedOrders = [
     ...topLevelBespoke.map((o: any) => {
-      const div =
-        o.orderType ||
-        (o.fabricDetails?.fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric');
+      const div: DivisionKey =
+        o.orderType === 'fabric_and_tailoring' || o.fabricDetails?.fabricSource === 'shop_fabric'
+          ? 'fabric_and_tailoring'
+          : 'custom_own_fabric';
       const amount = Math.max(0, Number(o.grandTotal ?? o.total ?? 0) || 0);
       const paymentStatus = String(o.paymentStatus || 'pending').toLowerCase();
       const verified = isVerifiedPaymentStatus(paymentStatus);
@@ -1513,15 +1535,41 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       const balanceDue = verified ? 0 : Math.max(0, amount - advancePaid);
       const stage = normalizeStage(o.currentStage || o.status);
 
+      let fabricCost = 0;
+      let missingCostCount = 0;
+      if (div === 'fabric_and_tailoring') {
+        if (typeof o.fabricCostSnapshot?.totalFabricCost === 'number' && Number.isFinite(o.fabricCostSnapshot.totalFabricCost)) {
+          fabricCost = roundMoney(Math.max(0, o.fabricCostSnapshot.totalFabricCost));
+        } else if (typeof o.totalItemCost === 'number' && Number.isFinite(o.totalItemCost)) {
+          fabricCost = roundMoney(Math.max(0, o.totalItemCost));
+        } else {
+          const fabId = o.fabricDetails?.selectedShopFabricId || o.fabricDetails?.fabricId;
+          const fab = fabId ? fabricsById.get(fabId) : undefined;
+          const yards = Math.max(0, Number(o.fabricDetails?.lengthGaz) || 0);
+          if (fab && yards > 0) {
+            fabricCost = roundMoney(getFabricUnitCostBreakdown(fab).totalUnitCostPerGaz * yards);
+          }
+        }
+        if (fabricCost <= 0) {
+          missingCostCount = 1;
+        }
+      }
+
       return {
         createdAt: o.createdAt || '',
         amount,
+        itemCost: fabricCost,
+        fabricCost,
+        clothesCost: 0,
+        accessoriesCost: 0,
+        missingCostCount,
         advancePaid,
         balanceDue,
         paymentStatus,
         paymentMethod: normalizePaymentMethodKey(o.paymentMethod || 'cod'),
         stage,
         division: div,
+        divisionSlices: [{ key: div, revenue: amount, itemCost: fabricCost }],
         itemNameEn: o.garment?.nameEn || 'Bespoke Item',
         itemNameBn: o.garment?.nameBn || o.garment?.nameEn || 'কাস্টম পোশাক',
         customerName: o.customerName || 'Customer',
@@ -1541,17 +1589,139 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       const balanceDue = verified ? 0 : Math.max(0, amount - advancePaid);
       const stage = normalizeReadyMadeStage(ro.order_status);
 
+      const items = Array.isArray(ro.items) ? ro.items : [];
+      let fabricCost = 0;
+      let clothesCost = 0;
+      let accessoriesCost = 0;
+      let missingCostCount = 0;
+
+      const divLineMap: Record<DivisionKey, { lineRevenue: number; itemCost: number; present: boolean }> = {
+        custom_own_fabric: { lineRevenue: 0, itemCost: 0, present: false },
+        fabric_and_tailoring: { lineRevenue: 0, itemCost: 0, present: false },
+        ready_made: { lineRevenue: 0, itemCost: 0, present: false },
+        accessories: { lineRevenue: 0, itemCost: 0, present: false },
+      };
+
+      items.forEach((it: any) => {
+        const qty = Math.max(1, Number(it.quantity) || 1);
+        const lineRev = Math.max(0, Number(it.total_price) || 0);
+        const isTailored = it.item_type === 'tailored' || Boolean(it.tailor_details);
+        const isFabric = !isTailored && it.item_type === 'fabric';
+
+        if (isTailored) {
+          const isShopFab = it.tailor_details?.fabricSource === 'shop_fabric';
+          const targetDiv: DivisionKey = isShopFab ? 'fabric_and_tailoring' : 'custom_own_fabric';
+          let lineCost = 0;
+          if (typeof it.line_cost_total === 'number' && Number.isFinite(it.line_cost_total)) {
+            lineCost = roundMoney(Math.max(0, it.line_cost_total));
+          } else if (isShopFab) {
+            const fabId = it.tailor_details?.selectedShopFabricId || it.tailor_details?.fabricId;
+            const fab = fabId ? fabricsById.get(fabId) : undefined;
+            const yards = Math.max(0, Number(it.tailor_details?.lengthGaz) || 0);
+            if (fab && yards > 0) {
+              lineCost = roundMoney(getFabricUnitCostBreakdown(fab).totalUnitCostPerGaz * yards * qty);
+            }
+          }
+          if (isShopFab && lineCost <= 0) missingCostCount += 1;
+          fabricCost = roundMoney(fabricCost + lineCost);
+          divLineMap[targetDiv].present = true;
+          divLineMap[targetDiv].lineRevenue += lineRev;
+          divLineMap[targetDiv].itemCost = roundMoney(divLineMap[targetDiv].itemCost + lineCost);
+          return;
+        }
+
+        if (isFabric) {
+          let lineCost = 0;
+          if (typeof it.line_cost_total === 'number' && Number.isFinite(it.line_cost_total)) {
+            lineCost = roundMoney(Math.max(0, it.line_cost_total));
+          } else {
+            const fabId = it.fabric_details?.fabricId || it.product_id;
+            const fab = fabId ? fabricsById.get(fabId) : undefined;
+            const yards = Math.max(0, Number(it.fabric_details?.gaz || it.fabric_details?.yards) || 0);
+            if (fab && yards > 0) {
+              lineCost = roundMoney(getFabricUnitCostBreakdown(fab).totalUnitCostPerGaz * yards * qty);
+            }
+          }
+          if (lineCost <= 0) missingCostCount += 1;
+          fabricCost = roundMoney(fabricCost + lineCost);
+          divLineMap.fabric_and_tailoring.present = true;
+          divLineMap.fabric_and_tailoring.lineRevenue += lineRev;
+          divLineMap.fabric_and_tailoring.itemCost = roundMoney(divLineMap.fabric_and_tailoring.itemCost + lineCost);
+          return;
+        }
+
+        // Ready-Made Clothes vs Accessories
+        const prod = productsById.get(it.product_id);
+        const dept: DivisionKey =
+          it.department === 'accessories' || prod?.department === 'accessories'
+            ? 'accessories'
+            : 'ready_made';
+        let lineCost = 0;
+        if (typeof it.line_cost_total === 'number' && Number.isFinite(it.line_cost_total)) {
+          lineCost = roundMoney(Math.max(0, it.line_cost_total));
+        } else if (typeof it.unit_cost === 'number' && Number.isFinite(it.unit_cost)) {
+          lineCost = roundMoney(Math.max(0, it.unit_cost) * qty);
+        } else if (prod) {
+          lineCost = roundMoney(getProductUnitCostBreakdown(prod).total_unit_cost * qty);
+        }
+        if (lineCost <= 0) missingCostCount += 1;
+        if (dept === 'accessories') {
+          accessoriesCost = roundMoney(accessoriesCost + lineCost);
+        } else {
+          clothesCost = roundMoney(clothesCost + lineCost);
+        }
+        divLineMap[dept].present = true;
+        divLineMap[dept].lineRevenue += lineRev;
+        divLineMap[dept].itemCost = roundMoney(divLineMap[dept].itemCost + lineCost);
+      });
+
+      const resolvedOrderItemCost =
+        items.length > 0
+          ? roundMoney(fabricCost + clothesCost + accessoriesCost)
+          : roundMoney(Math.max(0, Number(ro.total_item_cost) || 0));
+
+      const presentDivs = (Object.entries(divLineMap) as Array<[DivisionKey, { lineRevenue: number; itemCost: number; present: boolean }]>)
+        .filter(([, meta]) => meta.present);
+
+      let divisionSlices: Array<{ key: DivisionKey; revenue: number; itemCost: number }> = [];
+      if (presentDivs.length === 0) {
+        divisionSlices = [{ key: 'ready_made', revenue: amount, itemCost: resolvedOrderItemCost }];
+      } else if (presentDivs.length === 1) {
+        divisionSlices = [{ key: presentDivs[0][0], revenue: amount, itemCost: presentDivs[0][1].itemCost }];
+      } else {
+        const totalLineRev = presentDivs.reduce((s, [, m]) => s + m.lineRevenue, 0);
+        let allocated = 0;
+        divisionSlices = presentDivs.map(([key, meta], idx) => {
+          const shareRev =
+            idx === presentDivs.length - 1
+              ? roundMoney(Math.max(0, amount - allocated))
+              : totalLineRev > 0
+              ? roundMoney((amount * meta.lineRevenue) / totalLineRev)
+              : roundMoney(amount / presentDivs.length);
+          allocated = roundMoney(allocated + shareRev);
+          return { key, revenue: shareRev, itemCost: meta.itemCost };
+        });
+      }
+
+      const primaryDivision: DivisionKey = divisionSlices[0]?.key || 'ready_made';
+
       return {
         createdAt: ro.created_at || '',
         amount,
+        itemCost: resolvedOrderItemCost,
+        fabricCost,
+        clothesCost,
+        accessoriesCost,
+        missingCostCount,
         advancePaid,
         balanceDue,
         paymentStatus,
         paymentMethod: normalizePaymentMethodKey(ro.payment_method || 'cod'),
         stage,
-        division: 'ready_made',
-        itemNameEn: ro.items?.[0]?.product_name_en || 'Ready-Made Clothing',
-        itemNameBn: ro.items?.[0]?.product_name_bn || ro.items?.[0]?.product_name_en || 'রেডিমেড পোশাক',
+        division: primaryDivision,
+        divisionSlices,
+        itemNameEn: ro.items?.[0]?.product_name_en || (primaryDivision === 'accessories' ? 'Accessories Item' : 'Ready-Made Clothing'),
+        itemNameBn: ro.items?.[0]?.product_name_bn || ro.items?.[0]?.product_name_en || (primaryDivision === 'accessories' ? 'অ্যাক্সেসরিজ' : 'রেডিমেড পোশাক'),
         customerName: ro.customer_name || 'Customer',
         customerPhone: ro.customer_phone || 'N/A'
       };
@@ -1581,76 +1751,91 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
     return tf === 'weekly' ? parsed >= weekAgo : parsed >= monthAgo;
   };
 
-  const dailyRevenue = unifiedOrders
-    .filter((o) => matchesTimeframe(o.createdAt, 'daily'))
-    .reduce((sum, o) => sum + o.amount, 0);
+  const dailyOrders = unifiedOrders.filter((o) => matchesTimeframe(o.createdAt, 'daily'));
+  const weeklyOrders = unifiedOrders.filter((o) => matchesTimeframe(o.createdAt, 'weekly'));
+  const monthlyOrders = unifiedOrders.filter((o) => matchesTimeframe(o.createdAt, 'monthly'));
 
-  const weeklyRevenue = unifiedOrders
-    .filter((o) => matchesTimeframe(o.createdAt, 'weekly'))
-    .reduce((sum, o) => sum + o.amount, 0);
+  const dailyRevenue = roundMoney(dailyOrders.reduce((sum, o) => sum + o.amount, 0));
+  const weeklyRevenue = roundMoney(weeklyOrders.reduce((sum, o) => sum + o.amount, 0));
+  const monthlyRevenue = roundMoney(monthlyOrders.reduce((sum, o) => sum + o.amount, 0));
+  const totalRevenue = roundMoney(unifiedOrders.reduce((sum, o) => sum + o.amount, 0));
 
-  const monthlyRevenue = unifiedOrders
-    .filter((o) => matchesTimeframe(o.createdAt, 'monthly'))
-    .reduce((sum, o) => sum + o.amount, 0);
+  const dailyItemCost = roundMoney(dailyOrders.reduce((sum, o) => sum + o.itemCost, 0));
+  const weeklyItemCost = roundMoney(weeklyOrders.reduce((sum, o) => sum + o.itemCost, 0));
+  const monthlyItemCost = roundMoney(monthlyOrders.reduce((sum, o) => sum + o.itemCost, 0));
+  const totalItemCost = roundMoney(unifiedOrders.reduce((sum, o) => sum + o.itemCost, 0));
 
-  const totalRevenue = unifiedOrders.reduce((sum, o) => sum + o.amount, 0);
-
-  const dailyExpenses = allExpenses
-    .filter((e) => matchesTimeframe(e.date, 'daily'))
-    .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-
-  const weeklyExpenses = allExpenses
-    .filter((e) => matchesTimeframe(e.date, 'weekly'))
-    .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-
-  const monthlyExpenses = allExpenses
-    .filter((e) => matchesTimeframe(e.date, 'monthly'))
-    .reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-
-  const totalExpenses = allExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
+  const dailyExpenses = roundMoney(
+    allExpenses
+      .filter((e) => matchesTimeframe(e.date, 'daily'))
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+  );
+  const weeklyExpenses = roundMoney(
+    allExpenses
+      .filter((e) => matchesTimeframe(e.date, 'weekly'))
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+  );
+  const monthlyExpenses = roundMoney(
+    allExpenses
+      .filter((e) => matchesTimeframe(e.date, 'monthly'))
+      .reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+  );
+  const totalExpenses = roundMoney(
+    allExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0)
+  );
 
   // Active timeframe filtered subsets
   const scopedOrders = unifiedOrders.filter((o) => matchesTimeframe(o.createdAt, timeframe));
   const scopedExpenses = allExpenses.filter((e) => matchesTimeframe(e.date, timeframe));
 
-  const activeRevenue = scopedOrders.reduce((sum, o) => sum + o.amount, 0);
-  const activeExpenses = scopedExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0);
-  const activeCollected = scopedOrders.reduce((sum, o) => sum + o.advancePaid, 0);
-  const activeDue = scopedOrders.reduce((sum, o) => sum + o.balanceDue, 0);
+  const activeRevenue = roundMoney(scopedOrders.reduce((sum, o) => sum + o.amount, 0));
+  const activeItemCost = roundMoney(scopedOrders.reduce((sum, o) => sum + o.itemCost, 0));
+  const activeGrossProfit = roundMoney(activeRevenue - activeItemCost);
+  const activeExpenses = roundMoney(scopedExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0));
+  const activeProfit = roundMoney(activeGrossProfit - activeExpenses);
+  const activeCollected = roundMoney(scopedOrders.reduce((sum, o) => sum + o.advancePaid, 0));
+  const activeDue = roundMoney(scopedOrders.reduce((sum, o) => sum + o.balanceDue, 0));
   const pendingPaymentsCount = unifiedOrders.filter(
     (o) => !isVerifiedPaymentStatus(o.paymentStatus) && o.paymentStatus !== 'refunded'
   ).length;
 
-  // Revenue by the 3 Business Divisions (scoped to selected timeframe)
-  const divisionBreakdown = [
-    {
-      key: 'custom_own_fabric',
-      nameEn: 'Custom Tailoring (Own Fabric)',
-      nameBn: 'নিজের কাপড়ে সেলাই',
-      ordersCount: scopedOrders.filter((o) => o.division === 'custom_own_fabric').length,
-      revenue: scopedOrders
-        .filter((o) => o.division === 'custom_own_fabric')
-        .reduce((s, o) => s + o.amount, 0)
-    },
-    {
-      key: 'fabric_and_tailoring',
-      nameEn: 'Fabric Store + Tailoring',
-      nameBn: 'দোকানের কাপড় + সেলাই',
-      ordersCount: scopedOrders.filter((o) => o.division === 'fabric_and_tailoring').length,
-      revenue: scopedOrders
-        .filter((o) => o.division === 'fabric_and_tailoring')
-        .reduce((s, o) => s + o.amount, 0)
-    },
-    {
-      key: 'ready_made',
-      nameEn: 'Ready-Made Clothing',
-      nameBn: 'রেডিমেড পোশাক',
-      ordersCount: scopedOrders.filter((o) => o.division === 'ready_made').length,
-      revenue: scopedOrders
-        .filter((o) => o.division === 'ready_made')
-        .reduce((s, o) => s + o.amount, 0)
-    }
+  const itemCostBreakdown = {
+    fabricCost: roundMoney(scopedOrders.reduce((s, o) => s + o.fabricCost, 0)),
+    clothesCost: roundMoney(scopedOrders.reduce((s, o) => s + o.clothesCost, 0)),
+    accessoriesCost: roundMoney(scopedOrders.reduce((s, o) => s + o.accessoriesCost, 0)),
+    missingCostItemsCount: scopedOrders.reduce((s, o) => s + o.missingCostCount, 0),
+  };
+
+  // Revenue, COGS, and Gross Profit across all 4 Business Divisions (scoped to selected timeframe)
+  const divisionMeta: Array<{ key: DivisionKey; nameEn: string; nameBn: string }> = [
+    { key: 'custom_own_fabric', nameEn: 'Custom Tailoring (Own Fabric)', nameBn: 'নিজের কাপড়ে সেলাই' },
+    { key: 'fabric_and_tailoring', nameEn: 'Fabric Store + Tailoring', nameBn: 'দোকানের কাপড় + সেলাই' },
+    { key: 'ready_made', nameEn: 'Ready-Made Clothing', nameBn: 'রেডিমেড পোশাক' },
+    { key: 'accessories', nameEn: 'Accessories', nameBn: 'অ্যাক্সেসরিজ' },
   ];
+
+  const divisionBreakdown = divisionMeta.map((meta) => {
+    let ordersCount = 0;
+    let revenue = 0;
+    let itemCost = 0;
+    scopedOrders.forEach((o) => {
+      const slice = o.divisionSlices.find((s) => s.key === meta.key);
+      if (slice) {
+        ordersCount += 1;
+        revenue = roundMoney(revenue + slice.revenue);
+        itemCost = roundMoney(itemCost + slice.itemCost);
+      }
+    });
+    return {
+      key: meta.key,
+      nameEn: meta.nameEn,
+      nameBn: meta.nameBn,
+      ordersCount,
+      revenue,
+      itemCost,
+      grossProfit: roundMoney(revenue - itemCost),
+    };
+  });
 
   // Payment Method Breakdown (scoped to selected timeframe)
   const methodDefs: Array<{ key: 'bkash' | 'nagad' | 'card' | 'cod'; labelEn: string; labelBn: string }> = [
@@ -1737,23 +1922,34 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
       monthlyRevenue,
       totalOrders: unifiedOrders.length,
       totalRevenue,
+      dailyItemCost,
+      weeklyItemCost,
+      monthlyItemCost,
+      totalItemCost,
       dailyExpenses,
       weeklyExpenses,
       monthlyExpenses,
       totalExpenses,
-      dailyProfit: dailyRevenue - dailyExpenses,
-      weeklyProfit: weeklyRevenue - weeklyExpenses,
-      monthlyProfit: monthlyRevenue - monthlyExpenses,
-      netProfit: totalRevenue - totalExpenses,
+      dailyGrossProfit: roundMoney(dailyRevenue - dailyItemCost),
+      weeklyGrossProfit: roundMoney(weeklyRevenue - weeklyItemCost),
+      monthlyGrossProfit: roundMoney(monthlyRevenue - monthlyItemCost),
+      totalGrossProfit: roundMoney(totalRevenue - totalItemCost),
+      dailyProfit: roundMoney(dailyRevenue - dailyItemCost - dailyExpenses),
+      weeklyProfit: roundMoney(weeklyRevenue - weeklyItemCost - weeklyExpenses),
+      monthlyProfit: roundMoney(monthlyRevenue - monthlyItemCost - monthlyExpenses),
+      netProfit: roundMoney(totalRevenue - totalItemCost - totalExpenses),
       activeRevenue,
+      activeItemCost,
+      activeGrossProfit,
       activeExpenses,
-      activeProfit: activeRevenue - activeExpenses,
+      activeProfit,
       activeOrders: scopedOrders.length,
       activeCollected,
       activeDue,
       pendingPaymentsCount,
       allExpensesCount: allExpenses.length
     },
+    itemCostBreakdown,
     divisionBreakdown,
     paymentMethodBreakdown,
     expenses: scopedExpenses,
@@ -2080,6 +2276,78 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
       return res.status(400).json({ error: 'shopFabricAdvancePercent must be a valid number between 10 and 100.' });
     }
     updates.shopFabricAdvancePercent = sanitizeShopFabricAdvancePercent(rawPct);
+  }
+
+  if (updates.advancePaymentRules !== undefined) {
+    if (!updates.advancePaymentRules || typeof updates.advancePaymentRules !== 'object' || Array.isArray(updates.advancePaymentRules)) {
+      return res.status(400).json({ error: 'advancePaymentRules must be an object.' });
+    }
+    const existingRules = resolveAdvancePaymentRules(existingSettings);
+    const sanitizedRules: Record<string, any> = {
+      shopFabric: { ...existingRules.shopFabric },
+      clothes: { ...existingRules.clothes },
+      accessories: { ...existingRules.accessories },
+    };
+    const allowedModes = new Set(['percentage', 'delivery_charge', 'fixed']);
+    for (const div of ADVANCE_RULE_DIVISIONS) {
+      const incomingRule = updates.advancePaymentRules[div];
+      if (incomingRule === undefined) continue;
+      if (!incomingRule || typeof incomingRule !== 'object' || Array.isArray(incomingRule)) {
+        return res.status(400).json({ error: `advancePaymentRules.${div} must be an object.` });
+      }
+      if (incomingRule.enabled !== undefined && typeof incomingRule.enabled !== 'boolean') {
+        return res.status(400).json({ error: `advancePaymentRules.${div}.enabled must be a boolean.` });
+      }
+      if (incomingRule.mode !== undefined && !allowedModes.has(incomingRule.mode)) {
+        return res.status(400).json({ error: `advancePaymentRules.${div}.mode must be percentage, delivery_charge, or fixed.` });
+      }
+      if (incomingRule.percent !== undefined && !Number.isFinite(Number(incomingRule.percent))) {
+        return res.status(400).json({ error: `advancePaymentRules.${div}.percent must be a valid number.` });
+      }
+      if (incomingRule.fixedAmount !== undefined && !Number.isFinite(Number(incomingRule.fixedAmount))) {
+        return res.status(400).json({ error: `advancePaymentRules.${div}.fixedAmount must be a valid number.` });
+      }
+      sanitizedRules[div] = {
+        enabled:
+          typeof incomingRule.enabled === 'boolean'
+            ? incomingRule.enabled
+            : sanitizedRules[div].enabled,
+        mode:
+          incomingRule.mode !== undefined
+            ? sanitizeAdvanceMode(incomingRule.mode, sanitizedRules[div].mode)
+            : sanitizedRules[div].mode,
+        percent:
+          incomingRule.percent !== undefined
+            ? sanitizeShopFabricAdvancePercent(incomingRule.percent)
+            : sanitizedRules[div].percent,
+        fixedAmount:
+          incomingRule.fixedAmount !== undefined
+            ? sanitizeAdvanceFixedAmount(incomingRule.fixedAmount, sanitizedRules[div].fixedAmount)
+            : sanitizedRules[div].fixedAmount,
+      };
+    }
+    updates.advancePaymentRules = sanitizedRules;
+    updates.shopFabricAdvanceEnabled = sanitizedRules.shopFabric.enabled;
+    updates.shopFabricAdvancePercent = sanitizedRules.shopFabric.percent;
+  } else if (
+    updates.shopFabricAdvanceEnabled !== undefined ||
+    updates.shopFabricAdvancePercent !== undefined
+  ) {
+    const existingRules = resolveAdvancePaymentRules(existingSettings);
+    updates.advancePaymentRules = {
+      ...existingRules,
+      shopFabric: {
+        ...existingRules.shopFabric,
+        enabled:
+          typeof updates.shopFabricAdvanceEnabled === 'boolean'
+            ? updates.shopFabricAdvanceEnabled
+            : existingRules.shopFabric.enabled,
+        percent:
+          typeof updates.shopFabricAdvancePercent === 'number'
+            ? updates.shopFabricAdvancePercent
+            : existingRules.shopFabric.percent,
+      },
+    };
   }
 
   let updatedSettings: any = null;
@@ -3649,6 +3917,11 @@ adminRouter.post('/catalog/fabrics', requirePermission('catalog', 'create'), (re
   const normalizedGender =
     payload.gender === 'women' || payload.gender === 'kids' ? payload.gender : 'men';
 
+  const fabricCostValidation = computeFabricCostFields(payload);
+  if (!fabricCostValidation.ok) {
+    return res.status(400).json({ error: fabricCostValidation.error });
+  }
+
   const newFabric = {
     id,
     sku,
@@ -3664,6 +3937,7 @@ adminRouter.post('/catalog/fabrics', requirePermission('catalog', 'create'), (re
     colorHex: payload.colorHex || '#E2E8F0',
     pricePerGaz,
     pricePerMeter: Math.round(pricePerGaz * 1.0936),
+    ...fabricCostValidation.fields,
     weightGsm: Number(payload.weightGsm) || 140,
     yarnCount: payload.yarnCount || '60s Compact Yarn',
     season: payload.season || 'All-Season',
@@ -3740,6 +4014,12 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
   }
   if (stockGaz !== undefined && (isNaN(Number(stockGaz)) || Number(stockGaz) < 0)) {
     return res.status(400).json({ error: 'Stock Gaz must be a non-negative number' });
+  }
+
+  const existingFabricForCost = (db.getFabricsCatalog() || []).find((f: any) => f.id === id);
+  const fabricCostValidation = computeFabricCostFields(payload, existingFabricForCost);
+  if (!fabricCostValidation.ok) {
+    return res.status(400).json({ error: fabricCostValidation.error });
   }
 
   let updatedFabric: any = null;
@@ -3819,6 +4099,7 @@ adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (r
       if (washCareBn !== undefined && typeof washCareBn === 'string') item.washCareBn = washCareBn.trim();
       if (Array.isArray(suitableGarmentIds)) item.suitableGarmentIds = suitableGarmentIds;
       if (Array.isArray(tags)) item.tags = tags;
+      Object.assign(item, fabricCostValidation.fields);
       updatedFabric = item;
     }
   });

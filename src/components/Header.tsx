@@ -217,6 +217,32 @@ export const Header: React.FC<HeaderProps> = ({
 
   const visibleTabs = hCfg.navTabs.filter((tab) => tab.visible);
 
+  // Desktop-only navigation tabs: always include Accessories right next to Clothes
+  const desktopNavTabs = (() => {
+    const hasAccessoriesConfigured = hCfg.navTabs.some((tab) => tab.targetType === 'accessories');
+    if (hasAccessoriesConfigured) {
+      return visibleTabs;
+    }
+    const accessoriesDesktopTab = {
+      id: 'tab_accessories',
+      labelEn: 'Accessories',
+      labelBn: 'অ্যাক্সেসরিজ',
+      icon: 'briefcase' as CustomIconName,
+      targetType: 'accessories' as NavTargetType,
+      customUrl: undefined as string | undefined,
+      visible: true,
+    };
+    const clothesIdx = visibleTabs.findIndex((tab) => tab.targetType === 'clothes');
+    if (clothesIdx >= 0) {
+      return [
+        ...visibleTabs.slice(0, clothesIdx + 1),
+        accessoriesDesktopTab,
+        ...visibleTabs.slice(clothesIdx + 1),
+      ];
+    }
+    return [...visibleTabs, accessoriesDesktopTab];
+  })();
+
   const logoBoxSizeClass =
     hCfg.logoSize === 'sm'
       ? 'w-6 h-6 sm:w-8 sm:h-8'
@@ -242,8 +268,8 @@ export const Header: React.FC<HeaderProps> = ({
     const linkStyle = hCfg.linkStyle || 'pill_bar';
     if (linkStyle === 'clean_text' || linkStyle === 'underline') {
       return (
-        <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-          {visibleTabs.map((tab) => {
+        <div className="flex flex-nowrap items-center gap-4 xl:gap-6">
+          {desktopNavTabs.map((tab) => {
             const isActive = activeNav === tab.targetType;
             return (
               <button
@@ -274,9 +300,9 @@ export const Header: React.FC<HeaderProps> = ({
           backgroundColor: hCfg.navPillBarBgColor,
           borderColor: headerBorderColor,
         }}
-        className="flex flex-wrap items-center gap-1 p-1 rounded-full border shadow-2xs"
+        className="flex flex-nowrap items-center gap-1 p-1 rounded-full border shadow-2xs"
       >
-        {visibleTabs.map((tab) => {
+        {desktopNavTabs.map((tab) => {
           const isActive = activeNav === tab.targetType;
           return (
             <button
@@ -291,7 +317,7 @@ export const Header: React.FC<HeaderProps> = ({
                     }
                   : { color: headerMutedColor }
               }
-              className={`px-3.5 sm:px-4 py-1.5 rounded-full text-sm transition-all flex items-center gap-1.5 cursor-pointer min-h-[36px] whitespace-nowrap shrink-0 ${
+              className={`px-3 xl:px-4 py-1.5 rounded-full text-sm transition-all flex items-center gap-1.5 cursor-pointer min-h-[36px] whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'shadow-xs font-bold'
                   : 'hover:bg-black/5 font-semibold opacity-90 hover:opacity-100'

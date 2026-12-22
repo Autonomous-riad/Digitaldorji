@@ -33,6 +33,11 @@ import {
   buildDefaultLibraryAttributes,
   buildDefaultProductLibraries
 } from './productLibrariesSeed';
+import {
+  AdvancePaymentRulesConfig,
+  DEFAULT_ADVANCE_PAYMENT_RULES,
+  resolveAdvancePaymentRules,
+} from '../src/utils/shopFabricAdvance';
 
 export interface UserPermissions {
   canFollowUpOrders: boolean;
@@ -126,6 +131,7 @@ export interface ShopSettings {
   disabledAreaNoticeBn?: string;
   shopFabricAdvanceEnabled?: boolean;
   shopFabricAdvancePercent?: number;
+  advancePaymentRules?: AdvancePaymentRulesConfig;
   smsTemplateConfirmation?: string;
   smsTemplateFabricPicked?: string;
   smsTemplateInStitching?: string;
@@ -427,7 +433,12 @@ const INITIAL_DB: DatabaseSchema = {
       { id: 'chandranagar_hillview', nameEn: 'Chandranagar & Hillview R/A', nameBn: 'চন্দ্রনগর ও হিলভিউ আবাসিক এলাকা', districtId: 'chattogram', thanaId: 'panchlaish', enabled: true, lat: 22.3735, lng: 91.8140, approxDistanceKm: 2.18 }
     ],
     shopFabricAdvanceEnabled: true,
-    shopFabricAdvancePercent: 50
+    shopFabricAdvancePercent: 50,
+    advancePaymentRules: {
+      shopFabric: { ...DEFAULT_ADVANCE_PAYMENT_RULES.shopFabric },
+      clothes: { ...DEFAULT_ADVANCE_PAYMENT_RULES.clothes },
+      accessories: { ...DEFAULT_ADVANCE_PAYMENT_RULES.accessories },
+    },
   },
   orders: [],
   savedMeasurements: [],
@@ -652,15 +663,10 @@ class Database {
           if (!Array.isArray(merged.settings.freePickupZones)) {
             merged.settings.freePickupZones = [...(INITIAL_DB.settings.freePickupZones || [])];
           }
-          if (typeof merged.settings.shopFabricAdvanceEnabled !== 'boolean') {
-            merged.settings.shopFabricAdvanceEnabled = true;
-          }
-          if (
-            typeof merged.settings.shopFabricAdvancePercent !== 'number' ||
-            !Number.isFinite(merged.settings.shopFabricAdvancePercent)
-          ) {
-            merged.settings.shopFabricAdvancePercent = 50;
-          }
+          const resolvedAdvRules = resolveAdvancePaymentRules(merged.settings);
+          merged.settings.advancePaymentRules = resolvedAdvRules;
+          merged.settings.shopFabricAdvanceEnabled = resolvedAdvRules.shopFabric.enabled;
+          merged.settings.shopFabricAdvancePercent = resolvedAdvRules.shopFabric.percent;
         }
 
         // Backfill numeric stockGaz, lowStockThresholdGaz, and primary gender on fabrics_catalog

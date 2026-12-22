@@ -135,6 +135,21 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   const [lowStockThresholdGaz, setLowStockThresholdGaz] = useState(String(fabric?.lowStockThresholdGaz ?? 15));
   const [inStock, setInStock] = useState(fabric?.inStock !== false);
 
+  // Admin-Only Landed Cost per Gaz
+  const [buyingCostPerGaz, setBuyingCostPerGaz] = useState(
+    fabric?.buyingCostPerGaz ? String(fabric.buyingCostPerGaz) : ''
+  );
+  const [transportCostPerGaz, setTransportCostPerGaz] = useState(
+    fabric?.transportCostPerGaz ? String(fabric.transportCostPerGaz) : ''
+  );
+  const [packagingCostPerGaz, setPackagingCostPerGaz] = useState(
+    fabric?.packagingCostPerGaz ? String(fabric.packagingCostPerGaz) : ''
+  );
+  const [otherCostPerGaz, setOtherCostPerGaz] = useState(
+    fabric?.otherCostPerGaz ? String(fabric.otherCostPerGaz) : ''
+  );
+  const [costNotes, setCostNotes] = useState(fabric?.costNotes || '');
+
   // Color, Specs & Pairing
   const [colorName, setColorName] = useState(fabric?.colorName || 'Classic White');
   const [colorNameBn, setColorNameBn] = useState(fabric?.colorNameBn || 'ক্লাসিক সাদা');
@@ -155,6 +170,16 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   const [swatchImage, setSwatchImage] = useState(fabric?.swatchImage || fabric?.image || '/images/fabrics/giza-egyptian-cotton.jpg');
 
   const computedPricePerMeter = Math.round((Number(pricePerGaz) || 0) * 1.0936);
+  const sellingPerGazNum = Math.max(0, Number(pricePerGaz) || 0);
+  const buyingPerGazNum = Math.max(0, Number(buyingCostPerGaz) || 0);
+  const transportPerGazNum = Math.max(0, Number(transportCostPerGaz) || 0);
+  const packagingPerGazNum = Math.max(0, Number(packagingCostPerGaz) || 0);
+  const otherPerGazNum = Math.max(0, Number(otherCostPerGaz) || 0);
+  const totalUnitCostPerGaz =
+    Math.round((buyingPerGazNum + transportPerGazNum + packagingPerGazNum + otherPerGazNum) * 100) / 100;
+  const profitPerGaz = Math.round((sellingPerGazNum - totalUnitCostPerGaz) * 100) / 100;
+  const marginPerGazPct =
+    sellingPerGazNum > 0 ? Math.round((profitPerGaz / sellingPerGazNum) * 1000) / 10 : 0;
 
   const handleManageLibrariesUpdated = (next: ProductLibraries, nextUsage?: LibraryUsageSummary) => {
     onLibraryAdded(next, nextUsage);
@@ -217,6 +242,23 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
       return;
     }
 
+    const costFieldsToCheck = [
+      { raw: buyingCostPerGaz, label: t('Buying cost', 'ক্রয়মূল্য') },
+      { raw: transportCostPerGaz, label: t('Transport cost', 'পরিবহন খরচ') },
+      { raw: packagingCostPerGaz, label: t('Packaging cost', 'প্যাকেজিং খরচ') },
+      { raw: otherCostPerGaz, label: t('Other cost', 'অন্যান্য খরচ') },
+    ];
+    for (const cf of costFieldsToCheck) {
+      if (cf.raw.trim() !== '') {
+        const parsed = Number(cf.raw);
+        if (isNaN(parsed) || parsed < 0) {
+          toast.error(`${cf.label}: ${t('must be 0 or higher', '০ বা তার বেশি হতে হবে')}`);
+          setActiveTab('pricing');
+          return;
+        }
+      }
+    }
+
     setSaving(true);
     try {
       const payload = {
@@ -232,6 +274,12 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
         seasonBn: seasonBn.trim() || season,
         featured,
         pricePerGaz: priceNum,
+        buyingCostPerGaz: buyingPerGazNum,
+        transportCostPerGaz: transportPerGazNum,
+        packagingCostPerGaz: packagingPerGazNum,
+        otherCostPerGaz: otherPerGazNum,
+        totalUnitCostPerGaz,
+        costNotes: costNotes.trim(),
         stockGaz: stockNum,
         lowStockThresholdGaz: Math.max(0, Number(lowStockThresholdGaz) ?? 15),
         inStock: stockNum > 0 && inStock,
@@ -271,7 +319,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
 
   const tabs: { id: DrawerTab; label: string }[] = [
     { id: 'identity', label: t('Identity', 'পরিচিতি') },
-    { id: 'pricing', label: t('Price & Yardage', 'দাম ও মজুত') },
+    { id: 'pricing', label: t('Price, Cost & Stock', 'দাম, খরচ ও মজুত') },
     { id: 'specs', label: t('Color, Specs & Pairing', 'রঙ ও বিবরণ') },
     { id: 'media', label: t('Media', 'ছবি') }
   ];
@@ -586,17 +634,19 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
 
           {activeTab === 'pricing' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-1">
-                    {t('Price Per Gaz / Yard (৳) *', 'প্রতি গজের মূল্য (৳) *')}
+                    {t('Selling Price / Gaz (৳) *', 'প্রতি গজের বিক্রয়মূল্য (৳) *')}
                   </label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     min={0}
+                    step="any"
                     value={pricePerGaz}
                     onChange={(e) => setPricePerGaz(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg bg-white focus:outline-none focus:border-[#1E293B]"
                   />
                   <p className="text-[11px] text-[#475569] mt-1 font-mono tabular-nums">
                     {t('Auto-computed per meter:', 'প্রতি মিটার আনুমানিক:')} ৳{computedPricePerMeter.toLocaleString()}
@@ -608,6 +658,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                   </label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     min={0}
                     step="0.5"
                     value={stockGaz}
@@ -618,9 +669,158 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                         setInStock(false);
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg focus:outline-none focus:border-[#1E293B]"
+                    className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums border border-[#C5CBD4] rounded-lg bg-white focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
+              </div>
+
+              {/* Admin-Only Buying & Landed Cost per Gaz (Mobile-First 2x2 Grid) */}
+              <div className="rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] p-3.5 sm:p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+                      {t('Buying & Landed Cost (per Gaz)', 'ক্রয় ও আনুষঙ্গিক খরচ (প্রতি গজ)')}
+                    </h3>
+                    <p className="text-[11px] text-[#475569] mt-0.5">
+                      {t('Admin-only · Used for accurate order profit & loss', 'শুধুমাত্র অ্যাডমিন · সঠিক লাভ-ক্ষতি হিসাবের জন্য')}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#475569] bg-white border border-[#DCE0E6] px-2 py-0.5 rounded shrink-0">
+                    {t('Private', 'গোপন')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                      {t('Buying / Material (৳)', 'ক্রয়মূল্য / কাপড় (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      placeholder="0"
+                      value={buyingCostPerGaz}
+                      onChange={(e) => setBuyingCostPerGaz(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                      {t('Transport (৳)', 'পরিবহন খরচ (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      placeholder="0"
+                      value={transportCostPerGaz}
+                      onChange={(e) => setTransportCostPerGaz(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                      {t('Packaging (৳)', 'প্যাকেজিং খরচ (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      placeholder="0"
+                      value={packagingCostPerGaz}
+                      onChange={(e) => setPackagingCostPerGaz(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                      {t('Other Cost (৳)', 'অন্যান্য খরচ (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      placeholder="0"
+                      value={otherCostPerGaz}
+                      onChange={(e) => setOtherCostPerGaz(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                    {t('Supplier / Cost Note (Optional)', 'সাপ্লায়ার / খরচের নোট (ঐচ্ছিক)')}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={costNotes}
+                    onChange={(e) => setCostNotes(e.target.value)}
+                    placeholder={t('e.g., Islampur wholesale lot + van delivery', 'যেমন: ইসলামপুর পাইকারি + ভ্যান ভাড়া')}
+                    className="w-full min-h-[42px] px-3 py-2 text-xs bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                  />
+                </div>
+
+                {/* Live Unit Economics Summary Strip */}
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#DCE0E6]">
+                  <div className="bg-white border border-[#DCE0E6] rounded-lg px-2.5 py-2 min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
+                      {t('Cost / Gaz', 'খরচ / গজ')}
+                    </div>
+                    <div className="text-sm font-bold font-mono tabular-nums text-[#0F172A] mt-0.5 truncate">
+                      ৳{totalUnitCostPerGaz.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-[#DCE0E6] rounded-lg px-2.5 py-2 min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
+                      {profitPerGaz >= 0 ? t('Profit / Gaz', 'লাভ / গজ') : t('Loss / Gaz', 'লোকসান / গজ')}
+                    </div>
+                    <div
+                      className={`text-sm font-bold font-mono tabular-nums mt-0.5 truncate ${
+                        totalUnitCostPerGaz <= 0
+                          ? 'text-[#64748B]'
+                          : profitPerGaz >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                      }`}
+                    >
+                      {totalUnitCostPerGaz <= 0
+                        ? '—'
+                        : `${profitPerGaz >= 0 ? '+' : '−'}৳${Math.abs(profitPerGaz).toLocaleString()}`}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-[#DCE0E6] rounded-lg px-2.5 py-2 min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
+                      {t('Margin', 'মার্জিন')}
+                    </div>
+                    <div
+                      className={`text-sm font-bold font-mono tabular-nums mt-0.5 truncate ${
+                        totalUnitCostPerGaz <= 0
+                          ? 'text-[#64748B]'
+                          : profitPerGaz >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                      }`}
+                    >
+                      {totalUnitCostPerGaz <= 0 ? '—' : `${marginPerGazPct >= 0 ? '+' : '−'}${Math.abs(marginPerGazPct)}%`}
+                    </div>
+                  </div>
+                </div>
+
+                {totalUnitCostPerGaz > 0 && profitPerGaz < 0 && (
+                  <p className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                    {t(
+                      'Warning: Total cost per Gaz exceeds the selling price — this fabric will sell at a loss.',
+                      'সতর্কতা: প্রতি গজের মোট খরচ বিক্রয়মূল্যের চেয়ে বেশি — এতে লোকসান হবে।'
+                    )}
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#DCE0E6]">

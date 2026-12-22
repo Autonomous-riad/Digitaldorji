@@ -152,6 +152,7 @@ export const CheckoutReview: React.FC = () => {
   const advanceCalc = calculateDirectShopFabricAdvance({
     isShopFabric: isShopFabricOrder,
     grandTotal: livePricing?.grandTotal ?? 0,
+    deliveryFee: livePricing?.doorstepPickupFee ?? 0,
     settings: shopSettings,
     isCodAllowedInDistrict: isCodAllowed,
   });
@@ -514,7 +515,7 @@ export const CheckoutReview: React.FC = () => {
 
   const mobileSummaryLabel =
     advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance'
-      ? t(`${advanceCalc.percent}% Advance Now`, `এখন ${fmtNum(advanceCalc.percent)}% অগ্রিম`)
+      ? t(`Advance (${advanceCalc.summaryLabelEn})`, `অগ্রিম (${advanceCalc.summaryLabelBn})`)
       : isOnlinePayment
       ? t('Pay Online', 'অনলাইন পেমেন্ট')
       : t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি');
@@ -1200,10 +1201,7 @@ export const CheckoutReview: React.FC = () => {
                 <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] text-xs text-[#1E2530] flex items-start gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
                   <p className="leading-relaxed">
-                    {t(
-                      `Because this bespoke order uses shop-supplied fabric, a ${advanceCalc.percent}% online advance payment is required before our master tailor cuts your cloth.`,
-                      `এই অর্ডারে দোকানের ফেব্রিক কেটে সেলাই করা হবে বলে কাটিং শুরু করার আগে ${fmtNum(advanceCalc.percent)}% অগ্রিম অনলাইন পেমেন্ট প্রয়োজন।`
-                    )}
+                    {t(advanceCalc.bannerTextEn, advanceCalc.bannerTextBn)}
                   </p>
                 </div>
 
@@ -1228,16 +1226,13 @@ export const CheckoutReview: React.FC = () => {
                   >
                     <div className="flex items-start gap-3">
                       <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0 font-black text-xs font-mono tabular-nums shadow-xs">
-                        {fmtNum(advanceCalc.percent)}%
+                        {advanceCalc.mode === 'percentage' ? `${fmtNum(advanceCalc.percent)}%` : '৳'}
                       </div>
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                           <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                             <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
-                              {t(
-                                `Pay ${advanceCalc.percent}% Advance Online + Remaining COD`,
-                                `${fmtNum(advanceCalc.percent)}% অগ্রিম অনলাইন + বাকি ক্যাশ অন ডেলিভারি`
-                              )}
+                              {t(advanceCalc.planTitleEn, advanceCalc.planTitleBn)}
                             </h4>
                             {advanceCalc.canUseAdvancePlusCod && (
                               <span className="px-1.5 py-0.5 bg-[#2C3A52] text-[#FCFBF8] rounded text-xs font-bold shrink-0 whitespace-nowrap">
@@ -1575,8 +1570,8 @@ export const CheckoutReview: React.FC = () => {
                   <div className="flex items-center justify-between gap-2 text-[#166534] font-bold">
                     <span>
                       {t(
-                        `Payable Online Now (${advanceCalc.percent}%)`,
-                        `এখন অনলাইনে অগ্রিম (${fmtNum(advanceCalc.percent)}%)`
+                        `Payable Online Now (${advanceCalc.summaryLabelEn})`,
+                        `এখন অনলাইনে অগ্রিম (${advanceCalc.summaryLabelBn})`
                       )}
                     </span>
                     <span className="font-mono tabular-nums shrink-0">{fmtMoney(payableNow)}</span>
@@ -1685,8 +1680,8 @@ export const CheckoutReview: React.FC = () => {
                       : t('Confirm Order (Home Fabric Pickup)', 'অর্ডার কনফার্ম করুন (কাপড় পিকআপ)')
                     : advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance'
                     ? t(
-                        `Pay ${advanceCalc.percent}% Advance (${fmtMoney(payableNow)})`,
-                        `${fmtNum(advanceCalc.percent)}% অগ্রিম পরিশোধ করুন (${fmtMoney(payableNow)})`
+                        `Pay Advance (${fmtMoney(payableNow)})`,
+                        `অগ্রিম পরিশোধ করুন (${fmtMoney(payableNow)})`
                       )
                     : t(
                         `Pay Online (${fmtMoney(payableNow)})`,

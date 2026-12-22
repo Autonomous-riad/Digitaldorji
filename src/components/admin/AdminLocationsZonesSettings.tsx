@@ -20,7 +20,7 @@ import { AdminShopFabricAdvanceCard } from './AdminShopFabricAdvanceCard';
 import { AdminServiceAreaControlCard } from './AdminServiceAreaControlCard';
 import { resolveEffectiveCodAllowedDistricts } from '../../utils/codEligibility';
 import { resolveEffectiveAreaAvailabilityConfig } from '../../utils/areaAvailability';
-import { resolveShopFabricAdvanceConfig } from '../../utils/shopFabricAdvance';
+import { resolveAdvancePaymentRules } from '../../utils/shopFabricAdvance';
 import { toast } from 'sonner';
 import {
   MapPin,
@@ -125,10 +125,11 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
           };
         })(),
         ...(() => {
-          const adv = resolveShopFabricAdvanceConfig(raw);
+          const advRules = resolveAdvancePaymentRules(raw);
           return {
-            shopFabricAdvanceEnabled: adv.enabled,
-            shopFabricAdvancePercent: adv.percent,
+            shopFabricAdvanceEnabled: advRules.shopFabric.enabled,
+            shopFabricAdvancePercent: advRules.shopFabric.percent,
+            advancePaymentRules: advRules,
           };
         })(),
       });
@@ -249,9 +250,10 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     next.disabledLocalZoneIds = resolvedAreaCfg.disabledLocalZoneIds;
     next.disabledAreaNoticeEn = resolvedAreaCfg.disabledAreaNoticeEn;
     next.disabledAreaNoticeBn = resolvedAreaCfg.disabledAreaNoticeBn;
-    const resolvedAdv = resolveShopFabricAdvanceConfig(next);
-    next.shopFabricAdvanceEnabled = resolvedAdv.enabled;
-    next.shopFabricAdvancePercent = resolvedAdv.percent;
+    const resolvedAdvRules = resolveAdvancePaymentRules(next);
+    next.advancePaymentRules = resolvedAdvRules;
+    next.shopFabricAdvanceEnabled = resolvedAdvRules.shopFabric.enabled;
+    next.shopFabricAdvancePercent = resolvedAdvRules.shopFabric.percent;
     return next;
   };
 
@@ -302,6 +304,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
       disabledAreaNoticeBn: normalized.disabledAreaNoticeBn,
       shopFabricAdvanceEnabled: normalized.shopFabricAdvanceEnabled,
       shopFabricAdvancePercent: normalized.shopFabricAdvancePercent,
+      advancePaymentRules: normalized.advancePaymentRules,
     };
   };
 
@@ -1566,14 +1569,26 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
         <AdminShopFabricAdvanceCard
           enabled={settings.shopFabricAdvanceEnabled}
           percent={settings.shopFabricAdvancePercent}
+          advancePaymentRules={settings.advancePaymentRules}
+          deliveryFees={{
+            localPickupFee: Number(settings.localPickupFee) || 0,
+            chattogramCityDeliveryFee: Number(settings.chattogramCityDeliveryFee) || 0,
+            nationwideCourierFee: Number(settings.nationwideCourierFee) || 0,
+            freePickupMinAmount: Number(settings.freePickupMinAmount) || 0,
+          }}
           canEdit={canEdit}
           isBn={isBn}
           t={t}
-          onChange={({ shopFabricAdvanceEnabled, shopFabricAdvancePercent }) =>
+          onChange={({
+            shopFabricAdvanceEnabled,
+            shopFabricAdvancePercent,
+            advancePaymentRules,
+          }) =>
             setSettings((prev: any) => ({
               ...prev,
               shopFabricAdvanceEnabled,
               shopFabricAdvancePercent,
+              advancePaymentRules,
             }))
           }
         />

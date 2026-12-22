@@ -1352,6 +1352,31 @@ export const ProductStudio: React.FC = () => {
                                 <span>{variantCount} {t('SKUs', 'SKU')}</span>
                               </div>
                             </div>
+                            {(() => {
+                              const unitCost = Number(prod.total_unit_cost ?? ((Number(prod.buying_cost) || 0) + (Number(prod.transport_cost) || 0) + (Number(prod.packaging_cost) || 0) + (Number(prod.other_cost) || 0)));
+                              const sellPrice = prod.sale_price && prod.sale_price < prod.base_price ? prod.sale_price : prod.base_price;
+                              const unitProfit = Math.round((sellPrice - unitCost) * 100) / 100;
+                              const marginPct = sellPrice > 0 ? Math.round((unitProfit / sellPrice) * 100) : 0;
+                              return (
+                                <div className="flex items-center justify-between gap-2 mt-1.5 pt-1.5 border-t border-[#EFECE6] font-mono tabular-nums text-[11px]">
+                                  {unitCost > 0 ? (
+                                    <>
+                                      <span className="text-[#475569]">
+                                        {t('Cost', 'খরচ')}: <strong className="text-[#0F172A]">৳{unitCost.toLocaleString()}</strong>
+                                      </span>
+                                      <span className={`font-semibold ${unitProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                        {unitProfit >= 0 ? t('Profit', 'লাভ') : t('Loss', 'লোকসান')}{' '}
+                                        {unitProfit >= 0 ? '+' : '−'}৳{Math.abs(unitProfit).toLocaleString()} ({marginPct}%)
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="text-amber-700 font-medium font-sans">
+                                      {t('Buying cost not set', 'ক্রয়মূল্য সেট করা নেই')}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         </div>
 
@@ -1507,8 +1532,29 @@ export const ProductStudio: React.FC = () => {
                                   </span>
                                 </div>
                               ) : (
-                                <span className="font-bold text-[#0F172A]">৳{prod.base_price.toLocaleString()}</span>
+                                <div className="font-bold text-[#0F172A]">৳{prod.base_price.toLocaleString()}</div>
                               )}
+                              {(() => {
+                                const unitCost = Number(prod.total_unit_cost ?? ((Number(prod.buying_cost) || 0) + (Number(prod.transport_cost) || 0) + (Number(prod.packaging_cost) || 0) + (Number(prod.other_cost) || 0)));
+                                const sellPrice = prod.sale_price && prod.sale_price < prod.base_price ? prod.sale_price : prod.base_price;
+                                const unitProfit = Math.round((sellPrice - unitCost) * 100) / 100;
+                                const marginPct = sellPrice > 0 ? Math.round((unitProfit / sellPrice) * 100) : 0;
+                                if (unitCost <= 0) {
+                                  return (
+                                    <div className="text-[10px] font-sans text-amber-700 mt-0.5">
+                                      {t('Cost not set', 'খরচ সেট নেই')}
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <div className="text-[11px] text-[#475569] mt-0.5">
+                                    {t('Cost', 'খরচ')} ৳{unitCost.toLocaleString()} ·{' '}
+                                    <span className={`font-semibold ${unitProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                      {unitProfit >= 0 ? '+' : '−'}৳{Math.abs(unitProfit).toLocaleString()} ({marginPct}%)
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                             </td>
                             <td className="py-3 px-3 font-mono tabular-nums whitespace-nowrap">
                               <div className={`font-semibold ${totalStock <= 0 ? 'text-rose-700' : 'text-[#0F172A]'}`}>
@@ -2337,6 +2383,31 @@ export const ProductStudio: React.FC = () => {
                                 {isLow ? ` (${t('Low', 'কম')})` : ''}
                               </span>
                             </div>
+                            {(() => {
+                              const unitCost = Number(f.totalUnitCostPerGaz ?? ((Number(f.buyingCostPerGaz) || 0) + (Number(f.transportCostPerGaz) || 0) + (Number(f.packagingCostPerGaz) || 0) + (Number(f.otherCostPerGaz) || 0)));
+                              const sellPrice = Number(f.pricePerGaz || 0);
+                              const unitProfit = Math.round((sellPrice - unitCost) * 100) / 100;
+                              const marginPct = sellPrice > 0 ? Math.round((unitProfit / sellPrice) * 100) : 0;
+                              return (
+                                <div className="flex items-center justify-between gap-2 mt-1.5 pt-1.5 border-t border-[#EFECE6] font-mono tabular-nums text-[11px]">
+                                  {unitCost > 0 ? (
+                                    <>
+                                      <span className="text-[#475569]">
+                                        {t('Cost/gaz', 'খরচ/গজ')}: <strong className="text-[#0F172A]">৳{unitCost.toLocaleString()}</strong>
+                                      </span>
+                                      <span className={`font-semibold ${unitProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                        {unitProfit >= 0 ? t('Profit', 'লাভ') : t('Loss', 'লোকসান')}{' '}
+                                        {unitProfit >= 0 ? '+' : '−'}৳{Math.abs(unitProfit).toLocaleString()} ({marginPct}%)
+                                      </span>
+                                    </>
+                                  ) : (
+                                    <span className="text-amber-700 font-medium font-sans">
+                                      {t('Buying cost not set', 'ক্রয়মূল্য সেট করা নেই')}
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </div>
                         </div>
 
@@ -2471,8 +2542,29 @@ export const ProductStudio: React.FC = () => {
                                 </div>
                               </div>
                             </td>
-                            <td className="py-3 px-3 font-mono tabular-nums font-bold text-[#0F172A] whitespace-nowrap">
-                              ৳{Number(f.pricePerGaz || 0).toLocaleString()}
+                            <td className="py-3 px-3 font-mono tabular-nums whitespace-nowrap">
+                              <div className="font-bold text-[#0F172A]">৳{Number(f.pricePerGaz || 0).toLocaleString()}</div>
+                              {(() => {
+                                const unitCost = Number(f.totalUnitCostPerGaz ?? ((Number(f.buyingCostPerGaz) || 0) + (Number(f.transportCostPerGaz) || 0) + (Number(f.packagingCostPerGaz) || 0) + (Number(f.otherCostPerGaz) || 0)));
+                                const sellPrice = Number(f.pricePerGaz || 0);
+                                const unitProfit = Math.round((sellPrice - unitCost) * 100) / 100;
+                                const marginPct = sellPrice > 0 ? Math.round((unitProfit / sellPrice) * 100) : 0;
+                                if (unitCost <= 0) {
+                                  return (
+                                    <div className="text-[10px] font-sans text-amber-700 mt-0.5">
+                                      {t('Cost not set', 'খরচ সেট নেই')}
+                                    </div>
+                                  );
+                                }
+                                return (
+                                  <div className="text-[11px] text-[#475569] mt-0.5">
+                                    {t('Cost', 'খরচ')} ৳{unitCost.toLocaleString()} ·{' '}
+                                    <span className={`font-semibold ${unitProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                                      {unitProfit >= 0 ? '+' : '−'}৳{Math.abs(unitProfit).toLocaleString()} ({marginPct}%)
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                             </td>
                             <td className="py-3 px-3 font-mono tabular-nums whitespace-nowrap">
                               <span className={isLow ? 'font-bold text-amber-700' : 'text-[#0F172A]'}>

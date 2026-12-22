@@ -156,6 +156,11 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
 
   const [basePrice, setBasePrice] = useState(String(product?.base_price ?? (defaultDepartment === 'accessories' ? 1450 : 1850)));
   const [salePrice, setSalePrice] = useState(product?.sale_price ? String(product.sale_price) : '');
+  const [buyingCost, setBuyingCost] = useState(product?.buying_cost ? String(product.buying_cost) : '');
+  const [transportCost, setTransportCost] = useState(product?.transport_cost ? String(product.transport_cost) : '');
+  const [packagingCost, setPackagingCost] = useState(product?.packaging_cost ? String(product.packaging_cost) : '');
+  const [otherCost, setOtherCost] = useState(product?.other_cost ? String(product.other_cost) : '');
+  const [costNotes, setCostNotes] = useState(product?.cost_notes || '');
   const [deliveryDays, setDeliveryDays] = useState(product?.delivery_time_days || '24-48 hours');
   const [readyToShip, setReadyToShip] = useState(product?.ready_to_ship !== false);
   const [returnPolicyEn, setReturnPolicyEn] = useState(product?.return_policy_en || '7-day easy replacement');
@@ -223,6 +228,25 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
   const primaryPreviewImg = images.find((i) => i.is_primary)?.image_url || images[0]?.image_url || '';
   const basePriceNum = Math.max(0, Number(basePrice) || 0);
   const salePriceNum = salePrice.trim() ? Math.max(0, Number(salePrice) || 0) : null;
+  const buyingCostNum = Math.max(0, Number(buyingCost) || 0);
+  const transportCostNum = Math.max(0, Number(transportCost) || 0);
+  const packagingCostNum = Math.max(0, Number(packagingCost) || 0);
+  const otherCostNum = Math.max(0, Number(otherCost) || 0);
+  const totalUnitCostNum =
+    Math.round((buyingCostNum + transportCostNum + packagingCostNum + otherCostNum) * 100) / 100;
+  const effectiveSellPrice = salePriceNum && salePriceNum < basePriceNum ? salePriceNum : basePriceNum;
+  const regularProfitNum = Math.round((basePriceNum - totalUnitCostNum) * 100) / 100;
+  const regularMarginPct =
+    basePriceNum > 0 ? Math.round((regularProfitNum / basePriceNum) * 1000) / 10 : 0;
+  const saleProfitNum =
+    salePriceNum !== null && salePriceNum > 0 ? Math.round((salePriceNum - totalUnitCostNum) * 100) / 100 : null;
+  const saleMarginPct =
+    saleProfitNum !== null && salePriceNum && salePriceNum > 0
+      ? Math.round((saleProfitNum / salePriceNum) * 1000) / 10
+      : null;
+  const activeUnitProfit = Math.round((effectiveSellPrice - totalUnitCostNum) * 100) / 100;
+  const activeMarginPct =
+    effectiveSellPrice > 0 ? Math.round((activeUnitProfit / effectiveSellPrice) * 1000) / 10 : 0;
   const discountPct =
     salePriceNum && basePriceNum > 0 && salePriceNum < basePriceNum
       ? Math.round(((basePriceNum - salePriceNum) / basePriceNum) * 100)
@@ -363,6 +387,22 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
       toast.error(t('Sale price must be lower than base price.', 'অফার দাম মূল দামের চেয়ে কম হতে হবে।'));
       return;
     }
+    const costChecks = [
+      { raw: buyingCost, label: t('Buying cost', 'ক্রয়মূল্য') },
+      { raw: transportCost, label: t('Transport cost', 'পরিবহন খরচ') },
+      { raw: packagingCost, label: t('Packaging cost', 'প্যাকেজিং খরচ') },
+      { raw: otherCost, label: t('Other cost', 'অন্যান্য খরচ') },
+    ];
+    for (const cc of costChecks) {
+      if (cc.raw.trim() !== '') {
+        const parsed = Number(cc.raw);
+        if (isNaN(parsed) || parsed < 0) {
+          setActiveTab('pricing');
+          toast.error(`${cc.label}: ${t('must be 0 or higher.', '০ বা তার বেশি হতে হবে।')}`);
+          return;
+        }
+      }
+    }
     if (sizeChart.some((r) => !r.size.trim())) {
       setActiveTab('matrix');
       toast.error(t('Please enter a size name for every Size Chart row (or remove empty rows).', 'সাইজ চার্টের প্রতিটি সারিতে সাইজের নাম দিন অথবা খালি সারি মুছুন।'));
@@ -406,6 +446,12 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         care_instructions: careInstructions.trim(),
         base_price: basePriceNum,
         sale_price: salePriceNum,
+        buying_cost: buyingCostNum,
+        transport_cost: transportCostNum,
+        packaging_cost: packagingCostNum,
+        other_cost: otherCostNum,
+        total_unit_cost: totalUnitCostNum,
+        cost_notes: costNotes.trim(),
         delivery_time_days: deliveryDays.trim() || '24-48 hours',
         ready_to_ship: readyToShip,
         return_policy_en: returnPolicyEn.trim(),
@@ -535,7 +581,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
           {(
             [
               { id: 'identity', labelEn: 'Identity & Category', labelBn: 'পরিচিতি ও ক্যাটাগরি' },
-              { id: 'pricing', labelEn: 'Pricing & Policies', labelBn: 'দাম ও ডেলিভারি' },
+              { id: 'pricing', labelEn: 'Price & Cost', labelBn: 'দাম ও খরচ' },
               { id: 'matrix', labelEn: `Sizes & Colors (${variants.length})`, labelBn: `সাইজ ও রঙ (${variants.length})` },
               { id: 'designs', labelEn: `Designs (${customizationGroupIds.length})`, labelBn: `ডিজাইন (${customizationGroupIds.length})` },
               { id: 'media', labelEn: `Photos (${images.length})`, labelBn: `ছবি (${images.length})` }
@@ -742,39 +788,213 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
           {/* TAB 2: PRICING & POLICIES */}
           {activeTab === 'pricing' && (
             <div className="space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Base Price (৳) *', 'মূল দাম (৳) *')}</label>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">{t('Base Price (৳) *', 'মূল দাম (৳) *')}</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     min={0}
+                    step="any"
                     required
                     value={basePrice}
                     onChange={(e) => setBasePrice(e.target.value)}
-                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-[#0F172A] focus:outline-none"
+                    className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Sale / Offer Price (৳)', 'অফার দাম (৳)')}</label>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">{t('Sale Price (৳)', 'অফার দাম (৳)')}</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     min={0}
+                    step="any"
                     value={salePrice}
                     onChange={(e) => setSalePrice(e.target.value)}
-                    placeholder={t('Optional discount price', 'ঐচ্ছিক ছাড় মূল্য')}
-                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-[#0F172A] focus:outline-none"
+                    placeholder={t('Optional', 'ঐচ্ছিক')}
+                    className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg font-mono tabular-nums text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
-                <div>
-                  <label className="block font-semibold text-[#0F172A] mb-1">{t('Delivery Lead Time', 'ডেলিভারি সময়')}</label>
+                <div className="col-span-2 sm:col-span-1">
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1">{t('Delivery Lead Time', 'ডেলিভারি সময়')}</label>
                   <input
                     type="text"
                     value={deliveryDays}
                     onChange={(e) => setDeliveryDays(e.target.value)}
                     placeholder="e.g., 24-48 hours"
-                    className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
+                    className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
                   />
                 </div>
+              </div>
+
+              {/* Admin-Only Buying & Landed Cost per Unit (Mobile-First 2x2 Grid) */}
+              <div className="rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] p-3.5 sm:p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
+                      {isAccessory
+                        ? t('Buying & Landed Cost (per Accessory)', 'ক্রয় ও আনুষঙ্গিক খরচ (প্রতি পিস)')
+                        : t('Buying & Landed Cost (per Piece)', 'ক্রয় ও আনুষঙ্গিক খরচ (প্রতি পিস)')}
+                    </h3>
+                    <p className="text-[11px] text-[#475569] mt-0.5">
+                      {t('Admin-only · Auto-locked on orders for Profit & Loss', 'শুধুমাত্র অ্যাডমিন · অর্ডারে স্বয়ংক্রিয়ভাবে লক হয়ে লাভ-ক্ষতি হিসাব হয়')}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#475569] bg-white border border-[#DCE0E6] px-2 py-0.5 rounded shrink-0">
+                    {t('Private', 'গোপন')}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                      {t('Buying / Material (৳)', 'ক্রয়মূল্য (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      placeholder="0"
+                      value={buyingCost}
+                      onChange={(e) => setBuyingCost(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                      {t('Transport (৳)', 'পরিবহন খরচ (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      placeholder="0"
+                      value={transportCost}
+                      onChange={(e) => setTransportCost(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                      {t('Packaging (৳)', 'প্যাকেজিং খরচ (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      placeholder="0"
+                      value={packagingCost}
+                      onChange={(e) => setPackagingCost(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                      {t('Other Cost (৳)', 'অন্যান্য খরচ (৳)')}
+                    </label>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      placeholder="0"
+                      value={otherCost}
+                      onChange={(e) => setOtherCost(e.target.value)}
+                      className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                    {t('Supplier / Cost Note (Optional)', 'সাপ্লায়ার / খরচের নোট (ঐচ্ছিক)')}
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={300}
+                    value={costNotes}
+                    onChange={(e) => setCostNotes(e.target.value)}
+                    placeholder={t('e.g., Wholesale vendor + gift box + courier', 'যেমন: পাইকারি সাপ্লায়ার + বক্স + কুরিয়ার')}
+                    className="w-full min-h-[42px] px-3 py-2 text-xs bg-white border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none focus:border-[#1E293B]"
+                  />
+                </div>
+
+                {/* Live Unit Economics Strip */}
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#DCE0E6]">
+                  <div className="bg-white border border-[#DCE0E6] rounded-lg px-2.5 py-2 min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
+                      {t('Unit Cost', 'প্রতি পিস খরচ')}
+                    </div>
+                    <div className="text-sm font-bold font-mono tabular-nums text-[#0F172A] mt-0.5 truncate">
+                      ৳{totalUnitCostNum.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-[#DCE0E6] rounded-lg px-2.5 py-2 min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
+                      {activeUnitProfit >= 0 ? t('Est. Profit', 'আনু. লাভ') : t('Est. Loss', 'লোকসান')}
+                    </div>
+                    <div
+                      className={`text-sm font-bold font-mono tabular-nums mt-0.5 truncate ${
+                        totalUnitCostNum <= 0
+                          ? 'text-[#64748B]'
+                          : activeUnitProfit >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                      }`}
+                    >
+                      {totalUnitCostNum <= 0
+                        ? '—'
+                        : `${activeUnitProfit >= 0 ? '+' : '−'}৳${Math.abs(activeUnitProfit).toLocaleString()}`}
+                    </div>
+                  </div>
+                  <div className="bg-white border border-[#DCE0E6] rounded-lg px-2.5 py-2 min-w-0">
+                    <div className="text-[10px] font-semibold uppercase tracking-wider text-[#64748B] truncate">
+                      {t('Margin', 'মার্জিন')}
+                    </div>
+                    <div
+                      className={`text-sm font-bold font-mono tabular-nums mt-0.5 truncate ${
+                        totalUnitCostNum <= 0
+                          ? 'text-[#64748B]'
+                          : activeUnitProfit >= 0
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                      }`}
+                    >
+                      {totalUnitCostNum <= 0
+                        ? '—'
+                        : `${activeMarginPct >= 0 ? '+' : '−'}${Math.abs(activeMarginPct)}%`}
+                    </div>
+                  </div>
+                </div>
+
+                {totalUnitCostNum > 0 && saleProfitNum !== null && salePriceNum !== null && salePriceNum < basePriceNum && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono tabular-nums bg-white border border-[#DCE0E6] rounded-lg px-3 py-1.5 text-[#334155]">
+                    <span>
+                      {t('Regular price profit:', 'মূল দামে লাভ:')}{' '}
+                      <strong className={regularProfitNum >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
+                        {regularProfitNum >= 0 ? '+' : '−'}৳{Math.abs(regularProfitNum).toLocaleString()} ({regularMarginPct}%)
+                      </strong>
+                    </span>
+                    <span>
+                      {t('Sale price:', 'অফার দামে:')}{' '}
+                      <strong className={saleProfitNum >= 0 ? 'text-emerald-700' : 'text-rose-700'}>
+                        {saleProfitNum >= 0 ? '+' : '−'}৳{Math.abs(saleProfitNum).toLocaleString()} ({saleMarginPct}%)
+                      </strong>
+                    </span>
+                  </div>
+                )}
+
+                {totalUnitCostNum > 0 && activeUnitProfit < 0 && (
+                  <p className="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                    {t(
+                      'Warning: Total unit cost exceeds the active selling price — this item will sell at a loss.',
+                      'সতর্কতা: প্রতি পিসের মোট খরচ বিক্রয়মূল্যের চেয়ে বেশি — এতে লোকসান হবে।'
+                    )}
+                  </p>
+                )}
               </div>
 
               <label className="inline-flex items-center gap-2 cursor-pointer select-none">

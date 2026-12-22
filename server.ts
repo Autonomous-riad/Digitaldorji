@@ -26,6 +26,7 @@ import {
   orderTrackRateLimiter,
 } from './server/lib/security';
 import { getPublicShopSettings } from './server/lib/smsTemplates';
+import { stripPublicFabricCosts } from './server/lib/costAccounting';
 
 async function startServer() {
   const app = express();
@@ -71,7 +72,7 @@ async function startServer() {
   });
 
   app.get('/api/catalog/fabrics', (req, res) => {
-    res.json({ fabrics: db.getFabricsCatalog() });
+    res.json({ fabrics: db.getFabricsCatalog().map((f: any) => stripPublicFabricCosts(f)) });
   });
 
   app.get('/api/catalog/settings', (req, res) => {

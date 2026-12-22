@@ -209,12 +209,13 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
       });
     }
 
-    // Block switching Shop-Fabric tailoring orders to pure 0%-advance COD when advance rule is active
+    // Block switching orders with active advance rules to pure 0%-advance COD
     const codSwitchAdvanceCheck = isReadyMadeTarget && matchedRmo
       ? calculateCartShopFabricAdvance({
           items: matchedRmo.items || [],
           grandTotal: Number(matchedRmo.total || 0),
           discount: Number(matchedRmo.discount || 0),
+          deliveryFee: Number(matchedRmo.delivery_fee || 0),
           settings: data.settings,
           isCodAllowedInDistrict: codCheck.allowed,
         })
@@ -224,15 +225,17 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
             order.fabricDetails?.fabricSource === 'shop_fabric' ||
             order.orderType === 'fabric_and_tailoring',
           grandTotal: Number(order.grandTotal || 0),
+          deliveryFee: Number(order.doorstepPickupFee ?? order.pricing?.doorstepPickupFee ?? 0),
           settings: data.settings,
           isCodAllowedInDistrict: codCheck.allowed,
         });
 
     if (codSwitchAdvanceCheck.advanceRequired) {
       return res.status(400).json({
-        error: `Shop-fabric tailoring orders require a ${codSwitchAdvanceCheck.percent}% online advance payment (৳${codSwitchAdvanceCheck.advanceAmount}). Pure Cash on Delivery is not available.`,
-        errorBn: `দোকানের ফেব্রিক দিয়ে সেলাই অর্ডারে ${codSwitchAdvanceCheck.percent}% (৳${codSwitchAdvanceCheck.advanceAmount}) অগ্রিম অনলাইন পেমেন্ট প্রয়োজন। সম্পূর্ণ ক্যাশ অন ডেলিভারি প্রযোজ্য নয়।`,
+        error: codSwitchAdvanceCheck.errorEn,
+        errorBn: codSwitchAdvanceCheck.errorBn,
         code: 'ADVANCE_PAYMENT_REQUIRED',
+        advanceMode: codSwitchAdvanceCheck.mode,
         advancePercent: codSwitchAdvanceCheck.percent,
         advanceAmount: codSwitchAdvanceCheck.advanceAmount,
         remainingCodAmount: codSwitchAdvanceCheck.remainingCodAmount,
@@ -333,6 +336,7 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
         items: matchedRmo.items || [],
         grandTotal: totalAmount,
         discount: Number(matchedRmo.discount || 0),
+        deliveryFee: Number(matchedRmo.delivery_fee || 0),
         settings: data.settings,
         isCodAllowedInDistrict: onlineCodCheck.allowed,
       })
@@ -342,6 +346,7 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
           order.fabricDetails?.fabricSource === 'shop_fabric' ||
           order.orderType === 'fabric_and_tailoring',
         grandTotal: totalAmount,
+        deliveryFee: Number(order.doorstepPickupFee ?? order.pricing?.doorstepPickupFee ?? 0),
         settings: data.settings,
         isCodAllowedInDistrict: onlineCodCheck.allowed,
       });
