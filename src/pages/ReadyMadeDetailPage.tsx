@@ -370,7 +370,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-cream-100/70 pb-40 md:pb-20">
+    <div className="min-h-screen bg-cream-100/70 pb-24 md:pb-20">
       {/* Breadcrumbs */}
       <div className="bg-cream-50 border-b border-cream-300">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 text-xs text-[#434C5E] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -830,7 +830,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Action Buttons (always visible inline; mirrored in sticky mobile bar) */}
+              {/* Action Buttons */}
               <div className="grid grid-cols-2 gap-2 sm:gap-3 pt-1">
                 <button
                   type="button"
@@ -992,49 +992,6 @@ export const ReadyMadeDetailPage: React.FC = () => {
           </div>
         )}
       </div>
-
-      {/* Slim Fixed Mobile Bottom Order Bar (sits cleanly above MobileBottomNav) */}
-      <ViewportPortal lockScroll={false}>
-        <div className="md:hidden fixed bottom-[56px] left-0 right-0 z-40 bg-cream-50/95 backdrop-blur-md border-t border-cream-300 px-3 py-2 shadow-[0_-4px_12px_rgba(30,37,48,0.08)]">
-          <div className="flex items-center justify-between gap-2 max-w-lg mx-auto">
-            <div className="min-w-0 shrink-0 tabular-nums">
-              <span className="text-xs text-[#434C5E] block leading-none truncate max-w-[115px]">
-                {hideRedundantSizeSelector
-                  ? `${selectedColor || displaySelectedSize || t('Total', 'মোট')} · ×${quantity}`
-                  : displaySelectedSize
-                  ? `${displaySelectedSize} · ×${quantity}`
-                  : t('Total', 'মোট')}
-              </span>
-              <span className="text-base font-extrabold text-purple-950 font-mono leading-tight whitespace-nowrap">
-                {formatPrice(liveTotalPrice)}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1.5 flex-1 justify-end min-w-0">
-              <button
-                type="button"
-                onClick={() => handleAddToCart(false)}
-                disabled={isOutOfStock}
-                aria-label={t('Add to Cart', 'কার্টে যোগ করুন')}
-                className="w-11 h-11 px-0 min-[410px]:w-auto min-[410px]:px-3 py-2 bg-cream-200 hover:bg-cream-300 border border-cream-300 disabled:opacity-40 text-purple-950 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
-              >
-                <ShoppingBag className="w-4 h-4 shrink-0" />
-                <span className="hidden min-[410px]:inline">{t('Cart', 'কার্ট')}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleAddToCart(true)}
-                disabled={isOutOfStock}
-                className="flex-1 min-w-0 max-w-[195px] h-11 px-3 py-2 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-sm font-bold shadow-sm flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{isOutOfStock ? t('Sold Out', 'স্টক শেষ') : t('Buy Now', 'এখনই অর্ডার')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </ViewportPortal>
 
       {/* Size Chart Modal */}
       <SizeChartModal
