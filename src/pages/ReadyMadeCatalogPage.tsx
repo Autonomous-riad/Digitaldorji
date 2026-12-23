@@ -750,7 +750,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
             className="text-[clamp(0.75rem,3.3vw,1.5rem)] font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
           >
             {isAccessories
-              ? t('Shop Other Accessories', 'অন্যান্য আনুষঙ্গিক পণ্য কিনুন')
+              ? t('Other Accessories', 'অন্যান্য আনুষঙ্গিক পণ্যসমূহ')
               : t('Shop Ready-Made Clothes', 'রেডি-মেড পোশাক কিনুন')}
           </h1>
         </div>

@@ -81,7 +81,7 @@ export const GarmentCatalog: React.FC = () => {
               style={{ ...headingFontStyle, color: headingColor }}
               className="text-[clamp(0.75rem,3.3vw,1.5rem)] font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
             >
-              {t('Select Cloth For Tailoring', 'সেলাইয়ের জন্য পোশাক নির্বাচন করুন')}
+              {t('Select Cloth Type For Tailoring', 'সেলাইয়ের জন্য পোশাকের ধরন নির্বাচন করুন')}
             </h1>
           </div>
           <div className="mt-1.5 sm:mt-2 w-full flex items-start" aria-hidden="true">
