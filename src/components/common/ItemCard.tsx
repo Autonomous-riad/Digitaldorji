@@ -88,12 +88,9 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
       {/* Body: flex-1 column with consistent padding and spacing */}
       <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2 sm:space-y-2.5">
         <div className="space-y-1 sm:space-y-1.5">
-          {/* Subheader / SKU / Category Tag */}
-          <div className="text-xs font-mono font-semibold text-[#3B4454] uppercase tracking-wider line-clamp-1">
-            {isGarment && garment && (
-              <span>{t(garment.categoryEn, garment.categoryBn)}</span>
-            )}
-            {!isGarment && fabric && (
+          {/* Subheader / SKU / Pattern Tag (Fabrics only) */}
+          {!isGarment && fabric && (
+            <div className="text-xs font-mono font-semibold text-[#3B4454] uppercase tracking-wider line-clamp-1">
               <span className="inline-flex items-center gap-1 flex-wrap">
                 <span className="hidden sm:inline">{fabric.sku} •</span>
                 <span className="normal-case tracking-normal sm:uppercase sm:tracking-wider">
@@ -105,8 +102,8 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                   </span>
                 )}
               </span>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Title Area: line-clamp-2, min-height so 1-line and 2-line titles occupy equal space */}
           <div className="min-h-[2.6rem] sm:min-h-[3.4rem] flex flex-col justify-start">
