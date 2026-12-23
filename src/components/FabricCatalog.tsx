@@ -5,6 +5,7 @@ import { FabricProduct, GarmentItem, GenderCategory } from '../types/tailor';
 import { formatBDT } from '../utils/currency';
 import { consumeModalPopstate } from '../utils/modalStack';
 import { getFabricAvailabilityStatus } from '../utils/stockAvailability';
+import { resolveFontFamilyCss } from '../utils/surfaceStyles';
 import {
   getCompatibleGarmentsForFabric,
   isFabricCompatibleWithGarment,
@@ -59,6 +60,7 @@ export const FabricCatalog: React.FC = () => {
     fabrics,
     garments,
     libraries,
+    homepageConfig,
     activeGarment,
     measurementMethod,
     selectedSizePreset,
@@ -70,6 +72,12 @@ export const FabricCatalog: React.FC = () => {
     cancelFabricCatalogForOrder,
   } = useTailor();
   const { replaceUrl } = useRouter();
+
+  const headingFontStyle = {
+    fontFamily: resolveFontFamilyCss(homepageConfig.pageTheme.headingFont),
+  };
+  const headingColor = homepageConfig.pageTheme.primaryTextColor || '#0F172A';
+  const dividerBorderColor = homepageConfig.pageTheme.borderColor || '#DCE0E6';
 
   const orderPickerActive = Boolean(isPickingFabricForOrder && activeGarment);
 
@@ -736,9 +744,9 @@ export const FabricCatalog: React.FC = () => {
   }, [measurementMethod, selectedSizePreset, t]);
 
   return (
-    <div className="space-y-5 sm:space-y-7 pb-28 sm:pb-12">
+    <div className="space-y-3 sm:space-y-4 pb-28 sm:pb-12">
       {/* Order-Aware Fabric Picker Banner (Shown when opened from Step 3) */}
-      {orderPickerActive && activeGarment && (
+      {orderPickerActive && activeGarment ? (
         <div className="bg-[#F4F1EA] border border-[#C5CBD4] rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
             <OptimizedImage
@@ -787,6 +795,42 @@ export const FabricCatalog: React.FC = () => {
               <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               <span>{t('Cancel & Return', 'ফিরে যান')}</span>
             </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col items-center text-center">
+          <div className="max-w-full overflow-hidden">
+            <h1
+              style={{ ...headingFontStyle, color: headingColor }}
+              className="text-[clamp(0.625rem,3vw,1.5rem)] font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
+            >
+              {t(
+                'Craft Your Outfit With Curated Fabrics',
+                'ডিজিটাল দর্জির বাছাইকৃত কাপড় দিয়ে পোশাক তৈরি করুন'
+              )}
+            </h1>
+          </div>
+          <div className="mt-1 sm:mt-1.5 w-full flex items-start" aria-hidden="true">
+            <span
+              style={{ backgroundColor: dividerBorderColor }}
+              className="h-px flex-1"
+            />
+            <svg
+              viewBox="0 0 24 14"
+              className="w-5 h-3 sm:w-6 sm:h-3.5 shrink-0 drop-shadow-[0_2px_2px_rgba(15,23,42,0.22)]"
+              fill="none"
+              aria-hidden="true"
+            >
+              <polygon points="0,0 12,13 24,0" fill={headingColor} opacity="0.9" />
+              <polygon points="0,0 12,13 12,0" fill="#FFFFFF" opacity="0.28" />
+              <polygon points="12,0 12,13 24,0" fill="#000000" opacity="0.24" />
+              <line x1="12" y1="0.4" x2="12" y2="12.5" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.8" />
+              <line x1="0.5" y1="0.4" x2="23.5" y2="0.4" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="0.8" />
+            </svg>
+            <span
+              style={{ backgroundColor: dividerBorderColor }}
+              className="h-px flex-1"
+            />
           </div>
         </div>
       )}
