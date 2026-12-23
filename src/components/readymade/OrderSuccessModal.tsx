@@ -59,15 +59,15 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   const continueShoppingPath = hasAccessories && !hasClothes ? '/accessories' : '/ready-made';
   const readyLabelEn =
     hasAccessories && hasClothes
-      ? 'ready-made & accessories'
+      ? 'ready-made & others'
       : hasAccessories
-      ? 'accessories'
+      ? 'others'
       : 'ready-made clothes';
   const readyLabelBn =
     hasAccessories && hasClothes
-      ? 'রেডিমেড ও অ্যাক্সেসরিজ'
+      ? 'রেডিমেড ও অন্যান্য'
       : hasAccessories
-      ? 'অ্যাক্সেসরিজ'
+      ? 'অন্যান্য'
       : 'রেডিমেড পোশাক';
 
   const matchedDistrict = matchBangladeshDistrictByName(order.district);
@@ -268,9 +268,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                     <span>{t('Dispatch:', 'ডিসপ্যাচ:')}</span>{' '}
                     <span className="font-semibold text-[#2C3A52]">
                       {hasAccessories && !hasClothes
-                        ? t('Accessories First', 'অ্যাক্সেসরিজ আগে')
+                        ? t('Others First', 'অন্যান্য আগে')
                         : hasAccessories
-                        ? t('Ready Items First', 'রেডিমেড ও অ্যাক্সেসরিজ আগে')
+                        ? t('Ready Items First', 'রেডিমেড ও অন্যান্য আগে')
                         : t('Ready-Made First', 'রেডিমেড আগে')}
                     </span>
                   </p>
@@ -338,7 +338,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                             ) : isAccessory ? (
                               <>
                                 <Briefcase className="w-2.5 h-2.5" />
-                                <span>{t('Accessories', 'অ্যাক্সেসরিজ')}</span>
+                                <span>{t('Others', 'অন্যান্য')}</span>
                               </>
                             ) : (
                               <>
@@ -381,9 +381,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                 <span>
                   {isMixed && order.delivery_preference === 'split'
                     ? hasAccessories && !hasClothes
-                      ? t('Delivery Fee (Accessories First)', 'ডেলিভারি ফি (অ্যাক্সেসরিজ আগে)')
+                      ? t('Delivery Fee (Others First)', 'ডেলিভারি ফি (অন্যান্য আগে)')
                       : hasAccessories
-                      ? t('Delivery Fee (Ready Items First)', 'ডেলিভারি ফি (রেডিমেড ও অ্যাক্সেসরিজ আগে)')
+                      ? t('Delivery Fee (Ready Items First)', 'ডেলিভারি ফি (রেডিমেড ও অন্যান্য আগে)')
                       : t('Delivery Fee (Ready-Made First)', 'ডেলিভারি ফি (রেডিমেড আগে)')
                     : t('Single Delivery Fee', 'একক ডেলিভারি ফি')}
                 </span>

@@ -1163,31 +1163,31 @@ function handleTrackOrder(req: Request, res: Response) {
       const orderTypeLabelEn =
         resolvedOrderType === 'combined_order'
           ? hasAccessories && !hasClothes
-            ? 'Combined Order (Accessories + Tailoring)'
+            ? 'Combined Order (Others + Tailoring)'
             : 'Combined Order (Ready-Made + Tailoring)'
           : resolvedOrderType === 'fabric_and_tailoring'
           ? 'Shop Fabric + Tailoring'
           : resolvedOrderType === 'custom_own_fabric'
           ? 'Own Fabric Tailoring'
           : isAccessoriesOnly
-          ? 'Accessories'
+          ? 'Others'
           : hasAccessories && hasClothes
-          ? 'Clothes & Accessories'
+          ? 'Clothes & Others'
           : 'Ready-Made Clothing';
 
       const orderTypeLabelBn =
         resolvedOrderType === 'combined_order'
           ? hasAccessories && !hasClothes
-            ? 'একীভূত অর্ডার (অ্যাক্সেসরিজ + টেইলারিং)'
+            ? 'একীভূত অর্ডার (অন্যান্য + টেইলারিং)'
             : 'একীভূত অর্ডার (রেডিমেড + টেইলারিং)'
           : resolvedOrderType === 'fabric_and_tailoring'
           ? 'দোকানের কাপড় + সেলাই'
           : resolvedOrderType === 'custom_own_fabric'
           ? 'নিজস্ব কাপড়ে সেলাই'
           : isAccessoriesOnly
-          ? 'অ্যাক্সেসরিজ'
+          ? 'অন্যান্য'
           : hasAccessories && hasClothes
-          ? 'পোশাক ও অ্যাক্সেসরিজ'
+          ? 'পোশাক ও অন্যান্য'
           : 'রেডিমেড পোশাক';
 
       const formatItemSummary = (i: any, useBn: boolean) => {
@@ -1252,10 +1252,10 @@ function handleTrackOrder(req: Request, res: Response) {
           id: enrichedItems[0]?.product_id || (isAccessoriesOnly ? 'accessories' : 'ready-made'),
           nameEn:
             enrichedItems.map((i: any) => formatItemSummary(i, false)).join(', ') ||
-            (isAccessoriesOnly ? 'Accessories Item' : 'Ready-Made Garment'),
+            (isAccessoriesOnly ? 'Other Item' : 'Ready-Made Garment'),
           nameBn:
             enrichedItems.map((i: any) => formatItemSummary(i, true)).join(', ') ||
-            (isAccessoriesOnly ? 'অ্যাক্সেসরিজ আইটেম' : 'রেডিমেড পোশাক'),
+            (isAccessoriesOnly ? 'অন্যান্য আইটেম' : 'রেডিমেড পোশাক'),
           gender: 'men',
           basePrice: grandTotal,
           image:

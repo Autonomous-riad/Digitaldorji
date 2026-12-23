@@ -41,7 +41,7 @@ export const TARGET_OPTIONS: { value: NavTargetType; label: string }[] = [
   { value: 'tailoring', label: 'Custom Tailoring (/catalog)' },
   { value: 'fabrics', label: 'Fabric Store (/fabric-catalog)' },
   { value: 'clothes', label: 'Ready-Made Store (/ready-made)' },
-  { value: 'accessories', label: 'Accessories Store (/accessories)' },
+  { value: 'accessories', label: 'Others Store (/accessories)' },
   { value: 'track', label: 'Order Tracking (/track-orders)' },
   { value: 'login', label: 'Customer Login (/login)' },
   { value: 'account', label: 'Customer Account (/account)' },

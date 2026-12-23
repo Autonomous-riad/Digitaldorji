@@ -470,14 +470,14 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         await productStudioApi.updateReadyMadeProduct(product.id, payload);
         toast.success(
           isAccessory
-            ? t('Accessory saved & live.', 'অ্যাক্সেসরিজ সেভ হয়েছে।')
+            ? t('Other item saved & live.', 'অন্যান্য পণ্য সেভ হয়েছে।')
             : t('Ready-Made product saved & live.', 'রেডিমেড প্রোডাক্ট সেভ হয়েছে।')
         );
       } else {
         await productStudioApi.createReadyMadeProduct(payload);
         toast.success(
           isAccessory
-            ? t('New accessory created.', 'নতুন অ্যাক্সেসরিজ তৈরি হয়েছে।')
+            ? t('New other item created.', 'নতুন অন্যান্য পণ্য তৈরি হয়েছে।')
             : t('New Ready-Made product created.', 'নতুন রেডিমেড প্রোডাক্ট তৈরি হয়েছে।')
         );
       }
@@ -529,8 +529,8 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                 {nameEn.trim() ||
                   (isAccessory
                     ? isEditing
-                      ? t('Edit Accessory', 'অ্যাক্সেসরিজ এডিট')
-                      : t('New Accessory', 'নতুন অ্যাক্সেসরিজ')
+                      ? t('Edit Other Item', 'অন্যান্য পণ্য এডিট')
+                      : t('New Other Item', 'নতুন অন্যান্য পণ্য')
                     : isEditing
                     ? t('Edit Ready-Made Product', 'প্রোডাক্ট এডিট')
                     : t('New Ready-Made Product', 'নতুন রেডিমেড প্রোডাক্ট'))}
@@ -663,7 +663,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                     className="w-full px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-lg text-[#0F172A] focus:outline-none"
                   >
                     <option value="ready_made">{t('Clothes (Ready-Made)', 'পোশাক (রেডিমেড)')}</option>
-                    <option value="accessories">{t('Accessories', 'অ্যাক্সেসরিজ')}</option>
+                    <option value="accessories">{t('Others', 'অন্যান্য')}</option>
                   </select>
                 </div>
                 <div>
@@ -833,7 +833,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                   <div>
                     <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F172A]">
                       {isAccessory
-                        ? t('Buying & Landed Cost (per Accessory)', 'ক্রয় ও আনুষঙ্গিক খরচ (প্রতি পিস)')
+                        ? t('Buying & Landed Cost (per Item)', 'ক্রয় ও আনুষঙ্গিক খরচ (প্রতি পিস)')
                         : t('Buying & Landed Cost (per Piece)', 'ক্রয় ও আনুষঙ্গিক খরচ (প্রতি পিস)')}
                     </h3>
                     <p className="text-[11px] text-[#475569] mt-0.5">
@@ -1605,7 +1605,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
               <div className="pt-3 border-t border-[#DCE0E6] space-y-2">
                 <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-[#334155]" />
-                  <span>{isAccessory ? t('Quick Accessory Studio Presets', 'অ্যাক্সেসরিজ স্টুডিও প্রিসেট ছবি') : t('Quick Atelier Presets', 'স্টুডিও প্রিসেট ছবি')}</span>
+                  <span>{isAccessory ? t('Quick Others Studio Presets', 'অন্যান্য স্টুডিও প্রিসেট ছবি') : t('Quick Atelier Presets', 'স্টুডিও প্রিসেট ছবি')}</span>
                 </h4>
                 <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2">
                   {(isAccessory ? ACCESSORY_IMAGE_PRESETS : READY_MADE_IMAGE_PRESETS).map((preset) => (
@@ -1649,7 +1649,7 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
                 {isEditing
                   ? t('Save Changes', 'পরিবর্তন সেভ করুন')
                   : isAccessory
-                  ? t('Create Accessory', 'অ্যাক্সেসরিজ তৈরি করুন')
+                  ? t('Create Other Item', 'অন্যান্য পণ্য তৈরি করুন')
                   : t('Create Product', 'প্রোডাক্ট তৈরি করুন')}
               </span>
             </button>
@@ -1711,12 +1711,12 @@ export const ReadyMadeInspectorDrawer: React.FC<ReadyMadeInspectorDrawerProps> =
         <LibraryOptionsManagerModal
           title={
             isAccessory
-              ? t('Manage Accessory Categories', 'অ্যাক্সেসরিজ ক্যাটাগরি ম্যানেজ করুন')
+              ? t('Manage Others Categories', 'অন্যান্য ক্যাটাগরি ম্যানেজ করুন')
               : t('Manage Ready-Made Categories', 'রেডিমেড ক্যাটাগরি ম্যানেজ করুন')
           }
           subtitle={
             isAccessory
-              ? t('Add, rename, or safely delete accessory categories.', 'অ্যাক্সেসরিজের ক্যাটাগরি যোগ, এডিট বা মুছুন।')
+              ? t('Add, rename, or safely delete others categories.', 'অন্যান্য ক্যাটাগরি যোগ, এডিট বা মুছুন।')
               : t('Add, rename, or safely delete ready-made product categories.', 'রেডিমেড প্রোডাক্টের ক্যাটাগরি যোগ, এডিট বা মুছুন।')
           }
           mode="category"

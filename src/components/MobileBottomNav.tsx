@@ -3,7 +3,7 @@ import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { useAuth } from '../context/AuthContext';
-import { NavTargetType } from '../data/defaultHomepageConfig';
+import { CustomIconName, NavTargetType } from '../data/defaultHomepageConfig';
 import { renderCustomIcon } from './Header';
 import { ArrowRight, X } from 'lucide-react';
 import { ViewportPortal } from './common/ViewportPortal';
@@ -24,7 +24,47 @@ export const MobileBottomNav: React.FC = () => {
   const [dismissedGarmentId, setDismissedGarmentId] = useState<string | null>(null);
 
   const hCfg = homepageConfig.header;
-  const visibleTabs = hCfg.navTabs.filter((tab) => tab.visible);
+  const normalizedVisibleTabs = hCfg.navTabs
+    .filter((tab) => tab.visible)
+    .map((tab) => {
+      if (tab.targetType === 'accessories') {
+        const isDefaultEn = !tab.labelEn || /^accessories$/i.test(tab.labelEn.trim());
+        const isDefaultBn = !tab.labelBn || tab.labelBn.trim() === 'অ্যাক্সেসরিজ';
+        if (isDefaultEn || isDefaultBn) {
+          return {
+            ...tab,
+            labelEn: isDefaultEn ? 'Others' : tab.labelEn,
+            labelBn: isDefaultBn ? 'অন্যান্য' : tab.labelBn,
+          };
+        }
+      }
+      return tab;
+    });
+
+  const visibleTabs = (() => {
+    const hasAccessoriesConfigured = hCfg.navTabs.some((tab) => tab.targetType === 'accessories');
+    if (hasAccessoriesConfigured) {
+      return normalizedVisibleTabs;
+    }
+    const othersTab = {
+      id: 'tab_accessories',
+      labelEn: 'Others',
+      labelBn: 'অন্যান্য',
+      icon: 'briefcase' as CustomIconName,
+      targetType: 'accessories' as NavTargetType,
+      customUrl: undefined as string | undefined,
+      visible: true,
+    };
+    const clothesIdx = normalizedVisibleTabs.findIndex((tab) => tab.targetType === 'clothes');
+    if (clothesIdx >= 0) {
+      return [
+        ...normalizedVisibleTabs.slice(0, clothesIdx + 1),
+        othersTab,
+        ...normalizedVisibleTabs.slice(clothesIdx + 1),
+      ];
+    }
+    return [...normalizedVisibleTabs, othersTab];
+  })();
 
   const cleanPath = currentPath.split('?')[0];
 
@@ -45,6 +85,7 @@ export const MobileBottomNav: React.FC = () => {
 
   // Authoritative single active tab resolution (guarantees mutual exclusion)
   const getActiveTab = (): NavTargetType | null => {
+    if (cleanPath.startsWith('/accessories')) return 'accessories';
     if (cleanPath.startsWith('/ready-made')) return 'clothes';
     if (cleanPath === '/fabric-catalog' || (cleanPath === '/' && activeStep === 'fabric_catalog')) return 'fabrics';
     if (cleanPath === '/catalog' || (cleanPath === '/' && activeStep === 'catalog')) return 'tailoring';
@@ -89,6 +130,13 @@ export const MobileBottomNav: React.FC = () => {
           scrollToTop();
         } else {
           navigate(getCatalogUrl('/ready-made'));
+        }
+        break;
+      case 'accessories':
+        if (cleanPath === '/accessories') {
+          scrollToTop();
+        } else {
+          navigate(getCatalogUrl('/accessories'));
         }
         break;
       case 'track':
@@ -154,7 +202,7 @@ export const MobileBottomNav: React.FC = () => {
         backgroundColor: hCfg.bgColor,
         borderColor: hCfg.borderColor,
       }}
-      className="md:hidden fixed bottom-0 left-0 right-0 z-[45] bg-[#FCFBF8]/96 backdrop-blur-lg border-t border-[#DCE0E6] px-2 py-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(30,37,48,0.06)]"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-[45] bg-[#FCFBF8]/96 backdrop-blur-lg border-t border-[#DCE0E6] px-2 md:px-6 py-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(30,37,48,0.06)]"
     >
       {/* If customer has an active garment in progress but navigated away to fabrics or ready-made */}
       {showResumeBanner && activeGarment && (
@@ -196,7 +244,7 @@ export const MobileBottomNav: React.FC = () => {
         style={{
           gridTemplateColumns: `repeat(${Math.min(visibleTabs.length, 6)}, minmax(0, 1fr))`,
         }}
-        className="grid gap-1"
+        className="grid gap-1 md:gap-2 max-w-2xl mx-auto"
         role="navigation"
         aria-label="মোবাইল নেভিগেশন (Mobile Navigation)"
       >
@@ -205,6 +253,7 @@ export const MobileBottomNav: React.FC = () => {
           return (
             <button
               key={tab.id}
+              type="button"
               onClick={() => handleNavClick(tab.targetType, tab.customUrl)}
               aria-label={t(tab.labelEn, tab.labelBn)}
               className={`flex flex-col items-center justify-center py-1.5 px-0.5 rounded-xl transition-all cursor-pointer min-h-[42px] focus-visible:ring-2 focus-visible:ring-[#2C3A52] ${

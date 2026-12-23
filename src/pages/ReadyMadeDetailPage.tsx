@@ -46,7 +46,7 @@ const CATEGORY_BN_MAP: Record<string, string> = {
   wallets: 'ওয়ালেট / মানিব্যাগ',
   bags: 'ব্যাগ',
   belts: 'বেল্ট',
-  'gift-accessories': 'গিফট অ্যাক্সেসরিজ',
+  'gift-accessories': 'গিফট ও অন্যান্য',
 };
 
 function getVariantAvailableStock(variant?: ProductVariant | null): number {
@@ -172,7 +172,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
           <div className="w-10 h-10 border-4 border-purple-950 border-t-transparent rounded-full animate-spin" />
           <p className="text-sm font-semibold text-purple-950/70">
             {isAccessoryRoute
-              ? t('Loading Accessory Details...', 'অ্যাক্সেসরিজের বিবরণ লোড হচ্ছে...')
+              ? t('Loading Item Details...', 'পণ্যের বিবরণ লোড হচ্ছে...')
               : t('Loading Ready-Made Garment...', 'পোশাকের বিবরণ লোড হচ্ছে...')}
           </p>
         </div>
@@ -192,8 +192,8 @@ export const ReadyMadeDetailPage: React.FC = () => {
             {error ||
               (isAccessoryRoute
                 ? t(
-                    'The requested accessory could not be retrieved.',
-                    'অনুরোধকৃত অ্যাক্সেসরিজ পণ্যটি খুঁজে পাওয়া যায়নি।'
+                    'The requested item could not be retrieved.',
+                    'অনুরোধকৃত অন্যান্য পণ্যটি খুঁজে পাওয়া যায়নি।'
                   )
                 : t(
                     'The requested ready-made item could not be retrieved.',
@@ -205,7 +205,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
             className="px-5 py-2.5 bg-purple-950 text-cream-50 rounded-xl text-xs font-bold hover:bg-purple-900 transition-colors cursor-pointer min-h-[42px]"
           >
             {isAccessoryRoute
-              ? t('Return to Accessories Catalog', 'অ্যাক্সেসরিজ ক্যাটালগে ফিরুন')
+              ? t('Return to Others Catalog', 'অন্যান্য ক্যাটালগে ফিরুন')
               : t('Return to Clothes Catalog', 'পোশাক ক্যাটালগে ফিরুন')}
           </button>
         </div>
@@ -393,7 +393,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
             onClick={() => navigate(getCatalogUrl(catalogBasePath))}
             className="hover:text-purple-950 transition-colors cursor-pointer shrink-0 font-medium"
           >
-            {isAccessoryRoute ? t('Accessories', 'অ্যাক্সেসরিজ') : t('Clothes', 'পোশাক')}
+            {isAccessoryRoute ? t('Others', 'অন্যান্য') : t('Clothes', 'পোশাক')}
           </button>
           <ChevronRight className="w-3 h-3 text-purple-950/40 shrink-0" />
           <span className="text-purple-950/80 font-medium shrink-0">{localizedCategory}</span>
@@ -940,8 +940,8 @@ export const ReadyMadeDetailPage: React.FC = () => {
                     <p>
                       {isAccessoryRoute
                         ? t(
-                            'Every accessory is inspected before dispatch and packed safely for doorstep delivery, with easy replacement if anything is amiss.',
-                            'প্রতিটি অ্যাক্সেসরিজ ডেলিভারির আগে যাচাই করে নিরাপদ প্যাকিংয়ে পাঠানো হয় এবং প্রয়োজনে সহজ রিপ্লেসমেন্ট সুবিধা রয়েছে।'
+                            'Every item is inspected before dispatch and packed safely for doorstep delivery, with easy replacement if anything is amiss.',
+                            'প্রতিটি পণ্য ডেলিভারির আগে যাচাই করে নিরাপদ প্যাকিংয়ে পাঠানো হয় এবং প্রয়োজনে সহজ রিপ্লেসমেন্ট সুবিধা রয়েছে।'
                           )
                         : t(
                             'Our doorstep exchange guarantees a risk-free experience. If the size does not fit comfortably, our courier will swap it for the right size.',
@@ -967,7 +967,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   {isAccessoryRoute
                     ? t(
                         'Curated leather goods & wardrobe essentials from the atelier',
-                        'অ্যাটেলিয়ারের বাছাইকৃত প্রিমিয়াম অ্যাক্সেসরিজ কালেকশন'
+                        'অ্যাটেলিয়ারের বাছাইকৃত প্রিমিয়াম অন্যান্য কালেকশন'
                       )
                     : t(
                         'Hand-picked complementary garments from the atelier',

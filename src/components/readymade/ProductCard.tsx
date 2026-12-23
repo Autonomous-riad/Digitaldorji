@@ -39,7 +39,7 @@ const CATEGORY_BN_MAP: Record<string, string> = {
   wallets: 'ওয়ালেট / মানিব্যাগ',
   bags: 'ব্যাগ',
   belts: 'বেল্ট',
-  'gift-accessories': 'গিফট অ্যাক্সেসরিজ',
+  'gift-accessories': 'গিফট ও অন্যান্য',
 };
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = false, categoryNameBn }) => {

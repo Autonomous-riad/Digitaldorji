@@ -911,7 +911,7 @@ export const ProductStudio: React.FC = () => {
     { id: 'bespoke', label: t('Custom Tailoring', 'কাস্টম সেলাই'), count: garments.length, icon: Scissors, visible: canViewCat },
     { id: 'fabrics', label: t('Fabrics', 'কাপড়'), count: fabrics.length, icon: Layers, visible: canViewCat },
     { id: 'ready-made', label: t('Ready-Made', 'রেডিমেড'), count: clothesProducts.length, icon: Shirt, visible: canViewRM },
-    { id: 'accessories', label: t('Accessories', 'অ্যাক্সেসরিজ'), count: accessoryProducts.length, icon: Briefcase, visible: canViewRM },
+    { id: 'accessories', label: t('Others', 'অন্যান্য'), count: accessoryProducts.length, icon: Briefcase, visible: canViewRM },
     {
       id: 'inventory',
       label: canViewRM ? t('Stock & Coupons', 'স্টক ও কুপন') : t('Fabric Stock', 'কাপড়ের স্টক'),
@@ -940,7 +940,7 @@ export const ProductStudio: React.FC = () => {
         >
           <Plus className="w-4 h-4" />
           {activeTab === 'accessories'
-            ? t('New Accessory', 'নতুন অ্যাক্সেসরিজ')
+            ? t('New Other Item', 'নতুন অন্যান্য পণ্য')
             : t('New Ready-Made Product', 'নতুন রেডিমেড প্রোডাক্ট')}
         </button>
       );
@@ -1001,8 +1001,8 @@ export const ProductStudio: React.FC = () => {
                   'আপনার দোকানের ক্যাটাগরি, সাইজ, রঙ, কাপড়ের ধরন ও ডিজাইন টেমপ্লেট এখান থেকে পরিচালনা করুন।'
                 )
               : t(
-                  'Manage custom tailoring garments, fabrics, ready-made clothes, accessories, stock, promo coupons, and reusable options.',
-                  'কাস্টম সেলাই পোশাক, কাপড়, রেডিমেড পোশাক, অ্যাক্সেসরিজ, স্টক, কুপন এবং অপশন-সাইজ এক জায়গা থেকে পরিচালনা করুন।'
+                  'Manage custom tailoring garments, fabrics, ready-made clothes, others, stock, promo coupons, and reusable options.',
+                  'কাস্টম সেলাই পোশাক, কাপড়, রেডিমেড পোশাক, অন্যান্য পণ্য, স্টক, কুপন এবং অপশন-সাইজ এক জায়গা থেকে পরিচালনা করুন।'
                 )}
           </p>
         </div>
@@ -1078,7 +1078,7 @@ export const ProductStudio: React.FC = () => {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={
                     isAccessoriesTab
-                      ? t('Search accessories by name, category, or SKU...', 'নাম, ক্যাটাগরি বা SKU দিয়ে অ্যাক্সেসরিজ খুঁজুন...')
+                      ? t('Search other items by name, category, or SKU...', 'নাম, ক্যাটাগরি বা SKU দিয়ে অন্যান্য পণ্য খুঁজুন...')
                       : t('Search ready-made by name, category, or SKU...', 'নাম, ক্যাটাগরি বা SKU খুঁজুন...')
                   }
                   className="w-full min-h-[44px] pl-9 pr-3 py-2 text-xs bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#1E293B]"
@@ -1246,12 +1246,12 @@ export const ProductStudio: React.FC = () => {
               <div className="p-10 text-center space-y-3">
                 <p className="text-sm font-semibold text-[#0F172A]">
                   {isAccessoriesTab
-                    ? t('No accessories match your view', 'কোনো অ্যাক্সেসরিজ পাওয়া যায়নি')
+                    ? t('No other items match your view', 'কোনো অন্যান্য পণ্য পাওয়া যায়নি')
                     : t('No ready-made products match your view', 'কোনো রেডিমেড প্রোডাক্ট পাওয়া যায়নি')}
                 </p>
                 <p className="text-xs text-[#475569]">
                   {isAccessoriesTab
-                    ? t('Create an accessory or adjust your search filters.', 'নতুন অ্যাক্সেসরিজ তৈরি করুন অথবা ফিল্টার পরিবর্তন করুন।')
+                    ? t('Create a new item or adjust your search filters.', 'নতুন অন্যান্য পণ্য তৈরি করুন অথবা ফিল্টার পরিবর্তন করুন।')
                     : t('Create a product or adjust your search filters.', 'নতুন প্রোডাক্ট তৈরি করুন অথবা ফিল্টার পরিবর্তন করুন।')}
                 </p>
                 {hasRmFilters && (

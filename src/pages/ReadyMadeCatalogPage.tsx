@@ -743,7 +743,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
             <div className="hidden lg:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-cream-200 border border-cream-300 shrink-0">
               <Briefcase className="w-3.5 h-3.5 text-purple-950 shrink-0" />
               <span className="text-xs font-bold text-purple-950 whitespace-nowrap">
-                {t('Accessories', 'অ্যাক্সেসরিজ')}
+                {t('Others', 'অন্যান্য')}
               </span>
               <span className="text-xs px-1.5 py-0.5 rounded-full font-bold bg-purple-950 text-cream-50 tabular-nums leading-none">
                 {products.length}
@@ -932,7 +932,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
           role="group"
           aria-label={
             isAccessories
-              ? t('Accessories category filter', 'অ্যাক্সেসরিজ ক্যাটাগরি ফিল্টার')
+              ? t('Others category filter', 'অন্যান্য ক্যাটাগরি ফিল্টার')
               : t('Ready-made category filter', 'রেডিমেড ক্যাটাগরি ফিল্টার')
           }
         >
@@ -956,7 +956,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
             }`}
           >
             {isAccessories
-              ? t('All Accessories', 'সব অ্যাক্সেসরিজ')
+              ? t('All Others', 'সব অন্যান্য')
               : selectedGender === 'men'
               ? t("All Men's", 'সব পুরুষ')
               : selectedGender === 'women'
@@ -1200,8 +1200,8 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
             <ActiveFilterBar
               shownCount={filteredProducts.length}
               totalCount={products.length}
-              itemLabelEn={isAccessories ? 'accessories' : 'ready-made garments'}
-              itemLabelBn={isAccessories ? 'টি অ্যাক্সেসরিজ' : 'টি রেডিমেড পোশাক'}
+              itemLabelEn={isAccessories ? 'other items' : 'ready-made garments'}
+              itemLabelBn={isAccessories ? 'টি অন্যান্য পণ্য' : 'টি রেডিমেড পোশাক'}
               pills={activeFilterPills}
               onResetAll={clearAllFilters}
               t={t}
@@ -1236,7 +1236,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
             <div className="space-y-1.5">
               <h3 className="text-lg font-bold text-purple-950">
                 {isAccessories
-                  ? t('Accessories Catalog Unavailable', 'অ্যাক্সেসরিজ ক্যাটালগ লোড করা যায়নি')
+                  ? t('Others Catalog Unavailable', 'অন্যান্য পণ্যের ক্যাটালগ লোড করা যায়নি')
                   : t('Ready-Made Catalog Unavailable', 'রেডিমেড ক্যাটালগ লোড করা যায়নি')}
               </h3>
               <p className="text-xs text-rose-700 font-medium">{error}</p>
@@ -1279,14 +1279,14 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
             <div className="space-y-2">
               <h3 className="text-lg font-bold text-purple-950 font-serif-title">
                 {isAccessories
-                  ? t('Accessories Collection Coming Soon', 'বর্তমানে কোনো অ্যাক্সেসরিজ পণ্য নেই')
+                  ? t('Others Collection Coming Soon', 'বর্তমানে কোনো অন্যান্য পণ্য নেই')
                   : t('Ready-Made Catalog Empty', 'বর্তমানে কোনো রেডিমেড পণ্য নেই')}
               </h3>
               <p className="text-sm text-[#434C5E] leading-relaxed max-w-md mx-auto">
                 {isAccessories
                   ? t(
-                      'Our curated leather wallets, bags, belts, and gift accessories are currently being restocked. Meanwhile, explore our ready-to-wear clothes collection.',
-                      'আমাদের লেদার ওয়ালেট, ব্যাগ, বেল্ট ও গিফট অ্যাক্সেসরিজ বর্তমানে রিস্টক করা হচ্ছে। এর মধ্যে আমাদের রেডিমেড পোশাক কালেকশন ঘুরে দেখতে পারেন।'
+                      'Our curated leather wallets, bags, belts, and gift items are currently being restocked. Meanwhile, explore our ready-to-wear clothes collection.',
+                      'আমাদের লেদার ওয়ালেট, ব্যাগ, বেল্ট ও অন্যান্য গিফট পণ্য বর্তমানে রিস্টক করা হচ্ছে। এর মধ্যে আমাদের রেডিমেড পোশাক কালেকশন ঘুরে দেখতে পারেন।'
                     )
                   : t(
                       'Our artisan tailors are currently crafting and restocking the upcoming seasonal ready-to-wear collection. In the meantime, you can order bespoke tailoring made exactly to your measurements.',

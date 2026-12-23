@@ -140,7 +140,7 @@ export function getDivisionLabel(division: AdvanceRuleDivision): { en: string; b
     case 'clothes':
       return { en: 'Ready-Made Clothes', bn: 'রেডিমেড পোশাক' };
     case 'accessories':
-      return { en: 'Accessories', bn: 'অ্যাক্সেসরিজ' };
+      return { en: 'Others', bn: 'অন্যান্য' };
   }
 }
 

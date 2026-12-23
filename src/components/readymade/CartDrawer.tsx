@@ -168,7 +168,7 @@ export const CartDrawer: React.FC = () => {
     headerCategoryParts.push(`${fmtNum(readyMadeCount)} ${t('Ready-Made', 'রেডিমেড')}`);
   }
   if (accessoryCount > 0) {
-    headerCategoryParts.push(`${fmtNum(accessoryCount)} ${t('Accessories', 'অ্যাক্সেসরিজ')}`);
+    headerCategoryParts.push(`${fmtNum(accessoryCount)} ${t('Others', 'অন্যান্য')}`);
   }
   if (tailoredCount > 0) {
     headerCategoryParts.push(`${fmtNum(tailoredCount)} ${t('Tailoring', 'টেইলারিং')}`);
@@ -210,7 +210,7 @@ export const CartDrawer: React.FC = () => {
                             : fabricCount > 0
                             ? t('Store Fabric', 'স্টোর কাপড়')
                             : accessoryCount > 0
-                            ? t('Accessories', 'অ্যাক্সেসরিজ')
+                            ? t('Others', 'অন্যান্য')
                             : t('Ready-Made Clothes', 'রেডিমেড পোশাক')
                         }`}
                   </p>
@@ -275,8 +275,8 @@ export const CartDrawer: React.FC = () => {
                   </h3>
                   <p className="text-sm text-[#434C5E] max-w-xs mb-6 leading-relaxed">
                     {t(
-                      'Combine ready-made clothes, accessories, store-fabric stitching, and own-fabric tailoring together in one single order.',
-                      'রেডিমেড পোশাক, অ্যাক্সেসরিজ, দোকানের কাপড়ে সেলাই এবং নিজস্ব কাপড় সেলাই—সব একসাথে একই অর্ডারে যুক্ত করুন।'
+                      'Combine ready-made clothes, others, store-fabric stitching, and own-fabric tailoring together in one single order.',
+                      'রেডিমেড পোশাক, অন্যান্য পণ্য, দোকানের কাপড়ে সেলাই এবং নিজস্ব কাপড় সেলাই—সব একসাথে একই অর্ডারে যুক্ত করুন।'
                     )}
                   </p>
                   <div className="flex flex-col gap-2 w-full max-w-xs">
@@ -324,7 +324,7 @@ export const CartDrawer: React.FC = () => {
                       className="w-full min-h-[44px] px-3 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-xl text-sm font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Briefcase className="w-3.5 h-3.5" />
-                      <span>{t('Browse Accessories', 'অ্যাক্সেসরিজ দেখুন')}</span>
+                      <span>{t('Browse Others', 'অন্যান্য দেখুন')}</span>
                     </button>
                   </div>
                 </div>
@@ -419,7 +419,7 @@ export const CartDrawer: React.FC = () => {
                                 ) : isAccessory ? (
                                   <>
                                     <Briefcase className="w-3 h-3 shrink-0" />
-                                    <span>{t('Accessories', 'অ্যাক্সেসরিজ')}</span>
+                                    <span>{t('Others', 'অন্যান্য')}</span>
                                   </>
                                 ) : (
                                   <>

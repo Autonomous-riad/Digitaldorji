@@ -215,18 +215,33 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
-  const visibleTabs = hCfg.navTabs.filter((tab) => tab.visible);
+  const visibleTabs = hCfg.navTabs
+    .filter((tab) => tab.visible)
+    .map((tab) => {
+      if (tab.targetType === 'accessories') {
+        const isDefaultEn = !tab.labelEn || /^accessories$/i.test(tab.labelEn.trim());
+        const isDefaultBn = !tab.labelBn || tab.labelBn.trim() === 'অ্যাক্সেসরিজ';
+        if (isDefaultEn || isDefaultBn) {
+          return {
+            ...tab,
+            labelEn: isDefaultEn ? 'Others' : tab.labelEn,
+            labelBn: isDefaultBn ? 'অন্যান্য' : tab.labelBn,
+          };
+        }
+      }
+      return tab;
+    });
 
-  // Desktop-only navigation tabs: always include Accessories right next to Clothes
+  // Desktop-only navigation tabs: always include Others right next to Clothes
   const desktopNavTabs = (() => {
     const hasAccessoriesConfigured = hCfg.navTabs.some((tab) => tab.targetType === 'accessories');
     if (hasAccessoriesConfigured) {
       return visibleTabs;
     }
-    const accessoriesDesktopTab = {
+    const othersDesktopTab = {
       id: 'tab_accessories',
-      labelEn: 'Accessories',
-      labelBn: 'অ্যাক্সেসরিজ',
+      labelEn: 'Others',
+      labelBn: 'অন্যান্য',
       icon: 'briefcase' as CustomIconName,
       targetType: 'accessories' as NavTargetType,
       customUrl: undefined as string | undefined,
@@ -236,11 +251,11 @@ export const Header: React.FC<HeaderProps> = ({
     if (clothesIdx >= 0) {
       return [
         ...visibleTabs.slice(0, clothesIdx + 1),
-        accessoriesDesktopTab,
+        othersDesktopTab,
         ...visibleTabs.slice(clothesIdx + 1),
       ];
     }
-    return [...visibleTabs, accessoriesDesktopTab];
+    return [...visibleTabs, othersDesktopTab];
   })();
 
   const logoBoxSizeClass =
@@ -480,10 +495,10 @@ export const Header: React.FC<HeaderProps> = ({
     if (baseDrawerExploreItems.some((tab) => tab.targetType === 'accessories')) {
       return baseDrawerExploreItems;
     }
-    const accessoriesDrawerItem = {
+    const othersDrawerItem = {
       id: 'drawer_accessories',
-      labelEn: 'Accessories',
-      labelBn: 'অ্যাক্সেসরিজ',
+      labelEn: 'Others',
+      labelBn: 'অন্যান্য',
       icon: 'briefcase' as CustomIconName,
       targetType: 'accessories' as NavTargetType,
       customUrl: undefined as string | undefined,
@@ -493,11 +508,11 @@ export const Header: React.FC<HeaderProps> = ({
     if (clothesIdx >= 0) {
       return [
         ...baseDrawerExploreItems.slice(0, clothesIdx + 1),
-        accessoriesDrawerItem,
+        othersDrawerItem,
         ...baseDrawerExploreItems.slice(clothesIdx + 1),
       ];
     }
-    return [...baseDrawerExploreItems, accessoriesDrawerItem];
+    return [...baseDrawerExploreItems, othersDrawerItem];
   })();
 
   const drawerTrackItem = visibleTabs.find((tab) => tab.targetType === 'track') || {

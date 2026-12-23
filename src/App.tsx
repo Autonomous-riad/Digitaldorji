@@ -203,14 +203,14 @@ const AppRouterContent: React.FC = () => {
     }
     if (currentPath === '/accessories' || currentPath === '/accessories/') {
       return {
-        title: 'অ্যাক্সেসরিজ কালেকশন (Accessories — Wallets, Bags, Belts) | Digital Dorji',
-        description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট ও গিফট অ্যাক্সেসরিজ কালেকশন। দ্রুত হোম ডেলিভারি।',
+        title: 'অন্যান্য কালেকশন (Others — Wallets, Bags, Belts & More) | Digital Dorji',
+        description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট, গিফট ও অন্যান্য কালেকশন। দ্রুত হোম ডেলিভারি।',
       };
     }
     if (currentPath.startsWith('/accessories/')) {
       return {
-        title: 'প্রিমিয়াম অ্যাক্সেসরিজ | Digital Dorji',
-        description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট ও গিফট অ্যাক্সেসরিজের বিবরণ ও দ্রুত অর্ডার।',
+        title: 'অন্যান্য প্রিমিয়াম পণ্য | Digital Dorji',
+        description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট, গিফট ও অন্যান্য পণ্যের বিবরণ ও দ্রুত অর্ডার।',
       };
     }
     return {
@@ -434,7 +434,7 @@ const AppRouterContent: React.FC = () => {
         <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead title="আমার একাউন্ট (Customer Portal) | Digital Dorji" />
           <Header />
-          <main className="flex-1 w-full pb-20 md:pb-12">
+          <main className="flex-1 w-full pb-20 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <AccountPage />
             </Suspense>
@@ -451,7 +451,7 @@ const AppRouterContent: React.FC = () => {
         <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead title="অর্ডার কনফার্মেশন (Order Confirmed) | Digital Dorji" />
           <Header />
-          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <OrderPaymentSuccess orderNumber={orderNum} />
             </Suspense>
@@ -468,7 +468,7 @@ const AppRouterContent: React.FC = () => {
         <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead title="পেমেন্ট ব্যর্থ হয়েছে (Payment Failed) | Digital Dorji" />
           <Header />
-          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <OrderPaymentFailed orderNumber={orderNum} />
             </Suspense>
@@ -494,7 +494,7 @@ const AppRouterContent: React.FC = () => {
         <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
-          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 md:pb-12">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               {(currentPath === '/privacy-policy' || currentPath === '/legal/privacy') && <PrivacyPolicy />}
               {(currentPath === '/terms' || currentPath === '/legal/terms') && <TermsOfService />}
@@ -588,7 +588,7 @@ const AppRouterContent: React.FC = () => {
         <SEOHead {...seo} />
         <Header />
 
-        <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-28 md:pb-12`}>
+        <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-28 lg:pb-12`}>
           <MobileOrderStepBar />
           <div key={activeStep} className="animate-stepFadeIn">
             {activeStep === 'home' && <HomePage />}

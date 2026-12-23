@@ -133,14 +133,14 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
       icon: <Shirt className="w-4 h-4 text-[#1E293B] shrink-0" />,
     },
     accessories: {
-      shortEn: 'Accessories',
-      shortBn: 'অ্যাক্সেসরিজ',
-      titleEn: 'Accessories',
-      titleBn: 'অ্যাক্সেসরিজ',
+      shortEn: 'Others',
+      shortBn: 'অন্যান্য',
+      titleEn: 'Others',
+      titleBn: 'অন্যান্য',
       descEn:
-        'Applies to belts, wallets, caps, attar, cufflinks, and fashion accessories.',
+        'Applies to belts, wallets, caps, attar, cufflinks, and other curated items.',
       descBn:
-        'বেল্ট, ওয়ালেট, টুপি, আতর, কাফলিংকসহ সকল ফ্যাশন অ্যাক্সেসরিজ আইটেমের জন্য আলাদা অগ্রিম নিয়ম নির্ধারণ করুন।',
+        'বেল্ট, ওয়ালেট, টুপি, আতর, কাফলিংকসহ সকল অন্যান্য আইটেমের জন্য আলাদা অগ্রিম নিয়ম নির্ধারণ করুন।',
       icon: <Watch className="w-4 h-4 text-[#1E293B] shrink-0" />,
     },
   };
@@ -188,8 +188,8 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
           </h3>
           <p className="text-xs text-[#475569] leading-relaxed">
             {t(
-              'Configure separate upfront online advance rules for Shop-Fabric Tailoring, Ready-Made Clothes, and Accessories using Delivery Charge, Percentage, or Fixed Amount.',
-              'শপ-ফেব্রিক সেলাই, রেডিমেড পোশাক ও অ্যাক্সেসরিজের জন্য আলাদাভাবে ডেলিভারি চার্জ, শতকরা (%) অথবা নির্দিষ্ট টাকা (৳) অগ্রিম পেমেন্ট নিয়ম সেট করুন।'
+              'Configure separate upfront online advance rules for Shop-Fabric Tailoring, Ready-Made Clothes, and Others using Delivery Charge, Percentage, or Fixed Amount.',
+              'শপ-ফেব্রিক সেলাই, রেডিমেড পোশাক ও অন্যান্য পণ্যের জন্য আলাদাভাবে ডেলিভারি চার্জ, শতকরা (%) অথবা নির্দিষ্ট টাকা (৳) অগ্রিম পেমেন্ট নিয়ম সেট করুন।'
             )}
           </p>
         </div>

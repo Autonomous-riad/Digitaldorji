@@ -648,8 +648,8 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
       },
       {
         id: 'tab_accessories',
-        labelEn: 'Accessories',
-        labelBn: 'অ্যাক্সেসরিজ',
+        labelEn: 'Others',
+        labelBn: 'অন্যান্য',
         icon: 'briefcase',
         targetType: 'accessories',
         visible: true,

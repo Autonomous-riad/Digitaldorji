@@ -1720,8 +1720,8 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
         stage,
         division: primaryDivision,
         divisionSlices,
-        itemNameEn: ro.items?.[0]?.product_name_en || (primaryDivision === 'accessories' ? 'Accessories Item' : 'Ready-Made Clothing'),
-        itemNameBn: ro.items?.[0]?.product_name_bn || ro.items?.[0]?.product_name_en || (primaryDivision === 'accessories' ? 'অ্যাক্সেসরিজ' : 'রেডিমেড পোশাক'),
+        itemNameEn: ro.items?.[0]?.product_name_en || (primaryDivision === 'accessories' ? 'Other Item' : 'Ready-Made Clothing'),
+        itemNameBn: ro.items?.[0]?.product_name_bn || ro.items?.[0]?.product_name_en || (primaryDivision === 'accessories' ? 'অন্যান্য' : 'রেডিমেড পোশাক'),
         customerName: ro.customer_name || 'Customer',
         customerPhone: ro.customer_phone || 'N/A'
       };
@@ -1811,7 +1811,7 @@ adminRouter.get('/reports', requirePermission('reports', 'view'), (req: Authenti
     { key: 'custom_own_fabric', nameEn: 'Custom Tailoring (Own Fabric)', nameBn: 'নিজের কাপড়ে সেলাই' },
     { key: 'fabric_and_tailoring', nameEn: 'Fabric Store + Tailoring', nameBn: 'দোকানের কাপড় + সেলাই' },
     { key: 'ready_made', nameEn: 'Ready-Made Clothing', nameBn: 'রেডিমেড পোশাক' },
-    { key: 'accessories', nameEn: 'Accessories', nameBn: 'অ্যাক্সেসরিজ' },
+    { key: 'accessories', nameEn: 'Others', nameBn: 'অন্যান্য' },
   ];
 
   const divisionBreakdown = divisionMeta.map((meta) => {

@@ -314,7 +314,7 @@ export const AdminReports: React.FC = () => {
       [t('Item Buying & Landed Cost (COGS)', 'পণ্য ও কাপড়ের ক্রয়খরচ (COGS)'), activeItemCost],
       [t('  - Fabrics COGS', '  - কাপড়ের ক্রয়খরচ'), itemCostBreakdown.fabricCost || 0],
       [t('  - Ready-Made Clothes COGS', '  - রেডিমেড পোশাকের ক্রয়খরচ'), itemCostBreakdown.clothesCost || 0],
-      [t('  - Accessories COGS', '  - অ্যাক্সেসরিজের ক্রয়খরচ'), itemCostBreakdown.accessoriesCost || 0],
+      [t('  - Others COGS', '  - অন্যান্য পণ্যের ক্রয়খরচ'), itemCostBreakdown.accessoriesCost || 0],
       [t('Gross Profit (Sales - Item Cost)', 'গ্রস লাভ (বিক্রি - ক্রয়খরচ)'), activeGrossProfit],
       [t('Workshop Expenses', 'ওয়ার্কশপ ও অন্যান্য খরচ'), activeExpenses],
       [t('Net Profit / Loss', 'নিট লাভ / লোকসান'), activeProfit],
@@ -596,7 +596,7 @@ export const AdminReports: React.FC = () => {
                   <span aria-hidden="true">·</span>
                   <span>{t('Clothes', 'পোশাক')}: {fmtMoney(itemCostBreakdown.clothesCost || 0)}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{t('Acc', 'অ্যাক্সে.')}: {fmtMoney(itemCostBreakdown.accessoriesCost || 0)}</span>
+                  <span>{t('Others', 'অন্যান্য')}: {fmtMoney(itemCostBreakdown.accessoriesCost || 0)}</span>
                 </div>
                 {itemCostBreakdown.missingCostItemsCount > 0 && (
                   <button
@@ -808,8 +808,8 @@ export const AdminReports: React.FC = () => {
                 </p>
                 <p className="text-[11px] text-[#475569] bg-[#F6F4EF] border border-[#DCE0E6] rounded-lg px-2.5 py-1.5 mt-2">
                   {t(
-                    'Note: Per-item buying, transport & packaging costs for Fabrics, Clothes, and Accessories are deducted automatically above via Shop Products. Avoid logging the same item purchase twice here.',
-                    'নোট: কাপড়, রেডিমেড পোশাক ও অ্যাক্সেসরিজের ক্রয় ও আনুষঙ্গিক খরচ উপরে স্বয়ংক্রিয়ভাবে বাদ দেওয়া হয়। দ্বৈত হিসাব এড়াতে একই পণ্যের ক্রয়খরচ এখানে আবার লিখবেন না।'
+                    'Note: Per-item buying, transport & packaging costs for Fabrics, Clothes, and Others are deducted automatically above via Shop Products. Avoid logging the same item purchase twice here.',
+                    'নোট: কাপড়, রেডিমেড পোশাক ও অন্যান্য পণ্যের ক্রয় ও আনুষঙ্গিক খরচ উপরে স্বয়ংক্রিয়ভাবে বাদ দেওয়া হয়। দ্বৈত হিসাব এড়াতে একই পণ্যের ক্রয়খরচ এখানে আবার লিখবেন না।'
                   )}
                 </p>
               </div>

@@ -730,7 +730,7 @@ export const OrderTracker: React.FC = () => {
           : 'Order delivered to your doorstep. 7-day free alteration guarantee is active.',
       descBn:
         isAccessoriesOnlyOrder
-          ? 'অ্যাক্সেসরিজ অর্ডার সফলভাবে হস্তান্তর সম্পন্ন হয়েছে। আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ।'
+          ? 'অন্যান্য পণ্যের অর্ডার সফলভাবে হস্তান্তর সম্পন্ন হয়েছে। আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ।'
           : resolvedOrderType === 'ready_made'
           ? 'অর্ডারটি সফলভাবে হস্তান্তর সম্পন্ন হয়েছে। আমাদের সাথে কেনাকাটার জন্য ধন্যবাদ।'
           : 'পোশাক সফলভাবে হস্তান্তর সম্পন্ন হয়েছে। ৭ দিনের ফ্রি অলটারেশন নিশ্চয়তা চালু রয়েছে।',
@@ -892,13 +892,13 @@ export const OrderTracker: React.FC = () => {
       )
     : resolvedOrderType === 'combined_order'
     ? hasAccessoriesItems && !hasClothesItems
-      ? t('Combined Order (Accessories + Tailoring)', 'একীভূত অর্ডার (অ্যাক্সেসরিজ + টেইলারিং)')
+      ? t('Combined Order (Others + Tailoring)', 'একীভূত অর্ডার (অন্যান্য + টেইলারিং)')
       : t('Combined Order', 'একীভূত অর্ডার')
     : resolvedOrderType === 'ready_made'
     ? isAccessoriesOnlyOrder
-      ? t('Accessories', 'অ্যাক্সেসরিজ')
+      ? t('Others', 'অন্যান্য')
       : hasAccessoriesItems && hasClothesItems
-      ? t('Clothes & Accessories', 'পোশাক ও অ্যাক্সেসরিজ')
+      ? t('Clothes & Others', 'পোশাক ও অন্যান্য')
       : t('Ready-Made', 'রেডিমেড পোশাক')
     : resolvedOrderType === 'fabric_and_tailoring'
     ? t('Website Fabric + Tailoring', 'ওয়েবসাইট কাপড় + সেলাই')
@@ -1595,7 +1595,7 @@ export const OrderTracker: React.FC = () => {
                         <span className="font-semibold text-[#2C3A52]">
                           {currentOrder.deliveryPreference === 'split'
                             ? hasAccessoriesItems && !hasClothesItems
-                              ? t('Accessories Delivered First', 'অ্যাক্সেসরিজ আগে ডেলিভারি')
+                              ? t('Others Delivered First', 'অন্যান্য আগে ডেলিভারি')
                               : t('Ready-Made Delivered First', 'রেডিমেড আগে ডেলিভারি')
                             : t('Delivered Together', 'একসাথে ডেলিভারি')}
                         </span>
@@ -1606,8 +1606,8 @@ export const OrderTracker: React.FC = () => {
                       <p className="text-xs text-[#434C5E] bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl px-3 py-2 leading-relaxed">
                         {hasAccessoriesItems && !hasClothesItems
                           ? t(
-                              'Your accessories ship first (1–2 days). Your custom tailored items will be delivered as soon as workshop stitching finishes.',
-                              'আপনার অ্যাক্সেসরিজ আগে (১–২ দিনে) ডেলিভারি হবে এবং সেলাই করা পোশাক ওয়ার্কশপের কাজ শেষ হলে পাঠানো হবে।'
+                              'Your other items ship first (1–2 days). Your custom tailored items will be delivered as soon as workshop stitching finishes.',
+                              'আপনার অন্যান্য পণ্য আগে (১–২ দিনে) ডেলিভারি হবে এবং সেলাই করা পোশাক ওয়ার্কশপের কাজ শেষ হলে পাঠানো হবে।'
                             )
                           : t(
                               'Your ready items ship first (1–2 days). Your custom tailored items will be delivered as soon as workshop stitching finishes.',
@@ -1683,7 +1683,7 @@ export const OrderTracker: React.FC = () => {
                                       ? t('Own Fabric Stitching', 'নিজস্ব কাপড়ে সেলাই')
                                       : t('Store Fabric Stitching', 'স্টোর কাপড়ে সেলাই')
                                     : isAccessory
-                                    ? t('Accessories', 'অ্যাক্সেসরিজ')
+                                    ? t('Others', 'অন্যান্য')
                                     : t('Ready-Made', 'রেডিমেড পোশাক')}
                                 </p>
                                 <p className="text-sm font-bold text-[#1E2530] truncate">

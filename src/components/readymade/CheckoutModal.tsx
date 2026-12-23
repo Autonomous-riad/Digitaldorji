@@ -282,15 +282,15 @@ export const CheckoutModal: React.FC = () => {
   );
   const readyItemsLabelEn =
     hasAccessoryItems && hasClothesItems
-      ? 'ready-made & accessories'
+      ? 'ready-made & others'
       : hasAccessoryItems
-      ? 'accessories'
+      ? 'others'
       : 'ready-made garments';
   const readyItemsLabelBn =
     hasAccessoryItems && hasClothesItems
-      ? 'রেডিমেড ও অ্যাক্সেসরিজ'
+      ? 'রেডিমেড ও অন্যান্য'
       : hasAccessoryItems
-      ? 'অ্যাক্সেসরিজ'
+      ? 'অন্যান্য'
       : 'রেডিমেড পোশাক';
 
   const codEligibility = useMemo(
@@ -2528,7 +2528,7 @@ export const CheckoutModal: React.FC = () => {
                   <span>
                     {splitPolicy.extraSplitFee > 0
                       ? t(
-                          `Delivery Charge · ${hasAccessoryItems && !hasClothesItems ? 'Accessories First' : 'Ready Items First'}`,
+                          `Delivery Charge · ${hasAccessoryItems && !hasClothesItems ? 'Others First' : 'Ready Items First'}`,
                           `ডেলিভারি চার্জ · ${readyItemsLabelBn} আগে`
                         )
                       : t('Single Delivery Charge', 'একক ডেলিভারি চার্জ')}{' '}
