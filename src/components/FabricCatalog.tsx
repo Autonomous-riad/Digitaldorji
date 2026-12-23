@@ -806,7 +806,7 @@ export const FabricCatalog: React.FC = () => {
             >
               {t(
                 'Pick Your Fabric & Make Your Outfit',
-                'পছন্দের কাপড় বাছাই করে পোশাক বানান'
+                'আপনার পছন্দের কাপড় বাছাই করে পোশাক বানান'
               )}
             </h1>
           </div>
