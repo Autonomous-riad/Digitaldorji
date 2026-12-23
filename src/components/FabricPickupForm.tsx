@@ -1760,25 +1760,25 @@ export const FabricPickupForm: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4 sm:space-y-5 pb-32 sm:pb-12">
+    <div className="max-w-5xl mx-auto space-y-2 sm:space-y-2.5 pb-32 sm:pb-12">
       {/* Step Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 bg-[#FCFBF8] px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl border border-[#DCE0E6] shadow-xs overflow-hidden">
-        <div className="flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto sm:flex-1 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] shrink-0">
-            <Store className="w-4.5 h-4.5 text-[#2C3A52]" />
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 sm:gap-2 bg-[#FCFBF8] px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-lg border border-[#DCE0E6] shadow-xs overflow-hidden">
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
+          <div className="w-7 h-7 rounded-md bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] shrink-0">
+            <Store className="w-3.5 h-3.5 text-[#2C3A52]" />
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-              <span className="text-xs font-bold text-[#2C3A52] bg-[#E8ECF2] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
+              <span className="text-[11px] font-bold text-[#2C3A52] bg-[#E8ECF2] px-1.5 py-0.5 rounded border border-[#C5CBD4] whitespace-normal break-words leading-none max-w-full">
                 {isOwnFabric || isSampleRunnerActive
                   ? t('Step 3 of 4: Fabric, Pickup & Delivery', 'ধাপ ৩/৪: কাপড়, পিকআপ ও ডেলিভারি')
                   : t('Step 3 of 4: Fabric & Delivery Address', 'ধাপ ৩/৪: কাপড় ও ডেলিভারি ঠিকানা')}
               </span>
-              <span className="text-xs text-[#434C5E] font-semibold whitespace-normal break-words leading-snug min-w-0">
+              <span className="text-[11px] text-[#434C5E] font-semibold whitespace-normal break-words leading-tight min-w-0">
                 {t(activeGarment.nameEn, activeGarment.nameBn)}
               </span>
             </div>
-            <h2 className="text-base sm:text-lg font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
+            <h2 className="text-sm sm:text-base font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-tight">
               {isOwnFabric
                 ? t('Own Fabric Details & Unified Pickup / Delivery', 'নিজস্ব কাপড়ের তথ্য ও পিকআপ / ডেলিভারি ঠিকানা')
                 : t('Fabric Selection & Doorstep Delivery', 'কাপড়ের উৎস ও ডেলিভারি ঠিকানা')}
@@ -1792,45 +1792,45 @@ export const FabricPickupForm: React.FC = () => {
         className={
           isStartedFromFabrics
             ? ''
-            : 'bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-4 shadow-xs space-y-4 overflow-hidden'
+            : 'bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-2 overflow-hidden'
         }
       >
         {!isStartedFromFabrics && (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#DCE0E6]">
-              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title min-w-0 flex-1 whitespace-normal break-words leading-snug">
-                <Layers className="w-4 h-4 text-[#2C3A52] shrink-0" />
+            <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[#DCE0E6]">
+              <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] flex items-center gap-1.5 font-serif-title min-w-0 flex-1 whitespace-normal break-words leading-tight">
+                <Layers className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                 <span>{t('1. How Would You Like to Provide Fabric?', '১. কাপড়ের উৎস নির্বাচন করুন')}</span>
               </h3>
-              <span className="text-xs bg-[#EFECE6] text-[#1E2530] font-bold px-2.5 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
+              <span className="text-[11px] bg-[#EFECE6] text-[#1E2530] font-bold px-2 py-0.5 rounded border border-[#C5CBD4] whitespace-normal break-words leading-none max-w-full">
                 {t('Recommended:', 'প্রয়োজনীয় কাপড়:')} {fmtNum(activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')}
               </span>
             </div>
 
             {/* 2-Tab Mode Switcher */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={() => handleSelectFabricSource('customer_provided')}
-                className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 min-w-0 w-full overflow-hidden ${
+                className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2 min-w-0 w-full overflow-hidden ${
                   isOwnFabric
-                    ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-2 ring-[#2C3A52]/15 shadow-xs'
+                    ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-1 ring-[#2C3A52]/20 shadow-xs'
                     : 'border-[#DCE0E6] bg-[#F6F4EF]/60 hover:bg-[#EFECE6]/70 text-[#434C5E]'
                 }`}
               >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                <div className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 border ${
                   isOwnFabric ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]' : 'bg-[#FCFBF8] text-[#434C5E] border-[#C5CBD4]'
                 }`}>
-                  <Home className="w-5 h-5" />
+                  <Home className="w-3.5 h-3.5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <span className="text-xs sm:text-sm font-bold text-[#1E2530] whitespace-normal break-words leading-snug">
+                  <div className="flex items-center justify-between gap-1.5 min-w-0">
+                    <span className="text-xs font-bold text-[#1E2530] whitespace-normal break-words leading-tight">
                       {t('I Have My Own Fabric at Home', 'আমার নিজের কাপড় বাসায় আছে')}
                     </span>
-                    {isOwnFabric && <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />}
+                    {isOwnFabric && <Check className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />}
                   </div>
-                  <p className="text-xs text-[#434C5E] mt-1 leading-relaxed whitespace-normal break-words">
+                  <p className="text-[11px] text-[#434C5E] mt-0.5 leading-tight whitespace-normal break-words line-clamp-1 sm:line-clamp-2">
                     {t('Pay for stitching only. Our rider will collect your fabric from your doorstep.', 'শুধুমাত্র সেলাই মজুরি প্রযোজ্য। আমাদের রাইডার আপনার বাসা থেকে কাপড় সংগ্রহ করবে।')}
                   </p>
                 </div>
@@ -1839,25 +1839,25 @@ export const FabricPickupForm: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleSelectFabricSource('shop_fabric')}
-                className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 min-w-0 w-full overflow-hidden ${
+                className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2 min-w-0 w-full overflow-hidden ${
                   !isOwnFabric
-                    ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-2 ring-[#2C3A52]/15 shadow-xs'
+                    ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-1 ring-[#2C3A52]/20 shadow-xs'
                     : 'border-[#DCE0E6] bg-[#F6F4EF]/60 hover:bg-[#EFECE6]/70 text-[#434C5E]'
                 }`}
               >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                <div className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 border ${
                   !isOwnFabric ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]' : 'bg-[#FCFBF8] text-[#434C5E] border-[#C5CBD4]'
                 }`}>
-                  <Store className="w-5 h-5" />
+                  <Store className="w-3.5 h-3.5" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2 min-w-0">
-                    <span className="text-xs sm:text-sm font-bold text-[#1E2530] whitespace-normal break-words leading-snug">
+                  <div className="flex items-center justify-between gap-1.5 min-w-0">
+                    <span className="text-xs font-bold text-[#1E2530] whitespace-normal break-words leading-tight">
                       {t('Use Atelier Catalog Fabric', 'অ্যাটেলিয়ারের কাপড় ব্যবহার করুন')}
                     </span>
-                    {!isOwnFabric && <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />}
+                    {!isOwnFabric && <Check className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />}
                   </div>
-                  <p className="text-xs text-[#434C5E] mt-1 leading-relaxed whitespace-normal break-words">
+                  <p className="text-[11px] text-[#434C5E] mt-0.5 leading-tight whitespace-normal break-words line-clamp-1 sm:line-clamp-2">
                     {t('Direct cutting in our workshop from 100% authentic Egyptian cotton, linen, or silk.', 'আমাদের স্টোরের প্রিমিয়াম কাপড় দিয়ে সরাসরি কাটিং ও সেলাই — কোনো পিকআপ ঝামেলা নেই।')}
                   </p>
                 </div>
@@ -1869,16 +1869,16 @@ export const FabricPickupForm: React.FC = () => {
         {/* MODE A: SHOP-PROVIDED FABRIC SUMMARY CARD */}
         {!isOwnFabric ? (
           <div
-            className={`p-4 sm:p-5 rounded-xl border border-[#DCE0E6] space-y-4 overflow-hidden ${
+            className={`p-2.5 sm:p-3 rounded-lg border border-[#DCE0E6] space-y-2 overflow-hidden ${
               isStartedFromFabrics ? 'bg-[#FCFBF8] shadow-xs' : 'bg-[#F6F4EF]'
             }`}
           >
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
               <div className="w-full sm:w-auto sm:flex-1 min-w-0">
-                <span className="text-xs font-semibold text-[#2C3A52] block whitespace-normal break-words leading-snug">
+                <span className="text-[11px] font-semibold text-[#2C3A52] block whitespace-normal break-words leading-tight">
                   {t('Selected Atelier Catalog Fabric', 'বাছাইকৃত অ্যাটেলিয়ার কাপড়')}
                 </span>
-                <h4 className="text-base font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
+                <h4 className="text-sm font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-tight">
                   {selectedShopFabric
                     ? t(selectedShopFabric.nameEn, selectedShopFabric.nameBn)
                     : t('No Fabric Selected Yet', 'এখনো কোনো কাপড় নির্বাচন করা হয়নি')}
@@ -1888,9 +1888,9 @@ export const FabricPickupForm: React.FC = () => {
               <button
                 type="button"
                 onClick={() => openFabricCatalogForOrder('pickup_details')}
-                className="min-h-[40px] px-4 py-2 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs shrink-0 max-w-full whitespace-normal text-center leading-snug"
+                className="px-3 py-1 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs shrink-0 max-w-full whitespace-normal text-center leading-tight"
               >
-                <Scissors className="w-3.5 h-3.5 shrink-0" />
+                <Scissors className="w-3 h-3 shrink-0" />
                 <span>
                   {selectedShopFabric
                     ? t('Change Fabric in Catalog', 'ক্যাটালগ থেকে কাপড় পরিবর্তন')
@@ -1909,33 +1909,33 @@ export const FabricPickupForm: React.FC = () => {
               const combinedGarmentTotal = fabricSubtotal + stitchingSubtotal;
 
               return (
-                <div className="bg-[#FCFBF8] p-3 sm:p-4 rounded-xl border border-[#DCE0E6] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4 overflow-hidden">
-                  <div className="flex items-center gap-3 w-full sm:w-auto flex-1 min-w-0">
+                <div className="bg-[#FCFBF8] p-2 sm:p-2.5 rounded-lg border border-[#DCE0E6] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 sm:gap-3 overflow-hidden">
+                  <div className="flex items-center gap-2.5 w-full sm:w-auto flex-1 min-w-0">
                     <img
                       src={selectedShopFabric.image}
                       alt={selectedShopFabric.nameEn}
                       loading="lazy"
-                      className="w-12 h-12 sm:w-16 sm:h-16 rounded-xl object-cover border border-[#DCE0E6] shrink-0"
+                      className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg object-cover border border-[#DCE0E6] shrink-0"
                       referrerPolicy="no-referrer"
                     />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 text-xs text-[#434C5E] flex-wrap min-w-0">
                         <span
-                          className="w-3 h-3 rounded-full border border-[#9BA3B0] shrink-0"
+                          className="w-2.5 h-2.5 rounded-full border border-[#9BA3B0] shrink-0"
                           style={{ backgroundColor: selectedShopFabric.colorHex }}
                         />
                         <span className="font-bold text-[#1E2530] truncate">{selectedShopFabric.colorName}</span>
                         <span aria-hidden="true">·</span>
                         <span className="truncate">{selectedShopFabric.pattern}</span>
                       </div>
-                      <p className="text-xs text-[#434C5E] mt-1 line-clamp-2 sm:line-clamp-1">
+                      <p className="text-[11px] text-[#434C5E] mt-0.5 line-clamp-1">
                         {selectedShopFabric.materialComposition} · {selectedShopFabric.weightGsm} GSM ({selectedShopFabric.yarnCount})
                       </p>
                     </div>
                   </div>
 
-                  <div className="w-full sm:w-auto sm:min-w-[235px] shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 sm:border-l border-[#DCE0E6] sm:pl-4 flex flex-col justify-center gap-0.5">
-                    <div className="flex items-center justify-between gap-3 text-xs leading-[1.25] text-[#434C5E]">
+                  <div className="w-full sm:w-auto sm:min-w-[220px] shrink-0 pt-1.5 sm:pt-0 border-t sm:border-t-0 sm:border-l border-[#DCE0E6] sm:pl-3 flex flex-col justify-center gap-0.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] leading-tight text-[#434C5E]">
                       <span className="whitespace-nowrap">
                         {t('Fabric', 'কাপড়')}{' '}
                         <span className="font-mono tabular-nums text-[#5C6677]">
@@ -1947,7 +1947,7 @@ export const FabricPickupForm: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-3 text-xs leading-[1.25] text-[#434C5E]">
+                    <div className="flex items-center justify-between gap-2 text-[11px] leading-tight text-[#434C5E]">
                       <span className="whitespace-nowrap">
                         {hasStitchingExtras
                           ? t('Stitching & Extras', 'সেলাই ও অতিরিক্ত')
@@ -1958,11 +1958,11 @@ export const FabricPickupForm: React.FC = () => {
                       </span>
                     </div>
 
-                    <div className="flex items-baseline justify-between gap-3 mt-1 pt-1 border-t border-[#E6E3DC] leading-none">
-                      <span className="text-xs font-bold uppercase tracking-wider text-[#2C3A52] whitespace-nowrap">
+                    <div className="flex items-baseline justify-between gap-2 mt-0.5 pt-0.5 border-t border-[#E6E3DC] leading-none">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#2C3A52] whitespace-nowrap">
                         {t('Total', 'মোট')}
                       </span>
-                      <span className="text-base sm:text-lg font-black text-[#1E2530] font-mono tabular-nums whitespace-nowrap leading-none">
+                      <span className="text-sm sm:text-base font-black text-[#1E2530] font-mono tabular-nums whitespace-nowrap leading-none">
                         {fmtMoney(combinedGarmentTotal)}
                       </span>
                     </div>
@@ -1973,28 +1973,28 @@ export const FabricPickupForm: React.FC = () => {
 
             {/* Sample Garment Pickup Date & Time Slot when Store Fabric + Sample Runner is active */}
             {isSampleRunnerActive && (
-              <div className="bg-[#FCFBF8] p-3.5 sm:p-4 rounded-xl border border-[#DCE0E6] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
+              <div className="bg-[#FCFBF8] p-2 sm:p-2.5 rounded-lg border border-[#DCE0E6] space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5 leading-tight">
                     <Clock className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                     <span>{t('Sample Garment Pickup Schedule', 'স্যাম্পল পোশাক পিকআপের সময়সূচি')}</span>
                   </span>
-                  <span className="text-xs font-semibold text-emerald-800">
+                  <span className="text-[11px] font-semibold text-emerald-800 leading-tight">
                     {t('Free Rider Collection', 'ফ্রি রাইডার কালেকশন')}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <label className="text-xs font-bold text-[#1E2530]">
+                    <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                      <label className="text-[11px] font-bold text-[#1E2530] leading-tight">
                         {t('Preferred Pickup Date', 'পিকআপের তারিখ')}
                       </label>
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => handlePickupDateChange(tomorrowISO)}
-                          className={`px-2 py-0.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                          className={`px-1.5 py-0 text-[11px] font-semibold rounded border transition-colors cursor-pointer leading-tight ${
                             (pickupAddress.pickupDate || tomorrowISO) === tomorrowISO
                               ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                               : 'bg-[#F6F4EF] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
@@ -2005,7 +2005,7 @@ export const FabricPickupForm: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handlePickupDateChange(dayAfterISO)}
-                          className={`px-2 py-0.5 text-xs font-semibold rounded-md border transition-colors cursor-pointer ${
+                          className={`px-1.5 py-0 text-[11px] font-semibold rounded border transition-colors cursor-pointer leading-tight ${
                             pickupAddress.pickupDate === dayAfterISO
                               ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                               : 'bg-[#F6F4EF] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
@@ -2016,25 +2016,25 @@ export const FabricPickupForm: React.FC = () => {
                       </div>
                     </div>
                     <div className="relative">
-                      <Calendar className="w-3.5 h-3.5 text-[#5C6677] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <Calendar className="w-3 h-3 text-[#5C6677] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
                         type="date"
                         min={todayISO}
                         value={pickupAddress.pickupDate || tomorrowISO}
                         onChange={(e) => handlePickupDateChange(e.target.value)}
-                        className="w-full pl-8 pr-2.5 py-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                        className="w-full pl-7 pr-2 py-1 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-xs font-bold text-[#1E2530] block mb-1">
+                    <label className="text-[11px] font-bold text-[#1E2530] block mb-0.5 leading-tight">
                       {t('Preferred Pickup Slot', 'পিকআপের সময়')}
                     </label>
                     <select
                       value={pickupAddress.pickupSlot || 'morning'}
                       onChange={(e) => handlePickupSlotChange(e.target.value as 'morning' | 'afternoon' | 'evening')}
-                      className="w-full p-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-semibold focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 cursor-pointer"
+                      className="w-full px-2.5 py-1 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-semibold leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 cursor-pointer"
                     >
                       <option value="morning">{t('Morning (10 AM – 1 PM)', 'সকাল (১০টা – ১টা)')}</option>
                       <option value="afternoon">{t('Afternoon (2 PM – 5 PM)', 'দুপুর (২টা – ৫টা)')}</option>
@@ -2047,24 +2047,24 @@ export const FabricPickupForm: React.FC = () => {
           </div>
         ) : (
           /* MODE B: CUSTOMER'S OWN FABRIC AT HOME */
-          <div className="p-4 sm:p-5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="p-2.5 sm:p-3 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
               <div>
-                <span className="text-xs font-bold text-[#2C3A52]">
+                <span className="text-[11px] font-bold text-[#2C3A52] block leading-tight">
                   {t('Doorstep Fabric Pickup · Manual Tape, Standard Size & Sample', 'হোম কাপড় পিকআপ · সব সাইজ অপশনের জন্য')}
                 </span>
-                <h4 className="text-sm sm:text-base font-bold text-[#1E2530] mt-0.5">
+                <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] mt-0.5 leading-tight">
                   {t('Describe Your Fabric & Preferred Pickup Schedule', 'আপনার কাপড়ের বিবরণ ও পিকআপ সময় জানান')}
                 </h4>
               </div>
-              <span className="text-xs font-mono font-bold text-[#166534] tabular-nums self-start sm:self-auto">
+              <span className="text-[11px] font-mono font-bold text-[#166534] tabular-nums self-start sm:self-auto leading-tight">
                 {t('Fabric Cost: ৳0', 'কাপড়ের মূল্য: ৳০')}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
               <div>
-                <label className="text-xs font-bold text-[#1E2530] block mb-1">
+                <label className="text-[11px] font-bold text-[#1E2530] block mb-0.5 leading-tight">
                   {t('Fabric Material Type', 'কাপড়ের ধরন')}
                 </label>
                 <input
@@ -2072,12 +2072,12 @@ export const FabricPickupForm: React.FC = () => {
                   value={fabricDetails.fabricType}
                   onChange={(e) => updateFabricDetails({ fabricType: e.target.value })}
                   placeholder={t('e.g. Cotton, Linen, Silk', 'যেমন: সুতি, লিনেন, সিল্ক')}
-                  className="w-full p-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                  className="w-full px-2.5 py-1 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-bold text-[#1E2530] block mb-1">
+                <label className="text-[11px] font-bold text-[#1E2530] block mb-0.5 leading-tight">
                   {t('Fabric Color / Pattern', 'কাপড়ের রং / ডিজাইন')}
                 </label>
                 <input
@@ -2085,20 +2085,20 @@ export const FabricPickupForm: React.FC = () => {
                   value={fabricDetails.colorName}
                   onChange={(e) => updateFabricDetails({ colorName: e.target.value })}
                   placeholder={t('e.g. Navy Blue, White Check', 'যেমন: নেভি ব্লু, সাদা চেক')}
-                  className="w-full p-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                  className="w-full px-2.5 py-1 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                 />
               </div>
 
               <div>
-                <div className="flex items-center justify-between gap-1.5 mb-1">
-                  <label className="text-xs font-bold text-[#1E2530]">
+                <div className="flex items-center justify-between gap-1 mb-0.5">
+                  <label className="text-[11px] font-bold text-[#1E2530] leading-tight">
                     {t('Preferred Pickup Date', 'পিকআপের তারিখ')}
                   </label>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => handlePickupDateChange(tomorrowISO)}
-                      className={`px-1.5 py-0.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
+                      className={`px-1.5 py-0 text-[11px] font-semibold rounded border transition-colors cursor-pointer leading-tight ${
                         (pickupAddress.pickupDate || tomorrowISO) === tomorrowISO
                           ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                           : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
@@ -2109,7 +2109,7 @@ export const FabricPickupForm: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => handlePickupDateChange(dayAfterISO)}
-                      className={`px-1.5 py-0.5 text-xs font-semibold rounded border transition-colors cursor-pointer ${
+                      className={`px-1.5 py-0 text-[11px] font-semibold rounded border transition-colors cursor-pointer leading-tight ${
                         pickupAddress.pickupDate === dayAfterISO
                           ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                           : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:border-[#2C3A52]'
@@ -2120,25 +2120,25 @@ export const FabricPickupForm: React.FC = () => {
                   </div>
                 </div>
                 <div className="relative">
-                  <Calendar className="w-3.5 h-3.5 text-[#5C6677] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Calendar className="w-3 h-3 text-[#5C6677] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="date"
                     min={todayISO}
                     value={pickupAddress.pickupDate || tomorrowISO}
                     onChange={(e) => handlePickupDateChange(e.target.value)}
-                    className="w-full pl-8 pr-2.5 py-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                    className="w-full pl-7 pr-2 py-1 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="text-xs font-bold text-[#1E2530] block mb-1">
+                <label className="text-[11px] font-bold text-[#1E2530] block mb-0.5 leading-tight">
                   {t('Preferred Pickup Slot', 'পিকআপের সময়')}
                 </label>
                 <select
                   value={pickupAddress.pickupSlot || 'morning'}
                   onChange={(e) => handlePickupSlotChange(e.target.value as 'morning' | 'afternoon' | 'evening')}
-                  className="w-full p-2.5 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-semibold focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 cursor-pointer"
+                  className="w-full px-2.5 py-1 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-semibold leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 cursor-pointer"
                 >
                   <option value="morning">{t('Morning (10 AM – 1 PM)', 'সকাল (১০টা – ১টা)')}</option>
                   <option value="afternoon">{t('Afternoon (2 PM – 5 PM)', 'দুপুর (২টা – ৫টা)')}</option>
@@ -2148,41 +2148,41 @@ export const FabricPickupForm: React.FC = () => {
             </div>
 
             {/* Collapsible Optional Own-Fabric Photo Upload for Pickup Rider */}
-            <div className="pt-3 border-t border-[#DCE0E6]">
+            <div className="pt-1.5 border-t border-[#DCE0E6]">
               <button
                 type="button"
                 onClick={() => setIsPhotoSectionOpen((prev) => !prev)}
                 aria-expanded={isPhotoSectionOpen}
-                className="w-full flex items-center justify-between gap-2 text-left py-1 cursor-pointer group"
+                className="w-full flex items-center justify-between gap-2 text-left py-0 cursor-pointer group"
               >
-                <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5 min-w-0">
+                <span className="text-[11px] sm:text-xs font-bold text-[#1E2530] flex items-center gap-1.5 min-w-0 leading-tight">
                   <Camera className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                   <span className="truncate">
                     {t('Fabric Photos for Rider (Optional)', 'কাপড়ের ছবি আপলোড (ঐচ্ছিক)')}
                   </span>
                 </span>
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-[#5C6677] shrink-0 tabular-nums">
+                <span className="flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-[#5C6677] shrink-0 tabular-nums leading-tight">
                   <span>
                     {ownFabricPhotos.length > 0
                       ? t(`${ownFabricPhotos.length}/4 added`, `${fmtNum(ownFabricPhotos.length)}/৪টি যুক্ত`)
                       : t('Add', 'যোগ করুন')}
                   </span>
                   {isPhotoSectionOpen ? (
-                    <ChevronUp className="w-4 h-4 text-[#2C3A52]" />
+                    <ChevronUp className="w-3.5 h-3.5 text-[#2C3A52]" />
                   ) : (
-                    <ChevronDown className="w-4 h-4 text-[#2C3A52]" />
+                    <ChevronDown className="w-3.5 h-3.5 text-[#2C3A52]" />
                   )}
                 </span>
               </button>
 
               {isPhotoSectionOpen && (
-                <div className="mt-2.5 space-y-2.5 animate-fadeIn">
-                  <p className="text-xs text-[#5C6677]">
+                <div className="mt-1.5 space-y-1.5 animate-fadeIn">
+                  <p className="text-[11px] text-[#5C6677] leading-tight">
                     {t('Helps our pickup rider identify your unstitched cloth (up to 4 photos).', 'পিকআপ রাইডার সহজে আপনার কাপড় চিনে নিতে পারবেন (সর্বোচ্চ ৪টি ছবি)।')}
                   </p>
-                  <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
                     {ownFabricPhotos.length < 4 && (
-                      <label className="relative inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-dashed border-[#9BA3B0] hover:border-[#2C3A52] bg-[#FCFBF8] hover:bg-[#EFECE6]/70 text-xs font-semibold text-[#1E2530] cursor-pointer transition-colors">
+                      <label className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-dashed border-[#9BA3B0] hover:border-[#2C3A52] bg-[#FCFBF8] hover:bg-[#EFECE6]/70 text-xs font-semibold text-[#1E2530] cursor-pointer transition-colors leading-tight">
                         <Upload className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                         <span>{t('Add Fabric Photo', 'কাপড়ের ছবি যোগ করুন')}</span>
                         <input
@@ -2198,7 +2198,7 @@ export const FabricPickupForm: React.FC = () => {
                     {ownFabricPhotos.map((src, idx) => (
                       <div
                         key={idx}
-                        className="relative w-16 h-16 rounded-xl overflow-hidden border border-[#C5CBD4] bg-white shrink-0 group"
+                        className="relative w-14 h-14 rounded-lg overflow-hidden border border-[#C5CBD4] bg-white shrink-0 group"
                       >
                         <img
                           src={src}
@@ -2209,9 +2209,9 @@ export const FabricPickupForm: React.FC = () => {
                           type="button"
                           onClick={() => handleRemoveOwnFabricPhoto(idx)}
                           aria-label={t('Remove fabric photo', 'ছবি মুছুন')}
-                          className="absolute top-1 right-1 w-5 h-5 rounded-full bg-slate-900/80 hover:bg-red-700 text-white flex items-center justify-center cursor-pointer"
+                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-slate-900/80 hover:bg-red-700 text-white flex items-center justify-center cursor-pointer"
                         >
-                          <X className="w-3 h-3" />
+                          <X className="w-2.5 h-2.5" />
                         </button>
                       </div>
                     ))}
@@ -2223,35 +2223,35 @@ export const FabricPickupForm: React.FC = () => {
         )}
 
         {/* Collapsible Special Instructions for Master Tailor */}
-        <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF]/60 px-3.5 py-2.5">
+        <div className="rounded-lg border border-[#DCE0E6] bg-[#F6F4EF]/60 px-2.5 py-1.5">
           <button
             type="button"
             onClick={() => setIsNotesSectionOpen((prev) => !prev)}
             aria-expanded={isNotesSectionOpen}
             className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
           >
-            <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5 min-w-0">
+            <span className="text-[11px] sm:text-xs font-bold text-[#1E2530] flex items-center gap-1.5 min-w-0 leading-tight">
               <FileText className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
               <span className="truncate">
                 {t('Special Tailoring Notes (Optional)', 'টেইলারের জন্য বিশেষ নির্দেশনা (ঐচ্ছিক)')}
               </span>
             </span>
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-[#5C6677] shrink-0">
+            <span className="flex items-center gap-1 text-[11px] sm:text-xs font-semibold text-[#5C6677] shrink-0 leading-tight">
               <span>
                 {fabricDetails.specialInstructions?.trim()
                   ? t('Added', 'যুক্ত আছে')
                   : t('Add note', 'নির্দেশনা লিখুন')}
               </span>
               {isNotesSectionOpen ? (
-                <ChevronUp className="w-4 h-4 text-[#2C3A52]" />
+                <ChevronUp className="w-3.5 h-3.5 text-[#2C3A52]" />
               ) : (
-                <ChevronDown className="w-4 h-4 text-[#2C3A52]" />
+                <ChevronDown className="w-3.5 h-3.5 text-[#2C3A52]" />
               )}
             </span>
           </button>
 
           {isNotesSectionOpen && (
-            <div className="mt-2.5 animate-fadeIn">
+            <div className="mt-1.5 animate-fadeIn">
               <textarea
                 rows={2}
                 value={fabricDetails.specialInstructions || ''}
@@ -2260,7 +2260,7 @@ export const FabricPickupForm: React.FC = () => {
                   'e.g., Keep side slit 14 inches, use matching piping, double stitch on seams...',
                   'যেমন: সাইড চেরা ১৪ ইঞ্চি রাখবেন, পাইপিং ম্যাচিং করবেন, হাতার মুখে নিখুঁত ফিনিশিং দিবেন...'
                 )}
-                className="w-full p-2.5 sm:p-3 text-sm rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
+                className="w-full p-2 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 text-[#1E2530]"
               />
             </div>
           )}

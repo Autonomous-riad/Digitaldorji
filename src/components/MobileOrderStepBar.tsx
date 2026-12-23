@@ -90,16 +90,16 @@ export const MobileOrderStepBar: React.FC = () => {
   };
 
   return (
-    <div className="sticky top-14 sm:top-16 z-30 bg-[#FCFBF8]/95 backdrop-blur-md border border-[#DCE0E6] shadow-xs mb-3 sm:mb-4 rounded-xl sm:rounded-2xl overflow-hidden transition-all">
-      {/* MOBILE: Slim single-row compact step bar (~44px total height) */}
-      <div className="sm:hidden flex items-center justify-between gap-1.5 px-2 py-1.5">
+    <div className="sticky top-14 sm:top-16 z-30 bg-[#FCFBF8]/95 backdrop-blur-md border border-[#DCE0E6] shadow-xs mb-2 sm:mb-2.5 rounded-lg sm:rounded-xl overflow-hidden transition-all">
+      {/* MOBILE: Ultra-slim single-row compact step bar */}
+      <div className="sm:hidden flex items-center justify-between gap-1 px-1.5 py-1">
         <button
           type="button"
           onClick={handleBackClick}
           aria-label={t('Previous step', 'আগের ধাপ')}
-          className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-lg bg-[#EFECE6] hover:bg-[#E8ECF2] text-[#1E2530] border border-[#C5CBD4] shrink-0 cursor-pointer active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
+          className="w-6 h-6 flex items-center justify-center rounded-md bg-[#EFECE6] hover:bg-[#E8ECF2] text-[#1E2530] border border-[#C5CBD4] shrink-0 cursor-pointer active:scale-95 transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-3.5 h-3.5" />
         </button>
 
         {/* Single-row step jump buttons: active step shows label inline, visited steps stay unlocked */}
@@ -122,19 +122,19 @@ export const MobileOrderStepBar: React.FC = () => {
                 }}
                 aria-current={isActive ? 'step' : undefined}
                 aria-label={`${step.num}. ${t(step.labelEn, step.labelBn)}`}
-                className={`min-h-[34px] rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+                className={`h-6 rounded-md text-[11px] font-semibold leading-none transition-all flex items-center justify-center gap-1 min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
                   isActive
-                    ? 'bg-[#2C3A52] text-[#FCFBF8] px-2.5 shadow-2xs max-w-full overflow-hidden'
+                    ? 'bg-[#2C3A52] text-[#FCFBF8] px-2 shadow-2xs max-w-full overflow-hidden'
                     : isUnlocked
-                    ? 'bg-[#E8ECF2] text-[#1E2530] border border-[#C5CBD4] w-[34px] cursor-pointer hover:bg-[#DCE0E6] shrink-0'
-                    : 'bg-[#F6F4EF] text-[#6E7787] border border-[#DCE0E6] w-[30px] cursor-not-allowed shrink-0'
+                    ? 'bg-[#E8ECF2] text-[#1E2530] border border-[#C5CBD4] w-6 cursor-pointer hover:bg-[#DCE0E6] shrink-0'
+                    : 'bg-[#F6F4EF] text-[#6E7787] border border-[#DCE0E6] w-6 cursor-not-allowed shrink-0'
                 }`}
               >
-                <span className="font-mono tabular-nums font-bold text-xs leading-none flex items-center justify-center shrink-0">
-                  {isCompleted ? <Check className="w-3 h-3" /> : fmtNum(step.num)}
+                <span className="font-mono tabular-nums font-bold text-[11px] leading-none flex items-center justify-center shrink-0">
+                  {isCompleted ? <Check className="w-2.5 h-2.5" /> : fmtNum(step.num)}
                 </span>
                 {isActive && (
-                  <span className="text-xs font-bold leading-tight whitespace-normal break-words text-left max-w-[110px]">
+                  <span className="text-[11px] font-bold leading-none whitespace-nowrap truncate max-w-[110px]">
                     {t(step.shortEn, step.shortBn)}
                   </span>
                 )}
@@ -144,36 +144,36 @@ export const MobileOrderStepBar: React.FC = () => {
         </nav>
 
         {/* Compact Garment Thumbnail & Step Counter */}
-        <div className="flex items-center gap-1.5 shrink-0 pl-0.5">
+        <div className="flex items-center gap-1 shrink-0 pl-0.5">
           <img
             src={activeGarment.image}
             alt={activeGarment.nameEn}
-            className="w-7 h-7 rounded-lg object-cover border border-[#C5CBD4]"
+            className="w-5 h-5 rounded-md object-cover border border-[#C5CBD4]"
             referrerPolicy="no-referrer"
           />
-          <span className="text-xs font-mono tabular-nums font-bold text-[#2C3A52]">
+          <span className="text-[11px] font-mono tabular-nums font-bold leading-none text-[#2C3A52]">
             {fmtNum(currentIdx + 1)}/{fmtNum(4)}
           </span>
         </div>
       </div>
 
-      {/* DESKTOP / TABLET: Clean balanced single-row bar with garment context + unlocked step jumping */}
-      <div className="hidden sm:flex items-center justify-between gap-3 px-4 py-2.5">
-        <div className="flex items-center gap-3 min-w-0 shrink-0">
+      {/* DESKTOP / TABLET: Slim single-row bar with garment context + unlocked step jumping */}
+      <div className="hidden sm:flex items-center justify-between gap-2 px-3 py-1">
+        <div className="flex items-center gap-2 min-w-0 shrink-0">
           <button
             type="button"
             onClick={handleBackClick}
-            className="min-h-[36px] flex items-center gap-1.5 text-xs font-bold text-[#1E2530] hover:text-[#2C3A52] active:scale-95 transition-all cursor-pointer py-1.5 px-3 rounded-lg bg-[#EFECE6] hover:bg-[#E8ECF2] shrink-0 border border-[#C5CBD4] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
+            className="flex items-center gap-1 text-xs font-bold leading-tight text-[#1E2530] hover:text-[#2C3A52] active:scale-95 transition-all cursor-pointer py-0.5 px-2 rounded-md bg-[#EFECE6] hover:bg-[#E8ECF2] shrink-0 border border-[#C5CBD4] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
+            <ArrowLeft className="w-3 h-3" />
             <span>{t('Back', 'পেছনে')}</span>
           </button>
 
-          <div className="hidden lg:flex items-center gap-2 min-w-0">
+          <div className="hidden lg:flex items-center gap-1.5 min-w-0">
             <img
               src={activeGarment.image}
               alt={activeGarment.nameEn}
-              className="w-7 h-7 rounded-lg object-cover border border-[#C5CBD4] shrink-0"
+              className="w-6 h-6 rounded-md object-cover border border-[#C5CBD4] shrink-0"
               referrerPolicy="no-referrer"
             />
             <div className="flex items-center gap-1.5 text-xs text-[#1E2530] min-w-0">
@@ -190,7 +190,7 @@ export const MobileOrderStepBar: React.FC = () => {
 
         <nav
           aria-label={t('Order steps', 'অর্ডার ধাপসমূহ')}
-          className="grid grid-cols-4 gap-2 flex-1 min-w-0 max-w-2xl"
+          className="grid grid-cols-4 gap-1.5 flex-1 min-w-0 max-w-2xl"
         >
           {steps.map((step, idx) => {
             const isActive = step.id === activeStep;
@@ -206,7 +206,7 @@ export const MobileOrderStepBar: React.FC = () => {
                 }}
                 disabled={!isUnlocked}
                 aria-current={isActive ? 'step' : undefined}
-                className={`flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg text-xs font-semibold transition-all min-h-[36px] min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+                className={`flex items-center justify-center gap-1 py-0.5 px-1.5 rounded-md text-xs font-semibold leading-tight transition-all min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
                   isActive
                     ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs border border-[#243044]'
                     : isUnlocked
@@ -215,7 +215,7 @@ export const MobileOrderStepBar: React.FC = () => {
                 }`}
               >
                 <span
-                  className={`w-4 h-4 rounded-full flex items-center justify-center text-xs font-mono tabular-nums font-bold leading-none shrink-0 ${
+                  className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[10px] font-mono tabular-nums font-bold leading-none shrink-0 ${
                     isActive
                       ? 'bg-[#FCFBF8] text-[#2C3A52]'
                       : isCompleted
@@ -235,7 +235,7 @@ export const MobileOrderStepBar: React.FC = () => {
           })}
         </nav>
 
-        <span className="text-xs font-mono tabular-nums font-bold text-[#2C3A52] shrink-0">
+        <span className="text-xs font-mono tabular-nums font-bold leading-none text-[#2C3A52] shrink-0">
           {fmtNum(currentIdx + 1)}/{fmtNum(4)}
         </span>
       </div>

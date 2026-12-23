@@ -122,7 +122,7 @@ export const CustomizerForm: React.FC = () => {
       <div
         key={option.id}
         onClick={onSelect}
-        className={`p-2.5 sm:p-3.5 rounded-xl text-left border transition-all flex flex-col justify-between gap-2.5 relative cursor-pointer group active:scale-[0.99] duration-100 ease-out min-w-0 overflow-hidden ${
+        className={`p-1.5 sm:p-2 rounded-lg text-left border transition-all flex flex-col justify-between gap-1 relative cursor-pointer group active:scale-[0.99] duration-100 ease-out min-w-0 overflow-hidden ${
           isSelected
             ? 'border-[#2C3A52] bg-[#E8ECF2]/55 ring-2 ring-[#2C3A52]/20 shadow-xs'
             : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF] hover:border-[#9BA3B0] shadow-2xs'
@@ -168,18 +168,18 @@ export const CustomizerForm: React.FC = () => {
         </div>
 
         {/* Title & Tailor Pick (Clicking selects option immediately) */}
-        <div className="space-y-1 min-w-0">
-          <div className="flex items-start justify-between gap-1.5 min-w-0">
+        <div className="min-w-0">
+          <div className="flex items-start justify-between gap-1 min-w-0">
             <div className="min-w-0 flex-1">
               <span
-                className={`text-sm font-bold block leading-snug whitespace-normal break-words ${
+                className={`text-xs font-bold block leading-tight whitespace-normal break-words ${
                   isSelected ? 'text-[#1E2530] font-extrabold' : 'text-[#1E2530]'
                 }`}
               >
                 {t(option.labelEn, option.labelBn)}
               </span>
               {option.id === group.defaultOptionId && (
-                <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#2C3A52] bg-[#EFECE6] px-1.5 py-0.5 rounded mt-0.5 border border-[#C5CBD4] whitespace-normal leading-tight">
+                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#2C3A52] bg-[#EFECE6] px-1 py-0 rounded mt-0.5 border border-[#C5CBD4] whitespace-normal leading-tight">
                   ★ {t('Tailor Pick', 'টেইলার্স চয়েস')}
                 </span>
               )}
@@ -188,13 +188,13 @@ export const CustomizerForm: React.FC = () => {
         </div>
 
         {/* Compact Single-Row Bottom Bar: Always-Visible Stacked Charge + Compact Icon (<md) / Full Text (md+) Button */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#DCE0E6] min-w-0">
+        <div className="flex items-center justify-between gap-1.5 pt-1 border-t border-[#DCE0E6] min-w-0">
           <div className="flex flex-col items-start min-w-0">
-            <span className="text-[#5C6677] font-medium text-xs leading-tight shrink-0">
+            <span className="text-[#5C6677] font-medium text-[10px] leading-none shrink-0">
               {t('Charge', 'চার্জ')}
             </span>
             <span
-              className={`text-sm font-bold font-mono tabular-nums leading-tight whitespace-nowrap shrink-0 ${
+              className={`text-xs font-bold font-mono tabular-nums leading-tight whitespace-nowrap shrink-0 ${
                 (option.priceDelta || 0) > 0
                   ? 'text-[#2C3A52] font-extrabold'
                   : (option.priceDelta || 0) < 0
@@ -214,16 +214,16 @@ export const CustomizerForm: React.FC = () => {
             }}
             aria-pressed={isSelected}
             aria-label={isSelected ? t(`Selected: ${option.labelEn}`, `নির্বাচিত: ${option.labelBn}`) : t(`Select ${option.labelEn}`, `${option.labelBn} বাছাই করুন`)}
-            className={`w-9 h-9 md:w-auto md:h-auto p-0 md:px-2.5 md:py-1 rounded-lg md:rounded-md text-xs font-bold leading-tight inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+            className={`w-6 h-6 md:w-auto md:h-auto p-0 md:px-2 md:py-0.5 rounded-md text-[11px] font-bold leading-tight inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 border transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
               isSelected
                 ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs'
                 : 'bg-[#EFECE6] hover:bg-[#2C3A52] text-[#2C3A52] hover:text-[#FCFBF8] border-[#C5CBD4]'
             }`}
           >
             {isSelected ? (
-              <Check className="w-4 h-4 md:w-3 md:h-3 shrink-0" />
+              <Check className="w-3 h-3 shrink-0" />
             ) : (
-              <Plus className="w-4 h-4 md:hidden shrink-0" />
+              <Plus className="w-3 h-3 md:hidden shrink-0" />
             )}
             <span className="hidden md:inline">{isSelected ? t('Selected', 'নির্বাচিত') : t('Select', 'বাছাই')}</span>
           </button>

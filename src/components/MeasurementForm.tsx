@@ -497,7 +497,7 @@ export const MeasurementForm: React.FC = () => {
   const presetKeys = activeGarment.sizePresets ? Object.keys(activeGarment.sizePresets) : [];
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4 sm:space-y-5 pb-32 sm:pb-12">
+    <div className="max-w-5xl mx-auto space-y-2 sm:space-y-2.5 pb-32 sm:pb-12">
       {editingCartItemId && (
         <div className="bg-[#EFECE6] border border-[#C5CBD4] rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-[#1E2530]">
           <span className="font-semibold">
@@ -521,28 +521,28 @@ export const MeasurementForm: React.FC = () => {
       )}
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 sm:gap-3 bg-[#FCFBF8] px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-xl border border-[#DCE0E6] shadow-xs overflow-hidden">
-        <div className="flex items-center gap-2.5 sm:gap-3 w-full sm:w-auto sm:flex-1 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] shrink-0">
-            <Ruler className="w-4.5 h-4.5" />
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 sm:gap-2 bg-[#FCFBF8] px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border border-[#DCE0E6] shadow-xs overflow-hidden">
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:flex-1 min-w-0">
+          <div className="w-7 h-7 rounded-md bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center text-[#2C3A52] shrink-0">
+            <Ruler className="w-3.5 h-3.5" />
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold text-[#434C5E] leading-none">
+            <p className="text-[10px] font-semibold text-[#434C5E] leading-none">
               {t('Step 2 of 4 · Fit & Sizing', 'ধাপ ২/৪ · মাপ ও সাইজ')}
             </p>
-            <h2 className="text-base sm:text-lg font-bold text-[#1E2530] mt-1 font-serif-title whitespace-normal break-words leading-snug">
+            <h2 className="text-sm sm:text-base font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-tight">
               {t('Choose Your Fit & Measurements', 'পোশাকের নিখুঁত মাপ ও সাইজ দিন')}
             </h2>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto justify-between sm:justify-end shrink-0 min-w-0">
+        <div className="flex items-center gap-1.5 flex-wrap w-full sm:w-auto justify-between sm:justify-end shrink-0 min-w-0">
           {/* Live Unit Switcher (Inch vs CM) */}
-          <div className="flex items-center bg-[#EFECE6] p-0.5 rounded-lg border border-[#C5CBD4] shrink-0">
+          <div className="flex items-center bg-[#EFECE6] p-0.5 rounded-md border border-[#C5CBD4] shrink-0">
             <button
               type="button"
               onClick={() => setDisplayUnit('inch')}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer whitespace-nowrap leading-tight min-h-[30px] ${
+              className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight ${
                 displayUnit === 'inch'
                   ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
                   : 'text-[#434C5E] hover:text-[#1E2530]'
@@ -553,7 +553,7 @@ export const MeasurementForm: React.FC = () => {
             <button
               type="button"
               onClick={() => setDisplayUnit('cm')}
-              className={`px-2.5 py-1 rounded-md text-xs font-bold transition-all cursor-pointer whitespace-nowrap leading-tight min-h-[30px] ${
+              className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight ${
                 displayUnit === 'cm'
                   ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
                   : 'text-[#434C5E] hover:text-[#1E2530]'
@@ -573,42 +573,43 @@ export const MeasurementForm: React.FC = () => {
             onFitEaseChange={setFitSilhouette}
             selectedPresetKey={selectedSizePreset}
             onSelectSize={handleApplySizeFromGuide}
+            className="py-0.5 text-[11px]"
           />
         </div>
       </div>
 
-      {/* Sizing Method Selection Cards - Single-Row 3-Box Mobile Bar / 3-Column Desktop Grid */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-3.5">
+      {/* Sizing Method Selection Cards - Compact Single-Row 3-Box Bar */}
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
         {/* Option 1: Custom Manual Tape Input */}
         <button
           type="button"
           onClick={() => setMeasurementMethod('custom_manual')}
-          className={`p-2.5 sm:p-4 rounded-xl border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between min-h-[78px] sm:min-h-0 cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+          className={`px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-lg border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
             measurementMethod === 'custom_manual'
               ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-1 ring-[#2C3A52]/25 shadow-xs'
               : 'border-[#DCE0E6] bg-[#FCFBF8] hover:border-[#2C3A52]/60 hover:bg-[#F6F4EF]'
           }`}
         >
           <div className="w-full min-w-0 flex flex-col items-center sm:block">
-            <div className="flex items-center justify-center sm:justify-between mb-1.5 sm:mb-2 w-full">
-              <span className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+            <div className="flex items-center justify-center sm:justify-between mb-1 w-full">
+              <span className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md border flex items-center justify-center shrink-0 ${
                 measurementMethod === 'custom_manual'
                   ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                   : 'bg-[#EFECE6] text-[#2C3A52] border-[#C5CBD4]'
               }`}>
-                <Ruler className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
+                <Ruler className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[2.25]" />
               </span>
-              <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 absolute top-1.5 right-1.5 sm:static ${
+              <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 absolute top-1 right-1 sm:static ${
                 measurementMethod === 'custom_manual' ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8]' : 'border-[#C5CBD4] bg-[#FCFBF8]'
               }`}>
-                {measurementMethod === 'custom_manual' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
+                {measurementMethod === 'custom_manual' && <Check className="w-2.5 h-2.5" />}
               </div>
             </div>
-            <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
+            <h3 className="text-[11px] sm:text-xs font-bold text-[#1E2530] mb-0 sm:mb-0.5 leading-tight whitespace-normal break-words text-center sm:text-left w-full">
               <span className="sm:hidden">{t('Tape Fit', 'ফিতার মাপ')}</span>
               <span className="hidden sm:inline">{t('Manual Tape Fit', 'কাস্টম ফিতার মাপ')}</span>
             </h3>
-            <p className="text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
+            <p className="text-[11px] text-[#434C5E] leading-tight line-clamp-1 hidden sm:block whitespace-normal break-words">
               {t('Input exact body measurements for shoulder, chest, length, and sleeves.', 'ঝুল, বুক, হাতা ও কলারের সরাসরি পরিমাপ ফিতা দিয়ে মেপে বসান।')}
             </p>
           </div>
@@ -621,32 +622,32 @@ export const MeasurementForm: React.FC = () => {
             setMeasurementMethod('preset_size');
             setShowPresetFineTune(false);
           }}
-          className={`p-2.5 sm:p-4 rounded-xl border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between min-h-[78px] sm:min-h-0 cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+          className={`px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-lg border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
             measurementMethod === 'preset_size'
               ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-1 ring-[#2C3A52]/25 shadow-xs'
               : 'border-[#DCE0E6] bg-[#FCFBF8] hover:border-[#2C3A52]/60 hover:bg-[#F6F4EF]'
           }`}
         >
           <div className="w-full min-w-0 flex flex-col items-center sm:block">
-            <div className="flex items-center justify-center sm:justify-between mb-1.5 sm:mb-2 w-full">
-              <span className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+            <div className="flex items-center justify-center sm:justify-between mb-1 w-full">
+              <span className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md border flex items-center justify-center shrink-0 ${
                 measurementMethod === 'preset_size'
                   ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                   : 'bg-[#EFECE6] text-[#2C3A52] border-[#C5CBD4]'
               }`}>
-                <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
+                <Layers className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[2.25]" />
               </span>
-              <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 absolute top-1.5 right-1.5 sm:static ${
+              <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 absolute top-1 right-1 sm:static ${
                 measurementMethod === 'preset_size' ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8]' : 'border-[#C5CBD4] bg-[#FCFBF8]'
               }`}>
-                {measurementMethod === 'preset_size' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
+                {measurementMethod === 'preset_size' && <Check className="w-2.5 h-2.5" />}
               </div>
             </div>
-            <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
+            <h3 className="text-[11px] sm:text-xs font-bold text-[#1E2530] mb-0 sm:mb-0.5 leading-tight whitespace-normal break-words text-center sm:text-left w-full">
               <span className="sm:hidden">{t('Size S–XXL', 'রেডি সাইজ')}</span>
               <span className="hidden sm:inline">{t('Standard Size (S–XXL)', 'রেডি সাইজ প্রিসেট')}</span>
             </h3>
-            <p className="text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
+            <p className="text-[11px] text-[#434C5E] leading-tight line-clamp-1 hidden sm:block whitespace-normal break-words">
               {t('Pick S, M, L, XL or XXL in 1 tap and optionally fine-tune any number.', 'স্ট্যান্ডার্ড সাইজ বাছাই করুন এবং চাইলে নির্দিষ্ট মাপ পরিবর্তন করুন।')}
             </p>
           </div>
@@ -659,31 +660,31 @@ export const MeasurementForm: React.FC = () => {
             setMeasurementMethod('reference_sample');
             updateReferenceClothDetails({ pickupMode: 'runner_pickup', usePhotoAndDimensionsOnly: false });
           }}
-          className={`p-2.5 sm:p-4 rounded-xl border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between min-h-[78px] sm:min-h-0 cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+          className={`px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-lg border text-center sm:text-left transition-all relative flex flex-col items-center sm:items-stretch justify-center sm:justify-between cursor-pointer active:scale-[0.98] duration-100 ease-out min-w-0 w-full overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
             measurementMethod === 'reference_sample'
               ? 'border-[#2C3A52] bg-[#E8ECF2]/70 ring-1 ring-[#2C3A52]/25 shadow-xs'
               : 'border-[#DCE0E6] bg-[#FCFBF8] hover:border-[#2C3A52]/60 hover:bg-[#F6F4EF]'
           }`}
         >
           <div className="w-full min-w-0 flex flex-col items-center sm:block">
-            <div className="flex items-center justify-center sm:justify-between mb-1.5 sm:mb-2 w-full">
-              <span className={`w-7 h-7 sm:w-8 sm:h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+            <div className="flex items-center justify-center sm:justify-between mb-1 w-full">
+              <span className={`w-5 h-5 sm:w-6 sm:h-6 rounded-md border flex items-center justify-center shrink-0 ${
                 measurementMethod === 'reference_sample'
                   ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52]'
                   : 'bg-[#EDF7F0] text-[#166534] border-[#BBDFC5]'
               }`}>
-                <Truck className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.25]" />
+                <Truck className="w-3 h-3 sm:w-3.5 sm:h-3.5 stroke-[2.25]" />
               </span>
-              <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 absolute top-1.5 right-1.5 sm:static ${
+              <div className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 absolute top-1 right-1 sm:static ${
                 measurementMethod === 'reference_sample' ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8]' : 'border-[#C5CBD4] bg-[#FCFBF8]'
               }`}>
-                {measurementMethod === 'reference_sample' && <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />}
+                {measurementMethod === 'reference_sample' && <Check className="w-2.5 h-2.5" />}
               </div>
             </div>
-            <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] mb-0 sm:mb-1 leading-tight sm:leading-snug whitespace-normal break-words text-center sm:text-left w-full">
+            <h3 className="text-[11px] sm:text-xs font-bold text-[#1E2530] mb-0 sm:mb-0.5 leading-tight whitespace-normal break-words text-center sm:text-left w-full">
               {t('Sample Pickup', 'স্যাম্পল পিকআপ')}
             </h3>
-            <p className="text-xs text-[#434C5E] leading-relaxed line-clamp-2 hidden sm:block whitespace-normal break-words">
+            <p className="text-[11px] text-[#434C5E] leading-tight line-clamp-1 hidden sm:block whitespace-normal break-words">
               {t(
                 'Hand over a well-fitting sample garment to our rider with optional photos & fit notes.',
                 'রাইডারের হাতে আপনার পছন্দের স্যাম্পল পোশাক দিন, সাথে ছবি ও ফিট নোট যুক্ত করুন।'
@@ -704,20 +705,20 @@ export const MeasurementForm: React.FC = () => {
 
       {/* 1. CUSTOM MANUAL INCH/CM FIELDS & PRESET SIZES */}
       {(measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') && (
-        <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-4">
+        <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-2 sm:p-3 shadow-xs space-y-2">
           {/* 1-Tap Saved Measurement Profiles Loader */}
           {sortedSavedProfiles.length > 0 && (
-            <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2">
+            <div className="p-2 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
-                  <UserCheck className="w-3.5 h-3.5 text-[#2C3A52]" />
+                <span className="text-[11px] sm:text-xs font-bold text-[#1E2530] flex items-center gap-1 leading-tight">
+                  <UserCheck className="w-3 h-3 text-[#2C3A52]" />
                   <span>{t('Load Saved Measurements (1-Tap):', 'সংরক্ষিত মাপ লোড করুন (১-ট্যাপ):')}</span>
                 </span>
-                <span className="text-xs text-[#5C6677] font-mono tabular-nums">
+                <span className="text-[11px] text-[#5C6677] font-mono tabular-nums leading-none">
                   {fmtNum(sortedSavedProfiles.length)} {t('saved', 'টি সেভকৃত')}
                 </span>
               </div>
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {sortedSavedProfiles.map((prof) => {
                   const isApplied = appliedProfileId === prof.id;
                   const isExactGarment = prof.garmentId === activeGarment.id;
@@ -726,19 +727,19 @@ export const MeasurementForm: React.FC = () => {
                       key={prof.id}
                       type="button"
                       onClick={() => handleApplySavedProfile(prof)}
-                      className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all cursor-pointer shrink-0 flex items-center gap-1.5 min-h-[38px] border whitespace-nowrap ${
+                      className={`px-2 py-0.5 rounded-md text-[11px] sm:text-xs leading-tight font-semibold transition-all cursor-pointer shrink-0 flex items-center gap-1 border whitespace-nowrap ${
                         isApplied
                           ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs'
                           : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
                       }`}
                     >
-                      {isApplied && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      {isApplied && <Check className="w-3 h-3 shrink-0" />}
                       <span className="font-bold">{prof.profileName}</span>
-                      <span className={`text-xs ${isApplied ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
+                      <span className={`text-[11px] ${isApplied ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
                         · {prof.personName}
                       </span>
                       {isExactGarment && !isApplied && (
-                        <span className="text-xs font-bold text-[#2C3A52]">
+                        <span className="text-[11px] font-bold text-[#2C3A52]">
                           ({t('Match', 'মিল')})
                         </span>
                       )}
@@ -751,21 +752,21 @@ export const MeasurementForm: React.FC = () => {
 
           {/* Preset Size Selector */}
           {presetKeys.length > 0 && (
-            <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5 text-[#2C3A52]" />
-                  <span className="text-xs font-bold text-[#1E2530]">
+            <div className="p-2 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-1">
+                <div className="flex items-center gap-1">
+                  <Layers className="w-3 h-3 text-[#2C3A52]" />
+                  <span className="text-[11px] sm:text-xs font-bold text-[#1E2530] leading-tight">
                     {measurementMethod === 'preset_size'
                       ? t('Select Standard Size:', 'আপনার স্ট্যান্ডার্ড সাইজ বাছাই করুন:')
                       : t('Quick Starting Size:', 'দ্রুত শুরুর সাইজ (ঐচ্ছিক):')}
                   </span>
                 </div>
-                <span className="text-xs text-[#5C6677] hidden sm:inline">
+                <span className="text-[11px] text-[#5C6677] hidden sm:inline leading-tight">
                   {t('Auto-fills proportional measurements', 'আনুপাতিক মাপ স্বয়ংক্রিয়ভাবে পূরণ হবে')}
                 </span>
               </div>
-              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                 {presetKeys.map(presetKey => {
                   const isSelected = selectedSizePreset === presetKey;
                   return (
@@ -776,7 +777,7 @@ export const MeasurementForm: React.FC = () => {
                         applySizePreset(presetKey);
                         setAppliedProfileId(null);
                       }}
-                      className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 min-h-[38px] whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+                      className={`px-2.5 py-0.5 rounded-md text-xs leading-tight font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
                         isSelected
                           ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs border border-[#2C3A52]'
                           : 'bg-[#FCFBF8] text-[#1E2530] border border-[#C5CBD4] hover:bg-[#EFECE6]'
@@ -791,20 +792,20 @@ export const MeasurementForm: React.FC = () => {
           )}
 
           {/* Fit Silhouette Profile (Slim / Regular / Comfort) */}
-          <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2">
+          <div className="p-2 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-1">
-              <span className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
-                <Shirt className="w-3.5 h-3.5 text-[#2C3A52]" />
+              <span className="text-[11px] sm:text-xs font-bold text-[#1E2530] flex items-center gap-1 leading-tight">
+                <Shirt className="w-3 h-3 text-[#2C3A52]" />
                 {t('Wearing Comfort & Fit:', 'ফিটিং স্বাচ্ছন্দ্য:')}
               </span>
-              <span className="text-xs text-[#2C3A52] font-semibold">
+              <span className="text-[11px] text-[#2C3A52] font-semibold leading-tight">
                 {fitSilhouette === 'slim' && t('Body Contoured (-0.5" ease)', 'বডি ফিট (-০.৫" লুজ)')}
                 {fitSilhouette === 'regular' && t('Standard Tailor Drape (+0" ease)', 'স্ট্যান্ডার্ড ফিট (+০" লুজ)')}
                 {fitSilhouette === 'comfort' && t('Relaxed & Breezy (+1" ease)', 'আরামদায়ক ঢিলেঢালা (+১" লুজ)')}
               </span>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-1.5">
               {[
                 { id: 'slim', labelEn: 'Slim Fit', labelBn: 'স্লিম ফিট', descEn: 'Sharp cut', descBn: 'বডি-ফিট কাট' },
                 { id: 'regular', labelEn: 'Regular', labelBn: 'রেগুলার ফিট', descEn: 'Classic drape', descBn: 'ক্লাসিক ফিট' },
@@ -816,14 +817,14 @@ export const MeasurementForm: React.FC = () => {
                     key={fit.id}
                     type="button"
                     onClick={() => setFitSilhouette(fit.id as 'slim' | 'regular' | 'comfort')}
-                    className={`px-2 py-2 rounded-lg border text-center transition-all cursor-pointer min-h-[42px] flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
+                    className={`px-1.5 py-1 rounded-md border text-center transition-all cursor-pointer flex flex-col items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
                       isSelected
                         ? 'bg-[#2C3A52] text-[#FCFBF8] border-[#2C3A52] shadow-2xs font-bold'
                         : 'bg-[#FCFBF8] text-[#1E2530] border-[#C5CBD4] hover:bg-[#EFECE6]'
                     }`}
                   >
-                    <span className="block text-xs font-bold leading-tight">{t(fit.labelEn, fit.labelBn)}</span>
-                    <span className={`text-xs hidden sm:block mt-0.5 ${isSelected ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
+                    <span className="block text-[11px] sm:text-xs font-bold leading-tight">{t(fit.labelEn, fit.labelBn)}</span>
+                    <span className={`text-[10px] leading-tight hidden sm:block ${isSelected ? 'text-[#D6DEE8]' : 'text-[#5C6677]'}`}>
                       {t(fit.descEn, fit.descBn)}
                     </span>
                   </button>

@@ -528,34 +528,34 @@ export const CheckoutReview: React.FC = () => {
       : t('Confirm Order', 'অর্ডার কনফার্ম');
 
   return (
-    <div className="max-w-5xl mx-auto space-y-3 sm:space-y-5 pb-32 md:pb-12">
+    <div className="max-w-5xl mx-auto space-y-2 sm:space-y-2.5 pb-32 md:pb-12">
       {/* Header */}
-      <div className="bg-[#FCFBF8] px-3.5 py-2.5 sm:px-5 sm:py-3.5 rounded-xl border border-[#DCE0E6] shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 overflow-hidden">
+      <div className="bg-[#FCFBF8] px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-lg border border-[#DCE0E6] shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-1.5 overflow-hidden">
         <div className="w-full sm:w-auto sm:flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap min-w-0">
-            <span className="text-xs font-bold text-[#2C3A52] bg-[#EFECE6] px-2 py-0.5 rounded-md border border-[#C5CBD4] whitespace-normal break-words leading-snug max-w-full">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+            <span className="text-[11px] font-bold text-[#2C3A52] bg-[#EFECE6] px-1.5 py-0.5 rounded border border-[#C5CBD4] whitespace-normal break-words leading-none max-w-full">
               {t('Step 4 of 4: Review & Payment', 'ধাপ ৪/৪: রিভিউ ও পেমেন্ট')}
             </span>
-            <span className="text-xs text-[#5C6677] hidden md:inline whitespace-normal break-words leading-snug">
+            <span className="text-[11px] text-[#5C6677] hidden md:inline whitespace-normal break-words leading-tight">
               · {t('Confirm details, measurements & payment', 'পোশাক, মাপ ও পেমেন্ট যাচাই করুন')}
             </span>
           </div>
-          <h2 className="text-base sm:text-lg font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-snug">
+          <h2 className="text-sm sm:text-base font-bold text-[#1E2530] mt-0.5 font-serif-title whitespace-normal break-words leading-tight">
             {t('Review Your Bespoke Order', 'আপনার অর্ডারের পূর্ণ বিবরণ')}
           </h2>
         </div>
 
-        <div className="hidden sm:flex items-center gap-2 shrink-0">
+        <div className="hidden sm:flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => handleJumpToStep('pickup_details')}
-            className="px-3 py-1.5 rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="px-2.5 py-1 rounded-md border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#1E2530] text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap leading-tight"
           >
-            <ArrowLeft className="w-3.5 h-3.5 text-[#2C3A52]" />
+            <ArrowLeft className="w-3 h-3 text-[#2C3A52]" />
             <span>{t('Back to Address', 'ঠিকানায় ফিরুন')}</span>
           </button>
-          <div className="bg-[#F6F4EF] border border-[#DCE0E6] px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-[#1E2530] whitespace-nowrap">
-            <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0" />
+          <div className="bg-[#F6F4EF] border border-[#DCE0E6] px-2 py-1 rounded-md flex items-center gap-1 text-[11px] font-semibold text-[#1E2530] whitespace-nowrap leading-tight">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
             <span>{t('7-Day Free Alteration', '৭ দিনের ফ্রি অলটারেশন')}</span>
           </div>
         </div>
@@ -565,15 +565,15 @@ export const CheckoutReview: React.FC = () => {
       {hasAddressIssues && (
         <div
           role="alert"
-          className="bg-[#FFF8EB] border border-[#EBC685] rounded-xl px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs"
+          className="bg-[#FFF8EB] border border-[#EBC685] rounded-lg px-2.5 py-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 shadow-xs"
         >
-          <div className="flex items-start gap-2.5 min-w-0">
-            <AlertCircle className="w-4 h-4 text-[#9A5B06] shrink-0 mt-0.5" />
-            <div className="text-xs min-w-0">
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertCircle className="w-3.5 h-3.5 text-[#9A5B06] shrink-0 mt-0.5" />
+            <div className="text-[11px] sm:text-xs min-w-0 leading-tight">
               <p className="font-bold text-[#7A4704]">
                 {t('Address & contact details incomplete', 'ঠিকানা ও যোগাযোগের তথ্য অসম্পূর্ণ')}
               </p>
-              <p className="text-[#8A530B] mt-0.5 leading-snug">
+              <p className="text-[#8A530B] mt-0.5 leading-tight">
                 {t('Required before placing order: ', 'অর্ডার কনফার্ম করার আগে প্রয়োজন: ')}
                 <span className="font-semibold">{missingAddressFields.join(', ')}</span>
               </p>
@@ -582,43 +582,43 @@ export const CheckoutReview: React.FC = () => {
           <button
             type="button"
             onClick={() => handleJumpToStep('pickup_details')}
-            className="min-h-[38px] px-3.5 py-2 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+            className="px-2.5 py-1 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-md text-xs font-bold flex items-center justify-center gap-1 shrink-0 cursor-pointer transition-colors whitespace-nowrap leading-tight"
           >
             <span>{t('Complete in Step 3', 'ধাপ ৩-এ ঠিকানা দিন')}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3 h-3" />
           </button>
         </div>
       )}
 
       {/* Guest Checkout (Compact 1-Line on Mobile) vs Logged-in Customer Status */}
       {isLoggedInCustomer ? (
-        <div className="bg-[#EDF7F0] border border-[#B8E1C6] rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2.5 text-xs shadow-xs overflow-hidden">
-          <div className="flex items-center gap-2.5 flex-1 min-w-0">
-            <div className="w-7 h-7 rounded-lg bg-[#166534] text-white flex items-center justify-center shrink-0">
-              <UserCheck className="w-3.5 h-3.5" />
+        <div className="bg-[#EDF7F0] border border-[#B8E1C6] rounded-lg px-2.5 py-1 sm:px-3 sm:py-1.5 flex items-center justify-between gap-2 text-xs shadow-xs overflow-hidden">
+          <div className="flex items-center gap-2 flex-1 min-w-0">
+            <div className="w-6 h-6 rounded-md bg-[#166534] text-white flex items-center justify-center shrink-0">
+              <UserCheck className="w-3 h-3" />
             </div>
-            <div className="flex-1 min-w-0">
-              <span className="font-bold text-[#1E2530] block truncate">
+            <div className="flex-1 min-w-0 leading-tight">
+              <span className="font-bold text-[#1E2530] block truncate text-xs">
                 {t('Ordering as: ', 'গ্রাহক: ')}
                 {user?.name}
               </span>
-              <span className="text-xs text-[#166534] font-medium hidden sm:block truncate">
+              <span className="text-[11px] text-[#166534] font-medium hidden sm:block truncate">
                 {user?.phone || user?.email} · {t('Auto-synced to your account & saved sizes.', 'স্বয়ংক্রিয়ভাবে আপনার অ্যাকাউন্টে যুক্ত হবে।')}
               </span>
             </div>
           </div>
         </div>
       ) : (
-        <div className="bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2.5 text-xs shadow-xs">
+        <div className="bg-[#F6F4EF] border border-[#DCE0E6] rounded-lg px-2.5 py-1 sm:px-3 sm:py-1.5 flex items-center justify-between gap-2 text-xs shadow-xs">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <div className="w-7 h-7 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] flex items-center justify-center shrink-0">
-              <User className="w-3.5 h-3.5" />
+            <div className="w-6 h-6 rounded-md bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] flex items-center justify-center shrink-0">
+              <User className="w-3 h-3" />
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 leading-tight">
               <p className="font-bold text-[#1E2530] text-xs truncate">
                 {t('Guest Order · No account needed', 'গেস্ট অর্ডার — লগইন ছাড়াই অর্ডার করুন')}
               </p>
-              <p className="hidden sm:block text-xs text-[#5C6677] truncate mt-0.5">
+              <p className="hidden sm:block text-[11px] text-[#5C6677] truncate">
                 {t(
                   'Track anytime using your Order ID & phone number, or log in to save measurements.',
                   'অর্ডার আইডি ও ফোন নম্বর দিয়েই ট্র্যাক করতে পারবেন, অথবা মাপ সেভ করতে লগইন করুন।'
@@ -630,7 +630,7 @@ export const CheckoutReview: React.FC = () => {
           <button
             type="button"
             onClick={() => setAuthModalOpen(true)}
-            className="min-h-[36px] px-2.5 sm:px-3 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] rounded-lg font-bold text-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            className="px-2.5 py-1 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] rounded-md font-bold text-[11px] sm:text-xs transition-colors cursor-pointer shrink-0 whitespace-nowrap leading-tight"
           >
             <span className="sm:hidden">{t('Log in', 'লগইন')}</span>
             <span className="hidden sm:inline">{t('Log in / Save Sizes', 'লগইন বা মাপ সেভ')}</span>
@@ -638,50 +638,50 @@ export const CheckoutReview: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 sm:gap-2.5 lg:gap-3">
         {/* Left 2 Cols: Compact Summary Cards + Payment Method */}
-        <div className="lg:col-span-2 space-y-3 sm:space-y-4">
+        <div className="lg:col-span-2 space-y-2">
           {/* 1. Garment & Customization Summary */}
-          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-3">
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#EFECE6]">
-              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
-                <Receipt className="w-4 h-4 text-[#2C3A52] shrink-0" />
+          <div className="bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-1.5">
+            <div className="flex items-center justify-between pb-1.5 border-b border-[#EFECE6]">
+              <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] flex items-center gap-1.5 font-serif-title leading-tight">
+                <Receipt className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                 <span>{t('Garment & Styling', 'পোশাক ও স্টাইল বিবরণ')}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => handleJumpToStep('customize')}
-                className="text-xs text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-1 px-1.5"
+                className="text-[11px] text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-0 px-1 leading-tight"
               >
                 {t('Edit', 'পরিবর্তন')}
               </button>
             </div>
 
-            <div className="flex items-start gap-3 sm:gap-4">
+            <div className="flex items-start gap-2.5">
               <div className="relative shrink-0">
                 <img
                   src={activeGarment.image}
                   alt={t(activeGarment.nameEn, activeGarment.nameBn)}
                   loading="lazy"
-                  className="w-18 h-18 sm:w-24 sm:h-24 rounded-xl object-cover border border-[#DCE0E6] bg-[#F6F4EF]"
+                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-lg object-cover border border-[#DCE0E6] bg-[#F6F4EF]"
                   referrerPolicy="no-referrer"
                 />
               </div>
-              <div className="space-y-1 flex-1 min-w-0">
+              <div className="space-y-0.5 flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2 min-w-0">
-                  <h4 className="font-bold text-[#1E2530] text-sm sm:text-base font-serif-title min-w-0 break-words leading-snug">
+                  <h4 className="font-bold text-[#1E2530] text-xs sm:text-sm font-serif-title min-w-0 break-words leading-tight">
                     {t(activeGarment.nameEn, activeGarment.nameBn)}
                   </h4>
-                  <span className="font-black text-[#1E2530] text-sm sm:text-base font-mono tabular-nums shrink-0 whitespace-nowrap">
+                  <span className="font-black text-[#1E2530] text-xs sm:text-sm font-mono tabular-nums shrink-0 whitespace-nowrap leading-tight">
                     {fmtMoney(activeGarment.basePrice)}
                   </span>
                 </div>
-                <p className="text-xs text-[#5C6677] font-medium">
+                <p className="text-[11px] text-[#5C6677] font-medium leading-tight">
                   {t(activeGarment.categoryEn, activeGarment.categoryBn)}
                 </p>
 
                 {/* Selected Customizations chips */}
-                <div className="pt-1.5 flex flex-wrap gap-1.5">
+                <div className="pt-1 flex flex-wrap gap-1">
                   {activeGarment.customizationGroups.map((g) => {
                     const optId = selectedCustomizations[g.id] || g.defaultOptionId;
                     const opt = g.options.find((o) => o.id === optId);
@@ -689,7 +689,7 @@ export const CheckoutReview: React.FC = () => {
                     return (
                       <span
                         key={g.id}
-                        className="text-xs bg-[#F6F4EF] text-[#1E2530] px-2 py-0.5 rounded-md border border-[#DCE0E6]"
+                        className="text-[11px] bg-[#F6F4EF] text-[#1E2530] px-1.5 py-0.5 rounded border border-[#DCE0E6] leading-tight"
                       >
                         <strong className="font-semibold text-[#434C5E]">{t(g.titleEn, g.titleBn)}:</strong>{' '}
                         {t(opt.labelEn, opt.labelBn)}
@@ -706,7 +706,7 @@ export const CheckoutReview: React.FC = () => {
                     );
                   })}
                   {stitchingSpecs.hasMonogram && stitchingSpecs.monogramText?.trim() && (
-                    <span className="text-xs bg-[#EFECE6] text-[#1E2530] px-2 py-0.5 rounded-md border border-[#C5CBD4] font-semibold">
+                    <span className="text-[11px] bg-[#EFECE6] text-[#1E2530] px-1.5 py-0.5 rounded border border-[#C5CBD4] font-semibold leading-tight">
                       <strong>{t('Monogram', 'মনোগ্রাম')}:</strong> "{stitchingSpecs.monogramText.trim()}" (
                       {getMonogramPlacementLabel(stitchingSpecs.monogramPlacement)})
                     </span>
@@ -717,23 +717,23 @@ export const CheckoutReview: React.FC = () => {
           </div>
 
           {/* 2. Fabric Details Summary */}
-          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-2.5">
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#EFECE6]">
-              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
-                <Layers className="w-4 h-4 text-[#2C3A52] shrink-0" />
+          <div className="bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-1.5">
+            <div className="flex items-center justify-between pb-1.5 border-b border-[#EFECE6]">
+              <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] flex items-center gap-1.5 font-serif-title leading-tight">
+                <Layers className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                 <span>{t('Fabric Details', 'কাপড়ের বিবরণ')}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => handleJumpToStep('pickup_details')}
-                className="text-xs text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-1 px-1.5"
+                className="text-[11px] text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-0 px-1 leading-tight"
               >
                 {t('Edit', 'পরিবর্তন')}
               </button>
             </div>
 
             {fabricDetails.fabricSource === 'shop_fabric' && fabricDetails.selectedShopFabric ? (
-              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] flex items-start gap-3">
+              <div className="p-2 sm:p-2.5 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] flex items-start gap-2.5">
                 <img
                   src={fabricDetails.selectedShopFabric.image}
                   alt={t(
@@ -741,22 +741,22 @@ export const CheckoutReview: React.FC = () => {
                     fabricDetails.selectedShopFabric.nameBn || fabricDetails.selectedShopFabric.nameEn
                   )}
                   loading="lazy"
-                  className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl object-cover border border-[#DCE0E6] shrink-0 bg-white"
+                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-lg object-cover border border-[#DCE0E6] shrink-0 bg-white"
                   referrerPolicy="no-referrer"
                 />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2 min-w-0">
-                    <span className="text-xs sm:text-sm font-bold text-[#1E2530] min-w-0 break-words leading-snug">
+                    <span className="text-xs font-bold text-[#1E2530] min-w-0 break-words leading-tight">
                       {t(
                         fabricDetails.selectedShopFabric.nameEn,
                         fabricDetails.selectedShopFabric.nameBn || fabricDetails.selectedShopFabric.nameEn
                       )}
                     </span>
-                    <span className="text-xs sm:text-sm font-black text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
+                    <span className="text-xs font-black text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap leading-tight">
                       {fmtMoney(pricing.fabricCost)}
                     </span>
                   </div>
-                  <p className="text-xs text-[#434C5E] mt-0.5 tabular-nums">
+                  <p className="text-[11px] text-[#434C5E] mt-0.5 tabular-nums leading-tight">
                     {t(
                       fabricDetails.selectedShopFabric.colorName,
                       fabricDetails.selectedShopFabric.colorNameBn || fabricDetails.selectedShopFabric.colorName
@@ -764,22 +764,22 @@ export const CheckoutReview: React.FC = () => {
                     · {fmtNum(fabricDetails.lengthGaz || activeGarment.recommendedFabricGaz)} {t('Gaz', 'গজ')} ·{' '}
                     {fmtMoney(fabricDetails.selectedShopFabric.pricePerGaz)}/{t('Gaz', 'গজ')}
                   </p>
-                  <span className="inline-flex items-center gap-1 mt-1.5 text-xs text-[#166534] font-semibold bg-[#EDF7F0] px-2 py-0.5 rounded-md border border-[#B8E1C6]">
-                    <Check className="w-3 h-3 shrink-0" />
+                  <span className="inline-flex items-center gap-1 mt-1 text-[11px] text-[#166534] font-semibold bg-[#EDF7F0] px-1.5 py-0.5 rounded border border-[#B8E1C6] leading-tight">
+                    <Check className="w-2.5 h-2.5 shrink-0" />
                     <span>{t('Ready in atelier — Direct cutting', 'আতেলিয়ারে প্রস্তুত — সরাসরি কাটিং হবে')}</span>
                   </span>
                 </div>
               </div>
             ) : (
-              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] flex items-start gap-3">
-                <div className="w-9 h-9 rounded-lg bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center shrink-0">
-                  <Package className="w-4 h-4 text-[#2C3A52]" />
+              <div className="p-2 sm:p-2.5 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-md bg-[#EFECE6] border border-[#C5CBD4] flex items-center justify-center shrink-0">
+                  <Package className="w-3.5 h-3.5 text-[#2C3A52]" />
                 </div>
-                <div className="text-xs space-y-0.5 min-w-0 flex-1">
+                <div className="text-xs space-y-0.5 min-w-0 flex-1 leading-tight">
                   <span className="font-bold text-[#1E2530] block">
                     {t('Customer Own Fabric (Home Pickup)', 'আপনার নিজস্ব কাপড় (বাসা থেকে পিকআপ হবে)')}
                   </span>
-                  <p className="text-[#434C5E]">
+                  <p className="text-[11px] text-[#434C5E]">
                     {[
                       fabricDetails.fabricType,
                       fabricDetails.colorName,
@@ -789,7 +789,7 @@ export const CheckoutReview: React.FC = () => {
                       .join(' · ')}
                   </p>
                   {fabricDetails.specialInstructions && (
-                    <p className="text-xs text-[#5C6677] italic pt-0.5 break-words">
+                    <p className="text-[11px] text-[#5C6677] italic break-words">
                       "{fabricDetails.specialInstructions}"
                     </p>
                   )}
@@ -799,23 +799,23 @@ export const CheckoutReview: React.FC = () => {
           </div>
 
           {/* 3. Measurements Summary Card (Foldable details on mobile) */}
-          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-2.5">
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#EFECE6]">
-              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title">
-                <Ruler className="w-4 h-4 text-[#2C3A52] shrink-0" />
+          <div className="bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-1.5">
+            <div className="flex items-center justify-between pb-1.5 border-b border-[#EFECE6]">
+              <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] flex items-center gap-1.5 font-serif-title leading-tight">
+                <Ruler className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                 <span>{t('Measurements & Fit', 'পরিমাপ ও ফিট বিবরণ')}</span>
               </h3>
               <button
                 type="button"
                 onClick={() => handleJumpToStep('measurements')}
-                className="text-xs text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-1 px-1.5"
+                className="text-[11px] text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-0 px-1 leading-tight"
               >
                 {t('Edit', 'পরিবর্তন')}
               </button>
             </div>
 
             {measurementMethod === 'reference_sample' ? (
-              <div className="p-3 sm:p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-xs space-y-2.5">
+              <div className="p-2 sm:p-2.5 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] text-xs space-y-1.5">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="font-bold text-[#1E2530] flex items-center gap-1.5">
                     {isPhotoOnlySample ? (
@@ -960,16 +960,16 @@ export const CheckoutReview: React.FC = () => {
                 </div>
               </div>
             ) : measurementMethod === 'custom_manual' || measurementMethod === 'preset_size' ? (
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between flex-wrap gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-bold text-[#1E2530] bg-[#EFECE6] px-2.5 py-0.5 rounded-md border border-[#C5CBD4]">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between flex-wrap gap-1.5 text-xs">
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <span className="font-bold text-[#1E2530] bg-[#EFECE6] px-2 py-0.5 rounded border border-[#C5CBD4] text-[11px] leading-tight">
                       {measurementMethod === 'preset_size'
                         ? t(`Ready Size: ${selectedSizePreset}`, `রেডি সাইজ: ${selectedSizePreset}`)
                         : t('Custom Tape Measurements', 'কাস্টম ফিতার মাপ')}
                     </span>
                     {stitchingSpecs.fitSilhouette && (
-                      <span className="font-bold text-[#2C3A52] bg-[#F6F4EF] px-2.5 py-0.5 rounded-md border border-[#DCE0E6]">
+                      <span className="font-bold text-[#2C3A52] bg-[#F6F4EF] px-2 py-0.5 rounded border border-[#DCE0E6] text-[11px] leading-tight">
                         {stitchingSpecs.fitSilhouette === 'slim'
                           ? t('Slim Fit', 'স্লিম ফিট')
                           : stitchingSpecs.fitSilhouette === 'comfort'
@@ -978,7 +978,7 @@ export const CheckoutReview: React.FC = () => {
                       </span>
                     )}
                   </div>
-                  <span className="text-xs text-[#5C6677]">{t('Dimensions in inches', 'সব মাপ ইঞ্চিতে')}</span>
+                  <span className="text-[11px] text-[#5C6677] leading-tight">{t('Dimensions in inches', 'সব মাপ ইঞ্চিতে')}</span>
                 </div>
 
                 {/* Mobile Foldable Toggle for Detailed Measurements */}
@@ -987,7 +987,7 @@ export const CheckoutReview: React.FC = () => {
                     type="button"
                     onClick={() => setShowAllMeasurements((prev) => !prev)}
                     aria-expanded={showAllMeasurements}
-                    className="sm:hidden w-full min-h-[40px] px-3 py-2 bg-[#F6F4EF] hover:bg-[#EFECE6] rounded-lg border border-[#DCE0E6] text-xs font-bold text-[#2C3A52] flex items-center justify-between transition-colors cursor-pointer"
+                    className="sm:hidden w-full px-2.5 py-1 bg-[#F6F4EF] hover:bg-[#EFECE6] rounded-md border border-[#DCE0E6] text-[11px] font-bold text-[#2C3A52] flex items-center justify-between transition-colors cursor-pointer leading-tight"
                   >
                     <span>
                       {showAllMeasurements
@@ -998,15 +998,15 @@ export const CheckoutReview: React.FC = () => {
                           )}
                     </span>
                     {showAllMeasurements ? (
-                      <ChevronUp className="w-4 h-4 shrink-0" />
+                      <ChevronUp className="w-3.5 h-3.5 shrink-0" />
                     ) : (
-                      <ChevronDown className="w-4 h-4 shrink-0" />
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0" />
                     )}
                   </button>
                 )}
 
                 <div
-                  className={`grid-cols-2 sm:grid-cols-4 gap-2 text-xs ${
+                  className={`grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs ${
                     showAllMeasurements ? 'grid' : 'hidden sm:grid'
                   }`}
                 >
@@ -1014,9 +1014,9 @@ export const CheckoutReview: React.FC = () => {
                     const fieldKey = f.key || f.id;
                     const value = measurements[fieldKey] ?? measurements[f.id] ?? f.defaultInch;
                     return (
-                      <div key={fieldKey} className="p-2 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6]">
-                        <span className="text-[#5C6677] block text-xs truncate">{t(f.nameEn, f.nameBn)}</span>
-                        <span className="font-bold text-[#1E2530] text-sm font-mono tabular-nums">
+                      <div key={fieldKey} className="px-2 py-1 bg-[#F6F4EF] rounded-md border border-[#DCE0E6]">
+                        <span className="text-[#5C6677] block text-[11px] truncate leading-tight">{t(f.nameEn, f.nameBn)}</span>
+                        <span className="font-bold text-[#1E2530] text-xs font-mono tabular-nums leading-tight">
                           {fmtNum(value)}"
                         </span>
                       </div>
@@ -1025,8 +1025,8 @@ export const CheckoutReview: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-xs text-[#1E2530] flex items-center gap-2">
-                <Check className="w-4 h-4 text-[#2C3A52] shrink-0" />
+              <div className="p-2 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] text-xs text-[#1E2530] flex items-center gap-2 leading-tight">
+                <Check className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                 <span>
                   {t(
                     'Master tailor will visit your doorstep to take accurate measurements.',
@@ -1038,10 +1038,10 @@ export const CheckoutReview: React.FC = () => {
           </div>
 
           {/* 4. Pickup & Delivery Location Card */}
-          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-2.5">
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#EFECE6]">
-              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title min-w-0">
-                <Truck className="w-4 h-4 text-[#2C3A52] shrink-0" />
+          <div className="bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-1.5">
+            <div className="flex items-center justify-between pb-1.5 border-b border-[#EFECE6]">
+              <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] flex items-center gap-1.5 font-serif-title min-w-0 leading-tight">
+                <Truck className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                 <span className="truncate">
                   {isSeparateDelivery
                     ? t('Pickup & Separate Delivery', 'পিকআপ ও আলাদা ডেলিভারি ঠিকানা')
@@ -1053,21 +1053,21 @@ export const CheckoutReview: React.FC = () => {
               <button
                 type="button"
                 onClick={() => handleJumpToStep('pickup_details')}
-                className="text-xs text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-1 px-1.5 shrink-0"
+                className="text-[11px] text-[#2C3A52] hover:text-[#1E2530] underline underline-offset-2 font-bold cursor-pointer py-0 px-1 shrink-0 leading-tight"
               >
                 {t('Edit', 'পরিবর্তন')}
               </button>
             </div>
 
             {isSeparateDelivery ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] sm:text-xs leading-tight">
                 {/* Pickup Address Block */}
-                <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-1">
-                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-[#DCE0E6]">
-                    <span className="text-xs font-bold text-[#1E2530]">
+                <div className="p-2 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] space-y-0.5">
+                  <div className="flex items-center justify-between gap-2 pb-0.5 border-b border-[#DCE0E6]">
+                    <span className="text-[11px] font-bold text-[#1E2530]">
                       {t('Pickup Location', 'পিকআপ ঠিকানা')}
                     </span>
-                    <span className="text-xs font-semibold text-[#166534]">
+                    <span className="text-[11px] font-semibold text-[#166534]">
                       {t('Local Rider', 'লোকাল রাইডার')}
                     </span>
                   </div>
@@ -1085,20 +1085,20 @@ export const CheckoutReview: React.FC = () => {
                     {[thanaName, districtName, divisionName].filter(Boolean).join(', ')}
                   </p>
                   {pickupAddress.pickupDate && (
-                    <p className="text-xs text-[#2C3A52] font-semibold pt-1 tabular-nums">
+                    <p className="text-[11px] text-[#2C3A52] font-semibold pt-0.5 tabular-nums">
                       {t('Pickup:', 'পিকআপ:')} {pickupAddress.pickupDate} · {getPickupSlotLabel(pickupAddress.pickupSlot)}
                     </p>
                   )}
                 </div>
 
                 {/* Separate Delivery Address Block */}
-                <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-1">
-                  <div className="flex items-center justify-between gap-2 pb-1 border-b border-[#DCE0E6]">
-                    <span className="text-xs font-bold text-[#1E2530]">
+                <div className="p-2 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] space-y-0.5">
+                  <div className="flex items-center justify-between gap-2 pb-0.5 border-b border-[#DCE0E6]">
+                    <span className="text-[11px] font-bold text-[#1E2530]">
                       {t('Final Delivery', 'চূড়ান্ত ডেলিভারি ঠিকানা')}
                     </span>
                     <span
-                      className={`text-xs font-bold font-mono tabular-nums ${
+                      className={`text-[11px] font-bold font-mono tabular-nums ${
                         pricing.doorstepPickupFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
                       }`}
                     >
@@ -1120,7 +1120,7 @@ export const CheckoutReview: React.FC = () => {
                   <p className="text-[#5C6677]">
                     {[delivThanaName, delivDistrictName, delivDivisionName].filter(Boolean).join(', ')}
                   </p>
-                  <p className="text-xs text-[#2C3A52] font-semibold pt-1 tabular-nums">
+                  <p className="text-[11px] text-[#2C3A52] font-semibold pt-0.5 tabular-nums">
                     {pricing.estimatedDays === 0
                       ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
                       : t(
@@ -1132,7 +1132,7 @@ export const CheckoutReview: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-xs space-y-1">
+              <div className="p-2 sm:p-2.5 bg-[#F6F4EF] rounded-lg border border-[#DCE0E6] text-[11px] sm:text-xs space-y-0.5 leading-tight">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <p className="font-bold text-[#1E2530]">
                     {effectiveDelivery.fullName || t('Name missing', 'নাম দেওয়া হয়নি')}{' '}
@@ -1141,7 +1141,7 @@ export const CheckoutReview: React.FC = () => {
                     )}
                   </p>
                   <span
-                    className={`text-xs font-bold font-mono tabular-nums ${
+                    className={`text-[11px] font-bold font-mono tabular-nums ${
                       pricing.doorstepPickupFee === 0 ? 'text-[#166534]' : 'text-[#1E2530]'
                     }`}
                   >
@@ -1158,7 +1158,7 @@ export const CheckoutReview: React.FC = () => {
                   {[delivThanaName, delivDistrictName, delivDivisionName].filter(Boolean).join(', ')}
                 </p>
                 {needsPickup && (
-                  <p className="text-xs text-[#166534] font-semibold pt-0.5">
+                  <p className="text-[11px] text-[#166534] font-semibold pt-0.5">
                     {t(
                       'Same address: Rider picks up from & delivers back here',
                       'একই ঠিকানা: রাইডার এখান থেকে পিকআপ ও এখানেই ডেলিভারি দেবেন'
@@ -1167,7 +1167,7 @@ export const CheckoutReview: React.FC = () => {
                     {pickupAddress.pickupSlot ? ` (${getPickupSlotLabel(pickupAddress.pickupSlot)})` : ''}
                   </p>
                 )}
-                <div className="pt-1.5 mt-1 border-t border-[#DCE0E6] text-xs text-[#1E2530] font-semibold flex items-center justify-between tabular-nums">
+                <div className="pt-1 mt-1 border-t border-[#DCE0E6] text-[11px] text-[#1E2530] font-semibold flex items-center justify-between tabular-nums">
                   <span>
                     {pricing.estimatedDays === 0
                       ? t('Same-Day Delivery', 'একই দিনে ডেলিভারি')
@@ -1183,29 +1183,29 @@ export const CheckoutReview: React.FC = () => {
           </div>
 
           {/* 5. Payment Method Selector */}
-          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#EFECE6]">
-              <h3 className="text-sm sm:text-base font-bold text-[#1E2530] flex items-center gap-2 font-serif-title min-w-0">
-                <Wallet className="w-4 h-4 text-[#2C3A52] shrink-0" />
+          <div className="bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-[#EFECE6]">
+              <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] flex items-center gap-1.5 font-serif-title min-w-0 leading-tight">
+                <Wallet className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                 <span>{t('Select Payment Method', 'পেমেন্ট মাধ্যম নির্বাচন')}</span>
               </h3>
-              <span className="text-xs font-bold text-[#166534] bg-[#EDF7F0] px-2 py-0.5 rounded-md border border-[#B8E1C6] flex items-center gap-1 shrink-0 whitespace-nowrap">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#166534] shrink-0" />
+              <span className="text-[11px] font-bold text-[#166534] bg-[#EDF7F0] px-1.5 py-0.5 rounded border border-[#B8E1C6] flex items-center gap-1 shrink-0 whitespace-nowrap leading-none">
+                <ShieldCheck className="w-3 h-3 text-[#166534] shrink-0" />
                 <span>{t('Secured Checkout', 'নিরাপদ পেমেন্ট')}</span>
               </span>
             </div>
 
             {advanceCalc.advanceRequired ? (
-              <div className="space-y-3">
+              <div className="space-y-1.5">
                 {/* Shop-Fabric Advance Rule Notice */}
-                <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] text-xs text-[#1E2530] flex items-start gap-2.5">
-                  <ShieldCheck className="w-4 h-4 text-[#2C3A52] shrink-0 mt-0.5" />
-                  <p className="leading-relaxed">
+                <div className="px-2.5 py-1.5 rounded-lg bg-[#F6F4EF] border border-[#C5CBD4] text-[11px] text-[#1E2530] flex items-start gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#2C3A52] shrink-0 mt-0.5" />
+                  <p className="leading-tight">
                     {t(advanceCalc.bannerTextEn, advanceCalc.bannerTextBn)}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2.5">
+                <div className="grid grid-cols-1 gap-1.5">
                   {/* Option 1: Advance Online + Remaining Cash on Delivery */}
                   <button
                     type="button"
@@ -1216,36 +1216,36 @@ export const CheckoutReview: React.FC = () => {
                       setPaymentMethod('sslcommerz');
                       setAdvanceChoice('advance');
                     }}
-                    className={`p-3 sm:p-4 rounded-xl border text-left transition-all ${
+                    className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border text-left transition-all ${
                       !advanceCalc.canUseAdvancePlusCod
                         ? 'border-[#DCE0E6] bg-[#F6F4EF] opacity-65 cursor-not-allowed'
                         : effectiveAdvanceOption === 'advance'
-                        ? 'border-[#2C3A52] bg-[#F6F4EF] ring-2 ring-[#2C3A52]/15 cursor-pointer active:scale-[0.99]'
+                        ? 'border-[#2C3A52] bg-[#F6F4EF] ring-1 ring-[#2C3A52]/20 cursor-pointer active:scale-[0.99]'
                         : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF] cursor-pointer active:scale-[0.99]'
                     }`}
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0 font-black text-xs font-mono tabular-nums shadow-xs">
+                    <div className="flex items-start gap-2">
+                      <div className="w-7 h-7 rounded-md bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0 font-black text-[11px] font-mono tabular-nums shadow-xs">
                         {advanceCalc.mode === 'percentage' ? `${fmtNum(advanceCalc.percent)}%` : '৳'}
                       </div>
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                            <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                          <div className="flex flex-wrap items-center gap-1 min-w-0">
+                            <h4 className="text-xs font-bold text-[#1E2530] leading-tight">
                               {t(advanceCalc.planTitleEn, advanceCalc.planTitleBn)}
                             </h4>
                             {advanceCalc.canUseAdvancePlusCod && (
-                              <span className="px-1.5 py-0.5 bg-[#2C3A52] text-[#FCFBF8] rounded text-xs font-bold shrink-0 whitespace-nowrap">
+                              <span className="px-1.5 py-0 bg-[#2C3A52] text-[#FCFBF8] rounded text-[10px] font-bold shrink-0 whitespace-nowrap leading-tight">
                                 {t('Recommended', 'প্রস্তাবিত')}
                               </span>
                             )}
                           </div>
                           {advanceCalc.canUseAdvancePlusCod ? (
-                            <span className="text-xs font-mono tabular-nums font-bold text-[#166534] shrink-0 whitespace-nowrap">
+                            <span className="text-[11px] font-mono tabular-nums font-bold text-[#166534] shrink-0 whitespace-nowrap leading-tight">
                               {fmtMoney(advanceCalc.advanceAmount)} {t('Now', 'এখন')}
                             </span>
                           ) : (
-                            <span className="text-xs font-bold text-[#9A5B06] shrink-0 whitespace-nowrap">
+                            <span className="text-[11px] font-bold text-[#9A5B06] shrink-0 whitespace-nowrap leading-tight">
                               {!isCodAllowed
                                 ? t('COD off in this district', 'এই জেলায় COD বন্ধ')
                                 : t('100% online required', '১০০% অনলাইন প্রযোজ্য')}
@@ -1255,7 +1255,7 @@ export const CheckoutReview: React.FC = () => {
 
                         {advanceCalc.canUseAdvancePlusCod ? (
                           <>
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#434C5E] font-mono tabular-nums">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#434C5E] font-mono tabular-nums leading-tight">
                               <span>
                                 <strong className="text-[#166534]">{t('Online Now:', 'এখন অনলাইনে:')}</strong>{' '}
                                 {fmtMoney(advanceCalc.advanceAmount)}
@@ -1266,15 +1266,15 @@ export const CheckoutReview: React.FC = () => {
                                 {fmtMoney(advanceCalc.remainingCodAmount)}
                               </span>
                             </div>
-                            <div className="flex items-center gap-1.5 pt-0.5 flex-wrap text-xs font-semibold text-[#434C5E]">
-                              <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('bKash', 'বিকাশ')}</span>
-                              <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Nagad', 'নগদ')}</span>
-                              <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Rocket', 'রকেট')}</span>
-                              <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Visa / Master', 'ভিসা / মাস্টার')}</span>
+                            <div className="flex items-center gap-1 flex-wrap text-[10px] sm:text-[11px] font-semibold text-[#434C5E]">
+                              <span className="px-1.5 py-0 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('bKash', 'বিকাশ')}</span>
+                              <span className="px-1.5 py-0 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Nagad', 'নগদ')}</span>
+                              <span className="px-1.5 py-0 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Rocket', 'রকেট')}</span>
+                              <span className="px-1.5 py-0 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Visa / Master', 'ভিসা / মাস্টার')}</span>
                             </div>
                           </>
                         ) : (
-                          <p className="text-xs text-[#7A4704] leading-snug">
+                          <p className="text-[11px] text-[#7A4704] leading-tight">
                             {!isCodAllowed
                               ? t(codEligibility.messageEn, codEligibility.messageBn)
                               : t(
@@ -1294,26 +1294,26 @@ export const CheckoutReview: React.FC = () => {
                       setPaymentMethod('sslcommerz');
                       setAdvanceChoice('full');
                     }}
-                    className={`p-3 sm:p-4 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.99] ${
+                    className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border text-left transition-all cursor-pointer active:scale-[0.99] ${
                       effectiveAdvanceOption === 'full'
-                        ? 'border-[#2C3A52] bg-[#F6F4EF] ring-2 ring-[#2C3A52]/15'
+                        ? 'border-[#2C3A52] bg-[#F6F4EF] ring-1 ring-[#2C3A52]/20'
                         : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
                     }`}
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] flex items-center justify-center shrink-0 font-black text-xs">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-md bg-[#EFECE6] border border-[#C5CBD4] text-[#2C3A52] flex items-center justify-center shrink-0 font-black text-[11px]">
                         SSL
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                          <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
+                        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                          <h4 className="text-xs font-bold text-[#1E2530] leading-tight">
                             {t('Pay 100% Online (Full Payment)', '১০০% সম্পূর্ণ অনলাইন পেমেন্ট')}
                           </h4>
-                          <span className="text-xs font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap">
+                          <span className="text-[11px] font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap leading-tight">
                             {fmtMoney(pricing.grandTotal)} · {t('0% Fee', '০% চার্জ')}
                           </span>
                         </div>
-                        <p className="text-xs text-[#434C5E] mt-1">
+                        <p className="text-[11px] text-[#434C5E] mt-0.5 leading-tight">
                           {t(
                             'Pay the full amount securely now via bKash, Nagad, Rocket or Card — nothing left to pay at delivery.',
                             'বিকাশ, নগদ, রকেট বা কার্ডে সম্পূর্ণ বিল এখনই পরিশোধ করুন — ডেলিভারির সময় আর কোনো টাকা দিতে হবে না।'
@@ -1327,17 +1327,17 @@ export const CheckoutReview: React.FC = () => {
                 {!isCodAllowed && (
                   <div
                     role="status"
-                    className="p-3 rounded-xl bg-[#FFF8EB] border border-[#EBC685] text-xs text-[#7A4704] flex items-start gap-2"
+                    className="p-2 rounded-lg bg-[#FFF8EB] border border-[#EBC685] text-[11px] text-[#7A4704] flex items-start gap-1.5"
                   >
-                    <AlertCircle className="w-4 h-4 text-[#9A5B06] shrink-0 mt-0.5" />
-                    <span className="leading-snug">
+                    <AlertCircle className="w-3.5 h-3.5 text-[#9A5B06] shrink-0 mt-0.5" />
+                    <span className="leading-tight">
                       {t(codEligibility.messageEn, codEligibility.messageBn)}
                     </span>
                   </div>
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-2.5">
+              <div className="grid grid-cols-1 gap-1.5">
                 {/* SSLCommerz Online Payment */}
                 <div
                   role="button"
@@ -1349,37 +1349,37 @@ export const CheckoutReview: React.FC = () => {
                       setPaymentMethod('sslcommerz');
                     }
                   }}
-                  className={`p-3 sm:p-4 rounded-xl border text-left transition-all cursor-pointer active:scale-[0.99] ${
+                  className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border text-left transition-all cursor-pointer active:scale-[0.99] ${
                     isOnlinePayment
-                      ? 'border-[#2C3A52] bg-[#F6F4EF] ring-2 ring-[#2C3A52]/15'
+                      ? 'border-[#2C3A52] bg-[#F6F4EF] ring-1 ring-[#2C3A52]/20'
                       : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF]'
                   }`}
                 >
-                  <div className="flex items-start gap-3">
-                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0 font-black text-xs shadow-xs">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-md bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0 font-black text-[11px] shadow-xs">
                       SSL
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                          <h4 className="text-xs sm:text-sm font-bold text-[#1E2530] leading-snug">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1 min-w-0">
+                          <h4 className="text-xs font-bold text-[#1E2530] leading-tight">
                             {t('SSLCommerz Online Payment', 'এসএসএলকমার্জ অনলাইন পেমেন্ট')}
                           </h4>
-                          <span className="px-1.5 py-0.5 bg-[#2C3A52] text-[#FCFBF8] rounded text-xs font-bold shrink-0 whitespace-nowrap">
+                          <span className="px-1.5 py-0 bg-[#2C3A52] text-[#FCFBF8] rounded text-[10px] font-bold shrink-0 whitespace-nowrap leading-tight">
                             {t('Recommended', 'প্রস্তাবিত')}
                           </span>
                         </div>
-                        <span className="text-xs font-mono font-bold text-[#166534] shrink-0 whitespace-nowrap">
+                        <span className="text-[11px] font-mono font-bold text-[#166534] shrink-0 whitespace-nowrap leading-tight">
                           {t('0% Fee', '০% চার্জ')}
                         </span>
                       </div>
 
                       {/* Compact partner labels */}
-                      <div className="flex items-center gap-1.5 mt-2 flex-wrap text-xs font-semibold text-[#434C5E]">
-                        <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('bKash', 'বিকাশ')}</span>
-                        <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Nagad', 'নগদ')}</span>
-                        <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Rocket', 'রকেট')}</span>
-                        <span className="px-2 py-0.5 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Visa / Master', 'ভিসা / মাস্টার')}</span>
+                      <div className="flex items-center gap-1 mt-1 flex-wrap text-[10px] sm:text-[11px] font-semibold text-[#434C5E]">
+                        <span className="px-1.5 py-0 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('bKash', 'বিকাশ')}</span>
+                        <span className="px-1.5 py-0 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Nagad', 'নগদ')}</span>
+                        <span className="px-1.5 py-0 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Rocket', 'রকেট')}</span>
+                        <span className="px-1.5 py-0 bg-[#FCFBF8] rounded border border-[#DCE0E6]">{t('Visa / Master', 'ভিসা / মাস্টার')}</span>
                       </div>
                     </div>
                   </div>
@@ -1394,44 +1394,44 @@ export const CheckoutReview: React.FC = () => {
                     if (!isCodAllowed) return;
                     setPaymentMethod('cod');
                   }}
-                  className={`p-3 sm:p-4 rounded-xl border text-left transition-all flex items-start gap-3 ${
+                  className={`px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-lg border text-left transition-all flex items-center gap-2 ${
                     !isCodAllowed
                       ? 'border-[#DCE0E6] bg-[#F6F4EF] opacity-65 cursor-not-allowed'
                       : paymentMethod === 'cod'
-                      ? 'border-[#2C3A52] bg-[#F6F4EF] ring-2 ring-[#2C3A52]/15 cursor-pointer active:scale-[0.99]'
+                      ? 'border-[#2C3A52] bg-[#F6F4EF] ring-1 ring-[#2C3A52]/20 cursor-pointer active:scale-[0.99]'
                       : 'border-[#DCE0E6] bg-[#FCFBF8] hover:bg-[#F6F4EF] cursor-pointer active:scale-[0.99]'
                   }`}
                 >
                   <div
-                    className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                    className={`w-7 h-7 rounded-md border flex items-center justify-center shrink-0 ${
                       !isCodAllowed
                         ? 'bg-[#EFECE6] border-[#DCE0E6] text-[#64748B]'
                         : 'bg-[#EFECE6] border-[#C5CBD4] text-[#2C3A52]'
                     }`}
                   >
-                    <Banknote className={`w-5 h-5 ${!isCodAllowed ? 'text-[#64748B]' : 'text-[#2C3A52]'}`} />
+                    <Banknote className={`w-3.5 h-3.5 ${!isCodAllowed ? 'text-[#64748B]' : 'text-[#2C3A52]'}`} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 sm:gap-2">
                       <h4
-                        className={`text-xs sm:text-sm font-bold leading-snug ${
+                        className={`text-xs font-bold leading-tight ${
                           !isCodAllowed ? 'text-[#5C6677]' : 'text-[#1E2530]'
                         }`}
                       >
                         {t('Cash on Delivery (COD)', 'ক্যাশ অন ডেলিভারি (হাতে পেয়ে পেমেন্ট)')}
                       </h4>
                       {!isCodAllowed ? (
-                        <span className="text-xs font-bold text-[#9A5B06] shrink-0 whitespace-nowrap">
+                        <span className="text-[11px] font-bold text-[#9A5B06] shrink-0 whitespace-nowrap leading-tight">
                           {t('Not available in this district', 'এই জেলায় বন্ধ রয়েছে')}
                         </span>
                       ) : (
-                        <span className="text-xs font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap">
+                        <span className="text-[11px] font-mono tabular-nums font-bold text-[#1E2530] shrink-0 whitespace-nowrap leading-tight">
                           {fmtMoney(pricing.grandTotal)} · {t('On Delivery', 'ডেলিভারিতে')}
                         </span>
                       )}
                     </div>
                     {!isCodAllowed && (
-                      <p className="text-xs text-[#7A4704] mt-1 leading-snug">
+                      <p className="text-[11px] text-[#7A4704] mt-0.5 leading-tight">
                         {t(codEligibility.messageEn, codEligibility.messageBn)}
                       </p>
                     )}
@@ -1441,10 +1441,10 @@ export const CheckoutReview: React.FC = () => {
                 {!isCodAllowed && (
                   <div
                     role="status"
-                    className="p-3 rounded-xl bg-[#FFF8EB] border border-[#EBC685] text-xs text-[#7A4704] flex items-start gap-2"
+                    className="p-2 rounded-lg bg-[#FFF8EB] border border-[#EBC685] text-[11px] text-[#7A4704] flex items-start gap-1.5"
                   >
-                    <AlertCircle className="w-4 h-4 text-[#9A5B06] shrink-0 mt-0.5" />
-                    <span className="leading-snug">
+                    <AlertCircle className="w-3.5 h-3.5 text-[#9A5B06] shrink-0 mt-0.5" />
+                    <span className="leading-tight">
                       {t(codEligibility.messageEn, codEligibility.messageBn)}
                     </span>
                   </div>
@@ -1455,14 +1455,14 @@ export const CheckoutReview: React.FC = () => {
         </div>
 
         {/* Right Col: Price Breakdown, Coupon & Desktop CTA */}
-        <div className="space-y-4">
-          <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-3.5 lg:sticky lg:top-20">
-            <h3 className="text-sm sm:text-base font-bold text-[#1E2530] pb-2.5 border-b border-[#DCE0E6] font-serif-title flex items-center justify-between">
+        <div className="space-y-2.5">
+          <div className="bg-[#FCFBF8] rounded-lg border border-[#DCE0E6] p-2.5 sm:p-3 shadow-xs space-y-2 lg:sticky lg:top-20">
+            <h3 className="text-xs sm:text-sm font-bold text-[#1E2530] pb-1.5 border-b border-[#DCE0E6] font-serif-title flex items-center justify-between leading-tight">
               <span>{t('Pricing Breakdown', 'বিলের বিবরণ')}</span>
-              <Sparkles className="w-4 h-4 text-[#2C3A52] shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
             </h3>
 
-            <div className="space-y-2 text-xs">
+            <div className="space-y-1 text-xs leading-tight">
               <div className="flex items-center justify-between gap-2 text-[#434C5E]">
                 <span className="min-w-0">{t('Base Stitching Fee', 'বেস সেলাই চার্জ')}:</span>
                 <span className="font-bold text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
@@ -1495,7 +1495,7 @@ export const CheckoutReview: React.FC = () => {
               )}
 
               {pricing.fabricCost > 0 && (
-                <div className="flex items-center justify-between gap-2 text-[#1E2530] font-semibold bg-[#EFECE6] px-2 py-1.5 rounded-lg border border-[#DCE0E6]">
+                <div className="flex items-center justify-between gap-2 text-[#1E2530] font-semibold bg-[#EFECE6] px-2 py-1 rounded-md border border-[#DCE0E6]">
                   <span className="min-w-0">{t('Shop Provided Fabric', 'দোকানের কাপড়ের মূল্য')}:</span>
                   <span className="font-bold font-mono tabular-nums text-[#1E2530] shrink-0 whitespace-nowrap">
                     + {fmtMoney(pricing.fabricCost)}
@@ -1533,7 +1533,7 @@ export const CheckoutReview: React.FC = () => {
               </div>
 
               {pricing.discountAmount > 0 && (
-                <div className="flex items-center justify-between gap-2 text-[#166534] font-bold bg-[#EDF7F0] px-2.5 py-2 rounded-lg border border-[#B8E1C6]">
+                <div className="flex items-center justify-between gap-2 text-[#166534] font-bold bg-[#EDF7F0] px-2 py-1 rounded-md border border-[#B8E1C6]">
                   <span className="min-w-0 truncate">
                     {t('Promo Discount', 'প্রোমো ছাড়')}
                     {appliedPromoCode ? ` (${appliedPromoCode})` : ''}:
@@ -1545,12 +1545,12 @@ export const CheckoutReview: React.FC = () => {
               )}
 
               {/* Total Order Value */}
-              <div className="pt-3 border-t border-[#DCE0E6] flex items-baseline justify-between gap-2">
+              <div className="pt-2 border-t border-[#DCE0E6] flex items-baseline justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="text-xs font-bold text-[#1E2530] block">
+                  <span className="text-xs font-bold text-[#1E2530] block leading-tight">
                     {t('Total Order Value', 'সর্বমোট বিল')}
                   </span>
-                  <span className="text-xs text-[#5C6677]">
+                  <span className="text-[11px] text-[#5C6677] leading-tight">
                     {pricing.estimatedDays === 0
                       ? t('Same-day delivery assurance', 'একই দিনে ডেলিভারি নিশ্চয়তা')
                       : t(
@@ -1559,14 +1559,14 @@ export const CheckoutReview: React.FC = () => {
                         )}
                   </span>
                 </div>
-                <span className="text-xl sm:text-2xl font-black text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap">
+                <span className="text-lg sm:text-xl font-black text-[#1E2530] font-mono tabular-nums shrink-0 whitespace-nowrap leading-none">
                   {fmtMoney(pricing.grandTotal)}
                 </span>
               </div>
 
               {/* Advance Payment Split Summary */}
               {advanceCalc.advanceRequired && effectiveAdvanceOption === 'advance' && (
-                <div className="mt-2 p-2.5 rounded-xl bg-[#EDF7F0] border border-[#B8E1C6] space-y-1.5 text-xs">
+                <div className="mt-1.5 p-2 rounded-lg bg-[#EDF7F0] border border-[#B8E1C6] space-y-1 text-[11px]">
                   <div className="flex items-center justify-between gap-2 text-[#166534] font-bold">
                     <span>
                       {t(
@@ -1585,16 +1585,16 @@ export const CheckoutReview: React.FC = () => {
             </div>
 
             {/* Coupon Code Section with Active Chip + Remove */}
-            <div className="pt-3 border-t border-[#DCE0E6] space-y-2">
-              <div className="text-xs font-bold text-[#1E2530] flex items-center gap-1.5">
-                <Tag className="w-3.5 h-3.5 text-[#2C3A52]" />
+            <div className="pt-2 border-t border-[#DCE0E6] space-y-1.5">
+              <div className="text-[11px] sm:text-xs font-bold text-[#1E2530] flex items-center gap-1 leading-tight">
+                <Tag className="w-3 h-3 text-[#2C3A52]" />
                 <span>{t('Coupon Code', 'কুপন কোড')}</span>
               </div>
 
               {appliedPromoCode ? (
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#EDF7F0] border border-[#B8E1C6] text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <Check className="w-3.5 h-3.5 text-[#166534] shrink-0" />
+                <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-md bg-[#EDF7F0] border border-[#B8E1C6] text-xs">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Check className="w-3 h-3 text-[#166534] shrink-0" />
                     <span className="font-mono font-bold text-[#166534] truncate">{appliedPromoCode}</span>
                     <span className="text-[#166534] font-semibold font-mono tabular-nums whitespace-nowrap">
                       (-{fmtMoney(pricing.discountAmount)})
@@ -1603,7 +1603,7 @@ export const CheckoutReview: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleRemovePromo}
-                    className="min-h-[32px] px-2 py-1 rounded-md bg-[#FCFBF8] hover:bg-red-50 text-[#434C5E] hover:text-red-700 border border-[#C5CBD4] text-xs font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                    className="px-1.5 py-0.5 rounded bg-[#FCFBF8] hover:bg-red-50 text-[#434C5E] hover:text-red-700 border border-[#C5CBD4] text-[11px] font-bold flex items-center gap-1 cursor-pointer transition-colors shrink-0 leading-tight"
                     aria-label={t('Remove coupon', 'কুপন সরান')}
                   >
                     <X className="w-3 h-3" />
@@ -1611,18 +1611,18 @@ export const CheckoutReview: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleApplyPromo} className="flex gap-2">
+                <form onSubmit={handleApplyPromo} className="flex gap-1.5">
                   <input
                     ref={promoInputRef}
                     type="text"
                     value={promoInput}
                     onChange={(e) => setPromoInput(e.target.value)}
                     placeholder={t('e.g. DORJI100', 'যেমন: DORJI100')}
-                    className="flex-1 min-w-0 min-h-[40px] px-3 py-2 text-sm uppercase rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                    className="flex-1 min-w-0 px-2.5 py-1 text-xs uppercase rounded-md border border-[#C5CBD4] bg-[#FCFBF8] placeholder:text-[#5C6677] text-[#1E2530] leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
                   />
                   <button
                     type="submit"
-                    className="min-h-[40px] px-3.5 py-2 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-lg text-xs font-bold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                    className="px-2.5 py-1 bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] rounded-md text-xs font-bold transition-colors cursor-pointer shrink-0 whitespace-nowrap leading-tight"
                   >
                     {t('Apply', 'প্রয়োগ করুন')}
                   </button>
@@ -1630,20 +1630,20 @@ export const CheckoutReview: React.FC = () => {
               )}
 
               {promoFeedback && (
-                <p className={`text-xs font-semibold ${promoFeedback.success ? 'text-[#166534]' : 'text-red-700'}`}>
+                <p className={`text-[11px] font-semibold leading-tight ${promoFeedback.success ? 'text-[#166534]' : 'text-red-700'}`}>
                   {promoFeedback.message}
                 </p>
               )}
             </div>
 
             {/* Desktop Action Buttons (Hidden on Mobile because MobileBottomActionBar carries both Cart & Place Order) */}
-            <div className="hidden md:block space-y-2.5 pt-2">
+            <div className="hidden md:block space-y-1.5 pt-1">
               <button
                 type="button"
                 onClick={handleAddToCart}
-                className="w-full py-3 px-4 rounded-xl bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] font-bold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-2xs"
+                className="w-full py-1.5 px-3 rounded-lg bg-[#EFECE6] hover:bg-[#E2DDD4] text-[#1E2530] border border-[#C5CBD4] font-bold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-2xs leading-tight"
               >
-                <ShoppingBag className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <ShoppingBag className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                 <span className="truncate">
                   {editingCartItemId
                     ? t('Update Cart Item', 'কার্ট আইটেম আপডেট করুন')
@@ -1651,7 +1651,7 @@ export const CheckoutReview: React.FC = () => {
                     ? t('Add to Cart & Shop More', 'কার্টে যোগ করুন ও আরও শপিং করুন')
                     : t('Add Tailoring to Cart & Shop More', 'নিজস্ব কাপড়ের সেলাই কার্টে রাখুন')}
                 </span>
-                <Plus className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                <Plus className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
               </button>
 
               {isReviewAreaBlocked && (
@@ -1666,9 +1666,9 @@ export const CheckoutReview: React.FC = () => {
                 type="button"
                 disabled={isProcessing || isReviewAreaBlocked}
                 onClick={handlePlaceOrder}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full py-2 px-3 rounded-lg bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed leading-tight"
               >
-                <Lock className="w-4 h-4 shrink-0" />
+                <Lock className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {isProcessing
                     ? t('Processing Order...', 'অর্ডার প্রক্রিয়া চলছে...')
@@ -1689,7 +1689,7 @@ export const CheckoutReview: React.FC = () => {
                       )}
                 </span>
                 {!isProcessing && !isReviewAreaBlocked && (
-                  <ArrowRight className="w-4 h-4 text-[#FCFBF8] shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 text-[#FCFBF8] shrink-0" />
                 )}
               </button>
             </div>
