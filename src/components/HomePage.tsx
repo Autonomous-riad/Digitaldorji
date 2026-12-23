@@ -293,32 +293,32 @@ export const HomePage: React.FC<HomePageProps> = ({
           color: shopCardText,
           borderColor: shopCardBorder,
         }}
-        className={`${radiusClass} p-4 sm:p-6 border shadow-lg space-y-3.5 sm:space-y-4`}
+        className={`${radiusClass} px-3 py-2 sm:px-3.5 sm:py-2.5 border shadow-lg space-y-1.5`}
       >
         <div
           style={{ borderColor: shopCardBorder }}
-          className="flex items-center justify-between border-b pb-3.5"
+          className="flex items-center justify-between gap-2 border-b pb-1.5"
         >
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 min-w-0">
             {hero.shopCard.logoImageUrl ? (
               <img
                 src={hero.shopCard.logoImageUrl}
                 alt="Atelier Logo"
                 style={{ borderColor: shopCardBorder }}
-                className="w-11 h-11 rounded-xl object-cover border shadow-xs shrink-0"
+                className="w-7 h-7 rounded-lg object-cover border shadow-xs shrink-0"
               />
             ) : (
               <div
                 style={{ backgroundColor: hero.shopCard.iconBgColor }}
-                className="w-11 h-11 rounded-xl text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
+                className="w-7 h-7 rounded-lg text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
               >
-                <Building2 className="w-5 h-5" />
+                <Building2 className="w-3.5 h-3.5" />
               </div>
             )}
-            <div>
+            <div className="min-w-0">
               <h2
                 style={{ ...headingFontStyle, color: shopCardText }}
-                className="text-xl sm:text-2xl font-extrabold leading-snug"
+                className="text-sm sm:text-base font-extrabold leading-tight truncate"
               >
                 {hero.shopCard.customTitle || shopSettings?.shopName || 'Digital Dorji Atelier'}
               </h2>
@@ -330,14 +330,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 backgroundColor: hero.shopCard.statusBadgeBgColor,
                 color: hero.shopCard.statusBadgeTextColor,
               }}
-              className="px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap"
+              className="px-2 py-0.5 rounded-full text-[10px] font-bold leading-none whitespace-nowrap shrink-0"
             >
               {t(hero.shopCard.statusBadgeEn, hero.shopCard.statusBadgeBn)}
             </span>
           )}
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-1.5">
           {visibleInfoRows.length > 0 &&
             (() => {
               const resolveRowDisplay = (row: (typeof visibleInfoRows)[number]) => {
@@ -385,32 +385,33 @@ export const HomePage: React.FC<HomePageProps> = ({
                         borderColor: shopCardBorder,
                         color: '#0F172A',
                       }}
-                      className="flex items-start gap-3 p-3 rounded-xl border"
+                      className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border"
                     >
-                      {renderCustomIcon(firstRow.icon, 'w-4 h-4 shrink-0 mt-0.5')}
-                      <div>
-                        <p className="text-sm font-bold leading-snug">{firstDisplay.titleText}</p>
-                        {firstDisplay.telHref ? (
-                          <a
-                            href={firstDisplay.telHref}
-                            onClick={(e) => {
-                              if (previewMode) e.preventDefault();
-                            }}
-                            className="text-xs font-medium mt-0.5 opacity-85 hover:underline inline-block font-mono tabular-nums"
-                          >
-                            {firstDisplay.subtitleText}
-                          </a>
-                        ) : (
-                          <p className="text-xs font-medium mt-0.5 opacity-85">
-                            {firstDisplay.subtitleText}
-                          </p>
-                        )}
+                      {renderCustomIcon(firstRow.icon, 'w-3.5 h-3.5 shrink-0 mt-0.5')}
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold leading-tight">{firstDisplay.titleText}</p>
+                        {firstDisplay.subtitleText &&
+                          (firstDisplay.telHref ? (
+                            <a
+                              href={firstDisplay.telHref}
+                              onClick={(e) => {
+                                if (previewMode) e.preventDefault();
+                              }}
+                              className="text-[11px] font-medium leading-tight opacity-85 hover:underline inline-block font-mono tabular-nums"
+                            >
+                              {firstDisplay.subtitleText}
+                            </a>
+                          ) : (
+                            <p className="text-[11px] font-medium leading-tight opacity-85">
+                              {firstDisplay.subtitleText}
+                            </p>
+                          ))}
                       </div>
                     </div>
                   )}
 
                   {visibleInfoRows.length > 1 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                       {visibleInfoRows.slice(1).map((row) => {
                         const display = resolveRowDisplay(row);
                         return (
@@ -421,26 +422,27 @@ export const HomePage: React.FC<HomePageProps> = ({
                               borderColor: shopCardBorder,
                               color: '#0F172A',
                             }}
-                            className="flex items-start gap-2.5 p-3 rounded-xl border"
+                            className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border"
                           >
-                            {renderCustomIcon(row.icon, 'w-4 h-4 shrink-0 mt-0.5')}
-                            <div>
-                              <p className="text-sm font-bold leading-snug">{display.titleText}</p>
-                              {display.telHref ? (
-                                <a
-                                  href={display.telHref}
-                                  onClick={(e) => {
-                                    if (previewMode) e.preventDefault();
-                                  }}
-                                  className="text-xs font-medium mt-0.5 opacity-85 hover:underline inline-block font-mono tabular-nums"
-                                >
-                                  {display.subtitleText}
-                                </a>
-                              ) : (
-                                <p className="text-xs font-medium mt-0.5 opacity-85">
-                                  {display.subtitleText}
-                                </p>
-                              )}
+                            {renderCustomIcon(row.icon, 'w-3.5 h-3.5 shrink-0 mt-0.5')}
+                            <div className="min-w-0">
+                              <p className="text-xs font-bold leading-tight">{display.titleText}</p>
+                              {display.subtitleText &&
+                                (display.telHref ? (
+                                  <a
+                                    href={display.telHref}
+                                    onClick={(e) => {
+                                      if (previewMode) e.preventDefault();
+                                    }}
+                                    className="text-[11px] font-medium leading-tight opacity-85 hover:underline inline-block font-mono tabular-nums"
+                                  >
+                                    {display.subtitleText}
+                                  </a>
+                                ) : (
+                                  <p className="text-[11px] font-medium leading-tight opacity-85">
+                                    {display.subtitleText}
+                                  </p>
+                                ))}
                             </div>
                           </div>
                         );
@@ -458,10 +460,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 color: hero.shopCard.guaranteeTextColor,
                 borderColor: shopCardBorder,
               }}
-              className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold"
+              className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg border text-xs font-semibold leading-tight"
             >
               <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                 {t(hero.shopCard.guaranteeTextEn, hero.shopCard.guaranteeTextBn)}
               </span>
               <span className="font-bold shrink-0">

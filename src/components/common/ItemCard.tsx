@@ -86,11 +86,11 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
       </div>
 
       {/* Body: flex-1 column with consistent padding and spacing */}
-      <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between space-y-2 sm:space-y-2.5">
-        <div className="space-y-1 sm:space-y-1.5">
+      <div className="p-2 sm:p-2.5 flex-1 flex flex-col justify-between space-y-1 sm:space-y-1.5">
+        <div className="space-y-1">
           {/* Subheader / SKU / Pattern Tag (Fabrics only) */}
           {!isGarment && fabric && (
-            <div className="text-xs font-mono font-semibold text-[#3B4454] uppercase tracking-wider line-clamp-1">
+            <div className="text-[11px] leading-tight font-mono font-semibold text-[#3B4454] uppercase tracking-wider line-clamp-1">
               <span className="inline-flex items-center gap-1 flex-wrap">
                 <span className="hidden sm:inline">{fabric.sku} •</span>
                 <span className="normal-case tracking-normal sm:uppercase sm:tracking-wider">
@@ -105,25 +105,25 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
             </div>
           )}
 
-          {/* Title Area: line-clamp-2, min-height so 1-line and 2-line titles occupy equal space */}
-          <div className="min-h-[2.6rem] sm:min-h-[3.4rem] flex flex-col justify-start">
-            <h3 className="font-bold text-sm sm:text-base font-serif-title text-purple-950 leading-snug line-clamp-2">
+          {/* Title Area */}
+          <div className="flex flex-col justify-start">
+            <h3 className="font-bold text-xs sm:text-sm font-serif-title text-purple-950 leading-tight line-clamp-2">
               {t(item.nameEn, item.nameBn)}
             </h3>
             {lang === 'en' && item.nameBn && (
-              <span className="text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed font-bengali">
+              <span className="text-[11px] text-[#3B4454] font-medium line-clamp-1 leading-tight font-bengali">
                 {item.nameBn}
               </span>
             )}
             {lang === 'bn' && item.nameEn && (
-              <span className="text-xs text-[#3B4454] font-medium line-clamp-1 leading-relaxed">
+              <span className="text-[11px] text-[#3B4454] font-medium line-clamp-1 leading-tight">
                 {item.nameEn}
               </span>
             )}
           </div>
 
           {/* Description */}
-          <p className="text-sm text-[#364050] line-clamp-2 leading-relaxed hidden sm:block">
+          <p className="text-xs text-[#364050] line-clamp-1 leading-tight hidden sm:block">
             {t(item.descriptionEn, item.descriptionBn)}
           </p>
 
@@ -131,20 +131,20 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
           {isGarment && garment && (
             <>
               {/* Compact single-line pill on mobile */}
-              <div className="sm:hidden flex items-center justify-between px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-xs font-semibold text-purple-950">
+              <div className="sm:hidden flex items-center justify-between px-1.5 py-0.5 rounded-md bg-cream-200/90 border border-cream-300 text-[11px] leading-tight font-semibold text-purple-950">
                 <span className="truncate">{garment.recommendedFabricGaz} {t('Gaz', 'গজ')}</span>
                 <span className="text-cream-400">•</span>
                 <span className="shrink-0">{garment.standardDays} {t('Days', 'দিন')}</span>
               </div>
               {/* 2-box grid on tablet/desktop */}
-              <div className="hidden sm:grid sm:grid-cols-2 sm:gap-2 text-xs">
-                <div className="flex items-center justify-between p-2 rounded-lg bg-cream-200/90 border border-cream-300">
+              <div className="hidden sm:grid sm:grid-cols-2 sm:gap-1.5 text-[11px] leading-tight">
+                <div className="flex items-center justify-between px-2 py-1 rounded-md bg-cream-200/90 border border-cream-300">
                   <span className="text-[#3B4454] font-medium truncate">{t('Fabric:', 'কাপড়:')}</span>
                   <span className="font-bold text-purple-950 shrink-0 ml-1">
                     {garment.recommendedFabricGaz} {t('Gaz', 'গজ')}
                   </span>
                 </div>
-                <div className="flex items-center justify-between p-2 rounded-lg bg-cream-200/90 border border-cream-300">
+                <div className="flex items-center justify-between px-2 py-1 rounded-md bg-cream-200/90 border border-cream-300">
                   <span className="text-[#3B4454] font-medium truncate">{t('Handover:', 'ডেলিভারি:')}</span>
                   <span className="font-bold text-purple-950 shrink-0 ml-1">
                     {garment.standardDays} {t('d', 'দিন')}
@@ -157,7 +157,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
           {!isGarment && fabric && fabricStock && (
             <>
               {/* Compact single-line pill on mobile */}
-              <div className="sm:hidden flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-cream-200/90 border border-cream-300 text-xs min-w-0">
+              <div className="sm:hidden flex items-center justify-between gap-1 px-1.5 py-0.5 rounded-md bg-cream-200/90 border border-cream-300 text-[11px] leading-tight min-w-0">
                 <span className="font-semibold text-purple-950 truncate min-w-0 flex-1">
                   {fabric.materialComposition}
                 </span>
@@ -166,14 +166,14 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                 </span>
               </div>
               {/* 2-box grid on tablet/desktop */}
-              <div className="hidden sm:grid sm:grid-cols-2 sm:gap-2 text-xs">
-                <div className="flex items-center justify-between p-2 rounded-lg bg-cream-200/90 border border-cream-300">
+              <div className="hidden sm:grid sm:grid-cols-2 sm:gap-1.5 text-[11px] leading-tight">
+                <div className="flex items-center justify-between px-2 py-1 rounded-md bg-cream-200/90 border border-cream-300">
                   <span className="text-[#3B4454] font-medium truncate">{t('Comp:', 'উপাদান:')}</span>
                   <span className="font-bold text-purple-950 truncate max-w-[125px] ml-1">
                     {fabric.materialComposition}
                   </span>
                 </div>
-                <div className="flex items-center justify-between p-2 rounded-lg bg-cream-200/90 border border-cream-300">
+                <div className="flex items-center justify-between px-2 py-1 rounded-md bg-cream-200/90 border border-cream-300">
                   <span className="text-[#3B4454] font-medium truncate">{t('Status:', 'অবস্থা:')}</span>
                   <span className={`font-bold shrink-0 whitespace-nowrap ml-1 ${fabricStock.textClass}`}>
                     {t(fabricStock.labelEn, fabricStock.labelBn)}
@@ -185,14 +185,14 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
         </div>
 
         {/* Footer: mt-auto ensures bottom alignment of Price & Action button across all cards in a row */}
-        <div className="mt-auto pt-2 sm:pt-2.5 border-t border-cream-300 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+        <div className="mt-auto pt-1.5 border-t border-cream-300 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-1 sm:gap-1.5">
           {isGarment && garment && (
             <>
-              <div className="flex items-baseline justify-between gap-1.5 sm:block min-w-0">
-                <span className="text-xs font-medium text-[#3B4454] block leading-none mb-0.5 truncate">
+              <div className="flex items-baseline justify-between gap-1 sm:block min-w-0">
+                <span className="text-[11px] font-medium text-[#3B4454] block leading-none truncate">
                   {t('Stitching', 'সেলাই চার্জ')}
                 </span>
-                <span className="text-sm sm:text-base font-extrabold text-purple-950 font-mono tabular-nums leading-tight shrink-0 whitespace-nowrap">
+                <span className="text-xs sm:text-sm font-extrabold text-purple-950 font-mono tabular-nums leading-tight shrink-0 whitespace-nowrap">
                   {formatBDT(garment.basePrice, { useBanglaNumerals: lang === 'bn' })}
                 </span>
               </div>
@@ -201,11 +201,11 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                 type="button"
                 onClick={() => props.onAction(garment)}
                 aria-label={`${t(garment.nameEn, garment.nameBn)} সেলাই অর্ডার শুরু করুন`}
-                className="w-full sm:w-auto min-h-[38px] sm:min-h-[40px] px-3 sm:px-4 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50 text-xs sm:text-sm font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950"
+                className="w-full sm:w-auto px-2.5 py-1 rounded-lg bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50 text-xs leading-tight font-bold transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950"
               >
-                <Scissors className="w-3.5 h-3.5 text-cream-50 shrink-0" />
+                <Scissors className="w-3 h-3 text-cream-50 shrink-0" />
                 <span>{t('Tailor This', 'সেলাই করুন')}</span>
-                <ArrowRight className="w-3.5 h-3.5 text-cream-50 hidden sm:inline" />
+                <ArrowRight className="w-3 h-3 text-cream-50 hidden sm:inline" />
               </button>
             </>
           )}
@@ -214,38 +214,38 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
             <>
               <div className="space-y-0.5 min-w-0">
                 <div className="flex items-baseline justify-between gap-1 sm:block min-w-0">
-                  <span className="text-xs text-purple-950/70 block leading-none truncate">
+                  <span className="text-[11px] text-purple-950/70 block leading-none truncate">
                     {t('Price', 'কাপড়ের মূল্য')}
                   </span>
                   <div className="flex items-baseline gap-0.5 shrink-0 whitespace-nowrap">
-                    <span className="text-sm sm:text-base font-extrabold text-purple-950 font-mono tabular-nums">
+                    <span className="text-xs sm:text-sm font-extrabold text-purple-950 font-mono tabular-nums leading-tight">
                       {formatBDT(fabric.pricePerGaz, { useBanglaNumerals: lang === 'bn' })}
                     </span>
-                    <span className="text-xs text-purple-950/70 font-medium">{t('/Gaz', '/গজ')}</span>
+                    <span className="text-[11px] text-purple-950/70 font-medium">{t('/Gaz', '/গজ')}</span>
                   </div>
                 </div>
                 {props.estimatedTotalLabel && (
-                  <span className="text-xs font-semibold text-[#2C3A52] font-mono tabular-nums block leading-snug truncate">
+                  <span className="text-[11px] font-semibold text-[#2C3A52] font-mono tabular-nums block leading-tight truncate">
                     {props.estimatedTotalLabel}
                   </span>
                 )}
                 {props.stockWarningLabel && (
-                  <span className="text-xs font-bold text-amber-800 block leading-snug">
+                  <span className="text-[11px] font-bold text-amber-800 block leading-tight">
                     {props.stockWarningLabel}
                   </span>
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <div className="flex items-center gap-1 w-full sm:w-auto">
                 {props.onInspect && (
                   <button
                     type="button"
                     onClick={() => props.onInspect!(fabric)}
                     aria-label={`${t(fabric.nameEn, fabric.nameBn)} ${t('fabric details', 'কাপড়ের বিবরণ দেখুন')}`}
-                    className="hidden sm:flex p-2 rounded-xl bg-cream-200 hover:bg-cream-300 text-purple-950 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 min-h-[40px] items-center justify-center"
+                    className="hidden sm:flex p-1.5 rounded-lg bg-cream-200 hover:bg-cream-300 text-purple-950 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 items-center justify-center"
                     title={t('Inspect Fabric Specs', 'কাপড়ের বিস্তারিত দেখুন')}
                   >
-                    <Eye className="w-3.5 h-3.5" />
+                    <Eye className="w-3 h-3" />
                   </button>
                 )}
 
@@ -254,10 +254,10 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                   disabled={fabricOutOfStock || Boolean(props.actionDisabled)}
                   onClick={() => props.onAction(fabric)}
                   aria-label={props.actionLabel || `${t(fabric.nameEn, fabric.nameBn)} ${t('Tailor with Fabric', 'কাপড় দিয়ে সেলাই শুরু করুন')}`}
-                  className="w-full sm:w-auto px-2.5 sm:px-3 py-2 rounded-xl bg-purple-950 hover:bg-purple-900 active:bg-purple-950 disabled:opacity-45 disabled:cursor-not-allowed text-cream-50 text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950 min-h-[38px] sm:min-h-[40px] whitespace-nowrap"
+                  className="w-full sm:w-auto px-2.5 py-1 rounded-lg bg-purple-950 hover:bg-purple-900 active:bg-purple-950 disabled:opacity-45 disabled:cursor-not-allowed text-cream-50 text-xs leading-tight font-bold transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950 whitespace-nowrap"
                   title={props.actionLabel || t('Select Garment to Tailor', 'পোশাক বেছে নিয়ে সেলাই করুন')}
                 >
-                  <Scissors className="w-3.5 h-3.5 text-cream-50 shrink-0" />
+                  <Scissors className="w-3 h-3 text-cream-50 shrink-0" />
                   {props.actionLabel ? (
                     <span className="truncate">{props.actionLabel}</span>
                   ) : (
