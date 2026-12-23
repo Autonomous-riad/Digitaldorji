@@ -204,9 +204,6 @@ class MysqlStorageAdapter {
     } catch (err: any) {
       this.connected = false;
       this.lastError = err?.code || 'MYSQL_CONNECTION_FAILED';
-      console.error(
-        `MySQL connection failed (${this.lastError}). Falling back to local JSON storage.`
-      );
       if (this.pool) {
         try {
           await this.pool.end();
@@ -216,8 +213,12 @@ class MysqlStorageAdapter {
         this.pool = null;
       }
       if ((process.env.DB_STRICT || '').toLowerCase() === 'true') {
+        console.error(`MySQL connection required (DB_STRICT=true): ${this.lastError}`);
         throw new Error(`MySQL connection required (DB_STRICT=true): ${this.lastError}`);
       }
+      console.log(
+        `MySQL host unreachable in this environment (${this.lastError}); using local JSON storage.`
+      );
       return false;
     }
   }
