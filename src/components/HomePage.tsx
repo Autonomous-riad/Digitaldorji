@@ -553,12 +553,13 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
 
-        <div className={`grid ${gridColsClass} gap-5 sm:gap-6`}>
+        <div className={`grid ${gridColsClass} gap-2.5 sm:gap-3`}>
           {visibleCards.map((card) => {
             const cardSurface = resolveSurfaceStyle(card.surfaceBackground, card.cardBgColor);
             const cardText = card.textColor || '#0F172A';
             const cardMuted = card.mutedTextColor || cardText;
             const cardBorder = card.borderColor || '#C5CBD4';
+            const cardDescription = t(card.descriptionEn, card.descriptionBn);
 
             return (
               <div
@@ -568,13 +569,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                   color: cardText,
                   borderColor: cardBorder,
                 }}
-                className={`${radiusClass} border p-4 sm:p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between`}
+                className={`${radiusClass} border px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-xs hover:shadow-md transition-all flex flex-col justify-between`}
               >
-                <div className="space-y-3">
+                <div className="space-y-1">
                   {card.imageUrl && (
                     <div
                       style={{ borderColor: cardBorder }}
-                      className="w-full h-36 sm:h-40 rounded-xl overflow-hidden border"
+                      className="w-full h-24 sm:h-28 rounded-lg overflow-hidden border"
                     >
                       <img
                         src={card.imageUrl}
@@ -585,37 +586,39 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
                   )}
 
-                  <div className="space-y-1.5">
-                    <div className="flex items-center gap-2.5">
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
                       <div
                         style={{ backgroundColor: card.iconBgColor }}
-                        className="w-9 h-9 rounded-xl text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
+                        className="w-6 h-6 rounded-md text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
                       >
-                        {renderCustomIcon(card.icon, 'w-4 h-4')}
+                        {renderCustomIcon(card.icon, 'w-3.5 h-3.5')}
                       </div>
                       <h3
                         style={{ ...headingFontStyle, color: cardText }}
-                        className="text-base font-bold leading-snug min-w-0"
+                        className="text-sm font-bold leading-tight min-w-0"
                       >
                         {t(card.titleEn, card.titleBn)}
                       </h3>
                     </div>
-                    <p
-                      style={{ color: cardMuted }}
-                      className="text-sm font-normal leading-relaxed opacity-90"
-                    >
-                      {t(card.descriptionEn, card.descriptionBn)}
-                    </p>
+                    {cardDescription && (
+                      <p
+                        style={{ color: cardMuted }}
+                        className="text-xs font-normal leading-tight opacity-90"
+                      >
+                        {cardDescription}
+                      </p>
+                    )}
                   </div>
 
                   {card.bullets.length > 0 && (
                     <ul
                       style={{ borderColor: cardBorder, color: cardText }}
-                      className="space-y-1.5 pt-2 border-t text-sm leading-snug font-medium"
+                      className="space-y-0.5 pt-1 border-t text-xs leading-tight font-medium"
                     >
                       {card.bullets.map((b) => (
-                        <li key={b.id} className="flex items-start gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <li key={b.id} className="flex items-start gap-1.5">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0 mt-0.5" />
                           <span>{t(b.textEn, b.textBn)}</span>
                         </li>
                       ))}
@@ -630,11 +633,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                     backgroundColor: card.buttonBgColor,
                     color: card.buttonTextColor,
                   }}
-                  className="mt-4 w-full min-h-[42px] py-2.5 px-4 rounded-xl hover:opacity-95 font-bold text-sm leading-tight flex items-center justify-center gap-2 shadow-xs transition-all cursor-pointer"
+                  className="mt-1.5 w-full py-1 px-2.5 rounded-lg hover:opacity-95 font-bold text-xs leading-tight flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
                 >
-                  {renderCustomIcon(card.icon, 'w-4 h-4 shrink-0')}
+                  {renderCustomIcon(card.icon, 'w-3.5 h-3.5 shrink-0')}
                   <span>{t(card.buttonLabelEn, card.buttonLabelBn)}</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                 </button>
               </div>
             );
@@ -668,6 +671,8 @@ export const HomePage: React.FC<HomePageProps> = ({
     const coverageMuted = processCoverage.coverageMutedTextColor || coverageText;
     const coverageBorder = processCoverage.coverageBorderColor || '#C5CBD4';
 
+    const coverageBadge = t(processCoverage.coverageBadgeEn, processCoverage.coverageBadgeBn);
+
     const coverageCardInner = (
       <div
         style={{
@@ -675,66 +680,78 @@ export const HomePage: React.FC<HomePageProps> = ({
           color: coverageText,
           borderColor: coverageBorder,
         }}
-        className={`${radiusClass} border p-6 shadow-xs flex flex-col justify-between space-y-5 h-full`}
+        className={`${radiusClass} border px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-xs flex flex-col justify-between space-y-2 h-full`}
       >
-        <div className="space-y-4">
+        <div className="space-y-1.5">
           <div>
-            <span
-              style={{ color: coverageMuted }}
-              className="text-xs font-bold uppercase tracking-wider opacity-85"
-            >
-              {t(processCoverage.coverageBadgeEn, processCoverage.coverageBadgeBn)}
-            </span>
+            {coverageBadge && (
+              <span
+                style={{ color: coverageMuted }}
+                className="block text-[10px] font-bold uppercase tracking-wider leading-none opacity-85"
+              >
+                {coverageBadge}
+              </span>
+            )}
             <h3
               style={{ ...headingFontStyle, color: coverageText }}
-              className="text-xl sm:text-2xl font-extrabold mt-0.5 leading-snug"
+              className="text-sm sm:text-base font-extrabold leading-tight"
             >
               {t(processCoverage.coverageTitleEn, processCoverage.coverageTitleBn)}
             </h3>
           </div>
 
-          {visibleZones.map((zone) => (
-            <div
-              key={zone.id}
-              style={{
-                backgroundColor: zone.bgColor,
-                color: zone.textColor,
-                borderColor: zone.borderColor,
-              }}
-              className="p-4 rounded-xl border space-y-1.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-bold flex items-center gap-2 leading-snug">
-                  {renderCustomIcon(zone.icon, 'w-4 h-4 shrink-0')}
-                  {t(formatRadiusEn(zone.titleEn), formatRadiusBn(zone.titleBn))}
-                </span>
-                <span
-                  style={{
-                    backgroundColor: zone.badgeBgColor,
-                    color: zone.badgeTextColor,
-                  }}
-                  className="text-xs font-bold px-2.5 py-0.5 rounded-full shrink-0"
-                >
-                  {zone.badgeText}
-                </span>
+          {visibleZones.map((zone) => {
+            const zoneDescription = t(
+              formatRadiusEn(zone.descriptionEn),
+              formatRadiusBn(zone.descriptionBn)
+            );
+            return (
+              <div
+                key={zone.id}
+                style={{
+                  backgroundColor: zone.bgColor,
+                  color: zone.textColor,
+                  borderColor: zone.borderColor,
+                }}
+                className="px-2.5 py-1.5 rounded-lg border space-y-0.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold flex items-center gap-1.5 leading-tight">
+                    {renderCustomIcon(zone.icon, 'w-3.5 h-3.5 shrink-0')}
+                    {t(formatRadiusEn(zone.titleEn), formatRadiusBn(zone.titleBn))}
+                  </span>
+                  {zone.badgeText && (
+                    <span
+                      style={{
+                        backgroundColor: zone.badgeBgColor,
+                        color: zone.badgeTextColor,
+                      }}
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full leading-none shrink-0"
+                    >
+                      {zone.badgeText}
+                    </span>
+                  )}
+                </div>
+                {zoneDescription && (
+                  <p className="text-xs font-normal leading-tight opacity-90">
+                    {zoneDescription}
+                  </p>
+                )}
               </div>
-              <p className="text-sm font-normal leading-relaxed opacity-90">
-                {t(formatRadiusEn(zone.descriptionEn), formatRadiusBn(zone.descriptionBn))}
-              </p>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {processCoverage.showBottomLinks && (
           <div
             style={{ borderColor: coverageBorder }}
-            className="pt-3 border-t flex flex-wrap items-center justify-between gap-3"
+            className="pt-1.5 border-t flex flex-wrap items-center justify-between gap-2"
           >
             <button
               type="button"
               onClick={() => !previewMode && navigate('/about')}
               style={{ color: coverageText }}
-              className="text-sm font-bold hover:underline cursor-pointer py-1"
+              className="text-xs font-bold leading-tight hover:underline cursor-pointer py-0"
             >
               {t(processCoverage.aboutLinkEn, processCoverage.aboutLinkBn)}
             </button>
@@ -742,7 +759,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               type="button"
               onClick={() => !previewMode && navigate('/contact')}
               style={{ color: coverageText }}
-              className="text-sm font-bold hover:underline cursor-pointer py-1"
+              className="text-xs font-bold leading-tight hover:underline cursor-pointer py-0"
             >
               {t(processCoverage.contactLinkEn, processCoverage.contactLinkBn)}
             </button>
