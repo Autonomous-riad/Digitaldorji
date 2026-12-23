@@ -28,6 +28,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
+import { countAssignedGarmentsForFabric } from '../../utils/fabricCompatibility';
 import { adminApi, apiRequest, productStudioApi } from '../../services/api';
 import { LibraryUsageSummary, ProductLibraries } from '../../types/productStudio';
 import { ReadyMadeProduct } from '../../types/readyMade';
@@ -96,6 +97,7 @@ export const ProductStudio: React.FC = () => {
   const [readyMadeProducts, setReadyMadeProducts] = useState<ReadyMadeProduct[]>([]);
   const [garments, setGarments] = useState<any[]>([]);
   const [fabrics, setFabrics] = useState<any[]>([]);
+  const liveGarmentIdSet = useMemo(() => new Set(garments.map((g) => g.id)), [garments]);
   const [inventoryItems, setInventoryItems] = useState<any[]>([]);
   const [inventoryTxns, setInventoryTxns] = useState<any[]>([]);
   const [coupons, setCoupons] = useState<any[]>([]);
@@ -2373,6 +2375,26 @@ export const ProductStudio: React.FC = () => {
                               <span>{formatMaterialFilterLabel(f.materialCategory || 'cotton')}</span>
                               <span aria-hidden="true">·</span>
                               <span>{displayColor}</span>
+                              <span aria-hidden="true">·</span>
+                              {(() => {
+                                const assignedCount = countAssignedGarmentsForFabric(f, liveGarmentIdSet);
+                                return (
+                                  <span
+                                    className={
+                                      assignedCount > 0
+                                        ? 'font-medium text-[#0F172A] tabular-nums'
+                                        : 'text-[#64748B]'
+                                    }
+                                  >
+                                    {assignedCount > 0
+                                      ? t(
+                                          `${assignedCount} ${assignedCount === 1 ? 'cloth type' : 'cloth types'}`,
+                                          `${assignedCount}টি পোশাক`
+                                        )
+                                      : t('All cloth types', 'সব পোশাক')}
+                                  </span>
+                                );
+                              })()}
                             </div>
                             <div className="flex items-center justify-between gap-2 mt-2 font-mono tabular-nums text-xs">
                               <span className="font-bold text-[#0F172A]">
@@ -2537,7 +2559,26 @@ export const ProductStudio: React.FC = () => {
                                 <div className="min-w-0">
                                   <div className="font-semibold text-[#0F172A] truncate">{displayName}</div>
                                   <div className="text-[11px] text-[#475569] truncate">
-                                    <span className="font-mono">{f.sku}</span> · {formatGenderLabel(f.gender)} · {formatMaterialFilterLabel(f.materialCategory || 'cotton')} · {displayColor} · {f.weightGsm} GSM
+                                    <span className="font-mono">{f.sku}</span> · {formatGenderLabel(f.gender)} · {formatMaterialFilterLabel(f.materialCategory || 'cotton')} · {displayColor} · {f.weightGsm} GSM ·{' '}
+                                    {(() => {
+                                      const assignedCount = countAssignedGarmentsForFabric(f, liveGarmentIdSet);
+                                      return (
+                                        <span
+                                          className={
+                                            assignedCount > 0
+                                              ? 'font-medium text-[#0F172A] tabular-nums'
+                                              : 'text-[#64748B]'
+                                          }
+                                        >
+                                          {assignedCount > 0
+                                            ? t(
+                                                `${assignedCount} ${assignedCount === 1 ? 'cloth type' : 'cloth types'}`,
+                                                `${assignedCount}টি পোশাক`
+                                              )
+                                            : t('All cloth types', 'সব পোশাক')}
+                                        </span>
+                                      );
+                                    })()}
                                   </div>
                                 </div>
                               </div>

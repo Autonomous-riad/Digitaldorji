@@ -6,6 +6,10 @@ import { formatBDT } from '../utils/currency';
 import { consumeModalPopstate } from '../utils/modalStack';
 import { getFabricAvailabilityStatus } from '../utils/stockAvailability';
 import {
+  getCompatibleGarmentsForFabric,
+  isFabricCompatibleWithGarment,
+} from '../utils/fabricCompatibility';
+import {
   buildDynamicPriceBrackets,
   countFacetValues,
   crossFilterItems,
@@ -29,7 +33,6 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpDown,
-  Sparkles,
   User,
   Heart,
   Baby,
@@ -69,7 +72,6 @@ export const FabricCatalog: React.FC = () => {
   const { replaceUrl } = useRouter();
 
   const orderPickerActive = Boolean(isPickingFabricForOrder && activeGarment);
-  const [pickerMatchOnly, setPickerMatchOnly] = useState<boolean>(false);
 
   const formatMaterialLabel = (key: string, currentLang: 'en' | 'bn'): string => {
     const lower = (key || '').toLowerCase();
@@ -163,14 +165,12 @@ export const FabricCatalog: React.FC = () => {
 
   // Modal internal filter state (Fabric -> Garment picker)
   const [modalGenderFilter, setModalGenderFilter] = useState<'all' | GenderCategory>('all');
-  const [modalRecommendedOnly, setModalRecommendedOnly] = useState<boolean>(false);
   const [modalGarmentSearch, setModalGarmentSearch] = useState<string>('');
 
   // Reset modal filters whenever a new fabric modal opens
   useEffect(() => {
     if (showGarmentSelectModal) {
       setModalGenderFilter('all');
-      setModalRecommendedOnly(false);
       setModalGarmentSearch('');
     }
   }, [showGarmentSelectModal]);
@@ -248,8 +248,22 @@ export const FabricCatalog: React.FC = () => {
     replaceUrl,
   ]);
 
-  const allFabrics = fabrics || [];
+  const rawFabrics = fabrics || [];
   const allGarments = garments || [];
+  const liveGarmentIdSet = useMemo(
+    () => new Set(allGarments.map((g) => g.id)),
+    [allGarments]
+  );
+
+  // Reverse flow (Cloth Type -> Pick Shop Fabric): scope base pool to fabrics compatible
+  // with activeGarment (including unassigned fabrics as a safe fallback).
+  const allFabrics = useMemo(() => {
+    if (!orderPickerActive || !activeGarment) return rawFabrics;
+    const compatible = rawFabrics.filter((f) =>
+      isFabricCompatibleWithGarment(f, activeGarment.id, liveGarmentIdSet)
+    );
+    return compatible.length > 0 ? compatible : rawFabrics;
+  }, [rawFabrics, orderPickerActive, activeGarment, liveGarmentIdSet]);
 
   // Dynamic price brackets built from actual catalog prices
   const priceBrackets = useMemo(
@@ -455,17 +469,11 @@ export const FabricCatalog: React.FC = () => {
     }));
   }, [allFabrics, facetPredicates, priceBrackets]);
 
-  const activeOrderMatchCount = useMemo(() => {
-    if (!orderPickerActive || !activeGarment) return 0;
-    return allFabrics.filter((f) => (f.suitableGarmentIds || []).includes(activeGarment.id)).length;
-  }, [orderPickerActive, activeGarment, allFabrics]);
+  const activeOrderMatchCount = orderPickerActive ? allFabrics.length : 0;
 
   // Final filtered & sorted fabric list
   const filteredFabrics = useMemo(() => {
-    let list = crossFilterItems(allFabrics, facetPredicates);
-    if (orderPickerActive && activeGarment && pickerMatchOnly) {
-      list = list.filter((f) => (f.suitableGarmentIds || []).includes(activeGarment.id));
-    }
+    const list = crossFilterItems(allFabrics, facetPredicates);
     return list.sort((a, b) => {
       if (orderPickerActive && activeGarment && sortBy === 'featured') {
         const aMatch = (a.suitableGarmentIds || []).includes(activeGarment.id) ? 1 : 0;
@@ -477,7 +485,7 @@ export const FabricCatalog: React.FC = () => {
       if (sortBy === 'weight_light') return (a.weightGsm || 999) - (b.weightGsm || 999);
       return (b.featured ? 1 : 0) - (a.featured ? 1 : 0);
     });
-  }, [allFabrics, facetPredicates, sortBy, orderPickerActive, activeGarment, pickerMatchOnly]);
+  }, [allFabrics, facetPredicates, sortBy, orderPickerActive, activeGarment]);
 
   const drawerActiveFiltersCount =
     selectedPatterns.length +
@@ -495,7 +503,6 @@ export const FabricCatalog: React.FC = () => {
     setSelectedGarmentIds([]);
     setSelectedPriceBrackets([]);
     setOnlyInStock(false);
-    setPickerMatchOnly(false);
     setSearchQuery('');
     setSortBy('featured');
   };
@@ -503,15 +510,6 @@ export const FabricCatalog: React.FC = () => {
   // Build unified removable pills for ActiveFilterBar
   const activeFilterPills = useMemo<ActiveFilterPill[]>(() => {
     const pills: ActiveFilterPill[] = [];
-
-    if (orderPickerActive && activeGarment && pickerMatchOnly) {
-      pills.push({
-        key: 'picker-match',
-        label: t(`Best for ${activeGarment.nameEn}`, `${activeGarment.nameBn}-এর জন্য সেরা`),
-        variant: 'accent',
-        onRemove: () => setPickerMatchOnly(false),
-      });
-    }
 
     if (selectedGender !== 'all') {
       pills.push({
@@ -603,9 +601,6 @@ export const FabricCatalog: React.FC = () => {
 
     return pills;
   }, [
-    orderPickerActive,
-    activeGarment,
-    pickerMatchOnly,
     selectedGender,
     selectedMaterials,
     selectedGarmentIds,
@@ -625,28 +620,43 @@ export const FabricCatalog: React.FC = () => {
     t,
   ]);
 
-  // Modal filtered garments (Fabric -> Garment Selection Modal)
+  // Modal compatible garments (Fabric -> Garment Selection Modal)
+  const modalCompatibility = useMemo(
+    () => getCompatibleGarmentsForFabric(showGarmentSelectModal, allGarments),
+    [showGarmentSelectModal, allGarments]
+  );
+
+  const modalCompatibleGarments = modalCompatibility.garments;
+
   const modalGarmentGenderCounts = useMemo(() => {
     let men = 0;
     let women = 0;
     let kids = 0;
-    allGarments.forEach((g) => {
+    modalCompatibleGarments.forEach((g) => {
       if (g.gender === 'men') men++;
       else if (g.gender === 'women') women++;
       else if (g.gender === 'kids') kids++;
     });
-    return { all: allGarments.length, men, women, kids };
-  }, [allGarments]);
+    return { all: modalCompatibleGarments.length, men, women, kids };
+  }, [modalCompatibleGarments]);
+
+  const modalPopulatedGendersCount =
+    (modalGarmentGenderCounts.men > 0 ? 1 : 0) +
+    (modalGarmentGenderCounts.women > 0 ? 1 : 0) +
+    (modalGarmentGenderCounts.kids > 0 ? 1 : 0);
+
+  const showModalGenderTabs = modalPopulatedGendersCount >= 2;
+  const showModalSearch = modalCompatibleGarments.length > 4;
 
   const modalFilteredGarments = useMemo(() => {
     if (!showGarmentSelectModal) return [];
     const q = modalGarmentSearch.trim().toLowerCase();
-    const suitableSet = new Set(showGarmentSelectModal.suitableGarmentIds || []);
 
-    return allGarments
+    return modalCompatibleGarments
       .filter((garment) => {
-        if (modalGenderFilter !== 'all' && garment.gender !== modalGenderFilter) return false;
-        if (modalRecommendedOnly && !suitableSet.has(garment.id)) return false;
+        if (showModalGenderTabs && modalGenderFilter !== 'all' && garment.gender !== modalGenderFilter) {
+          return false;
+        }
         if (q) {
           const hit =
             (garment.nameEn || '').toLowerCase().includes(q) ||
@@ -657,13 +667,14 @@ export const FabricCatalog: React.FC = () => {
         }
         return true;
       })
-      .sort((a, b) => {
-        const aRec = suitableSet.has(a.id) ? 1 : 0;
-        const bRec = suitableSet.has(b.id) ? 1 : 0;
-        if (bRec !== aRec) return bRec - aRec;
-        return (b.popular ? 1 : 0) - (a.popular ? 1 : 0);
-      });
-  }, [showGarmentSelectModal, allGarments, modalGenderFilter, modalRecommendedOnly, modalGarmentSearch]);
+      .sort((a, b) => (b.popular ? 1 : 0) - (a.popular ? 1 : 0));
+  }, [
+    showGarmentSelectModal,
+    modalCompatibleGarments,
+    showModalGenderTabs,
+    modalGenderFilter,
+    modalGarmentSearch,
+  ]);
 
   const handleStartCustomization = (fabric: FabricProduct, garment?: GarmentItem) => {
     const reqGaz = garment?.recommendedFabricGaz || 2.5;
@@ -756,33 +767,16 @@ export const FabricCatalog: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {/* Segmented Match Filter: All Fabrics (Matches First) vs Best for Garment */}
-            <div className="inline-flex items-center p-1 rounded-xl bg-[#EFECE6] border border-[#DCE0E6]">
-              <button
-                type="button"
-                onClick={() => setPickerMatchOnly(false)}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
-                  !pickerMatchOnly
-                    ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
-                    : 'text-[#434C5E] hover:text-[#1E2530]'
-                }`}
-              >
-                {t('All Fabrics', 'সব কাপড়')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPickerMatchOnly(true)}
-                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
-                  pickerMatchOnly
-                    ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
-                    : 'text-[#434C5E] hover:text-[#1E2530]'
-                }`}
-              >
-                <span>
-                  {t(`Best for ${activeGarment.nameEn}`, `${activeGarment.nameBn}-এর জন্য সেরা`)}
-                </span>
-                <span className="font-mono tabular-nums opacity-80">({activeOrderMatchCount})</span>
-              </button>
+            <div className="px-3 py-2 rounded-xl bg-[#EFECE6] border border-[#DCE0E6] text-xs font-semibold text-[#1E2530] flex items-center gap-1.5 whitespace-nowrap">
+              <span className="font-mono tabular-nums font-bold text-[#2C3A52]">
+                {activeOrderMatchCount}
+              </span>
+              <span>
+                {t(
+                  `compatible fabrics for ${activeGarment.nameEn}`,
+                  `টি উপযোগী কাপড় (${activeGarment.nameBn})`
+                )}
+              </span>
             </div>
 
             <button
@@ -1593,89 +1587,83 @@ export const FabricCatalog: React.FC = () => {
           bodyClassName="p-4 sm:p-5 space-y-4"
         >
               <p className="text-sm text-purple-950/80">
-                {t(
-                  'Select the garment you want our master tailors to craft using this fabric. Estimated stitching + fabric total is calculated automatically.',
-                  'এই কাপড় দিয়ে যে পোশাকটি তৈরি করতে চান তা নির্বাচন করুন। সেলাই চার্জ ও প্রয়োজনীয় কাপড়ের মোট আনুমানিক মূল্য স্বয়ংক্রিয়ভাবে হিসাব করা আছে।'
-                )}
+                {modalCompatibility.isRestricted
+                  ? t(
+                      'Showing cloth types suited for this fabric. Estimated stitching + fabric total is calculated automatically.',
+                      'এই কাপড়ের জন্য উপযোগী পোশাকগুলো দেখানো হচ্ছে। সেলাই চার্জ ও প্রয়োজনীয় কাপড়ের মোট আনুমানিক মূল্য স্বয়ংক্রিয়ভাবে হিসাব করা আছে।'
+                    )
+                  : t(
+                      'Select the cloth type you want our master tailors to craft using this fabric. Estimated stitching + fabric total is calculated automatically.',
+                      'এই কাপড় দিয়ে যে পোশাকটি তৈরি করতে চান তা নির্বাচন করুন। সেলাই চার্জ ও প্রয়োজনীয় কাপড়ের মোট আনুমানিক মূল্য স্বয়ংক্রিয়ভাবে হিসাব করা আছে।'
+                    )}
               </p>
 
-              {/* Modal Filter Controls: Populated Gender Tabs + Recommended Toggle + Search */}
-              <div className="space-y-2.5 bg-cream-100/70 p-3 rounded-xl border border-cream-300">
-                <div className="flex items-center gap-1 bg-cream-200 p-1 rounded-lg border border-cream-300 text-xs">
-                  {(
-                    [
-                      { id: 'all' as const, label: t('All', 'সব'), count: modalGarmentGenderCounts.all },
-                      { id: 'men' as const, label: t("Men's", 'পুরুষ'), count: modalGarmentGenderCounts.men },
-                      { id: 'women' as const, label: t("Women's", 'নারী'), count: modalGarmentGenderCounts.women },
-                      { id: 'kids' as const, label: t("Kids'", 'ছোটদের'), count: modalGarmentGenderCounts.kids },
-                    ].filter((tab) => tab.id === 'all' || tab.count > 0)
-                  ).map((tab) => {
-                    const active = modalGenderFilter === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setModalGenderFilter(tab.id)}
-                        className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-md font-semibold transition-all cursor-pointer min-w-0 ${
-                          active
-                            ? 'bg-purple-950 text-cream-50 font-bold shadow-2xs'
-                            : 'text-purple-950 hover:bg-cream-300/60'
-                        }`}
-                      >
-                        <span className="truncate">{tab.label}</span>
-                        <span
-                          className={`text-xs px-1.5 rounded-full font-bold tabular-nums ${
-                            active ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
-                          }`}
+              {/* Modal Filter Controls: Gender tabs only when 2+ genders exist; search only when >4 cloth types */}
+              {(showModalGenderTabs || showModalSearch) && (
+                <div className="space-y-2.5 bg-cream-100/70 p-3 rounded-xl border border-cream-300">
+                  {showModalGenderTabs && (
+                    <div className="flex items-center gap-1 bg-cream-200 p-1 rounded-lg border border-cream-300 text-xs">
+                      {(
+                        [
+                          { id: 'all' as const, label: t('All', 'সব'), count: modalGarmentGenderCounts.all },
+                          { id: 'men' as const, label: t("Men's", 'পুরুষ'), count: modalGarmentGenderCounts.men },
+                          { id: 'women' as const, label: t("Women's", 'নারী'), count: modalGarmentGenderCounts.women },
+                          { id: 'kids' as const, label: t("Kids'", 'ছোটদের'), count: modalGarmentGenderCounts.kids },
+                        ].filter((tab) => tab.id === 'all' || tab.count > 0)
+                      ).map((tab) => {
+                        const active = modalGenderFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setModalGenderFilter(tab.id)}
+                            className={`flex-1 flex items-center justify-center gap-1 px-2 py-1.5 rounded-md font-semibold transition-all cursor-pointer min-w-0 ${
+                              active
+                                ? 'bg-purple-950 text-cream-50 font-bold shadow-2xs'
+                                : 'text-purple-950 hover:bg-cream-300/60'
+                            }`}
+                          >
+                            <span className="truncate">{tab.label}</span>
+                            <span
+                              className={`text-xs px-1.5 rounded-full font-bold tabular-nums ${
+                                active ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
+                              }`}
+                            >
+                              {tab.count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {showModalSearch && (
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-purple-950/50 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={modalGarmentSearch}
+                        onChange={(e) => setModalGarmentSearch(e.target.value)}
+                        placeholder={t('Filter cloth types by name...', 'পোশাকের নাম দিয়ে খুঁজুন...')}
+                        className="w-full h-9 pl-8 pr-7 text-sm rounded-lg border border-cream-300 bg-cream-50 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20"
+                      />
+                      {modalGarmentSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setModalGarmentSearch('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-purple-950/50 hover:text-purple-950 cursor-pointer"
                         >
-                          {tab.count}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                  <div className="relative flex-1">
-                    <Search className="w-3.5 h-3.5 text-purple-950/50 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={modalGarmentSearch}
-                      onChange={(e) => setModalGarmentSearch(e.target.value)}
-                      placeholder={t('Filter garments by name...', 'পোশাকের নাম দিয়ে খুঁজুন...')}
-                      className="w-full h-9 pl-8 pr-7 text-sm rounded-lg border border-cream-300 bg-cream-50 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20"
-                    />
-                    {modalGarmentSearch && (
-                      <button
-                        type="button"
-                        onClick={() => setModalGarmentSearch('')}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-purple-950/50 hover:text-purple-950 cursor-pointer"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setModalRecommendedOnly((prev) => !prev)}
-                    aria-pressed={modalRecommendedOnly}
-                    className={`h-9 px-3 rounded-lg text-xs font-semibold border transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                      modalRecommendedOnly
-                        ? 'bg-purple-950 text-cream-50 border-purple-950 font-bold'
-                        : 'bg-cream-50 text-purple-950 border-cream-300 hover:bg-cream-200'
-                    }`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>{t('Best Matches Only', 'শুধু সেরা মানানসই')}</span>
-                  </button>
-                </div>
-              </div>
+              )}
 
               {modalFilteredGarments.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {modalFilteredGarments.map((garment) => {
-                    const isRecommended = (showGarmentSelectModal.suitableGarmentIds || []).includes(garment.id);
                     const reqGaz = garment.recommendedFabricGaz || 2.5;
                     const enoughStock = hasEnoughStockForGaz(showGarmentSelectModal, reqGaz);
                     const totalEstFabricCost = Math.round(reqGaz * showGarmentSelectModal.pricePerGaz);
@@ -1690,9 +1678,7 @@ export const FabricCatalog: React.FC = () => {
                         className={`p-3.5 rounded-xl border text-left transition-all flex flex-col justify-between group focus-visible:ring-2 focus-visible:ring-purple-950 ${
                           !enoughStock
                             ? 'border-cream-300 bg-cream-100/60 opacity-60 cursor-not-allowed'
-                            : isRecommended
-                            ? 'border-purple-800 bg-purple-50 hover:bg-purple-100/70 cursor-pointer'
-                            : 'border-cream-300 hover:border-purple-900 hover:bg-cream-100 cursor-pointer'
+                            : 'border-cream-300 bg-cream-50 hover:border-purple-900 hover:bg-cream-100 cursor-pointer'
                         }`}
                       >
                         <div className="flex items-start gap-3 mb-2">
@@ -1709,15 +1695,11 @@ export const FabricCatalog: React.FC = () => {
                             <span className="text-xs text-purple-950/70 block">
                               {t(garment.categoryEn, garment.categoryBn)}
                             </span>
-                            {!enoughStock ? (
+                            {!enoughStock && (
                               <span className="block mt-0.5 text-xs font-bold text-amber-800">
                                 {t(`Insufficient fabric (${reqGaz} Gaz needed)`, `পর্যাপ্ত কাপড় নেই (${reqGaz} গজ প্রয়োজন)`)}
                               </span>
-                            ) : isRecommended ? (
-                              <span className="block mt-0.5 text-xs font-bold text-purple-950 bg-cream-200 border border-cream-300 px-1.5 py-0.5 rounded w-fit leading-none">
-                                ★ {t('Best Match', 'সেরা মানানসই')}
-                              </span>
-                            ) : null}
+                            )}
                           </div>
                         </div>
 
@@ -1744,18 +1726,17 @@ export const FabricCatalog: React.FC = () => {
               ) : (
                 <div className="text-center py-8 bg-cream-100/60 rounded-xl border border-cream-300 space-y-2">
                   <p className="text-xs font-semibold text-purple-950/80">
-                    {t('No garments match this filter.', 'এই ফিল্টারে কোনো পোশাক পাওয়া যায়নি।')}
+                    {t('No cloth types match this filter.', 'এই ফিল্টারে কোনো পোশাক পাওয়া যায়নি।')}
                   </p>
                   <button
                     type="button"
                     onClick={() => {
                       setModalGenderFilter('all');
-                      setModalRecommendedOnly(false);
                       setModalGarmentSearch('');
                     }}
                     className="text-xs font-bold text-purple-950 underline cursor-pointer"
                   >
-                    {t('Show all garments', 'সব পোশাক দেখুন')}
+                    {t('Show all compatible cloth types', 'সব উপযোগী পোশাক দেখুন')}
                   </button>
                 </div>
               )}

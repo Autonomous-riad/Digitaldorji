@@ -34,7 +34,7 @@ interface FabricInspectorDrawerProps {
   onLibraryAdded: (next: ProductLibraries, usage?: LibraryUsageSummary) => void;
 }
 
-type DrawerTab = 'identity' | 'pricing' | 'specs' | 'media';
+type DrawerTab = 'identity' | 'pricing' | 'garments' | 'specs' | 'media';
 
 const FABRIC_IMAGE_PRESETS = [
   { name: 'Giza Egyptian Cotton', url: '/images/fabrics/giza-egyptian-cotton.jpg' },
@@ -212,8 +212,54 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
     }
   };
 
+  const liveGarmentIdSet = useMemo(
+    () => new Set(garments.map((g) => g.id)),
+    [garments]
+  );
+
+  const validSuitableGarmentIds = useMemo(
+    () => suitableGarmentIds.filter((id) => liveGarmentIdSet.has(id)),
+    [suitableGarmentIds, liveGarmentIdSet]
+  );
+
+  const garmentsByGender = useMemo(() => {
+    const groups: { key: 'men' | 'women' | 'kids'; label: string; items: any[] }[] = [
+      { key: 'men', label: t("Men's Tailoring", 'পুরুষদের পোশাক'), items: [] },
+      { key: 'women', label: t("Women's Tailoring", 'মহিলাদের পোশাক'), items: [] },
+      { key: 'kids', label: t("Kids' Tailoring", 'ছোটদের পোশাক'), items: [] }
+    ];
+    garments.forEach((g) => {
+      const normalized = g.gender === 'women' ? 'women' : g.gender === 'kids' ? 'kids' : 'men';
+      const bucket = groups.find((grp) => grp.key === normalized);
+      if (bucket) bucket.items.push(g);
+    });
+    return groups.filter((grp) => grp.items.length > 0);
+  }, [garments, t]);
+
   const toggleSuitableGarment = (id: string) => {
-    setSuitableGarmentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    setSuitableGarmentIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const selectAllGarments = () => {
+    setSuitableGarmentIds(garments.map((g) => g.id));
+  };
+
+  const clearAllGarments = () => {
+    setSuitableGarmentIds([]);
+  };
+
+  const toggleGenderGroup = (groupIds: string[], allSelected: boolean) => {
+    setSuitableGarmentIds((prev) => {
+      if (allSelected) {
+        const removeSet = new Set(groupIds);
+        return prev.filter((id) => !removeSet.has(id));
+      }
+      const next = new Set(prev);
+      groupIds.forEach((id) => next.add(id));
+      return Array.from(next);
+    });
   };
 
   const handleSave = async () => {
@@ -289,7 +335,7 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
         weightGsm: Math.max(20, Number(weightGsm) || 140),
         yarnCount: yarnCount.trim(),
         opacity,
-        suitableGarmentIds,
+        suitableGarmentIds: validSuitableGarmentIds,
         descriptionEn: descriptionEn.trim(),
         descriptionBn: descriptionBn.trim(),
         washCareEn: washCareEn.trim(),
@@ -320,7 +366,17 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
   const tabs: { id: DrawerTab; label: string }[] = [
     { id: 'identity', label: t('Identity', 'পরিচিতি') },
     { id: 'pricing', label: t('Price, Cost & Stock', 'দাম, খরচ ও মজুত') },
-    { id: 'specs', label: t('Color, Specs & Pairing', 'রঙ ও বিবরণ') },
+    {
+      id: 'garments',
+      label:
+        validSuitableGarmentIds.length > 0
+          ? t(
+              `Tailoring Clothes (${validSuitableGarmentIds.length})`,
+              `সেলাইয়ের পোশাক (${validSuitableGarmentIds.length})`
+            )
+          : t('Tailoring Clothes', 'সেলাইয়ের পোশাক')
+    },
+    { id: 'specs', label: t('Color & Specs', 'রঙ ও বিবরণ') },
     { id: 'media', label: t('Media', 'ছবি') }
   ];
 
@@ -863,6 +919,136 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
             </div>
           )}
 
+          {activeTab === 'garments' && (
+            <div className="space-y-5">
+              {/* Live Rule Summary Banner */}
+              <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-bold text-[#0F172A] tabular-nums">
+                      {validSuitableGarmentIds.length > 0
+                        ? t(
+                            `Restricted to ${validSuitableGarmentIds.length} cloth ${
+                              validSuitableGarmentIds.length === 1 ? 'type' : 'types'
+                            }`,
+                            `${validSuitableGarmentIds.length}টি পোশাকের জন্য নির্ধারিত`
+                          )
+                        : t('All cloth types allowed (fallback)', 'সব ধরনের পোশাক প্রযোজ্য (ডিফল্ট)')}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-[#475569] mt-1 leading-relaxed">
+                    {validSuitableGarmentIds.length > 0
+                      ? t(
+                          'When customers select this fabric, only these cloth types will appear for tailoring. This fabric will also appear only when ordering these cloth types.',
+                          'গ্রাহক এই কাপড় নির্বাচন করলে কেবল নিচের নির্বাচিত পোশাকগুলো দেখাবে, এবং এই পোশাকগুলোর অর্ডারেই কাপড়টি দেখাবে।'
+                        )
+                      : t(
+                          'No specific cloth types are selected yet. Customers can pair this fabric with any tailoring garment until you select specific ones below.',
+                          'কোনো নির্দিষ্ট পোশাক বাছাই করা হয়নি। নিচে নির্দিষ্ট পোশাক নির্বাচন না করা পর্যন্ত সব পোশাকের সাথে এই কাপড়টি দেখাবে।'
+                        )}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={selectAllGarments}
+                    disabled={garments.length === 0 || validSuitableGarmentIds.length === garments.length}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#0F172A] hover:bg-[#EFECE6] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                  >
+                    {t('Select All', 'সবগুলো')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearAllGarments}
+                    disabled={validSuitableGarmentIds.length === 0}
+                    className="px-3 py-1.5 text-xs font-semibold rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#334155] hover:bg-[#EFECE6] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+                  >
+                    {t('Clear All', 'সব মুছুন')}
+                  </button>
+                </div>
+              </div>
+
+              {garmentsByGender.length === 0 ? (
+                <div className="rounded-xl border border-[#DCE0E6] bg-[#FCFBF8] p-6 text-center text-xs text-[#475569]">
+                  {t(
+                    'No tailoring garments found in the catalog yet.',
+                    'ক্যাটালগে এখনো কোনো সেলাইয়ের পোশাক পাওয়া যায়নি।'
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-5">
+                  {garmentsByGender.map((group) => {
+                    const groupIds = group.items.map((g) => g.id);
+                    const selectedCount = groupIds.filter((id) => validSuitableGarmentIds.includes(id)).length;
+                    const allSelected = selectedCount === groupIds.length && groupIds.length > 0;
+
+                    return (
+                      <div key={group.key} className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#DCE0E6]">
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] font-bold uppercase tracking-wider text-[#334155]">
+                              {group.label}
+                            </span>
+                            <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
+                              {selectedCount}/{groupIds.length}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleGenderGroup(groupIds, allSelected)}
+                            className="text-[11px] font-semibold text-[#1E293B] hover:underline cursor-pointer"
+                          >
+                            {allSelected ? t('Clear', 'মুছুন') : t('Select All', 'সবগুলো')}
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          {group.items.map((g) => {
+                            const checked = validSuitableGarmentIds.includes(g.id);
+                            const displayName = t(g.nameEn, g.nameBn || g.nameEn);
+                            const gazValue = Number(g.recommendedFabricGaz ?? 2.5);
+
+                            return (
+                              <label
+                                key={g.id}
+                                className={`flex items-center gap-3 p-2.5 rounded-xl border transition-colors cursor-pointer ${
+                                  checked
+                                    ? 'bg-[#EFECE6] border-[#1E293B] text-[#0F172A]'
+                                    : 'bg-[#FCFBF8] border-[#C5CBD4] text-[#334155] hover:bg-[#F6F4EF]'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => toggleSuitableGarment(g.id)}
+                                  className="rounded border-[#C5CBD4] accent-[#1E293B] shrink-0 cursor-pointer"
+                                />
+                                <img
+                                  src={g.image || '/images/garments/executive-shirt.jpg'}
+                                  alt={displayName}
+                                  referrerPolicy="no-referrer"
+                                  className="w-10 h-10 rounded-lg object-cover border border-[#DCE0E6] bg-[#EFECE6] shrink-0"
+                                />
+                                <div className="min-w-0 flex-1">
+                                  <div className={`text-xs truncate ${checked ? 'font-bold text-[#0F172A]' : 'font-semibold text-[#0F172A]'}`}>
+                                    {displayName}
+                                  </div>
+                                  <div className="text-[11px] text-[#475569] font-mono tabular-nums mt-0.5">
+                                    {gazValue} {t('Gaz', 'গজ')}
+                                  </div>
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {activeTab === 'specs' && (
             <div className="space-y-5">
               {/* Shared Color Library Picker */}
@@ -1002,37 +1188,6 @@ export const FabricInspectorDrawer: React.FC<FabricInspectorDrawerProps> = ({
                       </option>
                     ))}
                   </select>
-                </div>
-              </div>
-
-              {/* Suitable Garment Pairing */}
-              <div className="pt-3 border-t border-[#DCE0E6]">
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] mb-2">
-                  {t('Best Paired With Garments', 'যেসব পোশাকের জন্য উপযোগী')}
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {garments.map((g) => {
-                    const checked = suitableGarmentIds.includes(g.id);
-                    return (
-                      <label
-                        key={g.id}
-                        className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-xs cursor-pointer ${
-                          checked ? 'bg-[#EFECE6] border-[#94A3B8] text-[#0F172A] font-semibold' : 'bg-[#FCFBF8] border-[#C5CBD4] text-[#334155]'
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleSuitableGarment(g.id)}
-                          className="rounded border-[#C5CBD4] text-[#1E293B]"
-                        />
-                        <span className="truncate flex-1">{g.nameEn}</span>
-                        <span className="text-[10px] font-mono uppercase text-[#64748B] shrink-0">
-                          {g.gender || 'men'}
-                        </span>
-                      </label>
-                    );
-                  })}
                 </div>
               </div>
 
