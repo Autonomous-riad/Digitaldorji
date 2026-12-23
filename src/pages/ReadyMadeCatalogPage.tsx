@@ -29,6 +29,7 @@ import {
 } from '../utils/facetedFilter';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
+import { resolveFontFamilyCss } from '../utils/surfaceStyles';
 
 type ReadyMadeGender = 'all' | 'men' | 'women' | 'kids';
 
@@ -195,10 +196,16 @@ export interface ReadyMadeCatalogPageProps {
 export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
   department = 'ready_made',
 }) => {
-  const { t, lang } = useTailor();
+  const { t, lang, homepageConfig } = useTailor();
   const { navigate, replaceUrl } = useRouter();
   const isAccessories = department === 'accessories';
   const basePath = isAccessories ? '/accessories' : '/ready-made';
+
+  const headingFontStyle = {
+    fontFamily: resolveFontFamilyCss(homepageConfig.pageTheme.headingFont),
+  };
+  const headingColor = homepageConfig.pageTheme.primaryTextColor || '#0F172A';
+  const dividerBorderColor = homepageConfig.pageTheme.borderColor || '#DCE0E6';
 
   // Data states
   const [products, setProducts] = useState<ReadyMadeProduct[]>([]);
@@ -734,7 +741,43 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
   ]);
 
   return (
-    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3 sm:py-6 space-y-4 sm:space-y-8 pb-28 sm:pb-24">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3 sm:py-6 space-y-3 sm:space-y-4 pb-28 sm:pb-24">
+      {/* Centered Department Header & Pointer Divider */}
+      <div className="flex flex-col items-center text-center">
+        <div className="max-w-full overflow-hidden">
+          <h1
+            style={{ ...headingFontStyle, color: headingColor }}
+            className="text-[clamp(0.75rem,3.3vw,1.5rem)] font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
+          >
+            {isAccessories
+              ? 'অন্যান্য আনুষঙ্গিক পণ্য কিনুন'
+              : t('Shop Ready-Made Clothes', 'রেডি-মেড পোশাক কিনুন')}
+          </h1>
+        </div>
+        <div className="mt-1 sm:mt-1.5 w-full flex items-start" aria-hidden="true">
+          <span
+            style={{ backgroundColor: dividerBorderColor }}
+            className="h-px flex-1"
+          />
+          <svg
+            viewBox="0 0 24 14"
+            className="w-5 h-3 sm:w-6 sm:h-3.5 shrink-0 drop-shadow-[0_2px_2px_rgba(15,23,42,0.22)]"
+            fill="none"
+            aria-hidden="true"
+          >
+            <polygon points="0,0 12,13 24,0" fill={headingColor} opacity="0.9" />
+            <polygon points="0,0 12,13 12,0" fill="#FFFFFF" opacity="0.28" />
+            <polygon points="12,0 12,13 24,0" fill="#000000" opacity="0.24" />
+            <line x1="12" y1="0.4" x2="12" y2="12.5" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.8" />
+            <line x1="0.5" y1="0.4" x2="23.5" y2="0.4" stroke="#FFFFFF" strokeOpacity="0.35" strokeWidth="0.8" />
+          </svg>
+          <span
+            style={{ backgroundColor: dividerBorderColor }}
+            className="h-px flex-1"
+          />
+        </div>
+      </div>
+
       {/* Filter and Search Controls */}
       <div className="space-y-1">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-1 sm:gap-1.5 bg-cream-50 p-1 sm:px-2 sm:py-1 rounded-xl border border-cream-300 shadow-xs">

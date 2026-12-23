@@ -802,11 +802,11 @@ export const FabricCatalog: React.FC = () => {
           <div className="max-w-full overflow-hidden">
             <h1
               style={{ ...headingFontStyle, color: headingColor }}
-              className="text-[clamp(0.625rem,3vw,1.5rem)] font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
+              className="text-[clamp(0.75rem,3.3vw,1.5rem)] font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
             >
               {t(
-                'Craft Your Outfit With Curated Fabrics',
-                'ডিজিটাল দর্জির বাছাইকৃত কাপড় দিয়ে পোশাক তৈরি করুন'
+                'Pick Your Fabric & Make Your Outfit',
+                'পছন্দের কাপড় বাছাই করে পোশাক বানান'
               )}
             </h1>
           </div>

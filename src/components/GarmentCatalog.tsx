@@ -79,7 +79,7 @@ export const GarmentCatalog: React.FC = () => {
           <div className="max-w-full">
             <h1
               style={{ ...headingFontStyle, color: headingColor }}
-              className="text-xs min-[355px]:text-sm min-[420px]:text-base sm:text-2xl font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
+              className="text-[clamp(0.75rem,3.3vw,1.5rem)] font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
             >
               {t('Select Cloth For Tailoring', 'সেলাইয়ের জন্য পোশাক নির্বাচন করুন')}
             </h1>
