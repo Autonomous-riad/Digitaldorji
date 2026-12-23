@@ -736,8 +736,8 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
   return (
     <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-3 sm:py-6 space-y-4 sm:space-y-8 pb-28 sm:pb-24">
       {/* Filter and Search Controls */}
-      <div className="space-y-2">
-        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-1.5 sm:gap-2 bg-cream-50 p-1.5 sm:px-3 sm:py-2 rounded-xl border border-cream-300 shadow-xs">
+      <div className="space-y-1">
+        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-1 sm:gap-1.5 bg-cream-50 p-1 sm:px-2 sm:py-1 rounded-xl border border-cream-300 shadow-xs">
           {/* Primary Gender Switcher Tabs (Clothes) or Department Title (Accessories — desktop inline, compact on mobile) */}
           {isAccessories ? (
             <div className="hidden lg:flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-cream-200 border border-cream-300 shrink-0">
@@ -759,7 +759,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                 onClick={() => handleSelectGender('all')}
                 role="tab"
                 aria-selected={selectedGender === 'all'}
-                className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                   selectedGender === 'all'
                     ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                     : 'text-purple-950 hover:text-purple-900'
@@ -767,7 +767,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
               >
                 <span className="whitespace-nowrap">{t('All', 'সব')}</span>
                 <span
-                  className={`text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                     selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                   }`}
                 >
@@ -780,7 +780,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                   onClick={() => handleSelectGender('men')}
                   role="tab"
                   aria-selected={selectedGender === 'men'}
-                  className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                  className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                     selectedGender === 'men'
                       ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                       : 'text-purple-950 hover:text-purple-900'
@@ -789,7 +789,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                   <Shirt className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
                   <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
                   <span
-                    className={`text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                    className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                       selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                     }`}
                   >
@@ -803,7 +803,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                   onClick={() => handleSelectGender('women')}
                   role="tab"
                   aria-selected={selectedGender === 'women'}
-                  className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                  className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                     selectedGender === 'women'
                       ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                       : 'text-purple-950 hover:text-purple-900'
@@ -812,7 +812,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                   <Sparkles className={`w-3 h-3 shrink-0 hidden sm:inline ${selectedGender === 'women' ? 'text-cream-50' : 'text-purple-950'}`} />
                   <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
                   <span
-                    className={`text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                    className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                       selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                     }`}
                   >
@@ -826,7 +826,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                   onClick={() => handleSelectGender('kids')}
                   role="tab"
                   aria-selected={selectedGender === 'kids'}
-                  className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer min-w-0 min-h-[34px] sm:min-h-[32px] whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                  className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                     selectedGender === 'kids'
                       ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                       : 'text-purple-950 hover:text-purple-900'
@@ -834,7 +834,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                 >
                   <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
                   <span
-                    className={`text-xs px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                    className={`text-[10px] px-1 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                       selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                     }`}
                   >
@@ -846,9 +846,9 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
           )}
 
           {/* Search Input, Sort, Stock & More Filters Controls */}
-          <div className="grid grid-cols-[minmax(0,1.4fr)_auto_auto] gap-1.5 sm:flex sm:flex-nowrap sm:items-center sm:gap-1.5 flex-1 lg:justify-end">
+          <div className="grid grid-cols-[minmax(0,1.4fr)_auto_auto] gap-1 sm:flex sm:flex-nowrap sm:items-center sm:gap-1 flex-1 lg:justify-end">
             <div className="relative col-span-3 sm:col-span-1 sm:flex-1 sm:min-w-[150px] lg:max-w-xs">
-              <Search className="w-3.5 h-3.5 text-purple-950/50 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3 h-3 text-purple-950/50 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={searchQuery}
@@ -858,27 +858,27 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                     ? t('Search Wallet, Bag, Belt, Color...', 'ওয়ালেট, ব্যাগ, বেল্ট বা রঙ খুঁজুন...')
                     : t('Search Panjabi, Saree, Color...', 'পাঞ্জাবি, শাড়ি বা রঙ খুঁজুন...')
                 }
-                className="w-full h-9 sm:h-[34px] pl-8 pr-8 py-1 text-sm rounded-lg border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-all"
+                className="w-full h-7 pl-7 pr-7 py-0.5 text-xs rounded-lg border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-all"
               />
               {searchQuery && (
                 <button
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 text-purple-950/40 hover:text-purple-950 p-1.5 cursor-pointer"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 text-purple-950/40 hover:text-purple-950 p-1 cursor-pointer"
                   aria-label="Clear search query"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-3 h-3" />
                 </button>
               )}
             </div>
 
             {/* Sort By selector */}
             <div className="relative flex items-center min-w-0 w-full sm:w-auto sm:shrink-0">
-              <ArrowUpDown className="w-3 h-3 text-purple-950/60 absolute left-2 pointer-events-none shrink-0" />
+              <ArrowUpDown className="w-3 h-3 text-purple-950/60 absolute left-1.5 pointer-events-none shrink-0" />
               <select
                 aria-label={t('Sort products', 'পণ্য সাজান')}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="w-full min-w-0 h-9 sm:h-[34px] pl-6.5 sm:pl-7 pr-2 py-1 text-xs font-semibold rounded-lg border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors truncate"
+                className="w-full min-w-0 h-7 pl-6 pr-1.5 py-0.5 text-[11px] sm:text-xs font-semibold rounded-lg border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors truncate"
               >
                 <option value="featured">{t('Featured', 'জনপ্রিয়')}</option>
                 <option value="price_asc">{t('Price: Low to High', 'দাম: কম থেকে বেশি')}</option>
@@ -893,7 +893,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
               type="button"
               onClick={() => setOnlyInStock(!onlyInStock)}
               aria-pressed={onlyInStock}
-              className={`h-9 sm:h-[34px] w-full sm:w-auto px-2.5 py-1 text-xs font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
+              className={`h-7 w-full sm:w-auto px-2 py-0.5 text-[11px] sm:text-xs leading-tight font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 onlyInStock
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 shadow-2xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
@@ -909,16 +909,16 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
               type="button"
               onClick={() => setIsFilterPanelOpen((prev) => !prev)}
               aria-expanded={isFilterPanelOpen}
-              className={`h-9 sm:h-[34px] w-full sm:w-auto flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
+              className={`h-7 w-full sm:w-auto flex items-center justify-center gap-1 px-2 py-0.5 rounded-lg text-[11px] sm:text-xs leading-tight font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 isFilterPanelOpen || drawerActiveCount > 0
                   ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
               }`}
             >
-              <Filter className="w-3.5 h-3.5 shrink-0" />
+              <Filter className="w-3 h-3 shrink-0" />
               <span className="truncate">{t('Filters', 'ফিল্টার')}</span>
               {drawerActiveCount > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full text-xs bg-amber-400 text-purple-950 font-bold shrink-0 tabular-nums leading-none">
+                <span className="px-1 py-0.5 rounded-full text-[10px] bg-amber-400 text-purple-950 font-bold shrink-0 tabular-nums leading-none">
                   {drawerActiveCount}
                 </span>
               )}
@@ -928,7 +928,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
 
         {/* Category Filter Chips Carousel with Multi-Select & Live Cross-Filtered Counts */}
         <div
-          className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs"
+          className="flex items-center gap-1 overflow-x-auto pb-0.5 no-scrollbar text-[11px] sm:text-xs"
           role="group"
           aria-label={
             isAccessories
@@ -936,7 +936,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
               : t('Ready-made category filter', 'রেডিমেড ক্যাটাগরি ফিল্টার')
           }
         >
-          <span className="text-xs font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-1 flex items-center gap-1">
+          <span className="text-[11px] font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-0.5 flex items-center gap-1">
             <SlidersHorizontal className="w-3 h-3" />
             {selectedGender === 'men'
               ? t("Men's:", 'পুরুষ:')
@@ -949,7 +949,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
           <button
             onClick={() => handleToggleCategory('all')}
             aria-pressed={selectedCategories.length === 0}
-            className={`px-3 py-1.5 rounded-full font-semibold shrink-0 cursor-pointer transition-all ${
+            className={`px-2 py-0.5 rounded-full leading-tight font-semibold shrink-0 cursor-pointer transition-all ${
               selectedCategories.length === 0
                 ? 'bg-purple-950 text-cream-50 shadow-xs'
                 : 'bg-cream-50 text-purple-950 border border-cream-300 hover:bg-cream-200'
@@ -975,7 +975,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                 disabled={isZero}
                 onClick={() => handleToggleCategory(cat.slug)}
                 aria-pressed={isSelected}
-                className={`px-3 py-1.5 rounded-full font-semibold shrink-0 transition-all flex items-center gap-1 ${
+                className={`px-2 py-0.5 rounded-full leading-tight font-semibold shrink-0 transition-all flex items-center gap-1 ${
                   isSelected
                     ? 'bg-purple-950 text-cream-50 shadow-xs cursor-pointer'
                     : isZero
@@ -986,7 +986,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                 {isSelected && <Check className="w-3 h-3 shrink-0" />}
                 <span>{lang === 'bn' ? cat.name_bn : cat.name_en}</span>
                 <span
-                  className={`text-xs px-1.5 py-0.5 rounded-full font-bold leading-none ${
+                  className={`text-[10px] px-1 py-0.5 rounded-full font-bold leading-none ${
                     isSelected ? 'bg-purple-900 text-cream-50' : 'bg-cream-200 text-purple-950'
                   }`}
                 >
