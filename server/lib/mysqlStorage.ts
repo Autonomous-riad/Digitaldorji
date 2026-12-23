@@ -212,10 +212,6 @@ class MysqlStorageAdapter {
         }
         this.pool = null;
       }
-      if ((process.env.DB_STRICT || '').toLowerCase() === 'true') {
-        console.error(`MySQL connection required (DB_STRICT=true): ${this.lastError}`);
-        throw new Error(`MySQL connection required (DB_STRICT=true): ${this.lastError}`);
-      }
       console.log(
         `MySQL host unreachable in this environment (${this.lastError}); using local JSON storage.`
       );
