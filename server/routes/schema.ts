@@ -1,11 +1,19 @@
 import { Router, Request, Response } from 'express';
 import { db, Customer, Address, MeasurementProfile, Measurement, Garment, RelationalOrder, OrderItem, OrderStatusHistoryItem, Payment, Delivery, Staff, Notification } from '../db';
-import { requireAdmin } from '../auth';
+import { requireAdmin, hashPassword } from '../auth';
+import { MYSQL_COLLECTION_KEYS } from '../lib/mysqlStorage';
 
 export const schemaRouter = Router();
 
 // Strictly protect all schema inspection, mutation, and SQL export endpoints (Master Admin only)
 schemaRouter.use(requireAdmin);
+
+schemaRouter.get('/db-status', (req: Request, res: Response) => {
+  res.json({
+    success: true,
+    storage: db.getStorageStatus(),
+  });
+});
 
 // ==============================================================================
 // 1. Schema Overview & Table Meta
@@ -522,36 +530,71 @@ function generateHostingerSqlDump(): string {
   const data = db.getData();
   const timestamp = new Date().toISOString();
 
+  // Ensure any legacy plaintext passwords are converted to scrypt hashes in the exported SQL
+  const safeUsers = (data.users || []).map((u) => ({
+    ...u,
+    password: u.password ? hashPassword(u.password) : '',
+  }));
+
   let sql = `-- ==============================================================================\n`;
   sql += `-- Digital Dorji Atelier - Complete MySQL / MariaDB Hostinger Database Dump\n`;
   sql += `-- Generated on: ${timestamp}\n`;
   sql += `-- Compatible with Hostinger hPanel, phpMyAdmin, MySQL 5.7+, MariaDB 10.3+\n`;
+  sql += `-- Includes: live app store (dd_collections, all 33 collections) + relational tables\n`;
   sql += `-- ==============================================================================\n\n`;
 
   sql += `SET FOREIGN_KEY_CHECKS = 0;\n`;
   sql += `SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";\n`;
   sql += `SET NAMES utf8mb4;\n\n`;
 
-  // 1. Users Table
+  // 0. Live Node.js App Collection Store (all 33 collections — authoritative store read by mysql2)
+  sql += `-- Table: dd_collections (Live Node.js mysql2 persistence table for all 33 collections)\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`dd_collections\` (\n`;
+  sql += `  \`collection_key\` VARCHAR(64) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`payload\` LONGTEXT NOT NULL,\n`;
+  sql += `  \`record_count\` INT NOT NULL DEFAULT 0,\n`;
+  sql += `  \`updated_at\` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  const collectionRows: string[] = [];
+  for (const key of MYSQL_COLLECTION_KEYS) {
+    const rawVal = key === 'users' ? safeUsers : (data as any)[key];
+    if (rawVal === undefined) continue;
+    const count = Array.isArray(rawVal) ? rawVal.length : rawVal && typeof rawVal === 'object' ? 1 : 0;
+    collectionRows.push(`(${escapeSqlString(key)}, ${escapeSqlString(JSON.stringify(rawVal))}, ${count})`);
+  }
+  if (collectionRows.length > 0) {
+    sql += `INSERT INTO \`dd_collections\` (\`collection_key\`, \`payload\`, \`record_count\`) VALUES\n`;
+    sql += collectionRows.join(',\n');
+    sql += `\nON DUPLICATE KEY UPDATE \`payload\` = VALUES(\`payload\`), \`record_count\` = VALUES(\`record_count\`);\n\n`;
+  }
+
+  // 1. Users Table (includes active, title, permissions)
   sql += `-- Table: users\n`;
   sql += `CREATE TABLE IF NOT EXISTS \`users\` (\n`;
   sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
   sql += `  \`name\` VARCHAR(255) NOT NULL,\n`;
-  sql += `  \`email\` VARCHAR(255) NOT NULL UNIQUE,\n`;
+  sql += `  \`email\` VARCHAR(255) NOT NULL,\n`;
   sql += `  \`password\` VARCHAR(255) NOT NULL,\n`;
   sql += `  \`role\` ENUM('admin', 'staff', 'customer') NOT NULL DEFAULT 'customer',\n`;
+  sql += `  \`title\` VARCHAR(100) DEFAULT NULL,\n`;
   sql += `  \`phone\` VARCHAR(50) DEFAULT '',\n`;
   sql += `  \`address\` TEXT,\n`;
-  sql += `  \`city\` VARCHAR(100) DEFAULT 'Dhaka',\n`;
+  sql += `  \`city\` VARCHAR(100) DEFAULT 'Chattogram',\n`;
   sql += `  \`gender\` VARCHAR(20) DEFAULT 'men',\n`;
-  sql += `  \`avatar\` TEXT,\n`;
-  sql += `  \`createdAt\` VARCHAR(100) NOT NULL\n`;
+  sql += `  \`avatar\` LONGTEXT,\n`;
+  sql += `  \`active\` TINYINT(1) NOT NULL DEFAULT 1,\n`;
+  sql += `  \`permissions\` LONGTEXT DEFAULT NULL,\n`;
+  sql += `  \`createdAt\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  UNIQUE KEY \`idx_users_email\` (\`email\`),\n`;
+  sql += `  KEY \`idx_users_role\` (\`role\`),\n`;
+  sql += `  KEY \`idx_users_phone\` (\`phone\`)\n`;
   sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
 
-  if (data.users && data.users.length > 0) {
-    sql += `INSERT INTO \`users\` (\`id\`, \`name\`, \`email\`, \`password\`, \`role\`, \`phone\`, \`address\`, \`city\`, \`gender\`, \`avatar\`, \`createdAt\`) VALUES\n`;
-    sql += data.users.map(u => 
-      `(${escapeSqlString(u.id)}, ${escapeSqlString(u.name)}, ${escapeSqlString(u.email)}, ${escapeSqlString('[REDACTED_RESET_ON_IMPORT]')}, ${escapeSqlString(u.role)}, ${escapeSqlString(u.phone)}, ${escapeSqlString(u.address)}, ${escapeSqlString(u.city)}, ${escapeSqlString(u.gender)}, ${escapeSqlString(u.avatar)}, ${escapeSqlString(u.createdAt)})`
+  if (safeUsers.length > 0) {
+    sql += `REPLACE INTO \`users\` (\`id\`, \`name\`, \`email\`, \`password\`, \`role\`, \`title\`, \`phone\`, \`address\`, \`city\`, \`gender\`, \`avatar\`, \`active\`, \`permissions\`, \`createdAt\`) VALUES\n`;
+    sql += safeUsers.map(u =>
+      `(${escapeSqlString(u.id)}, ${escapeSqlString(u.name)}, ${escapeSqlString(u.email)}, ${escapeSqlString(u.password)}, ${escapeSqlString(u.role)}, ${escapeSqlString(u.title ?? null)}, ${escapeSqlString(u.phone)}, ${escapeSqlString(u.address)}, ${escapeSqlString(u.city)}, ${escapeSqlString(u.gender)}, ${escapeSqlString(u.avatar)}, ${u.active === false ? 0 : 1}, ${escapeSqlString(u.permissions ?? null)}, ${escapeSqlString(u.createdAt)})`
     ).join(',\n') + `;\n\n`;
   }
 
@@ -563,12 +606,13 @@ function generateHostingerSqlDump(): string {
   sql += `  \`email\` VARCHAR(255) DEFAULT NULL,\n`;
   sql += `  \`name\` VARCHAR(255) NOT NULL,\n`;
   sql += `  \`created_at\` VARCHAR(100) NOT NULL,\n`;
-  sql += `  \`updated_at\` VARCHAR(100) NOT NULL\n`;
+  sql += `  \`updated_at\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  KEY \`idx_customers_phone\` (\`phone\`)\n`;
   sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
 
   if (data.customers && data.customers.length > 0) {
-    sql += `INSERT INTO \`customers\` (\`id\`, \`phone\`, \`email\`, \`name\`, \`created_at\`, \`updated_at\`) VALUES\n`;
-    sql += data.customers.map(c => 
+    sql += `REPLACE INTO \`customers\` (\`id\`, \`phone\`, \`email\`, \`name\`, \`created_at\`, \`updated_at\`) VALUES\n`;
+    sql += data.customers.map(c =>
       `(${escapeSqlString(c.id)}, ${escapeSqlString(c.phone)}, ${escapeSqlString(c.email)}, ${escapeSqlString(c.name)}, ${escapeSqlString(c.created_at)}, ${escapeSqlString(c.updated_at)})`
     ).join(',\n') + `;\n\n`;
   }
@@ -585,21 +629,60 @@ function generateHostingerSqlDump(): string {
   sql += `  \`street\` TEXT NOT NULL,\n`;
   sql += `  \`landmark\` TEXT DEFAULT NULL,\n`;
   sql += `  \`is_default\` TINYINT(1) DEFAULT 0,\n`;
-  sql += `  \`created_at\` VARCHAR(100) NOT NULL\n`;
+  sql += `  \`created_at\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  KEY \`idx_addresses_customer\` (\`customer_id\`)\n`;
   sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
 
   if (data.addresses && data.addresses.length > 0) {
-    sql += `INSERT INTO \`addresses\` (\`id\`, \`customer_id\`, \`label\`, \`district\`, \`thana\`, \`area\`, \`street\`, \`landmark\`, \`is_default\`, \`created_at\`) VALUES\n`;
-    sql += data.addresses.map(a => 
+    sql += `REPLACE INTO \`addresses\` (\`id\`, \`customer_id\`, \`label\`, \`district\`, \`thana\`, \`area\`, \`street\`, \`landmark\`, \`is_default\`, \`created_at\`) VALUES\n`;
+    sql += data.addresses.map(a =>
       `(${escapeSqlString(a.id)}, ${escapeSqlString(a.customer_id)}, ${escapeSqlString(a.label)}, ${escapeSqlString(a.district)}, ${escapeSqlString(a.thana)}, ${escapeSqlString(a.area)}, ${escapeSqlString(a.street)}, ${escapeSqlString(a.landmark)}, ${a.is_default ? 1 : 0}, ${escapeSqlString(a.created_at)})`
     ).join(',\n') + `;\n\n`;
   }
 
-  // 4. Garments Catalog Table
+  // 4. Measurement Profiles & Measurements
+  sql += `-- Table: measurement_profiles\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`measurement_profiles\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`customer_id\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`profile_name\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`gender\` VARCHAR(20) NOT NULL,\n`;
+  sql += `  \`unit\` VARCHAR(20) NOT NULL DEFAULT 'inch',\n`;
+  sql += `  \`notes\` TEXT DEFAULT NULL,\n`;
+  sql += `  \`created_at\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  KEY \`idx_mprofiles_customer\` (\`customer_id\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.measurement_profiles && data.measurement_profiles.length > 0) {
+    sql += `REPLACE INTO \`measurement_profiles\` (\`id\`, \`customer_id\`, \`profile_name\`, \`gender\`, \`unit\`, \`notes\`, \`created_at\`) VALUES\n`;
+    sql += data.measurement_profiles.map(mp =>
+      `(${escapeSqlString(mp.id)}, ${escapeSqlString(mp.customer_id)}, ${escapeSqlString(mp.profile_name)}, ${escapeSqlString(mp.gender)}, ${escapeSqlString(mp.unit)}, ${escapeSqlString(mp.notes)}, ${escapeSqlString(mp.created_at)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  sql += `-- Table: measurements\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`measurements\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`profile_id\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`garment_type\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`field_name\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`value\` DECIMAL(8,2) NOT NULL,\n`;
+  sql += `  \`unit\` VARCHAR(20) NOT NULL DEFAULT 'inch',\n`;
+  sql += `  KEY \`idx_measurements_profile\` (\`profile_id\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.measurements && data.measurements.length > 0) {
+    sql += `REPLACE INTO \`measurements\` (\`id\`, \`profile_id\`, \`garment_type\`, \`field_name\`, \`value\`, \`unit\`) VALUES\n`;
+    sql += data.measurements.map(m =>
+      `(${escapeSqlString(m.id)}, ${escapeSqlString(m.profile_id)}, ${escapeSqlString(m.garment_type)}, ${escapeSqlString(m.field_name)}, ${escapeSqlNumber(m.value, 0)}, ${escapeSqlString(m.unit)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  // 5. Garments Table
   sql += `-- Table: garments\n`;
   sql += `CREATE TABLE IF NOT EXISTS \`garments\` (\n`;
   sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
-  sql += `  \`slug\` VARCHAR(255) NOT NULL UNIQUE,\n`;
+  sql += `  \`slug\` VARCHAR(255) NOT NULL,\n`;
   sql += `  \`name_bn\` VARCHAR(255) NOT NULL,\n`;
   sql += `  \`name_en\` VARCHAR(255) NOT NULL,\n`;
   sql += `  \`gender\` VARCHAR(20) NOT NULL DEFAULT 'men',\n`;
@@ -607,22 +690,23 @@ function generateHostingerSqlDump(): string {
   sql += `  \`fabric_yards\` DECIMAL(5,2) DEFAULT 2.50,\n`;
   sql += `  \`delivery_days\` INT DEFAULT 4,\n`;
   sql += `  \`measurement_schema\` LONGTEXT DEFAULT NULL,\n`;
-  sql += `  \`image_url\` TEXT DEFAULT NULL,\n`;
-  sql += `  \`is_active\` TINYINT(1) DEFAULT 1\n`;
+  sql += `  \`image_url\` LONGTEXT DEFAULT NULL,\n`;
+  sql += `  \`is_active\` TINYINT(1) DEFAULT 1,\n`;
+  sql += `  UNIQUE KEY \`idx_garments_slug\` (\`slug\`)\n`;
   sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
 
   if (data.garments && data.garments.length > 0) {
-    sql += `INSERT INTO \`garments\` (\`id\`, \`slug\`, \`name_bn\`, \`name_en\`, \`gender\`, \`base_price\`, \`fabric_yards\`, \`delivery_days\`, \`measurement_schema\`, \`image_url\`, \`is_active\`) VALUES\n`;
-    sql += data.garments.map(g => 
+    sql += `REPLACE INTO \`garments\` (\`id\`, \`slug\`, \`name_bn\`, \`name_en\`, \`gender\`, \`base_price\`, \`fabric_yards\`, \`delivery_days\`, \`measurement_schema\`, \`image_url\`, \`is_active\`) VALUES\n`;
+    sql += data.garments.map(g =>
       `(${escapeSqlString(g.id)}, ${escapeSqlString(g.slug)}, ${escapeSqlString(g.name_bn)}, ${escapeSqlString(g.name_en)}, ${escapeSqlString(g.gender)}, ${escapeSqlNumber(g.base_price, 0)}, ${escapeSqlNumber(g.fabric_yards, 2.5)}, ${escapeSqlNumber(g.delivery_days, 4)}, ${escapeSqlString(g.measurement_schema)}, ${escapeSqlString(g.image_url)}, ${g.is_active ? 1 : 0})`
     ).join(',\n') + `;\n\n`;
   }
 
-  // 5. Relational Orders Table
+  // 6. Relational Orders, Order Items & Status History
   sql += `-- Table: relational_orders\n`;
   sql += `CREATE TABLE IF NOT EXISTS \`relational_orders\` (\n`;
   sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
-  sql += `  \`order_number\` VARCHAR(100) NOT NULL UNIQUE,\n`;
+  sql += `  \`order_number\` VARCHAR(100) NOT NULL,\n`;
   sql += `  \`customer_id\` VARCHAR(100) DEFAULT NULL,\n`;
   sql += `  \`guest_phone\` VARCHAR(50) DEFAULT NULL,\n`;
   sql += `  \`status\` VARCHAR(100) NOT NULL DEFAULT 'pickup_scheduled',\n`;
@@ -638,17 +722,59 @@ function generateHostingerSqlDump(): string {
   sql += `  \`expected_delivery_date\` VARCHAR(100) DEFAULT NULL,\n`;
   sql += `  \`special_instructions\` TEXT DEFAULT NULL,\n`;
   sql += `  \`created_at\` VARCHAR(100) NOT NULL,\n`;
-  sql += `  \`updated_at\` VARCHAR(100) NOT NULL\n`;
+  sql += `  \`updated_at\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  UNIQUE KEY \`idx_rel_orders_num\` (\`order_number\`),\n`;
+  sql += `  KEY \`idx_rel_orders_customer\` (\`customer_id\`),\n`;
+  sql += `  KEY \`idx_rel_orders_status\` (\`status\`)\n`;
   sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
 
   if (data.relational_orders && data.relational_orders.length > 0) {
-    sql += `INSERT INTO \`relational_orders\` (\`id\`, \`order_number\`, \`customer_id\`, \`guest_phone\`, \`status\`, \`payment_status\`, \`payment_method\`, \`subtotal\`, \`delivery_charge\`, \`total\`, \`pickup_address_id\`, \`delivery_address_id\`, \`pickup_date\`, \`pickup_time_slot\`, \`expected_delivery_date\`, \`special_instructions\`, \`created_at\`, \`updated_at\`) VALUES\n`;
-    sql += data.relational_orders.map(ro => 
+    sql += `REPLACE INTO \`relational_orders\` (\`id\`, \`order_number\`, \`customer_id\`, \`guest_phone\`, \`status\`, \`payment_status\`, \`payment_method\`, \`subtotal\`, \`delivery_charge\`, \`total\`, \`pickup_address_id\`, \`delivery_address_id\`, \`pickup_date\`, \`pickup_time_slot\`, \`expected_delivery_date\`, \`special_instructions\`, \`created_at\`, \`updated_at\`) VALUES\n`;
+    sql += data.relational_orders.map(ro =>
       `(${escapeSqlString(ro.id)}, ${escapeSqlString(ro.order_number)}, ${escapeSqlString(ro.customer_id)}, ${escapeSqlString(ro.guest_phone)}, ${escapeSqlString(ro.status)}, ${escapeSqlString(ro.payment_status)}, ${escapeSqlString(ro.payment_method)}, ${escapeSqlNumber(ro.subtotal, 0)}, ${escapeSqlNumber(ro.delivery_charge, 0)}, ${escapeSqlNumber(ro.total, 0)}, ${escapeSqlString(ro.pickup_address_id)}, ${escapeSqlString(ro.delivery_address_id)}, ${escapeSqlString(ro.pickup_date)}, ${escapeSqlString(ro.pickup_time_slot)}, ${escapeSqlString(ro.expected_delivery_date)}, ${escapeSqlString(ro.special_instructions)}, ${escapeSqlString(ro.created_at)}, ${escapeSqlString(ro.updated_at)})`
     ).join(',\n') + `;\n\n`;
   }
 
-  // 6. Payments Table
+  sql += `-- Table: order_items\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`order_items\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`order_id\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`garment_id\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`quantity\` INT NOT NULL DEFAULT 1,\n`;
+  sql += `  \`unit_price\` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n`;
+  sql += `  \`fabric_provided\` TINYINT(1) DEFAULT 1,\n`;
+  sql += `  \`fabric_photo_url\` LONGTEXT DEFAULT NULL,\n`;
+  sql += `  \`measurements_snapshot\` LONGTEXT DEFAULT NULL,\n`;
+  sql += `  \`notes\` TEXT DEFAULT NULL,\n`;
+  sql += `  KEY \`idx_order_items_order\` (\`order_id\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.order_items && data.order_items.length > 0) {
+    sql += `REPLACE INTO \`order_items\` (\`id\`, \`order_id\`, \`garment_id\`, \`quantity\`, \`unit_price\`, \`fabric_provided\`, \`fabric_photo_url\`, \`measurements_snapshot\`, \`notes\`) VALUES\n`;
+    sql += data.order_items.map(oi =>
+      `(${escapeSqlString(oi.id)}, ${escapeSqlString(oi.order_id)}, ${escapeSqlString(oi.garment_id)}, ${escapeSqlNumber(oi.quantity, 1)}, ${escapeSqlNumber(oi.unit_price, 0)}, ${oi.fabric_provided ? 1 : 0}, ${escapeSqlString(oi.fabric_photo_url)}, ${escapeSqlString(oi.measurements_snapshot)}, ${escapeSqlString(oi.notes)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  sql += `-- Table: order_status_history\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`order_status_history\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`order_id\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`status\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`changed_by\` VARCHAR(255) DEFAULT NULL,\n`;
+  sql += `  \`changed_at\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`note\` TEXT DEFAULT NULL,\n`;
+  sql += `  KEY \`idx_order_history_order\` (\`order_id\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.order_status_history && data.order_status_history.length > 0) {
+    sql += `REPLACE INTO \`order_status_history\` (\`id\`, \`order_id\`, \`status\`, \`changed_by\`, \`changed_at\`, \`note\`) VALUES\n`;
+    sql += data.order_status_history.map(h =>
+      `(${escapeSqlString(h.id)}, ${escapeSqlString(h.order_id)}, ${escapeSqlString(h.status)}, ${escapeSqlString(h.changed_by)}, ${escapeSqlString(h.changed_at)}, ${escapeSqlString(h.note)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  // 7. Payments, Deliveries, Staff & Notifications
   sql += `-- Table: payments\n`;
   sql += `CREATE TABLE IF NOT EXISTS \`payments\` (\n`;
   sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
@@ -658,21 +784,82 @@ function generateHostingerSqlDump(): string {
   sql += `  \`amount\` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n`;
   sql += `  \`status\` VARCHAR(100) NOT NULL DEFAULT 'completed',\n`;
   sql += `  \`raw_response\` LONGTEXT DEFAULT NULL,\n`;
-  sql += `  \`created_at\` VARCHAR(100) NOT NULL\n`;
+  sql += `  \`created_at\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  KEY \`idx_payments_order\` (\`order_id\`)\n`;
   sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
 
   if (data.payments && data.payments.length > 0) {
-    sql += `INSERT INTO \`payments\` (\`id\`, \`order_id\`, \`provider\`, \`provider_txn_id\`, \`amount\`, \`status\`, \`raw_response\`, \`created_at\`) VALUES\n`;
-    sql += data.payments.map(p => 
+    sql += `REPLACE INTO \`payments\` (\`id\`, \`order_id\`, \`provider\`, \`provider_txn_id\`, \`amount\`, \`status\`, \`raw_response\`, \`created_at\`) VALUES\n`;
+    sql += data.payments.map(p =>
       `(${escapeSqlString(p.id)}, ${escapeSqlString(p.order_id)}, ${escapeSqlString(p.provider)}, ${escapeSqlString(p.provider_txn_id)}, ${escapeSqlNumber(p.amount, 0)}, ${escapeSqlString(p.status)}, ${escapeSqlString(p.raw_response)}, ${escapeSqlString(p.created_at)})`
     ).join(',\n') + `;\n\n`;
   }
 
-  // 7. Ready Made Products Table
+  sql += `-- Table: deliveries\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`deliveries\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`order_id\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`type\` VARCHAR(50) NOT NULL,\n`;
+  sql += `  \`staff_id\` VARCHAR(100) DEFAULT NULL,\n`;
+  sql += `  \`status\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`scheduled_at\` VARCHAR(100) DEFAULT NULL,\n`;
+  sql += `  \`completed_at\` VARCHAR(100) DEFAULT NULL,\n`;
+  sql += `  \`otp\` VARCHAR(20) DEFAULT NULL,\n`;
+  sql += `  \`proof_photo_url\` LONGTEXT DEFAULT NULL,\n`;
+  sql += `  KEY \`idx_deliveries_order\` (\`order_id\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.deliveries && data.deliveries.length > 0) {
+    sql += `REPLACE INTO \`deliveries\` (\`id\`, \`order_id\`, \`type\`, \`staff_id\`, \`status\`, \`scheduled_at\`, \`completed_at\`, \`otp\`, \`proof_photo_url\`) VALUES\n`;
+    sql += data.deliveries.map(d =>
+      `(${escapeSqlString(d.id)}, ${escapeSqlString(d.order_id)}, ${escapeSqlString(d.type)}, ${escapeSqlString(d.staff_id)}, ${escapeSqlString(d.status)}, ${escapeSqlString(d.scheduled_at)}, ${escapeSqlString(d.completed_at)}, ${escapeSqlString(d.otp)}, ${escapeSqlString(d.proof_photo_url)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  sql += `-- Table: notifications\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`notifications\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`order_id\` VARCHAR(100) DEFAULT NULL,\n`;
+  sql += `  \`channel\` VARCHAR(50) NOT NULL,\n`;
+  sql += `  \`recipient\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`template\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`status\` VARCHAR(50) NOT NULL,\n`;
+  sql += `  \`sent_at\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  KEY \`idx_notifications_order\` (\`order_id\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.notifications && data.notifications.length > 0) {
+    sql += `REPLACE INTO \`notifications\` (\`id\`, \`order_id\`, \`channel\`, \`recipient\`, \`template\`, \`status\`, \`sent_at\`) VALUES\n`;
+    sql += data.notifications.map(n =>
+      `(${escapeSqlString(n.id)}, ${escapeSqlString(n.order_id)}, ${escapeSqlString(n.channel)}, ${escapeSqlString(n.recipient)}, ${escapeSqlString(n.template)}, ${escapeSqlString(n.status)}, ${escapeSqlString(n.sent_at)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  // 8. Ready-Made Commerce Tables
+  sql += `-- Table: ready_made_categories\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`ready_made_categories\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`slug\` VARCHAR(150) NOT NULL,\n`;
+  sql += `  \`name_en\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`name_bn\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`department\` VARCHAR(50) DEFAULT 'clothes',\n`;
+  sql += `  \`gender\` VARCHAR(30) DEFAULT 'unisex',\n`;
+  sql += `  \`is_active\` TINYINT(1) DEFAULT 1,\n`;
+  sql += `  UNIQUE KEY \`idx_rm_cat_slug\` (\`slug\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.ready_made_categories && data.ready_made_categories.length > 0) {
+    sql += `REPLACE INTO \`ready_made_categories\` (\`id\`, \`slug\`, \`name_en\`, \`name_bn\`, \`department\`, \`gender\`, \`is_active\`) VALUES\n`;
+    sql += data.ready_made_categories.map((cat: any) =>
+      `(${escapeSqlString(cat.id)}, ${escapeSqlString(cat.slug)}, ${escapeSqlString(cat.name_en)}, ${escapeSqlString(cat.name_bn)}, ${escapeSqlString(cat.department || 'clothes')}, ${escapeSqlString(cat.gender || 'unisex')}, ${cat.is_active === false ? 0 : 1})`
+    ).join(',\n') + `;\n\n`;
+  }
+
   sql += `-- Table: ready_made_products\n`;
   sql += `CREATE TABLE IF NOT EXISTS \`ready_made_products\` (\n`;
   sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
-  sql += `  \`slug\` VARCHAR(255) NOT NULL UNIQUE,\n`;
+  sql += `  \`slug\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`department\` VARCHAR(50) DEFAULT 'clothes',\n`;
   sql += `  \`category\` VARCHAR(100) NOT NULL,\n`;
   sql += `  \`category_slug\` VARCHAR(100) NOT NULL,\n`;
   sql += `  \`name_en\` VARCHAR(255) NOT NULL,\n`;
@@ -686,13 +873,116 @@ function generateHostingerSqlDump(): string {
   sql += `  \`featured\` TINYINT(1) DEFAULT 0,\n`;
   sql += `  \`rating\` DECIMAL(3,2) DEFAULT 5.00,\n`;
   sql += `  \`created_at\` VARCHAR(100) NOT NULL,\n`;
-  sql += `  \`updated_at\` VARCHAR(100) NOT NULL\n`;
+  sql += `  \`updated_at\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  UNIQUE KEY \`idx_rmp_slug\` (\`slug\`),\n`;
+  sql += `  KEY \`idx_rmp_category\` (\`category_slug\`)\n`;
   sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
 
   if (data.ready_made_products && data.ready_made_products.length > 0) {
-    sql += `INSERT INTO \`ready_made_products\` (\`id\`, \`slug\`, \`category\`, \`category_slug\`, \`name_en\`, \`name_bn\`, \`description_en\`, \`description_bn\`, \`fabric_description\`, \`base_price\`, \`sale_price\`, \`status\`, \`featured\`, \`rating\`, \`created_at\`, \`updated_at\`) VALUES\n`;
-    sql += data.ready_made_products.map(rmp => 
-      `(${escapeSqlString(rmp.id)}, ${escapeSqlString(rmp.slug)}, ${escapeSqlString(rmp.category)}, ${escapeSqlString(rmp.category_slug)}, ${escapeSqlString(rmp.name_en)}, ${escapeSqlString(rmp.name_bn)}, ${escapeSqlString(rmp.description_en)}, ${escapeSqlString(rmp.description_bn)}, ${escapeSqlString(rmp.fabric_description)}, ${escapeSqlNumber(rmp.base_price, 0)}, ${escapeSqlNumber(rmp.sale_price, null)}, ${escapeSqlString(rmp.status)}, ${rmp.featured ? 1 : 0}, ${escapeSqlNumber(rmp.rating, 5.0)}, ${escapeSqlString(rmp.created_at)}, ${escapeSqlString(rmp.updated_at)})`
+    sql += `REPLACE INTO \`ready_made_products\` (\`id\`, \`slug\`, \`department\`, \`category\`, \`category_slug\`, \`name_en\`, \`name_bn\`, \`description_en\`, \`description_bn\`, \`fabric_description\`, \`base_price\`, \`sale_price\`, \`status\`, \`featured\`, \`rating\`, \`created_at\`, \`updated_at\`) VALUES\n`;
+    sql += data.ready_made_products.map((rmp: any) =>
+      `(${escapeSqlString(rmp.id)}, ${escapeSqlString(rmp.slug)}, ${escapeSqlString(rmp.department || 'clothes')}, ${escapeSqlString(rmp.category)}, ${escapeSqlString(rmp.category_slug)}, ${escapeSqlString(rmp.name_en)}, ${escapeSqlString(rmp.name_bn)}, ${escapeSqlString(rmp.description_en)}, ${escapeSqlString(rmp.description_bn)}, ${escapeSqlString(rmp.fabric_description)}, ${escapeSqlNumber(rmp.base_price, 0)}, ${escapeSqlNumber(rmp.sale_price, null)}, ${escapeSqlString(rmp.status)}, ${rmp.featured ? 1 : 0}, ${escapeSqlNumber(rmp.rating, 5.0)}, ${escapeSqlString(rmp.created_at)}, ${escapeSqlString(rmp.updated_at)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  sql += `-- Table: product_variants\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`product_variants\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`product_id\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`sku\` VARCHAR(120) NOT NULL,\n`;
+  sql += `  \`size\` VARCHAR(50) DEFAULT NULL,\n`;
+  sql += `  \`color\` VARCHAR(80) DEFAULT NULL,\n`;
+  sql += `  \`stock_quantity\` INT NOT NULL DEFAULT 0,\n`;
+  sql += `  \`price_adjustment\` DECIMAL(10,2) DEFAULT 0.00,\n`;
+  sql += `  KEY \`idx_variants_product\` (\`product_id\`),\n`;
+  sql += `  KEY \`idx_variants_sku\` (\`sku\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.product_variants && data.product_variants.length > 0) {
+    sql += `REPLACE INTO \`product_variants\` (\`id\`, \`product_id\`, \`sku\`, \`size\`, \`color\`, \`stock_quantity\`, \`price_adjustment\`) VALUES\n`;
+    sql += data.product_variants.map((v: any) =>
+      `(${escapeSqlString(v.id)}, ${escapeSqlString(v.product_id)}, ${escapeSqlString(v.sku)}, ${escapeSqlString(v.size ?? null)}, ${escapeSqlString(v.color ?? null)}, ${escapeSqlNumber(v.stock_quantity, 0)}, ${escapeSqlNumber(v.price_adjustment, 0)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  sql += `-- Table: ready_made_orders\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`ready_made_orders\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`order_number\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`customer_name\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`customer_phone\` VARCHAR(50) NOT NULL,\n`;
+  sql += `  \`status\` VARCHAR(50) NOT NULL DEFAULT 'pending',\n`;
+  sql += `  \`payment_status\` VARCHAR(50) NOT NULL DEFAULT 'pending',\n`;
+  sql += `  \`payment_method\` VARCHAR(50) DEFAULT 'cod',\n`;
+  sql += `  \`subtotal\` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n`;
+  sql += `  \`delivery_charge\` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n`;
+  sql += `  \`discount\` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n`;
+  sql += `  \`total\` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n`;
+  sql += `  \`created_at\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  UNIQUE KEY \`idx_rm_orders_num\` (\`order_number\`),\n`;
+  sql += `  KEY \`idx_rm_orders_phone\` (\`customer_phone\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.ready_made_orders && data.ready_made_orders.length > 0) {
+    sql += `REPLACE INTO \`ready_made_orders\` (\`id\`, \`order_number\`, \`customer_name\`, \`customer_phone\`, \`status\`, \`payment_status\`, \`payment_method\`, \`subtotal\`, \`delivery_charge\`, \`discount\`, \`total\`, \`created_at\`) VALUES\n`;
+    sql += data.ready_made_orders.map((o: any) =>
+      `(${escapeSqlString(o.id)}, ${escapeSqlString(o.order_number)}, ${escapeSqlString(o.customer_name)}, ${escapeSqlString(o.customer_phone)}, ${escapeSqlString(o.status)}, ${escapeSqlString(o.payment_status)}, ${escapeSqlString(o.payment_method)}, ${escapeSqlNumber(o.subtotal, 0)}, ${escapeSqlNumber(o.delivery_charge, 0)}, ${escapeSqlNumber(o.discount, 0)}, ${escapeSqlNumber(o.total, 0)}, ${escapeSqlString(o.created_at)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  sql += `-- Table: coupons\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`coupons\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`code\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`discount_type\` VARCHAR(30) NOT NULL,\n`;
+  sql += `  \`discount_value\` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n`;
+  sql += `  \`min_order_amount\` DECIMAL(10,2) DEFAULT 0.00,\n`;
+  sql += `  \`is_active\` TINYINT(1) DEFAULT 1,\n`;
+  sql += `  UNIQUE KEY \`idx_coupons_code\` (\`code\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.coupons && data.coupons.length > 0) {
+    sql += `REPLACE INTO \`coupons\` (\`id\`, \`code\`, \`discount_type\`, \`discount_value\`, \`min_order_amount\`, \`is_active\`) VALUES\n`;
+    sql += data.coupons.map((cp: any) =>
+      `(${escapeSqlString(cp.id)}, ${escapeSqlString(cp.code)}, ${escapeSqlString(cp.discount_type)}, ${escapeSqlNumber(cp.discount_value, 0)}, ${escapeSqlNumber(cp.min_order_amount, 0)}, ${cp.is_active === false ? 0 : 1})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  sql += `-- Table: expenses\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`expenses\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`title\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`category\` VARCHAR(80) NOT NULL,\n`;
+  sql += `  \`amount\` DECIMAL(10,2) NOT NULL DEFAULT 0.00,\n`;
+  sql += `  \`date\` VARCHAR(50) NOT NULL,\n`;
+  sql += `  \`notes\` TEXT DEFAULT NULL,\n`;
+  sql += `  \`recordedBy\` VARCHAR(100) DEFAULT NULL\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.expenses && data.expenses.length > 0) {
+    sql += `REPLACE INTO \`expenses\` (\`id\`, \`title\`, \`category\`, \`amount\`, \`date\`, \`notes\`, \`recordedBy\`) VALUES\n`;
+    sql += data.expenses.map((ex: any) =>
+      `(${escapeSqlString(ex.id)}, ${escapeSqlString(ex.title)}, ${escapeSqlString(ex.category)}, ${escapeSqlNumber(ex.amount, 0)}, ${escapeSqlString(ex.date)}, ${escapeSqlString(ex.notes ?? null)}, ${escapeSqlString(ex.recordedBy ?? null)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
+  sql += `-- Table: contact_inquiries\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`contact_inquiries\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`ticketNumber\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`name\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`phone\` VARCHAR(50) NOT NULL,\n`;
+  sql += `  \`email\` VARCHAR(255) DEFAULT NULL,\n`;
+  sql += `  \`subject\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`message\` TEXT NOT NULL,\n`;
+  sql += `  \`status\` VARCHAR(30) NOT NULL DEFAULT 'new',\n`;
+  sql += `  \`createdAt\` VARCHAR(100) NOT NULL\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.contactInquiries && data.contactInquiries.length > 0) {
+    sql += `REPLACE INTO \`contact_inquiries\` (\`id\`, \`ticketNumber\`, \`name\`, \`phone\`, \`email\`, \`subject\`, \`message\`, \`status\`, \`createdAt\`) VALUES\n`;
+    sql += data.contactInquiries.map((inq: any) =>
+      `(${escapeSqlString(inq.id)}, ${escapeSqlString(inq.ticketNumber)}, ${escapeSqlString(inq.name)}, ${escapeSqlString(inq.phone)}, ${escapeSqlString(inq.email ?? null)}, ${escapeSqlString(inq.subject)}, ${escapeSqlString(inq.message)}, ${escapeSqlString(inq.status)}, ${escapeSqlString(inq.createdAt)})`
     ).join(',\n') + `;\n\n`;
   }
 

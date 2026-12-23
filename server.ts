@@ -17,6 +17,7 @@ import { productLibrariesRouter } from './server/routes/productLibraries';
 import { mapsRouter } from './server/routes/maps';
 import { contactRouter } from './server/routes/contact';
 import { db } from './server/db';
+import { loadEnvFileIfPresent } from './server/lib/mysqlStorage';
 import {
   securityHeadersMiddleware,
   sanitizationMiddleware,
@@ -28,7 +29,12 @@ import {
 import { getPublicShopSettings } from './server/lib/smsTemplates';
 import { stripPublicFabricCosts } from './server/lib/costAccounting';
 
+loadEnvFileIfPresent();
+
 async function startServer() {
+  // Initialize Hostinger MySQL connection (or stay on local JSON when DB_* vars are unset)
+  await db.init();
+
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
@@ -58,10 +64,12 @@ async function startServer() {
 
   // Health check endpoint
   app.get('/api/health', (req, res) => {
+    const storage = db.getStorageStatus();
     res.json({
       status: 'ok',
       service: 'Digital Dorji Bespoke Tailoring Atelier API',
       version: '2.0.0-production',
+      storage: storage.mode,
       timestamp: new Date().toISOString()
     });
   });
@@ -171,6 +179,7 @@ async function startServer() {
         res.setHeader('Vary', 'Accept');
       } else if (filePath.includes(`${path.sep}uploads${path.sep}`)) {
         res.setHeader('Cache-Control', 'public, max-age=604800');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
       }
     }
   }));
@@ -241,6 +250,21 @@ async function startServer() {
   server.on('error', (err) => {
     console.error('HTTP Server error:', err);
   });
+
+  const handleGracefulShutdown = async (signal: string) => {
+    console.log(`Received ${signal}, flushing database writes and shutting down...`);
+    try {
+      await db.close();
+    } catch (err) {
+      console.error('Error closing database pool:', err);
+    }
+    server.close(() => {
+      process.exit(0);
+    });
+  };
+
+  process.once('SIGTERM', () => { void handleGracefulShutdown('SIGTERM'); });
+  process.once('SIGINT', () => { void handleGracefulShutdown('SIGINT'); });
 }
 
 process.on('uncaughtException', (err) => {

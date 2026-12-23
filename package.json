@@ -27,6 +27,7 @@
     "compression": "^1.8.2",
     "express": "^4.22.3",
     "lucide-react": "^0.546.0",
+    "mysql2": "^3.27.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1",
     "recharts": "^3.10.1",

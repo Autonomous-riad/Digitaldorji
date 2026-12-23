@@ -1,6 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { GARMENTS_DATA } from '../src/data/garments';
+import { mysqlStorage, StorageStatus } from './lib/mysqlStorage';
 import { DIGITAL_FABRICS_DATA } from '../src/data/fabrics';
 import {
   ReadyMadeCategory,
@@ -538,11 +540,104 @@ const INITIAL_DB: DatabaseSchema = {
   product_libraries: buildDefaultProductLibraries()
 };
 
+function hashSeedPassword(plainPassword: string): string {
+  if (plainPassword.startsWith('scrypt$')) return plainPassword;
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedKey = crypto.scryptSync(plainPassword, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derivedKey}`;
+}
+
 class Database {
   private data: DatabaseSchema;
+  private initialized = false;
 
   constructor() {
     this.data = this.loadData();
+  }
+
+  /**
+   * Connects to Hostinger MySQL when DB_* or DATABASE_URL env vars are configured.
+   * Hydrates live state from MySQL (or seeds an empty MySQL database on first boot).
+   */
+  public async init(): Promise<void> {
+    if (this.initialized) return;
+    this.initialized = true;
+
+    const connected = await mysqlStorage.connect();
+    if (connected) {
+      const mysqlData = await mysqlStorage.loadAllCollections();
+      if (mysqlData) {
+        const { merged } = this.normalizeData(mysqlData);
+        this.applyAdminEnvOverrides(merged);
+        this.data = merged;
+        // Persist any one-time schema backfills or env admin overrides back to MySQL
+        await mysqlStorage.enqueueSave(this.data as unknown as Record<string, unknown>);
+      } else {
+        // Brand-new Hostinger database: seed all 33 collections from current initial/local state
+        this.applyAdminEnvOverrides(this.data);
+        await mysqlStorage.enqueueSave(this.data as unknown as Record<string, unknown>, true);
+        console.log('Seeded empty Hostinger MySQL database with initial collections.');
+      }
+    } else {
+      const changed = this.applyAdminEnvOverrides(this.data);
+      if (changed) {
+        this.saveData(this.data);
+      }
+    }
+  }
+
+  public getStorageStatus(): StorageStatus {
+    return mysqlStorage.getStatus();
+  }
+
+  public async flush(): Promise<void> {
+    await mysqlStorage.flush();
+  }
+
+  public async close(): Promise<void> {
+    await mysqlStorage.close();
+  }
+
+  private applyAdminEnvOverrides(data: DatabaseSchema): boolean {
+    const envEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    const envPassword = (process.env.ADMIN_PASSWORD || '').trim();
+    if (!envEmail && !envPassword) return false;
+
+    if (!Array.isArray(data.users)) data.users = [];
+    let adminUser = data.users.find((u) => u.role === 'admin');
+    if (!adminUser && INITIAL_DB.users[0]) {
+      adminUser = { ...INITIAL_DB.users[0] };
+      data.users.unshift(adminUser);
+    }
+    if (!adminUser) return false;
+
+    let changed = false;
+    if (envEmail && adminUser.email.toLowerCase() !== envEmail) {
+      adminUser.email = envEmail;
+      changed = true;
+    }
+    if (envPassword) {
+      // Only re-hash when stored password is not already a matching scrypt hash
+      const stored = adminUser.password || '';
+      let alreadyMatches = false;
+      if (stored.startsWith('scrypt$')) {
+        const parts = stored.split('$');
+        if (parts.length === 3) {
+          try {
+            const derived = crypto.scryptSync(envPassword, parts[1], 64);
+            const expected = Buffer.from(parts[2], 'hex');
+            alreadyMatches = derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+          } catch {
+            alreadyMatches = false;
+          }
+        }
+      }
+      if (!alreadyMatches) {
+        adminUser.password = hashSeedPassword(envPassword);
+        changed = true;
+      }
+    }
+    return changed;
   }
 
   private loadData(): DatabaseSchema {
@@ -550,6 +645,20 @@ class Database {
       if (fs.existsSync(DB_FILE_PATH)) {
         const fileContent = fs.readFileSync(DB_FILE_PATH, 'utf-8');
         const parsed = JSON.parse(fileContent);
+        const { merged, accessoriesBackfilled } = this.normalizeData(parsed);
+        if (accessoriesBackfilled) {
+          this.saveData(merged);
+        }
+        return merged;
+      }
+    } catch (err) {
+      console.warn('Failed to load existing DB file, initializing with defaults:', err);
+    }
+    this.saveData(INITIAL_DB);
+    return INITIAL_DB;
+  }
+
+  private normalizeData(parsed: any): { merged: DatabaseSchema; accessoriesBackfilled: boolean } {
         // Guarantee backwards compatibility while respecting empty operational tables (never auto-re-seed deleted demo records)
         const merged: DatabaseSchema = {
           ...INITIAL_DB,
@@ -787,33 +896,30 @@ class Database {
           accessoriesBackfilled = true;
         }
 
-        if (accessoriesBackfilled) {
-          this.saveData(merged);
-        }
-
-        return merged;
-      }
-    } catch (err) {
-      console.warn('Failed to load existing DB file, initializing with defaults:', err);
-    }
-    this.saveData(INITIAL_DB);
-    return INITIAL_DB;
+        return { merged, accessoriesBackfilled };
   }
 
   private isSaving = false;
   private pendingSave = false;
 
   private saveData(data: DatabaseSchema) {
-    if (this.isSaving) {
-      this.pendingSave = true;
-      return;
-    }
-    this.isSaving = true;
     // Prune expired sessions before serializing
     if (Array.isArray(data.sessions)) {
       const now = Date.now();
       data.sessions = data.sessions.filter((s: any) => s && s.expiresAt > now);
     }
+
+    // When Hostinger MySQL is connected, persist changed collections directly to MySQL
+    if (mysqlStorage.isConnected()) {
+      void mysqlStorage.enqueueSave(data as unknown as Record<string, unknown>);
+      return;
+    }
+
+    if (this.isSaving) {
+      this.pendingSave = true;
+      return;
+    }
+    this.isSaving = true;
     const payload = JSON.stringify(data, null, 2);
     const tmpPath = `${DB_FILE_PATH}.tmp`;
     fs.promises.writeFile(tmpPath, payload, 'utf-8')
