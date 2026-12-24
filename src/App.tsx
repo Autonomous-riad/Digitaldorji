@@ -69,6 +69,7 @@ const AdminPickups = lazyNamed(() => import('./components/admin/AdminPickups'), 
 const AdminProduction = lazyNamed(() => import('./components/admin/AdminProduction'), 'AdminProduction');
 const AdminDelivery = lazyNamed(() => import('./components/admin/AdminDelivery'), 'AdminDelivery');
 const AdminLogistics = lazyNamed(() => import('./components/admin/AdminLogistics'), 'AdminLogistics');
+const AdminAlterations = lazyNamed(() => import('./components/admin/AdminAlterations'), 'AdminAlterations');
 const ProductStudio = lazyNamed(() => import('./components/admin/ProductStudio'), 'ProductStudio');
 const AdminStaff = lazyNamed(() => import('./components/admin/AdminStaff'), 'AdminStaff');
 const AdminSettings = lazyNamed(() => import('./components/admin/AdminSettings'), 'AdminSettings');
@@ -317,6 +318,7 @@ const AppRouterContent: React.FC = () => {
       if (staffPath === '/staff/dashboard') return <StaffDashboard />;
       if (staffPath === '/staff/local-logistics' || staffPath === '/staff/pickups' || staffPath === '/staff/delivery') return <StaffLocalLogistics />;
       if (staffPath === '/staff/orders' || staffPath.startsWith('/staff/orders/')) return <AdminOrders />;
+      if (staffPath === '/staff/alterations') return <AdminAlterations />;
       if (staffPath === '/staff/production') return <AdminProduction />;
       if (staffPath === '/staff/products' || staffPath === '/staff/ready-made' || staffPath === '/staff/catalog') return <ProductStudio />;
       if (staffPath === '/staff/customers') return <AdminCustomers />;
@@ -362,6 +364,7 @@ const AppRouterContent: React.FC = () => {
     const renderAdminPage = () => {
       if (adminPath === '/admin' || adminPath === '/admin/dashboard') return <AdminDashboard />;
       if (adminPath === '/admin/orders' || adminPath.startsWith('/admin/orders/')) return <AdminOrders />;
+      if (adminPath === '/admin/alterations') return <AdminAlterations />;
       if (adminPath === '/admin/customers' || adminPath === '/admin/measurements') return <AdminCustomers />;
       if (adminPath === '/admin/production') return <AdminProduction />;
       if (adminPath === '/admin/logistics' || adminPath === '/admin/pickups' || adminPath === '/admin/delivery') return <AdminLogistics />;

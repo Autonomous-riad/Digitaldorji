@@ -16,6 +16,7 @@ import readyMadeRouter from './server/routes/readyMade';
 import { productLibrariesRouter } from './server/routes/productLibraries';
 import { mapsRouter } from './server/routes/maps';
 import { contactRouter } from './server/routes/contact';
+import { alterationsRouter } from './server/routes/alterations';
 import { db } from './server/db';
 import { loadEnvFileIfPresent } from './server/lib/mysqlStorage';
 import {
@@ -107,8 +108,10 @@ async function startServer() {
   app.post('/api/ready-made/orders', orderPlacementRateLimiter);
   app.use('/api/orders/track', orderTrackRateLimiter);
   app.post('/api/contact', orderPlacementRateLimiter);
+  app.post('/api/alterations/request', orderPlacementRateLimiter);
 
   app.use('/api/orders', ordersRouter);
+  app.use('/api/alterations', alterationsRouter);
   app.use('/api/payment', paymentRouter);
   app.use('/api/customer', customerRouter);
   app.use('/api/admin', adminRouter);

@@ -42,6 +42,14 @@ export const AdminOrdersHubBar: React.FC = () => {
           labelBn: 'পিকআপ ও ডেলিভারি'
         },
         {
+          id: 'alterations',
+          path: '/admin/alterations',
+          matchPaths: ['/admin/alterations'],
+          icon: Scissors,
+          labelEn: 'Alterations',
+          labelBn: 'অলটারেশন'
+        },
+        {
           id: 'customers',
           path: '/admin/customers',
           matchPaths: ['/admin/customers', '/admin/measurements'],

@@ -986,6 +986,37 @@ function generateHostingerSqlDump(): string {
     ).join(',\n') + `;\n\n`;
   }
 
+  sql += `-- Table: alteration_requests\n`;
+  sql += `CREATE TABLE IF NOT EXISTS \`alteration_requests\` (\n`;
+  sql += `  \`id\` VARCHAR(100) NOT NULL PRIMARY KEY,\n`;
+  sql += `  \`ticketNumber\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`orderId\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`orderNumber\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`customerId\` VARCHAR(100) DEFAULT NULL,\n`;
+  sql += `  \`customerName\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`customerPhone\` VARCHAR(50) NOT NULL,\n`;
+  sql += `  \`garmentName\` VARCHAR(255) NOT NULL,\n`;
+  sql += `  \`issues\` LONGTEXT NOT NULL,\n`;
+  sql += `  \`note\` TEXT DEFAULT NULL,\n`;
+  sql += `  \`photoUrls\` LONGTEXT DEFAULT NULL,\n`;
+  sql += `  \`pickupAddress\` TEXT DEFAULT NULL,\n`;
+  sql += `  \`status\` VARCHAR(50) NOT NULL DEFAULT 'requested',\n`;
+  sql += `  \`assignedRiderId\` VARCHAR(100) DEFAULT NULL,\n`;
+  sql += `  \`assignedRiderName\` VARCHAR(255) DEFAULT NULL,\n`;
+  sql += `  \`createdAt\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  \`updatedAt\` VARCHAR(100) NOT NULL,\n`;
+  sql += `  UNIQUE KEY \`idx_alt_ticket\` (\`ticketNumber\`),\n`;
+  sql += `  KEY \`idx_alt_order\` (\`orderNumber\`),\n`;
+  sql += `  KEY \`idx_alt_status\` (\`status\`)\n`;
+  sql += `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;\n\n`;
+
+  if (data.alteration_requests && data.alteration_requests.length > 0) {
+    sql += `REPLACE INTO \`alteration_requests\` (\`id\`, \`ticketNumber\`, \`orderId\`, \`orderNumber\`, \`customerId\`, \`customerName\`, \`customerPhone\`, \`garmentName\`, \`issues\`, \`note\`, \`photoUrls\`, \`pickupAddress\`, \`status\`, \`assignedRiderId\`, \`assignedRiderName\`, \`createdAt\`, \`updatedAt\`) VALUES\n`;
+    sql += data.alteration_requests.map((ar: any) =>
+      `(${escapeSqlString(ar.id)}, ${escapeSqlString(ar.ticketNumber)}, ${escapeSqlString(ar.orderId)}, ${escapeSqlString(ar.orderNumber)}, ${escapeSqlString(ar.customerId ?? null)}, ${escapeSqlString(ar.customerName)}, ${escapeSqlString(ar.customerPhone)}, ${escapeSqlString(ar.garmentName)}, ${escapeSqlString(ar.issues || [])}, ${escapeSqlString(ar.note || '')}, ${escapeSqlString(ar.photoUrls || [])}, ${escapeSqlString(ar.pickupAddress || '')}, ${escapeSqlString(ar.status)}, ${escapeSqlString(ar.assignedRiderId ?? null)}, ${escapeSqlString(ar.assignedRiderName ?? null)}, ${escapeSqlString(ar.createdAt)}, ${escapeSqlString(ar.updatedAt)})`
+    ).join(',\n') + `;\n\n`;
+  }
+
   sql += `SET FOREIGN_KEY_CHECKS = 1;\n`;
   sql += `-- ==============================================================================\n`;
   sql += `-- Hostinger MySQL Import Ready. Run in Hostinger phpMyAdmin -> SQL tab.\n`;

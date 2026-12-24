@@ -1,11 +1,27 @@
 import React from 'react';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { RefreshCw, CheckCircle2, ShieldAlert, HeartHandshake, ArrowLeft } from 'lucide-react';
+import { RefreshCw, CheckCircle2, ShieldAlert, HeartHandshake, ArrowLeft, MessageCircle } from 'lucide-react';
 
 export const RefundPolicy: React.FC = () => {
-  const { t } = useTailor();
-  const { goBack, canGoBack } = useRouter();
+  const { t, shopSettings } = useTailor();
+  const { goBack, canGoBack, navigate } = useRouter();
+
+  const rawContact = (shopSettings?.whatsappNumber || shopSettings?.hotline || '+8801700824567').trim();
+  const digitsOnly = rawContact.replace(/[^\d]/g, '');
+  const waPhone = digitsOnly.startsWith('0')
+    ? `88${digitsOnly}`
+    : digitsOnly.startsWith('880')
+    ? digitsOnly
+    : digitsOnly.length === 10
+    ? `880${digitsOnly}`
+    : '8801700824567';
+  const waHref = `https://wa.me/${waPhone}?text=${encodeURIComponent(
+    t(
+      'Hello Digital Dorji, I have a question about a 7-day free alteration for my custom tailoring order.',
+      'হ্যালো ডিজিটাল দর্জি, আমার কাস্টম টেইলারিং অর্ডারের ৭ দিনের ফ্রি অলটারেশন সম্পর্কে জানতে চাই।'
+    )
+  )}`;
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12">
@@ -24,7 +40,7 @@ export const RefundPolicy: React.FC = () => {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-purple-950">
-              {t('Refund & Alteration Policy', 'রিফান্ড ও অলটারেশন নীতিমালা')}
+              {t('Alteration & Fit Guarantee Policy', 'অলটারেশন ও ফিটিং নীতিমালা')}
             </h1>
             <p className="text-xs text-purple-950/60 mt-1">
               {t('100% Fit Guarantee & Bangladesh Consumer Rights Protection Act 2009 Compliant', '১০০% ফিটিং নিশ্চয়তা ও ভোক্তা অধিকার সংরক্ষণ আইন ২০০৯ অনুসারে প্রযোজ্য')}
@@ -40,8 +56,14 @@ export const RefundPolicy: React.FC = () => {
             </h2>
             <p>
               {t(
-                'We take extreme pride in master craftsmanship. If your delivered garment requires fitting adjustments (tightening, loosening, hem adjustment, or sleeve alignment), we provide 100% free doorstep pickup and re-alteration within 7 days of delivery.',
-                'আমাদের কারিগরদের কাটিংয়ে আমরা সম্পূর্ণ আস্থাশীল। ডেলিভারির পর পোশাকে যেকোনো ধরনের মাপ বা ফিটিং সমন্বয়ের প্রয়োজন হলে ডেলিভারির ৭ দিনের মধ্যে আমাদের রাইডার সম্পূর্ণ বিনামূল্যে আপনার বাসা থেকে পোশাক সংগ্রহ করে রি-অলটারেশন করে পৌঁছে দেবে।'
+                'We take extreme pride in master craftsmanship. For delivered custom tailoring orders (both customer-provided fabric and shop fabric), if your garment requires fitting adjustments such as tightening, loosening, hem adjustment, or sleeve alignment, we provide 100% free doorstep pickup and re-alteration within 7 days of delivery.',
+                'আমাদের কারিগরদের কাটিংয়ে আমরা সম্পূর্ণ আস্থাশীল। ডেলিভারিকৃত কাস্টম টেইলারিং অর্ডারের (গ্রাহকের নিজস্ব কাপড় ও শপ ফ্যাব্রিক উভয়ই) ক্ষেত্রে মাপ বা ফিটিং সমন্বয়ের প্রয়োজন হলে ডেলিভারির ৭ দিনের মধ্যে আমাদের রাইডার সম্পূর্ণ বিনামূল্যে বাসা থেকে পোশাক সংগ্রহ করে রি-অলটারেশন করে পৌঁছে দেবে।'
+              )}
+            </p>
+            <p className="text-xs text-purple-950/65">
+              {t(
+                'Note: The 7-day free alteration request applies to custom tailoring orders only. Ready-made garments and accessories are excluded.',
+                'দ্রষ্টব্য: ৭ দিনের ফ্রি অলটারেশন সুবিধা শুধুমাত্র কাস্টম টেইলারিং অর্ডারের জন্য প্রযোজ্য। রেডিমেড পোশাক ও অ্যাক্সেসরিজ এর আওতাভুক্ত নয়।'
               )}
             </p>
           </section>
@@ -63,17 +85,36 @@ export const RefundPolicy: React.FC = () => {
             </ul>
           </section>
 
-          <section className="space-y-2">
+          <section className="space-y-3">
             <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <HeartHandshake className="w-4 h-4 text-orange-600" />
-              {t('3. How to Request an Alteration or Refund', '৩. যেভাবে রিফান্ড বা অলটারেশনের আবেদন করবেন')}
+              {t('3. How to Request an Alteration', '৩. যেভাবে অলটারেশনের আবেদন করবেন')}
             </h2>
             <p>
               {t(
-                'Simply open your /account or /track-orders page and click "Request Alteration", or message our WhatsApp Helpline at +880 1711-002233 with your order number (e.g. DB-2026-9812). Our team will dispatch a pickup rider within 24 hours.',
-                'আপনার /account অথবা ট্র্যাকিং পেইজে গিয়ে "Request Alteration" বাটনে ক্লিক করুন, অথবা আপনার অর্ডার নম্বর লিখে আমাদের হোয়াটসঅ্যাপ নম্বরে (+880 1711-002233) মেসেজ দিন। ২৪ ঘণ্টার মধ্যে রাইডার পাঠানো হবে।'
+                `Open your Account (/account) or Order Tracking (/track-orders) page within 7 days of delivery and click "Request Alteration" on your custom tailoring order to select fit issues, add tailor notes, and upload optional photos. You can also message our WhatsApp Helpline at ${rawContact} with your order number. Our team will dispatch a pickup rider within 24 hours.`,
+                `ডেলিভারির ৭ দিনের মধ্যে আপনার অ্যাকাউন্ট (/account) অথবা অর্ডার ট্র্যাকিং (/track-orders) পেইজে গিয়ে কাস্টম টেইলারিং অর্ডারের পাশে "Request Alteration" বাটনে ক্লিক করুন। সেখানে ফিটিং সমস্যা নির্বাচন, নোট এবং ঐচ্ছিক ছবি যুক্ত করতে পারবেন। চাইলে আপনার অর্ডার নম্বরসহ আমাদের হোয়াটসঅ্যাপ নম্বরে (${rawContact}) মেসেজ দিতে পারেন। ২৪ ঘণ্টার মধ্যে রাইডার পাঠানো হবে।`
               )}
             </p>
+            <div className="flex flex-wrap items-center gap-2.5 pt-1 not-prose">
+              <button
+                type="button"
+                onClick={() => navigate('/track-orders')}
+                className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>{t('Track Order & Request Alteration', 'অর্ডার ট্র্যাক ও অলটারেশন আবেদন')}</span>
+              </button>
+              <a
+                href={waHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 bg-[#ECFDF5] hover:bg-[#D1FAE5] text-[#065F46] border border-[#A7F3D0] text-xs font-semibold rounded-xl transition-colors"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>{t(`WhatsApp (${rawContact})`, `হোয়াটসঅ্যাপ (${rawContact})`)}</span>
+              </a>
+            </div>
           </section>
         </div>
       </div>

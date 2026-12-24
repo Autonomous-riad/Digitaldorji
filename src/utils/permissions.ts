@@ -185,7 +185,8 @@ export function canAccessRoute(
     cleanPath.startsWith('/admin/delivery') ||
     cleanPath.startsWith('/admin/pickups') ||
     cleanPath.startsWith('/admin/measurements') ||
-    cleanPath.startsWith('/admin/payments')
+    cleanPath.startsWith('/admin/payments') ||
+    cleanPath.startsWith('/admin/alterations')
   ) {
     return hasPermission(user, 'orders', 'view');
   }
@@ -234,7 +235,8 @@ export function canAccessStaffRoute(
   if (
     cleanPath.startsWith('/staff/local-logistics') ||
     cleanPath.startsWith('/staff/pickups') ||
-    cleanPath.startsWith('/staff/delivery')
+    cleanPath.startsWith('/staff/delivery') ||
+    cleanPath.startsWith('/staff/alterations')
   ) {
     return isDelivery || hasPermission(user, 'orders', 'view');
   }

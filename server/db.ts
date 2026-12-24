@@ -40,6 +40,7 @@ import {
   DEFAULT_ADVANCE_PAYMENT_RULES,
   resolveAdvancePaymentRules,
 } from '../src/utils/shopFabricAdvance';
+import type { AlterationRequest } from '../src/utils/alterationRules';
 
 export interface UserPermissions {
   canFollowUpOrders: boolean;
@@ -348,6 +349,7 @@ export interface DatabaseSchema {
   inventory_transactions: InventoryTransaction[];
   coupons: Coupon[];
   product_libraries?: ProductLibraries;
+  alteration_requests?: AlterationRequest[];
 }
 
 const DB_FILE_PATH = path.join(process.cwd(), 'data_db.json');
@@ -537,7 +539,8 @@ const INITIAL_DB: DatabaseSchema = {
   inventory_transactions: [],
   coupons: INITIAL_COUPONS,
   expenses: [],
-  product_libraries: buildDefaultProductLibraries()
+  product_libraries: buildDefaultProductLibraries(),
+  alteration_requests: []
 };
 
 function hashSeedPassword(plainPassword: string): string {
@@ -691,6 +694,7 @@ class Database {
           inventory_transactions: Array.isArray(parsed.inventory_transactions) ? parsed.inventory_transactions : [],
           coupons: Array.isArray(parsed.coupons) ? parsed.coupons : INITIAL_DB.coupons,
           expenses: Array.isArray(parsed.expenses) ? parsed.expenses : [],
+          alteration_requests: Array.isArray(parsed.alteration_requests) ? parsed.alteration_requests : [],
           product_libraries:
             parsed.product_libraries &&
             Array.isArray(parsed.product_libraries.categories) &&

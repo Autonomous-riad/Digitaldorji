@@ -3,7 +3,7 @@ import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
 import { useRouter } from '../context/RouterContext';
 import { OrderStage, TailorOrder } from '../types/tailor';
-import { customerApi, getStoredToken, ordersApi } from '../services/api';
+import { customerApi, getStoredToken, ordersApi, alterationsApi } from '../services/api';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { normalizeCanonicalStage, getStageMeta } from '../utils/orderStageMeta';
 import { getLogisticsStatusMeta } from '../utils/googleMapsLinks';
@@ -18,7 +18,15 @@ import { formatBDT, toBengaliNumerals } from '../utils/currency';
 import { Analytics } from '../utils/analytics';
 import { saveRecentGuestOrder } from '../utils/guestOrders';
 import { evaluateCustomerCancelEligibility } from '../utils/orderCancelRules';
+import {
+  AlterationRequest,
+  buildAlterationWhatsAppUrl,
+  evaluateAlterationEligibility,
+  getAlterationIssueLabel,
+  getAlterationStageMeta,
+} from '../utils/alterationRules';
 import { CancelOrderModal } from './common/CancelOrderModal';
+import { RequestAlterationModal } from './common/RequestAlterationModal';
 import { toast } from 'sonner';
 import {
   Truck,
@@ -130,6 +138,8 @@ export const OrderTracker: React.FC = () => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [isRetryingPayment, setIsRetryingPayment] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [alterationModalOpen, setAlterationModalOpen] = useState(false);
+  const [orderAlterations, setOrderAlterations] = useState<AlterationRequest[]>([]);
 
   // Mobile compact timeline & collapsible section states
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({});
@@ -933,6 +943,43 @@ export const OrderTracker: React.FC = () => {
     currentOrder && !isDemoOrder && !isStaffOrAdmin && cancelEligibility?.canCancel
   );
 
+  // Load alteration tickets for the currently viewed custom tailoring order
+  useEffect(() => {
+    let active = true;
+    const orderNum = currentOrder?.orderNumber;
+    if (!orderNum || isDemoOrder) {
+      setOrderAlterations([]);
+      return;
+    }
+    const phoneForLookup =
+      searchPhone ||
+      currentOrder.customerPhone ||
+      currentOrder.pickupAddress?.phone ||
+      user?.phone ||
+      '';
+    alterationsApi
+      .getByOrder(orderNum, phoneForLookup)
+      .then((res) => {
+        if (active && Array.isArray(res?.requests)) {
+          setOrderAlterations(res.requests);
+        }
+      })
+      .catch(() => {
+        if (active) setOrderAlterations([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentOrder?.orderNumber, currentOrder?.currentStage, searchPhone, user?.phone, isDemoOrder]);
+
+  const alterationEligibility = useMemo(
+    () => (currentOrder ? evaluateAlterationEligibility(currentOrder, orderAlterations) : null),
+    [currentOrder, orderAlterations]
+  );
+  const canRequestAlteration = Boolean(
+    currentOrder && !isDemoOrder && !isStaffOrAdmin && alterationEligibility?.eligible
+  );
+
   const handleConfirmOrderCancel = async (reason: string) => {
     if (!currentOrder) return;
     const phoneForCancel =
@@ -1266,6 +1313,16 @@ export const OrderTracker: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {canRequestAlteration && (
+                  <button
+                    type="button"
+                    onClick={() => setAlterationModalOpen(true)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    <span>{t('Request Alteration', 'অলটারেশন আবেদন')}</span>
+                  </button>
+                )}
                 {canCustomerCancel && (
                   <button
                     type="button"
@@ -1287,6 +1344,77 @@ export const OrderTracker: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {/* 7-Day Free Alteration Status Panel (Delivered Custom Tailoring Orders) */}
+            {currentOrder &&
+              !isDemoOrder &&
+              alterationEligibility &&
+              alterationEligibility.reasonCode !== 'NOT_TAILORING' &&
+              alterationEligibility.reasonCode !== 'NOT_DELIVERED' && (() => {
+                const latestAlt = orderAlterations[0];
+                const shopWa = shopSettings?.whatsappNumber || shopSettings?.hotline || shopHelplineNumber;
+                const altWaUrl = buildAlterationWhatsAppUrl(shopWa, {
+                  orderNumber: currentOrder.orderNumber,
+                  garmentName: t(
+                    currentOrder.garment?.nameEn || 'Custom Garment',
+                    currentOrder.garment?.nameBn || currentOrder.garment?.nameEn || 'কাস্টম পোশাক'
+                  ),
+                  issues: latestAlt?.issues,
+                  lang,
+                  isExpired: alterationEligibility.reasonCode === 'WINDOW_EXPIRED',
+                });
+
+                return (
+                  <div className="pt-2.5 border-t border-[#DCE0E6] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    {latestAlt ? (
+                      <div className="space-y-0.5 text-[#334155]">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span className="font-bold text-[#0F172A] tabular-nums">
+                            {latestAlt.ticketNumber}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className={`font-semibold ${getAlterationStageMeta(latestAlt.status).toneClass}`}>
+                            {t(
+                              getAlterationStageMeta(latestAlt.status).labelEn,
+                              getAlterationStageMeta(latestAlt.status).labelBn
+                            )}
+                          </span>
+                          {latestAlt.assignedRiderName && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {t(`Rider: ${latestAlt.assignedRiderName}`, `রাইডার: ${latestAlt.assignedRiderName}`)}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        {latestAlt.issues?.length > 0 && (
+                          <p className="text-[11px] text-[#475569]">
+                            {latestAlt.issues.map((k) => getAlterationIssueLabel(k, lang)).join(' · ')}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <span className={alterationEligibility.eligible ? 'font-medium text-[#0F172A]' : 'text-[#64748B]'}>
+                        {t(alterationEligibility.messageEn, alterationEligibility.messageBn)}
+                      </span>
+                    )}
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      {altWaUrl && (
+                        <a
+                          href={altWaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:underline whitespace-nowrap"
+                        >
+                          <span>{t('WhatsApp Tailor', 'হোয়াটসঅ্যাপে যোগাযোগ')}</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
             {/* 1-Row Quick Summary Strip (Current Status · Est. Delivery · Balance/Paid) */}
             <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-[#DCE0E6]">
@@ -2191,6 +2319,33 @@ export const OrderTracker: React.FC = () => {
           paidAmount={paymentInfo?.paidAmount}
           lang={lang}
           onConfirmCancel={handleConfirmOrderCancel}
+        />
+      )}
+
+      {currentOrder && (
+        <RequestAlterationModal
+          isOpen={alterationModalOpen}
+          onClose={() => setAlterationModalOpen(false)}
+          order={currentOrder}
+          lang={lang}
+          isAuthenticatedCustomer={Boolean(user && user.role === 'customer')}
+          guestPhone={
+            searchPhone ||
+            currentOrder.customerPhone ||
+            currentOrder.pickupAddress?.phone ||
+            ''
+          }
+          shopWhatsappPhone={shopSettings?.whatsappNumber || shopSettings?.hotline || shopHelplineNumber}
+          daysRemaining={alterationEligibility?.daysRemaining}
+          onSubmitted={(created) => {
+            setOrderAlterations((prev) => [created, ...prev]);
+            toast.success(
+              t(
+                `Alteration request ${created.ticketNumber} submitted!`,
+                `অলটারেশন আবেদন ${created.ticketNumber} সফলভাবে জমা হয়েছে!`
+              )
+            );
+          }}
         />
       )}
     </div>

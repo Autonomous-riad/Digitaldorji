@@ -24,6 +24,11 @@ import { uploadRouter } from '../server/routes/upload';
 import { mapsRouter } from '../server/routes/maps';
 import { seoRouter } from '../server/routes/seo';
 import { contactRouter } from '../server/routes/contact';
+import { alterationsRouter } from '../server/routes/alterations';
+import {
+  evaluateAlterationEligibility,
+  isCustomTailoringOrder,
+} from '../src/utils/alterationRules';
 import {
   isPointInsideBangladesh,
   resolveBangladeshLocationFromPin,
@@ -116,6 +121,7 @@ async function runTests() {
   app.use('/api/upload', uploadRouter);
   app.use('/api/maps', mapsRouter);
   app.use('/api/contact', contactRouter);
+  app.use('/api/alterations', alterationsRouter);
   app.use('/', seoRouter);
 
   // Helper for internal requests
@@ -5230,6 +5236,217 @@ async function runTests() {
         assert(false, 'Found active in-stock Clothes and Accessories variants for mixed checkout test');
       }
     }
+
+    // =========================================================================
+    // 21. 7-DAY FREE ALTERATION WORKFLOW (CUSTOM TAILORING ORDERS ONLY)
+    // =========================================================================
+    console.log('\n📋 Section 21: 7-Day Free Alteration Workflow (Custom Tailoring Only)');
+
+    const nowMs = Date.now();
+    const twoDaysAgoIso = new Date(nowMs - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const nineDaysAgoIso = new Date(nowMs - 9 * 24 * 60 * 60 * 1000).toISOString();
+
+    const altCustomRecentOrder: any = {
+      id: 'ord-alt-test-recent',
+      orderNumber: 'DD-ALT-TEST-01',
+      customerName: 'Alteration Test Buyer',
+      customerPhone: '01788112233',
+      currentStage: 'delivered',
+      status: 'delivered',
+      deliveredAt: twoDaysAgoIso,
+      orderType: 'custom_tailoring',
+      garment: { id: 'g-panjabi', nameEn: 'Panjabi', nameBn: 'পাঞ্জাবি' },
+      fabricDetails: { fabricSource: 'customer_fabric' },
+      pickupAddress: { streetAddress: 'House 10, Oxygen Mor', area: 'Oxygen Mor', district: 'Chattogram' },
+      statusHistory: [{ status: 'delivered', timestamp: twoDaysAgoIso }],
+    };
+
+    const altCustomExpiredOrder: any = {
+      ...altCustomRecentOrder,
+      id: 'ord-alt-test-expired',
+      orderNumber: 'DD-ALT-TEST-02',
+      deliveredAt: nineDaysAgoIso,
+      statusHistory: [{ status: 'delivered', timestamp: nineDaysAgoIso }],
+    };
+
+    const altCustomPendingOrder: any = {
+      ...altCustomRecentOrder,
+      id: 'ord-alt-test-pending',
+      orderNumber: 'DD-ALT-TEST-03',
+      currentStage: 'sewing',
+      status: 'sewing',
+      deliveredAt: null,
+      statusHistory: [{ status: 'sewing', timestamp: twoDaysAgoIso }],
+    };
+
+    const altReadyMadeOrder: any = {
+      id: 'rm-alt-test-01',
+      order_number: 'RM-ALT-01',
+      orderType: 'ready_made',
+      source: 'ready_made',
+      status: 'delivered',
+      deliveredAt: twoDaysAgoIso,
+      items: [{ product_id: 'prod-1', quantity: 1 }],
+    };
+
+    // 21.1 Pure eligibility unit rules
+    const eligRecent = evaluateAlterationEligibility(altCustomRecentOrder, []);
+    const eligExpired = evaluateAlterationEligibility(altCustomExpiredOrder, []);
+    const eligPending = evaluateAlterationEligibility(altCustomPendingOrder, []);
+    const eligReadyMade = evaluateAlterationEligibility(altReadyMadeOrder, []);
+    assert(
+      isCustomTailoringOrder(altCustomRecentOrder) &&
+        !isCustomTailoringOrder(altReadyMadeOrder) &&
+        eligRecent.eligible &&
+        eligRecent.daysRemaining >= 5 &&
+        !eligExpired.eligible &&
+        eligExpired.reasonCode === 'WINDOW_EXPIRED' &&
+        !eligPending.eligible &&
+        eligPending.reasonCode === 'NOT_DELIVERED' &&
+        !eligReadyMade.eligible &&
+        eligReadyMade.reasonCode === 'NOT_TAILORING',
+      'evaluateAlterationEligibility allows custom tailoring inside 7 days and rejects expired, undelivered, and ready-made orders',
+      `recent=${eligRecent.eligible}/${eligRecent.daysRemaining}, expired=${eligExpired.reasonCode}, pending=${eligPending.reasonCode}, rm=${eligReadyMade.reasonCode}`
+    );
+
+    // 21.2 API workflow: RBAC, phone verification, Bengali digits, guest photo strip, duplicate 409, admin/rider stage flow
+    db.mutate((data) => {
+      if (!Array.isArray(data.orders)) data.orders = [];
+      if (!Array.isArray(data.alteration_requests)) data.alteration_requests = [];
+      data.orders.unshift(altCustomRecentOrder, altCustomExpiredOrder);
+    });
+
+    const mismatchRes = await fetch(`${baseUrl}/api/alterations/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderNumber: 'DD-ALT-TEST-01',
+        phone: '01700000000',
+        issues: ['sleeve_long'],
+      }),
+    });
+
+    const emptyIssueRes = await fetch(`${baseUrl}/api/alterations/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderNumber: 'DD-ALT-TEST-01',
+        phone: '01788112233',
+        issues: [],
+        note: '',
+      }),
+    });
+
+    const expiredReqRes = await fetch(`${baseUrl}/api/alterations/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderNumber: 'DD-ALT-TEST-02',
+        phone: '01788112233',
+        issues: ['chest_tight'],
+      }),
+    });
+    const expiredReqJson = await expiredReqRes.json();
+
+    const guestCreateRes = await fetch(`${baseUrl}/api/alterations/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderNumber: 'DD-ALT-TEST-01',
+        phone: '০১৭৮৮১১২২৩৩',
+        issues: ['sleeve_length', 'waist_adjust'],
+        note: 'Please shorten sleeves by 0.5 inch.',
+        photoUrls: ['/uploads/should-strip-for-guest.jpg'],
+      }),
+    });
+    const guestCreateJson = await guestCreateRes.json();
+    const createdTicketId = guestCreateJson.request?.id;
+
+    const dupCreateRes = await fetch(`${baseUrl}/api/alterations/request`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderNumber: 'DD-ALT-TEST-01',
+        phone: '01788112233',
+        issues: ['garment_length'],
+      }),
+    });
+
+    assert(
+      mismatchRes.status === 403 &&
+        emptyIssueRes.status === 400 &&
+        expiredReqRes.status === 400 &&
+        expiredReqJson.code === 'WINDOW_EXPIRED' &&
+        guestCreateRes.status === 201 &&
+        guestCreateJson.request?.ticketNumber?.startsWith('ALT-') &&
+        guestCreateJson.request?.photoUrls?.length === 0 &&
+        dupCreateRes.status === 409,
+      'POST /api/alterations/request enforces phone match (403), issue/note required (400), 7-day expiry (400), Bengali-digit phone support (201), guest photo strip, and duplicate active guard (409)',
+      `mismatch=${mismatchRes.status}, empty=${emptyIssueRes.status}, expired=${expiredReqRes.status}/${expiredReqJson.code}, create=${guestCreateRes.status}, photos=${guestCreateJson.request?.photoUrls?.length}, dup=${dupCreateRes.status}`
+    );
+
+    const byOrderDenyRes = await fetch(`${baseUrl}/api/alterations/by-order?orderNumber=DD-ALT-TEST-01&phone=01700000000`);
+    const byOrderOkRes = await fetch(`${baseUrl}/api/alterations/by-order?orderNumber=DD-ALT-TEST-01&phone=01788112233`);
+    const byOrderOkJson = await byOrderOkRes.json();
+
+    const adminUser21 = (db.getData().users || []).find((u: any) => u.role === 'admin' && u.active !== false);
+    const adminToken21 = adminUser21 ? createSession(adminUser21 as any) : '';
+    const unauthAdminList = await fetch(`${baseUrl}/api/alterations/admin`);
+    const adminListRes = await fetch(`${baseUrl}/api/alterations/admin`, {
+      headers: { Authorization: `Bearer ${adminToken21}` },
+    });
+    const adminListJson = await adminListRes.json();
+
+    const riderPatchRes = createdTicketId
+      ? await fetch(`${baseUrl}/api/alterations/admin/${createdTicketId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken21}`,
+          },
+          body: JSON.stringify({
+            status: 'pickup_scheduled',
+            assignedRiderId: adminUser21?.id || null,
+            adminNote: 'Rider dispatched for free pickup',
+          }),
+        })
+      : null;
+    const riderPatchJson = riderPatchRes ? await riderPatchRes.json() : {};
+
+    const completePatchRes = createdTicketId
+      ? await fetch(`${baseUrl}/api/alterations/admin/${createdTicketId}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken21}`,
+          },
+          body: JSON.stringify({ status: 'completed' }),
+        })
+      : null;
+    const completePatchJson = completePatchRes ? await completePatchRes.json() : {};
+
+    const eligAfterComplete = evaluateAlterationEligibility(
+      altCustomRecentOrder,
+      completePatchJson.request ? [completePatchJson.request] : []
+    );
+
+    assert(
+      byOrderDenyRes.status === 403 &&
+        byOrderOkRes.status === 200 &&
+        (byOrderOkJson.requests || []).length === 1 &&
+        unauthAdminList.status === 401 &&
+        adminListRes.status === 200 &&
+        (adminListJson.requests || []).some((r: any) => r.id === createdTicketId) &&
+        riderPatchRes?.status === 200 &&
+        riderPatchJson.request?.status === 'pickup_scheduled' &&
+        riderPatchJson.request?.statusHistory?.length >= 2 &&
+        completePatchRes?.status === 200 &&
+        completePatchJson.request?.status === 'completed' &&
+        Boolean(completePatchJson.request?.completedAt) &&
+        eligAfterComplete.eligible,
+      'Alteration tracking, admin RBAC queue, rider assignment, stage progression, and completion history all work end-to-end',
+      `deny=${byOrderDenyRes.status}, ok=${byOrderOkRes.status}, unauth=${unauthAdminList.status}, list=${adminListRes.status}, patch=${riderPatchRes?.status}/${riderPatchJson.request?.status}, done=${completePatchRes?.status}/${completePatchJson.request?.status}, reElig=${eligAfterComplete.eligible}`
+    );
 
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);

@@ -27,6 +27,7 @@ import {
   ChevronRight,
   Search,
   ArrowRight,
+  RefreshCw,
 } from 'lucide-react';
 
 interface StaffNavItem {
@@ -66,6 +67,7 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const canProduction = canAccessStaffRoute(user, '/staff/production');
   const canCustomers = canAccessStaffRoute(user, '/staff/customers');
   const canLogistics = canAccessStaffRoute(user, '/staff/local-logistics');
+  const canAlterations = canAccessStaffRoute(user, '/staff/alterations');
   const canProducts = !isDeliveryStaff && canAccessStaffRoute(user, '/staff/products');
   const canQuickSearch = !isDeliveryStaff && (canOrders || canCustomers);
 
@@ -178,6 +180,20 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           },
         ]
       : []),
+    ...(canAlterations
+      ? [
+          {
+            id: 'alterations',
+            path: '/staff/alterations',
+            matchPaths: ['/staff/alterations'],
+            icon: RefreshCw,
+            labelEn: 'Alterations',
+            labelBn: 'অলটারেশন',
+            shortEn: 'Alterations',
+            shortBn: 'অলটারেশন',
+          },
+        ]
+      : []),
     ...(!isDeliveryStaff && canCustomers
       ? [
           {
@@ -255,7 +271,7 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     navItems.length <= 5
       ? navItems
       : (() => {
-          const priority = ['home', 'orders', 'workshop', 'logistics', 'customers', 'products'];
+          const priority = ['home', 'orders', 'workshop', 'logistics', 'alterations', 'customers', 'products'];
           const profileItem = navItems.find((i) => i.id === 'profile');
           const picked: StaffNavItem[] = [];
           for (const id of priority) {
@@ -626,6 +642,7 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                     {[
                       { label: t('Tailoring Workshop', 'সেলাই ওয়ার্কশপ'), path: '/staff/production', show: canProduction },
                       { label: t('Pickups & Delivery', 'পিকআপ ও ডেলিভারি'), path: '/staff/local-logistics', show: canLogistics },
+                      { label: t('Alterations', 'অলটারেশন'), path: '/staff/alterations', show: canAlterations },
                       { label: t('Shop Products', 'পণ্য ও স্টক'), path: '/staff/products', show: canProducts },
                     ]
                       .filter((q) => q.show)

@@ -802,5 +802,62 @@ export const schemaApi = {
     apiRequest<{ count: number; data: any[] }>(`/api/schema/notifications${orderId ? `?order_id=${orderId}` : ''}`)
 };
 
+// 7-Day Free Alteration Workflow API
+export const alterationsApi = {
+  submitRequest: (payload: {
+    orderId?: string;
+    orderNumber?: string;
+    phone?: string;
+    issues: string[];
+    note?: string;
+    photoUrls?: string[];
+    pickupAddress?: string;
+    preferredPickupDate?: string;
+    preferredTimeSlot?: string;
+  }) =>
+    apiRequest<{ success: boolean; message: string; request: any }>('/api/alterations/request', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getMyRequests: () =>
+    apiRequest<{ success: boolean; requests: any[] }>('/api/alterations/my'),
+
+  getByOrder: (orderNumber: string, phone?: string) => {
+    const params = new URLSearchParams({ orderNumber });
+    if (phone) params.set('phone', phone);
+    return apiRequest<{ success: boolean; requests: any[] }>(`/api/alterations/by-order?${params.toString()}`);
+  },
+
+  adminList: (params?: { status?: string; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{
+      success: boolean;
+      requests: any[];
+      counts: Record<string, number>;
+      riders: Array<{ id: string; name: string; phone: string; title: string; isDelivery: boolean }>;
+    }>(`/api/alterations/admin${suffix}`);
+  },
+
+  adminUpdate: (
+    id: string,
+    payload: {
+      status?: string;
+      assignedRiderId?: string | null;
+      assignedRiderName?: string | null;
+      scheduledPickupAt?: string | null;
+      adminNote?: string;
+    }
+  ) =>
+    apiRequest<{ success: boolean; message: string; request: any }>(`/api/alterations/admin/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+};
+
+
 
 

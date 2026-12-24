@@ -40,6 +40,7 @@ export const MYSQL_COLLECTION_KEYS = [
   'inventory_transactions',
   'coupons',
   'product_libraries',
+  'alteration_requests',
 ] as const;
 
 export type MysqlCollectionKey = (typeof MYSQL_COLLECTION_KEYS)[number];

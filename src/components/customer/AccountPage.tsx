@@ -2,10 +2,16 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { useTailor } from '../../context/TailorContext';
-import { authApi, customerApi } from '../../services/api';
+import { authApi, customerApi, alterationsApi } from '../../services/api';
 import { formatBDT } from '../../utils/currency';
 import { normalizeCanonicalStage, getStageMeta } from '../../utils/orderStageMeta';
 import { evaluateCustomerCancelEligibility } from '../../utils/orderCancelRules';
+import {
+  AlterationRequest,
+  buildAlterationWhatsAppUrl,
+  evaluateAlterationEligibility,
+  getAlterationStageMeta,
+} from '../../utils/alterationRules';
 import { BANGLADESH_64_DISTRICTS } from '../../data/bangladeshGeo';
 import {
   validateDistrictAndThana,
@@ -15,6 +21,7 @@ import { OptimizedImage } from '../common/OptimizedImage';
 import { ModalShell } from '../common/ModalShell';
 import { NumericInput } from '../common/NumericInput';
 import { CancelOrderModal } from '../common/CancelOrderModal';
+import { RequestAlterationModal } from '../common/RequestAlterationModal';
 import { toast } from 'sonner';
 import { 
   User, 
@@ -42,13 +49,14 @@ import {
   Eye,
   EyeOff,
   AlertTriangle,
-  Loader2
+  Loader2,
+  MessageCircle
 } from 'lucide-react';
 
 export const AccountPage: React.FC = () => {
   const { user, logout, updateProfile } = useAuth();
   const { currentPath, navigate } = useRouter();
-  const { lang, t, setActiveStep, updateFabricDetails, updatePickupAddress, loadSavedProfile } = useTailor();
+  const { lang, t, shopSettings, setActiveStep, updateFabricDetails, updatePickupAddress, loadSavedProfile } = useTailor();
 
   const resolveTabFromUrl = (): 'orders' | 'measurements' | 'addresses' | 'profile' => {
     if (typeof window === 'undefined') return 'orders';
@@ -141,6 +149,10 @@ export const AccountPage: React.FC = () => {
   // Cancel Order Modal State
   const [cancelTargetOrder, setCancelTargetOrder] = useState<any | null>(null);
 
+  // 7-Day Free Alteration State
+  const [alterationRequests, setAlterationRequests] = useState<AlterationRequest[]>([]);
+  const [alterationTargetOrder, setAlterationTargetOrder] = useState<any | null>(null);
+
   // Delete Confirmation Modal (for addresses & measurements — never window.confirm)
   const [pendingDeleteItem, setPendingDeleteItem] = useState<{
     type: 'address' | 'measurement';
@@ -191,10 +203,16 @@ export const AccountPage: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await customerApi.getDashboard();
+      const [res, altRes] = await Promise.all([
+        customerApi.getDashboard(),
+        alterationsApi.getMyRequests().catch(() => ({ success: false, requests: [] })),
+      ]);
       setDashboardData(res);
       if (Array.isArray(res.addresses)) {
         setAddresses(res.addresses);
+      }
+      if (Array.isArray(altRes?.requests)) {
+        setAlterationRequests(altRes.requests);
       }
     } catch (err) {
       console.warn('Customer data load error:', err);
@@ -962,7 +980,7 @@ export const AccountPage: React.FC = () => {
                           <Clock className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                           <span className="truncate">{t('Live Order Progress:', 'অর্ডারের লাইভ স্ট্যাটাস:')}</span>
                         </span>
-                        <div className="flex items-center gap-3 shrink-0">
+                        <div className="flex flex-wrap items-center gap-3 shrink-0">
                           {evaluateCustomerCancelEligibility(ord).canCancel && (
                             <button
                               type="button"
@@ -971,6 +989,16 @@ export const AccountPage: React.FC = () => {
                             >
                               <XCircle className="w-3.5 h-3.5 shrink-0" />
                               <span>{t('Cancel Order', 'অর্ডার বাতিল')}</span>
+                            </button>
+                          )}
+                          {evaluateAlterationEligibility(ord, alterationRequests).eligible && (
+                            <button
+                              type="button"
+                              onClick={() => setAlterationTargetOrder(ord)}
+                              className="text-xs font-bold text-[#1E293B] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <Scissors className="w-3.5 h-3.5 shrink-0" />
+                              <span>{t('Request Alteration', 'অলটারেশন আবেদন')}</span>
                             </button>
                           )}
                           <button
@@ -990,6 +1018,103 @@ export const AccountPage: React.FC = () => {
                           </button>
                         </div>
                       </div>
+
+                      {/* 7-Day Free Alteration Eligibility & Active Ticket Summary (Custom Tailoring Only) */}
+                      {(() => {
+                        const altElig = evaluateAlterationEligibility(ord, alterationRequests);
+                        const orderTickets = alterationRequests.filter(
+                          (r) => r.orderId === ord.id || r.orderNumber === ord.orderNumber
+                        );
+                        const latestTicket = orderTickets[0];
+                        if (altElig.reasonCode === 'NOT_TAILORING' || altElig.reasonCode === 'NOT_DELIVERED') {
+                          return null;
+                        }
+                        const shopWa = shopSettings?.whatsappNumber || shopSettings?.hotline || '+8801700824567';
+                        const waExpiredUrl = buildAlterationWhatsAppUrl(shopWa, {
+                          orderNumber: ord.orderNumber,
+                          garmentName: t(ord.garment?.nameEn || 'Custom Garment', ord.garment?.nameBn || ord.garment?.nameEn || 'কাস্টম পোশাক'),
+                          lang,
+                          isExpired: altElig.reasonCode === 'WINDOW_EXPIRED',
+                        });
+
+                        if (latestTicket) {
+                          const stageMeta = getAlterationStageMeta(latestTicket.status);
+                          return (
+                            <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-xs">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[#334155]">
+                                <span className="font-semibold text-[#0F172A] tabular-nums">
+                                  {latestTicket.ticketNumber}
+                                </span>
+                                <span aria-hidden="true">·</span>
+                                <span className={`font-semibold ${stageMeta.toneClass}`}>
+                                  {t(stageMeta.labelEn, stageMeta.labelBn)}
+                                </span>
+                                {latestTicket.assignedRiderName && (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{t(`Rider: ${latestTicket.assignedRiderName}`, `রাইডার: ${latestTicket.assignedRiderName}`)}</span>
+                                  </>
+                                )}
+                              </div>
+                              {waExpiredUrl && (
+                                <a
+                                  href={waExpiredUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline whitespace-nowrap"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
+                                </a>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        if (altElig.eligible) {
+                          return (
+                            <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-xs text-[#334155]">
+                              <span>{t(altElig.messageEn, altElig.messageBn)}</span>
+                              {waExpiredUrl && (
+                                <a
+                                  href={waExpiredUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline whitespace-nowrap"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
+                                </a>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        if (altElig.reasonCode === 'WINDOW_EXPIRED') {
+                          return (
+                            <div className="pt-2 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+                              <span>
+                                {t(
+                                  '7-day free alteration period ended.',
+                                  '৭ দিনের ফ্রি অলটারেশনের সময় শেষ হয়েছে।'
+                                )}
+                              </span>
+                              {waExpiredUrl && (
+                                <a
+                                  href={waExpiredUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E293B] hover:underline whitespace-nowrap"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5 text-emerald-700" />
+                                  <span>{t('Ask on WhatsApp', 'হোয়াটসঅ্যাপে জানুন')}</span>
+                                </a>
+                              )}
+                            </div>
+                          );
+                        }
+                        return null;
+                      })()}
 
                       {isCancelled ? (
                         <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
@@ -1714,6 +1839,28 @@ export const AccountPage: React.FC = () => {
           paidAmount={cancelTargetOrder.paidAmount || 0}
           lang={lang}
           onConfirmCancel={handleConfirmCancelOrder}
+        />
+      )}
+
+      {/* 7-Day Free Alteration Request Modal */}
+      {alterationTargetOrder && (
+        <RequestAlterationModal
+          isOpen={Boolean(alterationTargetOrder)}
+          onClose={() => setAlterationTargetOrder(null)}
+          order={alterationTargetOrder}
+          lang={lang}
+          isAuthenticatedCustomer={Boolean(user && user.role === 'customer')}
+          shopWhatsappPhone={shopSettings?.whatsappNumber || shopSettings?.hotline || '+8801700824567'}
+          daysRemaining={evaluateAlterationEligibility(alterationTargetOrder, alterationRequests).daysRemaining}
+          onSubmitted={(created) => {
+            setAlterationRequests((prev) => [created, ...prev]);
+            toast.success(
+              t(
+                `Alteration request ${created.ticketNumber} submitted!`,
+                `অলটারেশন আবেদন ${created.ticketNumber} সফলভাবে জমা হয়েছে!`
+              )
+            );
+          }}
         />
       )}
 
