@@ -159,6 +159,9 @@ interface TailorContextType {
     shopFabricAdvanceEnabled: boolean;
     shopFabricAdvancePercent: number;
     advancePaymentRules?: AdvancePaymentRulesConfig;
+    mapsQuotaEnabled?: boolean;
+    mapsDailyGlobalLimit?: number;
+    mapsDailyPerUserLimit?: number;
     homepageCustomization?: HomepageCustomizationConfig;
   };
   updateShopSettingsState: (newSettings: Record<string, any>) => void;
@@ -565,6 +568,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     shopFabricAdvanceEnabled: boolean;
     shopFabricAdvancePercent: number;
     advancePaymentRules?: AdvancePaymentRulesConfig;
+    mapsQuotaEnabled?: boolean;
+    mapsDailyGlobalLimit?: number;
+    mapsDailyPerUserLimit?: number;
     homepageCustomization?: HomepageCustomizationConfig;
   }>({
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
@@ -599,6 +605,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       clothes: { ...DEFAULT_ADVANCE_PAYMENT_RULES.clothes },
       accessories: { ...DEFAULT_ADVANCE_PAYMENT_RULES.accessories },
     },
+    mapsQuotaEnabled: true,
+    mapsDailyGlobalLimit: 300,
+    mapsDailyPerUserLimit: 7,
   });
 
   const homepageConfig = useMemo<HomepageCustomizationConfig>(
@@ -633,7 +642,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       shopFabricAdvancePercent: typeof newSettings.shopFabricAdvancePercent === 'number' ? newSettings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent,
       advancePaymentRules: newSettings.advancePaymentRules
         ? resolveAdvancePaymentRules({ ...prev, ...newSettings })
-        : prev.advancePaymentRules
+        : prev.advancePaymentRules,
+      mapsQuotaEnabled: typeof newSettings.mapsQuotaEnabled === 'boolean' ? newSettings.mapsQuotaEnabled : prev.mapsQuotaEnabled,
+      mapsDailyGlobalLimit: typeof newSettings.mapsDailyGlobalLimit === 'number' ? newSettings.mapsDailyGlobalLimit : prev.mapsDailyGlobalLimit,
+      mapsDailyPerUserLimit: typeof newSettings.mapsDailyPerUserLimit === 'number' ? newSettings.mapsDailyPerUserLimit : prev.mapsDailyPerUserLimit,
     }));
   };
 
@@ -700,7 +712,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               disabledAreaNoticeBn: typeof sData.settings.disabledAreaNoticeBn === 'string' ? sData.settings.disabledAreaNoticeBn : prev.disabledAreaNoticeBn,
               shopFabricAdvanceEnabled: typeof sData.settings.shopFabricAdvanceEnabled === 'boolean' ? sData.settings.shopFabricAdvanceEnabled : prev.shopFabricAdvanceEnabled,
               shopFabricAdvancePercent: typeof sData.settings.shopFabricAdvancePercent === 'number' ? sData.settings.shopFabricAdvancePercent : prev.shopFabricAdvancePercent,
-              advancePaymentRules: resolveAdvancePaymentRules({ ...prev, ...sData.settings })
+              advancePaymentRules: resolveAdvancePaymentRules({ ...prev, ...sData.settings }),
+              mapsQuotaEnabled: typeof sData.settings.mapsQuotaEnabled === 'boolean' ? sData.settings.mapsQuotaEnabled : prev.mapsQuotaEnabled,
+              mapsDailyGlobalLimit: typeof sData.settings.mapsDailyGlobalLimit === 'number' ? sData.settings.mapsDailyGlobalLimit : prev.mapsDailyGlobalLimit,
+              mapsDailyPerUserLimit: typeof sData.settings.mapsDailyPerUserLimit === 'number' ? sData.settings.mapsDailyPerUserLimit : prev.mapsDailyPerUserLimit,
             }));
           }
         }

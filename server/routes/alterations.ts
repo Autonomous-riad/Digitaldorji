@@ -19,32 +19,12 @@ import {
 } from '../../src/utils/alterationRules';
 import { broadcastServerNotification } from './realtime';
 import { isDeliveryStaffUser } from '../../src/utils/permissions';
+import { normalizePhoneDigits as normalizeBdPhone, generateId } from '../lib/security';
 
 export const alterationsRouter = Router();
 
 const ALLOWED_ISSUE_KEYS = new Set<string>(ALTERATION_FIT_ISSUES.map((i) => i.key));
 const ALLOWED_STATUSES = new Set<string>(ALTERATION_STAGE_META.map((s) => s.key));
-
-const BENGALI_DIGITS: Record<string, string> = {
-  '০': '0',
-  '১': '1',
-  '২': '2',
-  '৩': '3',
-  '৪': '4',
-  '৫': '5',
-  '৬': '6',
-  '৭': '7',
-  '৮': '8',
-  '৯': '9',
-};
-
-function normalizeBdPhone(raw?: string | null): string {
-  if (!raw) return '';
-  const ascii = String(raw).replace(/[০-৯]/g, (ch) => BENGALI_DIGITS[ch] || ch);
-  const digits = ascii.replace(/\D+/g, '');
-  if (digits.length >= 11) return digits.slice(-11);
-  return digits;
-}
 
 function isSafePhotoUrl(url: string): boolean {
   const trimmed = url.trim();
@@ -237,7 +217,7 @@ alterationsRouter.post('/request', optionalAuth, (req: AuthenticatedRequest, res
       isFreeService: true,
       statusHistory: [
         {
-          id: 'alh-' + Date.now().toString(36),
+          id: generateId('alh'),
           status: 'requested',
           timestamp: nowIso,
           changedBy: req.user?.name || order.customerName || 'Customer',
@@ -254,8 +234,9 @@ alterationsRouter.post('/request', optionalAuth, (req: AuthenticatedRequest, res
     created = newTicket;
 
     if (!Array.isArray(data.notifications)) data.notifications = [];
+    const notifId = generateId('notif-alt');
     data.notifications.unshift({
-      id: 'notif-alt-' + Date.now().toString(36),
+      id: notifId,
       order_id: order.id,
       order_number: order.orderNumber,
       channel: 'realtime',
@@ -264,7 +245,7 @@ alterationsRouter.post('/request', optionalAuth, (req: AuthenticatedRequest, res
       status: 'delivered',
       sent_at: nowIso,
       notification: {
-        id: 'notif-alt-' + Date.now().toString(36),
+        id: notifId,
         type: 'alteration_requested',
         titleEn: `Alteration Requested · ${ticketNumber}`,
         titleBn: `অলটারেশন আবেদন · ${ticketNumber}`,
@@ -289,7 +270,7 @@ alterationsRouter.post('/request', optionalAuth, (req: AuthenticatedRequest, res
   if (created) {
     broadcastServerNotification(
       {
-        id: 'alt-evt-' + Date.now().toString(36),
+        id: generateId('alt-evt'),
         type: 'alteration_requested',
         titleEn: `Alteration Requested · ${(created as AlterationRequest).ticketNumber}`,
         titleBn: `অলটারেশন আবেদন · ${(created as AlterationRequest).ticketNumber}`,
@@ -494,7 +475,7 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
       }
       const meta = getAlterationStageMeta(nextStatus);
       ticket.statusHistory.push({
-        id: 'alh-' + Date.now().toString(36),
+        id: generateId('alh'),
         status: nextStatus,
         timestamp: nowIso,
         changedBy: actor.name || 'Staff',
@@ -516,8 +497,9 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
     if (payload.status && payload.status !== prevStatus) {
       const meta = getAlterationStageMeta(payload.status);
       if (!Array.isArray(data.notifications)) data.notifications = [];
+      const notifId = generateId('notif-alt');
       data.notifications.unshift({
-        id: 'notif-alt-' + Date.now().toString(36),
+        id: notifId,
         order_id: ticket.orderId,
         order_number: ticket.orderNumber,
         channel: 'realtime',
@@ -526,7 +508,7 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
         status: 'delivered',
         sent_at: nowIso,
         notification: {
-          id: 'notif-alt-' + Date.now().toString(36),
+          id: notifId,
           type: 'alteration_updated',
           titleEn: `Alteration ${ticket.ticketNumber}: ${meta.labelEn}`,
           titleBn: `অলটারেশন ${ticket.ticketNumber}: ${meta.labelBn}`,
@@ -554,7 +536,7 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
   const meta = getAlterationStageMeta(finalTicket.status);
   broadcastServerNotification(
     {
-      id: 'alt-upd-' + Date.now().toString(36),
+      id: generateId('alt-upd'),
       type: 'alteration_updated',
       titleEn: `Alteration ${finalTicket.ticketNumber}: ${meta.labelEn}`,
       titleBn: `অলটারেশন ${finalTicket.ticketNumber}: ${meta.labelBn}`,

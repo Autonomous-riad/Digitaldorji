@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { db, RelationalOrder } from '../db';
 import { optionalAuth, AuthenticatedRequest } from '../auth';
-import { phonesMatchStrict } from '../lib/security';
+import { phonesMatchStrict, generateId } from '../lib/security';
 import {
   evaluateStoreFreeZone,
   evaluateAdminServiceArea,
@@ -15,9 +15,15 @@ import {
 import {
   isPointInsideBangladesh,
   validateDistrictAndThana,
+  getCoordinatesForBangladeshSelection,
 } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
+import {
+  checkOfflinePinExclusion,
+  sanitizePinQuality,
+} from '../../src/utils/pinReachability';
+import { isMapsFallbackActiveForRequest } from '../lib/mapsQuota';
 import { calculateDirectShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
@@ -235,9 +241,76 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     (z) => z.enabled !== false
   );
 
+  // Server-verified daily map quota fallback: only allow missing map pins when daily quota fallback is genuinely active
+  const mapFallbackRequested = Boolean(
+    orderData.mapFallbackAccepted ||
+      orderData.map_fallback_accepted ||
+      orderData.pickupAddress?.mapFallbackAccepted ||
+      orderData.deliveryAddress?.mapFallbackAccepted
+  );
+  const mapFallbackVerified = Boolean(
+    mapFallbackRequested && isMapsFallbackActiveForRequest(req, settings)
+  );
+  let fallbackUsedForOrder = false;
+
+  const suppliedPickupLat = sanitizeCoordinate(orderData.pickupAddress?.customerLat, -90, 90);
+  const suppliedPickupLng = sanitizeCoordinate(orderData.pickupAddress?.customerLng, -180, 180);
+  let rawPickupLat = suppliedPickupLat;
+  let rawPickupLng = suppliedPickupLng;
+
+  if ((rawPickupLat === undefined || rawPickupLng === undefined) && mapFallbackVerified) {
+    const derivedPickupCoords =
+      typeof matchedConfiguredPickupZone?.lat === 'number' &&
+      typeof matchedConfiguredPickupZone?.lng === 'number'
+        ? { lat: matchedConfiguredPickupZone.lat, lng: matchedConfiguredPickupZone.lng }
+        : getCoordinatesForBangladeshSelection({
+            division,
+            district,
+            thana,
+            freePickupZoneId: matchedConfiguredPickupZone?.id,
+            configuredZones: settings.freePickupZones,
+          }) || {
+            lat: typeof settings.shopLat === 'number' ? settings.shopLat : 22.3918,
+            lng: typeof settings.shopLng === 'number' ? settings.shopLng : 91.8215,
+          };
+    rawPickupLat = Number(derivedPickupCoords.lat.toFixed(6));
+    rawPickupLng = Number(derivedPickupCoords.lng.toFixed(6));
+    fallbackUsedForOrder = true;
+  }
+
+  const suppliedDeliveryLat = sanitizeCoordinate(effectiveDeliveryInput?.customerLat, -90, 90);
+  const suppliedDeliveryLng = sanitizeCoordinate(effectiveDeliveryInput?.customerLng, -180, 180);
+  let rawDeliveryLat = deliverySameAsPickup ? rawPickupLat : suppliedDeliveryLat;
+  let rawDeliveryLng = deliverySameAsPickup ? rawPickupLng : suppliedDeliveryLng;
+
+  if ((rawDeliveryLat === undefined || rawDeliveryLng === undefined) && mapFallbackVerified) {
+    const derivedDeliveryCoords =
+      typeof matchedConfiguredDeliveryZone?.lat === 'number' &&
+      typeof matchedConfiguredDeliveryZone?.lng === 'number'
+        ? { lat: matchedConfiguredDeliveryZone.lat, lng: matchedConfiguredDeliveryZone.lng }
+        : getCoordinatesForBangladeshSelection({
+            division: separateDeliveryGeo?.divisionEn || effectiveDeliveryInput?.division || division,
+            district: separateDeliveryGeo?.districtId || effectiveDeliveryInput?.district || district,
+            thana: separateDeliveryGeo?.thanaId || effectiveDeliveryInput?.thana || thana,
+            freePickupZoneId: matchedConfiguredDeliveryZone?.id,
+            configuredZones: settings.freePickupZones,
+          }) || {
+            lat: typeof settings.shopLat === 'number' ? settings.shopLat : 22.3918,
+            lng: typeof settings.shopLng === 'number' ? settings.shopLng : 91.8215,
+          };
+    rawDeliveryLat = Number(derivedDeliveryCoords.lat.toFixed(6));
+    rawDeliveryLng = Number(derivedDeliveryCoords.lng.toFixed(6));
+    fallbackUsedForOrder = true;
+  }
+
+  const effectiveSampleLat =
+    typeof samplePinLat === 'number' ? samplePinLat : rawPickupLat;
+  const effectiveSampleLng =
+    typeof samplePinLng === 'number' ? samplePinLng : rawPickupLng;
+
   const sampleMapEval = evaluateAdminServiceArea(
-    samplePinLat,
-    samplePinLng,
+    effectiveSampleLat,
+    effectiveSampleLng,
     settings.shopLat,
     settings.shopLng,
     settings.pickupServiceRadiusKm,
@@ -245,8 +318,8 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   );
 
   const pickupMapEval = evaluateAdminServiceArea(
-    orderData.pickupAddress?.customerLat,
-    orderData.pickupAddress?.customerLng,
+    rawPickupLat,
+    rawPickupLng,
     settings.shopLat,
     settings.shopLng,
     settings.pickupServiceRadiusKm,
@@ -254,8 +327,8 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   );
 
   const deliveryMapEval = evaluateAdminServiceArea(
-    effectiveDeliveryInput?.customerLat,
-    effectiveDeliveryInput?.customerLng,
+    rawDeliveryLat,
+    rawDeliveryLng,
     settings.shopLat,
     settings.shopLng,
     settings.pickupServiceRadiusKm,
@@ -263,8 +336,6 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   );
 
   // Strict Bangladesh-only service guard for any supplied map pin coordinates
-  const rawPickupLat = sanitizeCoordinate(orderData.pickupAddress?.customerLat, -90, 90);
-  const rawPickupLng = sanitizeCoordinate(orderData.pickupAddress?.customerLng, -180, 180);
   if (
     rawPickupLat !== undefined &&
     rawPickupLng !== undefined &&
@@ -276,9 +347,19 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       code: 'OUTSIDE_BANGLADESH',
     });
   }
+  if (rawPickupLat !== undefined && rawPickupLng !== undefined) {
+    const pickupExclusion = checkOfflinePinExclusion(rawPickupLat, rawPickupLng);
+    if (pickupExclusion) {
+      return res.status(400).json({
+        error: pickupExclusion.messageEn,
+        errorBn: pickupExclusion.messageBn,
+        code: 'UNDELIVERABLE_LOCATION',
+        zoneNameEn: pickupExclusion.zoneNameEn,
+        zoneNameBn: pickupExclusion.zoneNameBn,
+      });
+    }
+  }
 
-  const rawDeliveryLat = sanitizeCoordinate(effectiveDeliveryInput?.customerLat, -90, 90);
-  const rawDeliveryLng = sanitizeCoordinate(effectiveDeliveryInput?.customerLng, -180, 180);
   if (
     rawDeliveryLat !== undefined &&
     rawDeliveryLng !== undefined &&
@@ -289,6 +370,18 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       errorBn: 'ডেলিভারি শুধুমাত্র বাংলাদেশের ভেতরে প্রযোজ্য। অনুগ্রহ করে বাংলাদেশের ভেতরের একটি অবস্থান পিন করুন।',
       code: 'OUTSIDE_BANGLADESH',
     });
+  }
+  if (rawDeliveryLat !== undefined && rawDeliveryLng !== undefined) {
+    const deliveryExclusion = checkOfflinePinExclusion(rawDeliveryLat, rawDeliveryLng);
+    if (deliveryExclusion) {
+      return res.status(400).json({
+        error: deliveryExclusion.messageEn,
+        errorBn: deliveryExclusion.messageBn,
+        code: 'UNDELIVERABLE_LOCATION',
+        zoneNameEn: deliveryExclusion.zoneNameEn,
+        zoneNameBn: deliveryExclusion.zoneNameBn,
+      });
+    }
   }
 
   // Enforce Admin disabled service areas (Districts, Thanas/Upazilas, Local Zones)
@@ -556,8 +649,8 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       pickupTimeSlot: normalizedSlot,
       oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
       freePickupZoneId: matchedConfiguredPickupZone?.id || orderData.pickupAddress?.freePickupZoneId,
-      customerLat: sanitizeCoordinate(orderData.pickupAddress?.customerLat, -90, 90),
-      customerLng: sanitizeCoordinate(orderData.pickupAddress?.customerLng, -180, 180),
+      customerLat: rawPickupLat,
+      customerLng: rawPickupLng,
       formattedAddress: pickupFormattedAddress,
       distanceFromShopKm: calculatedDistanceKm,
       routeSummary: pickupRouteSummary,
@@ -608,8 +701,8 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
         landmark: effectiveDeliveryInput?.landmark || '',
         oxygenZoneId: effectiveDeliveryInput?.oxygenZoneId,
         freePickupZoneId: matchedConfiguredDeliveryZone?.id || effectiveDeliveryInput?.freePickupZoneId,
-        customerLat: sanitizeCoordinate(effectiveDeliveryInput?.customerLat, -90, 90),
-        customerLng: sanitizeCoordinate(effectiveDeliveryInput?.customerLng, -180, 180),
+        customerLat: rawDeliveryLat,
+        customerLng: rawDeliveryLng,
         formattedAddress: separateDeliveryFormattedAddress,
         distanceFromShopKm: deliveryMapEval.distanceKm ?? effectiveDeliveryInput?.distanceFromShopKm,
         routeSummary: separateDeliveryRouteSummary,
@@ -679,8 +772,8 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       ? orderData.referenceClothDetails?.selectedPickupZoneId
       : undefined,
     oxygenZoneId: effectiveDeliveryInput?.oxygenZoneId,
-    customerLat: sanitizeCoordinate(effectiveDeliveryInput?.customerLat, -90, 90),
-    customerLng: sanitizeCoordinate(effectiveDeliveryInput?.customerLng, -180, 180),
+    customerLat: rawDeliveryLat,
+    customerLng: rawDeliveryLng,
     orderSubtotal: subtotalBeforePickup,
     settings,
   });
@@ -844,6 +937,29 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     ],
     pickupRouteSummary: normalizedPickupAddress.routeSummary,
     deliveryRouteSummary: normalizedDeliveryAddress.routeSummary,
+    pinQuality: fallbackUsedForOrder
+      ? 'needs_review'
+      : sanitizePinQuality(
+          orderData.pinQuality ||
+            effectiveDeliveryInput?.pinQuality ||
+            orderData.pickupAddress?.pinQuality
+        ),
+    ...(fallbackUsedForOrder
+      ? {
+          pinWarningNote:
+            'Daily map limit fallback — confirm exact delivery spot by phone before dispatch.',
+          mapFallbackUsed: true,
+        }
+      : typeof (orderData.pinWarningNote || effectiveDeliveryInput?.pinWarningNote) === 'string' &&
+        String(orderData.pinWarningNote || effectiveDeliveryInput?.pinWarningNote).trim()
+      ? {
+          pinWarningNote: String(
+            orderData.pinWarningNote || effectiveDeliveryInput?.pinWarningNote
+          )
+            .trim()
+            .slice(0, 300),
+        }
+      : {}),
     statusHistory: orderData.statusHistory || [
       {
         stage: isShopFabric ? 'fabric_received_at_shop' : 'pickup_scheduled',
@@ -1012,8 +1128,8 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       orderNumber: newOrder.orderNumber,
       amount: newOrder.grandTotal,
     });
-    data.notifications.push({
-      id: 'ntf-' + Date.now().toString(36),
+    data.notifications.unshift({
+      id: generateId('ntf'),
       order_id: newOrder.id,
       channel: 'sms',
       recipient: newOrder.customerPhone,

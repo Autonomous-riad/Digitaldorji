@@ -257,6 +257,9 @@ export interface PickupAddress {
   formattedAddress?: string;
   distanceFromShopKm?: number;
   routeSummary?: RouteMetricsSummary;
+  pinQuality?: 'verified' | 'approximate' | 'needs_review';
+  pinWarningNote?: string;
+  mapFallbackAccepted?: boolean;
 }
 
 export interface DeliveryAddress {
@@ -276,6 +279,9 @@ export interface DeliveryAddress {
   formattedAddress?: string;
   distanceFromShopKm?: number;
   routeSummary?: RouteMetricsSummary;
+  pinQuality?: 'verified' | 'approximate' | 'needs_review';
+  pinWarningNote?: string;
+  mapFallbackAccepted?: boolean;
 }
 
 export type DeliveryUrgency = 'standard' | 'express' | 'urgent';

@@ -1,12 +1,31 @@
 import { Router, Request, Response } from 'express';
 import { createRateLimiter } from '../lib/security';
+import { db } from '../db';
+import { requireAdmin, AuthenticatedRequest } from '../auth';
+import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
+import { DEFAULT_SHOP_LAT, DEFAULT_SHOP_LNG } from '../../src/utils/geoDistance';
+import {
+  canConsumeMapsQuota,
+  extractClientIp,
+  getAdminMapsQuotaStats,
+  getPublicMapsQuotaStatus,
+  isSameOriginMapsRequest,
+  recordMapsQuotaUsage,
+  resetMapsQuotaToday,
+} from '../lib/mapsQuota';
 
 export const mapsRouter = Router();
 
 const routeProxyRateLimiter = createRateLimiter({
   windowMs: 60 * 1000, // 1 minute
-  max: 60,
+  max: 15,
   message: 'Too many route calculation requests. Please try again shortly.',
+});
+
+const reverseGeocodeRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000, // 1 minute
+  max: 15,
+  message: 'Too many location lookup requests. Please try again shortly.',
 });
 
 interface CachedRouteEntry {
@@ -58,37 +77,83 @@ function pruneCacheIfNeeded() {
 }
 
 /**
+ * GET /api/maps/quota-status
+ * Public lightweight endpoint reporting whether daily fallback mode is active
+ * for this visitor (never exposes global counts or admin metrics).
+ */
+mapsRouter.get('/quota-status', (req: Request, res: Response) => {
+  const settings = db.getData().settings;
+  const ip = extractClientIp(req);
+  const status = getPublicMapsQuotaStatus(ip, settings);
+  return res.json(status);
+});
+
+/**
+ * GET /api/maps/admin/quota
+ * Admin-only live daily usage meter (BST date, global count/limit, Routes vs Geocode split).
+ */
+mapsRouter.get('/admin/quota', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
+  const settings = db.getData().settings;
+  return res.json(getAdminMapsQuotaStats(settings));
+});
+
+/**
+ * POST /api/maps/admin/quota/reset
+ * Admin-only manual reset of today's daily counter.
+ */
+mapsRouter.post('/admin/quota/reset', requireAdmin, (_req: AuthenticatedRequest, res: Response) => {
+  resetMapsQuotaToday();
+  const settings = db.getData().settings;
+  return res.json({
+    success: true,
+    stats: getAdminMapsQuotaStats(settings),
+  });
+});
+
+/**
  * POST /api/maps/route
- * Optional server-side Google Routes API proxy using GOOGLE_MAPS_SERVER_API_KEY.
- * Uses minimal FieldMask + TRAFFIC_UNAWARE (Essentials SKU) to minimize billing.
- * When no dedicated server key is configured, responds cleanly so the client SDK
- * uses Google Maps JS Route.computeRoutes() without CORS or referrer mismatch.
+ * Hardened server-side Google Routes API proxy using GOOGLE_MAPS_SERVER_API_KEY.
+ * - Verifies same-origin requests (blocks external scrapers)
+ * - Locks origin to the configured workshop coordinates (prevents arbitrary A->B abuse)
+ * - Validates destination inside Bangladesh
+ * - Checks 15-min cache BEFORE consuming daily quota
+ * - Enforces Admin-configured Global (default 300/day) & Per-User IP (default 7/day) caps
  */
 mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Response) => {
-  const { origin, destination } = req.body || {};
+  if (!isSameOriginMapsRequest(req)) {
+    return res.status(403).json({
+      error: 'Cross-origin map route requests are not permitted.',
+      code: 'CROSS_ORIGIN_BLOCKED',
+    });
+  }
 
-  if (
-    !origin ||
-    !destination ||
-    !isValidLatLng(origin.lat, origin.lng) ||
-    !isValidLatLng(destination.lat, destination.lng)
-  ) {
+  const { destination } = req.body || {};
+  if (!destination || !isValidLatLng(destination.lat, destination.lng)) {
     return res.status(400).json({
-      error: 'Valid numeric origin and destination coordinates are required.',
+      error: 'Valid numeric destination coordinates are required.',
       code: 'INVALID_COORDINATES',
     });
   }
 
-  const serverApiKey = (process.env.GOOGLE_MAPS_SERVER_API_KEY || '').trim();
-  if (!serverApiKey) {
-    return res.status(200).json({
-      available: false,
-      fallbackToClientSdk: true,
+  if (!isPointInsideBangladesh(destination.lat, destination.lng)) {
+    return res.status(400).json({
+      error: 'Route calculation is restricted to destinations inside Bangladesh.',
+      code: 'OUTSIDE_BANGLADESH',
     });
   }
 
-  // Round to 4 decimals (~11m) for safe session deduplication
-  const cacheKey = `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
+  const settings = db.getData().settings;
+  const shopLat =
+    typeof settings?.shopLat === 'number' && Number.isFinite(settings.shopLat)
+      ? settings.shopLat
+      : DEFAULT_SHOP_LAT;
+  const shopLng =
+    typeof settings?.shopLng === 'number' && Number.isFinite(settings.shopLng)
+      ? settings.shopLng
+      : DEFAULT_SHOP_LNG;
+
+  // Round to 4 decimals (~11m) for safe session deduplication — cache hits never consume quota
+  const cacheKey = `${shopLat.toFixed(4)},${shopLng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
   const cached = routeMemoryCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt) {
     return res.json({
@@ -106,6 +171,33 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
     });
   }
 
+  // Enforce daily quota before any uncached route lookup (including client SDK fallback)
+  const ip = extractClientIp(req);
+  const quotaCheck = canConsumeMapsQuota(ip, settings);
+  if (!quotaCheck.allowed) {
+    return res.status(200).json({
+      available: false,
+      quotaExceeded: true,
+      quotaReason: quotaCheck.reason || 'GLOBAL_DAILY_LIMIT',
+      fallbackMode: 'free_offline',
+      fallbackToClientSdk: false,
+      remainingUserChecks: 0,
+      resetsAtBst: quotaCheck.resetsAtBst,
+    });
+  }
+
+  const serverApiKey = (process.env.GOOGLE_MAPS_SERVER_API_KEY || '').trim();
+  if (!serverApiKey) {
+    // Still count uncached route attempts against daily quota so client SDK respects daily limits
+    recordMapsQuotaUsage(ip, 'route', settings);
+    return res.status(200).json({
+      available: false,
+      fallbackToClientSdk: true,
+    });
+  }
+
+  recordMapsQuotaUsage(ip, 'route', settings);
+
   try {
     const response = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
       method: 'POST',
@@ -118,8 +210,8 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
         origin: {
           location: {
             latLng: {
-              latitude: origin.lat,
-              longitude: origin.lng,
+              latitude: shopLat,
+              longitude: shopLng,
             },
           },
         },
@@ -159,8 +251,9 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
     const primary = payload?.routes?.[0];
     if (!primary || typeof primary.distanceMeters !== 'number') {
       return res.status(200).json({
-        available: false,
-        fallbackToClientSdk: true,
+        available: true,
+        noRoute: true,
+        route: null,
       });
     }
 
@@ -201,12 +294,6 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
   }
 });
 
-const reverseGeocodeRateLimiter = createRateLimiter({
-  windowMs: 60 * 1000, // 1 minute
-  max: 60,
-  message: 'Too many location lookup requests. Please try again shortly.',
-});
-
 interface CachedReverseGeocodeEntry {
   countryCode?: string;
   division?: string;
@@ -214,6 +301,9 @@ interface CachedReverseGeocodeEntry {
   thana?: string;
   locality?: string;
   formattedAddress?: string;
+  primaryTypes?: string[];
+  locationType?: string;
+  zeroResults?: boolean;
   addressComponents?: Array<{
     long_name?: string;
     short_name?: string;
@@ -242,15 +332,21 @@ function pruneReverseGeocodeCacheIfNeeded() {
 
 /**
  * POST /api/maps/reverse-geocode
- * Server-side Google Geocoding REST API proxy using GOOGLE_MAPS_SERVER_API_KEY.
- * Never exposed to client CORS or legacy JS google.maps.Geocoder.
- * When no dedicated server key is configured, returns { available: false } so the
- * client uses its deterministic Bangladesh polygon & 64-district/thana centroid resolver.
+ * Hardened server-side Google Geocoding REST API proxy using GOOGLE_MAPS_SERVER_API_KEY
+ * via X-Goog-Api-Key header (never in URL query logs), same-origin check, BD bounds check,
+ * 15-min cache-before-quota deduplication, and BST daily quota enforcement.
  */
 mapsRouter.post(
   '/reverse-geocode',
   reverseGeocodeRateLimiter,
   async (req: Request, res: Response) => {
+    if (!isSameOriginMapsRequest(req)) {
+      return res.status(403).json({
+        error: 'Cross-origin geocode requests are not permitted.',
+        code: 'CROSS_ORIGIN_BLOCKED',
+      });
+    }
+
     const { lat, lng } = req.body || {};
 
     if (!isValidLatLng(lat, lng)) {
@@ -260,20 +356,21 @@ mapsRouter.post(
       });
     }
 
-    const serverApiKey = (process.env.GOOGLE_MAPS_SERVER_API_KEY || '').trim();
-    if (!serverApiKey) {
-      return res.status(200).json({
-        available: false,
+    if (!isPointInsideBangladesh(Number(lat), Number(lng))) {
+      return res.status(400).json({
+        error: 'Reverse geocoding is restricted to coordinates inside Bangladesh.',
+        code: 'OUTSIDE_BANGLADESH',
       });
     }
 
-    // Round to 4 decimals (~11m) for short-lived session deduplication
+    // Round to 4 decimals (~11m) for short-lived session deduplication — cache hits never consume quota
     const cacheKey = `${Number(lat).toFixed(4)},${Number(lng).toFixed(4)}`;
     const cached = reverseGeocodeMemoryCache.get(cacheKey);
     if (cached && Date.now() < cached.expiresAt) {
       return res.json({
         available: true,
         cached: true,
+        zeroResults: Boolean(cached.zeroResults),
         geocode: {
           countryCode: cached.countryCode,
           division: cached.division,
@@ -281,18 +378,49 @@ mapsRouter.post(
           thana: cached.thana,
           locality: cached.locality,
           formattedAddress: cached.formattedAddress,
+          primaryTypes: cached.primaryTypes || [],
+          locationType: cached.locationType,
+          zeroResults: Boolean(cached.zeroResults),
           addressComponents: cached.addressComponents,
         },
       });
     }
 
+    const settings = db.getData().settings;
+    const ip = extractClientIp(req);
+    const quotaCheck = canConsumeMapsQuota(ip, settings);
+    if (!quotaCheck.allowed) {
+      return res.status(200).json({
+        available: false,
+        quotaExceeded: true,
+        quotaReason: quotaCheck.reason || 'GLOBAL_DAILY_LIMIT',
+        fallbackMode: 'free_offline',
+        remainingUserChecks: 0,
+        resetsAtBst: quotaCheck.resetsAtBst,
+      });
+    }
+
+    const serverApiKey = (process.env.GOOGLE_MAPS_SERVER_API_KEY || '').trim();
+    if (!serverApiKey) {
+      return res.status(200).json({
+        available: false,
+        reason: 'SERVER_KEY_MISSING',
+      });
+    }
+
+    recordMapsQuotaUsage(ip, 'geocode', settings);
+
     try {
       const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
       url.searchParams.set('latlng', `${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`);
       url.searchParams.set('language', 'en');
-      url.searchParams.set('key', serverApiKey);
 
-      const response = await fetch(url.toString(), { method: 'GET' });
+      const response = await fetch(url.toString(), {
+        method: 'GET',
+        headers: {
+          'X-Goog-Api-Key': serverApiKey,
+        },
+      });
       // Halt without auto-retry on 429 / 403 / 400 per GMP safety guardrails
       if (!response.ok) {
         return res.status(200).json({
@@ -305,6 +433,10 @@ mapsRouter.post(
         status?: string;
         results?: Array<{
           formatted_address?: string;
+          types?: string[];
+          geometry?: {
+            location_type?: string;
+          };
           address_components?: Array<{
             long_name?: string;
             short_name?: string;
@@ -312,6 +444,27 @@ mapsRouter.post(
           }>;
         }>;
       };
+
+      if (payload.status === 'ZERO_RESULTS') {
+        pruneReverseGeocodeCacheIfNeeded();
+        reverseGeocodeMemoryCache.set(cacheKey, {
+          primaryTypes: [],
+          locationType: 'APPROXIMATE',
+          zeroResults: true,
+          expiresAt: Date.now() + REVERSE_GEOCODE_CACHE_TTL_MS,
+        });
+        return res.status(200).json({
+          available: true,
+          zeroResults: true,
+          upstreamStatus: 'ZERO_RESULTS',
+          geocode: {
+            zeroResults: true,
+            upstreamStatus: 'ZERO_RESULTS',
+            primaryTypes: [],
+            locationType: 'APPROXIMATE',
+          },
+        });
+      }
 
       if (payload.status !== 'OK' || !Array.isArray(payload.results) || payload.results.length === 0) {
         return res.status(200).json({
@@ -359,7 +512,10 @@ mapsRouter.post(
         }
       }
 
-      const formattedAddress = payload.results[0]?.formatted_address || undefined;
+      const topResult = payload.results[0];
+      const formattedAddress = topResult?.formatted_address || undefined;
+      const primaryTypes = Array.isArray(topResult?.types) ? topResult.types.slice(0, 8) : [];
+      const locationType = topResult?.geometry?.location_type || undefined;
 
       pruneReverseGeocodeCacheIfNeeded();
       reverseGeocodeMemoryCache.set(cacheKey, {
@@ -369,6 +525,9 @@ mapsRouter.post(
         thana,
         locality,
         formattedAddress,
+        primaryTypes,
+        locationType,
+        zeroResults: false,
         addressComponents: mergedComponents,
         expiresAt: Date.now() + REVERSE_GEOCODE_CACHE_TTL_MS,
       });
@@ -376,6 +535,7 @@ mapsRouter.post(
       return res.json({
         available: true,
         cached: false,
+        zeroResults: false,
         geocode: {
           countryCode,
           division,
@@ -383,6 +543,9 @@ mapsRouter.post(
           thana,
           locality,
           formattedAddress,
+          primaryTypes,
+          locationType,
+          zeroResults: false,
           addressComponents: mergedComponents,
         },
       });
@@ -393,4 +556,3 @@ mapsRouter.post(
     }
   }
 );
-

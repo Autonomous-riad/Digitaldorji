@@ -3,19 +3,12 @@ import { db, ContactInquiry } from '../db';
 import { requirePermission } from '../lib/permissions';
 import { AuthenticatedRequest } from '../auth';
 import { broadcastServerNotification } from './realtime';
+import { normalizePhoneDigits, generateId } from '../lib/security';
 
 export const contactRouter = Router();
 
 const BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-function normalizePhoneDigits(raw: string): string {
-  const ascii = String(raw || '').replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
-  const digits = ascii.replace(/\D/g, '');
-  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2, 13);
-  if (digits.startsWith('1') && digits.length === 10) return '0' + digits;
-  return digits;
-}
 
 // POST /api/contact - Public customer inquiry submission
 contactRouter.post('/', (req: Request, res: Response) => {
@@ -44,7 +37,7 @@ contactRouter.post('/', (req: Request, res: Response) => {
   const ticketNumber = `INQ-${new Date().getFullYear()}-${String(Math.floor(1000 + Math.random() * 9000))}`;
 
   const inquiry: ContactInquiry = {
-    id: 'inq-' + Date.now().toString(36),
+    id: generateId('inq'),
     ticketNumber,
     name: trimmedName,
     phone: phoneDigits,
@@ -64,7 +57,7 @@ contactRouter.post('/', (req: Request, res: Response) => {
       data.notifications = [];
     }
     data.notifications.unshift({
-      id: 'notif-inq-' + Date.now().toString(36),
+      id: generateId('notif-inq'),
       order_id: null,
       order_number: ticketNumber,
       channel: 'contact_form',
@@ -83,7 +76,7 @@ contactRouter.post('/', (req: Request, res: Response) => {
 
   try {
     broadcastServerNotification({
-      id: 'rt-inq-' + Date.now().toString(36),
+      id: generateId('rt-inq'),
       type: 'customer_inquiry',
       titleEn: `New Inquiry: ${trimmedSubject}`,
       titleBn: `নতুন গ্রাহক বার্তা: ${trimmedSubject}`,

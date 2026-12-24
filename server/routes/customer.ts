@@ -1,10 +1,11 @@
 import { Router, Response } from 'express';
 import { db } from '../db';
 import { requireCustomer, optionalAuth, AuthenticatedRequest, hashPassword } from '../auth';
-import { phonesMatchStrict } from '../lib/security';
+import { phonesMatchStrict, normalizePhoneDigits as normalizeCustomerPhoneDigits, generateId } from '../lib/security';
 import { handleCreateOrder } from './orders';
 import { resolveDeliveryPricing, resolveEstimatedDeliveryDays } from '../../src/utils/geoDistance';
-import { validateDistrictAndThana } from '../../src/utils/bangladeshGeoResolver';
+import { validateDistrictAndThana, isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
+import { checkOfflinePinExclusion, sanitizePinQuality } from '../../src/utils/pinReachability';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
 import { mapReadyMadeStatusToStage } from '../../src/utils/orderStageMeta';
 import { stripPublicOrderCosts, stripPublicOrderItemCosts } from '../lib/costAccounting';
@@ -13,13 +14,6 @@ export const customerRouter = Router();
 
 const CUSTOMER_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const CUSTOMER_BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
-
-function normalizeCustomerPhoneDigits(raw: string): string {
-  const digits = String(raw || '').replace(/\D/g, '');
-  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2, 13);
-  if (digits.startsWith('1') && digits.length === 10) return '0' + digits;
-  return digits;
-}
 
 function formatCustomerBdPhone(raw: string): string {
   const digits = normalizeCustomerPhoneDigits(raw);
@@ -424,7 +418,7 @@ customerRouter.post('/measurements', requireCustomer, (req: AuthenticatedRequest
   }
 
   const newProfile = {
-    id: 'prof-' + Date.now().toString(36),
+    id: generateId('prof'),
     userId,
     profileName: profileName.trim(),
     personName: personName || req.user!.name,
@@ -469,10 +463,36 @@ customerRouter.get('/addresses', requireCustomer, (req: AuthenticatedRequest, re
 // POST /api/customer/addresses - Save new pickup/delivery address
 customerRouter.post('/addresses', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
-  const { label, district, thana, area, street, landmark, is_default } = req.body;
+  const { label, district, thana, area, street, landmark, is_default, lat, lng, formatted_address, pin_quality } = req.body;
 
   if (!street || !String(street).trim()) {
     return res.status(400).json({ error: 'Street Address is required.' });
+  }
+
+  let validatedLat: number | undefined;
+  let validatedLng: number | undefined;
+  if (lat !== undefined || lng !== undefined) {
+    const parsedLat = typeof lat === 'number' ? lat : Number(lat);
+    const parsedLng = typeof lng === 'number' ? lng : Number(lng);
+    if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng) || !isPointInsideBangladesh(parsedLat, parsedLng)) {
+      return res.status(400).json({
+        error: 'Saved map coordinates must be inside Bangladesh.',
+        errorBn: 'সংরক্ষিত ম্যাপ অবস্থান অবশ্যই বাংলাদেশের ভেতরে হতে হবে।',
+        code: 'OUTSIDE_BANGLADESH',
+      });
+    }
+    const exclusion = checkOfflinePinExclusion(parsedLat, parsedLng);
+    if (exclusion) {
+      return res.status(400).json({
+        error: exclusion.messageEn,
+        errorBn: exclusion.messageBn,
+        code: 'UNDELIVERABLE_LOCATION',
+        zoneNameEn: exclusion.zoneNameEn,
+        zoneNameBn: exclusion.zoneNameBn,
+      });
+    }
+    validatedLat = Number(parsedLat.toFixed(6));
+    validatedLng = Number(parsedLng.toFixed(6));
   }
 
   const geoCheck = validateDistrictAndThana({
@@ -489,9 +509,13 @@ customerRouter.post('/addresses', requireCustomer, (req: AuthenticatedRequest, r
   }
 
   const cleanArea = String(area || '').trim() || geoCheck.thana.nameEn;
+  const cleanFormattedAddress =
+    typeof formatted_address === 'string' && formatted_address.trim()
+      ? formatted_address.trim().slice(0, 400)
+      : undefined;
 
   const newAddr = {
-    id: 'addr-' + Date.now().toString(36),
+    id: generateId('addr'),
     customer_id: userId,
     label: (label || 'Home').trim(),
     district: geoCheck.district.nameEn,
@@ -501,6 +525,14 @@ customerRouter.post('/addresses', requireCustomer, (req: AuthenticatedRequest, r
     street: String(street).trim(),
     landmark: (landmark || '').trim() || null,
     is_default: Boolean(is_default),
+    ...(validatedLat !== undefined && validatedLng !== undefined
+      ? {
+          lat: validatedLat,
+          lng: validatedLng,
+          ...(cleanFormattedAddress ? { formatted_address: cleanFormattedAddress } : {}),
+          pin_quality: sanitizePinQuality(pin_quality),
+        }
+      : {}),
     created_at: new Date().toISOString()
   };
 

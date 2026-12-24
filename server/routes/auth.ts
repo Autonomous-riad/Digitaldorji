@@ -11,7 +11,7 @@ import {
   hashPassword,
   verifyPassword,
 } from '../auth';
-import { phonesMatchStrict } from '../lib/security';
+import { phonesMatchStrict, normalizePhoneDigits, generateId } from '../lib/security';
 
 export const authRouter = Router();
 
@@ -36,13 +36,6 @@ function formatBdPhone(rawPhone: string): string {
     }
   }
   return formatted;
-}
-
-function normalizePhoneDigits(phone: string): string {
-  const digits = toAsciiDigits(phone).replace(/\D/g, '');
-  if (digits.startsWith('880') && digits.length >= 13) return digits.slice(2, 13);
-  if (digits.startsWith('1') && digits.length === 10) return '0' + digits;
-  return digits;
 }
 
 // Customer-Only Login: accepts Email OR 11-digit Bangladeshi Mobile Number + Password
@@ -195,7 +188,6 @@ export const handleAdminLogin = (req: Request, res: Response) => {
   });
 };
 
-authRouter.post('/admin-login', handleAdminLogin);
 authRouter.all('/admin-login', handleAdminLogin);
 
 // Dedicated Staff-Only Login Handler (for /staff portal)
@@ -271,7 +263,6 @@ export const handleStaffLogin = (req: Request, res: Response) => {
   });
 };
 
-authRouter.post('/staff-login', handleStaffLogin);
 authRouter.all('/staff-login', handleStaffLogin);
 
 // Customer Registration
@@ -328,7 +319,7 @@ authRouter.post('/register', (req: Request, res: Response) => {
   }
 
   const newUser: User = {
-    id: 'usr-cust-' + Date.now().toString(36),
+    id: generateId('usr-cust'),
     name: trimmedName,
     email: normalizedEmail,
     password: hashPassword(rawPassword),
@@ -634,6 +625,8 @@ authRouter.post('/password-reset/send', async (req: Request, res: Response) => {
   }
 
   const isProd = process.env.NODE_ENV === 'production';
+  const isTestOtpMode =
+    !isProd && (process.env.NODE_ENV === 'test' || process.env.ALLOW_DEV_TEST_OTP === 'true');
   const hasSmsProvider = Boolean(process.env.SMS_API_KEY && process.env.SMS_API_URL);
   if (isProd && !hasSmsProvider) {
     return res.status(503).json({
@@ -642,20 +635,22 @@ authRouter.post('/password-reset/send', async (req: Request, res: Response) => {
     });
   }
 
-  const code = isProd ? String(crypto.randomInt(100000, 1000000)) : '123456';
-
-  if (isProd) {
+  const code = isTestOtpMode ? '123456' : String(crypto.randomInt(100000, 1000000));
+  if (hasSmsProvider) {
     const smsResult = await dispatchProductionSmsOtp(
       formattedPhone,
       `Your Digital Dorji password reset code is ${code}. Valid for 5 minutes.`
     );
     if (!smsResult.ok) {
-      console.error('Production SMS password-reset delivery failed:', smsResult.error);
+      console.error('SMS password-reset delivery failed:', smsResult.error);
       return res.status(502).json({
         error: 'Unable to send password reset SMS right now. Please try again shortly.',
         code: 'SMS_DELIVERY_FAILED',
       });
     }
+  } else if (!isTestOtpMode) {
+    // Development without SMS provider: log random code to server stdout only (never hardcode or return in HTTP JSON)
+    console.info(`[DEV PASSWORD RESET] OTP for ${formattedPhone}: ${code}`);
   }
 
   passwordResetOtpStore.set(digits, {
@@ -669,10 +664,10 @@ authRouter.post('/password-reset/send', async (req: Request, res: Response) => {
   res.json({
     success: true,
     phone: formattedPhone,
-    devMode: !isProd,
-    message: isProd
-      ? `Password reset code sent to ${formattedPhone}. Valid for 5 minutes.`
-      : `Reset code sent to ${formattedPhone} (Dev test code: ${code})`,
+    devMode: isTestOtpMode,
+    message: isTestOtpMode
+      ? `Reset code sent to ${formattedPhone} (Test mode active)`
+      : `Password reset code sent to ${formattedPhone}. Valid for 5 minutes.`,
   });
 });
 

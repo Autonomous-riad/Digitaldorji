@@ -102,18 +102,25 @@ export class SSLCommerzService {
     }
   }
 
+  private isSimulatedSandboxAllowed(): boolean {
+    if (process.env.NODE_ENV !== 'production') return true;
+    return process.env.ALLOW_SANDBOX_PAYMENT_IN_PROD === 'true';
+  }
+
   public getConfig() {
     const creds = this.getCredentials();
     return {
       storeId: creds.storeId,
       isSandbox: creds.isSandbox,
       baseUrl: creds.baseUrl,
+      hasExternalGateway: creds.hasExternalGateway,
+      simulatedAllowed: !creds.hasExternalGateway && this.isSimulatedSandboxAllowed(),
     };
   }
 
   /**
    * Initializes a payment session via real SSLCommerz v4 API (when credentials are configured)
-   * or via the built-in Sandbox Gateway with server-side session binding.
+   * or via the built-in Sandbox Gateway with server-side session binding (dev/test only).
    */
   public async initSession(params: SSLCommerzInitParams): Promise<{
     status: 'SUCCESS' | 'FAILED';
@@ -176,6 +183,15 @@ export class SSLCommerzService {
       };
     }
 
+    if (!this.isSimulatedSandboxAllowed()) {
+      return {
+        status: 'FAILED',
+        failedreason:
+          'Online payment gateway (SSLCommerz) is not configured in production. Please configure SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASSWD.',
+        isSimulated: false,
+      };
+    }
+
     this.pruneExpiredSessions();
     this.sandboxSessions.set(params.tran_id, {
       tran_id: params.tran_id,
@@ -229,7 +245,15 @@ export class SSLCommerzService {
       const data: any = await response.json();
       const statusOk = data?.status === 'VALID' || data?.status === 'VALIDATED';
       const tranMatches = !tran_id || !data?.tran_id || data.tran_id === tran_id;
-      if (!statusOk || !tranMatches) {
+      const gatewayAmount = Number(data?.amount);
+      const parsedExpected =
+        expectedAmount !== undefined && expectedAmount !== '' ? Number(expectedAmount) : NaN;
+      const amountOk =
+        !Number.isFinite(parsedExpected) ||
+        parsedExpected <= 0 ||
+        (Number.isFinite(gatewayAmount) && gatewayAmount + 1 >= parsedExpected);
+
+      if (!statusOk || !tranMatches || !amountOk) {
         return {
           isValid: false,
           data: {
@@ -239,7 +263,11 @@ export class SSLCommerzService {
             amount: String(data?.amount || '0'),
             currency: data?.currency || 'BDT',
           },
-          error: !tranMatches ? 'Transaction ID mismatch during SSLCommerz validation.' : 'SSLCommerz rejected transaction.',
+          error: !tranMatches
+            ? 'Transaction ID mismatch during SSLCommerz validation.'
+            : !amountOk
+            ? 'Validated payment amount is less than expected order amount.'
+            : 'SSLCommerz rejected transaction.',
         };
       }
       return {
@@ -252,6 +280,14 @@ export class SSLCommerzService {
           amount: String(data.amount || '0'),
           currency: data.currency || 'BDT',
         },
+      };
+    }
+
+    if (!this.isSimulatedSandboxAllowed()) {
+      return {
+        isValid: false,
+        data: { status: 'GATEWAY_UNCONFIGURED', tran_id: tran_id || '', val_id, amount: '0', currency: 'BDT' },
+        error: 'Simulated sandbox payment validation is disabled in production.',
       };
     }
 
@@ -287,6 +323,9 @@ export class SSLCommerzService {
         error: 'Payment amount does not match the initiated payment session.',
       };
     }
+
+    // Consume one-time sandbox session upon successful validation
+    this.sandboxSessions.delete(tran_id);
 
     return {
       isValid: true,
@@ -335,6 +374,13 @@ export class SSLCommerzService {
         trans_id: json?.trans_id || params.bank_tran_id,
         errorReason: ok ? undefined : json?.errorReason || 'SSLCommerz refund failed.',
         raw: json,
+      };
+    }
+
+    if (!this.isSimulatedSandboxAllowed()) {
+      return {
+        success: false,
+        errorReason: 'SSLCommerz credentials are not configured in production.',
       };
     }
 

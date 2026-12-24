@@ -150,6 +150,10 @@ interface SavedAddressItem {
   street: string;
   landmark?: string | null;
   is_default?: boolean;
+  lat?: number;
+  lng?: number;
+  formatted_address?: string;
+  pin_quality?: 'verified' | 'approximate' | 'needs_review';
 }
 
 const getTomorrowDateStr = () => {
@@ -215,6 +219,9 @@ export const CheckoutModal: React.FC = () => {
   const [deliveryLng, setDeliveryLng] = useState<number | undefined>(undefined);
   const [deliveryFormattedAddress, setDeliveryFormattedAddress] = useState<string | undefined>(undefined);
   const [deliveryRouteSummary, setDeliveryRouteSummary] = useState<StoreFreeZoneSelection['routeSummary']>(undefined);
+  const [deliveryPinQuality, setDeliveryPinQuality] = useState<StoreFreeZoneSelection['pinQuality']>('verified');
+  const [deliveryPinWarningNote, setDeliveryPinWarningNote] = useState<string | undefined>(undefined);
+  const [deliveryMapFallbackAccepted, setDeliveryMapFallbackAccepted] = useState(false);
   const [deliveryMapFocusTarget, setDeliveryMapFocusTarget] = useState<MapFocusTarget | null>(null);
   const [showDeliveryPinError, setShowDeliveryPinError] = useState(false);
 
@@ -367,18 +374,31 @@ export const CheckoutModal: React.FC = () => {
       }
     }
 
-    const targetCoords = getCoordinatesForBangladeshSelection({
-      district: matchedDistrict,
-      thana: nextThanaId || undefined,
-      freePickupZoneId: nextZoneId && nextZoneId !== '__outside_local__' ? nextZoneId : undefined,
-      configuredZones: enabledAdminZones,
-    });
+    const hasSavedCoords =
+      typeof addr.lat === 'number' &&
+      Number.isFinite(addr.lat) &&
+      typeof addr.lng === 'number' &&
+      Number.isFinite(addr.lng);
+
+    const targetCoords = hasSavedCoords
+      ? { lat: addr.lat as number, lng: addr.lng as number, zoom: 16 }
+      : getCoordinatesForBangladeshSelection({
+          district: matchedDistrict,
+          thana: nextThanaId || undefined,
+          freePickupZoneId: nextZoneId && nextZoneId !== '__outside_local__' ? nextZoneId : undefined,
+          configuredZones: enabledAdminZones,
+        });
     if (targetCoords) {
       setDeliveryLat(targetCoords.lat);
       setDeliveryLng(targetCoords.lng);
       setDeliveryFormattedAddress(
-        [resolvedAreaText, matchedDistrict].filter(Boolean).join(', ') || matchedDistrict
+        (hasSavedCoords && addr.formatted_address) ||
+          [resolvedAreaText, matchedDistrict].filter(Boolean).join(', ') ||
+          matchedDistrict
       );
+      setDeliveryPinQuality(hasSavedCoords ? addr.pin_quality || 'verified' : 'approximate');
+      setDeliveryPinWarningNote(undefined);
+      setDeliveryMapFallbackAccepted(false);
       setShowDeliveryPinError(false);
       setDeliveryMapFocusTarget((prev) => ({
         lat: targetCoords.lat,
@@ -390,6 +410,7 @@ export const CheckoutModal: React.FC = () => {
       setDeliveryLat(undefined);
       setDeliveryLng(undefined);
       setDeliveryFormattedAddress(undefined);
+      setDeliveryMapFallbackAccepted(false);
     }
   }, [enabledAdminZones]);
 
@@ -1021,6 +1042,9 @@ export const CheckoutModal: React.FC = () => {
     setDeliveryLng(sel.lng);
     setDeliveryFormattedAddress(sel.formattedAddress || sel.displayName || undefined);
     setDeliveryRouteSummary(sel.routeSummary);
+    setDeliveryPinQuality(sel.pinQuality || 'verified');
+    setDeliveryPinWarningNote(sel.pinWarningNote);
+    setDeliveryMapFallbackAccepted(Boolean(sel.isFallbackMode));
 
     const adminEval = evaluateAdminServiceArea(
       sel.lat,
@@ -1157,7 +1181,7 @@ export const CheckoutModal: React.FC = () => {
       Number.isFinite(deliveryLat) &&
       typeof deliveryLng === 'number' &&
       Number.isFinite(deliveryLng);
-    if (!hasValidDeliveryPin) {
+    if (!hasValidDeliveryPin && !deliveryMapFallbackAccepted) {
       setIsContactDeliveryCollapsed(false);
       setShowDeliveryPinError(true);
       showFormError(
@@ -1248,6 +1272,9 @@ export const CheckoutModal: React.FC = () => {
             : undefined,
         customer_lat: deliveryLat,
         customer_lng: deliveryLng,
+        pin_quality: deliveryPinQuality,
+        pin_warning_note: deliveryPinWarningNote,
+        ...(deliveryMapFallbackAccepted ? { map_fallback_accepted: true } : {}),
         delivery_method: 'standard',
         delivery_preference: splitPolicy.effectivePreference,
         pickup_schedule: hasOwnFabricOrSampleInCart

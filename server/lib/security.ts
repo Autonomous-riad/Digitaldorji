@@ -1,5 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
-import { z } from 'zod';
+import crypto from 'crypto';
+
+// ==========================================
+// 0. COLLISION-FREE UNIQUE ID GENERATOR
+// ==========================================
+export function generateId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
+}
 
 // ==========================================
 // 1. IN-MEMORY TOKEN-BUCKET RATE LIMITER
@@ -62,11 +69,11 @@ export function createRateLimiter(options: {
 
 /**
  * Normalize Bangladeshi & international phone numbers to canonical digits.
- * +8801712345678 / 8801712345678 / 1712345678 -> 01712345678
+ * +8801712345678 / 8801712345678 / 1712345678 / ০১৭১২৩৪৫৬৭৮ -> 01712345678
  */
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 
-export function normalizePhoneDigits(phone?: string): string {
+export function normalizePhoneDigits(phone?: string | null): string {
   const ascii = String(phone || '').replace(/[০-৯]/g, (ch) => String(BN_DIGITS.indexOf(ch)));
   const digits = ascii.replace(/\D/g, '');
   if (!digits) return '';
@@ -83,7 +90,7 @@ export function normalizePhoneDigits(phone?: string): string {
  * Strict phone equality requiring at least 10 normalized digits.
  * Prevents single-digit or short-suffix privacy bypasses.
  */
-export function phonesMatchStrict(a?: string, b?: string): boolean {
+export function phonesMatchStrict(a?: string | null, b?: string | null): boolean {
   const na = normalizePhoneDigits(a);
   const nb = normalizePhoneDigits(b);
   if (na.length < 10 || nb.length < 10) return false;
@@ -123,14 +130,24 @@ export const orderTrackRateLimiter = createRateLimiter({
 
 // ==========================================
 // 2. INPUT SANITIZATION
-// Prevents XSS, Script Injection, and Corrupted HTML
+// Strips dangerous HTML/script payloads without corrupting legitimate text (e.g. phone=, zone=, one=)
 // ==========================================
+const INLINE_DOM_EVENT_ATTR_REGEX =
+  /(^|[\s"'/])on(?:abort|blur|change|click|contextmenu|dblclick|drag|drop|error|focus|input|keydown|keypress|keyup|load|mousedown|mouseenter|mouseleave|mousemove|mouseout|mouseover|mouseup|pointerdown|pointerup|reset|resize|scroll|select|submit|touchstart|touchend|unload)\s*=/gi;
+
+const PAYMENT_WEBHOOK_PATHS = new Set([
+  '/api/payment/success',
+  '/api/payment/fail',
+  '/api/payment/cancel',
+  '/api/payment/ipn',
+]);
+
 export function sanitizeString(input: string): string {
   if (typeof input !== 'string') return input;
   return input
     .replace(/[<>]/g, '') // Strip angle brackets
     .replace(/javascript:/gi, '')
-    .replace(/on\w+=/gi, '')
+    .replace(INLINE_DOM_EVENT_ATTR_REGEX, '$1')
     .trim();
 }
 
@@ -179,6 +196,10 @@ export function sanitizeObject<T>(obj: T): T {
 }
 
 export function sanitizationMiddleware(req: Request, _res: Response, next: NextFunction) {
+  // Never mutate raw payment gateway callback payloads
+  if (PAYMENT_WEBHOOK_PATHS.has(req.path)) {
+    return next();
+  }
   if (req.body && typeof req.body === 'object') {
     req.body = sanitizeObject(req.body);
   }
@@ -189,47 +210,7 @@ export function sanitizationMiddleware(req: Request, _res: Response, next: NextF
 }
 
 // ==========================================
-// 3. SERVER-SIDE ZOD VALIDATION SCHEMAS
-// ==========================================
-
-export const LoginSchema = z.object({
-  email: z.string().email({ message: 'সঠিক ইমেইল ঠিকানা প্রদান করুন (Valid email required)' }),
-  password: z.string().min(6, { message: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে (Minimum 6 characters)' }),
-});
-
-export const RegisterSchema = z.object({
-  name: z.string().min(2, { message: 'নাম কমপক্ষে ২ অক্ষরের হতে হবে (Name is required)' }),
-  email: z.string().email({ message: 'সঠিক ইমেইল ঠিকানা প্রদান করুন (Valid email required)' }),
-  password: z.string().min(6, { message: 'পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে (Minimum 6 characters)' }),
-  phone: z.string().regex(/^(\+88)?01[3-9]\d{8}$/, { message: 'সঠিক ১১ ডিজিটের বাংলাদেশি ফোন নম্বর দিন (Valid 11-digit BD phone required)' }).optional().or(z.literal('')),
-  address: z.string().optional(),
-  gender: z.enum(['men', 'women']).optional(),
-});
-
-export const OrderPlacementSchema = z.object({
-  customerName: z.string().min(2, { message: 'গ্রাহকের নাম আবশ্যক' }),
-  customerPhone: z.string().min(11, { message: 'সঠিক ফোন নম্বর আবশ্যক' }),
-  pickupAddress: z.object({
-    fullName: z.string().min(2, { message: 'নাম আবশ্যক' }),
-    phone: z.string().min(11, { message: 'ফোন নম্বর আবশ্যক' }),
-    division: z.string().min(1, { message: 'বিভাগ নির্বাচন করুন' }),
-    area: z.string().min(1, { message: 'এলাকা নির্বাচন করুন' }),
-    streetAddress: z.string().min(3, { message: 'বিস্তারিত ঠিকানা দিন' }),
-    apartmentFloor: z.string().optional(),
-    pickupDate: z.string().optional(),
-    pickupTimeSlot: z.string().optional(),
-  }),
-  garment: z.object({
-    id: z.string(),
-    nameEn: z.string(),
-    basePrice: z.number(),
-  }),
-  grandTotal: z.number().positive({ message: 'মোট টাকার পরিমাণ সঠিক নয়' }),
-  paymentMethod: z.string().default('cod'),
-}).passthrough();
-
-// ==========================================
-// 4. SECURITY HEADERS MIDDLEWARE
+// 3. SECURITY HEADERS MIDDLEWARE
 // ==========================================
 export function securityHeadersMiddleware(_req: Request, res: Response, next: NextFunction) {
   // Prevent MIME type sniffing
@@ -238,8 +219,6 @@ export function securityHeadersMiddleware(_req: Request, res: Response, next: Ne
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   // Referrer Policy
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // XSS Protection
-  res.setHeader('X-XSS-Protection', '1; mode=block');
   // Chrome DNS Prefetching Control
   res.setHeader('X-DNS-Prefetch-Control', 'on');
   // Chrome Cross-Origin Opener Policy (allows Google sign-in popups safely)

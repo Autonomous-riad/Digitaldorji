@@ -581,6 +581,14 @@ export const StaffLocalLogistics: React.FC = () => {
                           ? t('Rider En Route', 'রাইডার পথে')
                           : t('Pending Pickup', 'পিকআপ বাকি')}
                       </span>
+                      {(p.pinQuality === 'needs_review' || p.pinQuality === 'approximate') && (
+                        <>
+                          <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                          <span className="font-semibold text-amber-800">
+                            {t('Verify Pin (Call First)', 'পিন যাচাই করুন (কল করুন)')}
+                          </span>
+                        </>
+                      )}
                       <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                       <span className="text-[#475569] inline-flex items-center gap-1">
                         <Clock className="w-3 h-3" />
@@ -812,6 +820,14 @@ export const StaffLocalLogistics: React.FC = () => {
                         <>
                           <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                           <span className="text-[#475569] font-medium">{t('Ready-Made', 'রেডিমেড')}</span>
+                        </>
+                      )}
+                      {(o.pinQuality === 'needs_review' || o.pinQuality === 'approximate') && (
+                        <>
+                          <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                          <span className="font-semibold text-amber-800">
+                            {t('Verify Pin (Call First)', 'পিন যাচাই করুন (কল করুন)')}
+                          </span>
                         </>
                       )}
                       {cashInfo.needsCashCollection && !isDelivered && (

@@ -18,6 +18,7 @@ import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from '../map
 import { AdminCodDistrictsCard } from './AdminCodDistrictsCard';
 import { AdminShopFabricAdvanceCard } from './AdminShopFabricAdvanceCard';
 import { AdminServiceAreaControlCard } from './AdminServiceAreaControlCard';
+import { AdminMapsQuotaCard } from './AdminMapsQuotaCard';
 import { resolveEffectiveCodAllowedDistricts } from '../../utils/codEligibility';
 import { resolveEffectiveAreaAvailabilityConfig } from '../../utils/areaAvailability';
 import { resolveAdvancePaymentRules } from '../../utils/shopFabricAdvance';
@@ -132,6 +133,15 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
             advancePaymentRules: advRules,
           };
         })(),
+        mapsQuotaEnabled: raw.mapsQuotaEnabled !== false,
+        mapsDailyGlobalLimit:
+          typeof raw.mapsDailyGlobalLimit === 'number' && Number.isFinite(raw.mapsDailyGlobalLimit)
+            ? raw.mapsDailyGlobalLimit
+            : 300,
+        mapsDailyPerUserLimit:
+          typeof raw.mapsDailyPerUserLimit === 'number' && Number.isFinite(raw.mapsDailyPerUserLimit)
+            ? raw.mapsDailyPerUserLimit
+            : 7,
       });
     } catch {
       return '';
@@ -254,6 +264,15 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     next.advancePaymentRules = resolvedAdvRules;
     next.shopFabricAdvanceEnabled = resolvedAdvRules.shopFabric.enabled;
     next.shopFabricAdvancePercent = resolvedAdvRules.shopFabric.percent;
+    next.mapsQuotaEnabled = next.mapsQuotaEnabled !== false;
+    const rawGlobalQuota = Number(next.mapsDailyGlobalLimit);
+    next.mapsDailyGlobalLimit = Number.isFinite(rawGlobalQuota)
+      ? Math.max(20, Math.min(10000, Math.round(rawGlobalQuota)))
+      : 300;
+    const rawPerUserQuota = Number(next.mapsDailyPerUserLimit);
+    next.mapsDailyPerUserLimit = Number.isFinite(rawPerUserQuota)
+      ? Math.max(1, Math.min(100, Math.round(rawPerUserQuota)))
+      : 7;
     return next;
   };
 
@@ -305,6 +324,9 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
       shopFabricAdvanceEnabled: normalized.shopFabricAdvanceEnabled,
       shopFabricAdvancePercent: normalized.shopFabricAdvancePercent,
       advancePaymentRules: normalized.advancePaymentRules,
+      mapsQuotaEnabled: normalized.mapsQuotaEnabled,
+      mapsDailyGlobalLimit: normalized.mapsDailyGlobalLimit,
+      mapsDailyPerUserLimit: normalized.mapsDailyPerUserLimit,
     };
   };
 
@@ -1279,6 +1301,24 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
           })}
         </div>
       </div>
+      )}
+
+      {showLocalZones && (
+        <AdminMapsQuotaCard
+          enabled={settings.mapsQuotaEnabled !== false}
+          dailyGlobalLimit={
+            typeof settings.mapsDailyGlobalLimit === 'number' && Number.isFinite(settings.mapsDailyGlobalLimit)
+              ? settings.mapsDailyGlobalLimit
+              : 300
+          }
+          dailyPerUserLimit={
+            typeof settings.mapsDailyPerUserLimit === 'number' && Number.isFinite(settings.mapsDailyPerUserLimit)
+              ? settings.mapsDailyPerUserLimit
+              : 7
+          }
+          canEdit={canEdit}
+          onChange={(patch) => setSettings((prev: any) => ({ ...prev, ...patch }))}
+        />
       )}
 
       {/* Sub-Tab 2: Delivery Fees, Turnaround Times & Workshop Geo-Coordinates */}

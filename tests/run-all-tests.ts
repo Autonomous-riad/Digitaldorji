@@ -25,6 +25,9 @@ import { mapsRouter } from '../server/routes/maps';
 import { seoRouter } from '../server/routes/seo';
 import { contactRouter } from '../server/routes/contact';
 import { alterationsRouter } from '../server/routes/alterations';
+import { realtimeRouter } from '../server/routes/realtime';
+import { productLibrariesRouter } from '../server/routes/productLibraries';
+import { sanitizeString } from '../server/lib/security';
 import {
   evaluateAlterationEligibility,
   isCustomTailoringOrder,
@@ -36,7 +39,14 @@ import {
   getCoordinatesForBangladeshSelection,
   validateDistrictAndThana,
   formatDistrictThanaLabel,
+  BANGLADESH_DISTRICT_COORDS,
 } from '../src/utils/bangladeshGeoResolver';
+import {
+  checkOfflinePinExclusion,
+  evaluateReverseGeocodeReachability,
+  evaluateRoadReachability,
+  combinePinReachability,
+} from '../src/utils/pinReachability';
 import {
   resolveDeliveryPricing,
   validatePickupEligibility,
@@ -122,6 +132,8 @@ async function runTests() {
   app.use('/api/maps', mapsRouter);
   app.use('/api/contact', contactRouter);
   app.use('/api/alterations', alterationsRouter);
+  app.use('/api/realtime', realtimeRouter);
+  app.use('/api/catalog/libraries', productLibrariesRouter);
   app.use('/', seoRouter);
 
   // Helper for internal requests
@@ -2591,7 +2603,8 @@ async function runTests() {
         .orders.find((o: any) => o.parentCartOrderNumber === rmNoExpressJson.data?.order_number);
 
       assert(
-        fail11Loc.includes('phone=01755009911') &&
+        fail11Loc.includes('retry_token=') &&
+          !fail11Loc.includes('phone=01755009911') &&
           fail11Loc.includes('district=Chattogram') &&
           outOfStockRetryRes.status === 409 &&
           outOfStockRetryJson.code === 'INSUFFICIENT_STOCK_ON_RETRY' &&
@@ -2602,7 +2615,7 @@ async function runTests() {
           rmAfterCodCollect?.balance_due === 0 &&
           childAfterCodCollect?.paymentStatus === 'cod_collected' &&
           childAfterCodCollect?.balanceDue === 0,
-        'Failed payment passes phone/district, blocks out-of-stock retry before gateway (409), normalizes payment_method, and COD-collected syncs parent & child balances',
+        'Failed payment uses opaque retry_token without leaking phone, preserves district, blocks out-of-stock retry (409), normalizes payment_method, and COD-collected syncs parent & child balances',
         `failLoc=${fail11Loc}, oos=${outOfStockRetryRes.status}/${outOfStockRetryJson.code}, method=${rmAfterAdvPay?.payment_method}, cod=${codCollectRes.status}, rmStatus=${rmAfterCodCollect?.payment_status}, rmDue=${rmAfterCodCollect?.balance_due}, childStatus=${childAfterCodCollect?.paymentStatus}, childDue=${childAfterCodCollect?.balanceDue}`
       );
     }
@@ -5446,6 +5459,617 @@ async function runTests() {
         eligAfterComplete.eligible,
       'Alteration tracking, admin RBAC queue, rider assignment, stage progression, and completion history all work end-to-end',
       `deny=${byOrderDenyRes.status}, ok=${byOrderOkRes.status}, unauth=${unauthAdminList.status}, list=${adminListRes.status}, patch=${riderPatchRes?.status}/${riderPatchJson.request?.status}, done=${completePatchRes?.status}/${completePatchJson.request?.status}, reElig=${eligAfterComplete.eligible}`
+    );
+
+    // =========================================================================
+    // 22. UNDELIVERABLE PIN PROTECTION (RIVERS, HILLS, ROAD SNAP & PIN QUALITY)
+    // =========================================================================
+    console.log('\n📋 Section 22: Undeliverable Pin Protection (Rivers, Hills, Road Snap & Pin Quality)');
+
+    // 22.1 Zero false positives on all 64 district headquarters + key cities
+    const falselyBlockedDistricts = Object.entries(BANGLADESH_DISTRICT_COORDS)
+      .filter(([, pt]) => checkOfflinePinExclusion(pt.lat, pt.lng) !== null)
+      .map(([id]) => id);
+    const keyCityPoints = [
+      { name: 'Oxygen Mor', lat: 22.3918, lng: 91.8215 },
+      { name: 'Agrabad', lat: 22.3266, lng: 91.8124 },
+      { name: 'Halishahar', lat: 22.3375, lng: 91.7820 },
+      { name: 'Gulshan', lat: 23.7925, lng: 90.4078 },
+      { name: 'Rangamati Town', lat: 22.6533, lng: 92.1789 },
+      { name: 'Bandarban Town', lat: 22.1953, lng: 92.2184 },
+    ];
+    const falselyBlockedCities = keyCityPoints
+      .filter((p) => checkOfflinePinExclusion(p.lat, p.lng) !== null)
+      .map((p) => p.name);
+
+    // Unmistakable river / sea / lake / forest / deep hill spots must be blocked
+    const blockKarnaphuli = checkOfflinePinExclusion(22.290, 91.825);
+    const blockPadma = checkOfflinePinExclusion(23.440, 90.260);
+    const blockKaptai = checkOfflinePinExclusion(22.620, 92.230);
+    const blockSundarbans = checkOfflinePinExclusion(22.000, 89.500);
+    const blockDeepHill = checkOfflinePinExclusion(21.800, 92.480);
+
+    assert(
+      falselyBlockedDistricts.length === 0 &&
+        falselyBlockedCities.length === 0 &&
+        blockKarnaphuli?.status === 'blocked' &&
+        blockPadma?.status === 'blocked' &&
+        blockKaptai?.status === 'blocked' &&
+        blockSundarbans?.reasonCode === 'EXCLUSION_ZONE_FOREST' &&
+        blockDeepHill?.reasonCode === 'EXCLUSION_ZONE_HILL',
+      'Offline exclusion zones block rivers, Kaptai Lake, Sundarbans, and uninhabited hill reserves with zero false positives across all 64 districts',
+      `falseDistricts=${falselyBlockedDistricts.join(',')}, falseCities=${falselyBlockedCities.join(',')}, karnaphuli=${blockKarnaphuli?.reasonCode}, padma=${blockPadma?.reasonCode}, kaptai=${blockKaptai?.reasonCode}, sundarbans=${blockSundarbans?.reasonCode}, hill=${blockDeepHill?.reasonCode}`
+    );
+
+    // 22.2 Reverse-geocode & road reachability signal grading
+    const geoWater = evaluateReverseGeocodeReachability({
+      primaryTypes: ['natural_feature', 'river'],
+      locationType: 'APPROXIMATE',
+    });
+    const geoZero = evaluateReverseGeocodeReachability({ zeroResults: true, upstreamStatus: 'ZERO_RESULTS' });
+    const geoApprox = evaluateReverseGeocodeReachability({
+      primaryTypes: ['plus_code'],
+      locationType: 'APPROXIMATE',
+    });
+    const geoRooftop = evaluateReverseGeocodeReachability({
+      primaryTypes: ['street_address'],
+      locationType: 'ROOFTOP',
+    });
+    const roadNone = evaluateRoadReachability({ lat: 22.39, lng: 91.82 }, { checked: true, noRoute: true, snappedRoadEnd: null });
+    const roadFarBlock = evaluateRoadReachability(
+      { lat: 22.3918, lng: 91.8215 },
+      { checked: true, noRoute: false, snappedRoadEnd: { lat: 22.3918, lng: 91.8400 } } // ~1.9 km away
+    );
+    const roadMidWarn = evaluateRoadReachability(
+      { lat: 22.3918, lng: 91.8215 },
+      { checked: true, noRoute: false, snappedRoadEnd: { lat: 22.3918, lng: 91.8270 } } // ~565 m away
+    );
+    const roadNearOk = evaluateRoadReachability(
+      { lat: 22.3918, lng: 91.8215 },
+      { checked: true, noRoute: false, snappedRoadEnd: { lat: 22.3920, lng: 91.8218 } } // ~38 m away
+    );
+    const combinedWarn = combinePinReachability({
+      lat: 22.3918,
+      lng: 91.8215,
+      reverseGeocode: { primaryTypes: ['plus_code'], locationType: 'APPROXIMATE' },
+      routeCheck: { checked: true, noRoute: false, snappedRoadEnd: { lat: 22.3918, lng: 91.8270 } },
+    });
+
+    assert(
+      geoWater?.status === 'blocked' &&
+        geoZero?.status === 'blocked' &&
+        geoApprox?.status === 'soft_warning' &&
+        geoRooftop?.status === 'valid' &&
+        roadNone?.status === 'blocked' &&
+        roadFarBlock?.status === 'blocked' &&
+        Boolean(roadFarBlock?.suggestedRoadPoint) &&
+        roadMidWarn?.status === 'soft_warning' &&
+        roadNearOk?.status === 'valid' &&
+        combinedWarn.status === 'soft_warning' &&
+        combinedWarn.pinQuality === 'needs_review',
+      'Geocoding & road-snap reachability cleanly distinguishes blocked water/off-road pins, soft-warning rural pins, and verified street pins',
+      `geoWater=${geoWater?.status}, geoZero=${geoZero?.status}, geoApprox=${geoApprox?.status}, roadFar=${roadFarBlock?.status}/${roadFarBlock?.roadSnapDistanceMeters}m, roadMid=${roadMidWarn?.status}/${roadMidWarn?.roadSnapDistanceMeters}m, roadNear=${roadNearOk?.status}`
+    );
+
+    // 22.3 Server-side API enforcement rejects river pins (400 UNDELIVERABLE_LOCATION) & persists pinQuality
+    const riverTailorRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'River Pin Tailor Test',
+        customerPhone: '01799887766',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: {
+          fabricSource: 'shop_fabric',
+          hasFabricAtHome: false,
+          selectedShopFabricId: bdSampleFabric.id,
+          lengthGaz: 2.5,
+        },
+        pickupAddress: {
+          fullName: 'River Pin Tailor Test',
+          phone: '01799887766',
+          division: 'Chattogram',
+          district: 'chattogram',
+          thana: 'agrabad',
+          area: 'Karnaphuli River',
+          streetAddress: 'Middle of Karnaphuli River',
+          customerLat: 22.290,
+          customerLng: 91.825,
+        },
+        deliverySameAsPickup: true,
+        deliveryUrgency: 'standard',
+        paymentMethod: 'cod',
+      }),
+    });
+    const riverTailorJson = await riverTailorRes.json();
+
+    const sec22Var = db
+      .getProductVariants()
+      .find((v: any) => v.active && v.stock_quantity - (v.reserved_quantity || 0) >= 5);
+    const sec22Prod = sec22Var
+      ? db.getReadyMadeProducts().find((p: any) => p.id === sec22Var.product_id && p.status === 'published')
+      : null;
+
+    const riverRmRes = sec22Prod && sec22Var
+      ? await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'River Pin RM Test',
+            customer_phone: '01799887767',
+            delivery_address: 'Middle of Sundarbans Reserve',
+            district: 'Khulna',
+            thana: 'khulna_sadar',
+            area: 'Sundarbans',
+            customer_lat: 22.000,
+            customer_lng: 89.500,
+            delivery_method: 'standard',
+            payment_method: 'bkash',
+            items: [{ product_id: sec22Prod.id, variant_id: sec22Var.id, quantity: 1 }],
+          }),
+        })
+      : null;
+    const riverRmJson = riverRmRes ? await riverRmRes.json() : {};
+
+    const validApproxRmRes = sec22Prod && sec22Var
+      ? await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'Approx Pin RM Buyer',
+            customer_phone: '01799887768',
+            delivery_address: 'House 12, Oxygen Mor, Chattogram',
+            district: 'Chattogram',
+            thana: 'oxygen_bayazid',
+            area: 'Oxygen Mor',
+            free_pickup_zone_id: 'oxygen_mor',
+            customer_lat: 22.3918,
+            customer_lng: 91.8215,
+            pin_quality: 'needs_review',
+            pin_warning_note: 'Approximate rural pin — call before dispatch',
+            delivery_method: 'standard',
+            payment_method: 'cod',
+            items: [{ product_id: sec22Prod.id, variant_id: sec22Var.id, quantity: 1 }],
+          }),
+        })
+      : null;
+    const validApproxRmJson = validApproxRmRes ? await validApproxRmRes.json() : {};
+
+    assert(
+      riverTailorRes.status === 400 &&
+        riverTailorJson.code === 'UNDELIVERABLE_LOCATION' &&
+        riverRmRes?.status === 400 &&
+        riverRmJson.code === 'UNDELIVERABLE_LOCATION' &&
+        validApproxRmRes?.status === 200 &&
+        validApproxRmJson.data?.pinQuality === 'needs_review',
+      'Backend order endpoints reject river/forest pins (400 UNDELIVERABLE_LOCATION) and persist pinQuality flags on valid orders',
+      `tailor=${riverTailorRes.status}/${riverTailorJson.code}, rm=${riverRmRes?.status}/${riverRmJson.code}/${riverRmJson.message}, valid=${validApproxRmRes?.status}/${validApproxRmJson.data?.pinQuality}/${validApproxRmJson.message}`
+    );
+
+    // =========================================================================
+    // SECTION 23: Google Maps Daily Quota, Proxy Hardening, Free Fallback & Saved Pins
+    // =========================================================================
+    console.log('\n📋 Section 23: Google Maps Daily Quota, Proxy Hardening, Free Fallback & Saved Pins');
+
+    const sec23AdminUser = db.getData().users.find((u: any) => u.role === 'admin') || {
+      id: 'admin-sec23',
+      name: 'Admin Sec23',
+      email: 'admin-sec23@digitaldorji.com',
+      phone: '01700000023',
+      password: '',
+      address: 'Oxygen Mor, Chattogram',
+      city: 'Chattogram',
+      gender: 'men' as const,
+      role: 'admin' as const,
+      createdAt: new Date().toISOString(),
+    };
+    const sec23AdminToken = createSession({
+      ...sec23AdminUser,
+      phone: sec23AdminUser.phone || '01700000023',
+      role: 'admin',
+    });
+
+    const sec23CustUser = db.getData().users.find((u: any) => u.role === 'customer') || {
+      id: 'cust-sec23',
+      name: 'Customer Sec23',
+      email: 'cust-sec23@example.com',
+      phone: '01711000023',
+      password: '',
+      address: 'Oxygen Mor, Chattogram',
+      city: 'Chattogram',
+      gender: 'men' as const,
+      role: 'customer' as const,
+      createdAt: new Date().toISOString(),
+    };
+    const sec23CustToken = createSession({
+      ...sec23CustUser,
+      phone: sec23CustUser.phone || '01711000023',
+      role: 'customer',
+    });
+
+    // Ensure clean quota state before Section 23 checks
+    await fetch(`${baseUrl}/api/maps/admin/quota/reset`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+
+    // 23.1 Quota endpoints auth, default limits (300/day global, 7/day per user), and admin settings bounds
+    const unauthQuotaAdminRes = await fetch(`${baseUrl}/api/maps/admin/quota`);
+    const publicQuotaRes = await fetch(`${baseUrl}/api/maps/quota-status`);
+    const publicQuotaJson = await publicQuotaRes.json();
+    const adminQuotaRes = await fetch(`${baseUrl}/api/maps/admin/quota`, {
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const adminQuotaJson = await adminQuotaRes.json();
+
+    const invalidGlobalRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({ mapsDailyGlobalLimit: 5 }),
+    });
+    const invalidPerUserRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({ mapsDailyPerUserLimit: 0 }),
+    });
+    const validQuotaUpdateRes = await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({
+        mapsQuotaEnabled: true,
+        mapsDailyGlobalLimit: 350,
+        mapsDailyPerUserLimit: 8,
+      }),
+    });
+
+    assert(
+      unauthQuotaAdminRes.status === 401 &&
+        publicQuotaRes.status === 200 &&
+        publicQuotaJson.quotaEnabled === true &&
+        publicQuotaJson.remainingUserChecks === 7 &&
+        typeof publicQuotaJson.globalCount === 'undefined' &&
+        adminQuotaRes.status === 200 &&
+        adminQuotaJson.globalLimit === 300 &&
+        adminQuotaJson.perUserLimit === 7 &&
+        invalidGlobalRes.status === 400 &&
+        invalidPerUserRes.status === 400 &&
+        validQuotaUpdateRes.status === 200,
+      'Maps quota endpoints enforce admin auth, hide global counts publicly, default to 300/day global & 7/day per-user, and validate settings bounds',
+      `unauth=${unauthQuotaAdminRes.status}, pubRem=${publicQuotaJson.remainingUserChecks}, pubGlobal=${publicQuotaJson.globalCount}, adm=${adminQuotaJson.globalLimit}/${adminQuotaJson.perUserLimit}, invG=${invalidGlobalRes.status}, invU=${invalidPerUserRes.status}, upd=${validQuotaUpdateRes.status}`
+    );
+
+    // 23.2 Proxy hardening: cross-origin blocked (403) and outside-Bangladesh rejected (400)
+    const crossOriginRouteRes = await fetch(`${baseUrl}/api/maps/route`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://evil-scraper.example',
+      },
+      body: JSON.stringify({
+        destination: { lat: 22.3918, lng: 91.8215 },
+      }),
+    });
+    const crossOriginRouteJson = await crossOriginRouteRes.json();
+
+    const outsideBdRouteRes = await fetch(`${baseUrl}/api/maps/route`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        destination: { lat: 51.5074, lng: -0.1278 },
+      }),
+    });
+    const outsideBdRouteJson = await outsideBdRouteRes.json();
+
+    const outsideBdGeoRes = await fetch(`${baseUrl}/api/maps/reverse-geocode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: 51.5074, lng: -0.1278 }),
+    });
+    const outsideBdGeoJson = await outsideBdGeoRes.json();
+
+    assert(
+      crossOriginRouteRes.status === 403 &&
+        crossOriginRouteJson.code === 'CROSS_ORIGIN_BLOCKED' &&
+        outsideBdRouteRes.status === 400 &&
+        outsideBdRouteJson.code === 'OUTSIDE_BANGLADESH' &&
+        outsideBdGeoRes.status === 400 &&
+        outsideBdGeoJson.code === 'OUTSIDE_BANGLADESH',
+      'Maps proxies block cross-origin scrapers (403) and coordinates outside Bangladesh (400)',
+      `cors=${crossOriginRouteRes.status}/${crossOriginRouteJson.code}, outRoute=${outsideBdRouteRes.status}/${outsideBdRouteJson.code}, outGeo=${outsideBdGeoRes.status}/${outsideBdGeoJson.code}`
+    );
+
+    // 23.3 Per-user daily limit exhaustion -> quotaExceeded (no client SDK bypass) & server-verified fallback checkout
+    await fetch(`${baseUrl}/api/maps/admin/quota/reset`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({
+        mapsQuotaEnabled: true,
+        mapsDailyGlobalLimit: 300,
+        mapsDailyPerUserLimit: 3,
+      }),
+    });
+
+    // Spoofed fallback request BEFORE quota exhaustion must be rejected (400 DELIVERY_PIN_REQUIRED)
+    const spoofedFallbackRmRes = sec22Prod && sec22Var
+      ? await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'Spoof Fallback Buyer',
+            customer_phone: '01799112233',
+            delivery_address: 'House 5, Oxygen Mor, Chattogram',
+            district: 'Chattogram',
+            thana: 'oxygen_bayazid',
+            area: 'Oxygen Mor',
+            free_pickup_zone_id: 'oxygen_mor',
+            map_fallback_accepted: true,
+            delivery_method: 'standard',
+            payment_method: 'cod',
+            items: [{ product_id: sec22Prod.id, variant_id: sec22Var.id, quantity: 1 }],
+          }),
+        })
+      : null;
+    const spoofedFallbackRmJson = spoofedFallbackRmRes ? await spoofedFallbackRmRes.json() : {};
+
+    // Consume 3 distinct BD route checks to hit the 3/day per-user cap
+    const distinctCoords = [
+      { lat: 22.3918, lng: 91.8215 },
+      { lat: 22.3952, lng: 91.8244 },
+      { lat: 22.3881, lng: 91.8190 },
+    ];
+    for (const pt of distinctCoords) {
+      await fetch(`${baseUrl}/api/maps/route`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ destination: pt }),
+      });
+    }
+
+    // 4th route call must be blocked with quotaExceeded + USER_DAILY_LIMIT + fallbackToClientSdk: false
+    const fourthRouteRes = await fetch(`${baseUrl}/api/maps/route`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ destination: { lat: 22.3845, lng: 91.8152 } }),
+    });
+    const fourthRouteJson = await fourthRouteRes.json();
+
+    const exhaustedPublicStatusRes = await fetch(`${baseUrl}/api/maps/quota-status`);
+    const exhaustedPublicStatusJson = await exhaustedPublicStatusRes.json();
+
+    // Now that quota is genuinely exhausted, free District/Thana fallback checkout succeeds for Ready-Made & Tailor
+    const fallbackRmRes = sec22Prod && sec22Var
+      ? await fetch(`${baseUrl}/api/ready-made/orders`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer_name: 'Quota Fallback RM Buyer',
+            customer_phone: '01799112234',
+            delivery_address: 'House 7, Oxygen Mor, Chattogram',
+            district: 'Chattogram',
+            thana: 'oxygen_bayazid',
+            area: 'Oxygen Mor',
+            free_pickup_zone_id: 'oxygen_mor',
+            map_fallback_accepted: true,
+            delivery_method: 'standard',
+            payment_method: 'cod',
+            items: [{ product_id: sec22Prod.id, variant_id: sec22Var.id, quantity: 1 }],
+          }),
+        })
+      : null;
+    const fallbackRmJson = fallbackRmRes ? await fallbackRmRes.json() : {};
+
+    const fallbackTailorRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'Quota Fallback Tailor Buyer',
+        customerPhone: '01799112235',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40 },
+        selectedCustomizations: {},
+        fabricDetails: {
+          fabricSource: 'shop_fabric',
+          hasFabricAtHome: false,
+          selectedShopFabricId: bdSampleFabric.id,
+          lengthGaz: 2.5,
+        },
+        pickupAddress: {
+          fullName: 'Quota Fallback Tailor Buyer',
+          phone: '01799112235',
+          division: 'Chattogram',
+          district: 'chattogram',
+          thana: 'oxygen_bayazid',
+          area: 'Oxygen Mor',
+          freePickupZoneId: 'oxygen_mor',
+          streetAddress: 'House 9, Oxygen Mor, Chattogram',
+          mapFallbackAccepted: true,
+        },
+        deliverySameAsPickup: true,
+        deliveryUrgency: 'standard',
+        paymentMethod: 'bkash',
+      }),
+    });
+    const fallbackTailorJson = await fallbackTailorRes.json();
+
+    assert(
+      spoofedFallbackRmRes?.status === 400 &&
+        spoofedFallbackRmJson.code === 'DELIVERY_PIN_REQUIRED' &&
+        fourthRouteRes.status === 200 &&
+        fourthRouteJson.quotaExceeded === true &&
+        fourthRouteJson.quotaReason === 'USER_DAILY_LIMIT' &&
+        fourthRouteJson.fallbackMode === 'free_offline' &&
+        fourthRouteJson.fallbackToClientSdk === false &&
+        exhaustedPublicStatusJson.fallbackActive === true &&
+        fallbackRmRes?.status === 200 &&
+        fallbackRmJson.data?.pinQuality === 'needs_review' &&
+        fallbackTailorRes.status === 201 &&
+        fallbackTailorJson.order?.pinQuality === 'needs_review' &&
+        fallbackTailorJson.order?.mapFallbackUsed === true,
+      'Per-user daily quota blocks excess calls without SDK bypass, rejects spoofed fallback before exhaustion, and enables server-verified fallback checkout once limit reached',
+      `spoof=${spoofedFallbackRmRes?.status}/${spoofedFallbackRmJson.code}, 4th=${fourthRouteJson.quotaExceeded}/${fourthRouteJson.quotaReason}/sdk=${fourthRouteJson.fallbackToClientSdk}, status=${exhaustedPublicStatusJson.fallbackActive}, rm=${fallbackRmRes?.status}/${fallbackRmJson.data?.pinQuality}, tailor=${fallbackTailorRes.status}/${fallbackTailorJson.order?.pinQuality}/${fallbackTailorJson.order?.mapFallbackUsed}`
+    );
+
+    // 23.4 Saved customer address persists validated coordinates, rejects river pins, and admin quota reset clears counters
+    const saveValidAddrRes = await fetch(`${baseUrl}/api/customer/addresses`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23CustToken}`,
+      },
+      body: JSON.stringify({
+        label: 'Verified Home Pin',
+        district: 'Chattogram',
+        thana: 'oxygen_bayazid',
+        area: 'Oxygen Mor',
+        street: 'House 14, Oxygen Mor, Chattogram',
+        lat: 22.3918,
+        lng: 91.8215,
+        formatted_address: 'Oxygen Mor, Bayazid, Chattogram',
+        pin_quality: 'verified',
+      }),
+    });
+    const saveValidAddrJson = await saveValidAddrRes.json();
+
+    const saveRiverAddrRes = await fetch(`${baseUrl}/api/customer/addresses`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23CustToken}`,
+      },
+      body: JSON.stringify({
+        label: 'Bad River Pin',
+        district: 'Chattogram',
+        thana: 'agrabad',
+        area: 'Karnaphuli',
+        street: 'River Middle',
+        lat: 22.290,
+        lng: 91.825,
+      }),
+    });
+    const saveRiverAddrJson = await saveRiverAddrRes.json();
+
+    const resetQuotaRes = await fetch(`${baseUrl}/api/maps/admin/quota/reset`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const resetQuotaJson = await resetQuotaRes.json();
+
+    // Restore default 300/day global and 7/day per-user settings
+    await fetch(`${baseUrl}/api/admin/settings`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({
+        mapsQuotaEnabled: true,
+        mapsDailyGlobalLimit: 300,
+        mapsDailyPerUserLimit: 7,
+      }),
+    });
+
+    assert(
+      saveValidAddrRes.status === 201 &&
+        saveValidAddrJson.address?.lat === 22.3918 &&
+        saveValidAddrJson.address?.lng === 91.8215 &&
+        saveValidAddrJson.address?.pin_quality === 'verified' &&
+        saveRiverAddrRes.status === 400 &&
+        saveRiverAddrJson.code === 'UNDELIVERABLE_LOCATION' &&
+        resetQuotaRes.status === 200 &&
+        resetQuotaJson.stats?.globalCount === 0,
+      'Saved addresses persist validated coordinates, reject river/exclusion pins, and admin quota reset zeroes today counters',
+      `saveOk=${saveValidAddrRes.status}/${saveValidAddrJson.address?.lat}/${saveValidAddrJson.address?.pin_quality}, river=${saveRiverAddrRes.status}/${saveRiverAddrJson.code}, reset=${resetQuotaRes.status}/${resetQuotaJson.stats?.globalCount}`
+    );
+
+    // -------------------------------------------------------------------------
+    // SECTION 24: Codebase Audit Security & Reliability Regression Tests
+    // -------------------------------------------------------------------------
+    console.log('\n[24] Testing Codebase Audit Security & Reliability Fixes...');
+
+    // 24.1 sanitizeString preserves legitimate words ending in "on" (phone=, zone=, one=, done=) while stripping HTML/events
+    const cleanText = sanitizeString('Call phone=01712345678 zone=1 one=2 done=true');
+    const strippedText = sanitizeString('<script>alert(1)</script><img src=x onerror=alert(1)>Safe');
+    assert(
+      cleanText === 'Call phone=01712345678 zone=1 one=2 done=true' &&
+        !strippedText.includes('<script>') &&
+        !strippedText.includes('onerror=') &&
+        strippedText.includes('Safe'),
+      'sanitizeString preserves legitimate phone=/zone=/one=/done= strings while stripping scripts and event handlers',
+      `clean=${cleanText}, stripped=${strippedText}`
+    );
+
+    // 24.2 Payment fail redirect blocks path traversal in value_a
+    const traversalFailRes = await fetch(`${baseUrl}/api/payment/fail?value_a=../../evil/path`, {
+      method: 'GET',
+      redirect: 'manual',
+    });
+    const traversalLoc = traversalFailRes.headers.get('location') || '';
+    assert(
+      traversalFailRes.status === 302 &&
+        traversalLoc.startsWith('/order/') &&
+        !traversalLoc.includes('..') &&
+        !traversalLoc.includes('/evil/'),
+      'Payment fail redirect safely sanitizes path traversal characters in orderNumber',
+      `status=${traversalFailRes.status}, loc=${traversalLoc}`
+    );
+
+    // 24.3 Realtime SSE ticket endpoint requires auth and issues a single-use opaque ticket
+    const unauthTicketRes = await fetch(`${baseUrl}/api/realtime/ticket`, { method: 'POST' });
+    const authTicketRes = await fetch(`${baseUrl}/api/realtime/ticket`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const authTicketJson = await authTicketRes.json();
+    assert(
+      unauthTicketRes.status === 401 &&
+        authTicketRes.status === 200 &&
+        typeof authTicketJson.ticket === 'string' &&
+        authTicketJson.ticket.length >= 20,
+      'Realtime ticket endpoint rejects unauthenticated requests (401) and issues opaque single-use tickets for authenticated users',
+      `unauth=${unauthTicketRes.status}, auth=${authTicketRes.status}, ticketLen=${authTicketJson.ticket?.length}`
+    );
+
+    // 24.4 Product libraries /usage endpoint enforces authentication & permissions
+    const unauthUsageRes = await fetch(`${baseUrl}/api/catalog/libraries/usage`);
+    const adminUsageRes = await fetch(`${baseUrl}/api/catalog/libraries/usage`, {
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    assert(
+      unauthUsageRes.status === 401 && adminUsageRes.status === 200,
+      'Product libraries /usage endpoint requires admin/staff catalog permission (401 guest, 200 admin)',
+      `unauth=${unauthUsageRes.status}, admin=${adminUsageRes.status}`
+    );
+
+    // 24.5 All persisted user passwords are stored strictly as scrypt hashes (no plaintext)
+    const usersWithPlaintext = (db.getData().users || []).filter(
+      (u: any) => typeof u.password === 'string' && u.password.length > 0 && !u.password.startsWith('scrypt$')
+    );
+    assert(
+      usersWithPlaintext.length === 0,
+      'All user accounts store scrypt-hashed passwords with zero plaintext credentials',
+      `plaintextCount=${usersWithPlaintext.length}`
     );
 
     console.log('\n======================================================');

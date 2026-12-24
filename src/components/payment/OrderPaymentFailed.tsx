@@ -25,6 +25,7 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
   const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const reason = query.get('reason') || 'payment_declined';
   const rawErrorMsg = query.get('error') || '';
+  const retryToken = query.get('retry_token') || '';
   const orderPhone = query.get('phone') || pickupAddress?.phone || '';
   const queryDistrict = query.get('district') || '';
 
@@ -104,6 +105,7 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
         orderNumber,
         payment_method: 'cod',
         phone: orderPhone || undefined,
+        retry_token: retryToken || undefined,
       });
       if (res.redirectUrl) {
         navigate(res.redirectUrl);
@@ -149,6 +151,7 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
       const res = await paymentApi.initiatePayment({
         orderNumber,
         phone: orderPhone || undefined,
+        retry_token: retryToken || undefined,
         ...(requestedRetryType ? { advance_type: requestedRetryType } : {}),
       });
 

@@ -63,6 +63,8 @@ export interface OrderRouteMapProps {
   heightClass?: string;
   compact?: boolean;
   isBn?: boolean;
+  /** When true (default), shows saved distance + free Google Maps Navigate links and loads interactive map only on click */
+  onDemandMap?: boolean;
   onRoutesComputed?: (result: {
     pickupRoute?: RouteMetricsSummary;
     deliveryRoute?: RouteMetricsSummary;
@@ -335,6 +337,7 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
   heightClass = 'h-[270px]',
   compact = false,
   isBn = false,
+  onDemandMap = true,
   onRoutesComputed,
 }) => {
   const workshopLat =
@@ -360,11 +363,14 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
     return 'both';
   }, [defaultLeg, pickupHasPin, deliveryHasPin, sameLocation]);
 
+  const [mapLoaded, setMapLoaded] = useState<boolean>(!onDemandMap);
   const [activeLeg, setActiveLeg] = useState<'both' | 'pickup' | 'delivery'>(initialLeg);
   const [fitTrigger, setFitTrigger] = useState(0);
   const [pickupRoute, setPickupRoute] = useState<RouteMetricsSummary | null>(pickup?.routeSummary || null);
   const [deliveryRoute, setDeliveryRoute] = useState<RouteMetricsSummary | null>(delivery?.routeSummary || null);
-  const [loadingRoute, setLoadingRoute] = useState<boolean>(Boolean(GOOGLE_MAPS_API_KEY && (pickupHasPin || deliveryHasPin)));
+  const [loadingRoute, setLoadingRoute] = useState<boolean>(
+    Boolean(!onDemandMap && GOOGLE_MAPS_API_KEY && (pickupHasPin || deliveryHasPin))
+  );
 
   useEffect(() => {
     setActiveLeg(initialLeg);
@@ -483,7 +489,7 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
             </div>
           )}
 
-          {GOOGLE_MAPS_API_KEY && (pickupHasPin || deliveryHasPin) && (
+          {mapLoaded && GOOGLE_MAPS_API_KEY && (pickupHasPin || deliveryHasPin) && (
             <button
               type="button"
               onClick={() => setFitTrigger(t => t + 1)}
@@ -496,8 +502,30 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
         </div>
       </div>
 
-      {/* Interactive Map Canvas */}
+      {/* Interactive Map Canvas (On-Demand by Default to Save Maps & Routes API Quota) */}
       {GOOGLE_MAPS_API_KEY ? (
+        !mapLoaded ? (
+          <div className="px-3.5 py-3 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="text-xs text-slate-600 leading-snug">
+              {isBn
+                ? 'সংরক্ষিত দূরত্ব ও ফ্রি Google Maps নেভিগেশন নিচে প্রস্তুত। লাইভ রুট দেখতে চাইলে ম্যাপ লোড করুন।'
+                : 'Saved distance and free Google Maps navigation links are ready below. Load the live map only when needed.'}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMapLoaded(true);
+                if (pickupHasPin || deliveryHasPin) {
+                  setLoadingRoute(true);
+                }
+              }}
+              className="shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#2C3A52] hover:bg-slate-900 text-white font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <RouteIcon className="w-3.5 h-3.5" />
+              {isBn ? 'ইন্টারেক্টিভ রুট ম্যাপ লোড করুন' : 'Load Interactive Route Map'}
+            </button>
+          </div>
+        ) : (
         <div className={`relative w-full ${heightClass} bg-slate-100`}>
           <APIProvider
             apiKey={GOOGLE_MAPS_API_KEY}
@@ -598,6 +626,7 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
             )}
           </div>
         </div>
+        )
       ) : (
         <div className="p-4 bg-amber-50 border-b border-amber-200 text-xs text-amber-800 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />

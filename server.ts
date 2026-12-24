@@ -270,14 +270,24 @@ async function startServer() {
   process.once('SIGINT', () => { void handleGracefulShutdown('SIGINT'); });
 }
 
+let isFatalExiting = false;
 process.on('uncaughtException', (err) => {
-  console.error('Uncaught Exception (kept server alive):', err);
+  console.error('Fatal Uncaught Exception — flushing database and shutting down:', err);
+  if (isFatalExiting) return;
+  isFatalExiting = true;
+  const forceExitTimer = setTimeout(() => process.exit(1), 3000);
+  forceExitTimer.unref();
+  void db.close().catch(() => {}).finally(() => {
+    clearTimeout(forceExitTimer);
+    process.exit(1);
+  });
 });
 
 process.on('unhandledRejection', (reason) => {
-  console.error('Unhandled Rejection (kept server alive):', reason);
+  console.error('Unhandled Promise Rejection:', reason);
 });
 
 startServer().catch(err => {
   console.error('Failed to start server:', err);
+  process.exit(1);
 });

@@ -38,11 +38,28 @@ class RealtimeNotificationService {
     }
   }
 
-  private buildEventsUrl(): string {
-    const params = new URLSearchParams();
+  private connectionSeq = 0;
+
+  private async fetchSseTicket(): Promise<string | null> {
     const token = getStoredToken();
-    if (token) {
-      params.set('token', token);
+    if (!token) return null;
+    try {
+      const res = await fetch('/api/realtime/ticket', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      return typeof json?.ticket === 'string' && json.ticket ? json.ticket : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private buildEventsUrl(ticket?: string | null): string {
+    const params = new URLSearchParams();
+    if (ticket) {
+      params.set('ticket', ticket);
     }
     if (this.trackedOrder?.orderNumber && this.trackedOrder?.phone) {
       params.set('orderNumber', this.trackedOrder.orderNumber);
@@ -57,39 +74,48 @@ class RealtimeNotificationService {
    */
   private initServerEvents() {
     if (typeof window === 'undefined') return;
-    try {
-      if (this.eventSource) {
-        this.eventSource.close();
-        this.eventSource = null;
-      }
+    const seq = ++this.connectionSeq;
 
-      this.eventSource = new EventSource(this.buildEventsUrl());
-
-      this.eventSource.onopen = () => {
-        this.isConnected = true;
-        this.connectionSource = 'server_sse';
-        this.notifyStatus(true, 'server_sse');
-      };
-
-      this.eventSource.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data && data.type === 'order_status_update' && data.notification) {
-            this.handleIncoming(data.notification, data.order, 'server_sse');
-          }
-        } catch {
-          // Ignore keepalive or parse errors
-        }
-      };
-
-      this.eventSource.onerror = () => {
-        this.isConnected = true;
-        this.connectionSource = 'local_broadcast';
-        this.notifyStatus(true, 'local_broadcast');
-      };
-    } catch {
-      // Fallback
+    if (this.eventSource) {
+      this.eventSource.close();
+      this.eventSource = null;
     }
+
+    void this.fetchSseTicket().then((ticket) => {
+      // Abort if a newer reconnect() or setTrackedOrder() superseded this attempt
+      if (seq !== this.connectionSeq) return;
+      try {
+        const es = new EventSource(this.buildEventsUrl(ticket));
+        this.eventSource = es;
+
+        es.onopen = () => {
+          if (seq !== this.connectionSeq) return;
+          this.isConnected = true;
+          this.connectionSource = 'server_sse';
+          this.notifyStatus(true, 'server_sse');
+        };
+
+        es.onmessage = (event) => {
+          try {
+            const data = JSON.parse(event.data);
+            if (data && data.type === 'order_status_update' && data.notification) {
+              this.handleIncoming(data.notification, data.order, 'server_sse');
+            }
+          } catch {
+            // Ignore keepalive or parse errors
+          }
+        };
+
+        es.onerror = () => {
+          if (seq !== this.connectionSeq) return;
+          this.isConnected = true;
+          this.connectionSource = 'local_broadcast';
+          this.notifyStatus(true, 'local_broadcast');
+        };
+      } catch {
+        // Fallback
+      }
+    });
   }
 
   /**

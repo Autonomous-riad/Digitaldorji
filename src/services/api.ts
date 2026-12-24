@@ -51,9 +51,11 @@ export function notifySessionExpired() {
   }
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 30000;
+
 export async function apiRequest<T = any>(
   endpoint: string,
-  options: RequestInit = {}
+  options: RequestInit & { timeoutMs?: number } = {}
 ): Promise<T> {
   const token = getStoredToken();
   const headers = new Headers(options.headers || {});
@@ -66,10 +68,46 @@ export async function apiRequest<T = any>(
     headers.set('Authorization', `Bearer ${token}`);
   }
 
-  const response = await fetch(endpoint, {
-    ...options,
-    headers
-  });
+  const { timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, signal: externalSignal, ...fetchOptions } = options;
+  const controller = new AbortController();
+  let timedOut = false;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const timer =
+    timeoutMs > 0
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      ...fetchOptions,
+      headers,
+      signal: controller.signal,
+    });
+  } catch (err: any) {
+    if (timedOut) {
+      const timeoutErr = new Error('Request timed out. Please check your connection and try again.') as any;
+      timeoutErr.status = 408;
+      timeoutErr.code = 'REQUEST_TIMEOUT';
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    if (timer) clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
 
   if (!response.ok) {
     let errorMessage = `Request failed (${response.status})`;
@@ -221,12 +259,43 @@ export const contactApi = {
     }),
 };
 
-// Optional Server-Side Google Routes API Proxy (gracefully signals fallback to Maps JS SDK when no server key is set)
+// Optional Server-Side Google Routes & Quota API Proxy
+export interface PublicMapsQuotaStatus {
+  quotaEnabled: boolean;
+  globalLimitReached: boolean;
+  userLimitReached: boolean;
+  fallbackActive: boolean;
+  remainingUserChecks: number;
+  dateKeyBst: string;
+  resetsAtBst: string;
+}
+
+export interface AdminMapsQuotaStats {
+  dateKeyBst: string;
+  resetsAtBst: string;
+  quotaEnabled: boolean;
+  globalCount: number;
+  routeCount: number;
+  geocodeCount: number;
+  globalLimit: number;
+  perUserLimit: number;
+  remainingGlobal: number;
+  percentUsed: number;
+  uniqueUsersToday: number;
+  globalLimitReached: boolean;
+}
+
 export const mapsApi = {
   computeServerRoute: (origin: { lat: number; lng: number }, destination: { lat: number; lng: number }) =>
     apiRequest<{
       available: boolean;
       fallbackToClientSdk?: boolean;
+      quotaExceeded?: boolean;
+      quotaReason?: 'GLOBAL_DAILY_LIMIT' | 'USER_DAILY_LIMIT';
+      fallbackMode?: 'free_offline';
+      remainingUserChecks?: number;
+      resetsAtBst?: string;
+      noRoute?: boolean;
       cached?: boolean;
       route?: {
         distanceMeters: number;
@@ -236,10 +305,16 @@ export const mapsApi = {
         encodedPolyline: string;
         calculatedAt: string;
         travelMode: 'DRIVING';
-      };
+      } | null;
     }>('/api/maps/route', {
       method: 'POST',
       body: JSON.stringify({ origin, destination }),
+    }),
+  getQuotaStatus: () => apiRequest<PublicMapsQuotaStatus>('/api/maps/quota-status'),
+  getAdminQuotaStats: () => apiRequest<AdminMapsQuotaStats>('/api/maps/admin/quota'),
+  resetAdminQuota: () =>
+    apiRequest<{ success: boolean; stats: AdminMapsQuotaStats }>('/api/maps/admin/quota/reset', {
+      method: 'POST',
     }),
 };
 
@@ -273,7 +348,19 @@ export const customerApi = {
   deleteMeasurement: (id: string) =>
     apiRequest(`/api/customer/measurements/${id}`, { method: 'DELETE' }),
   getAddresses: () => apiRequest<{ addresses: any[] }>('/api/customer/addresses'),
-  addAddress: (address: { label: string; district: string; thana?: string; area: string; street: string; landmark?: string; is_default?: boolean }) =>
+  addAddress: (address: {
+    label: string;
+    district: string;
+    thana?: string;
+    area: string;
+    street: string;
+    landmark?: string;
+    is_default?: boolean;
+    lat?: number;
+    lng?: number;
+    formatted_address?: string;
+    pin_quality?: string;
+  }) =>
     apiRequest<{ message: string; address: any; addresses: any[] }>('/api/customer/addresses', {
       method: 'POST',
       body: JSON.stringify(address)
@@ -740,6 +827,7 @@ export const paymentApi = {
     advance_type?: 'full' | 'advance';
     payment_method?: string;
     phone?: string;
+    retry_token?: string;
     order_data?: any;
   }) =>
     apiRequest<{

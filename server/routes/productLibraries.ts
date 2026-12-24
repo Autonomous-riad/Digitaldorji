@@ -188,12 +188,16 @@ productLibrariesRouter.get('/', (_req: Request, res: Response) => {
   });
 });
 
-productLibrariesRouter.get('/usage', (_req: Request, res: Response) => {
-  res.json({
-    success: true,
-    usage: computeLibraryUsage(db.getData())
-  });
-});
+productLibrariesRouter.get(
+  '/usage',
+  requireAnyPermission(['catalog', 'readyMade'], 'view'),
+  (_req: Request, res: Response) => {
+    res.json({
+      success: true,
+      usage: computeLibraryUsage(db.getData())
+    });
+  }
+);
 
 // ==========================================
 // CATEGORIES CRUD

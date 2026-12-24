@@ -11,7 +11,9 @@ import {
 } from '../lib/permissions';
 import { handleAdminLogin } from './auth';
 import { broadcastServerNotification } from './realtime';
-import { syncMeasurementPromptsToFields } from '../../src/utils/measurementPromptSync';
+import { normalizePhoneDigits } from '../lib/security';
+import { registerAdminCatalogRoutes } from './admin/catalog';
+import { registerAdminMeasurementRoutes } from './admin/measurements';
 import {
   calculateHaversineDistanceKm,
   DEFAULT_SHOP_LAT,
@@ -33,7 +35,10 @@ import {
   sanitizeShopFabricAdvancePercent,
 } from '../../src/utils/shopFabricAdvance';
 import {
-  computeFabricCostFields,
+  sanitizeMapsGlobalLimit,
+  sanitizeMapsPerUserLimit,
+} from '../lib/mapsQuota';
+import {
   getFabricUnitCostBreakdown,
   getProductUnitCostBreakdown,
   roundMoney,
@@ -663,7 +668,7 @@ const handleStatusUpdate = (req: AuthenticatedRequest, res: Response) => {
         orderNumber: order.orderNumber,
         amount: order.grandTotal || order.total || 0,
       });
-      data.notifications.push({
+      data.notifications.unshift({
         id: createdNotif.id,
         order_id: order.id,
         order_number: order.orderNumber,
@@ -916,8 +921,6 @@ adminRouter.post('/orders/:id/refund', requireAdminOrManager, (req: Authenticate
 
   res.json({ message: 'Refund triggered successfully', order: updatedOrder });
 });
-
-const normalizePhoneDigits = (p?: string | null) => String(p || '').replace(/\D+/g, '').slice(-11);
 
 const matchCustomerOrder = (o: any, c: any) => {
   if (o.userId && o.userId === c.id) return true;
@@ -2278,6 +2281,28 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     updates.shopFabricAdvancePercent = sanitizeShopFabricAdvancePercent(rawPct);
   }
 
+  if (updates.mapsQuotaEnabled !== undefined) {
+    if (typeof updates.mapsQuotaEnabled !== 'boolean') {
+      return res.status(400).json({ error: 'mapsQuotaEnabled must be a boolean.' });
+    }
+  }
+
+  if (updates.mapsDailyGlobalLimit !== undefined) {
+    const rawGlobal = Number(updates.mapsDailyGlobalLimit);
+    if (!Number.isFinite(rawGlobal) || rawGlobal < 20 || rawGlobal > 10000) {
+      return res.status(400).json({ error: 'mapsDailyGlobalLimit must be a number between 20 and 10000.' });
+    }
+    updates.mapsDailyGlobalLimit = sanitizeMapsGlobalLimit(rawGlobal);
+  }
+
+  if (updates.mapsDailyPerUserLimit !== undefined) {
+    const rawPerUser = Number(updates.mapsDailyPerUserLimit);
+    if (!Number.isFinite(rawPerUser) || rawPerUser < 1 || rawPerUser > 100) {
+      return res.status(400).json({ error: 'mapsDailyPerUserLimit must be a number between 1 and 100.' });
+    }
+    updates.mapsDailyPerUserLimit = sanitizeMapsPerUserLimit(rawPerUser);
+  }
+
   if (updates.advancePaymentRules !== undefined) {
     if (!updates.advancePaymentRules || typeof updates.advancePaymentRules !== 'object' || Array.isArray(updates.advancePaymentRules)) {
       return res.status(400).json({ error: 'advancePaymentRules must be an object.' });
@@ -2515,6 +2540,8 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
       area,
       customerLat,
       customerLng,
+      pinQuality: (p as any).pinQuality || (order as any)?.pinQuality || 'verified',
+      pinWarningNote: (p as any).pinWarningNote || (order as any)?.pinWarningNote || '',
       distanceFromShopKm,
       pickupRouteSummary: p.pickupRouteSummary || sampleAddr?.routeSummary || order?.pickupRouteSummary || order?.pickupAddress?.routeSummary,
       deliveryAddress: order?.deliveryAddress,
@@ -2775,7 +2802,7 @@ adminRouter.put('/production/:id/artisan', requirePermission('orders', 'edit'), 
           orderNumber: order.orderNumber,
           amount: order.grandTotal || order.total || 0,
         });
-        data.notifications.push({
+        data.notifications.unshift({
           id: createdNotif.id,
           order_id: order.id,
           order_number: order.orderNumber,
@@ -2889,6 +2916,8 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
       deliveryAddress: rmAddressObj,
       ...(rmLat !== undefined ? { customerLat: rmLat } : {}),
       ...(rmLng !== undefined ? { customerLng: rmLng } : {}),
+      pinQuality: (ro as any).pinQuality || 'verified',
+      pinWarningNote: (ro as any).pinWarningNote || '',
       deliveryRouteSummary: (ro as any).deliveryRouteSummary,
       deliveryMode: ro.deliveryMode || (isCtg ? 'local_rider' : 'nationwide_courier'),
       courierName: ro.courierName || '',
@@ -3618,729 +3647,7 @@ adminRouter.put(
   }
 );
 
-// GET /api/admin/catalog - Dynamic Garments & Fabrics catalog
-adminRouter.get('/catalog', requirePermission('catalog', 'view'), (req: AuthenticatedRequest, res: Response) => {
-  res.json({
-    garments: db.getGarmentsCatalog(),
-    fabrics: db.getFabricsCatalog()
-  });
-});
-
-// POST /api/admin/catalog/garments - Create new bespoke garment style
-adminRouter.post('/catalog/garments', requirePermission('catalog', 'create'), (req: AuthenticatedRequest, res: Response) => {
-  const {
-    nameEn,
-    nameBn,
-    descriptionEn,
-    descriptionBn,
-    categoryEn,
-    categoryBn,
-    gender,
-    basePrice,
-    recommendedFabricGaz,
-    standardDays,
-    expressDays,
-    expressPriceExtra,
-    image,
-    galleryImages,
-    availableSizes,
-    availableColors,
-    popular,
-    active,
-    measurementSchema,
-    measurementFields,
-    customizationGroups,
-    tags
-  } = req.body;
-
-  if (!nameEn || !String(nameEn).trim()) {
-    return res.status(400).json({ error: 'Garment English name is required' });
-  }
-
-  const priceNum = Number(basePrice);
-  const gazNum = Number(recommendedFabricGaz ?? 2.5);
-  const daysNum = Number(standardDays ?? 5);
-
-  if (isNaN(priceNum) || priceNum < 0) {
-    return res.status(400).json({ error: 'Base price must be a positive number' });
-  }
-  if (isNaN(gazNum) || gazNum < 0) {
-    return res.status(400).json({ error: 'Recommended fabric gaz must be a positive number' });
-  }
-  if (isNaN(daysNum) || daysNum < 1) {
-    return res.status(400).json({ error: 'Standard days must be at least 1' });
-  }
-
-  const cleanNameEn = String(nameEn).trim();
-  const defaultPrompts = ['Chest / বুকে', 'Waist / কোমর', 'Length / দৈর্ঘ্য', 'Shoulder / কাঁধ', 'Sleeve / হাতা'];
-  const promptsToSync = Array.isArray(measurementSchema)
-    ? measurementSchema.map((s: any) => String(s || '').trim()).filter(Boolean)
-    : defaultPrompts;
-  const syncedMeasurements = syncMeasurementPromptsToFields(
-    promptsToSync,
-    Array.isArray(measurementFields) ? measurementFields : undefined,
-    req.body?.measurement_schema
-  );
-
-  const newGarment = {
-    id: `g_${Date.now().toString(36)}`,
-    nameEn: cleanNameEn,
-    nameBn: nameBn && String(nameBn).trim() ? String(nameBn).trim() : cleanNameEn,
-    descriptionEn: descriptionEn ? String(descriptionEn).trim() : '',
-    descriptionBn: descriptionBn ? String(descriptionBn).trim() : '',
-    categoryEn: categoryEn || 'Traditional',
-    categoryBn: categoryBn || categoryEn || 'ঐতিহ্যবাহী',
-    gender: gender === 'women' ? 'women' : gender === 'kids' ? 'kids' : 'men',
-    basePrice: priceNum,
-    recommendedFabricGaz: gazNum,
-    standardDays: daysNum,
-    expressDays: Number(expressDays) || Math.max(2, daysNum - 2),
-    expressPriceExtra: Number(expressPriceExtra) || 500,
-    image: image && String(image).trim() ? String(image).trim() : '/images/garments/panjabi-kurta.jpg',
-    galleryImages: Array.isArray(galleryImages) ? galleryImages.filter((u: any) => typeof u === 'string' && u.trim()) : [],
-    availableSizes: Array.isArray(availableSizes) ? availableSizes : [],
-    availableColors: Array.isArray(availableColors) ? availableColors : [],
-    popular: popular !== false,
-    active: active !== false,
-    measurementSchema: syncedMeasurements.measurementSchema,
-    measurementFields: syncedMeasurements.measurementFields,
-    measurement_schema: syncedMeasurements.measurement_schema,
-    customizationGroups: Array.isArray(customizationGroups) ? customizationGroups : [],
-    tags: Array.isArray(tags) ? tags : []
-  };
-
-  db.mutate(data => {
-    if (!Array.isArray(data.garments_catalog)) data.garments_catalog = [];
-    data.garments_catalog.unshift(newGarment);
-  });
-
-  res.status(201).json({ message: 'Garment style created successfully', garment: newGarment });
-});
-
-// PUT /api/admin/catalog/garments/:id - Update dynamic garment catalog item
-adminRouter.put('/catalog/garments/:id', requirePermission('catalog', 'edit'), (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const {
-    nameEn,
-    nameBn,
-    descriptionEn,
-    descriptionBn,
-    categoryEn,
-    categoryBn,
-    gender,
-    basePrice,
-    standardDays,
-    expressDays,
-    expressPriceExtra,
-    recommendedFabricGaz,
-    popular,
-    active,
-    image,
-    galleryImages,
-    availableSizes,
-    availableColors,
-    customizationGroups,
-    measurementSchema,
-    measurementFields,
-    tags
-  } = req.body;
-
-  if (basePrice !== undefined && (isNaN(Number(basePrice)) || Number(basePrice) < 0)) {
-    return res.status(400).json({ error: 'Base price must be a positive number' });
-  }
-  if (standardDays !== undefined && (isNaN(Number(standardDays)) || Number(standardDays) < 1)) {
-    return res.status(400).json({ error: 'Standard days must be at least 1' });
-  }
-  if (recommendedFabricGaz !== undefined && (isNaN(Number(recommendedFabricGaz)) || Number(recommendedFabricGaz) < 0)) {
-    return res.status(400).json({ error: 'Recommended fabric gaz must be a positive number' });
-  }
-
-  let updatedGarment: any = null;
-  db.mutate(data => {
-    const list = data.garments_catalog || [];
-    const item = list.find(g => g.id === id);
-    if (item) {
-      if (nameEn !== undefined && String(nameEn).trim()) item.nameEn = String(nameEn).trim();
-      if (nameBn !== undefined && String(nameBn).trim()) item.nameBn = String(nameBn).trim();
-      if (descriptionEn !== undefined) item.descriptionEn = String(descriptionEn).trim();
-      if (descriptionBn !== undefined) item.descriptionBn = String(descriptionBn).trim();
-      if (categoryEn !== undefined && String(categoryEn).trim()) item.categoryEn = String(categoryEn).trim();
-      if (categoryBn !== undefined && String(categoryBn).trim()) item.categoryBn = String(categoryBn).trim();
-      if (gender !== undefined) item.gender = gender === 'women' ? 'women' : gender === 'kids' ? 'kids' : 'men';
-      if (basePrice !== undefined) item.basePrice = Number(basePrice);
-      if (standardDays !== undefined) item.standardDays = Number(standardDays);
-      if (expressDays !== undefined) item.expressDays = Math.max(1, Number(expressDays));
-      if (expressPriceExtra !== undefined) item.expressPriceExtra = Math.max(0, Number(expressPriceExtra));
-      if (recommendedFabricGaz !== undefined) item.recommendedFabricGaz = Number(recommendedFabricGaz);
-      if (popular !== undefined) item.popular = Boolean(popular);
-      if (active !== undefined) item.active = Boolean(active);
-      if (image !== undefined && typeof image === 'string' && image.trim()) item.image = image.trim();
-      if (galleryImages !== undefined && Array.isArray(galleryImages)) {
-        item.galleryImages = galleryImages.filter((u: any) => typeof u === 'string' && u.trim());
-      }
-      if (availableSizes !== undefined && Array.isArray(availableSizes)) item.availableSizes = availableSizes;
-      if (availableColors !== undefined && Array.isArray(availableColors)) item.availableColors = availableColors;
-      if (customizationGroups !== undefined && Array.isArray(customizationGroups)) item.customizationGroups = customizationGroups;
-      if (Array.isArray(measurementSchema)) {
-        const synced = syncMeasurementPromptsToFields(
-          measurementSchema,
-          Array.isArray(measurementFields) ? measurementFields : item.measurementFields,
-          req.body?.measurement_schema ?? item.measurement_schema
-        );
-        item.measurementSchema = synced.measurementSchema;
-        item.measurementFields = synced.measurementFields;
-        item.measurement_schema = synced.measurement_schema;
-      } else {
-        if (measurementFields !== undefined && Array.isArray(measurementFields)) item.measurementFields = measurementFields;
-        if (req.body?.measurement_schema !== undefined && req.body.measurement_schema) {
-          item.measurement_schema = req.body.measurement_schema;
-        }
-      }
-      if (tags !== undefined && Array.isArray(tags)) item.tags = tags;
-      updatedGarment = item;
-    }
-  });
-
-  if (!updatedGarment) {
-    return res.status(404).json({ error: 'Garment style not found' });
-  }
-
-  res.json({ message: 'Garment updated successfully', garment: updatedGarment });
-});
-
-// DELETE /api/admin/catalog/garments/:id - Remove bespoke garment style
-adminRouter.delete('/catalog/garments/:id', requirePermission('catalog', 'delete'), (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  let removed = false;
-  db.mutate(data => {
-    const before = (data.garments_catalog || []).length;
-    data.garments_catalog = (data.garments_catalog || []).filter((g: any) => g.id !== id);
-    removed = data.garments_catalog.length < before;
-  });
-  if (!removed) {
-    return res.status(404).json({ error: 'Garment style not found' });
-  }
-  res.json({ message: 'Garment style removed from catalog' });
-});
-
-// POST /api/admin/catalog/garments/:id/duplicate - Clone bespoke garment style
-adminRouter.post('/catalog/garments/:id/duplicate', requirePermission('catalog', 'create'), (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  let cloned: any = null;
-  db.mutate(data => {
-    const list = data.garments_catalog || [];
-    const source = list.find((g: any) => g.id === id);
-    if (!source) return;
-    cloned = {
-      ...JSON.parse(JSON.stringify(source)),
-      id: `g_${Date.now().toString(36)}`,
-      nameEn: `${source.nameEn} (Copy)`,
-      nameBn: `${source.nameBn || source.nameEn} (কপি)`,
-      active: false
-    };
-    list.unshift(cloned);
-  });
-  if (!cloned) {
-    return res.status(404).json({ error: 'Garment style not found' });
-  }
-  res.status(201).json({ message: 'Garment duplicated successfully', garment: cloned });
-});
-
-// PUT /api/admin/catalog/garments/:garmentId/options/:optionId/image - Update customization option picture
-adminRouter.put('/catalog/garments/:garmentId/options/:optionId/image', requirePermission('catalog', 'edit'), (req: AuthenticatedRequest, res: Response) => {
-  const { garmentId, optionId } = req.params;
-  const { image } = req.body;
-
-  let found = false;
-  let updatedOption: any = null;
-  let updatedGarment: any = null;
-
-  db.mutate(data => {
-    const list = data.garments_catalog || [];
-    const garment = list.find(g => g.id === garmentId);
-    if (garment && garment.customizationGroups) {
-      for (const group of garment.customizationGroups) {
-        const opt = group.options.find((o: any) => o.id === optionId);
-        if (opt) {
-          opt.image = image && typeof image === 'string' && image.trim() ? image.trim() : null;
-          updatedOption = opt;
-          updatedGarment = garment;
-          found = true;
-          break;
-        }
-      }
-    }
-  });
-
-  if (!found) {
-    return res.status(404).json({ error: 'Garment or customization option not found' });
-  }
-
-  broadcastServerNotification({
-    type: 'catalog_updated',
-    titleEn: 'Style Option Picture Updated',
-    titleBn: 'কাস্টমাইজেশন অপশনের ছবি আপডেট',
-    messageEn: `Picture for ${updatedOption.labelEn || optionId} updated by admin`,
-    messageBn: `অ্যাডমিন দ্বারা ${updatedOption.labelBn || optionId}-এর ছবি পরিবর্তন করা হয়েছে`,
-    data: { garmentId, optionId, image: updatedOption.image }
-  });
-
-  res.json({
-    message: 'Customization option picture updated successfully',
-    option: updatedOption,
-    garment: updatedGarment
-  });
-});
-
-// POST /api/admin/catalog/fabrics - Create new fabric in catalog
-adminRouter.post('/catalog/fabrics', requirePermission('catalog', 'create'), (req: AuthenticatedRequest, res: Response) => {
-  const payload = req.body || {};
-  if (!payload.nameEn || payload.pricePerGaz === undefined) {
-    return res.status(400).json({ error: 'Fabric English name and pricePerGaz are required' });
-  }
-  const parsedPrice = Number(payload.pricePerGaz);
-  if (isNaN(parsedPrice) || parsedPrice < 0) {
-    return res.status(400).json({ error: 'Price per gaz must be a non-negative number' });
-  }
-  const pricePerGaz = parsedPrice;
-  const parsedStock = payload.stockGaz !== undefined ? Number(payload.stockGaz) : 60;
-  if (isNaN(parsedStock) || parsedStock < 0) {
-    return res.status(400).json({ error: 'Stock Gaz must be a non-negative number' });
-  }
-  const stockGaz = Number(parsedStock.toFixed(2));
-  if (stockGaz <= 0 && payload.inStock === true) {
-    return res.status(400).json({ error: 'Cannot mark a fabric In Stock when yardage is 0 Gaz. Restock yardage first.' });
-  }
-  const lowStockThresholdGaz = payload.lowStockThresholdGaz !== undefined ? Math.max(0, Number(payload.lowStockThresholdGaz)) : 15;
-  const id = payload.id || `fab-${Date.now().toString(36)}`;
-  const sku = payload.sku || `FAB-${Math.floor(100 + Math.random() * 900)}`;
-  const normalizedGender =
-    payload.gender === 'women' || payload.gender === 'kids' ? payload.gender : 'men';
-
-  const fabricCostValidation = computeFabricCostFields(payload);
-  if (!fabricCostValidation.ok) {
-    return res.status(400).json({ error: fabricCostValidation.error });
-  }
-
-  const newFabric = {
-    id,
-    sku,
-    nameEn: String(payload.nameEn).trim(),
-    nameBn: String(payload.nameBn || payload.nameEn).trim(),
-    gender: normalizedGender,
-    materialComposition: payload.materialComposition || '100% Premium Woven Fabric',
-    materialCategory: payload.materialCategory || 'cotton',
-    pattern: payload.pattern || 'Solid',
-    patternBn: payload.patternBn || 'এক রঙা সলিড',
-    colorName: payload.colorName || 'Classic White',
-    colorNameBn: payload.colorNameBn || payload.colorName || 'ক্লাসিক সাদা',
-    colorHex: payload.colorHex || '#E2E8F0',
-    pricePerGaz,
-    pricePerMeter: Math.round(pricePerGaz * 1.0936),
-    ...fabricCostValidation.fields,
-    weightGsm: Number(payload.weightGsm) || 140,
-    yarnCount: payload.yarnCount || '60s Compact Yarn',
-    season: payload.season || 'All-Season',
-    seasonBn: payload.seasonBn || 'সব ঋতুর উপযোগী',
-    opacity: payload.opacity || 'Opaque (No lining needed)',
-    tactileRating: Number(payload.tactileRating) || 4.8,
-    drapeRating: Number(payload.drapeRating) || 4.5,
-    image: payload.image || '/images/fabrics/giza-egyptian-cotton.jpg',
-    swatchImage: payload.swatchImage || payload.image || '/images/fabrics/giza-egyptian-cotton.jpg',
-    descriptionEn: payload.descriptionEn || 'Premium bespoke fabric curated by Digital Dorji Atelier.',
-    descriptionBn: payload.descriptionBn || 'ডিজিটাল দর্জি ওয়ার্কশপের প্রিমিয়াম মানের কাপড়।',
-    washCareEn: payload.washCareEn || 'Gentle machine wash cool, warm steam iron.',
-    washCareBn: payload.washCareBn || 'হালকা ঠান্ডা পানিতে ধৌত করুন এবং স্টিম আয়রন করুন।',
-    suitableGarmentIds: Array.isArray(payload.suitableGarmentIds)
-      ? payload.suitableGarmentIds
-      : ['men-formal-shirt', 'men-panjabi-kurta', 'women-three-piece'],
-    stockGaz,
-    lowStockThresholdGaz,
-    inStock: stockGaz > 0 && payload.inStock !== false,
-    featured: Boolean(payload.featured),
-    tags: Array.isArray(payload.tags) ? payload.tags : ['Bespoke Fabric', 'Atelier Selection']
-  };
-
-  db.mutate(data => {
-    if (!data.fabrics_catalog) data.fabrics_catalog = [];
-    data.fabrics_catalog.unshift(newFabric);
-  });
-
-  res.status(201).json({ message: 'Fabric added to catalog', fabric: newFabric });
-});
-
-// PUT /api/admin/catalog/fabrics/:id - Update dynamic fabric catalog item & yardage stock
-adminRouter.put('/catalog/fabrics/:id', requirePermission('catalog', 'edit'), (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const payload = req.body || {};
-  const {
-    pricePerGaz,
-    stockGaz,
-    lowStockThresholdGaz,
-    inStock,
-    featured,
-    image,
-    swatchImage,
-    nameEn,
-    nameBn,
-    gender,
-    sku,
-    materialComposition,
-    colorName,
-    colorNameBn,
-    colorHex,
-    materialCategory,
-    pattern,
-    patternBn,
-    weightGsm,
-    yarnCount,
-    season,
-    seasonBn,
-    opacity,
-    descriptionEn,
-    descriptionBn,
-    washCareEn,
-    washCareBn,
-    suitableGarmentIds,
-    tags
-  } = payload;
-
-  if (gender !== undefined && gender !== 'men' && gender !== 'women' && gender !== 'kids') {
-    return res.status(400).json({ error: 'Invalid fabric audience. Must be men, women, or kids' });
-  }
-
-  if (pricePerGaz !== undefined && (isNaN(Number(pricePerGaz)) || Number(pricePerGaz) < 0)) {
-    return res.status(400).json({ error: 'Price per gaz must be a positive number' });
-  }
-  if (stockGaz !== undefined && (isNaN(Number(stockGaz)) || Number(stockGaz) < 0)) {
-    return res.status(400).json({ error: 'Stock Gaz must be a non-negative number' });
-  }
-
-  const existingFabricForCost = (db.getFabricsCatalog() || []).find((f: any) => f.id === id);
-  const fabricCostValidation = computeFabricCostFields(payload, existingFabricForCost);
-  if (!fabricCostValidation.ok) {
-    return res.status(400).json({ error: fabricCostValidation.error });
-  }
-
-  let updatedFabric: any = null;
-  let zeroStockError = false;
-  db.mutate(data => {
-    const list = data.fabrics_catalog || [];
-    const item = list.find(f => f.id === id);
-    if (item) {
-      const effectiveGaz = stockGaz !== undefined
-        ? Number(Number(stockGaz).toFixed(2))
-        : (typeof item.stockGaz === 'number' ? item.stockGaz : 0);
-      if (inStock === true && effectiveGaz <= 0) {
-        zeroStockError = true;
-        return;
-      }
-      if (pricePerGaz !== undefined) {
-        item.pricePerGaz = Number(pricePerGaz);
-        item.pricePerMeter = Math.round(Number(pricePerGaz) * 1.0936);
-      }
-      if (stockGaz !== undefined) {
-        const prevGaz = typeof item.stockGaz === 'number' ? item.stockGaz : 0;
-        const nextGaz = effectiveGaz;
-        item.stockGaz = nextGaz;
-        if (nextGaz === 0) {
-          item.inStock = false;
-        } else if (inStock === undefined && prevGaz === 0 && nextGaz > 0) {
-          item.inStock = true;
-        }
-        if (nextGaz !== prevGaz) {
-          if (!data.inventory_transactions) data.inventory_transactions = [];
-          data.inventory_transactions.unshift({
-            id: `inv-fab-adj-${Date.now()}`,
-            variant_id: item.id,
-            product_id: item.id,
-            sku: item.sku || item.id,
-            product_name: `${item.nameEn} (Gaz)`,
-            transaction_type: nextGaz > prevGaz ? 'restock' : 'manual_adjustment',
-            quantity_change: Number((nextGaz - prevGaz).toFixed(2)),
-            previous_stock: prevGaz,
-            new_stock: nextGaz,
-            reason: 'Product Studio Fabric Stock Update',
-            created_at: new Date().toISOString()
-          });
-        }
-      }
-      if (lowStockThresholdGaz !== undefined) item.lowStockThresholdGaz = Math.max(0, Number(lowStockThresholdGaz));
-      if (inStock !== undefined) {
-        item.inStock = effectiveGaz > 0 && Boolean(inStock);
-      }
-      if (featured !== undefined) item.featured = Boolean(featured);
-      if (image !== undefined && typeof image === 'string' && image.trim()) {
-        item.image = image.trim();
-        if (!swatchImage) item.swatchImage = item.swatchImage || image.trim();
-      }
-      if (swatchImage !== undefined && typeof swatchImage === 'string' && swatchImage.trim()) {
-        item.swatchImage = swatchImage.trim();
-      }
-      if (sku !== undefined && typeof sku === 'string' && sku.trim()) item.sku = sku.trim();
-      if (nameEn !== undefined && typeof nameEn === 'string' && nameEn.trim()) item.nameEn = nameEn.trim();
-      if (nameBn !== undefined && typeof nameBn === 'string') item.nameBn = nameBn.trim();
-      if (gender === 'men' || gender === 'women' || gender === 'kids') item.gender = gender;
-      if (materialComposition !== undefined && typeof materialComposition === 'string') item.materialComposition = materialComposition.trim();
-      if (colorName !== undefined && typeof colorName === 'string') item.colorName = colorName.trim();
-      if (colorNameBn !== undefined && typeof colorNameBn === 'string') item.colorNameBn = colorNameBn.trim();
-      if (colorHex !== undefined && typeof colorHex === 'string' && colorHex.trim()) item.colorHex = colorHex.trim();
-      if (materialCategory !== undefined && typeof materialCategory === 'string') item.materialCategory = materialCategory.trim();
-      if (pattern !== undefined && typeof pattern === 'string') item.pattern = pattern.trim();
-      if (patternBn !== undefined && typeof patternBn === 'string') item.patternBn = patternBn.trim();
-      if (weightGsm !== undefined && !isNaN(Number(weightGsm))) item.weightGsm = Math.max(0, Number(weightGsm));
-      if (yarnCount !== undefined && typeof yarnCount === 'string') item.yarnCount = yarnCount.trim();
-      if (season !== undefined && typeof season === 'string') item.season = season.trim();
-      if (seasonBn !== undefined && typeof seasonBn === 'string') item.seasonBn = seasonBn.trim();
-      if (opacity !== undefined && typeof opacity === 'string') item.opacity = opacity.trim();
-      if (descriptionEn !== undefined && typeof descriptionEn === 'string') item.descriptionEn = descriptionEn.trim();
-      if (descriptionBn !== undefined && typeof descriptionBn === 'string') item.descriptionBn = descriptionBn.trim();
-      if (washCareEn !== undefined && typeof washCareEn === 'string') item.washCareEn = washCareEn.trim();
-      if (washCareBn !== undefined && typeof washCareBn === 'string') item.washCareBn = washCareBn.trim();
-      if (Array.isArray(suitableGarmentIds)) item.suitableGarmentIds = suitableGarmentIds;
-      if (Array.isArray(tags)) item.tags = tags;
-      Object.assign(item, fabricCostValidation.fields);
-      updatedFabric = item;
-    }
-  });
-
-  if (zeroStockError) {
-    return res.status(400).json({ error: 'Cannot mark a fabric In Stock when yardage is 0 Gaz. Restock yardage first.' });
-  }
-  if (!updatedFabric) {
-    return res.status(404).json({ error: 'Fabric not found' });
-  }
-
-  res.json({ message: 'Fabric updated successfully', fabric: updatedFabric });
-});
-
-// POST /api/admin/catalog/fabrics/:id/duplicate - Clone fabric
-adminRouter.post('/catalog/fabrics/:id/duplicate', requirePermission('catalog', 'create'), (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  let cloned: any = null;
-  db.mutate(data => {
-    const list = data.fabrics_catalog || [];
-    const source = list.find((f: any) => f.id === id);
-    if (!source) return;
-    cloned = {
-      ...JSON.parse(JSON.stringify(source)),
-      id: `fab-${Date.now().toString(36)}`,
-      sku: `${source.sku || 'FAB'}-CPY`,
-      nameEn: `${source.nameEn} (Copy)`,
-      nameBn: `${source.nameBn || source.nameEn} (কপি)`,
-      featured: false
-    };
-    list.unshift(cloned);
-  });
-  if (!cloned) {
-    return res.status(404).json({ error: 'Fabric not found' });
-  }
-  res.status(201).json({ message: 'Fabric duplicated successfully', fabric: cloned });
-});
-
-// DELETE /api/admin/catalog/fabrics/:id - Remove fabric from catalog
-adminRouter.delete('/catalog/fabrics/:id', requirePermission('catalog', 'delete'), (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  let removed = false;
-  db.mutate(data => {
-    const before = (data.fabrics_catalog || []).length;
-    data.fabrics_catalog = (data.fabrics_catalog || []).filter((f: any) => f.id !== id);
-    removed = data.fabrics_catalog.length < before;
-  });
-  if (!removed) {
-    return res.status(404).json({ error: 'Fabric not found' });
-  }
-  res.json({ message: 'Fabric removed from catalog' });
-});
-
-const hasValidMeasurementEntries = (m: any): boolean => {
-  if (!m || typeof m !== 'object') return false;
-  return Object.values(m).some(
-    (v) => v !== null && v !== undefined && v !== '' && Number(v) > 0
-  );
-};
-
-// GET /api/admin/measurements - Customer saved measurements & order-attached tailoring specs
-adminRouter.get('/measurements', requireAnyPermission(['customers', 'orders'], 'view'), (req: AuthenticatedRequest, res: Response) => {
-  const data = db.getData();
-  const usersById = new Map((data.users || []).map(u => [u.id, u]));
-
-  const measurements = (data.savedMeasurements || []).map((m: any) => {
-    const linkedUser = m.userId ? usersById.get(m.userId) : undefined;
-    return {
-      ...m,
-      phone: m.phone || linkedUser?.phone || '',
-      customerPhone: m.phone || linkedUser?.phone || '',
-      personName: m.personName || linkedUser?.name || 'Customer',
-    };
-  });
-
-  const ordersMeasurements = (data.orders || [])
-    .filter(o => hasValidMeasurementEntries(o.measurements))
-    .map(o => ({
-      orderId: o.id,
-      orderNumber: o.orderNumber,
-      userId: o.userId || '',
-      customerName: o.customerName || o.pickupAddress?.fullName || 'Customer',
-      customerPhone: o.customerPhone || o.pickupAddress?.phone || '',
-      garment: o.garment?.nameEn || 'Custom Garment',
-      garmentBn: o.garment?.nameBn || o.garment?.nameEn || 'কাস্টম পোশাক',
-      gender: o.gender || o.garment?.gender || 'men',
-      fitPreference: o.fitPreference || '',
-      measurementMethod: o.measurementMethod || 'manual',
-      createdAt: o.createdAt || '',
-      measurements: o.measurements
-    }));
-
-  res.json({
-    measurements,
-    ordersMeasurements
-  });
-});
-
-// POST /api/admin/measurements - Admin/Tailor creates a saved measurement profile
-adminRouter.post('/measurements', requireAnyPermission(['customers', 'orders'], 'edit'), (req: AuthenticatedRequest, res: Response) => {
-  const {
-    userId,
-    phone,
-    personName,
-    profileName,
-    gender,
-    garmentId,
-    garmentName,
-    fitPreference,
-    notes,
-    measurements
-  } = req.body || {};
-
-  if (!String(profileName || '').trim()) {
-    return res.status(400).json({ error: 'Profile name is required.' });
-  }
-  if (!hasValidMeasurementEntries(measurements)) {
-    return res.status(400).json({ error: 'Please provide at least one valid measurement value.' });
-  }
-
-  const sanitizedMeasurements: Record<string, number> = {};
-  for (const [k, v] of Object.entries(measurements || {})) {
-    const num = Number(v);
-    if (k.trim() && Number.isFinite(num) && num > 0) {
-      sanitizedMeasurements[k.trim()] = Number(num.toFixed(2));
-    }
-  }
-
-  let createdProfile: any = null;
-  db.mutate(data => {
-    if (!Array.isArray(data.savedMeasurements)) data.savedMeasurements = [];
-    const cleanPhone = String(phone || '').trim();
-    const targetPhoneDigits = normalizePhoneDigits(cleanPhone);
-    const matchedUser =
-      (userId ? (data.users || []).find(u => u.id === userId) : undefined) ||
-      (targetPhoneDigits
-        ? (data.users || []).find(u => u.role === 'customer' && normalizePhoneDigits(u.phone) === targetPhoneDigits)
-        : undefined);
-
-    createdProfile = {
-      id: 'prof-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
-      userId: matchedUser?.id || userId || '',
-      phone: cleanPhone || matchedUser?.phone || '',
-      profileName: String(profileName).trim(),
-      personName: String(personName || matchedUser?.name || 'Customer').trim(),
-      gender: String(gender || matchedUser?.gender || 'men'),
-      garmentId: String(garmentId || 'general'),
-      garmentName: String(garmentName || 'Bespoke Garment').trim(),
-      fitPreference: String(fitPreference || 'regular'),
-      notes: String(notes || '').trim(),
-      measurements: sanitizedMeasurements,
-      updatedBy: req.user?.name || 'Tailor Staff',
-      updatedAt: new Date().toISOString().split('T')[0]
-    };
-
-    data.savedMeasurements.unshift(createdProfile);
-  });
-
-  res.status(201).json({
-    message: 'Measurement profile saved to vault.',
-    profile: createdProfile
-  });
-});
-
-// PUT /api/admin/measurements/:id - Admin/Tailor updates a saved measurement profile
-adminRouter.put('/measurements/:id', requireAnyPermission(['customers', 'orders'], 'edit'), (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  const {
-    userId,
-    phone,
-    personName,
-    profileName,
-    gender,
-    garmentName,
-    fitPreference,
-    notes,
-    measurements
-  } = req.body || {};
-
-  let updatedProfile: any = null;
-  db.mutate(data => {
-    const existing = (data.savedMeasurements || []).find((m: any) => m.id === id);
-    if (!existing) return;
-
-    if (profileName !== undefined && String(profileName).trim()) {
-      existing.profileName = String(profileName).trim();
-    }
-    if (personName !== undefined && String(personName).trim()) {
-      existing.personName = String(personName).trim();
-    }
-    if (phone !== undefined) existing.phone = String(phone).trim();
-    if (userId !== undefined) existing.userId = String(userId).trim();
-    if (gender !== undefined) existing.gender = String(gender);
-    if (garmentName !== undefined && String(garmentName).trim()) {
-      existing.garmentName = String(garmentName).trim();
-    }
-    if (fitPreference !== undefined) existing.fitPreference = String(fitPreference);
-    if (notes !== undefined) existing.notes = String(notes).trim();
-
-    if (measurements && typeof measurements === 'object') {
-      const sanitized: Record<string, number> = {};
-      for (const [k, v] of Object.entries(measurements)) {
-        const num = Number(v);
-        if (k.trim() && Number.isFinite(num) && num > 0) {
-          sanitized[k.trim()] = Number(num.toFixed(2));
-        }
-      }
-      if (Object.keys(sanitized).length > 0) {
-        existing.measurements = sanitized;
-      }
-    }
-
-    existing.updatedBy = req.user?.name || 'Tailor Staff';
-    existing.updatedAt = new Date().toISOString().split('T')[0];
-    updatedProfile = existing;
-  });
-
-  if (!updatedProfile) {
-    return res.status(404).json({ error: 'Measurement profile not found.' });
-  }
-
-  res.json({
-    message: 'Measurement profile updated.',
-    profile: updatedProfile
-  });
-});
-
-// DELETE /api/admin/measurements/:id - Admin/Tailor deletes a saved measurement profile
-adminRouter.delete('/measurements/:id', requireAnyPermission(['customers', 'orders'], 'edit'), (req: AuthenticatedRequest, res: Response) => {
-  const { id } = req.params;
-  let removed = false;
-  db.mutate(data => {
-    const before = (data.savedMeasurements || []).length;
-    data.savedMeasurements = (data.savedMeasurements || []).filter((m: any) => m.id !== id);
-    removed = data.savedMeasurements.length < before;
-  });
-
-  if (!removed) {
-    return res.status(404).json({ error: 'Measurement profile not found.' });
-  }
-
-  res.json({ message: 'Measurement profile removed.' });
-});
+// Mount extracted modular sub-routes for Catalog & Measurements CRUD
+registerAdminCatalogRoutes(adminRouter);
+registerAdminMeasurementRoutes(adminRouter);
 

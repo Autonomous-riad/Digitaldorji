@@ -14,7 +14,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "tsx tests/run-all-tests.ts"
+    "test": "NODE_ENV=test tsx tests/run-all-tests.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",

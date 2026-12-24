@@ -269,6 +269,11 @@ class MysqlStorageAdapter {
     return Object.keys(hydrated).length > 0 ? hydrated : null;
   }
 
+  private syncRetryCount = 0;
+  private syncRetryTimer: ReturnType<typeof setTimeout> | null = null;
+  private static readonly MAX_SYNC_RETRIES = 3;
+  private static readonly RETRY_DELAYS_MS = [2000, 5000, 10000];
+
   /**
    * Queues a diff-based sync of changed collections to MySQL so rapid mutations never overlap.
    */
@@ -281,7 +286,12 @@ class MysqlStorageAdapter {
       this.lastSerializedByKey.clear();
     }
 
-    // Capture a safe shallow snapshot of collection payloads right away
+    if (this.syncRetryTimer) {
+      clearTimeout(this.syncRetryTimer);
+      this.syncRetryTimer = null;
+    }
+
+    // Capture the latest collection state right away
     this.pendingSnapshot = data;
 
     if (!this.inFlightSync) {
@@ -314,8 +324,9 @@ class MysqlStorageAdapter {
         continue;
       }
 
-      const conn = await this.pool.getConnection();
+      let conn: mysql.PoolConnection | null = null;
       try {
+        conn = await this.pool.getConnection();
         await conn.beginTransaction();
         for (const entry of changedEntries) {
           await conn.execute(
@@ -330,21 +341,53 @@ class MysqlStorageAdapter {
         }
         this.lastSyncAt = new Date().toISOString();
         this.lastError = null;
+        this.syncRetryCount = 0;
       } catch (err: any) {
-        try {
-          await conn.rollback();
-        } catch {
-          // ignore rollback failure
+        if (conn) {
+          try {
+            await conn.rollback();
+          } catch {
+            // ignore rollback failure
+          }
         }
         this.lastError = err?.code || 'MYSQL_WRITE_FAILED';
         console.error(`MySQL sync error (${this.lastError})`);
+
+        // Re-queue failed snapshot with bounded backoff retry so transient glitches don't lose writes
+        if (!this.pendingSnapshot) {
+          this.pendingSnapshot = target;
+        }
+        if (this.syncRetryCount < MysqlStorageAdapter.MAX_SYNC_RETRIES) {
+          const delay =
+            MysqlStorageAdapter.RETRY_DELAYS_MS[this.syncRetryCount] ||
+            MysqlStorageAdapter.RETRY_DELAYS_MS[MysqlStorageAdapter.RETRY_DELAYS_MS.length - 1];
+          this.syncRetryCount += 1;
+          this.syncRetryTimer = setTimeout(() => {
+            this.syncRetryTimer = null;
+            if (this.pendingSnapshot && this.pool && this.connected && !this.inFlightSync) {
+              this.inFlightSync = this.drainSyncQueue().finally(() => {
+                this.inFlightSync = null;
+              });
+            }
+          }, delay);
+        }
+        break;
       } finally {
-        conn.release();
+        if (conn) conn.release();
       }
     }
   }
 
   public async flush(): Promise<void> {
+    if (this.syncRetryTimer) {
+      clearTimeout(this.syncRetryTimer);
+      this.syncRetryTimer = null;
+      if (this.pendingSnapshot && this.pool && this.connected && !this.inFlightSync) {
+        this.inFlightSync = this.drainSyncQueue().finally(() => {
+          this.inFlightSync = null;
+        });
+      }
+    }
     if (this.inFlightSync) {
       await this.inFlightSync;
     }
@@ -352,6 +395,10 @@ class MysqlStorageAdapter {
 
   public async close(): Promise<void> {
     await this.flush();
+    if (this.syncRetryTimer) {
+      clearTimeout(this.syncRetryTimer);
+      this.syncRetryTimer = null;
+    }
     if (this.pool) {
       await this.pool.end();
       this.pool = null;

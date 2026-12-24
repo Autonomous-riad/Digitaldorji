@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
-import { extractToken, getSession, requireStaffOrAdmin } from '../auth';
+import crypto from 'crypto';
+import { extractToken, getSession, requireStaffOrAdmin, requireAuth, AuthenticatedRequest } from '../auth';
 import { db } from '../db';
 import { normalizePhoneDigits, phonesMatchStrict as phonesMatch } from '../lib/security';
 
@@ -14,8 +15,45 @@ interface ScopedSSEClient {
   trackedOrderNumber?: string;
 }
 
+interface SseTicketEntry {
+  userId: string;
+  role: 'admin' | 'staff' | 'customer';
+  userPhone: string;
+  userEmail: string;
+  expiresAt: number;
+}
+
+const SSE_TICKET_TTL_MS = 60 * 1000; // 60 seconds, single-use
+const sseTickets = new Map<string, SseTicketEntry>();
+
+function pruneExpiredSseTickets() {
+  const now = Date.now();
+  for (const [k, v] of sseTickets.entries()) {
+    if (v.expiresAt <= now) sseTickets.delete(k);
+  }
+}
+
 // Store active scoped Server-Sent Event client connections
 const clients: Set<ScopedSSEClient> = new Set();
+
+/**
+ * POST /api/realtime/ticket
+ * Issues a single-use 60-second opaque ticket for EventSource connections so
+ * long-lived session tokens never appear in URL query strings or proxy logs.
+ */
+realtimeRouter.post('/ticket', requireAuth, (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user!;
+  pruneExpiredSseTickets();
+  const ticket = crypto.randomBytes(20).toString('base64url');
+  sseTickets.set(ticket, {
+    userId: user.id,
+    role: user.role,
+    userPhone: normalizePhoneDigits(user.phone),
+    userEmail: (user.email || '').trim().toLowerCase(),
+    expiresAt: Date.now() + SSE_TICKET_TTL_MS,
+  });
+  return res.json({ ticket, expiresInMs: SSE_TICKET_TTL_MS });
+});
 
 /**
  * GET /api/realtime/events
@@ -26,22 +64,35 @@ const clients: Set<ScopedSSEClient> = new Set();
  * - Unauthenticated/unverified visitors receive heartbeats only (zero customer PII leaked).
  */
 realtimeRouter.get('/events', (req: Request, res: Response) => {
-  const token =
-    (typeof req.query.token === 'string' && req.query.token.trim()) ||
-    extractToken(req) ||
-    '';
-
   const client: ScopedSSEClient = { res };
 
-  if (token) {
-    const session = getSession(token);
-    if (session) {
-      const user = db.getData().users.find((u) => u.id === session.userId);
-      if (user && user.active !== false) {
-        client.userId = user.id;
-        client.role = user.role;
-        client.userPhone = normalizePhoneDigits(user.phone);
-        client.userEmail = (user.email || '').trim().toLowerCase();
+  // 1. Preferred: consume single-use opaque SSE ticket issued via POST /api/realtime/ticket
+  const queryTicket = typeof req.query.ticket === 'string' ? req.query.ticket.trim() : '';
+  if (queryTicket) {
+    pruneExpiredSseTickets();
+    const ticketEntry = sseTickets.get(queryTicket);
+    if (ticketEntry && ticketEntry.expiresAt > Date.now()) {
+      sseTickets.delete(queryTicket); // single-use
+      client.userId = ticketEntry.userId;
+      client.role = ticketEntry.role;
+      client.userPhone = ticketEntry.userPhone;
+      client.userEmail = ticketEntry.userEmail;
+    }
+  }
+
+  // 2. Fallback: Authorization header (never accept long-lived bearer session tokens in URL query strings)
+  if (!client.role) {
+    const headerToken = extractToken(req) || '';
+    if (headerToken) {
+      const session = getSession(headerToken);
+      if (session) {
+        const user = db.getData().users.find((u) => u.id === session.userId);
+        if (user && user.active !== false) {
+          client.userId = user.id;
+          client.role = user.role;
+          client.userPhone = normalizePhoneDigits(user.phone);
+          client.userEmail = (user.email || '').trim().toLowerCase();
+        }
       }
     }
   }

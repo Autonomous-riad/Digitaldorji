@@ -319,6 +319,10 @@ export interface ReadyMadeOrder {
   district: string;
   thana?: string;
   area: string;
+  customerLat?: number;
+  customerLng?: number;
+  pinQuality?: 'verified' | 'approximate' | 'needs_review';
+  pinWarningNote?: string;
   delivery_method: 'standard' | 'express';
   delivery_preference?: DeliveryPreference;
   pickup_schedule?: CombinedOrderPickupSchedule;

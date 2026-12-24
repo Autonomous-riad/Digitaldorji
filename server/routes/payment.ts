@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import {
   db,
   Payment,
@@ -12,7 +13,7 @@ import {
 } from '../db';
 import { sslcommerz } from '../sslcommerz';
 import { AuthenticatedRequest, optionalAuth } from '../auth';
-import { phonesMatchStrict } from '../lib/security';
+import { phonesMatchStrict, generateId } from '../lib/security';
 import { requirePermission, requireAdminOrManager } from '../lib/permissions';
 import { broadcastServerNotification } from './realtime';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
@@ -22,6 +23,52 @@ import {
 } from '../../src/utils/shopFabricAdvance';
 
 export const paymentRouter = Router();
+
+interface PaymentRetryTokenEntry {
+  orderNumber: string;
+  phone: string;
+  expiresAt: number;
+}
+
+const PAYMENT_RETRY_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 minutes
+const paymentRetryTokens = new Map<string, PaymentRetryTokenEntry>();
+
+function issuePaymentRetryToken(orderNumber: string, phone: string): string {
+  const now = Date.now();
+  for (const [k, v] of paymentRetryTokens.entries()) {
+    if (v.expiresAt <= now) paymentRetryTokens.delete(k);
+  }
+  const token = crypto.randomBytes(18).toString('base64url');
+  paymentRetryTokens.set(token, {
+    orderNumber: String(orderNumber || '').trim().toLowerCase(),
+    phone: String(phone || '').trim(),
+    expiresAt: now + PAYMENT_RETRY_TOKEN_TTL_MS,
+  });
+  return token;
+}
+
+function verifyPaymentRetryToken(token: string, order: any): boolean {
+  if (!token || typeof token !== 'string') return false;
+  const entry = paymentRetryTokens.get(token.trim());
+  if (!entry) return false;
+  if (entry.expiresAt <= Date.now()) {
+    paymentRetryTokens.delete(token.trim());
+    return false;
+  }
+  const orderNums = [order?.orderNumber, order?.order_number, order?.id]
+    .filter(Boolean)
+    .map((v: any) => String(v).trim().toLowerCase());
+  const orderMatches = orderNums.includes(entry.orderNumber);
+  const orderPhone = order?.customerPhone || order?.pickupAddress?.phone || order?.customer_phone || '';
+  return orderMatches && phonesMatchStrict(entry.phone, orderPhone);
+}
+
+function encodeSafeRedirectSegment(raw?: string | null, fallback = 'failed'): string {
+  const cleaned = String(raw || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '');
+  return encodeURIComponent(cleaned || fallback);
+}
 
 // Test Card Credentials for SSLCommerz Sandbox
 export const SSLCOMMERZ_TEST_CREDENTIALS = {
@@ -103,12 +150,14 @@ function isOrderOwnershipAuthorized(req: AuthenticatedRequest, order: any, order
       orderData?.pickupAddress?.phone ||
       ''
   );
+  const retryToken = String(req.body?.retry_token || req.body?.retryToken || '');
   const isStaffOrAdmin = Boolean(req.user && (req.user.role === 'admin' || req.user.role === 'staff'));
   const isOwner = Boolean(req.user && order.userId && req.user.id === order.userId);
   const phoneAuthorized =
     phonesMatchStrict(req.user?.phone, orderPhone) ||
     phonesMatchStrict(suppliedPhone, orderPhone);
-  return isStaffOrAdmin || isOwner || phoneAuthorized;
+  const retryTokenAuthorized = verifyPaymentRetryToken(retryToken, order);
+  return isStaffOrAdmin || isOwner || phoneAuthorized || retryTokenAuthorized;
 }
 
 /**
@@ -492,8 +541,10 @@ async function processSuccessfulPayment(payload: any, res: Response) {
 
   if (!validation.isValid) {
     console.error('SSLCommerz Server-Side Validation REJECTED:', validation.error);
-    const redirectNumber = orderNumber || 'failed';
-    return res.redirect(`/order/${redirectNumber}/failed?reason=validation_rejected&val_id=${val_id || ''}`);
+    const safeSegment = encodeSafeRedirectSegment(orderNumber, 'failed');
+    return res.redirect(
+      `/order/${safeSegment}/failed?reason=validation_rejected&val_id=${encodeURIComponent(String(val_id || ''))}`
+    );
   }
 
   const valData = validation.data;
@@ -928,7 +979,7 @@ paymentRouter.post('/fail', (req: Request, res: Response) => {
             }
           }
           d.payments.unshift({
-            id: `pay-${Date.now().toString(36)}`,
+            id: generateId('pay'),
             order_id: rmo.id,
             provider: 'sslcommerz',
             provider_txn_id: tran_id,
@@ -943,20 +994,22 @@ paymentRouter.post('/fail', (req: Request, res: Response) => {
   }
 
   const redirectNumber = orderNumber || (tran_id ? String(tran_id).split('-')[0] : 'failed');
+  const safeSegment = encodeSafeRedirectSegment(redirectNumber, 'failed');
+  const retryToken = failPhone ? issuePaymentRetryToken(redirectNumber, failPhone) : '';
   const queryParts = [
     `reason=payment_failed`,
     `error=${encodeURIComponent(error || 'Transaction Declined')}`,
-    ...(failPhone ? [`phone=${encodeURIComponent(failPhone)}`] : []),
+    ...(retryToken ? [`retry_token=${encodeURIComponent(retryToken)}`] : []),
     ...(failDistrict ? [`district=${encodeURIComponent(failDistrict)}`] : []),
     ...(failAdvanceType ? [`advance_type=${encodeURIComponent(failAdvanceType)}`] : []),
   ];
-  res.redirect(`/order/${redirectNumber}/failed?${queryParts.join('&')}`);
+  res.redirect(`/order/${safeSegment}/failed?${queryParts.join('&')}`);
 });
 
 paymentRouter.get('/fail', (req: Request, res: Response) => {
   const { value_a, error } = req.query;
-  const redirectNumber = (value_a as string) || 'failed';
-  res.redirect(`/order/${redirectNumber}/failed?reason=payment_failed&error=${encodeURIComponent((error as string) || 'Transaction Declined')}`);
+  const safeSegment = encodeSafeRedirectSegment(typeof value_a === 'string' ? value_a : '', 'failed');
+  res.redirect(`/order/${safeSegment}/failed?reason=payment_failed&error=${encodeURIComponent((error as string) || 'Transaction Declined')}`);
 });
 
 /**
@@ -997,7 +1050,7 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
         });
 
         d.payments.unshift({
-          id: `pay-${Date.now().toString(36)}`,
+          id: generateId('pay'),
           order_id: order.id,
           provider: 'sslcommerz',
           provider_txn_id: tran_id,
@@ -1034,7 +1087,7 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
             }
           }
           d.payments.unshift({
-            id: `pay-${Date.now().toString(36)}`,
+            id: generateId('pay'),
             order_id: rmo.id,
             provider: 'sslcommerz',
             provider_txn_id: tran_id,
@@ -1049,18 +1102,21 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
   }
 
   const redirectNumber = orderNumber || (tran_id ? String(tran_id).split('-')[0] : 'cancelled');
+  const safeSegment = encodeSafeRedirectSegment(redirectNumber, 'cancelled');
+  const retryToken = cancelPhone ? issuePaymentRetryToken(redirectNumber, cancelPhone) : '';
   const queryParts = [
     `reason=payment_cancelled`,
-    ...(cancelPhone ? [`phone=${encodeURIComponent(cancelPhone)}`] : []),
+    ...(retryToken ? [`retry_token=${encodeURIComponent(retryToken)}`] : []),
     ...(cancelDistrict ? [`district=${encodeURIComponent(cancelDistrict)}`] : []),
     ...(cancelAdvanceType ? [`advance_type=${encodeURIComponent(cancelAdvanceType)}`] : []),
   ];
-  res.redirect(`/order/${redirectNumber}/failed?${queryParts.join('&')}`);
+  res.redirect(`/order/${safeSegment}/failed?${queryParts.join('&')}`);
 });
 
 paymentRouter.get('/cancel', (req: Request, res: Response) => {
   const { value_a } = req.query;
-  res.redirect(`/order/${(value_a as string) || 'cancelled'}/failed?reason=payment_cancelled`);
+  const safeSegment = encodeSafeRedirectSegment(typeof value_a === 'string' ? value_a : '', 'cancelled');
+  res.redirect(`/order/${safeSegment}/failed?reason=payment_cancelled`);
 });
 
 /**

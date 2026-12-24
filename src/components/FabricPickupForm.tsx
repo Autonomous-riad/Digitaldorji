@@ -504,6 +504,10 @@ export const FabricPickupForm: React.FC = () => {
       area?: string;
       street?: string;
       landmark?: string;
+      lat?: number;
+      lng?: number;
+      formatted_address?: string;
+      pin_quality?: 'verified' | 'approximate' | 'needs_review';
     },
     target: 'pickup' | 'delivery'
   ) => {
@@ -550,11 +554,20 @@ export const FabricPickupForm: React.FC = () => {
       freePickupZoneId: matchedFree?.id,
       configuredZones: enabledAdminZones,
     });
-    const resolvedSavedLat = matchedFree?.lat ?? matchedOxygen?.lat ?? fallbackGeoCoords?.lat;
-    const resolvedSavedLng = matchedFree?.lng ?? matchedOxygen?.lng ?? fallbackGeoCoords?.lng;
-    const savedPlaceLabel = [rawArea || matchedThana?.nameEn, matchedDistrict.nameEn]
-      .filter(Boolean)
-      .join(', ');
+    const hasSavedCoords =
+      typeof addr.lat === 'number' &&
+      Number.isFinite(addr.lat) &&
+      typeof addr.lng === 'number' &&
+      Number.isFinite(addr.lng);
+    const resolvedSavedLat = hasSavedCoords
+      ? (addr.lat as number)
+      : matchedFree?.lat ?? matchedOxygen?.lat ?? fallbackGeoCoords?.lat;
+    const resolvedSavedLng = hasSavedCoords
+      ? (addr.lng as number)
+      : matchedFree?.lng ?? matchedOxygen?.lng ?? fallbackGeoCoords?.lng;
+    const savedPlaceLabel =
+      (hasSavedCoords && addr.formatted_address) ||
+      [rawArea || matchedThana?.nameEn, matchedDistrict.nameEn].filter(Boolean).join(', ');
 
     const patch: Partial<typeof pickupAddress> = {
       fullName: currentTarget.fullName?.trim() ? currentTarget.fullName : user?.name || currentTarget.fullName,
@@ -575,6 +588,9 @@ export const FabricPickupForm: React.FC = () => {
       customerLng: resolvedSavedLng,
       distanceFromShopKm: savedDistance,
       formattedAddress: savedPlaceLabel || undefined,
+      pinQuality: hasSavedCoords ? addr.pin_quality || 'verified' : 'approximate',
+      pinWarningNote: undefined,
+      mapFallbackAccepted: false,
       routeSummary: undefined,
     };
 
@@ -1035,6 +1051,9 @@ export const FabricPickupForm: React.FC = () => {
       customerLng: sel.lng,
       distanceFromShopKm: sel.distanceKm,
       formattedAddress: nextFormatted,
+      pinQuality: sel.pinQuality || 'verified',
+      pinWarningNote: sel.pinWarningNote,
+      mapFallbackAccepted: Boolean(sel.isFallbackMode),
       routeSummary:
         sel.routeSummary ??
         (sel.lat === pickupAddress.customerLat && sel.lng === pickupAddress.customerLng
@@ -1134,6 +1153,9 @@ export const FabricPickupForm: React.FC = () => {
       customerLng: sel.lng,
       distanceFromShopKm: sel.distanceKm,
       formattedAddress: nextFormatted,
+      pinQuality: sel.pinQuality || 'verified',
+      pinWarningNote: sel.pinWarningNote,
+      mapFallbackAccepted: Boolean(sel.isFallbackMode),
       routeSummary:
         sel.routeSummary ??
         (sel.lat === deliveryAddress.customerLat && sel.lng === deliveryAddress.customerLng

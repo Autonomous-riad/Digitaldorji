@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { db, restoreReadyMadeOrderInventory } from '../db';
 import { requirePermission, getStaffRoleTier } from '../lib/permissions';
 import { AuthenticatedRequest, optionalAuth, requireAdmin } from '../auth';
-import { phonesMatchStrict } from '../lib/security';
+import { phonesMatchStrict, generateId } from '../lib/security';
 import {
   INITIAL_CATEGORIES,
   INITIAL_PRODUCTS,
@@ -31,9 +31,15 @@ import {
 import {
   isPointInsideBangladesh,
   validateDistrictAndThana,
+  getCoordinatesForBangladeshSelection,
 } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
+import {
+  checkOfflinePinExclusion,
+  sanitizePinQuality,
+} from '../../src/utils/pinReachability';
+import { isMapsFallbackActiveForRequest } from '../lib/mapsQuota';
 import { calculateCartShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 import {
   computeProductCostFields,
@@ -522,6 +528,10 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       oxygen_zone_id,
       customer_lat,
       customer_lng,
+      pin_quality,
+      pin_warning_note,
+      map_fallback_accepted,
+      mapFallbackAccepted,
       delivery_method,
       delivery_preference,
       pickup_schedule,
@@ -1060,21 +1070,59 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       }
     }
 
-    const safeCustomerLat = sanitizeCoordinate(customer_lat, -90, 90);
-    const safeCustomerLng = sanitizeCoordinate(customer_lng, -180, 180);
+    let safeCustomerLat = sanitizeCoordinate(customer_lat, -90, 90);
+    let safeCustomerLng = sanitizeCoordinate(customer_lng, -180, 180);
+    let fallbackUsedForRmOrder = false;
+
+    const mapFallbackRequested = Boolean(map_fallback_accepted || mapFallbackAccepted);
+    const mapFallbackVerified = Boolean(
+      mapFallbackRequested && isMapsFallbackActiveForRequest(req, settings)
+    );
+
     if (safeCustomerLat === undefined || safeCustomerLng === undefined) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please pin your delivery location on the map before placing your order.',
-        messageBn: 'অর্ডার করার আগে অনুগ্রহ করে ম্যাপে আপনার ডেলিভারি অবস্থান পিন করুন।',
-        code: 'DELIVERY_PIN_REQUIRED',
-      });
+      if (mapFallbackVerified) {
+        const derivedCoords = getCoordinatesForBangladeshSelection({
+          district: canonicalDistrictName,
+          thana: canonicalThanaId,
+          freePickupZoneId:
+            typeof free_pickup_zone_id === 'string' && free_pickup_zone_id.trim()
+              ? free_pickup_zone_id.trim()
+              : typeof oxygen_zone_id === 'string' && oxygen_zone_id.trim()
+              ? oxygen_zone_id.trim()
+              : undefined,
+          configuredZones: settings.freePickupZones,
+        }) || {
+          lat: typeof settings.shopLat === 'number' ? settings.shopLat : 22.3918,
+          lng: typeof settings.shopLng === 'number' ? settings.shopLng : 91.8215,
+        };
+        safeCustomerLat = Number(derivedCoords.lat.toFixed(6));
+        safeCustomerLng = Number(derivedCoords.lng.toFixed(6));
+        fallbackUsedForRmOrder = true;
+      } else {
+        return res.status(400).json({
+          success: false,
+          message: 'Please pin your delivery location on the map before placing your order.',
+          messageBn: 'অর্ডার করার আগে অনুগ্রহ করে ম্যাপে আপনার ডেলিভারি অবস্থান পিন করুন।',
+          code: 'DELIVERY_PIN_REQUIRED',
+        });
+      }
     }
     if (!isPointInsideBangladesh(safeCustomerLat, safeCustomerLng)) {
       return res.status(400).json({
         success: false,
         message: 'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
         code: 'OUTSIDE_BANGLADESH',
+      });
+    }
+    const rmPinExclusion = checkOfflinePinExclusion(safeCustomerLat, safeCustomerLng);
+    if (rmPinExclusion) {
+      return res.status(400).json({
+        success: false,
+        message: rmPinExclusion.messageEn,
+        messageBn: rmPinExclusion.messageBn,
+        code: 'UNDELIVERABLE_LOCATION',
+        zoneNameEn: rmPinExclusion.zoneNameEn,
+        zoneNameBn: rmPinExclusion.zoneNameBn,
       });
     }
 
@@ -1293,6 +1341,16 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
       area: area ? String(area).trim() : canonicalThanaNameEn,
       ...(safeCustomerLat !== undefined ? { customerLat: safeCustomerLat } : {}),
       ...(safeCustomerLng !== undefined ? { customerLng: safeCustomerLng } : {}),
+      pinQuality: fallbackUsedForRmOrder ? 'needs_review' : sanitizePinQuality(pin_quality),
+      ...(fallbackUsedForRmOrder
+        ? {
+            pinWarningNote:
+              'Daily map limit fallback — confirm exact delivery spot by phone before dispatch.',
+            mapFallbackUsed: true,
+          }
+        : typeof pin_warning_note === 'string' && pin_warning_note.trim()
+        ? { pinWarningNote: pin_warning_note.trim().slice(0, 300) }
+        : {}),
       delivery_method: 'standard',
       delivery_preference: normalizedDeliveryPref,
       pickup_schedule: requiresHomePickup ? sanitizedPickupSchedule : null,
@@ -2462,7 +2520,7 @@ router.post('/admin/inventory/adjust', requirePermission('readyMade', 'edit'), (
       variant.stock_quantity = qty;
 
       txn = {
-        id: `inv-txn-${Date.now()}`,
+        id: generateId('inv-txn'),
         variant_id: variant.id,
         product_id: variant.product_id,
         sku: variant.sku,

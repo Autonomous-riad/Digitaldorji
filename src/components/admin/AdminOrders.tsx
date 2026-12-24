@@ -931,6 +931,15 @@ export const AdminOrders: React.FC = () => {
                   .filter(Boolean)
                   .join(', ')}
               </p>
+              {((order as any).pinQuality === 'needs_review' ||
+                (order as any).pinQuality === 'approximate') && (
+                <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1">
+                  {t(
+                    'Approximate / off-road map pin — call customer to verify exact spot before dispatch.',
+                    'আনুমানিক / রাস্তার বাইরের ম্যাপ পিন — রাইডার পাঠানোর আগে গ্রাহককে কল করে সঠিক অবস্থান যাচাই করুন।'
+                  )}
+                </p>
+              )}
               {order.pickupAddress?.fullName && (
                 <p className="text-[11px] text-[#475569] font-mono tabular-nums">
                   {order.pickupAddress.fullName} · {order.pickupAddress.phone}
@@ -1010,10 +1019,18 @@ export const AdminOrders: React.FC = () => {
                       ? sampleAddr
                       : order.pickupAddress;
                   const deliverySource = order.deliveryAddress || order.pickupAddress;
+                  const stageKey = String(order.currentStage || '').toLowerCase();
+                  const activeDefaultLeg: 'pickup' | 'delivery' =
+                    stageKey === 'pickup_scheduled' ||
+                    stageKey === 'deliveryman_enroute_pickup' ||
+                    stageKey === 'collected'
+                      ? 'pickup'
+                      : 'delivery';
 
                   return (
                     <OrderRouteMap
                       key={`admin-route-${order.id}`}
+                      defaultLeg={activeDefaultLeg}
                       workshop={{
                         lat: shopSettings?.shopLat,
                         lng: shopSettings?.shopLng,

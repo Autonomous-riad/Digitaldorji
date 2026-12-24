@@ -15,10 +15,47 @@ export interface ComputedRouteResult {
 // Session-only in-memory deduplication cache (never persisted to localStorage/disk per GMP ToS)
 const SESSION_ROUTE_TTL_MS = 15 * 60 * 1000;
 const sessionRouteCache = new Map<string, { result: ComputedRouteResult; expiresAt: number }>();
+const sessionNoRouteCache = new Map<string, number>();
 const inFlightRoutes = new Map<string, Promise<ComputedRouteResult | null>>();
 
 // Once /api/maps/route reports no server key configured, skip redundant proxy hops for the session
 let serverProxyDisabledForSession = false;
+
+// When server daily quota (global or per-user) is reached, block further paid Routes/Geocode calls
+let quotaExceededForSession = false;
+let sessionQuotaResetsAtBst = '12:00 AM BST';
+
+export function isMapsQuotaExceededInSession(): boolean {
+  return quotaExceededForSession;
+}
+
+export function getSessionQuotaResetsAtBst(): string {
+  return sessionQuotaResetsAtBst;
+}
+
+export function markMapsQuotaExceededInSession(detail?: {
+  quotaReason?: string;
+  resetsAtBst?: string;
+}): void {
+  quotaExceededForSession = true;
+  if (detail?.resetsAtBst) {
+    sessionQuotaResetsAtBst = detail.resetsAtBst;
+  }
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent('gmp-quota-exceeded', {
+        detail: {
+          quotaReason: detail?.quotaReason || 'DAILY_LIMIT_REACHED',
+          resetsAtBst: sessionQuotaResetsAtBst,
+        },
+      })
+    );
+  }
+}
+
+export function resetSessionQuotaFlag(): void {
+  quotaExceededForSession = false;
+}
 
 export function makeRoutePairKey(origin: LatLngPoint, destination: LatLngPoint): string {
   return `${origin.lat.toFixed(4)},${origin.lng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
@@ -59,6 +96,10 @@ export async function computeDrivingRouteOnce(
   const cached = getCachedSessionRoute(origin, destination);
   if (cached) return cached;
 
+  if (quotaExceededForSession) {
+    return null;
+  }
+
   const existingFlight = inFlightRoutes.get(key);
   if (existingFlight) return existingFlight;
 
@@ -67,6 +108,13 @@ export async function computeDrivingRouteOnce(
     if (!serverProxyDisabledForSession) {
       try {
         const proxyRes = await mapsApi.computeServerRoute(origin, destination);
+        if (proxyRes?.quotaExceeded) {
+          markMapsQuotaExceededInSession({
+            quotaReason: proxyRes.quotaReason,
+            resetsAtBst: proxyRes.resetsAtBst,
+          });
+          return null;
+        }
         if (proxyRes?.available && proxyRes.route) {
           let pathCoords: LatLngPoint[] = [];
           if (proxyRes.route.encodedPolyline && geometryLib?.encoding?.decodePath) {
@@ -91,12 +139,22 @@ export async function computeDrivingRouteOnce(
           sessionRouteCache.set(key, { result, expiresAt: Date.now() + SESSION_ROUTE_TTL_MS });
           return result;
         }
+        if (proxyRes?.available && proxyRes.noRoute) {
+          sessionNoRouteCache.set(key, Date.now() + SESSION_ROUTE_TTL_MS);
+          return null;
+        }
         if (proxyRes?.fallbackToClientSdk) {
           serverProxyDisabledForSession = true;
+        } else if (proxyRes && proxyRes.available === false && proxyRes.fallbackToClientSdk === false) {
+          return null;
         }
       } catch {
         serverProxyDisabledForSession = true;
       }
+    }
+
+    if (quotaExceededForSession) {
+      return null;
     }
 
     // 2. Official Google Maps JavaScript SDK Routes API (Route.computeRoutes)
@@ -115,7 +173,10 @@ export async function computeDrivingRouteOnce(
       });
 
       const primary = response?.routes?.[0];
-      if (!primary) return null;
+      if (!primary) {
+        sessionNoRouteCache.set(key, Date.now() + SESSION_ROUTE_TTL_MS);
+        return null;
+      }
 
       const distanceMeters = Math.max(0, Math.round(Number(primary.distanceMeters || 0)));
       const durationMillis = Math.max(0, Number(primary.durationMillis || 0));
@@ -166,6 +227,46 @@ export async function computeDrivingRouteOnce(
   } finally {
     inFlightRoutes.delete(key);
   }
+}
+
+/**
+ * Checks whether a customer map pin is reachable by driving road via Google Routes API
+ * (reusing the 15-minute session route cache with zero duplicate billing) and returns
+ * the snapped final road endpoint so the UI can warn or 1-tap snap off-road pins.
+ */
+export async function checkPinDrivingReachability(
+  origin: LatLngPoint,
+  destination: LatLngPoint,
+  routesLib?: any,
+  geometryLib?: any
+): Promise<{
+  checked: boolean;
+  noRoute: boolean;
+  snappedRoadEnd: LatLngPoint | null;
+  routeResult: ComputedRouteResult | null;
+}> {
+  const key = makeRoutePairKey(origin, destination);
+  const noRouteExpiry = sessionNoRouteCache.get(key);
+  if (noRouteExpiry && Date.now() < noRouteExpiry) {
+    return { checked: true, noRoute: true, snappedRoadEnd: null, routeResult: null };
+  }
+
+  const routeResult = await computeDrivingRouteOnce(origin, destination, routesLib, geometryLib);
+  if (routeResult) {
+    const snappedRoadEnd =
+      routeResult.pathCoords.length > 0
+        ? routeResult.pathCoords[routeResult.pathCoords.length - 1]
+        : null;
+    return { checked: true, noRoute: false, snappedRoadEnd, routeResult };
+  }
+
+  const confirmedNoRouteExpiry = sessionNoRouteCache.get(key);
+  if (confirmedNoRouteExpiry && Date.now() < confirmedNoRouteExpiry) {
+    return { checked: true, noRoute: true, snappedRoadEnd: null, routeResult: null };
+  }
+
+  // Routes API unavailable (no key / offline / quota) — do not falsely block customer
+  return { checked: false, noRoute: false, snappedRoadEnd: null, routeResult: null };
 }
 
 /**

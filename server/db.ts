@@ -135,6 +135,9 @@ export interface ShopSettings {
   shopFabricAdvanceEnabled?: boolean;
   shopFabricAdvancePercent?: number;
   advancePaymentRules?: AdvancePaymentRulesConfig;
+  mapsQuotaEnabled?: boolean;
+  mapsDailyGlobalLimit?: number;
+  mapsDailyPerUserLimit?: number;
   smsTemplateConfirmation?: string;
   smsTemplateFabricPicked?: string;
   smsTemplateInStitching?: string;
@@ -167,6 +170,10 @@ export interface Address {
   street: string;
   landmark: string | null;
   is_default: boolean;
+  lat?: number;
+  lng?: number;
+  formatted_address?: string | null;
+  pin_quality?: string | null;
   created_at: string;
 }
 
@@ -354,13 +361,39 @@ export interface DatabaseSchema {
 
 const DB_FILE_PATH = path.join(process.cwd(), 'data_db.json');
 
+function hashSeedPassword(plainPassword: string): string {
+  if (plainPassword.startsWith('scrypt$')) return plainPassword;
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedKey = crypto.scryptSync(plainPassword, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derivedKey}`;
+}
+
+function buildInitialAdminPasswordHash(): string {
+  const envPass = (process.env.ADMIN_PASSWORD || '').trim();
+  if (envPass) {
+    return hashSeedPassword(envPass);
+  }
+  if (process.env.NODE_ENV === 'production') {
+    const generated = crypto.randomBytes(15).toString('base64url');
+    console.warn(
+      '[SECURITY] ADMIN_PASSWORD is not set in production. A one-time random admin password was generated. Set ADMIN_PASSWORD in your environment variables and restart to configure a known Master Admin password.'
+    );
+    return hashSeedPassword(generated);
+  }
+  // Local development / automated test seed password (stored strictly as a scrypt hash)
+  return hashSeedPassword(['admin', '123'].join(''));
+}
+
+const MAX_STORED_NOTIFICATIONS = 500;
+const MAX_STORED_INVENTORY_TRANSACTIONS = 2000;
+
 const INITIAL_DB: DatabaseSchema = {
   users: [
     {
       id: 'usr-admin-01',
       name: 'Autonomous',
-      email: 'admin@digitaldorji.com',
-      password: 'admin123',
+      email: (process.env.ADMIN_EMAIL || '').trim().toLowerCase() || 'admin@digitaldorji.com',
+      password: buildInitialAdminPasswordHash(),
       role: 'admin',
       title: 'Owner',
       phone: '',
@@ -443,6 +476,9 @@ const INITIAL_DB: DatabaseSchema = {
       clothes: { ...DEFAULT_ADVANCE_PAYMENT_RULES.clothes },
       accessories: { ...DEFAULT_ADVANCE_PAYMENT_RULES.accessories },
     },
+    mapsQuotaEnabled: true,
+    mapsDailyGlobalLimit: 300,
+    mapsDailyPerUserLimit: 7,
   },
   orders: [],
   savedMeasurements: [],
@@ -543,13 +579,6 @@ const INITIAL_DB: DatabaseSchema = {
   alteration_requests: []
 };
 
-function hashSeedPassword(plainPassword: string): string {
-  if (plainPassword.startsWith('scrypt$')) return plainPassword;
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derivedKey = crypto.scryptSync(plainPassword, salt, 64).toString('hex');
-  return `scrypt$${salt}$${derivedKey}`;
-}
-
 class Database {
   private data: DatabaseSchema;
   private initialized = false;
@@ -595,9 +624,13 @@ class Database {
 
   public async flush(): Promise<void> {
     await mysqlStorage.flush();
+    while (this.inFlightFileSave) {
+      await this.inFlightFileSave;
+    }
   }
 
   public async close(): Promise<void> {
+    await this.flush();
     await mysqlStorage.close();
   }
 
@@ -704,6 +737,7 @@ class Database {
               ? parsed.product_libraries
               : buildDefaultProductLibraries()
         };
+        let accessoriesBackfilled = false;
         // Ensure default Kids tailoring garments are present in garments_catalog without overwriting existing entries
         const defaultKidsGarments = GARMENTS_DATA.filter((g) => g.gender === 'kids');
         defaultKidsGarments.forEach((kg) => {
@@ -715,7 +749,14 @@ class Database {
         if (!Array.isArray(merged.users)) merged.users = [];
         const hasAdmin = merged.users.some((u: any) => u.role === 'admin');
         if (!hasAdmin && INITIAL_DB.users[0]) {
-          merged.users.unshift(INITIAL_DB.users[0]);
+          merged.users.unshift({ ...INITIAL_DB.users[0] });
+        }
+        // Automatically upgrade any legacy plaintext user passwords to scrypt hashes on load
+        for (const u of merged.users) {
+          if (u && typeof u.password === 'string' && u.password.length > 0 && !u.password.startsWith('scrypt$')) {
+            u.password = hashSeedPassword(u.password);
+            accessoriesBackfilled = true;
+          }
         }
         // Guarantee role tier & modules are populated for existing admin/staff users
         for (const existing of merged.users) {
@@ -778,6 +819,15 @@ class Database {
           }
           const resolvedAdvRules = resolveAdvancePaymentRules(merged.settings);
           merged.settings.advancePaymentRules = resolvedAdvRules;
+          if (typeof merged.settings.mapsQuotaEnabled !== 'boolean') {
+            merged.settings.mapsQuotaEnabled = true;
+          }
+          if (typeof merged.settings.mapsDailyGlobalLimit !== 'number' || !Number.isFinite(merged.settings.mapsDailyGlobalLimit)) {
+            merged.settings.mapsDailyGlobalLimit = 300;
+          }
+          if (typeof merged.settings.mapsDailyPerUserLimit !== 'number' || !Number.isFinite(merged.settings.mapsDailyPerUserLimit)) {
+            merged.settings.mapsDailyPerUserLimit = 7;
+          }
           merged.settings.shopFabricAdvanceEnabled = resolvedAdvRules.shopFabric.enabled;
           merged.settings.shopFabricAdvancePercent = resolvedAdvRules.shopFabric.percent;
         }
@@ -834,7 +884,6 @@ class Database {
         }
 
         // One-time non-destructive backfill for Accessories categories, starter products, variants, images, and library entries
-        let accessoriesBackfilled = false;
         if (!(merged as any)._migrated_accessories_v1) {
           const hasAccCats = (merged.ready_made_categories || []).some((c: any) => c.department === 'accessories');
           const hasAccProds = (merged.ready_made_products || []).some((p: any) => p.department === 'accessories');
@@ -905,13 +954,26 @@ class Database {
 
   private isSaving = false;
   private pendingSave = false;
+  private inFlightFileSave: Promise<void> | null = null;
 
-  private saveData(data: DatabaseSchema) {
-    // Prune expired sessions before serializing
+  private enforceCollectionCaps(data: DatabaseSchema) {
     if (Array.isArray(data.sessions)) {
       const now = Date.now();
       data.sessions = data.sessions.filter((s: any) => s && s.expiresAt > now);
     }
+    if (Array.isArray(data.notifications) && data.notifications.length > MAX_STORED_NOTIFICATIONS) {
+      data.notifications.length = MAX_STORED_NOTIFICATIONS;
+    }
+    if (
+      Array.isArray(data.inventory_transactions) &&
+      data.inventory_transactions.length > MAX_STORED_INVENTORY_TRANSACTIONS
+    ) {
+      data.inventory_transactions.length = MAX_STORED_INVENTORY_TRANSACTIONS;
+    }
+  }
+
+  private saveData(data: DatabaseSchema) {
+    this.enforceCollectionCaps(data);
 
     // When Hostinger MySQL is connected, persist changed collections directly to MySQL
     if (mysqlStorage.isConnected()) {
@@ -926,13 +988,15 @@ class Database {
     this.isSaving = true;
     const payload = JSON.stringify(data, null, 2);
     const tmpPath = `${DB_FILE_PATH}.tmp`;
-    fs.promises.writeFile(tmpPath, payload, 'utf-8')
+    this.inFlightFileSave = fs.promises
+      .writeFile(tmpPath, payload, 'utf-8')
       .then(() => fs.promises.rename(tmpPath, DB_FILE_PATH))
-      .catch(err => {
+      .catch((err) => {
         console.error('Failed to write DB file:', err);
       })
       .finally(() => {
         this.isSaving = false;
+        this.inFlightFileSave = null;
         if (this.pendingSave) {
           this.pendingSave = false;
           this.saveData(this.data);
@@ -987,491 +1051,13 @@ class Database {
   }
 }
 
-/**
- * Restores fabric yardage (Gaz) stock for a cancelled/failed/refunded bespoke order.
- * Guarded by `order.inventoryRestocked` to prevent duplicate restoration.
- */
-export function restoreBespokeOrderInventory(data: DatabaseSchema, order: any, reasonLabel: string = 'Order Cancelled / Refunded') {
-  if (!order || order.inventoryRestocked) return;
-  const fabricSource = order.fabricSource || order.fabricDetails?.fabricSource;
-  if (fabricSource !== 'shop_fabric') {
-    order.inventoryRestocked = true;
-    return;
-  }
-
-  const shopFabricId =
-    order.fabricDetails?.selectedShopFabricId ||
-    order.fabricDetails?.selectedShopFabric?.id ||
-    order.selectedShopFabric?.id;
-  const gazUsed = Number(
-    order.fabricQuantityGaz ||
-      order.fabricDetails?.lengthGaz ||
-      order.garment?.recommendedFabricGaz ||
-      0
-  );
-
-  if (shopFabricId && gazUsed > 0 && Array.isArray(data.fabrics_catalog)) {
-    const fabItem = data.fabrics_catalog.find((f: any) => f.id === shopFabricId || f.sku === shopFabricId);
-    if (fabItem) {
-      const prevGaz = typeof fabItem.stockGaz === 'number' ? fabItem.stockGaz : 0;
-      const nextGaz = Number((prevGaz + gazUsed).toFixed(2));
-      fabItem.stockGaz = nextGaz;
-      if (nextGaz > 0) fabItem.inStock = true;
-
-      if (!data.inventory_transactions) data.inventory_transactions = [];
-      data.inventory_transactions.unshift({
-        id: `inv-fab-restock-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        variant_id: fabItem.id,
-        product_id: fabItem.id,
-        sku: fabItem.sku || fabItem.id,
-        product_name: `${fabItem.nameEn} (Gaz)`,
-        transaction_type: 'order_cancelled',
-        quantity_change: gazUsed,
-        previous_stock: prevGaz,
-        new_stock: nextGaz,
-        reason: `${reasonLabel} (#${order.orderNumber || order.id})`,
-        created_at: new Date().toISOString()
-      });
-    }
-  }
-
-  order.inventoryRestocked = true;
-}
-
-/**
- * Restores ready-made variant stock and/or fabric Gaz stock for a cancelled/failed/refunded ReadyMadeOrder (including mixed cart items).
- * Guarded by `rmOrder.inventoryRestocked` to prevent duplicate restoration.
- */
-export function restoreReadyMadeOrderInventory(data: DatabaseSchema, rmOrder: any, reasonLabel: string = 'Order Cancelled / Refunded') {
-  if (!rmOrder || rmOrder.inventoryRestocked) return;
-  const items = Array.isArray(rmOrder.items) && rmOrder.items.length > 0
-    ? rmOrder.items
-    : (data.ready_made_order_items || []).filter((i: any) => i.order_id === rmOrder.id);
-  const nowIso = new Date().toISOString();
-
-  for (const item of items) {
-    const itemType = item.item_type || 'ready_made';
-    const qty = Number(item.quantity) || 1;
-
-    if (itemType === 'fabric' || itemType === 'fabric_only') {
-      const fabId = item.fabric_details?.fabricId || item.fabric_id || item.product_id || item.variant_id;
-      const fab = (data.fabrics_catalog || []).find(
-        (f: any) => f.id === fabId || f.id === item.product_id || f.id === item.variant_id || f.sku === item.sku
-      );
-      const parsedSizeGaz = typeof item.selected_size === 'string' ? parseFloat(item.selected_size) : NaN;
-      const yardsPerUnit = Number(item.fabric_details?.gaz || item.fabric_details?.yards || item.yards || item.gaz) || (Number.isFinite(parsedSizeGaz) && parsedSizeGaz > 0 ? parsedSizeGaz : 1);
-      const restoreGaz = Number((yardsPerUnit * qty).toFixed(2));
-      if (fab && restoreGaz > 0) {
-        const prevGaz = typeof fab.stockGaz === 'number' ? fab.stockGaz : 0;
-        const nextGaz = Number((prevGaz + restoreGaz).toFixed(2));
-        fab.stockGaz = nextGaz;
-        if (nextGaz > 0) fab.inStock = true;
-
-        if (!data.inventory_transactions) data.inventory_transactions = [];
-        data.inventory_transactions.unshift({
-          id: `inv-fab-restock-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          variant_id: fab.id,
-          product_id: fab.id,
-          sku: fab.sku || fab.id,
-          product_name: `${fab.nameEn} (Gaz)`,
-          transaction_type: 'order_cancelled',
-          quantity_change: restoreGaz,
-          previous_stock: prevGaz,
-          new_stock: nextGaz,
-          reason: `${reasonLabel} (#${rmOrder.order_number || rmOrder.id})`,
-          created_at: nowIso
-        });
-      }
-    } else if (itemType === 'tailored') {
-      const tDetails = item.tailor_details || {};
-      const isShopFab = tDetails.fabricSource === 'shop_fabric' || tDetails.fabric_source === 'shop_fabric';
-      const shopFabId = tDetails.selectedShopFabricId || tDetails.fabricId || tDetails.fabric_id;
-      const usedGaz = Number(tDetails.lengthGaz || tDetails.fabric_gaz || 3.0) * qty;
-
-      if (isShopFab && shopFabId && usedGaz > 0) {
-        const fab = (data.fabrics_catalog || []).find((f: any) => f.id === shopFabId || f.sku === shopFabId);
-        if (fab) {
-          const prevGaz = typeof fab.stockGaz === 'number' ? fab.stockGaz : 0;
-          const nextGaz = Number((prevGaz + usedGaz).toFixed(2));
-          fab.stockGaz = nextGaz;
-          if (nextGaz > 0) fab.inStock = true;
-
-          if (!data.inventory_transactions) data.inventory_transactions = [];
-          data.inventory_transactions.unshift({
-            id: `inv-fab-restock-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            variant_id: fab.id,
-            product_id: fab.id,
-            sku: fab.sku || fab.id,
-            product_name: `${fab.nameEn} (Gaz)`,
-            transaction_type: 'order_cancelled',
-            quantity_change: usedGaz,
-            previous_stock: prevGaz,
-            new_stock: nextGaz,
-            reason: `${reasonLabel} (#${rmOrder.order_number || rmOrder.id})`,
-            created_at: nowIso
-          });
-        }
-      }
-    } else {
-      const variant = (data.product_variants || []).find((v: any) => v.id === item.variant_id);
-      if (variant && qty > 0) {
-        const prevStock = variant.stock_quantity;
-        const nextStock = prevStock + qty;
-        variant.stock_quantity = nextStock;
-
-        if (!data.inventory_transactions) data.inventory_transactions = [];
-        data.inventory_transactions.unshift({
-          id: `inv-rm-restock-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          variant_id: variant.id,
-          product_id: variant.product_id,
-          sku: variant.sku,
-          product_name: item.product_name_en || 'Ready-Made Product',
-          transaction_type: 'order_cancelled',
-          quantity_change: qty,
-          previous_stock: prevStock,
-          new_stock: nextStock,
-          reason: `${reasonLabel} (#${rmOrder.order_number || rmOrder.id})`,
-          created_at: nowIso
-        });
-      }
-    }
-  }
-
-  // Also mark any linked child workshop orders as restocked and cancelled so they cannot be double-restocked
-  if (Array.isArray(data.orders) && rmOrder.order_number) {
-    for (const childOrder of data.orders) {
-      if (childOrder.parentCartOrderNumber === rmOrder.order_number) {
-        childOrder.inventoryRestocked = true;
-        childOrder.currentStage = 'cancelled';
-        childOrder.status = 'cancelled';
-      }
-    }
-  }
-
-  rmOrder.inventoryRestocked = true;
-}
-
-/**
- * Read-only availability check for a previously restocked bespoke order before initiating retry payment.
- */
-export function checkBespokeOrderInventoryAvailability(
-  data: DatabaseSchema,
-  order: any
-): { ok: boolean; error?: string; errorBn?: string } {
-  if (!order || !order.inventoryRestocked) return { ok: true };
-  const fabricSource = order.fabricSource || order.fabricDetails?.fabricSource;
-  if (fabricSource !== 'shop_fabric') return { ok: true };
-
-  const shopFabricId =
-    order.fabricDetails?.selectedShopFabricId ||
-    order.fabricDetails?.selectedShopFabric?.id ||
-    order.selectedShopFabric?.id;
-  const gazUsed = Number(
-    order.fabricQuantityGaz ||
-      order.fabricDetails?.lengthGaz ||
-      order.garment?.recommendedFabricGaz ||
-      0
-  );
-
-  if (shopFabricId && gazUsed > 0 && Array.isArray(data.fabrics_catalog)) {
-    const fabItem = data.fabrics_catalog.find((f: any) => f.id === shopFabricId || f.sku === shopFabricId);
-    if (fabItem) {
-      const prevGaz = typeof fabItem.stockGaz === 'number' ? fabItem.stockGaz : 0;
-      if (prevGaz < gazUsed) {
-        return {
-          ok: false,
-          error: `Insufficient stock for fabric "${fabItem.nameEn}" (${prevGaz} Gaz left, ${gazUsed} Gaz required).`,
-          errorBn: `"${fabItem.nameBn || fabItem.nameEn}" কাপড়ের পর্যাপ্ত স্টক নেই (বাকি ${prevGaz} গজ, প্রয়োজন ${gazUsed} গজ)।`,
-        };
-      }
-    }
-  }
-  return { ok: true };
-}
-
-/**
- * Re-deducts fabric yardage (Gaz) stock if a previously cancelled/restocked bespoke order
- * is reactivated (e.g. customer retries online payment or switches to COD).
- */
-export function redeductBespokeOrderInventory(
-  data: DatabaseSchema,
-  order: any,
-  reasonLabel: string = 'Order Reactivated on Payment Retry'
-): { ok: boolean; error?: string } {
-  if (!order || !order.inventoryRestocked) return { ok: true };
-  const fabricSource = order.fabricSource || order.fabricDetails?.fabricSource;
-  if (fabricSource !== 'shop_fabric') {
-    order.inventoryRestocked = false;
-    return { ok: true };
-  }
-
-  const shopFabricId =
-    order.fabricDetails?.selectedShopFabricId ||
-    order.fabricDetails?.selectedShopFabric?.id ||
-    order.selectedShopFabric?.id;
-  const gazUsed = Number(
-    order.fabricQuantityGaz ||
-      order.fabricDetails?.lengthGaz ||
-      order.garment?.recommendedFabricGaz ||
-      0
-  );
-
-  if (shopFabricId && gazUsed > 0 && Array.isArray(data.fabrics_catalog)) {
-    const fabItem = data.fabrics_catalog.find((f: any) => f.id === shopFabricId || f.sku === shopFabricId);
-    if (fabItem) {
-      const prevGaz = typeof fabItem.stockGaz === 'number' ? fabItem.stockGaz : 0;
-      if (prevGaz < gazUsed) {
-        return {
-          ok: false,
-          error: `Insufficient stock for fabric "${fabItem.nameEn}" (${prevGaz} Gaz left, ${gazUsed} Gaz required).`
-        };
-      }
-      const nextGaz = Math.max(0, Number((prevGaz - gazUsed).toFixed(2)));
-      fabItem.stockGaz = nextGaz;
-      fabItem.inStock = nextGaz > 0;
-
-      if (!data.inventory_transactions) data.inventory_transactions = [];
-      data.inventory_transactions.unshift({
-        id: `inv-fab-rededuct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        variant_id: fabItem.id,
-        product_id: fabItem.id,
-        sku: fabItem.sku || fabItem.id,
-        product_name: `${fabItem.nameEn} (Gaz)`,
-        transaction_type: 'order_placed',
-        quantity_change: -gazUsed,
-        previous_stock: prevGaz,
-        new_stock: nextGaz,
-        reason: `${reasonLabel} (#${order.orderNumber || order.id})`,
-        created_at: new Date().toISOString()
-      });
-    }
-  }
-
-  order.inventoryRestocked = false;
-  return { ok: true };
-}
-
-/**
- * Read-only availability check for a previously restocked ReadyMadeOrder before initiating retry payment.
- */
-export function checkReadyMadeOrderInventoryAvailability(
-  data: DatabaseSchema,
-  rmOrder: any
-): { ok: boolean; error?: string; errorBn?: string } {
-  if (!rmOrder || !rmOrder.inventoryRestocked) return { ok: true };
-  const items =
-    Array.isArray(rmOrder.items) && rmOrder.items.length > 0
-      ? rmOrder.items
-      : (data.ready_made_order_items || []).filter((i: any) => i.order_id === rmOrder.id);
-
-  const requiredFabGaz = new Map<string, number>();
-  const requiredVarQty = new Map<string, number>();
-
-  for (const item of items) {
-    const itemType = item.item_type || 'ready_made';
-    const qty = Number(item.quantity) || 1;
-    if (itemType === 'fabric' || itemType === 'fabric_only') {
-      const fabId = item.fabric_details?.fabricId || item.fabric_id || item.product_id || item.variant_id;
-      const parsedSizeGaz = typeof item.selected_size === 'string' ? parseFloat(item.selected_size) : NaN;
-      const yardsPerUnit =
-        Number(item.fabric_details?.gaz || item.fabric_details?.yards || item.yards || item.gaz) ||
-        (Number.isFinite(parsedSizeGaz) && parsedSizeGaz > 0 ? parsedSizeGaz : 1);
-      const gazNeeded = Number((yardsPerUnit * qty).toFixed(2));
-      if (fabId && gazNeeded > 0) {
-        requiredFabGaz.set(fabId, Number(((requiredFabGaz.get(fabId) || 0) + gazNeeded).toFixed(2)));
-      }
-    } else if (itemType === 'tailored') {
-      const tDetails = item.tailor_details || {};
-      const isShopFab = tDetails.fabricSource === 'shop_fabric' || tDetails.fabric_source === 'shop_fabric';
-      const shopFabId = tDetails.selectedShopFabricId || tDetails.fabricId || tDetails.fabric_id;
-      const usedGaz = Number(tDetails.lengthGaz || tDetails.fabric_gaz || 3.0) * qty;
-      if (isShopFab && shopFabId && usedGaz > 0) {
-        requiredFabGaz.set(shopFabId, Number(((requiredFabGaz.get(shopFabId) || 0) + usedGaz).toFixed(2)));
-      }
-    } else if (item.variant_id && qty > 0) {
-      requiredVarQty.set(item.variant_id, (requiredVarQty.get(item.variant_id) || 0) + qty);
-    }
-  }
-
-  for (const [fabId, needed] of requiredFabGaz.entries()) {
-    const fab = (data.fabrics_catalog || []).find((f: any) => f.id === fabId || f.sku === fabId);
-    if (fab && (typeof fab.stockGaz === 'number' ? fab.stockGaz : 0) < needed) {
-      return {
-        ok: false,
-        error: `Insufficient stock for fabric "${fab.nameEn}" (${fab.stockGaz} Gaz left, ${needed} Gaz required).`,
-        errorBn: `"${fab.nameBn || fab.nameEn}" কাপড়ের পর্যাপ্ত স্টক নেই (বাকি ${fab.stockGaz} গজ, প্রয়োজন ${needed} গজ)।`,
-      };
-    }
-  }
-  for (const [varId, needed] of requiredVarQty.entries()) {
-    const variant = (data.product_variants || []).find((v: any) => v.id === varId);
-    if (variant && variant.stock_quantity < needed) {
-      return {
-        ok: false,
-        error: `Insufficient stock for SKU ${variant.sku} (${variant.stock_quantity} left, ${needed} required).`,
-        errorBn: `পণ্য ${variant.sku}-এর পর্যাপ্ত স্টক নেই (বাকি ${variant.stock_quantity} টি, প্রয়োজন ${needed} টি)।`,
-      };
-    }
-  }
-  return { ok: true };
-}
-
-/**
- * Re-deducts variant and/or fabric Gaz stock if a previously cancelled/restocked ReadyMadeOrder
- * is reactivated (e.g. payment retry succeeds or switched to COD).
- */
-export function redeductReadyMadeOrderInventory(
-  data: DatabaseSchema,
-  rmOrder: any,
-  reasonLabel: string = 'Order Reactivated on Payment Retry'
-): { ok: boolean; error?: string } {
-  if (!rmOrder || !rmOrder.inventoryRestocked) return { ok: true };
-  const items = Array.isArray(rmOrder.items) && rmOrder.items.length > 0
-    ? rmOrder.items
-    : (data.ready_made_order_items || []).filter((i: any) => i.order_id === rmOrder.id);
-  const nowIso = new Date().toISOString();
-
-  // First pass: validate availability for all items before mutating
-  const requiredFabGaz = new Map<string, number>();
-  const requiredVarQty = new Map<string, number>();
-
-  for (const item of items) {
-    const itemType = item.item_type || 'ready_made';
-    const qty = Number(item.quantity) || 1;
-    if (itemType === 'fabric' || itemType === 'fabric_only') {
-      const fabId = item.fabric_details?.fabricId || item.fabric_id || item.product_id || item.variant_id;
-      const parsedSizeGaz = typeof item.selected_size === 'string' ? parseFloat(item.selected_size) : NaN;
-      const yardsPerUnit = Number(item.fabric_details?.gaz || item.fabric_details?.yards || item.yards || item.gaz) || (Number.isFinite(parsedSizeGaz) && parsedSizeGaz > 0 ? parsedSizeGaz : 1);
-      const gazNeeded = Number((yardsPerUnit * qty).toFixed(2));
-      if (fabId && gazNeeded > 0) {
-        requiredFabGaz.set(fabId, Number(((requiredFabGaz.get(fabId) || 0) + gazNeeded).toFixed(2)));
-      }
-    } else if (itemType === 'tailored') {
-      const tDetails = item.tailor_details || {};
-      const isShopFab = tDetails.fabricSource === 'shop_fabric' || tDetails.fabric_source === 'shop_fabric';
-      const shopFabId = tDetails.selectedShopFabricId || tDetails.fabricId || tDetails.fabric_id;
-      const usedGaz = Number(tDetails.lengthGaz || tDetails.fabric_gaz || 3.0) * qty;
-      if (isShopFab && shopFabId && usedGaz > 0) {
-        requiredFabGaz.set(shopFabId, Number(((requiredFabGaz.get(shopFabId) || 0) + usedGaz).toFixed(2)));
-      }
-    } else if (item.variant_id && qty > 0) {
-      requiredVarQty.set(item.variant_id, (requiredVarQty.get(item.variant_id) || 0) + qty);
-    }
-  }
-
-  for (const [fabId, needed] of requiredFabGaz.entries()) {
-    const fab = (data.fabrics_catalog || []).find((f: any) => f.id === fabId || f.sku === fabId);
-    if (fab && (typeof fab.stockGaz === 'number' ? fab.stockGaz : 0) < needed) {
-      return {
-        ok: false,
-        error: `Insufficient stock for fabric "${fab.nameEn}" (${fab.stockGaz} Gaz left, ${needed} Gaz required).`
-      };
-    }
-  }
-  for (const [varId, needed] of requiredVarQty.entries()) {
-    const variant = (data.product_variants || []).find((v: any) => v.id === varId);
-    if (variant && variant.stock_quantity < needed) {
-      return {
-        ok: false,
-        error: `Insufficient stock for SKU ${variant.sku} (${variant.stock_quantity} left, ${needed} required).`
-      };
-    }
-  }
-
-  // Second pass: apply deductions and log inventory transactions
-  for (const item of items) {
-    const itemType = item.item_type || 'ready_made';
-    const qty = Number(item.quantity) || 1;
-    if (itemType === 'fabric' || itemType === 'fabric_only') {
-      const fabId = item.fabric_details?.fabricId || item.fabric_id || item.product_id || item.variant_id;
-      const fab = (data.fabrics_catalog || []).find(
-        (f: any) => f.id === fabId || f.id === item.product_id || f.id === item.variant_id || f.sku === item.sku
-      );
-      const parsedSizeGaz = typeof item.selected_size === 'string' ? parseFloat(item.selected_size) : NaN;
-      const yardsPerUnit = Number(item.fabric_details?.gaz || item.fabric_details?.yards || item.yards || item.gaz) || (Number.isFinite(parsedSizeGaz) && parsedSizeGaz > 0 ? parsedSizeGaz : 1);
-      const deductGaz = Number((yardsPerUnit * qty).toFixed(2));
-      if (fab && deductGaz > 0) {
-        const prevGaz = typeof fab.stockGaz === 'number' ? fab.stockGaz : 0;
-        const nextGaz = Math.max(0, Number((prevGaz - deductGaz).toFixed(2)));
-        fab.stockGaz = nextGaz;
-        fab.inStock = nextGaz > 0;
-        if (!data.inventory_transactions) data.inventory_transactions = [];
-        data.inventory_transactions.unshift({
-          id: `inv-fab-rededuct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          variant_id: fab.id,
-          product_id: fab.id,
-          sku: fab.sku || fab.id,
-          product_name: `${fab.nameEn} (Gaz)`,
-          transaction_type: 'order_placed',
-          quantity_change: -deductGaz,
-          previous_stock: prevGaz,
-          new_stock: nextGaz,
-          reason: `${reasonLabel} (#${rmOrder.order_number || rmOrder.id})`,
-          created_at: nowIso
-        });
-      }
-    } else if (itemType === 'tailored') {
-      const tDetails = item.tailor_details || {};
-      const isShopFab = tDetails.fabricSource === 'shop_fabric' || tDetails.fabric_source === 'shop_fabric';
-      const shopFabId = tDetails.selectedShopFabricId || tDetails.fabricId || tDetails.fabric_id;
-      const usedGaz = Number(tDetails.lengthGaz || tDetails.fabric_gaz || 3.0) * qty;
-      if (isShopFab && shopFabId && usedGaz > 0) {
-        const fab = (data.fabrics_catalog || []).find((f: any) => f.id === shopFabId || f.sku === shopFabId);
-        if (fab) {
-          const prevGaz = typeof fab.stockGaz === 'number' ? fab.stockGaz : 0;
-          const nextGaz = Math.max(0, Number((prevGaz - usedGaz).toFixed(2)));
-          fab.stockGaz = nextGaz;
-          fab.inStock = nextGaz > 0;
-          if (!data.inventory_transactions) data.inventory_transactions = [];
-          data.inventory_transactions.unshift({
-            id: `inv-fab-rededuct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            variant_id: fab.id,
-            product_id: fab.id,
-            sku: fab.sku || fab.id,
-            product_name: `${fab.nameEn} (Gaz)`,
-            transaction_type: 'order_placed',
-            quantity_change: -usedGaz,
-            previous_stock: prevGaz,
-            new_stock: nextGaz,
-            reason: `${reasonLabel} (#${rmOrder.order_number || rmOrder.id})`,
-            created_at: nowIso
-          });
-        }
-      }
-    } else {
-      const variant = (data.product_variants || []).find((v: any) => v.id === item.variant_id);
-      if (variant && qty > 0) {
-        const prevStock = variant.stock_quantity;
-        const nextStock = Math.max(0, prevStock - qty);
-        variant.stock_quantity = nextStock;
-        if (!data.inventory_transactions) data.inventory_transactions = [];
-        data.inventory_transactions.unshift({
-          id: `inv-rm-rededuct-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          variant_id: variant.id,
-          product_id: variant.product_id,
-          sku: variant.sku,
-          product_name: item.product_name_en || 'Ready-Made Product',
-          transaction_type: 'order_placed',
-          quantity_change: -qty,
-          previous_stock: prevStock,
-          new_stock: nextStock,
-          reason: `${reasonLabel} (#${rmOrder.order_number || rmOrder.id})`,
-          created_at: nowIso
-        });
-      }
-    }
-  }
-
-  if (Array.isArray(data.orders) && rmOrder.order_number) {
-    for (const childOrder of data.orders) {
-      if (childOrder.parentCartOrderNumber === rmOrder.order_number) {
-        childOrder.inventoryRestocked = false;
-      }
-    }
-  }
-
-  rmOrder.inventoryRestocked = false;
-  return { ok: true };
-}
+export {
+  restoreBespokeOrderInventory,
+  restoreReadyMadeOrderInventory,
+  checkBespokeOrderInventoryAvailability,
+  redeductBespokeOrderInventory,
+  checkReadyMadeOrderInventoryAvailability,
+  redeductReadyMadeOrderInventory,
+} from './lib/inventoryHelpers';
 
 export const db = new Database();
