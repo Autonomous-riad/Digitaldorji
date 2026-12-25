@@ -32,9 +32,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRoleTier, GranularPermissions
     catalog: { view: true, create: true, edit: true, delete: false },
     readyMade: { view: true, create: true, edit: true, delete: false },
     customers: { view: true, create: true, edit: true, delete: false },
-    staff: { view: true, create: false, edit: false, delete: false, manage: false },
-    reports: { view: true, create: false, edit: false, delete: false },
-    settings: { view: true, create: false, edit: false, delete: false }
+    staff: { view: false, create: false, edit: false, delete: false, manage: false },
+    reports: { view: false, create: false, edit: false, delete: false },
+    settings: { view: false, create: false, edit: false, delete: false }
   },
   viewer: {
     orders: { view: true, create: false, edit: false, delete: false },
@@ -215,6 +215,23 @@ export function isDeliveryStaffUser(user: Partial<UserProfile> | null | undefine
   const title = (user.title || '').toLowerCase();
   return title.includes('delivery') || title.includes('rider') || title.includes('pickup');
 }
+
+/**
+ * Identify whether a staff account is an Order Follow-up Coordinator
+ */
+export function isOrderCoordinatorUser(user: Partial<UserProfile> | null | undefined): boolean {
+  if (!user || user.role !== 'staff') return false;
+  return user.permissions?.staffSpecialty === 'orders';
+}
+
+/**
+ * Alteration stages a Delivery Rider is permitted to transition into (transit legs only).
+ */
+export const RIDER_ALLOWED_ALTERATION_STAGES = [
+  'picked_up',
+  'out_for_delivery',
+  'completed',
+] as const;
 
 /**
  * Staff Portal (/staff/*) route protection mapping.

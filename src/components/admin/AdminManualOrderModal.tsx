@@ -79,9 +79,11 @@ export const AdminManualOrderModal: React.FC<AdminManualOrderModalProps> = ({
     () =>
       staffList.filter(
         (s) =>
-          s.role === 'Master Tailor' ||
-          s.role === 'Cutting Master' ||
-          s.role === 'Artisan Stitcher'
+          !s.isDelivery &&
+          (s.role === 'Master Tailor' ||
+            s.role === 'Cutting Master' ||
+            s.role === 'Artisan Stitcher' ||
+            /tailor|stitch|cut|workshop|artisan/i.test(String(s.role || '')))
       ),
     [staffList]
   );

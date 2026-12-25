@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { adminApi } from '../../services/api';
+import { adminApi, alterationsApi } from '../../services/api';
 import {
   canAccessStaffRoute,
   getStaffRoleTier,
@@ -20,6 +20,7 @@ import {
   OrderCashDueInfo,
 } from '../../utils/logisticsHelpers';
 import { RiderCashConfirmModal, RiderCashConfirmTarget } from './RiderCashConfirmModal';
+import { AdminJobSlipPrint } from '../admin/AdminJobSlipPrint';
 import { toast } from 'sonner';
 import {
   Truck,
@@ -37,6 +38,7 @@ import {
   Clock,
   Banknote,
   MessageCircle,
+  Printer,
 } from 'lucide-react';
 
 interface StaffMetrics {
@@ -47,6 +49,7 @@ interface StaffMetrics {
   deliveredCount: number;
   activeOrders: number;
   inWorkshop: number;
+  pendingAlterations: number;
   todayPickupsDone: number;
   todayDeliveriesDone: number;
   todayCashToHandOver: number;
@@ -106,10 +109,14 @@ export const StaffDashboard: React.FC = () => {
   const canProduction = !isDeliveryStaff && canAccessStaffRoute(user, '/staff/production');
   const canLogistics = canAccessStaffRoute(user, '/staff/local-logistics');
   const canProducts = !isDeliveryStaff && canAccessStaffRoute(user, '/staff/products');
+  const canAlterations = canAccessStaffRoute(user, '/staff/alterations');
 
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [stopScope, setStopScope] = useState<'all' | 'mine'>('all');
+  const [orderScope, setOrderScope] = useState<'mine' | 'all'>('all');
+  const [orderScopeInitialized, setOrderScopeInitialized] = useState(false);
+  const [jobSlipOrder, setJobSlipOrder] = useState<any | null>(null);
   const [cashConfirmTarget, setCashConfirmTarget] = useState<RiderCashConfirmTarget | null>(null);
   const [confirmingCash, setConfirmingCash] = useState(false);
   const [metrics, setMetrics] = useState<StaffMetrics>({
@@ -120,28 +127,32 @@ export const StaffDashboard: React.FC = () => {
     deliveredCount: 0,
     activeOrders: 0,
     inWorkshop: 0,
+    pendingAlterations: 0,
     todayPickupsDone: 0,
     todayDeliveriesDone: 0,
     todayCashToHandOver: 0,
     todayCashOrdersCount: 0,
   });
   const [riderStops, setRiderStops] = useState<RiderStop[]>([]);
-  const [recentOrders, setRecentOrders] = useState<any[]>([]);
+  const [activeOrdersAll, setActiveOrdersAll] = useState<any[]>([]);
 
-  const loadWorkbench = useCallback(async () => {
-    setLoading(true);
+  const loadWorkbench = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       if (!canViewOrders && !canLogistics) {
-        setLoading(false);
+        if (!silent) setLoading(false);
         return;
       }
 
-      const [pickupsRes, deliveryRes, ordersRes] = await Promise.all([
+      const [pickupsRes, deliveryRes, ordersRes, alterationsRes] = await Promise.all([
         canLogistics ? adminApi.getPickups().catch(() => ({ pickups: [] })) : Promise.resolve({ pickups: [] }),
         canLogistics ? adminApi.getDelivery().catch(() => ({})) : Promise.resolve({}),
         !isDeliveryStaff && canViewOrders
           ? adminApi.getOrders().catch(() => ({ orders: [] }))
           : Promise.resolve({ orders: [] }),
+        !isDeliveryStaff && canAlterations
+          ? alterationsApi.adminList().catch(() => ({ requests: [] }))
+          : Promise.resolve({ requests: [] }),
       ]);
 
       const pickups = pickupsRes.pickups || [];
@@ -210,6 +221,10 @@ export const StaffDashboard: React.FC = () => {
         ].includes(st);
       }).length;
 
+      const pendingAlterations = (alterationsRes?.requests || []).filter(
+        (r: any) => r.status !== 'completed' && r.status !== 'closed'
+      ).length;
+
       setMetrics({
         pendingPickups: pendingPickupsList.length,
         enroutePickups: enroutePickupsList.length,
@@ -218,6 +233,7 @@ export const StaffDashboard: React.FC = () => {
         deliveredCount: localDelivered.length,
         activeOrders: activeOrdersList.length,
         inWorkshop,
+        pendingAlterations,
         todayPickupsDone,
         todayDeliveriesDone,
         todayCashToHandOver,
@@ -305,18 +321,52 @@ export const StaffDashboard: React.FC = () => {
         );
         setRiderStops(stops);
       } else {
-        setRecentOrders(activeOrdersList.slice(0, 6));
+        setActiveOrdersAll(activeOrdersList);
       }
     } catch (err) {
       console.error('Failed to load staff workbench:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  }, [canViewOrders, canLogistics, isDeliveryStaff, t, user]);
+  }, [canViewOrders, canLogistics, canAlterations, isDeliveryStaff, t, user]);
 
   useEffect(() => {
-    loadWorkbench();
+    loadWorkbench(false);
   }, [loadWorkbench]);
+
+  // Live auto-refresh when new orders, pickups, deliveries, or alterations arrive
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const handleOrderUpdated = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadWorkbench(true);
+      }, 600);
+    };
+    window.addEventListener('digitaldorji:order_updated', handleOrderUpdated);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('digitaldorji:order_updated', handleOrderUpdated);
+    };
+  }, [loadWorkbench]);
+
+  // Default workshop tailors to "My Assigned Jobs" once their initial orders load
+  useEffect(() => {
+    if (orderScopeInitialized || loading || isDeliveryStaff || roleTier === 'manager') return;
+    const myName = String(user?.name || '').trim().toLowerCase();
+    if (!myName) {
+      setOrderScopeInitialized(true);
+      return;
+    }
+    const hasAssigned = activeOrdersAll.some((o: any) => {
+      const assigned = String(o.assignedTailor || o.masterTailorName || '').trim().toLowerCase();
+      return assigned.length > 0 && (assigned === myName || assigned.includes(myName) || myName.includes(assigned));
+    });
+    if (hasAssigned) {
+      setOrderScope('mine');
+    }
+    setOrderScopeInitialized(true);
+  }, [activeOrdersAll, isDeliveryStaff, loading, orderScopeInitialized, roleTier, user?.name]);
 
   const handleStopNextStep = async (stop: RiderStop) => {
     if (!canEditOrders) {
@@ -356,7 +406,7 @@ export const StaffDashboard: React.FC = () => {
         });
         toast.success(t('Marked as delivered!', 'ডেলিভারি সম্পন্ন হয়েছে!'));
       }
-      await loadWorkbench();
+      await loadWorkbench(true);
     } catch (err: any) {
       toast.error(err?.message || t('Could not update status.', 'স্ট্যাটাস আপডেট করা যায়নি।'));
     } finally {
@@ -390,7 +440,7 @@ export const StaffDashboard: React.FC = () => {
         )
       );
       setCashConfirmTarget(null);
-      await loadWorkbench();
+      await loadWorkbench(true);
     } catch (err: any) {
       toast.error(err?.message || t('Could not complete cash delivery.', 'ডেলিভারি ও ক্যাশ সংগ্রহ সম্পন্ন করা যায়নি।'));
     } finally {
@@ -463,7 +513,7 @@ export const StaffDashboard: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={loadWorkbench}
+              onClick={() => loadWorkbench(false)}
               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#DCE0E6] text-[#334155] cursor-pointer transition-colors"
               aria-label={t('Refresh', 'রিফ্রেশ')}
               title={t('Refresh', 'রিফ্রেশ')}
@@ -811,7 +861,26 @@ export const StaffDashboard: React.FC = () => {
       path: '/staff/local-logistics?tab=deliveries',
       visible: canLogistics,
     },
+    {
+      id: 'alterations',
+      count: metrics.pendingAlterations,
+      title: t('Free alteration requests pending', 'ফ্রি অলটারেশন আবেদন বাকি আছে'),
+      sub: t('Review fit issues, assign pickup, or mark ready', 'ফিট সমস্যা দেখুন, রাইডার দিন বা প্রস্তুত করুন'),
+      icon: Scissors,
+      path: '/staff/alterations',
+      visible: canAlterations,
+    },
   ].filter((item) => item.visible && item.count > 0);
+
+  const myNameLower = String(user?.name || '').trim().toLowerCase();
+  const myAssignedJobs = myNameLower
+    ? activeOrdersAll.filter((o: any) => {
+        const assigned = String(o.assignedTailor || o.masterTailorName || '').trim().toLowerCase();
+        return assigned.length > 0 && (assigned === myNameLower || assigned.includes(myNameLower) || myNameLower.includes(assigned));
+      })
+    : [];
+  const visibleOrders =
+    orderScope === 'mine' ? myAssignedJobs.slice(0, 12) : activeOrdersAll.slice(0, 8);
 
   const primaryStaffAction =
     roleTier === 'manager' && canProducts
@@ -851,7 +920,7 @@ export const StaffDashboard: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={loadWorkbench}
+            onClick={() => loadWorkbench(false)}
             className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#DCE0E6] text-[#334155] cursor-pointer transition-colors"
             aria-label={t('Refresh', 'রিফ্রেশ')}
             title={t('Refresh', 'রিফ্রেশ')}
@@ -989,51 +1058,104 @@ export const StaffDashboard: React.FC = () => {
         );
       })()}
 
-      {/* Active Orders List */}
+      {/* Active Orders & My Assigned Jobs List */}
       {canViewOrders && (
         <section className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden">
-          <div className="px-4 sm:px-5 py-3.5 border-b border-[#DCE0E6] flex items-center justify-between gap-2">
-            <h2 className="text-sm sm:text-base font-bold text-[#0F172A]">
-              {t('Active Orders', 'চলমান অর্ডারসমূহ')}
-            </h2>
-            <button
-              type="button"
-              onClick={() => navigate('/staff/orders')}
-              className="text-xs font-semibold text-[#1E293B] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
-            >
-              <span>{t('All Orders', 'সব অর্ডার')}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+          <div className="px-4 sm:px-5 py-3.5 border-b border-[#DCE0E6] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-[#0F172A]">
+                {orderScope === 'mine'
+                  ? t('My Assigned Jobs', 'আমার নির্ধারিত কাজসমূহ')
+                  : t('Active Orders', 'চলমান অর্ডারসমূহ')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => navigate('/staff/orders')}
+                className="sm:hidden text-xs font-semibold text-[#1E293B] hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <span>{t('All Orders', 'সব অর্ডার')}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between sm:justify-end gap-2">
+              <div className="inline-flex items-center bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6] text-xs">
+                <button
+                  type="button"
+                  onClick={() => setOrderScope('mine')}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                    orderScope === 'mine'
+                      ? 'bg-[#1E293B] text-[#FCFBF8]'
+                      : 'text-[#334155] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {t('My Assigned Jobs', 'আমার কাজ')} ({fmtNum(myAssignedJobs.length)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrderScope('all')}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg font-semibold cursor-pointer transition-colors whitespace-nowrap ${
+                    orderScope === 'all'
+                      ? 'bg-[#1E293B] text-[#FCFBF8]'
+                      : 'text-[#334155] hover:text-[#0F172A]'
+                  }`}
+                >
+                  {t('All Active', 'সব চলমান')} ({fmtNum(activeOrdersAll.length)})
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => navigate('/staff/orders')}
+                className="hidden sm:inline-flex text-xs font-semibold text-[#1E293B] hover:underline items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <span>{t('All Orders', 'সব অর্ডার')}</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
 
           {loading ? (
             <div className="p-6 text-center text-xs text-[#475569]">
               {t('Loading active orders...', 'অর্ডার লোড হচ্ছে...')}
             </div>
-          ) : recentOrders.length === 0 ? (
-            <div className="p-6 text-center text-xs text-[#475569]">
-              {t('No active orders in progress right now.', 'এই মুহূর্তে কোনো চলমান অর্ডার নেই।')}
+          ) : visibleOrders.length === 0 ? (
+            <div className="p-6 text-center space-y-2">
+              <p className="text-xs font-semibold text-[#0F172A]">
+                {orderScope === 'mine' && activeOrdersAll.length > 0
+                  ? t('No tailoring orders are assigned directly to your name right now.', 'এই মুহূর্তে আপনার নামে কোনো সেলাই অর্ডার নির্ধারিত নেই।')
+                  : t('No active orders in progress right now.', 'এই মুহূর্তে কোনো চলমান অর্ডার নেই।')}
+              </p>
+              {orderScope === 'mine' && activeOrdersAll.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setOrderScope('all')}
+                  className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#EFECE6] hover:bg-[#DCE0E6] text-[#0F172A] text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  {t(`View All Active (${fmtNum(activeOrdersAll.length)})`, `সব চলমান অর্ডার দেখুন (${fmtNum(activeOrdersAll.length)})`)}
+                </button>
+              )}
             </div>
           ) : (
             <>
-              {/* Mobile & Tablet List (Unchanged) */}
+              {/* Mobile & Tablet List */}
               <div className="lg:hidden divide-y divide-[#DCE0E6]">
-                {recentOrders.map((order) => {
+                {visibleOrders.map((order) => {
                   const orderNum = order.orderNumber || order.id;
                   const stageKey = order.currentStage || order.status || 'pending';
                   const stageLabel = STAGE_LABELS[stageKey]
                     ? t(STAGE_LABELS[stageKey].en, STAGE_LABELS[stageKey].bn)
                     : stageKey.replace(/_/g, ' ');
                   const garmentTitle = order.garment?.nameEn || t('Order', 'অর্ডার');
+                  const isBespoke = !order.isReadyMade && order.orderType !== 'ready_made';
 
                   return (
-                    <button
+                    <div
                       key={order.id}
-                      type="button"
                       onClick={() => navigate(`/staff/orders?order=${encodeURIComponent(orderNum)}`)}
                       className="w-full min-h-[58px] px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F6F4EF] transition-colors cursor-pointer"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 text-xs">
                           <span className="font-mono tabular-nums font-bold text-[#0F172A]">
                             {orderNum}
@@ -1045,8 +1167,24 @@ export const StaffDashboard: React.FC = () => {
                           {order.customerName || t('Customer', 'গ্রাহক')} · {garmentTitle}
                         </div>
                       </div>
-                      <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
-                    </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isBespoke && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setJobSlipOrder(order);
+                            }}
+                            className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            title={t('Print Tailor Job Slip', 'দর্জি জব স্লিপ প্রিন্ট করুন')}
+                          >
+                            <Printer className="w-3.5 h-3.5 shrink-0" />
+                            <span>{t('Job Slip', 'জব স্লিপ')}</span>
+                          </button>
+                        )}
+                        <ChevronRight className="w-4 h-4 text-[#64748B]" />
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -1060,17 +1198,18 @@ export const StaffDashboard: React.FC = () => {
                       <th className="py-3 px-4 font-semibold">{t('Customer', 'গ্রাহক')}</th>
                       <th className="py-3 px-4 font-semibold">{t('Item', 'পোশাক')}</th>
                       <th className="py-3 px-4 font-semibold">{t('Stage', 'অবস্থা')}</th>
-                      <th className="py-3 px-5 font-semibold text-right">{t('Open', 'দেখুন')}</th>
+                      <th className="py-3 px-5 font-semibold text-right">{t('Actions', 'পদক্ষেপ')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#DCE0E6] text-[#0F172A]">
-                    {recentOrders.map((order) => {
+                    {visibleOrders.map((order) => {
                       const orderNum = order.orderNumber || order.id;
                       const stageKey = order.currentStage || order.status || 'pending';
                       const stageLabel = STAGE_LABELS[stageKey]
                         ? t(STAGE_LABELS[stageKey].en, STAGE_LABELS[stageKey].bn)
                         : stageKey.replace(/_/g, ' ');
                       const garmentTitle = order.garment?.nameEn || t('Order', 'অর্ডার');
+                      const isBespoke = !order.isReadyMade && order.orderType !== 'ready_made';
 
                       return (
                         <tr
@@ -1090,8 +1229,24 @@ export const StaffDashboard: React.FC = () => {
                           <td className="py-3 px-4 font-medium text-[#334155] whitespace-nowrap">
                             {stageLabel}
                           </td>
-                          <td className="py-3 px-5 text-right">
-                            <ChevronRight className="w-4 h-4 text-[#64748B] inline-block" />
+                          <td className="py-3 px-5 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              {isBespoke && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setJobSlipOrder(order);
+                                  }}
+                                  className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                                  title={t('Print Price-Free Tailor Job Slip', 'মূল্যবিহীন দর্জি জব স্লিপ প্রিন্ট করুন')}
+                                >
+                                  <Printer className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{t('Job Slip', 'জব স্লিপ')}</span>
+                                </button>
+                              )}
+                              <ChevronRight className="w-4 h-4 text-[#64748B] inline-block" />
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1102,6 +1257,13 @@ export const StaffDashboard: React.FC = () => {
             </>
           )}
         </section>
+      )}
+
+      {jobSlipOrder && (
+        <AdminJobSlipPrint
+          order={jobSlipOrder}
+          onClose={() => setJobSlipOrder(null)}
+        />
       )}
     </div>
   );

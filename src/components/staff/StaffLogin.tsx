@@ -8,17 +8,30 @@ import {
   AlertCircle,
   ArrowLeft,
   Scissors,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
+
+const isSafeLogoUrl = (url?: string) => {
+  const s = String(url || '').trim();
+  if (!s) return false;
+  return s.startsWith('/uploads/') || s.startsWith('https://') || s.startsWith('http://');
+};
 
 export const StaffLogin: React.FC = () => {
   const { staffLogin, isLoading } = useAuth();
-  const { lang, setLang, t } = useTailor();
+  const { lang, setLang, t, shopSettings } = useTailor();
   const { navigate } = useRouter();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const brandName = (shopSettings?.shopName || '').trim() || 'Digital Dorji';
+  const brandLogoUrl = !logoFailed && isSafeLogoUrl(shopSettings?.brandLogoUrl) ? shopSettings?.brandLogoUrl : '';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -78,13 +91,25 @@ export const StaffLogin: React.FC = () => {
         </div>
 
         <div className="flex justify-center">
-          <div className="w-12 h-12 rounded-2xl bg-[#1E293B] flex items-center justify-center text-[#FCFBF8]">
-            <Scissors className="w-6 h-6" />
-          </div>
+          {brandLogoUrl ? (
+            <div className="w-14 h-14 rounded-2xl bg-[#FCFBF8] border border-[#DCE0E6] p-1.5 flex items-center justify-center overflow-hidden">
+              <img
+                src={brandLogoUrl}
+                alt={brandName}
+                referrerPolicy="no-referrer"
+                onError={() => setLogoFailed(true)}
+                className="w-full h-full object-contain"
+              />
+            </div>
+          ) : (
+            <div className="w-12 h-12 rounded-2xl bg-[#1E293B] flex items-center justify-center text-[#FCFBF8]">
+              <Scissors className="w-6 h-6" />
+            </div>
+          )}
         </div>
 
         <h1 className="mt-4 text-center text-2xl sm:text-3xl font-bold tracking-tight font-serif-title text-[#0F172A] [text-wrap:balance]">
-          {t('Digital Dorji Staff', 'ডিজিটাল দর্জি স্টাফ পোর্টাল')}
+          {t(`${brandName} Staff`, `${brandName} স্টাফ পোর্টাল`)}
         </h1>
         <p className="mt-1.5 text-center text-xs sm:text-sm text-[#475569]">
           {t(
@@ -132,13 +157,21 @@ export const StaffLogin: React.FC = () => {
                   <Lock className="w-4 h-4" />
                 </div>
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
-                  className="w-full min-h-[44px] pl-9 pr-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] transition-colors"
+                  className="w-full min-h-[44px] pl-9 pr-11 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] transition-colors"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="absolute inset-y-0 right-1 flex items-center justify-center w-9 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                  aria-label={showPassword ? t('Hide password', 'পাসওয়ার্ড লুকান') : t('Show password', 'পাসওয়ার্ড দেখুন')}
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
 

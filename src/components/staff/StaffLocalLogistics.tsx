@@ -118,8 +118,8 @@ export const StaffLocalLogistics: React.FC = () => {
     navigate(`/staff/local-logistics?tab=${tab}`);
   };
 
-  const fetchLogistics = useCallback(async () => {
-    setLoading(true);
+  const fetchLogistics = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const [pickupsRes, deliveryRes] = await Promise.all([
         adminApi.getPickups().catch(() => ({ pickups: [] })),
@@ -162,14 +162,31 @@ export const StaffLocalLogistics: React.FC = () => {
       });
     } catch (err) {
       console.error('Failed to fetch local logistics:', err);
-      toast.error(t('Could not load pickups and deliveries.', 'পিকআপ ও ডেলিভারি তালিকা লোড করা যায়নি।'));
+      if (!silent) {
+        toast.error(t('Could not load pickups and deliveries.', 'পিকআপ ও ডেলিভারি তালিকা লোড করা যায়নি।'));
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
-    fetchLogistics();
+    fetchLogistics(false);
+  }, [fetchLogistics]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const handleOrderUpdated = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        fetchLogistics(true);
+      }, 600);
+    };
+    window.addEventListener('digitaldorji:order_updated', handleOrderUpdated);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('digitaldorji:order_updated', handleOrderUpdated);
+    };
   }, [fetchLogistics]);
 
   const filteredPickups = useMemo(() => {
@@ -238,7 +255,7 @@ export const StaffLocalLogistics: React.FC = () => {
           ? t('Fabric collected and checked in!', 'কাপড় সংগ্রহ সম্পন্ন হয়েছে!')
           : t('Pickup set back to pending.', 'পিকআপ পেন্ডিং অবস্থায় নেওয়া হয়েছে।')
       );
-      await fetchLogistics();
+      await fetchLogistics(true);
     } catch (err: any) {
       toast.error(err?.message || t('Failed to update pickup.', 'পিকআপ আপডেট করা যায়নি।'));
     } finally {
@@ -284,7 +301,7 @@ export const StaffLocalLogistics: React.FC = () => {
           ? t('Order marked as delivered!', 'অর্ডার সফলভাবে ডেলিভারি সম্পন্ন হয়েছে!')
           : t('Order returned to ready queue.', 'অর্ডার প্রস্তুত তালিকায় নেওয়া হয়েছে।')
       );
-      await fetchLogistics();
+      await fetchLogistics(true);
     } catch (err: any) {
       toast.error(err?.message || t('Failed to update delivery.', 'ডেলিভারি আপডেট করা যায়নি।'));
     } finally {
@@ -317,7 +334,7 @@ export const StaffLocalLogistics: React.FC = () => {
         )
       );
       setCashConfirmTarget(null);
-      await fetchLogistics();
+      await fetchLogistics(true);
     } catch (err: any) {
       toast.error(err?.message || t('Could not complete cash delivery.', 'ডেলিভারি ও ক্যাশ সংগ্রহ সম্পন্ন করা যায়নি।'));
     } finally {
@@ -348,7 +365,7 @@ export const StaffLocalLogistics: React.FC = () => {
       toast.success(t('Follow-up note saved.', 'ফলো-আপ নোট সংরক্ষিত হয়েছে।'));
       setNoteTarget(null);
       setNoteText('');
-      await fetchLogistics();
+      await fetchLogistics(true);
     } catch (err: any) {
       toast.error(err?.message || t('Failed to save follow-up note.', 'নোট সংরক্ষণ করা যায়নি।'));
     } finally {
@@ -418,7 +435,7 @@ export const StaffLocalLogistics: React.FC = () => {
 
           <button
             type="button"
-            onClick={fetchLogistics}
+            onClick={() => fetchLogistics(false)}
             className="min-w-[44px] min-h-[44px] lg:min-w-[38px] lg:min-h-[38px] flex items-center justify-center rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#DCE0E6] text-[#334155] cursor-pointer transition-colors shrink-0"
             title={t('Refresh', 'রিফ্রেশ')}
             aria-label={t('Refresh', 'রিফ্রেশ')}

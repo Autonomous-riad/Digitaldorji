@@ -13,12 +13,17 @@ import {
   CheckCircle2,
   Loader2,
   Image as ImageIcon,
+  Lock,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { alterationsApi } from '../../services/api';
+import { adminApi, alterationsApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
-import { isDeliveryStaffUser } from '../../utils/permissions';
+import {
+  hasPermission,
+  isDeliveryStaffUser,
+  RIDER_ALLOWED_ALTERATION_STAGES,
+} from '../../utils/permissions';
 import {
   ALTERATION_STAGE_META,
   ALTERATION_TIME_SLOTS,
@@ -27,7 +32,11 @@ import {
   getAlterationIssueLabel,
   getAlterationStageMeta,
 } from '../../utils/alterationRules';
-import { buildWhatsAppOrderUrl, renderCustomerOrderMessage } from '../../utils/orderMessageTemplates';
+import {
+  buildWhatsAppOrderUrl,
+  OrderMessageTemplateKey,
+  renderCustomerOrderMessage,
+} from '../../utils/orderMessageTemplates';
 import { toBengaliNumerals } from '../../utils/currency';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 
@@ -55,12 +64,16 @@ export const AdminAlterations: React.FC = () => {
   const { user } = useAuth();
   const isBn = lang === 'bn';
   const isDeliveryOnly = isDeliveryStaffUser(user);
+  const canEditAlterations = user?.role === 'admin' || hasPermission(user, 'orders', 'edit');
   const alterationWindowDays =
     typeof shopSettings?.alterationWindowDays === 'number' ? shopSettings.alterationWindowDays : 7;
 
   const [requests, setRequests] = useState<AlterationRequest[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [riders, setRiders] = useState<RiderOption[]>([]);
+  const [messageTemplates, setMessageTemplates] = useState<
+    Partial<Record<OrderMessageTemplateKey, string>>
+  >({});
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -74,8 +87,8 @@ export const AdminAlterations: React.FC = () => {
   const [draftAdminNote, setDraftAdminNote] = useState<string>('');
   const [saving, setSaving] = useState(false);
 
-  const loadQueue = async () => {
-    setLoading(true);
+  const loadQueue = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await alterationsApi.adminList();
       if (Array.isArray(res?.requests)) {
@@ -84,19 +97,39 @@ export const AdminAlterations: React.FC = () => {
       if (res?.counts) setCounts(res.counts);
       if (Array.isArray(res?.riders)) setRiders(res.riders);
     } catch (err: any) {
-      toast.error(err?.message || t('Could not load alteration requests.', 'অলটারেশন তালিকা লোড করা যায়নি।'));
+      if (!silent) {
+        toast.error(err?.message || t('Could not load alteration requests.', 'অলটারেশন তালিকা লোড করা যায়নি।'));
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadQueue();
+    loadQueue(false);
+    let active = true;
+    adminApi
+      .getMessageTemplates()
+      .then((res) => {
+        if (active && res?.templates) {
+          setMessageTemplates(res.templates);
+        }
+      })
+      .catch(() => {});
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const handleRealtime = () => {
-      loadQueue();
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadQueue(true);
+      }, 600);
     };
     window.addEventListener('digitaldorji:order_updated', handleRealtime);
-    return () => window.removeEventListener('digitaldorji:order_updated', handleRealtime);
+    return () => {
+      active = false;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('digitaldorji:order_updated', handleRealtime);
+    };
   }, []);
 
   const openDrawer = (ticket: AlterationRequest) => {
@@ -124,7 +157,24 @@ export const AdminAlterations: React.FC = () => {
 
   const handleSaveChanges = async (overrideStatus?: AlterationStatus) => {
     if (!selected) return;
+    if (!canEditAlterations) {
+      toast.error(t('You have view-only access.', 'আপনার শুধু দেখার অনুমতি রয়েছে।'));
+      return;
+    }
     const nextStatus = overrideStatus || draftStatus;
+    if (
+      isDeliveryOnly &&
+      nextStatus !== selected.status &&
+      !(RIDER_ALLOWED_ALTERATION_STAGES as readonly string[]).includes(nextStatus)
+    ) {
+      toast.error(
+        t(
+          'Delivery riders can only mark Picked Up, Out for Delivery, or Completed.',
+          'ডেলিভারি রাইডার শুধু সংগৃহীত, ডেলিভারির পথে অথবা সম্পন্ন ধাপ আপডেট করতে পারবেন।'
+        )
+      );
+      return;
+    }
     setSaving(true);
     try {
       const riderObj = riders.find((r) => r.id === draftRiderId);
@@ -227,7 +277,7 @@ export const AdminAlterations: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={loadQueue}
+            onClick={() => loadQueue(false)}
             disabled={loading}
             className="min-h-[40px] min-w-[40px] rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] flex items-center justify-center cursor-pointer"
             title={t('Refresh', 'রিফ্রেশ')}
@@ -349,7 +399,7 @@ export const AdminAlterations: React.FC = () => {
                             onClick={() => openDrawer(req)}
                             className="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#EFECE6] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap"
                           >
-                            {t('Manage', 'পরিচালনা')}
+                            {canEditAlterations ? t('Manage', 'পরিচালনা') : t('View', 'দেখুন')}
                           </button>
                         </td>
                       </tr>
@@ -400,7 +450,7 @@ export const AdminAlterations: React.FC = () => {
                         onClick={() => openDrawer(req)}
                         className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#1E293B] text-[#FCFBF8] text-xs font-semibold cursor-pointer"
                       >
-                        {t('Manage', 'পরিচালনা')}
+                        {canEditAlterations ? t('Manage', 'পরিচালনা') : t('View', 'দেখুন')}
                       </button>
                     </div>
                   </div>
@@ -416,11 +466,29 @@ export const AdminAlterations: React.FC = () => {
         const meta = getAlterationStageMeta(selected.status);
         const nextStage = NEXT_STAGE_MAP[selected.status];
         const nextMeta = nextStage ? getAlterationStageMeta(nextStage) : null;
-        const waMessage = renderCustomerOrderMessage(shopSettings, 'alteration', {
-          customerName: selected.customerName,
-          orderNumber: selected.orderNumber,
-          stageLabel: isBn ? meta.labelBn : meta.labelEn,
-        });
+        const allowedStages = isDeliveryOnly
+          ? ALTERATION_STAGE_META.filter(
+              (s) =>
+                s.key === selected.status ||
+                (RIDER_ALLOWED_ALTERATION_STAGES as readonly string[]).includes(s.key)
+            )
+          : ALTERATION_STAGE_META;
+        const canUseNextStage = Boolean(
+          canEditAlterations &&
+            nextStage &&
+            nextMeta &&
+            (!isDeliveryOnly ||
+              (RIDER_ALLOWED_ALTERATION_STAGES as readonly string[]).includes(nextStage))
+        );
+        const waMessage = renderCustomerOrderMessage(
+          { ...shopSettings, ...messageTemplates },
+          'alteration',
+          {
+            customerName: selected.customerName,
+            orderNumber: selected.orderNumber,
+            stageLabel: isBn ? meta.labelBn : meta.labelEn,
+          }
+        );
         const waCustomer = buildWhatsAppOrderUrl(selected.customerPhone, waMessage);
 
         return (
@@ -545,16 +613,38 @@ export const AdminAlterations: React.FC = () => {
 
                 {/* Stage & Rider Controls */}
                 <div className="space-y-3">
+                  {!canEditAlterations && (
+                    <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] px-3 py-2.5 text-[11px] text-[#475569] flex items-start gap-2">
+                      <Lock className="w-3.5 h-3.5 text-[#334155] shrink-0 mt-0.5" />
+                      <span>
+                        {t(
+                          'View-only access: you can inspect this request and call/WhatsApp the customer, but cannot change its stage or assignment.',
+                          'শুধু দেখার অনুমতি: আপনি আবেদনের তথ্য দেখতে এবং গ্রাহককে কল/হোয়াটসঅ্যাপ করতে পারবেন, তবে স্ট্যাটাস বা রাইডার পরিবর্তন করতে পারবেন না।'
+                        )}
+                      </span>
+                    </div>
+                  )}
+
+                  {canEditAlterations && isDeliveryOnly && (
+                    <p className="text-[11px] text-[#475569] bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl px-3 py-2">
+                      {t(
+                        'Rider transit controls: you can mark Picked Up, Out for Delivery, or Completed.',
+                        'রাইডার কন্ট্রোল: আপনি শুধু সংগৃহীত, ডেলিভারির পথে অথবা সম্পন্ন ধাপ আপডেট করতে পারবেন।'
+                      )}
+                    </p>
+                  )}
+
                   <div>
                     <label className="block text-[11px] font-bold text-[#475569] mb-1">
                       {t('Alteration Stage', 'অলটারেশন ধাপ')}
                     </label>
                     <select
                       value={draftStatus}
+                      disabled={!canEditAlterations}
                       onChange={(e) => setDraftStatus(e.target.value as AlterationStatus)}
-                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-white text-xs font-semibold text-[#0F172A]"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-white disabled:bg-[#F6F4EF] disabled:text-[#64748B] text-xs font-semibold text-[#0F172A]"
                     >
-                      {ALTERATION_STAGE_META.map((s) => (
+                      {allowedStages.map((s) => (
                         <option key={s.key} value={s.key}>
                           {t(s.labelEn, s.labelBn)}
                         </option>
@@ -571,8 +661,9 @@ export const AdminAlterations: React.FC = () => {
                         </label>
                         <select
                           value={draftRiderId}
+                          disabled={!canEditAlterations}
                           onChange={(e) => setDraftRiderId(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-white text-xs text-[#0F172A]"
+                          className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-white disabled:bg-[#F6F4EF] disabled:text-[#64748B] text-xs text-[#0F172A]"
                         >
                           <option value="">{t('Unassigned', 'অনির্ধারিত')}</option>
                           {riders.map((r) => (
@@ -590,8 +681,9 @@ export const AdminAlterations: React.FC = () => {
                         <input
                           type="date"
                           value={draftPickupDate}
+                          disabled={!canEditAlterations}
                           onChange={(e) => setDraftPickupDate(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-white text-xs text-[#0F172A]"
+                          className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-[#C5CBD4] bg-white disabled:bg-[#F6F4EF] disabled:text-[#64748B] text-xs text-[#0F172A]"
                         />
                       </div>
                     </>
@@ -605,9 +697,10 @@ export const AdminAlterations: React.FC = () => {
                       rows={2}
                       maxLength={600}
                       value={draftAdminNote}
+                      disabled={!canEditAlterations}
                       onChange={(e) => setDraftAdminNote(e.target.value)}
                       placeholder={t('Internal progress note...', 'অগ্রগতির নোট লিখুন...')}
-                      className="w-full px-3 py-2 rounded-xl border border-[#C5CBD4] bg-white text-xs text-[#0F172A]"
+                      className="w-full px-3 py-2 rounded-xl border border-[#C5CBD4] bg-white disabled:bg-[#F6F4EF] disabled:text-[#64748B] text-xs text-[#0F172A]"
                     />
                   </div>
                 </div>
@@ -634,27 +727,39 @@ export const AdminAlterations: React.FC = () => {
 
               {/* Drawer Footer */}
               <div className="px-5 py-3.5 border-t border-[#DCE0E6] bg-[#F6F4EF] flex flex-col gap-2 shrink-0">
-                {nextStage && nextMeta && (
+                {canEditAlterations ? (
+                  <>
+                    {canUseNextStage && nextStage && nextMeta && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => handleSaveChanges(nextStage)}
+                        className="min-h-[42px] w-full rounded-xl bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        <span>
+                          {t(`Mark as ${nextMeta.labelEn}`, `পরবর্তী ধাপ: ${nextMeta.labelBn}`)}
+                        </span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => handleSaveChanges()}
+                      className="min-h-[40px] w-full rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#EFECE6] disabled:opacity-60 text-[#0F172A] text-xs font-semibold cursor-pointer"
+                    >
+                      {saving ? t('Saving...', 'সংরক্ষণ হচ্ছে...') : t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন')}
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
-                    disabled={saving}
-                    onClick={() => handleSaveChanges(nextStage)}
-                    className="min-h-[42px] w-full rounded-xl bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                    onClick={() => setSelected(null)}
+                    className="min-h-[40px] w-full rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#EFECE6] text-[#0F172A] text-xs font-semibold cursor-pointer"
                   >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>
-                      {t(`Mark as ${nextMeta.labelEn}`, `পরবর্তী ধাপ: ${nextMeta.labelBn}`)}
-                    </span>
+                    {t('Close', 'বন্ধ করুন')}
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => handleSaveChanges()}
-                  className="min-h-[40px] w-full rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#EFECE6] disabled:opacity-60 text-[#0F172A] text-xs font-semibold cursor-pointer"
-                >
-                  {saving ? t('Saving...', 'সংরক্ষণ হচ্ছে...') : t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন')}
-                </button>
               </div>
             </div>
           </div>

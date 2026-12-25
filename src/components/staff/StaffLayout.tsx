@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { adminApi } from '../../services/api';
+import { adminApi, alterationsApi } from '../../services/api';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { toBengaliNumerals } from '../../utils/currency';
 import {
   canAccessStaffRoute,
   getStaffRoleTier,
   isDeliveryStaffUser,
+  isOrderCoordinatorUser,
 } from '../../utils/permissions';
 import { isLocalDeliveryOrder } from '../../utils/logisticsHelpers';
 import {
@@ -45,11 +46,18 @@ interface StaffNavItem {
   badgeTone?: 'amber' | 'slate';
 }
 
+const isSafeLogoUrl = (url?: string) => {
+  const s = String(url || '').trim();
+  if (!s) return false;
+  return s.startsWith('/uploads/') || s.startsWith('https://') || s.startsWith('http://');
+};
+
 export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout } = useAuth();
-  const { lang, setLang, t } = useTailor();
+  const { lang, setLang, t, shopSettings } = useTailor();
   const { currentPath, navigate } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [logoFailed, setLogoFailed] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
     try {
       return typeof window !== 'undefined' && window.localStorage.getItem('dd_staff_sidebar_collapsed') === '1';
@@ -62,7 +70,11 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const [badges, setBadges] = useState({
     logisticsPending: 0,
     activeWorkOrders: 0,
+    alterationsPending: 0,
   });
+
+  const brandName = (shopSettings?.shopName || '').trim() || 'Digital Dorji';
+  const brandLogoUrl = !logoFailed && isSafeLogoUrl(shopSettings?.brandLogoUrl) ? shopSettings?.brandLogoUrl : '';
 
   const toggleDesktopSidebar = () => {
     setSidebarCollapsed((prev) => {
@@ -105,16 +117,19 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [canQuickSearch]);
 
-  // Quietly refresh live pending task counters for sidebar & mobile bottom bar
+  // Quietly refresh live pending task counters for sidebar & mobile bottom bar (plus live realtime updates)
   useEffect(() => {
     let active = true;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
     const loadCounts = async () => {
       if (!user || user.role !== 'staff') return;
       try {
-        const [pickupsRes, deliveryRes, ordersRes] = await Promise.all([
+        const [pickupsRes, deliveryRes, ordersRes, altRes] = await Promise.all([
           canLogistics ? adminApi.getPickups().catch(() => ({ pickups: [] })) : Promise.resolve({ pickups: [] }),
           canLogistics ? adminApi.getDelivery().catch(() => ({})) : Promise.resolve({}),
           canOrders ? adminApi.getOrders().catch(() => ({ orders: [] })) : Promise.resolve({ orders: [] }),
+          canAlterations ? alterationsApi.adminList().catch(() => ({ requests: [] })) : Promise.resolve({ requests: [] }),
         ]);
 
         if (!active) return;
@@ -137,20 +152,36 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           return st !== 'delivered' && st !== 'cancelled';
         }).length;
 
+        const altList: any[] = Array.isArray((altRes as any)?.requests) ? (altRes as any).requests : [];
+        const alterationsPending = altList.filter(
+          (r: any) => r.status !== 'completed' && r.status !== 'closed'
+        ).length;
+
         setBadges({
           logisticsPending: pendingPickups + activeDeliveries,
           activeWorkOrders,
+          alterationsPending,
         });
       } catch {
         // Keep shell calm if background counter fetch fails
       }
     };
 
+    const handleRealtimeUpdate = () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        loadCounts();
+      }, 600);
+    };
+
     loadCounts();
+    window.addEventListener('digitaldorji:order_updated', handleRealtimeUpdate);
     return () => {
       active = false;
+      if (debounceTimer) clearTimeout(debounceTimer);
+      window.removeEventListener('digitaldorji:order_updated', handleRealtimeUpdate);
     };
-  }, [user?.id, activeRoute, canLogistics, canOrders, isDeliveryStaff]);
+  }, [user?.id, activeRoute, canLogistics, canOrders, canAlterations, isDeliveryStaff]);
 
   const handleLogout = async () => {
     await logout();
@@ -225,6 +256,8 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             labelBn: 'অলটারেশন',
             shortEn: 'Alterations',
             shortBn: 'অলটারেশন',
+            badgeCount: badges.alterationsPending,
+            badgeTone: 'amber' as const,
           },
         ]
       : []),
@@ -275,11 +308,15 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const activeNavItem = navItems.find(isItemActive);
 
+  const isOrderCoordinator = isOrderCoordinatorUser(user);
+
   const roleLabel =
     roleTier === 'manager'
       ? t('Manager', 'ম্যানেজার')
       : isDeliveryStaff
       ? t('Delivery Rider', 'ডেলিভারি রাইডার')
+      : isOrderCoordinator
+      ? t('Order Coordinator', 'অর্ডার কো-অর্ডিনেটর')
       : roleTier === 'viewer'
       ? t('View-Only', 'ভিউ-অনলি')
       : t('Workshop Staff', 'ওয়ার্কশপ স্টাফ');
@@ -362,12 +399,24 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             onClick={() => navigate('/staff/dashboard')}
             className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
           >
-            <div className="w-9 h-9 lg:w-8 lg:h-8 rounded-xl bg-[#1E293B] flex items-center justify-center text-[#FCFBF8] shrink-0">
-              {isDeliveryStaff ? <Truck className="w-4 h-4" /> : <Scissors className="w-4 h-4" />}
-            </div>
+            {brandLogoUrl ? (
+              <div className="w-9 h-9 lg:w-8 lg:h-8 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] p-1 flex items-center justify-center overflow-hidden shrink-0">
+                <img
+                  src={brandLogoUrl}
+                  alt={brandName}
+                  referrerPolicy="no-referrer"
+                  onError={() => setLogoFailed(true)}
+                  className="w-full h-full object-contain"
+                />
+              </div>
+            ) : (
+              <div className="w-9 h-9 lg:w-8 lg:h-8 rounded-xl bg-[#1E293B] flex items-center justify-center text-[#FCFBF8] shrink-0">
+                {isDeliveryStaff ? <Truck className="w-4 h-4" /> : <Scissors className="w-4 h-4" />}
+              </div>
+            )}
             <div className="min-w-0">
               <span className="text-sm sm:text-base lg:text-[15.5px] font-bold tracking-tight text-[#0F172A] font-serif-title block truncate whitespace-nowrap leading-tight">
-                {t('Digital Dorji Staff', 'ডিজিটাল দর্জি স্টাফ')}
+                {t(`${brandName} Staff`, `${brandName} স্টাফ`)}
               </span>
               <span className="text-[11px] lg:text-[12px] text-[#475569] hidden sm:block truncate leading-tight">
                 {activeNavItem ? t(activeNavItem.labelEn, activeNavItem.labelBn) : roleLabel}
@@ -565,12 +614,24 @@ export const StaffLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               <aside className="relative flex-1 flex flex-col max-w-[300px] w-full bg-[#FCFBF8] border-r border-[#DCE0E6] p-4 space-y-4 z-50 overflow-y-auto shadow-xl">
                 <div className="flex items-center justify-between pb-3 border-b border-[#DCE0E6]">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center shrink-0">
-                      {isDeliveryStaff ? <Truck className="w-4 h-4" /> : <Scissors className="w-4 h-4" />}
-                    </div>
+                    {brandLogoUrl ? (
+                      <div className="w-8 h-8 rounded-lg bg-[#F6F4EF] border border-[#DCE0E6] p-1 flex items-center justify-center overflow-hidden shrink-0">
+                        <img
+                          src={brandLogoUrl}
+                          alt={brandName}
+                          referrerPolicy="no-referrer"
+                          onError={() => setLogoFailed(true)}
+                          className="w-full h-full object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div className="w-8 h-8 rounded-lg bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center shrink-0">
+                        {isDeliveryStaff ? <Truck className="w-4 h-4" /> : <Scissors className="w-4 h-4" />}
+                      </div>
+                    )}
                     <div className="min-w-0">
                       <span className="font-bold text-sm text-[#0F172A] font-serif-title block leading-tight truncate">
-                        {t('Digital Dorji Staff', 'ডিজিটাল দর্জি স্টাফ')}
+                        {t(`${brandName} Staff`, `${brandName} স্টাফ`)}
                       </span>
                       <span className="text-[11px] text-[#475569] block leading-tight truncate">
                         {user?.name} · {roleLabel}

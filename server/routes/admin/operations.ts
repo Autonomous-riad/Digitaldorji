@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { db } from '../../db';
 import { AuthenticatedRequest } from '../../auth';
 import { requireAnyPermission, requirePermission } from '../../lib/permissions';
+import { isDeliveryStaffUser } from '../../../src/utils/permissions';
 import { normalizePhoneDigits, generateId } from '../../lib/security';
 import { appendAuditLog } from '../../lib/audit';
 import { broadcastServerNotification } from '../realtime';
@@ -569,6 +570,91 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
       res.json({
         logs: filtered.slice(0, limit),
         total: filtered.length,
+      });
+    }
+  );
+
+  /**
+   * GET /api/admin/assignees
+   * Safe operational roster of active tailors & delivery riders for order assignment dropdowns.
+   * Accessible to Managers, Order Coordinators, and Workshop Staff with orders:view (zero credentials/emails).
+   */
+  adminRouter.get(
+    '/assignees',
+    requirePermission('orders', 'view'),
+    (_req: AuthenticatedRequest, res: Response) => {
+      const data = db.getData();
+      const seenNames = new Set<string>();
+      const assignees: Array<{
+        id: string;
+        name: string;
+        role: string;
+        phone: string;
+        isDelivery: boolean;
+        active: boolean;
+      }> = [];
+
+      for (const s of data.staff || []) {
+        if (s.active === false) continue;
+        const cleanName = String(s.name || '').trim();
+        if (!cleanName) continue;
+        const key = cleanName.toLowerCase();
+        seenNames.add(key);
+        const roleStr = String(s.role || 'Tailor');
+        const lowerRole = roleStr.toLowerCase();
+        assignees.push({
+          id: s.id,
+          name: cleanName,
+          role: roleStr,
+          phone: String(s.phone || ''),
+          isDelivery: lowerRole.includes('delivery') || lowerRole.includes('rider') || lowerRole.includes('pickup'),
+          active: true,
+        });
+      }
+
+      for (const u of data.users || []) {
+        if (u.active === false || u.role !== 'staff') continue;
+        const cleanName = String(u.name || '').trim();
+        if (!cleanName) continue;
+        const key = cleanName.toLowerCase();
+        if (seenNames.has(key)) continue;
+        seenNames.add(key);
+        const isDeliv = isDeliveryStaffUser(u as any);
+        assignees.push({
+          id: u.id,
+          name: cleanName,
+          role: u.title || (isDeliv ? 'Delivery Rider' : 'Workshop Staff'),
+          phone: String(u.phone || ''),
+          isDelivery: isDeliv,
+          active: true,
+        });
+      }
+
+      res.json({ assignees });
+    }
+  );
+
+  /**
+   * GET /api/admin/message-templates
+   * Safe read-only projection of the 8 customer-facing SMS/WhatsApp templates for order follow-up.
+   * Allows Managers and Staff with orders:view to use customized templates without requiring settings:view.
+   */
+  adminRouter.get(
+    '/message-templates',
+    requirePermission('orders', 'view'),
+    (_req: AuthenticatedRequest, res: Response) => {
+      const s: any = db.getData().settings || {};
+      res.json({
+        templates: {
+          smsTemplateConfirmation: s.smsTemplateConfirmation || '',
+          smsTemplateFabricPicked: s.smsTemplateFabricPicked || '',
+          smsTemplateInStitching: s.smsTemplateInStitching || '',
+          smsTemplateReadyForDelivery: s.smsTemplateReadyForDelivery || '',
+          smsTemplateOutForDelivery: s.smsTemplateOutForDelivery || '',
+          smsTemplateDelivered: s.smsTemplateDelivered || '',
+          smsTemplateCancelled: s.smsTemplateCancelled || '',
+          smsTemplateAlterationUpdate: s.smsTemplateAlterationUpdate || '',
+        },
       });
     }
   );

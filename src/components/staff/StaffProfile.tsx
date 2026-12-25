@@ -2,7 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { authApi } from '../../services/api';
-import { getStaffRoleTier, hasPermission, isDeliveryStaffUser } from '../../utils/permissions';
+import {
+  getStaffRoleTier,
+  hasPermission,
+  isDeliveryStaffUser,
+  isOrderCoordinatorUser,
+} from '../../utils/permissions';
 import { toast } from 'sonner';
 import {
   UserCircle,
@@ -26,6 +31,7 @@ export const StaffProfile: React.FC = () => {
 
   const roleTier = getStaffRoleTier(user);
   const isDelivery = isDeliveryStaffUser(user);
+  const isOrderCoordinator = isOrderCoordinatorUser(user);
 
   const [phoneInput, setPhoneInput] = useState(user?.phone || '');
   const [savingPhone, setSavingPhone] = useState(false);
@@ -45,11 +51,18 @@ export const StaffProfile: React.FC = () => {
       ? t('Manager', 'ম্যানেজার')
       : isDelivery
       ? t('Delivery & Pickup Staff', 'ডেলিভারি ও পিকআপ স্টাফ')
+      : isOrderCoordinator
+      ? t('Order Follow-Up Coordinator', 'অর্ডার ফলো-আপ কো-অর্ডিনেটর')
       : roleTier === 'viewer'
       ? t('View-Only Staff', 'ভিউ-অনলি স্টাফ')
       : t('Workshop Staff', 'ওয়ার্কশপ স্টাফ');
 
-  const permissionChecklist = [
+  const permissionChecklist: Array<{
+    label: string;
+    granted: boolean;
+    editGranted: boolean;
+    customBadge?: string;
+  }> = [
     {
       label: t('Pickups & Local Delivery', 'পিকআপ ও লোকাল ডেলিভারি'),
       granted: isDelivery || hasPermission(user, 'orders', 'view'),
@@ -59,6 +72,24 @@ export const StaffProfile: React.FC = () => {
       label: t('Orders & Tailoring Workshop', 'অর্ডার ও সেলাই ওয়ার্কশপ'),
       granted: !isDelivery && hasPermission(user, 'orders', 'view'),
       editGranted: !isDelivery && hasPermission(user, 'orders', 'edit'),
+    },
+    {
+      label: t('Free Alterations Queue', 'ফ্রি অলটারেশন তালিকা'),
+      granted: isDelivery || hasPermission(user, 'orders', 'view'),
+      editGranted: hasPermission(user, 'orders', 'edit'),
+      customBadge:
+        isDelivery && hasPermission(user, 'orders', 'edit')
+          ? t('Pickup & Return Transit Only', 'শুধু পিকআপ ও রিটার্ন ডেলিভারি')
+          : undefined,
+    },
+    {
+      label: t('Walk-In & Phone Order Creation', 'ওয়াক-ইন ও ফোন অর্ডার তৈরি'),
+      granted: !isDelivery && hasPermission(user, 'orders', 'create'),
+      editGranted: !isDelivery && hasPermission(user, 'orders', 'create'),
+      customBadge:
+        !isDelivery && hasPermission(user, 'orders', 'create')
+          ? t('Allowed', 'অনুমোদিত')
+          : undefined,
     },
     {
       label: t('Refunds & Payment Overrides', 'রিফান্ড ও পেমেন্ট অনুমোদন'),
@@ -325,7 +356,13 @@ export const StaffProfile: React.FC = () => {
                 {item.granted ? (
                   <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
                     <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span>{item.editGranted ? t('View & Update', 'দেখা ও আপডেট') : t('View Only', 'শুধু দেখা')}</span>
+                    <span>
+                      {item.customBadge
+                        ? item.customBadge
+                        : item.editGranted
+                        ? t('View & Update', 'দেখা ও আপডেট')
+                        : t('View Only', 'শুধু দেখা')}
+                    </span>
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 font-medium text-[#64748B]">

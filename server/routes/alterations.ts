@@ -18,7 +18,11 @@ import {
   getAlterationStageMeta,
 } from '../../src/utils/alterationRules';
 import { broadcastServerNotification } from './realtime';
-import { isDeliveryStaffUser } from '../../src/utils/permissions';
+import {
+  hasPermission,
+  isDeliveryStaffUser,
+  RIDER_ALLOWED_ALTERATION_STAGES,
+} from '../../src/utils/permissions';
 import { normalizePhoneDigits as normalizeBdPhone, generateId } from '../lib/security';
 import { appendAuditLog } from '../lib/audit';
 
@@ -362,14 +366,27 @@ alterationsRouter.get('/by-order', optionalAuth, (req: AuthenticatedRequest, res
 alterationsRouter.get('/admin', requireStaffOrAdmin, (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
   const user = req.user!;
+  const isDelivery = user.role === 'staff' && isDeliveryStaffUser(user);
+
+  if (user.role !== 'admin' && !isDelivery && !hasPermission(user as any, 'orders', 'view')) {
+    return res.status(403).json({
+      error: 'Permission denied: You do not have permission to view alteration requests.',
+      code: 'PERMISSION_DENIED',
+    });
+  }
+
   const statusFilter = String(req.query.status || 'all').trim().toLowerCase();
   const search = String(req.query.search || '').trim().toLowerCase();
 
   let list = [...(data.alteration_requests || [])];
 
-  // Delivery riders only see their assigned alteration pickups/deliveries
-  if (user.role === 'staff' && isDeliveryStaffUser(user)) {
-    list = list.filter((r) => r.assignedRiderId === user.id || r.status === 'pickup_scheduled');
+  // Delivery riders see their assigned alteration tasks plus unassigned scheduled pickups or ready return deliveries
+  if (isDelivery) {
+    list = list.filter(
+      (r) =>
+        r.assignedRiderId === user.id ||
+        (!r.assignedRiderId && (r.status === 'pickup_scheduled' || r.status === 'ready'))
+    );
   }
 
   const counts = {
@@ -433,6 +450,14 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
   const actor = req.user!;
   const isDeliveryOnly = actor.role === 'staff' && isDeliveryStaffUser(actor);
 
+  // Enforce orders:edit so View-Only (viewer) staff cannot mutate alteration tickets
+  if (actor.role !== 'admin' && !hasPermission(actor as any, 'orders', 'edit')) {
+    return res.status(403).json({
+      error: 'Permission denied: View-only staff cannot modify alteration requests.',
+      code: 'PERMISSION_DENIED',
+    });
+  }
+
   if (payload.status && !ALLOWED_STATUSES.has(payload.status)) {
     return res.status(400).json({ error: 'Invalid alteration status', code: 'INVALID_STATUS' });
   }
@@ -440,6 +465,7 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
   let updatedTicket: AlterationRequest | null = null;
   let parentOrder: any = null;
   let forbiddenError = false;
+  let riderStageError = false;
 
   db.mutate((data) => {
     const list = data.alteration_requests || [];
@@ -453,6 +479,22 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
 
     const nowIso = new Date().toISOString();
     const prevStatus = ticket.status;
+
+    // Restrict delivery riders strictly to pickup/delivery transit stages
+    if (
+      isDeliveryOnly &&
+      payload.status &&
+      payload.status !== prevStatus &&
+      !(RIDER_ALLOWED_ALTERATION_STAGES as readonly string[]).includes(payload.status)
+    ) {
+      riderStageError = true;
+      return;
+    }
+
+    if (isDeliveryOnly && !ticket.assignedRiderId && payload.status && payload.status !== prevStatus) {
+      ticket.assignedRiderId = actor.id;
+      ticket.assignedRiderName = actor.name || 'Rider';
+    }
 
     if (payload.assignedRiderId !== undefined && !isDeliveryOnly) {
       ticket.assignedRiderId = payload.assignedRiderId || null;
@@ -541,6 +583,13 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
     return res.status(403).json({
       error: 'You can only update alteration tasks assigned to you.',
       code: 'FORBIDDEN',
+    });
+  }
+
+  if (riderStageError) {
+    return res.status(403).json({
+      error: 'Delivery riders can only update pickup and delivery transit stages.',
+      code: 'RIDER_STAGE_RESTRICTED',
     });
   }
 

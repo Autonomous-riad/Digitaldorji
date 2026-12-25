@@ -210,30 +210,21 @@ export const AdminOrders: React.FC = () => {
   useEffect(() => {
     let active = true;
     adminApi
-      .getSettings()
+      .getMessageTemplates()
       .then((res) => {
-        if (!active || !res?.settings) return;
-        setMessageTemplates({
-          smsTemplateConfirmation: res.settings.smsTemplateConfirmation,
-          smsTemplateFabricPicked: res.settings.smsTemplateFabricPicked,
-          smsTemplateInStitching: res.settings.smsTemplateInStitching,
-          smsTemplateReadyForDelivery: res.settings.smsTemplateReadyForDelivery,
-          smsTemplateOutForDelivery: res.settings.smsTemplateOutForDelivery,
-          smsTemplateDelivered: res.settings.smsTemplateDelivered,
-          smsTemplateCancelled: res.settings.smsTemplateCancelled,
-          smsTemplateAlterationUpdate: res.settings.smsTemplateAlterationUpdate,
-        });
+        if (!active || !res?.templates) return;
+        setMessageTemplates(res.templates);
       })
       .catch(() => {
-        // Silently fall back to built-in templates for roles without settings:view
+        // Silently fall back to built-in templates if unavailable
       });
     return () => {
       active = false;
     };
   }, []);
 
-  const fetchOrders = async (overrideSearch?: string) => {
-    setLoading(true);
+  const fetchOrders = async (overrideSearch?: string, silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const effectiveSearch = overrideSearch !== undefined ? overrideSearch : search;
       const res = await adminApi.getOrders({
@@ -253,7 +244,7 @@ export const AdminOrders: React.FC = () => {
         );
         if (matched) {
           setSelectedOrder(matched);
-          if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          if (typeof window !== 'undefined' && window.innerWidth < 1024 && !silent) {
             setMobileDrawerOpen(true);
           }
           return;
@@ -274,25 +265,45 @@ export const AdminOrders: React.FC = () => {
       }
     } catch (err) {
       console.error('Failed to fetch orders:', err);
-      toast.error(t('Could not load orders list.', 'অর্ডার তালিকা লোড করা যায়নি।'));
+      if (!silent) {
+        toast.error(t('Could not load orders list.', 'অর্ডার তালিকা লোড করা যায়নি।'));
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
-  const fetchStaff = async () => {
+  const fetchAssignees = async () => {
     try {
-      const res = await adminApi.getStaff();
-      setStaffList(res.staff || []);
+      const res = await adminApi.getAssignees();
+      setStaffList(res.assignees || []);
     } catch (err) {
-      console.error('Failed to fetch staff:', err);
+      console.error('Failed to fetch assignees:', err);
     }
   };
 
   useEffect(() => {
     fetchOrders();
-    fetchStaff();
+    fetchAssignees();
   }, [selectedStatus, selectedDateRange, selectedPaymentStatus, selectedOrderType]);
+
+  const fetchOrdersRef = useRef(fetchOrders);
+  fetchOrdersRef.current = fetchOrders;
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const handleOrderUpdated = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        fetchOrdersRef.current(undefined, true);
+      }, 700);
+    };
+    window.addEventListener('digitaldorji:order_updated', handleOrderUpdated);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('digitaldorji:order_updated', handleOrderUpdated);
+    };
+  }, []);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -757,9 +768,16 @@ export const AdminOrders: React.FC = () => {
   };
 
   const tailorsList = staffList.filter(
-    (s) => s.role === 'Master Tailor' || s.role === 'Cutting Master' || s.role === 'Artisan Stitcher'
+    (s) =>
+      !s.isDelivery &&
+      (s.role === 'Master Tailor' ||
+        s.role === 'Cutting Master' ||
+        s.role === 'Artisan Stitcher' ||
+        /tailor|stitch|cut|workshop|artisan/i.test(String(s.role || '')))
   );
-  const ridersList = staffList.filter((s) => s.role === 'Delivery Rider');
+  const ridersList = staffList.filter(
+    (s) => Boolean(s.isDelivery) || /delivery|rider|pickup/i.test(String(s.role || ''))
+  );
 
   const renderOrderInspectorBody = (order: any) => {
     const isRM = Boolean(order.isReadyMade || order.orderType === 'ready_made');

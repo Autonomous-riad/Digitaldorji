@@ -708,6 +708,19 @@ export const adminApi = {
         body: JSON.stringify(payload),
       }
     ),
+  getAssignees: () =>
+    apiRequest<{
+      assignees: Array<{
+        id: string;
+        name: string;
+        role: string;
+        phone: string;
+        isDelivery: boolean;
+        active: boolean;
+      }>;
+    }>('/api/admin/assignees'),
+  getMessageTemplates: () =>
+    apiRequest<{ templates: Record<string, string> }>('/api/admin/message-templates'),
   getAuditLogs: (params?: { category?: string; search?: string; limit?: number }) => {
     const query = new URLSearchParams();
     if (params?.category && params.category !== 'all') query.set('category', params.category);
