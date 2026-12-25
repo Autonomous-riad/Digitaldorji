@@ -738,6 +738,196 @@ html.lang-bn .text-base {
   will-change: transform, opacity;
 }
 
+/* =========================================================================
+   DESKTOP-ONLY VISUAL CLARITY, TYPOGRAPHY & CONTROL DENSITY (>= 1024px)
+   Strictly scoped to laptops & desktops — Mobile (< 768px) & Tablet (768–1023px)
+   remain 100% unchanged.
+   ========================================================================= */
+@media (min-width: 1024px) {
+  /* Crisp keyboard focus visibility across desktop interactive controls */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 2px solid #1e293b;
+    outline-offset: 2px;
+  }
+
+  /* Refined Semantic Desktop Type Scale (EN & BN) */
+  .type-page-title {
+    font-size: 1.75rem; /* 28px */
+    line-height: 1.22;
+    letter-spacing: -0.02em;
+  }
+
+  .type-section-title {
+    font-size: 1.5rem; /* 24px */
+    line-height: 1.25;
+    letter-spacing: -0.018em;
+  }
+
+  .type-card-title {
+    font-size: 1.0625rem; /* 17px */
+    line-height: 1.34;
+  }
+
+  .type-row-title {
+    font-size: 0.9375rem; /* 15px */
+    line-height: 1.42;
+  }
+
+  .type-body {
+    font-size: 0.9375rem; /* 15px comfortable desktop prose */
+    line-height: 1.62;
+  }
+
+  .type-caption {
+    font-size: 0.8125rem; /* 13px crisp desktop metadata */
+    line-height: 1.48;
+  }
+
+  .type-kicker {
+    font-size: 0.8125rem; /* 13px */
+    line-height: 1.38;
+  }
+
+  /* -----------------------------------------------------------------------
+     STOREFRONT & CUSTOMER PORTAL DESKTOP CLARITY (15px body • 38–40px controls)
+     ----------------------------------------------------------------------- */
+  .desktop-storefront-shell {
+    font-size: 0.9375rem; /* 15px */
+    line-height: 1.62;
+  }
+
+  .desktop-storefront-shell .text-xs {
+    font-size: 0.8125rem; /* 13px */
+    line-height: 1.48;
+  }
+
+  .desktop-storefront-shell .text-sm {
+    font-size: 0.9375rem; /* 15px */
+    line-height: 1.58;
+  }
+
+  /* Mouse-calibrated control heights on desktop storefront (prevents chunky 44px touch bars) */
+  .desktop-storefront-shell :is(button, a, input, select).min-h-\[44px\] {
+    min-height: 40px;
+  }
+
+  .desktop-storefront-shell :is(button, a, input, select).min-h-\[42px\] {
+    min-height: 38px;
+  }
+
+  .desktop-storefront-shell :is(button, a, input, select).min-h-\[40px\] {
+    min-height: 38px;
+  }
+
+  /* -----------------------------------------------------------------------
+     ADMIN & STAFF PORTALS DESKTOP WORKSPACE (Crisp 14.5px/13px • 36–40px controls)
+     ----------------------------------------------------------------------- */
+  .desktop-portal-shell {
+    font-size: 0.9375rem; /* 15px base */
+    line-height: 1.56;
+  }
+
+  .desktop-portal-shell .text-xs {
+    font-size: 0.8125rem; /* 13px sharp operational labels & metadata */
+    line-height: 1.46;
+  }
+
+  .desktop-portal-shell .text-sm {
+    font-size: 0.90625rem; /* 14.5px scannable operational copy & table text */
+    line-height: 1.54;
+  }
+
+  /* Crisp mouse-sized buttons, filters, tabs, and inputs (36px–38px) */
+  .desktop-portal-shell :is(button, a, input, select).min-h-\[44px\],
+  .desktop-portal-shell :is(button, a, input, select).min-h-\[46px\] {
+    min-height: 38px;
+  }
+
+  .desktop-portal-shell :is(button, a, input, select).min-h-\[42px\],
+  .desktop-portal-shell :is(button, a, input, select).min-h-\[40px\] {
+    min-height: 36px;
+  }
+
+  .desktop-portal-shell :is(button, a).min-w-\[44px\] {
+    min-width: 38px;
+  }
+
+  .desktop-portal-shell :is(button, a).min-w-\[40px\] {
+    min-width: 36px;
+  }
+
+  /* High-Clarity Structured Data Tables across Admin & Staff Views */
+  .desktop-portal-shell table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .desktop-portal-shell thead th {
+    font-size: 0.78125rem; /* 12.5px */
+    line-height: 1.35;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: #334155;
+    padding-top: 0.65rem;
+    padding-bottom: 0.65rem;
+    white-space: nowrap;
+  }
+
+  .desktop-portal-shell tbody td {
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
+    vertical-align: middle;
+  }
+
+  .desktop-portal-shell tbody tr {
+    transition: background-color 140ms ease;
+  }
+
+  .desktop-portal-shell tbody tr:hover {
+    background-color: rgba(239, 236, 230, 0.55);
+  }
+
+  /* Subtle Brushed-Silver Scrollbars for Desktop Portal Panes */
+  .desktop-portal-shell ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .desktop-portal-shell ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .desktop-portal-shell ::-webkit-scrollbar-thumb {
+    background-color: #cbd5e1;
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  .desktop-portal-shell ::-webkit-scrollbar-thumb:hover {
+    background-color: #94a3b8;
+  }
+
+  /* Bengali Script Desktop Line-Height Harmony (prevents matra clipping in 36–40px controls) */
+  html.lang-bn .desktop-storefront-shell .text-xs,
+  html.lang-bn .desktop-portal-shell .text-xs {
+    line-height: 1.56;
+  }
+
+  html.lang-bn .desktop-storefront-shell .text-sm,
+  html.lang-bn .desktop-portal-shell .text-sm {
+    line-height: 1.66;
+  }
+
+  html.lang-bn .type-page-title,
+  html.lang-bn .type-section-title,
+  html.lang-bn .type-card-title {
+    line-height: 1.34;
+  }
+}
+
 @media print {
   body * {
     visibility: hidden;

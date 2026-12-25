@@ -609,15 +609,15 @@ export const AccountPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-5 sm:py-8 space-y-5">
+    <div className="max-w-5xl lg:max-w-6xl mx-auto px-4 lg:px-8 py-5 sm:py-8 lg:py-8 space-y-5 lg:space-y-6">
       {/* Compact Light Account Header */}
-      <div className="bg-cream-50 rounded-2xl p-4 sm:p-5 border border-cream-200 flex items-center justify-between gap-3.5 sm:gap-4">
+      <div className="bg-cream-50 rounded-2xl p-4 sm:p-5 lg:px-6 lg:py-5 border border-cream-200 flex items-center justify-between gap-3.5 sm:gap-4 lg:gap-6">
         <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
           <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#0F172A] text-cream-50 flex items-center justify-center font-bold text-xl shrink-0">
             {user?.name ? user.name[0].toUpperCase() : 'C'}
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] truncate leading-tight">
+            <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold font-serif-title text-[#0F172A] truncate leading-tight">
               {user?.name || t('Customer Account', 'গ্রাহক অ্যাকাউন্ট')}
             </h1>
             <div className="text-xs text-[#334155] mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -643,7 +643,7 @@ export const AccountPage: React.FC = () => {
         <button
           type="button"
           onClick={logout}
-          className="min-h-[42px] px-3.5 sm:px-4 py-2 rounded-xl border border-cream-300 bg-white text-[#334155] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0"
+          className="min-h-[42px] lg:min-h-[38px] px-3.5 sm:px-4 py-2 lg:py-1.5 rounded-xl border border-cream-300 bg-white text-[#334155] hover:text-rose-700 hover:bg-rose-50 hover:border-rose-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors duration-150 cursor-pointer whitespace-nowrap shrink-0"
         >
           <LogOut className="w-4 h-4 shrink-0" />
           <span>{t('Logout', 'লগআউট')}</span>
@@ -651,13 +651,13 @@ export const AccountPage: React.FC = () => {
       </div>
 
       {/* 3 Compact Summary Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="bg-cream-50 px-4 py-3.5 rounded-2xl border border-cream-200">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:gap-4">
+        <div className="bg-cream-50 px-4 py-3.5 lg:px-5 lg:py-4 rounded-2xl border border-cream-200">
           <span className="text-xs font-semibold text-[#475569] block">
             {t('Total Orders', 'মোট অর্ডার')}
           </span>
           <div className="mt-1 flex items-baseline gap-2 flex-wrap">
-            <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
+            <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
               {stats.totalOrders || 0}
             </span>
             <span className="text-xs text-[#334155]">
@@ -667,12 +667,12 @@ export const AccountPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-cream-50 px-4 py-3.5 rounded-2xl border border-cream-200">
+        <div className="bg-cream-50 px-4 py-3.5 lg:px-5 lg:py-4 rounded-2xl border border-cream-200">
           <span className="text-xs font-semibold text-[#475569] block">
             {t('Due Balance', 'বকেয়া বিল')}
           </span>
           <div className="mt-1 flex items-baseline gap-2 flex-wrap">
-            <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
+            <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
               {formatBDT(stats.totalDue || 0)}
             </span>
             <span className="text-xs text-[#334155] tabular-nums">
@@ -682,12 +682,12 @@ export const AccountPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="bg-cream-50 px-4 py-3.5 rounded-2xl border border-cream-200">
+        <div className="bg-cream-50 px-4 py-3.5 lg:px-5 lg:py-4 rounded-2xl border border-cream-200">
           <span className="text-xs font-semibold text-[#475569] block">
             {t('Saved Info', 'সংরক্ষিত তথ্য')}
           </span>
           <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-            <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
+            <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
               {measurementProfiles.length}
             </span>
             <span className="text-xs text-[#334155]">

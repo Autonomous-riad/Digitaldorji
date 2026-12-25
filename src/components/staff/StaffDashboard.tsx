@@ -442,10 +442,10 @@ export const StaffDashboard: React.FC = () => {
         {/* Compact Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] font-serif-title tracking-tight">
+            <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold text-[#0F172A] font-serif-title tracking-tight">
               {t(`Today's Stops — ${user?.name || 'Rider'}`, `আজকের স্টপ — ${user?.name || 'রাইডার'}`)}
             </h1>
-            <p className="text-xs text-[#475569] mt-0.5">
+            <p className="text-xs lg:text-[13.5px] text-[#475569] mt-0.5">
               {t(
                 'Call or WhatsApp the customer, open Google Maps, and tap once when done.',
                 'গ্রাহককে কল বা হোয়াটসঅ্যাপ করুন, ম্যাপস চালু করুন এবং কাজ শেষে এক ট্যাপে সম্পন্ন করুন।'
@@ -519,16 +519,16 @@ export const StaffDashboard: React.FC = () => {
         </section>
 
         {/* 3 Clean Counter Cards */}
-        <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+        <div className="grid grid-cols-3 gap-2.5 sm:gap-4 lg:gap-5">
           <button
             type="button"
             onClick={() => navigate('/staff/local-logistics?tab=pickups')}
-            className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-4 transition-colors cursor-pointer"
+            className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-4 lg:p-5 transition-colors cursor-pointer"
           >
-            <span className="text-[11px] sm:text-xs font-semibold text-[#475569] block truncate">
+            <span className="text-[11px] sm:text-xs lg:text-[13px] font-semibold text-[#475569] block truncate">
               {t('Pickups Waiting', 'বাকি পিকআপ')}
             </span>
-            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#0F172A] mt-1.5 block">
+            <span className="text-xl sm:text-2xl lg:text-[26px] font-bold font-mono tabular-nums text-[#0F172A] mt-1.5 block">
               {loading ? '—' : fmtNum(totalPendingPickups)}
             </span>
           </button>
@@ -536,12 +536,12 @@ export const StaffDashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/staff/local-logistics?tab=deliveries')}
-            className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-4 transition-colors cursor-pointer"
+            className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-4 lg:p-5 transition-colors cursor-pointer"
           >
-            <span className="text-[11px] sm:text-xs font-semibold text-[#475569] block truncate">
+            <span className="text-[11px] sm:text-xs lg:text-[13px] font-semibold text-[#475569] block truncate">
               {t('To Deliver', 'ডেলিভারি বাকি')}
             </span>
-            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-[#0F172A] mt-1.5 block">
+            <span className="text-xl sm:text-2xl lg:text-[26px] font-bold font-mono tabular-nums text-[#0F172A] mt-1.5 block">
               {loading ? '—' : fmtNum(totalActiveDeliveries)}
             </span>
           </button>
@@ -549,12 +549,12 @@ export const StaffDashboard: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/staff/local-logistics?tab=deliveries')}
-            className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-4 transition-colors cursor-pointer"
+            className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-4 lg:p-5 transition-colors cursor-pointer"
           >
-            <span className="text-[11px] sm:text-xs font-semibold text-[#475569] block truncate">
+            <span className="text-[11px] sm:text-xs lg:text-[13px] font-semibold text-[#475569] block truncate">
               {t('Local Delivered', 'সম্পন্ন ডেলিভারি')}
             </span>
-            <span className="text-xl sm:text-2xl font-bold font-mono tabular-nums text-emerald-700 mt-1.5 block">
+            <span className="text-xl sm:text-2xl lg:text-[26px] font-bold font-mono tabular-nums text-emerald-700 mt-1.5 block">
               {loading ? '—' : fmtNum(metrics.deliveredCount)}
             </span>
           </button>
@@ -824,10 +824,10 @@ export const StaffDashboard: React.FC = () => {
       {/* Compact Welcome Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] font-serif-title tracking-tight">
+          <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold text-[#0F172A] font-serif-title tracking-tight">
             {t(`Today's Work — ${user?.name || 'Staff'}`, `আজকের কাজ — ${user?.name || 'স্টাফ'}`)}
           </h1>
-          <p className="text-xs text-[#475569] mt-0.5">
+          <p className="text-xs lg:text-[13.5px] text-[#475569] mt-0.5">
             {roleTier === 'manager'
               ? t(
                   'Keep track of daily orders, workshop progress, and product stock.',
@@ -965,7 +965,7 @@ export const StaffDashboard: React.FC = () => {
         if (visibleStats.length === 0) return null;
 
         return (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
             {visibleStats.map((stat) => {
               const Icon = stat.icon;
               return (
@@ -973,13 +973,13 @@ export const StaffDashboard: React.FC = () => {
                   key={stat.label}
                   type="button"
                   onClick={() => navigate(stat.path)}
-                  className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-4 transition-colors cursor-pointer"
+                  className="text-left bg-[#FCFBF8] hover:border-[#1E293B] rounded-2xl border border-[#DCE0E6] p-4 lg:p-5 transition-colors cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#475569] truncate">{stat.label}</span>
-                    <Icon className="w-4 h-4 text-[#475569] shrink-0" />
+                    <span className="text-xs lg:text-[13px] font-semibold text-[#475569] truncate">{stat.label}</span>
+                    <Icon className="w-4 h-4 lg:w-[18px] lg:h-[18px] text-[#475569] shrink-0" />
                   </div>
-                  <div className="mt-2.5 text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
+                  <div className="mt-2.5 lg:mt-3 text-2xl lg:text-[26px] font-bold font-mono tabular-nums text-[#0F172A]">
                     {loading ? '—' : fmtNum(stat.value)}
                   </div>
                 </button>
@@ -1015,39 +1015,91 @@ export const StaffDashboard: React.FC = () => {
               {t('No active orders in progress right now.', 'এই মুহূর্তে কোনো চলমান অর্ডার নেই।')}
             </div>
           ) : (
-            <div className="divide-y divide-[#DCE0E6]">
-              {recentOrders.map((order) => {
-                const orderNum = order.orderNumber || order.id;
-                const stageKey = order.currentStage || order.status || 'pending';
-                const stageLabel = STAGE_LABELS[stageKey]
-                  ? t(STAGE_LABELS[stageKey].en, STAGE_LABELS[stageKey].bn)
-                  : stageKey.replace(/_/g, ' ');
-                const garmentTitle = order.garment?.nameEn || t('Order', 'অর্ডার');
+            <>
+              {/* Mobile & Tablet List (Unchanged) */}
+              <div className="lg:hidden divide-y divide-[#DCE0E6]">
+                {recentOrders.map((order) => {
+                  const orderNum = order.orderNumber || order.id;
+                  const stageKey = order.currentStage || order.status || 'pending';
+                  const stageLabel = STAGE_LABELS[stageKey]
+                    ? t(STAGE_LABELS[stageKey].en, STAGE_LABELS[stageKey].bn)
+                    : stageKey.replace(/_/g, ' ');
+                  const garmentTitle = order.garment?.nameEn || t('Order', 'অর্ডার');
 
-                return (
-                  <button
-                    key={order.id}
-                    type="button"
-                    onClick={() => navigate(`/staff/orders?order=${encodeURIComponent(orderNum)}`)}
-                    className="w-full min-h-[58px] px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F6F4EF] transition-colors cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="font-mono tabular-nums font-bold text-[#0F172A]">
-                          {orderNum}
-                        </span>
-                        <span className="text-[#94A3B8]" aria-hidden="true">·</span>
-                        <span className="text-[#334155] font-medium truncate">{stageLabel}</span>
+                  return (
+                    <button
+                      key={order.id}
+                      type="button"
+                      onClick={() => navigate(`/staff/orders?order=${encodeURIComponent(orderNum)}`)}
+                      className="w-full min-h-[58px] px-4 sm:px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#F6F4EF] transition-colors cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="font-mono tabular-nums font-bold text-[#0F172A]">
+                            {orderNum}
+                          </span>
+                          <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                          <span className="text-[#334155] font-medium truncate">{stageLabel}</span>
+                        </div>
+                        <div className="text-xs text-[#475569] mt-0.5 truncate">
+                          {order.customerName || t('Customer', 'গ্রাহক')} · {garmentTitle}
+                        </div>
                       </div>
-                      <div className="text-xs text-[#475569] mt-0.5 truncate">
-                        {order.customerName || t('Customer', 'গ্রাহক')} · {garmentTitle}
-                      </div>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
-                  </button>
-                );
-              })}
-            </div>
+                      <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Structured Table (>=1024px) */}
+              <div className="hidden lg:block overflow-x-auto">
+                <table className="w-full text-left text-[13.5px]">
+                  <thead className="text-xs text-[#475569] border-b border-[#DCE0E6] bg-[#F6F4EF]">
+                    <tr>
+                      <th className="py-3 px-5 font-semibold">{t('Order #', 'অর্ডার নং')}</th>
+                      <th className="py-3 px-4 font-semibold">{t('Customer', 'গ্রাহক')}</th>
+                      <th className="py-3 px-4 font-semibold">{t('Item', 'পোশাক')}</th>
+                      <th className="py-3 px-4 font-semibold">{t('Stage', 'অবস্থা')}</th>
+                      <th className="py-3 px-5 font-semibold text-right">{t('Open', 'দেখুন')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#DCE0E6] text-[#0F172A]">
+                    {recentOrders.map((order) => {
+                      const orderNum = order.orderNumber || order.id;
+                      const stageKey = order.currentStage || order.status || 'pending';
+                      const stageLabel = STAGE_LABELS[stageKey]
+                        ? t(STAGE_LABELS[stageKey].en, STAGE_LABELS[stageKey].bn)
+                        : stageKey.replace(/_/g, ' ');
+                      const garmentTitle = order.garment?.nameEn || t('Order', 'অর্ডার');
+
+                      return (
+                        <tr
+                          key={order.id}
+                          onClick={() => navigate(`/staff/orders?order=${encodeURIComponent(orderNum)}`)}
+                          className="hover:bg-[#F6F4EF] transition-colors cursor-pointer"
+                        >
+                          <td className="py-3 px-5 font-mono tabular-nums font-bold text-[#1E293B] whitespace-nowrap">
+                            {orderNum}
+                          </td>
+                          <td className="py-3 px-4 font-semibold text-[#0F172A] truncate max-w-[220px]">
+                            {order.customerName || t('Customer', 'গ্রাহক')}
+                          </td>
+                          <td className="py-3 px-4 text-[#334155] truncate max-w-[260px]">
+                            {garmentTitle}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-[#334155] whitespace-nowrap">
+                            {stageLabel}
+                          </td>
+                          <td className="py-3 px-5 text-right">
+                            <ChevronRight className="w-4 h-4 text-[#64748B] inline-block" />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </section>
       )}

@@ -85,29 +85,29 @@ export const Footer: React.FC<FooterProps> = ({
       }}
       className={`border-t mt-auto ${paddingClass} shadow-2xs transition-colors`}
     >
-      <div className={`${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} mx-auto px-4 sm:px-6 lg:px-8`}>
+      <div className={`${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} mx-auto px-4 sm:px-6 lg:px-8 xl:px-10`}>
         <div
           style={{ color: textColor }}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 text-sm"
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 lg:gap-10 xl:gap-12 text-sm"
         >
           {/* Col 1: Business Identity & Overview */}
-          <div className="space-y-3 lg:col-span-2">
+          <div className="space-y-3 lg:space-y-3.5 lg:col-span-2">
             <button
               type="button"
               onClick={() => !previewMode && navigate('/')}
-              className="flex items-center gap-2.5 text-left group cursor-pointer focus:outline-none"
+              className="flex items-center gap-2.5 lg:gap-3 text-left group cursor-pointer focus:outline-none"
             >
               {fCfg.logoImageUrl ? (
                 <img
                   src={fCfg.logoImageUrl}
                   alt={fCfg.brandTitle}
                   style={{ borderColor }}
-                  className="w-10 h-10 rounded-xl object-cover border shadow-xs"
+                  className="w-10 h-10 lg:w-11 lg:h-11 rounded-xl object-cover border shadow-xs"
                 />
               ) : (
                 <div
                   style={{ backgroundColor: fCfg.logoBgColor, borderColor }}
-                  className="w-10 h-10 rounded-xl text-[#FCFBF8] border flex items-center justify-center shadow-xs transition-all"
+                  className="w-10 h-10 lg:w-11 lg:h-11 rounded-xl text-[#FCFBF8] border flex items-center justify-center shadow-xs transition-all"
                 >
                   <Scissors className="w-5 h-5" />
                 </div>
@@ -115,7 +115,7 @@ export const Footer: React.FC<FooterProps> = ({
               <div>
                 <span
                   style={{ ...headingFontStyle, color: textColor }}
-                  className="text-lg font-extrabold tracking-tight block leading-snug"
+                  className="text-lg lg:text-xl font-extrabold tracking-tight block leading-snug"
                 >
                   {fCfg.brandTitle || 'Digital Dorji BD'}
                 </span>
@@ -125,7 +125,7 @@ export const Footer: React.FC<FooterProps> = ({
               </div>
             </button>
 
-            <p style={{ color: mutedColor }} className="text-sm leading-relaxed max-w-md opacity-90">
+            <p style={{ color: mutedColor }} className="text-sm leading-relaxed max-w-md lg:max-w-lg opacity-90">
               {t(fCfg.descriptionEn, fCfg.descriptionBn)}
             </p>
           </div>

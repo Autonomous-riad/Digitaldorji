@@ -111,10 +111,10 @@ export const Header: React.FC<HeaderProps> = ({
   const headerBorderColor = hCfg.borderColor || '#DCE0E6';
   const headerHeightClass =
     hCfg.heightPreset === 'compact'
-      ? 'h-12 sm:h-14'
+      ? 'h-12 sm:h-14 lg:h-[58px]'
       : hCfg.heightPreset === 'tall'
-      ? 'h-16 sm:h-20'
-      : 'h-14 sm:h-16';
+      ? 'h-16 sm:h-20 lg:h-[78px]'
+      : 'h-14 sm:h-16 lg:h-[68px]';
 
   // Authoritative single active nav item resolution (guarantees mutual exclusion)
   const getActiveNav = (): NavTargetType | null => {
@@ -283,7 +283,7 @@ export const Header: React.FC<HeaderProps> = ({
     const linkStyle = hCfg.linkStyle || 'pill_bar';
     if (linkStyle === 'clean_text' || linkStyle === 'underline') {
       return (
-        <div className="flex flex-nowrap items-center gap-4 xl:gap-6">
+        <div className="flex flex-nowrap items-center gap-4 lg:gap-5 xl:gap-7">
           {desktopNavTabs.map((tab) => {
             const isActive = activeNav === tab.targetType;
             return (
@@ -296,11 +296,11 @@ export const Header: React.FC<HeaderProps> = ({
                   borderBottomColor:
                     linkStyle === 'underline' && isActive ? hCfg.activeTabBgColor : 'transparent',
                 }}
-                className={`py-1.5 text-sm transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`py-1.5 lg:py-2 text-sm lg:text-[14.5px] transition-all flex items-center gap-1.5 lg:gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
                   linkStyle === 'underline' ? 'border-b-2' : ''
                 } ${isActive ? 'font-bold opacity-100' : 'font-semibold opacity-85 hover:opacity-100'}`}
               >
-                {renderCustomIcon(tab.icon, 'w-3.5 h-3.5 shrink-0')}
+                {renderCustomIcon(tab.icon, 'w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0')}
                 <span>{t(tab.labelEn, tab.labelBn)}</span>
               </button>
             );
@@ -315,7 +315,7 @@ export const Header: React.FC<HeaderProps> = ({
           backgroundColor: hCfg.navPillBarBgColor,
           borderColor: headerBorderColor,
         }}
-        className="flex flex-nowrap items-center gap-1 p-1 rounded-full border shadow-2xs"
+        className="flex flex-nowrap items-center gap-1 lg:gap-1.5 p-1 rounded-full border shadow-2xs"
       >
         {desktopNavTabs.map((tab) => {
           const isActive = activeNav === tab.targetType;
@@ -332,13 +332,13 @@ export const Header: React.FC<HeaderProps> = ({
                     }
                   : { color: headerMutedColor }
               }
-              className={`px-3 xl:px-4 py-1.5 rounded-full text-sm transition-all flex items-center gap-1.5 cursor-pointer min-h-[36px] whitespace-nowrap shrink-0 ${
+              className={`px-3 lg:px-3.5 xl:px-4 py-1.5 rounded-full text-sm lg:text-[14px] transition-all flex items-center gap-1.5 cursor-pointer min-h-[36px] lg:min-h-[36px] whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'shadow-xs font-bold'
                   : 'hover:bg-black/5 font-semibold opacity-90 hover:opacity-100'
               }`}
             >
-              {renderCustomIcon(tab.icon, 'w-3.5 h-3.5 shrink-0')}
+              {renderCustomIcon(tab.icon, 'w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0')}
               <span>{t(tab.labelEn, tab.labelBn)}</span>
             </button>
           );
@@ -359,9 +359,9 @@ export const Header: React.FC<HeaderProps> = ({
         !previewMode && hCfg.sticky ? 'sticky top-0' : 'relative'
       } z-40 border-b shadow-[0_1px_3px_rgba(30,37,48,0.05)] transition-colors`}
     >
-      <div className={`${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} mx-auto px-2.5 sm:px-6 lg:px-8`}>
-        <div className={`flex items-center justify-between ${headerHeightClass} gap-1.5 sm:gap-3`}>
-          <div className="flex items-center gap-6 sm:gap-5 shrink-0">
+      <div className={`${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} mx-auto px-2.5 sm:px-6 lg:px-8 xl:px-10`}>
+        <div className={`flex items-center justify-between ${headerHeightClass} gap-1.5 sm:gap-3 lg:gap-5`}>
+          <div className="flex items-center gap-6 sm:gap-5 lg:gap-4 shrink-0">
             <button
               type="button"
               id={previewMode ? undefined : 'header-menu-button'}
@@ -426,7 +426,7 @@ export const Header: React.FC<HeaderProps> = ({
             <NavLinks />
           </nav>
 
-          <div className="flex items-center justify-end gap-1 sm:gap-2.5 shrink-0">
+          <div className="flex items-center justify-end gap-1 sm:gap-2.5 lg:gap-3 shrink-0">
             {hCfg.showLanguageButton && (
               <button
                 type="button"
@@ -436,10 +436,10 @@ export const Header: React.FC<HeaderProps> = ({
                   color: headerTextColor,
                   borderColor: headerBorderColor,
                 }}
-                className="flex items-center gap-1 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm font-bold hover:opacity-90 transition-colors cursor-pointer border shadow-2xs min-h-[34px] sm:min-h-[38px] whitespace-nowrap shrink-0"
+                className="flex items-center gap-1 lg:gap-1.5 px-2.5 sm:px-3 lg:px-3.5 py-1 sm:py-1.5 rounded-full text-xs sm:text-sm lg:text-[13.5px] font-bold hover:opacity-90 transition-colors cursor-pointer border shadow-2xs min-h-[34px] sm:min-h-[38px] lg:min-h-[38px] whitespace-nowrap shrink-0"
                 title={t('Switch Language', 'ভাষা পরিবর্তন করুন')}
               >
-                <Globe className="w-3.5 h-3.5 shrink-0 opacity-85" />
+                <Globe className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0 opacity-85" />
                 <span>{lang === 'en' ? 'বাংলা' : 'EN'}</span>
               </button>
             )}
@@ -458,7 +458,7 @@ export const Header: React.FC<HeaderProps> = ({
                   color: hCfg.cartTextColor,
                   borderColor: headerBorderColor,
                 }}
-                className="relative flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1 sm:py-2 rounded-lg text-xs sm:text-sm font-bold border hover:opacity-90 transition-colors shadow-2xs cursor-pointer min-h-[34px] sm:min-h-[38px] whitespace-nowrap shrink-0"
+                className="relative flex items-center gap-1.5 lg:gap-2 px-2.5 sm:px-3.5 lg:px-4 py-1 sm:py-2 rounded-lg lg:rounded-xl text-xs sm:text-sm lg:text-[13.5px] font-bold border hover:opacity-90 transition-colors shadow-2xs cursor-pointer min-h-[34px] sm:min-h-[38px] lg:min-h-[38px] whitespace-nowrap shrink-0"
               >
                 <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
                 <span>{t(hCfg.cartLabelEn || 'Cart', hCfg.cartLabelBn || 'কার্ট')}</span>
@@ -468,7 +468,7 @@ export const Header: React.FC<HeaderProps> = ({
                       backgroundColor: hCfg.activeTabBgColor,
                       color: hCfg.activeTabTextColor,
                     }}
-                    className="px-1.5 py-0.5 text-xs font-bold leading-none rounded-full flex items-center justify-center min-w-[18px] h-[18px] shadow-xs tabular-nums"
+                    className="px-1.5 py-0.5 text-xs font-bold leading-none rounded-full flex items-center justify-center min-w-[18px] lg:min-w-[20px] h-[18px] lg:h-[20px] shadow-xs tabular-nums"
                   >
                     {lang === 'bn' ? toBengaliNumerals(cartCount) : cartCount}
                   </span>

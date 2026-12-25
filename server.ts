@@ -37,7 +37,13 @@ async function startServer() {
   await db.init();
 
   const app = express();
-  const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+  const envPort = process.env.PORT ? parseInt(process.env.PORT, 10) : NaN;
+  const nginxPort = process.env.NGINX_PORT ? parseInt(process.env.NGINX_PORT, 10) : NaN;
+  const defaultAppPort = process.env.DEFAULT_APP_PORT ? parseInt(process.env.DEFAULT_APP_PORT, 10) : 3000;
+  const PORT =
+    Number.isFinite(nginxPort) && envPort === nginxPort
+      ? (Number.isFinite(defaultAppPort) ? defaultAppPort : 3000)
+      : (Number.isFinite(envPort) ? envPort : 3000);
 
   // Enable trust proxy for Hostinger/LiteSpeed/Nginx reverse proxies
   app.set('trust proxy', 1);

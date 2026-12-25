@@ -434,10 +434,10 @@ const AppRouterContent: React.FC = () => {
   const renderCustomerPage = () => {
     if (isCustomerAccountRoute) {
       return (
-        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead title="আমার একাউন্ট (Customer Portal) | Digital Dorji" />
           <Header />
-          <main className="flex-1 w-full pb-20 lg:pb-12">
+          <main className="flex-1 w-full pb-20 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <AccountPage />
             </Suspense>
@@ -451,10 +451,10 @@ const AppRouterContent: React.FC = () => {
       const pathParts = currentPath.split('/');
       const orderNum = pathParts[2] || 'success';
       return (
-        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead title="অর্ডার কনফার্মেশন (Order Confirmed) | Digital Dorji" />
           <Header />
-          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 lg:pb-12">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-28 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <OrderPaymentSuccess orderNumber={orderNum} />
             </Suspense>
@@ -468,10 +468,10 @@ const AppRouterContent: React.FC = () => {
       const pathParts = currentPath.split('/');
       const orderNum = pathParts[2] || '';
       return (
-        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead title="পেমেন্ট ব্যর্থ হয়েছে (Payment Failed) | Digital Dorji" />
           <Header />
-          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 lg:pb-12">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-28 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <OrderPaymentFailed orderNumber={orderNum} />
             </Suspense>
@@ -494,10 +494,10 @@ const AppRouterContent: React.FC = () => {
       currentPath === '/contact'
     ) {
       return (
-        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
-          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 pb-28 lg:pb-12">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-28 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               {(currentPath === '/privacy-policy' || currentPath === '/legal/privacy') && <PrivacyPolicy />}
               {(currentPath === '/terms' || currentPath === '/legal/terms') && <TermsOfService />}
@@ -514,7 +514,7 @@ const AppRouterContent: React.FC = () => {
 
     if (currentPath === '/ready-made' || currentPath === '/ready-made/') {
       return (
-        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
           <main className="flex-1 w-full">
@@ -529,7 +529,7 @@ const AppRouterContent: React.FC = () => {
 
     if (currentPath.startsWith('/ready-made/') && currentPath !== '/ready-made/') {
       return (
-        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
           <main className="flex-1 w-full">
@@ -544,7 +544,7 @@ const AppRouterContent: React.FC = () => {
 
     if (currentPath === '/accessories' || currentPath === '/accessories/') {
       return (
-        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
           <main className="flex-1 w-full">
@@ -559,7 +559,7 @@ const AppRouterContent: React.FC = () => {
 
     if (currentPath.startsWith('/accessories/') && currentPath !== '/accessories/') {
       return (
-        <div className="min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
           <main className="flex-1 w-full">
@@ -586,12 +586,12 @@ const AppRouterContent: React.FC = () => {
           color: hpConfig.pageTheme.primaryTextColor,
           fontFamily: pageBodyFont,
         }}
-        className="min-h-screen flex flex-col selection:bg-[#DCE0E6] selection:text-[#1E2530]"
+        className="desktop-storefront-shell min-h-screen flex flex-col selection:bg-[#DCE0E6] selection:text-[#1E2530]"
       >
         <SEOHead {...seo} />
         <Header />
 
-        <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8 pb-28 lg:pb-12`}>
+        <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-8 lg:py-8 pb-28 lg:pb-14`}>
           <MobileOrderStepBar />
           <div key={activeStep} className="animate-stepFadeIn">
             {activeStep === 'home' && <HomePage />}

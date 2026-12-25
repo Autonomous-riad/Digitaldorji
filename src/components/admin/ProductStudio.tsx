@@ -993,10 +993,10 @@ export const ProductStudio: React.FC = () => {
       {/* Studio Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#DCE0E6]">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] font-serif-title tracking-tight">
+          <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold text-[#0F172A] font-serif-title tracking-tight">
             {t('Shop Products', 'পণ্য ও স্টক')}
           </h1>
-          <p className="text-xs text-[#475569] mt-0.5">
+          <p className="text-xs lg:text-[13.5px] text-[#475569] mt-0.5">
             {activeTab === 'libraries'
               ? t(
                   'Manage reusable categories, sizes, colors, fabric attributes, and design templates used across your catalog.',
@@ -1012,7 +1012,7 @@ export const ProductStudio: React.FC = () => {
           <button
             type="button"
             onClick={fetchAllData}
-            className="min-w-[42px] min-h-[42px] flex items-center justify-center border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] rounded-xl text-[#334155] hover:text-[#0F172A] cursor-pointer transition-colors shrink-0"
+            className="min-w-[42px] min-h-[42px] lg:min-w-[38px] lg:min-h-[38px] flex items-center justify-center border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] rounded-xl text-[#334155] hover:text-[#0F172A] cursor-pointer transition-colors shrink-0"
             title={t('Refresh catalog', 'রিফ্রেশ')}
             aria-label={t('Refresh catalog', 'রিফ্রেশ')}
           >
@@ -1023,7 +1023,7 @@ export const ProductStudio: React.FC = () => {
       </div>
 
       {/* Top Segmented Navigation */}
-      <div className="flex items-center gap-1 border-b border-[#DCE0E6] overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-1 lg:gap-1.5 border-b border-[#DCE0E6] overflow-x-auto no-scrollbar">
         {tabs
           .filter((tab) => tab.visible)
           .map((tab) => {
@@ -1034,16 +1034,16 @@ export const ProductStudio: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => handleSelectStudioTab(tab.id)}
-                className={`min-h-[44px] flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+                className={`min-h-[44px] lg:min-h-[40px] flex items-center gap-2 px-3.5 lg:px-4 py-2.5 lg:py-2 text-xs lg:text-[13.5px] font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                   isActive
                     ? 'border-[#1E293B] text-[#0F172A]'
                     : 'border-transparent text-[#475569] hover:text-[#0F172A]'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
                 <span>{tab.label}</span>
                 {tab.count !== undefined && (
-                  <span className="text-[11px] font-mono tabular-nums text-[#64748B]">{tab.count}</span>
+                  <span className="text-[11px] lg:text-[12px] font-mono tabular-nums text-[#64748B]">{tab.count}</span>
                 )}
               </button>
             );

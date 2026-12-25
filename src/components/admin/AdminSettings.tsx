@@ -354,11 +354,11 @@ export const AdminSettings: React.FC = () => {
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] flex items-center gap-2">
-            <Settings className="w-5 h-5 text-[#1E293B] shrink-0" />
+          <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold font-serif-title text-[#0F172A] flex items-center gap-2 tracking-tight">
+            <Settings className="w-5 h-5 lg:w-6 lg:h-6 text-[#1E293B] shrink-0" />
             <span>{t('Shop Setup', 'দোকান সেটআপ')}</span>
           </h1>
-          <p className="text-xs text-[#475569] mt-1">
+          <p className="text-xs lg:text-[13.5px] text-[#475569] mt-1">
             {t(
               'Configure your shop contact details, homepage, delivery zones, staff accounts, and backup tools in one place.',
               'দোকানের যোগাযোগের তথ্য, হোমপেজ, ডেলিভারি জোন, স্টাফ অ্যাকাউন্ট ও ব্যাকআপ টুল এক জায়গা থেকে পরিচালনা করুন।'
@@ -384,7 +384,7 @@ export const AdminSettings: React.FC = () => {
       </div>
 
       {/* Unified 5-Tab Setup Navigation */}
-      <div className="flex items-center gap-1.5 bg-[#EFECE6] p-1 rounded-2xl border border-[#DCE0E6] overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-1.5 bg-[#EFECE6] p-1 rounded-2xl lg:rounded-xl border border-[#DCE0E6] overflow-x-auto no-scrollbar">
         {setupTabs
           .filter((tab) => tab.visible)
           .map((tab) => {
@@ -395,7 +395,7 @@ export const AdminSettings: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => handleSwitchTab(tab.id)}
-                className={`min-h-[44px] px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`min-h-[44px] lg:min-h-[38px] px-3.5 sm:px-4 py-2 lg:py-1.5 rounded-xl lg:rounded-lg text-xs sm:text-sm lg:text-[13.5px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
                     ? 'bg-[#1E293B] text-[#FCFBF8]'
                     : 'text-[#334155] hover:text-[#0F172A]'

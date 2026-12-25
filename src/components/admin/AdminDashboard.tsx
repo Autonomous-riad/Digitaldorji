@@ -267,13 +267,13 @@ export const AdminDashboard: React.FC = () => {
       {/* Compact Welcome Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] truncate">
+          <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold font-serif-title text-[#0F172A] truncate tracking-tight">
             {t(
               `Hello, ${user?.name || 'Owner'}`,
               `স্বাগতম, ${user?.name || 'মালিক'}`
             )}
           </h1>
-          <p className="text-xs sm:text-sm text-[#475569] mt-0.5">
+          <p className="text-xs sm:text-sm lg:text-[14px] text-[#475569] mt-0.5">
             {shopSettings?.shopName || t('Digital Dorji', 'ডিজিটাল দর্জি')} · {todayFormatted}
           </p>
         </div>
@@ -393,25 +393,25 @@ export const AdminDashboard: React.FC = () => {
       </section>
 
       {/* 4 Clean Summary Stat Cards */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
         {statCards.map((card) => {
           const Icon = card.icon;
           const inner = (
             <>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-[#475569] font-semibold truncate">{card.title}</span>
+                <span className="text-xs lg:text-[13px] text-[#475569] font-semibold truncate">{card.title}</span>
                 <div
-                  className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${card.iconBg}`}
+                  className={`w-8 h-8 lg:w-9 lg:h-9 rounded-xl flex items-center justify-center shrink-0 ${card.iconBg}`}
                 >
-                  <Icon className="w-4 h-4" />
+                  <Icon className="w-4 h-4 lg:w-[18px] lg:h-[18px]" />
                 </div>
               </div>
-              <div className="mt-3 flex items-end justify-between gap-2">
+              <div className="mt-3 lg:mt-3.5 flex items-end justify-between gap-2">
                 <div className="min-w-0">
-                  <span className="text-xl sm:text-2xl font-bold text-[#0F172A] font-mono tabular-nums block truncate">
+                  <span className="text-xl sm:text-2xl lg:text-[26px] font-bold text-[#0F172A] font-mono tabular-nums block truncate leading-tight">
                     {card.value}
                   </span>
-                  <span className="block text-[11px] text-[#475569] font-medium mt-0.5 truncate">
+                  <span className="block text-[11px] lg:text-[12.5px] text-[#475569] font-medium mt-0.5 lg:mt-1 truncate">
                     {card.subtitle}
                   </span>
                 </div>
@@ -426,7 +426,7 @@ export const AdminDashboard: React.FC = () => {
             return (
               <div
                 key={card.key}
-                className="text-left p-4 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] min-w-0"
+                className="text-left p-4 lg:p-5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] min-w-0"
               >
                 {inner}
               </div>
@@ -438,7 +438,7 @@ export const AdminDashboard: React.FC = () => {
               key={card.key}
               type="button"
               onClick={card.onClick}
-              className="group text-left p-4 bg-[#FCFBF8] hover:bg-[#F6F4EF] rounded-2xl border border-[#DCE0E6] hover:border-[#94A3B8] transition-colors cursor-pointer min-w-0"
+              className="group text-left p-4 lg:p-5 bg-[#FCFBF8] hover:bg-[#F6F4EF] rounded-2xl border border-[#DCE0E6] hover:border-[#94A3B8] transition-colors cursor-pointer min-w-0"
             >
               {inner}
             </button>
@@ -521,7 +521,7 @@ export const AdminDashboard: React.FC = () => {
 
             {/* Desktop Table */}
             <div className="hidden sm:block overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-xs lg:text-[13.5px]">
                 <thead className="text-xs text-[#475569] border-b border-[#DCE0E6] bg-[#F6F4EF]">
                   <tr>
                     <th className="py-3 px-4 font-semibold">{t('Order #', 'অর্ডার নং')}</th>
@@ -547,23 +547,23 @@ export const AdminDashboard: React.FC = () => {
                       >
                         <td className="py-3 px-4 whitespace-nowrap">
                           <div className="font-mono font-bold text-[#1E293B]">{order.orderNumber}</div>
-                          <div className="text-[11px] text-[#64748B]">{typeLabel}</div>
+                          <div className="text-[11px] lg:text-[12px] text-[#64748B]">{typeLabel}</div>
                         </td>
                         <td className="py-3 px-4">
-                          <div className="font-semibold text-[#0F172A] truncate max-w-[160px]">
+                          <div className="font-semibold text-[#0F172A] truncate max-w-[160px] lg:max-w-[240px]">
                             {order.customerName}
                           </div>
-                          <div className="text-[11px] text-[#475569] font-mono truncate max-w-[160px]">
+                          <div className="text-[11px] lg:text-[12px] text-[#475569] font-mono truncate max-w-[160px] lg:max-w-[240px]">
                             {order.customerPhone}
                           </div>
                         </td>
                         <td className="py-3 px-4">
-                          <div className="truncate max-w-[180px] text-[#0F172A] font-medium">
+                          <div className="truncate max-w-[180px] lg:max-w-[280px] text-[#0F172A] font-medium">
                             {garmentLabel}
                           </div>
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <span className="text-xs font-semibold text-[#334155]">
+                          <span className="text-xs lg:text-[13px] font-semibold text-[#334155]">
                             {t(stageMeta.stageTitleEn, stageMeta.stageTitleBn)}
                           </span>
                         </td>

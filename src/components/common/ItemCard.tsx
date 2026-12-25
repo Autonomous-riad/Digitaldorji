@@ -86,8 +86,8 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
       </div>
 
       {/* Body: flex-1 column with consistent padding and spacing */}
-      <div className="p-2 sm:p-2.5 flex-1 flex flex-col justify-between space-y-1 sm:space-y-1.5">
-        <div className="space-y-1">
+      <div className="p-2 sm:p-2.5 lg:p-3.5 flex-1 flex flex-col justify-between space-y-1 sm:space-y-1.5 lg:space-y-2.5">
+        <div className="space-y-1 lg:space-y-1.5">
           {/* Subheader / SKU / Pattern Tag (Fabrics only) */}
           {!isGarment && fabric && (
             <div className="text-[11px] leading-tight font-mono font-semibold text-[#3B4454] uppercase tracking-wider line-clamp-1">
@@ -107,7 +107,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
 
           {/* Title Area */}
           <div className="flex flex-col justify-start">
-            <h3 className="font-bold text-xs sm:text-sm font-serif-title text-purple-950 leading-tight line-clamp-2">
+            <h3 className="font-bold text-xs sm:text-sm lg:text-[15.5px] font-serif-title text-purple-950 leading-tight lg:leading-snug line-clamp-2">
               {t(item.nameEn, item.nameBn)}
             </h3>
             {lang === 'en' && item.nameBn && (
@@ -185,14 +185,14 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
         </div>
 
         {/* Footer: mt-auto ensures bottom alignment of Price & Action button across all cards in a row */}
-        <div className="mt-auto pt-1.5 border-t border-cream-300 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-1 sm:gap-1.5">
+        <div className="mt-auto pt-1.5 lg:pt-2.5 border-t border-cream-300 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-1 sm:gap-1.5 lg:gap-2">
           {isGarment && garment && (
             <>
               <div className="flex items-baseline justify-between gap-1 sm:block min-w-0">
                 <span className="text-[11px] font-medium text-[#3B4454] block leading-none truncate">
                   {t('Stitching', 'সেলাই চার্জ')}
                 </span>
-                <span className="text-xs sm:text-sm font-extrabold text-purple-950 font-mono tabular-nums leading-tight shrink-0 whitespace-nowrap">
+                <span className="text-xs sm:text-sm lg:text-[15.5px] font-extrabold text-purple-950 font-mono tabular-nums leading-tight shrink-0 whitespace-nowrap">
                   {formatBDT(garment.basePrice, { useBanglaNumerals: lang === 'bn' })}
                 </span>
               </div>
@@ -201,11 +201,11 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                 type="button"
                 onClick={() => props.onAction(garment)}
                 aria-label={`${t(garment.nameEn, garment.nameBn)} সেলাই অর্ডার শুরু করুন`}
-                className="w-full sm:w-auto px-2.5 py-1 rounded-lg bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50 text-xs leading-tight font-bold transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950"
+                className="w-full sm:w-auto px-2.5 lg:px-3.5 py-1 lg:py-1.5 lg:min-h-[34px] rounded-lg bg-purple-950 hover:bg-purple-900 active:bg-purple-950 text-cream-50 text-xs lg:text-[13px] leading-tight font-bold transition-all flex items-center justify-center gap-1 lg:gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950 whitespace-nowrap"
               >
-                <Scissors className="w-3 h-3 text-cream-50 shrink-0" />
+                <Scissors className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-cream-50 shrink-0" />
                 <span>{t('Tailor This', 'সেলাই করুন')}</span>
-                <ArrowRight className="w-3 h-3 text-cream-50 hidden sm:inline" />
+                <ArrowRight className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-cream-50 hidden sm:inline" />
               </button>
             </>
           )}
@@ -218,7 +218,7 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                     {t('Price', 'কাপড়ের মূল্য')}
                   </span>
                   <div className="flex items-baseline gap-0.5 shrink-0 whitespace-nowrap">
-                    <span className="text-xs sm:text-sm font-extrabold text-purple-950 font-mono tabular-nums leading-tight">
+                    <span className="text-xs sm:text-sm lg:text-[15.5px] font-extrabold text-purple-950 font-mono tabular-nums leading-tight">
                       {formatBDT(fabric.pricePerGaz, { useBanglaNumerals: lang === 'bn' })}
                     </span>
                     <span className="text-[11px] text-purple-950/70 font-medium">{t('/Gaz', '/গজ')}</span>
@@ -236,16 +236,16 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                 )}
               </div>
 
-              <div className="flex items-center gap-1 w-full sm:w-auto">
+              <div className="flex items-center gap-1 lg:gap-1.5 w-full sm:w-auto">
                 {props.onInspect && (
                   <button
                     type="button"
                     onClick={() => props.onInspect!(fabric)}
                     aria-label={`${t(fabric.nameEn, fabric.nameBn)} ${t('fabric details', 'কাপড়ের বিবরণ দেখুন')}`}
-                    className="hidden sm:flex p-1.5 rounded-lg bg-cream-200 hover:bg-cream-300 text-purple-950 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 items-center justify-center"
+                    className="hidden sm:flex p-1.5 lg:p-2 lg:min-h-[34px] lg:min-w-[34px] rounded-lg bg-cream-200 hover:bg-cream-300 text-purple-950 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-purple-950 items-center justify-center"
                     title={t('Inspect Fabric Specs', 'কাপড়ের বিস্তারিত দেখুন')}
                   >
-                    <Eye className="w-3 h-3" />
+                    <Eye className="w-3 h-3 lg:w-4 lg:h-4" />
                   </button>
                 )}
 
@@ -254,10 +254,10 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
                   disabled={fabricOutOfStock || Boolean(props.actionDisabled)}
                   onClick={() => props.onAction(fabric)}
                   aria-label={props.actionLabel || `${t(fabric.nameEn, fabric.nameBn)} ${t('Tailor with Fabric', 'কাপড় দিয়ে সেলাই শুরু করুন')}`}
-                  className="w-full sm:w-auto px-2.5 py-1 rounded-lg bg-purple-950 hover:bg-purple-900 active:bg-purple-950 disabled:opacity-45 disabled:cursor-not-allowed text-cream-50 text-xs leading-tight font-bold transition-all flex items-center justify-center gap-1 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950 whitespace-nowrap"
+                  className="w-full sm:w-auto px-2.5 lg:px-3.5 py-1 lg:py-1.5 lg:min-h-[34px] rounded-lg bg-purple-950 hover:bg-purple-900 active:bg-purple-950 disabled:opacity-45 disabled:cursor-not-allowed text-cream-50 text-xs lg:text-[13px] leading-tight font-bold transition-all flex items-center justify-center gap-1 lg:gap-1.5 shadow-xs cursor-pointer active:scale-[0.98] transition-transform duration-100 ease-out focus-visible:ring-2 focus-visible:ring-purple-950 whitespace-nowrap"
                   title={props.actionLabel || t('Select Garment to Tailor', 'পোশাক বেছে নিয়ে সেলাই করুন')}
                 >
-                  <Scissors className="w-3 h-3 text-cream-50 shrink-0" />
+                  <Scissors className="w-3 h-3 lg:w-3.5 lg:h-3.5 text-cream-50 shrink-0" />
                   {props.actionLabel ? (
                     <span className="truncate">{props.actionLabel}</span>
                   ) : (

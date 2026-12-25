@@ -371,10 +371,10 @@ export const StaffLocalLogistics: React.FC = () => {
       {/* Header & Main 2-Tab Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] font-serif-title tracking-tight">
+          <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold text-[#0F172A] font-serif-title tracking-tight">
             {t('Pickups & Delivery', 'পিকআপ ও ডেলিভারি')}
           </h1>
-          <p className="text-xs text-[#475569] mt-0.5">
+          <p className="text-xs lg:text-[13.5px] text-[#475569] mt-0.5">
             {t(
               `Local fabric pickups (${radiusDisplay} km zone) and doorstep deliveries. Call, navigate, and tap one step when done.`,
               `${radiusDisplay} কি.মি. এলাকার কাপড় পিকআপ ও হোম ডেলিভারি। কল করুন, ম্যাপ দেখুন ও এক ট্যাপে সম্পন্ন করুন।`
@@ -383,11 +383,11 @@ export const StaffLocalLogistics: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex-1 sm:flex-initial flex items-center bg-[#EFECE6] p-1 rounded-2xl border border-[#DCE0E6] text-xs">
+          <div className="flex-1 sm:flex-initial flex items-center bg-[#EFECE6] p-1 rounded-2xl lg:rounded-xl border border-[#DCE0E6] text-xs lg:text-[13.5px]">
             <button
               type="button"
               onClick={() => handleSwitchTab('pickups')}
-              className={`flex-1 sm:flex-initial min-h-[42px] px-3.5 py-2 rounded-xl font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+              className={`flex-1 sm:flex-initial min-h-[42px] lg:min-h-[36px] px-3.5 lg:px-4 py-2 lg:py-1.5 rounded-xl lg:rounded-lg font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                 activeTab === 'pickups'
                   ? 'bg-[#1E293B] text-[#FCFBF8]'
                   : 'text-[#334155] hover:text-[#0F172A]'
@@ -395,14 +395,14 @@ export const StaffLocalLogistics: React.FC = () => {
             >
               <Truck className="w-4 h-4 shrink-0" />
               <span>{t('Pickups', 'পিকআপ')}</span>
-              <span className="font-mono tabular-nums text-[11px] opacity-85">
+              <span className="font-mono tabular-nums text-[11px] lg:text-[12px] opacity-85">
                 ({fmtNum(pendingPickupCount)})
               </span>
             </button>
             <button
               type="button"
               onClick={() => handleSwitchTab('deliveries')}
-              className={`flex-1 sm:flex-initial min-h-[42px] px-3.5 py-2 rounded-xl font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+              className={`flex-1 sm:flex-initial min-h-[42px] lg:min-h-[36px] px-3.5 lg:px-4 py-2 lg:py-1.5 rounded-xl lg:rounded-lg font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
                 activeTab === 'deliveries'
                   ? 'bg-[#1E293B] text-[#FCFBF8]'
                   : 'text-[#334155] hover:text-[#0F172A]'
@@ -410,7 +410,7 @@ export const StaffLocalLogistics: React.FC = () => {
             >
               <PackageCheck className="w-4 h-4 shrink-0" />
               <span>{t('Deliveries', 'ডেলিভারি')}</span>
-              <span className="font-mono tabular-nums text-[11px] opacity-85">
+              <span className="font-mono tabular-nums text-[11px] lg:text-[12px] opacity-85">
                 ({fmtNum(activeLocalDeliveryCount)})
               </span>
             </button>
@@ -419,7 +419,7 @@ export const StaffLocalLogistics: React.FC = () => {
           <button
             type="button"
             onClick={fetchLogistics}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#DCE0E6] text-[#334155] cursor-pointer transition-colors shrink-0"
+            className="min-w-[44px] min-h-[44px] lg:min-w-[38px] lg:min-h-[38px] flex items-center justify-center rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#DCE0E6] text-[#334155] cursor-pointer transition-colors shrink-0"
             title={t('Refresh', 'রিফ্রেশ')}
             aria-label={t('Refresh', 'রিফ্রেশ')}
           >
@@ -429,8 +429,8 @@ export const StaffLocalLogistics: React.FC = () => {
       </div>
 
       {/* Search & Status Filter Bar */}
-      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-3.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-0">
+      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-3.5 lg:p-3 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-0 lg:max-w-md">
           <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
@@ -440,7 +440,7 @@ export const StaffLocalLogistics: React.FC = () => {
               'Search order #, customer name, phone, or area...',
               'অর্ডার নম্বর, গ্রাহকের নাম, ফোন বা এলাকা খুঁজুন...'
             )}
-            className="w-full min-h-[42px] pl-9 pr-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+            className="w-full min-h-[42px] lg:min-h-[38px] pl-9 pr-3 py-2 lg:py-1.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs lg:text-[13.5px] text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
           />
         </div>
 

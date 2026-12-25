@@ -27,7 +27,9 @@ import {
   Search,
   Truck,
   CreditCard,
-  ArrowRight
+  ArrowRight,
+  PanelLeftClose,
+  PanelLeftOpen
 } from 'lucide-react';
 
 interface AdminNavItem {
@@ -54,6 +56,13 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   const { lang, setLang, t } = useTailor();
   const { currentPath, navigate } = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage.getItem('dd_admin_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
   const [liveCounts, setLiveCounts] = useState<LiveCounts>({
@@ -61,6 +70,30 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
     lowStock: 0,
     pendingPayments: 0
   });
+
+  const toggleDesktopSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('dd_admin_sidebar_collapsed', next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
+
+  // Desktop keyboard shortcut (Ctrl/Cmd + K) for Quick Search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        setQuickSearchOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const isBn = lang === 'bn';
   const fmtNum = (val: number) => (isBn ? toBengaliNumerals(val) : String(val));
@@ -221,9 +254,9 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   return (
-    <div className="h-screen w-full bg-[#F4F1EA] text-[#0F172A] flex flex-col font-sans overflow-hidden">
+    <div className="desktop-portal-shell h-screen w-full bg-[#F4F1EA] text-[#0F172A] flex flex-col font-sans overflow-hidden">
       {/* Top Header Bar */}
-      <header className="h-14 sm:h-16 w-full bg-[#FCFBF8] border-b border-[#DCE0E6] flex items-center justify-between px-3 sm:px-6 shrink-0 z-20 gap-2">
+      <header className="h-14 sm:h-16 lg:h-[60px] w-full bg-[#FCFBF8] border-b border-[#DCE0E6] flex items-center justify-between px-3 sm:px-6 lg:px-5 shrink-0 z-20 gap-2">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
@@ -234,19 +267,38 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
+          {/* Desktop Sidebar Collapse/Expand Toggle */}
+          <button
+            type="button"
+            onClick={toggleDesktopSidebar}
+            className="hidden lg:inline-flex items-center justify-center w-9 h-9 -ml-1 text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] rounded-xl transition-colors shrink-0 cursor-pointer"
+            title={
+              sidebarCollapsed
+                ? t('Expand sidebar', 'সাইডবার বড় করুন')
+                : t('Collapse sidebar', 'সাইডবার ছোট করুন')
+            }
+            aria-label={
+              sidebarCollapsed
+                ? t('Expand sidebar', 'সাইডবার বড় করুন')
+                : t('Collapse sidebar', 'সাইডবার ছোট করুন')
+            }
+          >
+            {sidebarCollapsed ? <PanelLeftOpen className="w-[18px] h-[18px]" /> : <PanelLeftClose className="w-[18px] h-[18px]" />}
+          </button>
+
           <button
             type="button"
             onClick={() => navigate('/admin/dashboard')}
             className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#1E293B] flex items-center justify-center text-[#FCFBF8] shrink-0">
+            <div className="w-9 h-9 lg:w-8 lg:h-8 rounded-xl bg-[#1E293B] flex items-center justify-center text-[#FCFBF8] shrink-0">
               <Scissors className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <span className="text-sm sm:text-base font-bold tracking-tight text-[#0F172A] font-serif-title block truncate whitespace-nowrap">
+              <span className="text-sm sm:text-base lg:text-[15.5px] font-bold tracking-tight text-[#0F172A] font-serif-title block truncate whitespace-nowrap leading-tight">
                 {t('Digital Dorji', 'ডিজিটাল দর্জি')}
               </span>
-              <span className="text-[11px] text-[#475569] hidden sm:block truncate">
+              <span className="text-[11px] lg:text-[12px] text-[#475569] hidden sm:block truncate leading-tight">
                 {activeNavItem
                   ? t(activeNavItem.labelEn, activeNavItem.labelBn)
                   : t('Shop Control Panel', 'দোকান কন্ট্রোল প্যানেল')}
@@ -260,13 +312,16 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           <button
             type="button"
             onClick={() => setQuickSearchOpen(true)}
-            className="min-w-[40px] min-h-[40px] sm:px-3 bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#334155] rounded-xl border border-[#DCE0E6] flex items-center justify-center gap-2 text-xs font-medium cursor-pointer transition-colors shrink-0"
+            className="min-w-[40px] min-h-[40px] lg:min-h-[36px] lg:h-9 sm:px-3 lg:px-3.5 bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#334155] rounded-xl border border-[#DCE0E6] flex items-center justify-center gap-2 lg:gap-2.5 text-xs lg:text-[13px] font-medium cursor-pointer transition-colors shrink-0"
             aria-label={t('Quick search orders or customers', 'দ্রুত অর্ডার বা গ্রাহক খুঁজুন')}
           >
             <Search className="w-4 h-4 text-[#475569] shrink-0" />
             <span className="hidden md:inline text-[#64748B] whitespace-nowrap">
               {t('Find order or customer...', 'অর্ডার বা গ্রাহক খুঁজুন...')}
             </span>
+            <kbd className="hidden xl:inline-flex items-center px-1.5 py-0.5 text-[11px] font-mono font-semibold text-[#64748B] bg-[#FCFBF8] border border-[#DCE0E6] rounded-md leading-none">
+              ⌘K
+            </kbd>
           </button>
 
           {/* Language Switcher */}
@@ -274,7 +329,7 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             <button
               type="button"
               onClick={() => setLang('en')}
-              className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg font-semibold cursor-pointer transition-colors ${
+              className={`min-h-[34px] lg:min-h-[30px] px-2 sm:px-2.5 rounded-lg font-semibold cursor-pointer transition-colors ${
                 lang === 'en' ? 'bg-[#FCFBF8] text-[#0F172A] shadow-2xs' : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
@@ -283,7 +338,7 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             <button
               type="button"
               onClick={() => setLang('bn')}
-              className={`min-h-[34px] px-2 sm:px-2.5 rounded-lg font-semibold font-bengali cursor-pointer transition-colors ${
+              className={`min-h-[34px] lg:min-h-[30px] px-2 sm:px-2.5 rounded-lg font-semibold font-bengali cursor-pointer transition-colors ${
                 lang === 'bn' ? 'bg-[#FCFBF8] text-[#0F172A] shadow-2xs' : 'text-[#475569] hover:text-[#0F172A]'
               }`}
             >
@@ -295,7 +350,7 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] text-xs font-semibold rounded-xl border border-[#C5CBD4] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] lg:min-h-[36px] lg:h-9 px-3 lg:px-3.5 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] text-xs lg:text-[13px] font-semibold rounded-xl border border-[#C5CBD4] transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
             <ExternalLink className="w-3.5 h-3.5 text-[#334155]" />
             <span>{t('Storefront', 'দোকান দেখুন')}</span>
@@ -307,7 +362,7 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
             onClick={() => {
               if (canAccessSetup) navigate('/admin/settings?tab=team');
             }}
-            className={`flex items-center gap-2 min-h-[40px] px-2 sm:px-3 py-1 bg-[#FCFBF8] hover:bg-[#EFECE6] rounded-xl border border-[#DCE0E6] transition-colors text-left shrink-0 ${
+            className={`flex items-center gap-2 min-h-[40px] lg:min-h-[36px] lg:h-9 px-2 sm:px-3 py-1 bg-[#FCFBF8] hover:bg-[#EFECE6] rounded-xl border border-[#DCE0E6] transition-colors text-left shrink-0 ${
               canAccessSetup ? 'cursor-pointer' : 'cursor-default'
             }`}
             title={roleLabel}
@@ -316,10 +371,10 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
               {(user?.name || 'A').trim().charAt(0).toUpperCase()}
             </div>
             <div className="hidden md:block min-w-0">
-              <span className="text-xs font-semibold text-[#0F172A] block leading-tight truncate max-w-[120px]">
+              <span className="text-xs lg:text-[13px] font-semibold text-[#0F172A] block leading-tight truncate max-w-[130px]">
                 {user?.name || t('Shop Owner', 'মালিক')}
               </span>
-              <span className="text-[11px] text-[#475569] block leading-tight">
+              <span className="text-[11px] lg:text-[11.5px] text-[#475569] block leading-tight">
                 {roleLabel}
               </span>
             </div>
@@ -329,7 +384,7 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
           <button
             type="button"
             onClick={handleLogout}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#334155] hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer shrink-0"
+            className="min-w-[40px] min-h-[40px] lg:min-w-[36px] lg:min-h-[36px] lg:w-9 lg:h-9 flex items-center justify-center text-[#334155] hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer shrink-0"
             title={t('Sign Out', 'লগআউট')}
             aria-label={t('Sign Out', 'লগআউট')}
           >
@@ -339,87 +394,124 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
       </header>
 
       <div className="flex-1 flex min-w-0 overflow-hidden">
-        {/* Desktop Sidebar Navigation — 5 Clean Daily-First Sections */}
-        <aside className="hidden lg:flex flex-col w-64 bg-[#FCFBF8] border-r border-[#DCE0E6] p-4 shrink-0 overflow-y-auto">
-          <div className="space-y-1.5">
-            <div className="px-3 pb-1 text-xs font-semibold text-[#475569]">
-              {t('Daily Work', 'দৈনন্দিন কাজ')}
-            </div>
+        {/* Desktop Sidebar Navigation — Collapsible 248px <-> 72px Workspace Rail */}
+        <aside
+          className={`hidden lg:flex flex-col bg-[#FCFBF8] border-r border-[#DCE0E6] shrink-0 overflow-y-auto transition-[width] duration-200 ${
+            sidebarCollapsed ? 'w-[72px] p-2.5' : 'w-[248px] p-3.5'
+          }`}
+        >
+          <div className="space-y-1">
+            {!sidebarCollapsed && (
+              <div className="px-3 pb-1 text-[11.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                {t('Daily Work', 'দৈনন্দিন কাজ')}
+              </div>
+            )}
             {dailyItems.map((item) => {
               const Icon = item.icon;
               const isActive = isItemActive(item);
               const showBadge = Boolean(item.badgeCount && item.badgeCount > 0);
+              const label = t(item.labelEn, item.labelBn);
 
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => navigate(item.path)}
-                  className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold transition-colors cursor-pointer ${
+                  title={sidebarCollapsed ? `${label}${showBadge ? ` (${fmtNum(item.badgeCount || 0)})` : ''}` : undefined}
+                  className={`relative w-full min-h-[38px] flex items-center rounded-xl text-[14px] font-semibold transition-colors cursor-pointer ${
+                    sidebarCollapsed ? 'justify-center px-0 py-2.5' : 'justify-between gap-2 px-3 py-2'
+                  } ${
                     isActive
-                      ? 'bg-[#1E293B] text-[#FCFBF8]'
+                      ? 'bg-[#1E293B] text-[#FCFBF8] shadow-2xs'
                       : 'text-[#1E293B] hover:bg-[#EFECE6]'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#FCFBF8]' : 'text-[#475569]'}`} />
-                    <span className="truncate">{t(item.labelEn, item.labelBn)}</span>
+                  <div className={`flex items-center min-w-0 ${sidebarCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+                    <Icon className={`w-[17px] h-[17px] shrink-0 ${isActive ? 'text-[#FCFBF8]' : 'text-[#475569]'}`} />
+                    {!sidebarCollapsed && <span className="truncate">{label}</span>}
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {showBadge && (
+                  {sidebarCollapsed ? (
+                    showBadge && (
                       <span
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-bold leading-none ${getBadgeClasses(
-                          item.badgeTone,
-                          isActive
-                        )}`}
+                        className={`absolute top-1.5 right-2 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-mono tabular-nums font-bold flex items-center justify-center leading-none ${
+                          item.badgeTone === 'rose'
+                            ? 'bg-rose-600 text-white'
+                            : item.badgeTone === 'amber'
+                            ? 'bg-[#B45309] text-white'
+                            : isActive
+                            ? 'bg-[#FCFBF8] text-[#0F172A]'
+                            : 'bg-[#1E293B] text-[#FCFBF8]'
+                        }`}
                       >
-                        {fmtNum(item.badgeCount || 0)}
+                        {(item.badgeCount || 0) > 99 ? '99+' : fmtNum(item.badgeCount || 0)}
                       </span>
-                    )}
-                    {isActive && <ChevronRight className="w-3.5 h-3.5 text-[#FCFBF8]/80 shrink-0" />}
-                  </div>
+                    )
+                  ) : (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {showBadge && (
+                        <span
+                          className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tabular-nums font-bold leading-none ${getBadgeClasses(
+                            item.badgeTone,
+                            isActive
+                          )}`}
+                        >
+                          {fmtNum(item.badgeCount || 0)}
+                        </span>
+                      )}
+                      {isActive && <ChevronRight className="w-3.5 h-3.5 text-[#FCFBF8]/80 shrink-0" />}
+                    </div>
+                  )}
                 </button>
               );
             })}
           </div>
 
           {setupItem && (
-            <div className="mt-6 pt-5 border-t border-[#DCE0E6] space-y-1.5">
-              <div className="px-3 pb-1 text-xs font-semibold text-[#475569]">
-                {t('Shop Configuration', 'দোকান পরিচালনা')}
-              </div>
+            <div className="mt-5 pt-4 border-t border-[#DCE0E6] space-y-1">
+              {!sidebarCollapsed && (
+                <div className="px-3 pb-1 text-[11.5px] font-bold uppercase tracking-wider text-[#64748B]">
+                  {t('Shop Configuration', 'দোকান পরিচালনা')}
+                </div>
+              )}
               {(() => {
                 const Icon = setupItem.icon;
                 const isActive = isItemActive(setupItem);
+                const label = t(setupItem.labelEn, setupItem.labelBn);
                 return (
                   <button
                     type="button"
                     onClick={() => navigate(setupItem.path)}
-                    className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13.5px] font-semibold transition-colors cursor-pointer ${
+                    title={sidebarCollapsed ? label : undefined}
+                    className={`w-full min-h-[38px] flex items-center rounded-xl text-[14px] font-semibold transition-colors cursor-pointer ${
+                      sidebarCollapsed ? 'justify-center px-0 py-2.5' : 'justify-between gap-2 px-3 py-2'
+                    } ${
                       isActive
-                        ? 'bg-[#1E293B] text-[#FCFBF8]'
+                        ? 'bg-[#1E293B] text-[#FCFBF8] shadow-2xs'
                         : 'text-[#1E293B] hover:bg-[#EFECE6]'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#FCFBF8]' : 'text-[#475569]'}`} />
-                      <span className="truncate">{t(setupItem.labelEn, setupItem.labelBn)}</span>
+                    <div className={`flex items-center min-w-0 ${sidebarCollapsed ? 'justify-center' : 'gap-2.5'}`}>
+                      <Icon className={`w-[17px] h-[17px] shrink-0 ${isActive ? 'text-[#FCFBF8]' : 'text-[#475569]'}`} />
+                      {!sidebarCollapsed && <span className="truncate">{label}</span>}
                     </div>
-                    {isActive && <ChevronRight className="w-3.5 h-3.5 text-[#FCFBF8]/80 shrink-0" />}
+                    {!sidebarCollapsed && isActive && <ChevronRight className="w-3.5 h-3.5 text-[#FCFBF8]/80 shrink-0" />}
                   </button>
                 );
               })()}
             </div>
           )}
 
-          <div className="mt-auto pt-4 border-t border-[#DCE0E6]">
+          <div className="mt-auto pt-3 border-t border-[#DCE0E6] space-y-1">
             <button
               type="button"
               onClick={() => navigate('/')}
-              className="w-full min-h-[42px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] transition-colors cursor-pointer"
+              title={sidebarCollapsed ? t('Visit Customer Storefront', 'গ্রাহক দোকানে যান') : undefined}
+              className={`w-full min-h-[36px] flex items-center rounded-xl text-[13px] font-semibold text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6] transition-colors cursor-pointer ${
+                sidebarCollapsed ? 'justify-center px-0 py-2' : 'gap-2.5 px-3 py-2'
+              }`}
             >
               <ExternalLink className="w-4 h-4 shrink-0" />
-              <span>{t('Visit Customer Storefront', 'গ্রাহক দোকানে যান')}</span>
+              {!sidebarCollapsed && <span className="truncate">{t('Visit Customer Storefront', 'গ্রাহক দোকানে যান')}</span>}
             </button>
           </div>
         </aside>
@@ -694,8 +786,8 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         )}
 
         {/* Main Content Viewport */}
-        <main className="flex-1 min-w-0 overflow-y-auto px-3.5 pt-4 pb-24 sm:px-6 sm:pt-6 lg:p-8 bg-[#F4F1EA]">
-          <div className="max-w-7xl w-full mx-auto space-y-6 min-w-0">
+        <main className="flex-1 min-w-0 overflow-y-auto px-3.5 pt-4 pb-24 sm:px-6 sm:pt-6 lg:px-7 lg:py-6 xl:px-8 bg-[#F4F1EA]">
+          <div className="max-w-7xl lg:max-w-[1560px] 2xl:max-w-[1680px] w-full mx-auto space-y-6 lg:space-y-5 min-w-0">
             {canAccessCurrent ? (
               children
             ) : (

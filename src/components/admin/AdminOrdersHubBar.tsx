@@ -65,7 +65,7 @@ export const AdminOrdersHubBar: React.FC = () => {
     <div
       role="tablist"
       aria-label={t('Orders & Customers Navigation', 'অর্ডার ও গ্রাহক নেভিগেশন')}
-      className="flex items-center gap-1 overflow-x-auto no-scrollbar bg-[#FCFBF8] p-1.5 rounded-2xl border border-[#DCE0E6]"
+      className="flex items-center gap-1 lg:gap-1.5 overflow-x-auto no-scrollbar bg-[#FCFBF8] p-1.5 lg:p-1 rounded-2xl lg:rounded-xl border border-[#DCE0E6]"
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;
@@ -79,13 +79,13 @@ export const AdminOrdersHubBar: React.FC = () => {
             role="tab"
             aria-selected={active}
             onClick={() => navigate(tab.path)}
-            className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 flex-1 sm:flex-initial cursor-pointer transition-colors ${
+            className={`min-h-[42px] lg:min-h-[36px] px-3.5 lg:px-4 py-2 lg:py-1.5 rounded-xl lg:rounded-lg text-xs lg:text-[13.5px] font-semibold flex items-center justify-center gap-1.5 lg:gap-2 whitespace-nowrap shrink-0 flex-1 sm:flex-initial cursor-pointer transition-colors ${
               active
                 ? 'bg-[#1E293B] text-[#FCFBF8]'
                 : 'text-[#334155] hover:text-[#0F172A] hover:bg-[#EFECE6]'
             }`}
           >
-            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <Icon className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
             <span>{t(tab.labelEn, tab.labelBn)}</span>
           </button>
         );

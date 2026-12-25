@@ -1496,11 +1496,11 @@ export const AdminOrders: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#0F172A] flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-[#1E293B]" />
+          <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold font-serif-title text-[#0F172A] flex items-center gap-2 tracking-tight">
+            <ShoppingBag className="w-5 h-5 lg:w-6 lg:h-6 text-[#1E293B]" />
             <span>{t('All Orders', 'সকল অর্ডার')}</span>
           </h1>
-          <p className="text-xs text-[#475569] mt-1">
+          <p className="text-xs lg:text-[13.5px] text-[#475569] mt-1">
             {t(
               'Filter orders, assign tailors or riders, update stages, and inspect customer measurements.',
               'অর্ডার খুঁজুন, কারিগর ও রাইডার নিয়োগ দিন, ধাপ আপডেট করুন এবং মাপের বিবরণ দেখুন।'
@@ -1517,7 +1517,7 @@ export const AdminOrders: React.FC = () => {
           <button
             type="button"
             onClick={() => fetchOrders()}
-            className="min-h-[42px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs font-semibold transition-colors"
+            className="min-h-[42px] lg:min-h-[36px] px-3.5 py-2 lg:py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>{t('Refresh', 'রিফ্রেশ')}</span>
@@ -1526,7 +1526,7 @@ export const AdminOrders: React.FC = () => {
       </div>
 
       {/* 3 Business Divisions Filter Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-[#FCFBF8] p-1.5 rounded-2xl border border-[#DCE0E6] text-xs">
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-[#FCFBF8] p-1.5 lg:p-1 rounded-2xl lg:rounded-xl border border-[#DCE0E6] text-xs lg:text-[13px]">
         {[
           { id: 'all', labelEn: 'All Orders', labelBn: 'সকল অর্ডার', icon: ShoppingBag },
           { id: 'custom_own_fabric', labelEn: 'Own Fabric Tailoring', labelBn: 'নিজস্ব কাপড়ে সেলাই', icon: Scissors },
@@ -1540,11 +1540,11 @@ export const AdminOrders: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setSelectedOrderType(tab.id as any)}
-              className={`min-h-[40px] px-3.5 py-2 rounded-xl font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`min-h-[40px] lg:min-h-[36px] px-3.5 lg:px-4 py-2 lg:py-1.5 rounded-xl lg:rounded-lg font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 active ? 'bg-[#1E293B] text-[#FCFBF8]' : 'text-[#334155] hover:bg-[#EFECE6]'
               }`}
             >
-              <TabIcon className="w-3.5 h-3.5 shrink-0" />
+              <TabIcon className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
               <span>{t(tab.labelEn, tab.labelBn)}</span>
             </button>
           );
@@ -1680,9 +1680,9 @@ export const AdminOrders: React.FC = () => {
       </div>
 
       {/* Main Grid: Orders List + Desktop Inspector Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden min-w-0">
-          <div className="px-4 py-3 border-b border-[#DCE0E6] flex items-center justify-between text-xs font-semibold text-[#334155] bg-[#F6F4EF]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <div className="lg:col-span-7 xl:col-span-8 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden min-w-0">
+          <div className="px-4 py-3 border-b border-[#DCE0E6] flex items-center justify-between text-xs lg:text-[13px] font-semibold text-[#334155] bg-[#F6F4EF]">
             <span>
               {fmtNum(orders.length)} {t('Orders Found', 'টি অর্ডার পাওয়া গেছে')}
             </span>
@@ -1691,7 +1691,7 @@ export const AdminOrders: React.FC = () => {
             </span>
           </div>
 
-          <div className="divide-y divide-[#DCE0E6] lg:max-h-[780px] lg:overflow-y-auto">
+          <div className="divide-y divide-[#DCE0E6] lg:max-h-[calc(100vh-280px)] lg:overflow-y-auto">
             {orders.length === 0 ? (
               <div className="p-10 text-center text-xs sm:text-sm text-[#475569] space-y-3">
                 <p>{t('No orders match your current filter.', 'এই ফিল্টারে কোনো অর্ডার খুঁজে পাওয়া যায়নি।')}</p>
@@ -1782,9 +1782,9 @@ export const AdminOrders: React.FC = () => {
         </div>
 
         {/* Desktop Side-by-Side Order Detail Inspector */}
-        <div className="hidden lg:block min-w-0">
+        <div className="hidden lg:block lg:col-span-5 xl:col-span-4 lg:sticky lg:top-0 min-w-0">
           {selectedOrder ? (
-            <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-5 space-y-4 min-w-0">
+            <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-5 space-y-4 min-w-0 lg:max-h-[calc(100vh-140px)] lg:overflow-y-auto">
               <div className="flex items-center justify-between border-b border-[#DCE0E6] pb-3.5 gap-2">
                 <div className="min-w-0">
                   <span className="text-[11px] text-[#475569] block font-medium">
