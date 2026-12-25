@@ -17,7 +17,8 @@ import {
   ArrowUpRight,
   Package,
   RefreshCw,
-  ChevronRight
+  ChevronRight,
+  MessageSquare
 } from 'lucide-react';
 
 export const AdminDashboard: React.FC = () => {
@@ -34,6 +35,8 @@ export const AdminDashboard: React.FC = () => {
     formatBDT(val, { useBanglaNumerals: isBn });
 
   const canOrders = canAccessRoute(user, '/admin/orders');
+  const canAlterations = canAccessRoute(user, '/admin/alterations');
+  const canInquiries = canAccessRoute(user, '/admin/inquiries');
   const canLogistics = canAccessRoute(user, '/admin/logistics');
   const canProduction = canAccessRoute(user, '/admin/production');
   const canReports = canAccessRoute(user, '/admin/reports');
@@ -113,6 +116,8 @@ export const AdminDashboard: React.FC = () => {
   const pendingPickupsCount = Number(kpis.pendingPickupsCount) || 0;
   const inTailoringCount = Number(kpis.ordersInTailoringCount) || 0;
   const readyDeliveryCount = Number(kpis.readyForDeliveryCount) || 0;
+  const pendingAlterationsCount = Number(kpis.pendingAlterationsCount) || 0;
+  const newInquiriesCount = Number(kpis.newInquiriesCount) || 0;
   const lowStockFabricsCount = Number(kpis.lowStockFabricsCount) || 0;
   const lowStockReadyMadeCount = Number(kpis.lowStockReadyMadeCount) || 0;
   const totalLowStockCount =
@@ -182,6 +187,38 @@ export const AdminDashboard: React.FC = () => {
             ),
             count: readyDeliveryCount,
             onClick: () => navigate('/admin/logistics?tab=delivery')
+          }
+        ]
+      : []),
+    ...(pendingAlterationsCount > 0 && canAlterations
+      ? [
+          {
+            key: 'alterations',
+            icon: Scissors,
+            iconClass: 'bg-indigo-50 text-indigo-700',
+            title: t('Review alteration requests', 'অলটারেশন অনুরোধ দেখুন'),
+            subtitle: t(
+              `${pendingAlterationsCount} active alteration request${pendingAlterationsCount > 1 ? 's' : ''} need attention`,
+              `${fmtNum(pendingAlterationsCount)}টি সক্রিয় অলটারেশন অনুরোধ অপেক্ষায় আছে`
+            ),
+            count: pendingAlterationsCount,
+            onClick: () => navigate('/admin/alterations')
+          }
+        ]
+      : []),
+    ...(newInquiriesCount > 0 && canInquiries
+      ? [
+          {
+            key: 'inquiries',
+            icon: MessageSquare,
+            iconClass: 'bg-sky-50 text-sky-700',
+            title: t('Reply to new customer inquiries', 'গ্রাহকের নতুন বার্তার উত্তর দিন'),
+            subtitle: t(
+              `${newInquiriesCount} unread contact form message${newInquiriesCount > 1 ? 's' : ''}`,
+              `${fmtNum(newInquiriesCount)}টি নতুন যোগাযোগ বার্তা পড়া হয়নি`
+            ),
+            count: newInquiriesCount,
+            onClick: () => navigate('/admin/inquiries')
           }
         ]
       : []),

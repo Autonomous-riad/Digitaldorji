@@ -31,8 +31,10 @@ import {
   ShoppingBag,
   Copy,
   Plus,
+  Download,
 } from 'lucide-react';
 import { ModalShell } from '../common/ModalShell';
+import { downloadCsvFile } from '../../utils/csvExport';
 
 type CustomerFilter = 'all' | 'regular' | 'with_measurements' | 'with_orders';
 type CustomerSort = 'recent' | 'spent' | 'orders' | 'name';
@@ -219,6 +221,39 @@ export const AdminCustomers: React.FC = () => {
     setSortBy('recent');
   };
 
+  const handleExportCustomersCsv = () => {
+    if (!filteredCustomers.length) {
+      toast.info(t('No customers to export.', 'এক্সপোর্ট করার মতো কোনো গ্রাহক নেই।'));
+      return;
+    }
+    const columns = [
+      { header: 'Customer Name', value: (c: any) => c.name || '' },
+      { header: 'Phone', value: (c: any) => c.phone || '' },
+      { header: 'Email', value: (c: any) => c.email || '' },
+      { header: 'City', value: (c: any) => c.city || '' },
+      { header: 'Address', value: (c: any) => c.address || '' },
+      { header: 'Total Orders', value: (c: any) => Number(c.orderCount || 0) },
+      { header: 'Total Spent (BDT)', value: (c: any) => Number(c.totalSpent || 0) },
+      { header: 'Saved Measurements', value: (c: any) => Number(c.measurementCount || 0) },
+      {
+        header: 'Last Order Date',
+        value: (c: any) => (c.lastOrderDate ? new Date(c.lastOrderDate).toISOString().slice(0, 10) : ''),
+      },
+      {
+        header: 'Registered At',
+        value: (c: any) => (c.createdAt ? new Date(c.createdAt).toISOString().slice(0, 10) : ''),
+      },
+    ];
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadCsvFile(`digital-dorji-customers-${stamp}.csv`, filteredCustomers, columns);
+    toast.success(
+      t(
+        `Exported ${filteredCustomers.length} customers to CSV.`,
+        `${fmtNum(filteredCustomers.length)} জন গ্রাহকের তালিকা CSV হিসেবে ডাউনলোড হয়েছে।`
+      )
+    );
+  };
+
   const renderAvatar = (customer: any, sizeClass = 'w-10 h-10') => {
     if (customer?.avatar) {
       return (
@@ -327,14 +362,25 @@ export const AdminCustomers: React.FC = () => {
           </div>
 
           {activeTab === 'customers' && (
-            <button
-              type="button"
-              onClick={fetchCustomers}
-              className="min-h-[44px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs font-semibold shrink-0 transition-colors"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{t('Refresh', 'রিফ্রেশ')}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleExportCustomersCsv}
+                disabled={loading || filteredCustomers.length === 0}
+                className="min-h-[44px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs font-semibold shrink-0 transition-colors disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t('Export CSV', 'CSV ডাউনলোড')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={fetchCustomers}
+                className="min-h-[44px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs font-semibold shrink-0 transition-colors"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">{t('Refresh', 'রিফ্রেশ')}</span>
+              </button>
+            </>
           )}
         </div>
       </div>

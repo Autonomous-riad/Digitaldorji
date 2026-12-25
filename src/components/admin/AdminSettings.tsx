@@ -8,6 +8,8 @@ import { HomepageVisualBuilder } from './HomepageVisualBuilder';
 import { DatabaseSchemaViewer } from './DatabaseSchemaViewer';
 import { AdminLocationsZonesSettings } from './AdminLocationsZonesSettings';
 import { AdminStaff } from './AdminStaff';
+import { AdminBrandPoliciesSettings } from './AdminBrandPoliciesSettings';
+import { AdminAuditLogPanel } from './AdminAuditLogPanel';
 import { HomepageCustomizationConfig } from '../../data/defaultHomepageConfig';
 import { toast } from 'sonner';
 import {
@@ -29,7 +31,9 @@ import {
   AlertCircle,
   Eye,
   Undo2,
-  Users
+  Users,
+  FileText,
+  History
 } from 'lucide-react';
 
 import {
@@ -40,7 +44,14 @@ import {
 const DEFAULT_SMS_TEMPLATES = DEFAULT_ORDER_MESSAGE_TEMPLATES;
 
 type SmsTemplateKey = OrderMessageTemplateKey;
-type ShopSetupTab = 'operations' | 'homepage_studio' | 'zones' | 'team' | 'advanced';
+type ShopSetupTab =
+  | 'operations'
+  | 'brand_policies'
+  | 'homepage_studio'
+  | 'zones'
+  | 'team'
+  | 'audit_log'
+  | 'advanced';
 
 const SHOP_AND_MESSAGES_FIELDS = [
   'shopName',
@@ -53,7 +64,11 @@ const SHOP_AND_MESSAGES_FIELDS = [
   'smsTemplateConfirmation',
   'smsTemplateFabricPicked',
   'smsTemplateInStitching',
+  'smsTemplateReadyForDelivery',
   'smsTemplateOutForDelivery',
+  'smsTemplateDelivered',
+  'smsTemplateCancelled',
+  'smsTemplateAlterationUpdate',
 ] as const;
 
 const pickShopAndMessagesPayload = (raw: any): Record<string, any> => {
@@ -103,6 +118,12 @@ export const AdminSettings: React.FC = () => {
       return isMasterAdmin ? 'advanced' : 'operations';
     }
     if (tabParam === 'zones') return canViewSettings ? 'zones' : 'operations';
+    if (tabParam === 'brand_policies' || tabParam === 'policies' || tabParam === 'brand') {
+      return canViewSettings ? 'brand_policies' : 'operations';
+    }
+    if (tabParam === 'audit_log' || tabParam === 'audit') {
+      return canViewSettings ? 'audit_log' : 'operations';
+    }
     if (tabParam === 'homepage_studio' || tabParam === 'homepage') {
       return canViewSettings ? 'homepage_studio' : 'operations';
     }
@@ -301,10 +322,34 @@ export const AdminSettings: React.FC = () => {
       stageBn: 'সেলাই চলমান',
     },
     {
+      key: 'smsTemplateReadyForDelivery',
+      titleEn: 'Ready for Delivery / Pickup Update',
+      titleBn: 'ডেলিভারির জন্য প্রস্তুত বার্তা',
+      stageBn: 'ডেলিভারির জন্য প্রস্তুত',
+    },
+    {
       key: 'smsTemplateOutForDelivery',
       titleEn: 'Out for Delivery / Shipped Update',
       titleBn: 'ডেলিভারি পথে / কুরিয়ার বার্তা',
       stageBn: 'ডেলিভারি পথে',
+    },
+    {
+      key: 'smsTemplateDelivered',
+      titleEn: 'Order Delivered / Thank You Message',
+      titleBn: 'ডেলিভারি সম্পন্ন / ধন্যবাদ বার্তা',
+      stageBn: 'ডেলিভারি সম্পন্ন',
+    },
+    {
+      key: 'smsTemplateCancelled',
+      titleEn: 'Order Cancelled Notice',
+      titleBn: 'অর্ডার বাতিল বার্তা',
+      stageBn: 'বাতিলকৃত',
+    },
+    {
+      key: 'smsTemplateAlterationUpdate',
+      titleEn: 'Free Alteration Status Update',
+      titleBn: 'ফ্রি অলটারেশন আপডেট বার্তা',
+      stageBn: 'অলটারেশন চলমান',
     },
   ];
 
@@ -318,6 +363,12 @@ export const AdminSettings: React.FC = () => {
       id: 'operations',
       label: t('Shop & Messages', 'দোকান ও বার্তা'),
       icon: Sliders,
+      visible: canViewSettings,
+    },
+    {
+      id: 'brand_policies',
+      label: t('Brand & Policies', 'ব্র্যান্ড ও নীতিমালা'),
+      icon: FileText,
       visible: canViewSettings,
     },
     {
@@ -339,6 +390,12 @@ export const AdminSettings: React.FC = () => {
       visible: canViewStaff,
     },
     {
+      id: 'audit_log',
+      label: t('Activity Log', 'অ্যাক্টিভিটি লগ'),
+      icon: History,
+      visible: canViewSettings,
+    },
+    {
       id: 'advanced',
       label: t('Backup', 'ব্যাকআপ'),
       icon: Database,
@@ -347,7 +404,9 @@ export const AdminSettings: React.FC = () => {
   ];
 
   const needsSettingsLoaded =
-    activeSetupTab === 'operations' || activeSetupTab === 'homepage_studio';
+    activeSetupTab === 'operations' ||
+    activeSetupTab === 'brand_policies' ||
+    activeSetupTab === 'homepage_studio';
 
   return (
     <div className="space-y-5 sm:space-y-6 w-full min-w-0 pb-20 sm:pb-8">
@@ -711,6 +770,16 @@ export const AdminSettings: React.FC = () => {
             </form>
           )}
 
+          {/* TAB 1B: BRAND LOGO, SOCIAL LINKS & POLICY PAGES */}
+          {activeSetupTab === 'brand_policies' && settings && (
+            <AdminBrandPoliciesSettings
+              settings={settings}
+              readOnly={!canEdit}
+              saving={saving}
+              onSaveScoped={persistScopedSettings}
+            />
+          )}
+
           {/* TAB 2: HOMEPAGE CUSTOMIZER */}
           {activeSetupTab === 'homepage_studio' && settings && (
             <HomepageVisualBuilder
@@ -755,7 +824,12 @@ export const AdminSettings: React.FC = () => {
             <AdminStaff embedded />
           )}
 
-          {/* TAB 5: SHOP DATA BACKUP (Owner Only) */}
+          {/* TAB 5: ADMIN ACTIVITY AUDIT LOG */}
+          {activeSetupTab === 'audit_log' && canViewSettings && (
+            <AdminAuditLogPanel />
+          )}
+
+          {/* TAB 6: SHOP DATA BACKUP (Owner Only) */}
           {activeSetupTab === 'advanced' && isMasterAdmin && (
             <DatabaseSchemaViewer />
           )}

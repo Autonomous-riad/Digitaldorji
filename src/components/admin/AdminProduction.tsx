@@ -6,9 +6,9 @@ import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
 import { toBengaliNumerals } from '../../utils/currency';
 import { ModalShell } from '../common/ModalShell';
-import { ViewportPortal } from '../common/ViewportPortal';
 import { toast } from 'sonner';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
+import { AdminJobSlipPrint } from './AdminJobSlipPrint';
 import {
   Scissors,
   RefreshCw,
@@ -24,7 +24,9 @@ import {
   Shirt,
   Phone,
   Truck,
-  Save
+  Save,
+  Users,
+  AlertTriangle
 } from 'lucide-react';
 
 type MobileColumnFilter = 'all' | 'cutting' | 'stitching' | 'qc';
@@ -67,7 +69,7 @@ function getNormalizedStage(item: any): string {
 }
 
 export const AdminProduction: React.FC = () => {
-  const { lang, t, shopSettings } = useTailor();
+  const { lang, t } = useTailor();
   const { user } = useAuth();
   const { currentPath, navigate } = useRouter();
 
@@ -85,6 +87,18 @@ export const AdminProduction: React.FC = () => {
   const [selectedJob, setSelectedJob] = useState<any>(null);
   const [jobNotesDraft, setJobNotesDraft] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
+  const [jobSlipOrder, setJobSlipOrder] = useState<any | null>(null);
+
+  const artisanWorkload: Array<{
+    id: string;
+    name: string;
+    role: string;
+    cutting: number;
+    stitching: number;
+    qc: number;
+    totalActive: number;
+    overloaded: boolean;
+  }> = Array.isArray(data?.artisanWorkload) ? data.artisanWorkload : [];
 
   const fetchProduction = async (keepSelectedId?: string) => {
     setLoading(true);
@@ -415,6 +429,89 @@ export const AdminProduction: React.FC = () => {
           </button>
         )}
       </div>
+
+      {/* Artisan Workload Strip */}
+      {artisanWorkload.length > 0 && (
+        <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#334155] flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-[#1E293B]" />
+              <span>{t('Artisan Workload', 'কারিগরদের কাজের চাপ')}</span>
+            </h2>
+            <span className="text-[11px] text-[#64748B]">
+              {t('Click any artisan to filter their active jobs', 'যেকোনো কারিগরে ক্লিক করে তাঁর কাজগুলো দেখুন')}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {artisanWorkload.map((artisan) => {
+              const isSelected = searchQuery.trim().toLowerCase() === artisan.name.trim().toLowerCase();
+              return (
+                <button
+                  key={artisan.id}
+                  type="button"
+                  onClick={() => setSearchQuery(isSelected ? '' : artisan.name)}
+                  className={`text-left rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                    isSelected
+                      ? 'bg-[#1E293B] border-[#1E293B] text-[#FCFBF8]'
+                      : artisan.overloaded
+                      ? 'bg-amber-50/80 border-amber-300 text-[#0F172A] hover:border-amber-400'
+                      : 'bg-[#F6F4EF] border-[#DCE0E6] text-[#0F172A] hover:border-[#94A3B8]'
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                      <span className="truncate">{artisan.name}</span>
+                      {artisan.overloaded && (
+                        <AlertTriangle
+                          className={`w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-amber-300' : 'text-amber-600'}`}
+                          aria-label={t('Overloaded', 'অতিরিক্ত কাজ')}
+                        />
+                      )}
+                    </div>
+                    <div
+                      className={`text-[11px] mt-0.5 tabular-nums flex flex-wrap items-center gap-x-2 ${
+                        isSelected ? 'text-[#CBD5E1]' : 'text-[#475569]'
+                      }`}
+                    >
+                      <span>
+                        {t('Cut', 'কাটিং')}:{' '}
+                        <strong className={isSelected ? 'text-white' : 'text-[#0F172A]'}>
+                          {fmtNum(artisan.cutting)}
+                        </strong>
+                      </span>
+                      <span>
+                        {t('Stitch', 'সেলাই')}:{' '}
+                        <strong className={isSelected ? 'text-white' : 'text-[#0F172A]'}>
+                          {fmtNum(artisan.stitching)}
+                        </strong>
+                      </span>
+                      <span>
+                        {t('QC', 'মান যাচাই')}:{' '}
+                        <strong className={isSelected ? 'text-white' : 'text-[#0F172A]'}>
+                          {fmtNum(artisan.qc)}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                  <div
+                    className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold tabular-nums shrink-0 ${
+                      isSelected
+                        ? 'bg-[#FCFBF8]/20 text-[#FCFBF8]'
+                        : artisan.overloaded
+                        ? 'bg-amber-600 text-white'
+                        : artisan.totalActive > 0
+                        ? 'bg-[#1E293B] text-[#FCFBF8]'
+                        : 'bg-[#E4E1DA] text-[#475569]'
+                    }`}
+                  >
+                    {fmtNum(artisan.totalActive)}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Mobile Stage Switcher (< lg) */}
       <div className="lg:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-[#FCFBF8] p-1.5 rounded-2xl border border-[#DCE0E6] text-xs">
@@ -862,11 +959,16 @@ export const AdminProduction: React.FC = () => {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() =>
+                    setJobSlipOrder({
+                      ...selectedJob,
+                      tailorNotes: jobNotesDraft || selectedJob.tailorNotes
+                    })
+                  }
                   className="min-h-[42px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>{t('Print Slip', 'স্লিপ প্রিন্ট')}</span>
+                  <span>{t('Job Slip', 'জব স্লিপ প্রিন্ট')}</span>
                 </button>
                 <button
                   type="button"
@@ -1153,94 +1255,9 @@ export const AdminProduction: React.FC = () => {
         </ModalShell>
       )}
 
-      {/* Isolated Printable Cutting & Tailor Slip */}
-      {selectedJob && (
-        <ViewportPortal lockScroll={false}>
-          <div id="printable-tailor-slip" className="hidden print:block text-black bg-white text-sm space-y-4">
-            <div className="flex items-start justify-between border-b-2 border-black pb-3">
-              <div>
-                <h1 className="text-xl font-bold">{shopSettings?.shopName || 'Digital Dorji'}</h1>
-                <p className="text-xs">{t('Workshop Cutting & Tailoring Slip', 'ওয়ার্কশপ কাটিং ও দর্জি স্লিপ')}</p>
-              </div>
-              <div className="text-right">
-                <div className="font-mono font-bold text-base">{selectedJob.orderNumber}</div>
-                <div className="text-xs">
-                  {selectedJob.orderType === 'fabric_and_tailoring' ||
-                  selectedJob.fabricDetails?.fabricSource === 'shop_fabric'
-                    ? t('Shop Fabric + Tailoring', 'দোকানের কাপড় + সেলাই')
-                    : t('Customer Own Fabric', 'গ্রাহকের নিজস্ব কাপড়')}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 text-xs border-b border-gray-300 pb-3">
-              <div>
-                <div className="font-bold uppercase mb-1">{t('Customer', 'গ্রাহক')}</div>
-                <div className="font-semibold">{selectedJob.customerName}</div>
-                <div>{selectedJob.customerPhone}</div>
-              </div>
-              <div>
-                <div className="font-bold uppercase mb-1">{t('Workshop Team', 'ওয়ার্কশপ টিম')}</div>
-                <div>
-                  {t('Artisan', 'কারিগর')}: {selectedJob.assignedTailor || t('Unassigned', 'নির্ধারিত নয়')}
-                </div>
-                {selectedJob.assignedInspector && (
-                  <div>
-                    {t('Inspector', 'পরিদর্শক')}: {selectedJob.assignedInspector}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="text-xs border-b border-gray-300 pb-3 space-y-1.5">
-              <div className="font-bold uppercase">{t('Garment & Fabric Details', 'পোশাক ও কাপড়ের বিবরণ')}</div>
-              <div className="font-semibold text-sm">{getGarmentName(selectedJob)}</div>
-              {selectedJob.fabricDetails?.fabricType && (
-                <div>
-                  {t('Fabric', 'কাপড়')}: {selectedJob.fabricDetails.fabricType}
-                  {selectedJob.fabricDetails.colorName ? ` · ${selectedJob.fabricDetails.colorName}` : ''}
-                  {selectedJob.fabricDetails.lengthGaz
-                    ? ` · ${fmtNum(selectedJob.fabricDetails.lengthGaz)} ${t('Gaz', 'গজ')}`
-                    : ''}
-                </div>
-              )}
-              {selectedJob.referenceClothDetails?.tagNumber && (
-                <div>
-                  {t('Sample Tag', 'নমুনা ট্যাগ')}: {selectedJob.referenceClothDetails.tagNumber}
-                  {selectedJob.referenceClothDetails.notes ? ` (${selectedJob.referenceClothDetails.notes})` : ''}
-                </div>
-              )}
-              {extractStyleEntries(selectedJob).length > 0 && (
-                <div className="pt-1">
-                  {extractStyleEntries(selectedJob)
-                    .map((s) => `${s.label}: ${s.value}`)
-                    .join(' | ')}
-                </div>
-              )}
-            </div>
-
-            {Object.keys(selectedJob.measurements || {}).length > 0 && (
-              <div className="text-xs border-b border-gray-300 pb-3">
-                <div className="font-bold uppercase mb-2">{t('Measurements (Inches)', 'শরীরের মাপ (ইঞ্চি)')}</div>
-                <div className="grid grid-cols-4 gap-2">
-                  {Object.entries(selectedJob.measurements || {}).map(([key, val]) => (
-                    <div key={key} className="border border-gray-300 p-2">
-                      <div className="text-[11px]">{getMeasurementLabel(key)}</div>
-                      <div className="font-mono font-bold text-sm">{fmtNum(val as number | string)}&quot;</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {(selectedJob.tailorNotes || jobNotesDraft) && (
-              <div className="text-xs pb-2">
-                <div className="font-bold uppercase mb-1">{t('Tailor Notes', 'বিশেষ নির্দেশনা')}</div>
-                <div>{jobNotesDraft || selectedJob.tailorNotes}</div>
-              </div>
-            )}
-          </div>
-        </ViewportPortal>
+      {/* Price-Free Printable Workshop Job Slip */}
+      {jobSlipOrder && (
+        <AdminJobSlipPrint order={jobSlipOrder} onClose={() => setJobSlipOrder(null)} />
       )}
     </div>
   );

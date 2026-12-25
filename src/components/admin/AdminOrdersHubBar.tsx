@@ -3,7 +3,7 @@ import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
 import { canAccessRoute } from '../../utils/permissions';
-import { ShoppingBag, Scissors, Truck, Users } from 'lucide-react';
+import { ShoppingBag, Scissors, Truck, Users, MessageSquare } from 'lucide-react';
 
 export const AdminOrdersHubBar: React.FC = () => {
   const { currentPath, navigate } = useRouter();
@@ -56,6 +56,14 @@ export const AdminOrdersHubBar: React.FC = () => {
           icon: Users,
           labelEn: 'Customers & Sizing',
           labelBn: 'গ্রাহক ও মাপ'
+        },
+        {
+          id: 'inquiries',
+          path: '/admin/inquiries',
+          matchPaths: ['/admin/inquiries'],
+          icon: MessageSquare,
+          labelEn: 'Inquiries',
+          labelBn: 'গ্রাহকের বার্তা'
         }
       ].filter((tab) => canAccessRoute(user, tab.path));
 

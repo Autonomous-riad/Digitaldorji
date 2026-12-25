@@ -14,6 +14,8 @@ import { broadcastServerNotification } from './realtime';
 import { normalizePhoneDigits } from '../lib/security';
 import { registerAdminCatalogRoutes } from './admin/catalog';
 import { registerAdminMeasurementRoutes } from './admin/measurements';
+import { registerAdminOperationsRoutes } from './admin/operations';
+import { appendAuditLog } from '../lib/audit';
 import {
   calculateHaversineDistanceKm,
   DEFAULT_SHOP_LAT,
@@ -379,6 +381,13 @@ adminRouter.get('/dashboard', requirePermission('reports', 'view'), (req: Authen
     .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
     .slice(0, 5);
 
+  const pendingAlterationsCount = (data.alteration_requests || []).filter(
+    (r: any) => r.status && r.status !== 'completed' && r.status !== 'closed'
+  ).length;
+  const newInquiriesCount = (data.contactInquiries || []).filter(
+    (q: any) => q.status === 'new' || q.status === 'in_progress'
+  ).length;
+
   res.json({
     kpis: {
       todayNewOrdersCount,
@@ -389,6 +398,8 @@ adminRouter.get('/dashboard', requirePermission('reports', 'view'), (req: Authen
       totalOrdersCount: activeStandaloneBespoke.length + activeRM.length,
       totalRevenue,
       pendingPaymentsCount,
+      pendingAlterationsCount,
+      newInquiriesCount,
       lowStockFabricsCount,
       lowStockReadyMadeCount,
       totalLowStockCount,
@@ -2075,7 +2086,12 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     smsTemplateConfirmation: 500,
     smsTemplateFabricPicked: 500,
     smsTemplateInStitching: 500,
+    smsTemplateReadyForDelivery: 500,
     smsTemplateOutForDelivery: 500,
+    smsTemplateDelivered: 500,
+    smsTemplateCancelled: 500,
+    smsTemplateAlterationUpdate: 500,
+    brandLogoUrl: 600,
   };
 
   for (const [field, maxLen] of Object.entries(stringFieldMaxLengths)) {
@@ -2375,13 +2391,105 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     };
   }
 
+  if (updates.alterationEnabled !== undefined) {
+    if (typeof updates.alterationEnabled !== 'boolean') {
+      return res.status(400).json({ error: 'alterationEnabled must be a boolean.' });
+    }
+  }
+
+  if (updates.alterationWindowDays !== undefined) {
+    const rawWin = Number(updates.alterationWindowDays);
+    if (!Number.isFinite(rawWin) || rawWin < 0 || rawWin > 30) {
+      return res.status(400).json({ error: 'alterationWindowDays must be a number between 0 and 30.' });
+    }
+    updates.alterationWindowDays = Math.round(rawWin);
+  }
+
+  if (updates.brandLogoUrl !== undefined) {
+    const cleanLogo = String(updates.brandLogoUrl || '').trim();
+    if (cleanLogo) {
+      const isLocalUpload = /^\/uploads\/[a-zA-Z0-9._/-]+$/.test(cleanLogo);
+      let isHttpUrl = false;
+      try {
+        const parsed = new URL(cleanLogo);
+        isHttpUrl = parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      } catch {
+        isHttpUrl = false;
+      }
+      if (!isLocalUpload && !isHttpUrl) {
+        return res.status(400).json({ error: 'Invalid brandLogoUrl. Use an uploaded image or http(s) URL.' });
+      }
+    }
+    updates.brandLogoUrl = cleanLogo;
+  }
+
+  if (updates.socialLinks !== undefined) {
+    if (!updates.socialLinks || typeof updates.socialLinks !== 'object' || Array.isArray(updates.socialLinks)) {
+      return res.status(400).json({ error: 'socialLinks must be an object.' });
+    }
+    const cleanSocial: Record<string, string> = {};
+    for (const key of ['facebook', 'instagram', 'youtube', 'tiktok']) {
+      const val = String(updates.socialLinks[key] || '').trim().slice(0, 300);
+      if (val) {
+        try {
+          const parsed = new URL(val);
+          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            cleanSocial[key] = parsed.toString();
+          }
+        } catch {
+          // Ignore invalid URL strings gracefully
+        }
+      } else {
+        cleanSocial[key] = '';
+      }
+    }
+    updates.socialLinks = cleanSocial;
+  }
+
+  if (updates.policyPages !== undefined) {
+    if (!updates.policyPages || typeof updates.policyPages !== 'object' || Array.isArray(updates.policyPages)) {
+      return res.status(400).json({ error: 'policyPages must be an object.' });
+    }
+    const existingPolicies = existingSettings.policyPages && typeof existingSettings.policyPages === 'object'
+      ? { ...existingSettings.policyPages }
+      : {};
+    for (const pKey of ['about', 'shipping', 'refund', 'privacy', 'terms']) {
+      if (updates.policyPages[pKey] !== undefined) {
+        const entry = updates.policyPages[pKey];
+        if (entry === null) {
+          delete existingPolicies[pKey];
+        } else if (typeof entry === 'object' && !Array.isArray(entry)) {
+          existingPolicies[pKey] = {
+            titleEn: String(entry.titleEn || '').trim().slice(0, 160),
+            titleBn: String(entry.titleBn || '').trim().slice(0, 160),
+            bodyEn: String(entry.bodyEn || '').trim().slice(0, 12000),
+            bodyBn: String(entry.bodyBn || '').trim().slice(0, 12000),
+            updatedAt: new Date().toISOString(),
+          };
+        }
+      }
+    }
+    updates.policyPages = existingPolicies;
+  }
+
   let updatedSettings: any = null;
+  const changedKeys = Object.keys(updates).slice(0, 8);
   db.mutate(data => {
     data.settings = {
       ...data.settings,
       ...updates
     };
     updatedSettings = data.settings;
+    appendAuditLog(data, {
+      category: 'settings',
+      action: 'settings_updated',
+      targetId: 'shop_settings',
+      targetLabel: 'Shop Settings',
+      summary: `Updated shop settings (${changedKeys.join(', ')})`,
+      actorId: req.user?.id,
+      actorName: req.user?.name || req.user?.email,
+      actorRole: req.user?.role,
+    });
   });
 
   res.json({ message: 'Settings saved', settings: updatedSettings });
@@ -2665,9 +2773,14 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
         }
         if (assignedRider !== undefined) {
           order.assignedRider = assignedRider;
+          const matchedStaff = (data.staff || []).find((s: any) => s.name === assignedRider);
           order.assignedDeliveryMan = {
-            ...(order.assignedDeliveryMan || { phone: '01799-112233', vehicleNumber: 'CHATTOGRAM METRO' }),
-            name: assignedRider
+            ...(order.assignedDeliveryMan || {
+              phone: matchedStaff?.phone || data.settings?.hotline || '',
+              vehicleNumber: data.settings?.shopCity || 'Chattogram'
+            }),
+            name: assignedRider,
+            ...(matchedStaff?.phone ? { phone: matchedStaff.phone } : {})
           };
         }
         if (followUpNote && String(followUpNote).trim()) {
@@ -2749,12 +2862,44 @@ adminRouter.get('/production', requirePermission('orders', 'view'), (req: Authen
     s.role === 'Quality Inspector'
   );
 
+  // Build real-time workload breakdown per artisan across active workshop queues
+  const workloadMap: Record<
+    string,
+    { name: string; role: string; phone: string; cutting: number; stitching: number; qc: number; total: number }
+  > = {};
+  for (const a of artisans) {
+    workloadMap[a.name] = {
+      name: a.name,
+      role: a.role,
+      phone: a.phone || '',
+      cutting: 0,
+      stitching: 0,
+      qc: 0,
+      total: 0,
+    };
+  }
+  const bumpWorkload = (name: string | undefined, bucket: 'cutting' | 'stitching' | 'qc') => {
+    const clean = String(name || '').trim();
+    if (!clean) return;
+    if (!workloadMap[clean]) {
+      workloadMap[clean] = { name: clean, role: 'Tailor', phone: '', cutting: 0, stitching: 0, qc: 0, total: 0 };
+    }
+    workloadMap[clean][bucket] += 1;
+    workloadMap[clean].total += 1;
+  };
+  cuttingQueue.forEach((o: any) => bumpWorkload(o.assignedTailor || o.masterTailorName, 'cutting'));
+  stitchingQueue.forEach((o: any) => bumpWorkload(o.assignedTailor || o.masterTailorName, 'stitching'));
+  qcQueue.forEach((o: any) => bumpWorkload(o.assignedInspector || o.assignedTailor || o.masterTailorName, 'qc'));
+
+  const artisanWorkload = Object.values(workloadMap).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
   res.json({
     cuttingQueue,
     stitchingQueue,
     qcQueue,
     readyCount,
-    artisans
+    artisans,
+    artisanWorkload
   });
 });
 
@@ -2958,6 +3103,35 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
   const riders = (data.staff || []).filter(s => s.active !== false && s.role === 'Delivery Rider');
   const shopSettings: Record<string, any> = data.settings || {};
 
+  // Build real-time rider workload across pickups, active deliveries, and open alterations
+  const riderWorkloadMap: Record<
+    string,
+    { name: string; phone: string; pickups: number; deliveries: number; alterations: number; total: number }
+  > = {};
+  for (const r of riders) {
+    riderWorkloadMap[r.name] = { name: r.name, phone: r.phone || '', pickups: 0, deliveries: 0, alterations: 0, total: 0 };
+  }
+  const bumpRider = (name: string | undefined, bucket: 'pickups' | 'deliveries' | 'alterations') => {
+    const clean = String(name || '').trim();
+    if (!clean) return;
+    if (!riderWorkloadMap[clean]) {
+      riderWorkloadMap[clean] = { name: clean, phone: '', pickups: 0, deliveries: 0, alterations: 0, total: 0 };
+    }
+    riderWorkloadMap[clean][bucket] += 1;
+    riderWorkloadMap[clean].total += 1;
+  };
+  (data.pickups || [])
+    .filter((p: any) => p.status !== 'collected' && p.status !== 'completed' && p.status !== 'cancelled')
+    .forEach((p: any) => bumpRider(p.assignedRider || p.assignedStaff, 'pickups'));
+  [...pendingDelivery, ...outForDelivery].forEach((o: any) =>
+    bumpRider(o.assignedRider || o.assignedDeliveryMan?.name, 'deliveries')
+  );
+  (data.alteration_requests || [])
+    .filter((a: any) => a.status && a.status !== 'completed' && a.status !== 'closed')
+    .forEach((a: any) => bumpRider(a.assignedRiderName, 'alterations'));
+
+  const riderWorkload = Object.values(riderWorkloadMap).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
   res.json({
     enrouteDelivery: outForDelivery,
     readyForDelivery: pendingDelivery,
@@ -2966,6 +3140,7 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
     outForDelivery,
     deliveredToday,
     riders,
+    riderWorkload,
     shopLocation: {
       lat: typeof shopSettings.shopLat === 'number' && Number.isFinite(shopSettings.shopLat) ? shopSettings.shopLat : DEFAULT_SHOP_LAT,
       lng: typeof shopSettings.shopLng === 'number' && Number.isFinite(shopSettings.shopLng) ? shopSettings.shopLng : DEFAULT_SHOP_LNG,
@@ -3227,9 +3402,14 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
 
       if (typeof assignedRider === 'string' && assignedRider.trim()) {
         order.assignedRider = assignedRider.trim();
+        const matchedStaff = (data.staff || []).find((s: any) => s.name === assignedRider.trim());
         order.assignedDeliveryMan = {
-          ...(order.assignedDeliveryMan || { phone: '01799-112233', vehicleNumber: 'CHATTOGRAM METRO' }),
+          ...(order.assignedDeliveryMan || {
+            phone: matchedStaff?.phone || data.settings?.hotline || '',
+            vehicleNumber: data.settings?.shopCity || 'Chattogram'
+          }),
           name: assignedRider.trim(),
+          ...(matchedStaff?.phone ? { phone: matchedStaff.phone } : {}),
         };
       }
 
@@ -3643,11 +3823,26 @@ adminRouter.put(
       return res.status(404).json({ error: 'Order payment record not found' });
     }
 
+    db.mutate((data) => {
+      const ordNum = (updatedOrder as any)?.orderNumber || (updatedOrder as any)?.order_number || id;
+      appendAuditLog(data, {
+        category: 'payment',
+        action: 'payment_verified',
+        targetId: String((updatedOrder as any)?.id || id),
+        targetLabel: String(ordNum),
+        summary: `Payment for ${ordNum} updated to ${nextStatus}${cleanTrxId ? ` (TrxID: ${cleanTrxId})` : ''}`,
+        actorId: req.user?.id,
+        actorName: verifiedBy,
+        actorRole: req.user?.role,
+      });
+    });
+
     res.json({ message: 'Payment status updated', order: updatedOrder });
   }
 );
 
-// Mount extracted modular sub-routes for Catalog & Measurements CRUD
+// Mount extracted modular sub-routes for Catalog, Measurements & Operations
 registerAdminCatalogRoutes(adminRouter);
 registerAdminMeasurementRoutes(adminRouter);
+registerAdminOperationsRoutes(adminRouter);
 

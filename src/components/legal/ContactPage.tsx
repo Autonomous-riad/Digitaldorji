@@ -93,17 +93,17 @@ export const ContactPage: React.FC = () => {
       <button
         type="button"
         onClick={() => goBack('/')}
-        className="inline-flex items-center gap-2 text-xs font-semibold text-[#434C5E] hover:text-[#1E2530] mb-6 cursor-pointer min-h-[36px]"
+        className="inline-flex items-center gap-2 text-xs lg:text-[14px] font-semibold text-[#434C5E] hover:text-[#1E2530] mb-6 cursor-pointer min-h-[36px]"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>{canGoBack ? t('Back', 'ফিরে যান') : t('Back to Storefront', 'হোমপেজে ফিরে যান')}</span>
       </button>
 
-      <div className="text-center max-w-2xl mx-auto mb-10">
-        <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#1E2530]">
+      <div className="text-center max-w-2xl lg:max-w-3xl mx-auto mb-10">
+        <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold font-serif-title text-[#1E2530]">
           {t('Contact & Customer Support', 'যোগাযোগ ও কাস্টমার সাপোর্ট')}
         </h1>
-        <p className="text-sm text-[#434C5E] mt-2 leading-relaxed">
+        <p className="text-sm lg:text-base text-[#434C5E] mt-2 lg:mt-3 leading-relaxed">
           {t(
             'Have a question about fabric requirements, custom measurements, order updates, or bulk orders? Send us a message and our shop team will get back to you.',
             'কাপড়ের পরিমাণ, কাস্টম মাপ, অর্ডার আপডেট বা কর্পোরেট অর্ডার সংক্রান্ত যেকোনো তথ্যের জন্য আমাদের বার্তা পাঠান।'
@@ -114,77 +114,77 @@ export const ContactPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8">
         {/* Live Shop Settings Contact Information Card */}
         <div className="lg:col-span-5 space-y-4">
-          <div className="bg-[#FCFBF8] rounded-3xl border border-[#DCE0E6] p-6 shadow-xs space-y-5">
-            <h2 className="text-base sm:text-lg font-bold text-[#1E2530] font-serif-title flex items-center gap-2">
+          <div className="bg-[#FCFBF8] rounded-3xl border border-[#DCE0E6] p-6 lg:p-8 shadow-xs space-y-5 lg:space-y-6">
+            <h2 className="text-base sm:text-lg lg:text-xl font-bold text-[#1E2530] font-serif-title flex items-center gap-2">
               <Building2 className="w-5 h-5 text-[#2C3A52]" />
               <span>{shopName}</span>
             </h2>
 
-            <div className="space-y-4 text-xs text-[#434C5E]">
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center shrink-0">
-                  <MapPin className="w-4 h-4" />
+            <div className="space-y-4 lg:space-y-5 text-xs lg:text-[15px] text-[#434C5E]">
+              <div className="flex items-start gap-3 lg:gap-3.5">
+                <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center shrink-0">
+                  <MapPin className="w-4 h-4 lg:w-5 lg:h-5" />
                 </div>
                 <div>
                   <p className="font-bold text-[#1E2530]">
                     {t('Atelier & Workshop Address:', 'কারখানা ও শপের ঠিকানা:')}
                   </p>
-                  <p className="mt-0.5 leading-relaxed">{shopAddress}</p>
+                  <p className="mt-0.5 leading-relaxed lg:text-[14.5px]">{shopAddress}</p>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center shrink-0">
-                  <Phone className="w-4 h-4" />
+              <div className="flex items-start gap-3 lg:gap-3.5">
+                <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center shrink-0">
+                  <Phone className="w-4 h-4 lg:w-5 lg:h-5" />
                 </div>
                 <div>
                   <p className="font-bold text-[#1E2530]">{t('Phone Hotline:', 'হটলাইন নম্বর:')}</p>
                   <a
                     href={`tel:${shopHotline.replace(/[^+\d]/g, '')}`}
-                    className="text-sm font-bold text-[#2C3A52] font-mono tabular-nums hover:underline block mt-0.5"
+                    className="text-sm lg:text-base font-bold text-[#2C3A52] font-mono tabular-nums hover:underline block mt-0.5"
                   >
                     {shopHotline}
                   </a>
                   {shopWhatsapp !== shopHotline && (
-                    <p className="text-xs text-[#434C5E] font-mono tabular-nums mt-0.5">
+                    <p className="text-xs lg:text-[14px] text-[#434C5E] font-mono tabular-nums mt-0.5">
                       WhatsApp: {shopWhatsapp}
                     </p>
                   )}
                 </div>
               </div>
 
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center shrink-0">
-                  <Mail className="w-4 h-4" />
+              <div className="flex items-start gap-3 lg:gap-3.5">
+                <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center shrink-0">
+                  <Mail className="w-4 h-4 lg:w-5 lg:h-5" />
                 </div>
                 <div>
                   <p className="font-bold text-[#1E2530]">{t('Email Support:', 'ইমেইল সাপোর্ট:')}</p>
                   <a
                     href={`mailto:${shopEmail}`}
-                    className="hover:underline text-[#2C3A52] font-medium block mt-0.5"
+                    className="hover:underline text-[#2C3A52] font-medium block mt-0.5 lg:text-[14.5px]"
                   >
                     {shopEmail}
                   </a>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center shrink-0">
-                  <Clock className="w-4 h-4" />
+              <div className="flex items-start gap-3 lg:gap-3.5">
+                <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center shrink-0">
+                  <Clock className="w-4 h-4 lg:w-5 lg:h-5" />
                 </div>
                 <div>
                   <p className="font-bold text-[#1E2530]">{t('Working Hours:', 'কার্যসময়:')}</p>
                   {shopHours ? (
-                    <p className="mt-0.5 leading-relaxed">{shopHours}</p>
+                    <p className="mt-0.5 leading-relaxed lg:text-[14.5px]">{shopHours}</p>
                   ) : (
                     <>
-                      <p className="mt-0.5">
+                      <p className="mt-0.5 lg:text-[14.5px]">
                         {t(
                           'Saturday – Thursday: 10:00 AM – 10:00 PM',
                           'শনিবার – বৃহস্পতিবার: সকাল ১০টা – রাত ১০টা'
                         )}
                       </p>
-                      <p>
+                      <p className="lg:text-[14.5px]">
                         {t(
                           'Friday: 3:00 PM – 9:00 PM',
                           'শুক্রবার: বিকাল ৩টা – রাত ৯টা'
@@ -200,7 +200,7 @@ export const ContactPage: React.FC = () => {
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 w-full min-h-[46px] py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm transition-colors shadow-xs"
+              className="flex items-center justify-center gap-2 w-full min-h-[46px] py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm lg:text-[15px] transition-colors shadow-xs"
             >
               <MessageSquare className="w-4 h-4" />
               <span>
@@ -212,11 +212,11 @@ export const ContactPage: React.FC = () => {
 
         {/* Real Server-Backed Contact Form */}
         <div className="lg:col-span-7">
-          <div className="bg-[#FCFBF8] rounded-3xl border border-[#DCE0E6] p-6 sm:p-8 shadow-xs">
-            <h2 className="text-base sm:text-lg font-bold text-[#1E2530] font-serif-title mb-1">
+          <div className="bg-[#FCFBF8] rounded-3xl border border-[#DCE0E6] p-6 sm:p-8 lg:p-9 shadow-xs">
+            <h2 className="text-base sm:text-lg lg:text-xl font-bold text-[#1E2530] font-serif-title mb-1 lg:mb-1.5">
               {t('Send a Message to Our Shop Team', 'আমাদের টিমকে বার্তা পাঠান')}
             </h2>
-            <p className="text-xs text-[#434C5E] mb-6">
+            <p className="text-xs lg:text-[14.5px] text-[#434C5E] mb-6">
               {t(
                 'Your inquiry is logged directly with our shop team so we can call or WhatsApp you promptly.',
                 'আপনার বার্তা সরাসরি আমাদের শপ টিমের কাছে পৌঁছাবে এবং দ্রুতই আপনার সাথে যোগাযোগ করা হবে।'
@@ -275,9 +275,9 @@ export const ContactPage: React.FC = () => {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-5">
                   <div>
-                    <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                    <label className="block text-xs lg:text-[14px] font-semibold text-[#1E2530] mb-1 lg:mb-1.5">
                       {t('Your Name *', 'আপনার নাম *')}
                     </label>
                     <input
@@ -287,12 +287,12 @@ export const ContactPage: React.FC = () => {
                       placeholder={t('e.g. Tanvir Ahmed', 'যেমন: তানভীর আহমেদ')}
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm lg:text-[15px] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                    <label className="block text-xs lg:text-[14px] font-semibold text-[#1E2530] mb-1 lg:mb-1.5">
                       {t('Phone Number (01XXXXXXXXX) *', 'মোবাইল নম্বর *')}
                     </label>
                     <input
@@ -301,14 +301,14 @@ export const ContactPage: React.FC = () => {
                       placeholder="01712345678"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm font-mono tabular-nums text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm lg:text-[15px] font-mono tabular-nums text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-5">
                   <div>
-                    <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                    <label className="block text-xs lg:text-[14px] font-semibold text-[#1E2530] mb-1 lg:mb-1.5">
                       {t('Email Address (Optional)', 'ইমেইল এড্রেস (ঐচ্ছিক)')}
                     </label>
                     <input
@@ -316,18 +316,18 @@ export const ContactPage: React.FC = () => {
                       placeholder="name@example.com"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm lg:text-[15px] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                    <label className="block text-xs lg:text-[14px] font-semibold text-[#1E2530] mb-1 lg:mb-1.5">
                       {t('Topic / Garment Type', 'বিষয় বা পোশাকের ধরন')}
                     </label>
                     <select
                       value={formData.subject}
                       onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C5CBD4] bg-white text-sm lg:text-[15px] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     >
                       <option value="Bespoke Order Inquiry">
                         {t('Bespoke Tailoring Inquiry', 'কাস্টম সেলাই সংক্রান্ত তথ্য')}
@@ -349,7 +349,7 @@ export const ContactPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#1E2530] mb-1">
+                  <label className="block text-xs lg:text-[14px] font-semibold text-[#1E2530] mb-1 lg:mb-1.5">
                     {t('Your Message / Requirement Details *', 'আপনার বার্তা বা বিস্তারিত তথ্য *')}
                   </label>
                   <textarea
@@ -362,14 +362,14 @@ export const ContactPage: React.FC = () => {
                     )}
                     value={formData.message}
                     onChange={(e) => setFormData({ ...formData, message: e.target.value })}
-                    className="w-full px-4 py-3 rounded-xl border border-[#C5CBD4] bg-white text-sm text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52] resize-none"
+                    className="w-full px-4 py-3 rounded-xl border border-[#C5CBD4] bg-white text-sm lg:text-[15px] text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52] resize-none"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full min-h-[46px] py-3 rounded-xl bg-[#2C3A52] hover:bg-[#1E2530] disabled:opacity-60 text-[#FCFBF8] font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                  className="w-full min-h-[46px] py-3 rounded-xl bg-[#2C3A52] hover:bg-[#1E2530] disabled:opacity-60 text-[#FCFBF8] font-bold text-sm lg:text-[15.5px] flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
                 >
                   {submitting ? (
                     <>

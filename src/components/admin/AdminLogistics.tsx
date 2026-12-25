@@ -8,7 +8,7 @@ import { toBengaliNumerals } from '../../utils/currency';
 import { AdminPickups } from './AdminPickups';
 import { AdminDelivery } from './AdminDelivery';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
-import { Truck, PackageCheck } from 'lucide-react';
+import { Truck, PackageCheck, Users, AlertTriangle } from 'lucide-react';
 
 type LogisticsTab = 'pickups' | 'delivery';
 
@@ -22,6 +22,18 @@ export const AdminLogistics: React.FC = () => {
 
   const [pendingPickupCount, setPendingPickupCount] = useState<number | null>(null);
   const [pendingDeliveryCount, setPendingDeliveryCount] = useState<number | null>(null);
+  const [riderWorkload, setRiderWorkload] = useState<
+    Array<{
+      id: string;
+      name: string;
+      role: string;
+      pickups: number;
+      deliveries: number;
+      alterations: number;
+      totalActive: number;
+      overloaded: boolean;
+    }>
+  >([]);
 
   const resolveTabFromLocation = (path: string, searchQuery: string): LogisticsTab => {
     const base = path.split('?')[0];
@@ -66,6 +78,9 @@ export const AdminLogistics: React.FC = () => {
         const readyLen = (deliveryRes.readyForDelivery || deliveryRes.pendingDelivery || []).length;
         const enrouteLen = (deliveryRes.enrouteDelivery || deliveryRes.outForDelivery || []).length;
         setPendingDeliveryCount(readyLen + enrouteLen);
+        if (Array.isArray(deliveryRes.riderWorkload)) {
+          setRiderWorkload(deliveryRes.riderWorkload);
+        }
       }
     });
     return () => {
@@ -157,6 +172,68 @@ export const AdminLogistics: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {riderWorkload.length > 0 && (
+        <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#334155] flex items-center gap-1.5">
+              <Users className="w-3.5 h-3.5 text-[#1E293B]" />
+              <span>{t('Rider Workload', 'রাইডার কাজের চাপ')}</span>
+            </h2>
+            <span className="text-[11px] text-[#64748B]">
+              {t('Live active pickups, deliveries & alteration trips', 'সক্রিয় পিকআপ, ডেলিভারি ও অল্টারেশন ট্রিপ')}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {riderWorkload.map((rider) => (
+              <div
+                key={rider.id}
+                className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 ${
+                  rider.overloaded
+                    ? 'bg-amber-50/70 border-amber-300 text-[#0F172A]'
+                    : 'bg-[#F6F4EF] border-[#DCE0E6] text-[#0F172A]'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-bold truncate flex items-center gap-1.5">
+                    <span className="truncate">{rider.name}</span>
+                    {rider.overloaded && (
+                      <AlertTriangle
+                        className="w-3.5 h-3.5 text-amber-600 shrink-0"
+                        aria-label={t('High workload', 'অতিরিক্ত কাজের চাপ')}
+                      />
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[#475569] mt-0.5 tabular-nums flex flex-wrap items-center gap-x-2">
+                    <span>
+                      {t('Pickups', 'পিকআপ')}: <strong className="text-[#0F172A]">{fmtNum(rider.pickups)}</strong>
+                    </span>
+                    <span>
+                      {t('Deliv.', 'ডেলিভারি')}: <strong className="text-[#0F172A]">{fmtNum(rider.deliveries)}</strong>
+                    </span>
+                    {rider.alterations > 0 && (
+                      <span>
+                        {t('Alt.', 'অল্টার')}: <strong className="text-[#0F172A]">{fmtNum(rider.alterations)}</strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div
+                  className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold tabular-nums shrink-0 ${
+                    rider.overloaded
+                      ? 'bg-amber-600 text-white'
+                      : rider.totalActive > 0
+                      ? 'bg-[#1E293B] text-[#FCFBF8]'
+                      : 'bg-[#E4E1DA] text-[#475569]'
+                  }`}
+                >
+                  {fmtNum(rider.totalActive)}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {activeTab === 'pickups' && (
         <AdminPickups embedded onActiveCountChange={handlePickupCountChange} />

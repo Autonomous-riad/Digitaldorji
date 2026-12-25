@@ -557,31 +557,33 @@
    Matching font sizes for English & Bengali with taller line spacing for Bengali script
    ========================================================================= */
 
-/* Safe 12px minimum readability floor for legacy micro classes (including Admin/Staff) */
-.text-\[9px\],
-.text-\[9\.5px\],
-.text-\[10px\],
-.text-\[10\.5px\],
-.text-\[11px\],
-.text-\[11\.5px\] {
-  font-size: 0.75rem !important; /* 12px uniform caption floor */
-  line-height: 1.48 !important;
-}
+/* Safe 12px minimum readability floor for mobile & tablet (< 1024px) — unchanged */
+@media (max-width: 1023px) {
+  .text-\[9px\],
+  .text-\[9\.5px\],
+  .text-\[10px\],
+  .text-\[10\.5px\],
+  .text-\[11px\],
+  .text-\[11\.5px\] {
+    font-size: 0.75rem !important; /* 12px uniform caption floor */
+    line-height: 1.48 !important;
+  }
 
-/* Standard Tailwind text-xs calibrated to true 12px for crisp separation from 14px body */
-.text-xs {
-  font-size: 0.75rem; /* 12px */
-  line-height: 1.48;
-}
+  /* Standard Tailwind text-xs calibrated to true 12px for crisp separation from 14px body */
+  .text-xs {
+    font-size: 0.75rem; /* 12px */
+    line-height: 1.48;
+  }
 
-.text-sm {
-  font-size: 0.875rem; /* 14px */
-  line-height: 1.58;
-}
+  .text-sm {
+    font-size: 0.875rem; /* 14px */
+    line-height: 1.58;
+  }
 
-.text-base {
-  font-size: 1rem; /* 16px */
-  line-height: 1.48;
+  .text-base {
+    font-size: 1rem; /* 16px */
+    line-height: 1.48;
+  }
 }
 
 /* Semantic Storefront Typography Helpers */
@@ -757,58 +759,68 @@ html.lang-bn .text-base {
 
   /* Refined Semantic Desktop Type Scale (EN & BN) */
   .type-page-title {
-    font-size: 1.75rem; /* 28px */
+    font-size: 1.875rem; /* 30px */
     line-height: 1.22;
     letter-spacing: -0.02em;
   }
 
   .type-section-title {
-    font-size: 1.5rem; /* 24px */
+    font-size: 1.625rem; /* 26px */
     line-height: 1.25;
     letter-spacing: -0.018em;
   }
 
   .type-card-title {
-    font-size: 1.0625rem; /* 17px */
-    line-height: 1.34;
+    font-size: 1.125rem; /* 18px */
+    line-height: 1.32;
   }
 
   .type-row-title {
-    font-size: 0.9375rem; /* 15px */
-    line-height: 1.42;
+    font-size: 0.96875rem; /* 15.5px */
+    line-height: 1.44;
   }
 
   .type-body {
-    font-size: 0.9375rem; /* 15px comfortable desktop prose */
+    font-size: 0.96875rem; /* 15.5px comfortable desktop prose */
     line-height: 1.62;
   }
 
   .type-caption {
-    font-size: 0.8125rem; /* 13px crisp desktop metadata */
-    line-height: 1.48;
+    font-size: 0.875rem; /* 14px crisp desktop sublabels & metadata */
+    line-height: 1.5;
   }
 
   .type-kicker {
-    font-size: 0.8125rem; /* 13px */
-    line-height: 1.38;
+    font-size: 0.84375rem; /* 13.5px */
+    line-height: 1.4;
   }
 
   /* -----------------------------------------------------------------------
-     STOREFRONT & CUSTOMER PORTAL DESKTOP CLARITY (15px body • 38–40px controls)
+     STOREFRONT & CUSTOMER PORTAL DESKTOP CLARITY (15.5–16px body • 14px sublabels)
+     Uses Tailwind v4 CSS variables so responsive lg:text-* utilities always win cleanly.
      ----------------------------------------------------------------------- */
   .desktop-storefront-shell {
-    font-size: 0.9375rem; /* 15px */
+    --text-xs: 0.875rem; /* 14px */
+    --text-xs--line-height: 1.52;
+    --text-sm: 0.96875rem; /* 15.5px */
+    --text-sm--line-height: 1.62;
+    --text-base: 1rem; /* 16px */
+    --text-base--line-height: 1.56;
+    font-size: 0.96875rem; /* 15.5px */
     line-height: 1.62;
   }
 
-  .desktop-storefront-shell .text-xs {
-    font-size: 0.8125rem; /* 13px */
+  /* Lift legacy micro-size utilities on desktop storefront without blocking explicit lg:text-* overrides */
+  .desktop-storefront-shell :is(
+    .text-\[9px\],
+    .text-\[9\.5px\],
+    .text-\[10px\],
+    .text-\[10\.5px\],
+    .text-\[11px\],
+    .text-\[11\.5px\]
+  ):not([class*="lg:text-xs"]):not([class*="lg:text-sm"]):not([class*="lg:text-base"]):not([class*="lg:text-lg"]):not([class*="lg:text-xl"]):not([class*="lg:text-2xl"]):not([class*="lg:text-3xl"]):not([class*="lg:text-["]):not([class*="xl:text-["]) {
+    font-size: 0.84375rem; /* 13.5px readable desktop sublabel floor */
     line-height: 1.48;
-  }
-
-  .desktop-storefront-shell .text-sm {
-    font-size: 0.9375rem; /* 15px */
-    line-height: 1.58;
   }
 
   /* Mouse-calibrated control heights on desktop storefront (prevents chunky 44px touch bars) */
@@ -825,21 +837,27 @@ html.lang-bn .text-base {
   }
 
   /* -----------------------------------------------------------------------
-     ADMIN & STAFF PORTALS DESKTOP WORKSPACE (Crisp 14.5px/13px • 36–40px controls)
+     ADMIN & STAFF PORTALS DESKTOP WORKSPACE (Unchanged: 14.5px/13px • 36–40px controls)
      ----------------------------------------------------------------------- */
   .desktop-portal-shell {
+    --text-xs: 0.8125rem; /* 13px */
+    --text-xs--line-height: 1.46;
+    --text-sm: 0.90625rem; /* 14.5px */
+    --text-sm--line-height: 1.54;
     font-size: 0.9375rem; /* 15px base */
     line-height: 1.56;
   }
 
-  .desktop-portal-shell .text-xs {
-    font-size: 0.8125rem; /* 13px sharp operational labels & metadata */
-    line-height: 1.46;
-  }
-
-  .desktop-portal-shell .text-sm {
-    font-size: 0.90625rem; /* 14.5px scannable operational copy & table text */
-    line-height: 1.54;
+  .desktop-portal-shell :is(
+    .text-\[9px\],
+    .text-\[9\.5px\],
+    .text-\[10px\],
+    .text-\[10\.5px\],
+    .text-\[11px\],
+    .text-\[11\.5px\]
+  ) {
+    font-size: 0.75rem !important; /* 12px uniform portal micro floor */
+    line-height: 1.46 !important;
   }
 
   /* Crisp mouse-sized buttons, filters, tabs, and inputs (36px–38px) */
@@ -911,20 +929,21 @@ html.lang-bn .text-base {
   }
 
   /* Bengali Script Desktop Line-Height Harmony (prevents matra clipping in 36–40px controls) */
-  html.lang-bn .desktop-storefront-shell .text-xs,
-  html.lang-bn .desktop-portal-shell .text-xs {
-    line-height: 1.56;
+  html.lang-bn .desktop-storefront-shell {
+    --text-xs--line-height: 1.6;
+    --text-sm--line-height: 1.7;
+    --text-base--line-height: 1.64;
   }
 
-  html.lang-bn .desktop-storefront-shell .text-sm,
-  html.lang-bn .desktop-portal-shell .text-sm {
-    line-height: 1.66;
+  html.lang-bn .desktop-portal-shell {
+    --text-xs--line-height: 1.56;
+    --text-sm--line-height: 1.64;
   }
 
   html.lang-bn .type-page-title,
   html.lang-bn .type-section-title,
   html.lang-bn .type-card-title {
-    line-height: 1.34;
+    line-height: 1.36;
   }
 }
 

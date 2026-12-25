@@ -5,8 +5,16 @@ export const DEFAULT_ORDER_MESSAGE_TEMPLATES = {
     'প্রিয় {customerName}, আপনার সেলাইয়ের কাপড় ডেলিভারি ম্যান সংগ্রহ করেছে (অর্ডার {orderNumber})। ওয়ার্কশপে কাটিং শুরু হচ্ছে।',
   smsTemplateInStitching:
     'প্রিয় {customerName}, আপনার অর্ডার {orderNumber}-এর সেলাই মাস্টার কারিগরের টেবিলে চলমান রয়েছে।',
+  smsTemplateReadyForDelivery:
+    'প্রিয় {customerName}, আপনার পোশাক (অর্ডার {orderNumber}) কোয়ালিটি চেক ও আয়রন শেষে ডেলিভারির জন্য প্রস্তুত। মোট বিল ৳{amount}।',
   smsTemplateOutForDelivery:
     'প্রিয় {customerName}, আপনার তৈরি পোশাক (অর্ডার {orderNumber}) মান যাচাইয়ের পর ডেলিভারির জন্য রওয়ানা হয়েছে।',
+  smsTemplateDelivered:
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} সফলভাবে ডেলিভারি সম্পন্ন হয়েছে! ফিট সংক্রান্ত যেকোনো পরিবর্তনে আমাদের ফ্রি অলটারেশন সুবিধা রয়েছে। ধন্যবাদ!',
+  smsTemplateCancelled:
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} বাতিল করা হয়েছে। কোনো প্রশ্ন থাকলে আমাদের হটলাইনে যোগাযোগ করুন।',
+  smsTemplateAlterationUpdate:
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber}-এর ফ্রি অলটারেশনের সর্বশেষ ধাপ: {stage}। আমাদের সাথে থাকার জন্য ধন্যবাদ।',
 } as const;
 
 export type OrderMessageTemplateKey = keyof typeof DEFAULT_ORDER_MESSAGE_TEMPLATES;
@@ -39,6 +47,7 @@ const STAGE_LABEL_BN: Record<string, string> = {
   delivered: 'ডেলিভারি সম্পন্ন',
   cancelled: 'বাতিল',
   returned: 'ফেরত',
+  alteration: 'ফ্রি অলটারেশন আপডেট',
 };
 
 export function resolveOrderTemplateKeyForStage(stage: string): OrderMessageTemplateKey | null {
@@ -69,8 +78,25 @@ export function resolveOrderTemplateKeyForStage(stage: string): OrderMessageTemp
   ) {
     return 'smsTemplateInStitching';
   }
+  if (
+    normalized === 'ready' ||
+    normalized === 'ready_for_delivery' ||
+    normalized === 'quality_check' ||
+    normalized === 'quality_and_ironing'
+  ) {
+    return 'smsTemplateReadyForDelivery';
+  }
   if (normalized === 'out_for_delivery' || normalized === 'shipped') {
     return 'smsTemplateOutForDelivery';
+  }
+  if (normalized === 'delivered') {
+    return 'smsTemplateDelivered';
+  }
+  if (normalized === 'cancelled' || normalized === 'returned') {
+    return 'smsTemplateCancelled';
+  }
+  if (normalized.startsWith('alteration') || normalized === 'in_alteration') {
+    return 'smsTemplateAlterationUpdate';
   }
   return null;
 }
@@ -107,6 +133,10 @@ export function renderCustomerOrderMessage(
   } else if (normalized === 'delivered') {
     rawTemplate =
       'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} সফলভাবে ডেলিভারি সম্পন্ন হয়েছে। আমাদের সাথে থাকার জন্য ধন্যবাদ!';
+  } else if (normalized === 'cancelled' || normalized === 'returned') {
+    rawTemplate = DEFAULT_ORDER_MESSAGE_TEMPLATES.smsTemplateCancelled;
+  } else if (field === 'smsTemplateReadyForDelivery') {
+    rawTemplate = DEFAULT_ORDER_MESSAGE_TEMPLATES.smsTemplateReadyForDelivery;
   } else if (field === 'smsTemplateConfirmation') {
     rawTemplate =
       'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} সফলভাবে গৃহীত হয়েছে। মোট বিল ৳{amount}। ধন্যবাদ!';

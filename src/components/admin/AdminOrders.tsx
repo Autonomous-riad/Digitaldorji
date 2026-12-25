@@ -39,8 +39,14 @@ import {
   RotateCcw,
   MessageCircle,
   Copy,
-  Check
+  Check,
+  Plus,
+  Download,
+  CheckSquare
 } from 'lucide-react';
+import { AdminManualOrderModal } from './AdminManualOrderModal';
+import { AdminJobSlipPrint } from './AdminJobSlipPrint';
+import { downloadCsvFile } from '../../utils/csvExport';
 import {
   buildWhatsAppOrderUrl,
   OrderMessageTemplateKey,
@@ -191,6 +197,16 @@ export const AdminOrders: React.FC = () => {
   >({});
   const [copiedMsgOrderId, setCopiedMsgOrderId] = useState<string | null>(null);
 
+  // Walk-in manual order modal, Price-free Job Slip modal & Bulk selection state
+  const [showManualOrderModal, setShowManualOrderModal] = useState(false);
+  const [jobSlipOrder, setJobSlipOrder] = useState<any | null>(null);
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [bulkStatus, setBulkStatus] = useState('');
+  const [bulkTailor, setBulkTailor] = useState('');
+  const [bulkRider, setBulkRider] = useState('');
+  const [applyingBulk, setApplyingBulk] = useState(false);
+  const canCreateOrder = user?.role === 'admin' || hasPermission(user, 'orders', 'create');
+
   useEffect(() => {
     let active = true;
     adminApi
@@ -201,7 +217,11 @@ export const AdminOrders: React.FC = () => {
           smsTemplateConfirmation: res.settings.smsTemplateConfirmation,
           smsTemplateFabricPicked: res.settings.smsTemplateFabricPicked,
           smsTemplateInStitching: res.settings.smsTemplateInStitching,
+          smsTemplateReadyForDelivery: res.settings.smsTemplateReadyForDelivery,
           smsTemplateOutForDelivery: res.settings.smsTemplateOutForDelivery,
+          smsTemplateDelivered: res.settings.smsTemplateDelivered,
+          smsTemplateCancelled: res.settings.smsTemplateCancelled,
+          smsTemplateAlterationUpdate: res.settings.smsTemplateAlterationUpdate,
         });
       })
       .catch(() => {
@@ -537,6 +557,85 @@ export const AdminOrders: React.FC = () => {
   const handlePrintSlip = () => {
     if (!selectedOrder) return;
     window.print();
+  };
+
+  const toggleOrderSelection = (orderId: string) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+    );
+  };
+
+  const toggleSelectAllVisible = () => {
+    const visibleIds = orders.map((o) => o.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedOrderIds.includes(id));
+    if (allSelected) {
+      setSelectedOrderIds([]);
+    } else {
+      setSelectedOrderIds(visibleIds);
+    }
+  };
+
+  const handleBulkUpdate = async () => {
+    if (selectedOrderIds.length === 0) return;
+    if (!bulkStatus && !bulkTailor && !bulkRider) {
+      toast.error(
+        t(
+          'Select at least one change (stage, tailor, or rider) to apply.',
+          'আপডেট করতে কমপক্ষে একটি ধাপ, কারিগর বা রাইডার নির্বাচন করুন।'
+        )
+      );
+      return;
+    }
+    setApplyingBulk(true);
+    try {
+      const res = await adminApi.bulkUpdateOrders({
+        orderIds: selectedOrderIds,
+        status: bulkStatus || undefined,
+        assignedTailor: bulkTailor || undefined,
+        assignedRider: bulkRider || undefined
+      });
+      toast.success(
+        t(
+          `Updated ${res.updatedCount} orders successfully`,
+          `${fmtNum(res.updatedCount)}টি অর্ডার সফলভাবে আপডেট হয়েছে`
+        )
+      );
+      setSelectedOrderIds([]);
+      setBulkStatus('');
+      setBulkTailor('');
+      setBulkRider('');
+      await fetchOrders();
+    } catch (err: any) {
+      toast.error(err?.message || t('Bulk update failed', 'বাল্ক আপডেট করা যায়নি'));
+    } finally {
+      setApplyingBulk(false);
+    }
+  };
+
+  const handleExportOrdersCsv = () => {
+    if (orders.length === 0) {
+      toast.info(t('No orders to export', 'এক্সপোর্ট করার মতো কোনো অর্ডার নেই'));
+      return;
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    downloadCsvFile(`digital-dorji-orders-${today}.csv`, orders, [
+      { header: 'Order Number', value: (o) => o.orderNumber },
+      { header: 'Order Date', value: (o) => (o.createdAt ? new Date(o.createdAt).toLocaleString('en-GB') : '') },
+      { header: 'Order Type', value: (o) => o.orderType || 'custom_own_fabric' },
+      { header: 'Customer Name', value: (o) => o.customerName },
+      { header: 'Phone', value: (o) => o.customerPhone },
+      { header: 'Garment / Item', value: (o) => o.garment?.nameEn || o.garment?.nameBn || '' },
+      { header: 'Stage', value: (o) => o.currentStage || o.status || '' },
+      { header: 'Urgency', value: (o) => o.urgency || 'standard' },
+      { header: 'Assigned Tailor', value: (o) => o.assignedTailor || '' },
+      { header: 'Assigned Rider', value: (o) => o.assignedRider || '' },
+      { header: 'Grand Total (BDT)', value: (o) => Number(o.grandTotal ?? o.total ?? 0) },
+      { header: 'Paid (BDT)', value: (o) => getPaymentAmounts(o).paid },
+      { header: 'Due (BDT)', value: (o) => getPaymentAmounts(o).due },
+      { header: 'Payment Method', value: (o) => o.paymentMethod || 'cod' },
+      { header: 'Payment Status', value: (o) => o.paymentStatus || 'pending' }
+    ]);
+    toast.success(t(`Exported ${orders.length} orders to CSV`, `${fmtNum(orders.length)}টি অর্ডার CSV ফাইল হিসেবে ডাউনলোড হয়েছে`));
   };
 
   const allPipelineStages = [
@@ -1508,12 +1607,30 @@ export const AdminOrders: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {!canFollowUp && (
             <span className="px-3 py-1.5 bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] rounded-xl text-xs font-semibold">
               {t('View Only', 'শুধুমাত্র দেখার অনুমতি')}
             </span>
           )}
+          {canCreateOrder && (
+            <button
+              type="button"
+              onClick={() => setShowManualOrderModal(true)}
+              className="min-h-[42px] lg:min-h-[36px] px-3.5 py-2 lg:py-1.5 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{t('New Walk-In Order', 'নতুন ওয়াক-ইন অর্ডার')}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleExportOrdersCsv}
+            className="min-h-[42px] lg:min-h-[36px] px-3.5 py-2 lg:py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>{t('Export CSV', 'CSV ডাউনলোড')}</span>
+          </button>
           <button
             type="button"
             onClick={() => fetchOrders()}
@@ -1679,13 +1796,91 @@ export const AdminOrders: React.FC = () => {
         )}
       </div>
 
+      {/* Bulk Actions Bar (appears when 1+ orders selected) */}
+      {canFollowUp && selectedOrderIds.length > 0 && (
+        <div className="bg-[#1E293B] text-[#FCFBF8] rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-md">
+          <div className="flex items-center gap-2 text-xs font-semibold">
+            <CheckSquare className="w-4 h-4 text-amber-300 shrink-0" />
+            <span>
+              {fmtNum(selectedOrderIds.length)} {t('orders selected', 'টি অর্ডার নির্বাচিত')}
+            </span>
+            <button
+              type="button"
+              onClick={() => setSelectedOrderIds([])}
+              className="ml-2 underline text-[#CBD5E1] hover:text-white cursor-pointer"
+            >
+              {t('Clear', 'মুছুন')}
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <select
+              value={bulkStatus}
+              onChange={(e) => setBulkStatus(e.target.value)}
+              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FCFBF8] text-[#0F172A] font-medium"
+            >
+              <option value="">{t('Change Stage...', 'ধাপ পরিবর্তন...')}</option>
+              {allPipelineStages
+                .filter((s) => s.key !== 'all')
+                .map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {t(s.labelEn, s.labelBn)}
+                  </option>
+                ))}
+            </select>
+            <select
+              value={bulkTailor}
+              onChange={(e) => setBulkTailor(e.target.value)}
+              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FCFBF8] text-[#0F172A] font-medium"
+            >
+              <option value="">{t('Assign Tailor...', 'কারিগর নিয়োগ...')}</option>
+              {tailorsList.map((st) => (
+                <option key={st.id} value={st.name}>
+                  {st.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={bulkRider}
+              onChange={(e) => setBulkRider(e.target.value)}
+              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FCFBF8] text-[#0F172A] font-medium"
+            >
+              <option value="">{t('Assign Rider...', 'রাইডার নিয়োগ...')}</option>
+              {ridersList.map((st) => (
+                <option key={st.id} value={st.name}>
+                  {st.name}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={applyingBulk}
+              onClick={handleBulkUpdate}
+              className="min-h-[36px] px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0F172A] font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              {applyingBulk ? t('Applying...', 'আপডেট হচ্ছে...') : t('Apply Bulk Update', 'একসাথে আপডেট করুন')}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Grid: Orders List + Desktop Inspector Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 xl:col-span-8 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden min-w-0">
           <div className="px-4 py-3 border-b border-[#DCE0E6] flex items-center justify-between text-xs lg:text-[13px] font-semibold text-[#334155] bg-[#F6F4EF]">
-            <span>
-              {fmtNum(orders.length)} {t('Orders Found', 'টি অর্ডার পাওয়া গেছে')}
-            </span>
+            <div className="flex items-center gap-2.5">
+              {canFollowUp && orders.length > 0 && (
+                <input
+                  type="checkbox"
+                  checked={orders.length > 0 && orders.every((o) => selectedOrderIds.includes(o.id))}
+                  onChange={toggleSelectAllVisible}
+                  aria-label={t('Select all visible orders', 'সব অর্ডার নির্বাচন করুন')}
+                  className="w-4 h-4 accent-[#1E293B] rounded cursor-pointer"
+                />
+              )}
+              <span>
+                {fmtNum(orders.length)} {t('Orders Found', 'টি অর্ডার পাওয়া গেছে')}
+              </span>
+            </div>
             <span className="text-[11px] text-[#475569] lg:hidden">
               {t('Tap an order to inspect', 'বিস্তারিত দেখতে অর্ডারে ট্যাপ করুন')}
             </span>
@@ -1708,6 +1903,7 @@ export const AdminOrders: React.FC = () => {
             ) : (
               orders.map((order) => {
                 const isSelected = selectedOrder?.id === order.id;
+                const isChecked = selectedOrderIds.includes(order.id);
                 const stageMeta = getStageMeta(order.currentStage || order.status || 'pickup_scheduled');
                 const garmentName = isBn
                   ? order.garment?.nameBn || order.garment?.nameEn || 'কাস্টম পোশাক'
@@ -1731,6 +1927,16 @@ export const AdminOrders: React.FC = () => {
                   >
                     <div className="space-y-1 min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap text-xs">
+                        {canFollowUp && (
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={() => toggleOrderSelection(order.id)}
+                            aria-label={order.orderNumber}
+                            className="w-4 h-4 accent-[#1E293B] rounded cursor-pointer shrink-0"
+                          />
+                        )}
                         <span className="font-mono font-bold text-[#1E293B]">{order.orderNumber}</span>
                         <span className="text-[#94A3B8]">·</span>
                         <span className="text-[#475569] font-medium">{getOrderTypeLabel(order.orderType)}</span>
@@ -1794,14 +2000,27 @@ export const AdminOrders: React.FC = () => {
                     {selectedOrder.orderNumber}
                   </h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={handlePrintSlip}
-                  className="min-h-[40px] px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>{t('Print Slip', 'স্লিপ প্রিন্ট')}</span>
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!(selectedOrder.isReadyMade || selectedOrder.orderType === 'ready_made') && (
+                    <button
+                      type="button"
+                      onClick={() => setJobSlipOrder(selectedOrder)}
+                      className="min-h-[38px] px-3 py-1.5 bg-[#EFECE6] hover:bg-[#DCE0E6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                      title={t('Workshop Tailor Job Slip (No Prices)', 'মূল্যবিহীন দর্জি জব স্লিপ')}
+                    >
+                      <Scissors className="w-3.5 h-3.5" />
+                      <span>{t('Job Slip', 'জব স্লিপ')}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handlePrintSlip}
+                    className="min-h-[38px] px-3 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>{t('Invoice', 'ইনভয়েস')}</span>
+                  </button>
+                </div>
               </div>
               {renderOrderInspectorBody(selectedOrder)}
             </div>
@@ -1836,6 +2055,16 @@ export const AdminOrders: React.FC = () => {
                   </h3>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
+                  {!(selectedOrder.isReadyMade || selectedOrder.orderType === 'ready_made') && (
+                    <button
+                      type="button"
+                      onClick={() => setJobSlipOrder(selectedOrder)}
+                      className="min-h-[40px] px-2.5 py-2 bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Scissors className="w-3.5 h-3.5" />
+                      <span>{t('Job Slip', 'জব স্লিপ')}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handlePrintSlip}
@@ -2109,6 +2338,26 @@ export const AdminOrders: React.FC = () => {
             })()}
           </div>
         </ViewportPortal>
+      )}
+
+      {/* Walk-In / Phone Manual Order Creator Modal */}
+      {showManualOrderModal && (
+        <AdminManualOrderModal
+          staffList={staffList}
+          onClose={() => setShowManualOrderModal(false)}
+          onOrderCreated={(newOrder) => {
+            setOrders((prev) => [newOrder, ...prev]);
+            setSelectedOrder(newOrder);
+          }}
+        />
+      )}
+
+      {/* Price-Free Workshop Tailor Job Slip Modal */}
+      {jobSlipOrder && (
+        <AdminJobSlipPrint
+          order={jobSlipOrder}
+          onClose={() => setJobSlipOrder(null)}
+        />
       )}
     </div>
   );

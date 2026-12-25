@@ -29,7 +29,8 @@ import {
   CreditCard,
   ArrowRight,
   PanelLeftClose,
-  PanelLeftOpen
+  PanelLeftOpen,
+  MessageSquare
 } from 'lucide-react';
 
 interface AdminNavItem {
@@ -112,7 +113,9 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         const ordersQueue =
           (Number(k.pendingPickupsCount) || 0) +
           (Number(k.ordersInTailoringCount) || 0) +
-          (Number(k.readyForDeliveryCount) || 0);
+          (Number(k.readyForDeliveryCount) || 0) +
+          (Number(k.pendingAlterationsCount) || 0) +
+          (Number(k.newInquiriesCount) || 0);
         const lowStock =
           Number(k.totalLowStockCount) ||
           (Number(k.lowStockFabricsCount) || 0) + (Number(k.lowStockReadyMadeCount) || 0);
@@ -157,6 +160,8 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
         '/admin/logistics',
         '/admin/pickups',
         '/admin/delivery',
+        '/admin/alterations',
+        '/admin/inquiries',
         '/admin/customers',
         '/admin/measurements'
       ],
@@ -607,6 +612,18 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                       show: canAccessRoute(user, '/admin/logistics')
                     },
                     {
+                      label: t('Alterations', 'অলটারেশন'),
+                      path: '/admin/alterations',
+                      icon: Scissors,
+                      show: canAccessRoute(user, '/admin/alterations')
+                    },
+                    {
+                      label: t('Customer Inquiries', 'গ্রাহকের বার্তা'),
+                      path: '/admin/inquiries',
+                      icon: MessageSquare,
+                      show: canAccessRoute(user, '/admin/inquiries')
+                    },
+                    {
                       label: t('Customers & Sizing', 'গ্রাহক ও মাপের ভল্ট'),
                       path: '/admin/customers',
                       icon: Users,
@@ -751,6 +768,16 @@ export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children 
                         label: t('Pickups', 'পিকআপ'),
                         path: '/admin/logistics?tab=pickups',
                         show: canAccessRoute(user, '/admin/logistics')
+                      },
+                      {
+                        label: t('Alterations', 'অলটারেশন'),
+                        path: '/admin/alterations',
+                        show: canAccessRoute(user, '/admin/alterations')
+                      },
+                      {
+                        label: t('Inquiries', 'গ্রাহকের বার্তা'),
+                        path: '/admin/inquiries',
+                        show: canAccessRoute(user, '/admin/inquiries')
                       },
                       {
                         label: t('Verify Payments', 'পেমেন্ট যাচাই'),

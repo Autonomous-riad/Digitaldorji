@@ -120,12 +120,14 @@ export interface AlterationRequest {
 export interface AlterationEligibility {
   eligible: boolean;
   reasonCode?:
+    | 'SERVICE_DISABLED'
     | 'NOT_TAILORING'
     | 'NOT_DELIVERED'
     | 'WINDOW_EXPIRED'
     | 'ACTIVE_REQUEST_EXISTS'
     | 'NO_DELIVERY_DATE';
   daysRemaining: number;
+  windowDays?: number;
   deliveredAt: string | null;
   expiresAt: string | null;
   activeRequest: AlterationRequest | null;
@@ -178,24 +180,46 @@ export function isAlterationActive(status?: string): boolean {
 }
 
 /**
- * Shared frontend + backend eligibility engine for 7-day free alteration requests.
- * Strictly custom tailoring orders only, delivered, within 7 full days, no open duplicate ticket.
+ * Shared frontend + backend eligibility engine for free alteration requests.
+ * Strictly custom tailoring orders only, delivered, within configured days (default 7), no open duplicate ticket.
  */
 export function evaluateAlterationEligibility(
   order: any,
   existingRequests: AlterationRequest[] = [],
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  options?: { windowDays?: number; enabled?: boolean }
 ): AlterationEligibility {
+  const windowDays =
+    typeof options?.windowDays === 'number' && Number.isFinite(options.windowDays)
+      ? Math.max(0, Math.min(30, Math.round(options.windowDays)))
+      : ALTERATION_WINDOW_DAYS;
+  const serviceEnabled = options?.enabled !== false && windowDays > 0;
+
+  if (!serviceEnabled) {
+    return {
+      eligible: false,
+      reasonCode: 'SERVICE_DISABLED',
+      daysRemaining: 0,
+      windowDays,
+      deliveredAt: null,
+      expiresAt: null,
+      activeRequest: null,
+      messageEn: 'Online free alteration requests are currently paused. Please contact our shop hotline.',
+      messageBn: 'অনলাইন ফ্রি অলটারেশন আবেদন সাময়িকভাবে বন্ধ রয়েছে। অনুগ্রহ করে দোকানের হটলাইনে যোগাযোগ করুন।',
+    };
+  }
+
   if (!isCustomTailoringOrder(order)) {
     return {
       eligible: false,
       reasonCode: 'NOT_TAILORING',
       daysRemaining: 0,
+      windowDays,
       deliveredAt: null,
       expiresAt: null,
       activeRequest: null,
-      messageEn: '7-day free alteration applies to custom tailoring orders only.',
-      messageBn: '৭ দিনের ফ্রি অলটারেশন শুধুমাত্র কাস্টম সেলাই অর্ডারের জন্য প্রযোজ্য।',
+      messageEn: `${windowDays}-day free alteration applies to custom tailoring orders only.`,
+      messageBn: `${windowDays} দিনের ফ্রি অলটারেশন শুধুমাত্র কাস্টম সেলাই অর্ডারের জন্য প্রযোজ্য।`,
     };
   }
 
@@ -206,6 +230,7 @@ export function evaluateAlterationEligibility(
       eligible: false,
       reasonCode: 'NOT_DELIVERED',
       daysRemaining: 0,
+      windowDays,
       deliveredAt: null,
       expiresAt: null,
       activeRequest: null,
@@ -228,6 +253,7 @@ export function evaluateAlterationEligibility(
       eligible: false,
       reasonCode: 'NO_DELIVERY_DATE',
       daysRemaining: 0,
+      windowDays,
       deliveredAt: null,
       expiresAt: null,
       activeRequest,
@@ -236,21 +262,22 @@ export function evaluateAlterationEligibility(
     };
   }
 
-  const expiresMs = deliveredMs + ALTERATION_WINDOW_MS;
+  const effectiveWindowMs = windowDays * 24 * 60 * 60 * 1000;
+  const expiresMs = deliveredMs + effectiveWindowMs;
   const expiresAt = new Date(expiresMs).toISOString();
   const remainingMs = expiresMs - nowMs;
-  const daysRemaining = remainingMs > 0 ? Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000))) : 0;
 
   if (activeRequest) {
     return {
       eligible: false,
       reasonCode: 'ACTIVE_REQUEST_EXISTS',
-      daysRemaining,
+      daysRemaining: Math.max(0, Math.ceil(remainingMs / (24 * 60 * 60 * 1000))),
+      windowDays,
       deliveredAt,
       expiresAt,
       activeRequest,
-      messageEn: `Alteration request ${activeRequest.ticketNumber} is currently active.`,
-      messageBn: `অলটারেশন আবেদন ${activeRequest.ticketNumber} বর্তমানে চলমান আছে।`,
+      messageEn: `An alteration request (${activeRequest.ticketNumber}) is already in progress for this order.`,
+      messageBn: `এই অর্ডারের জন্য একটি অলটারেশন আবেদন (${activeRequest.ticketNumber}) ইতিমধ্যেই চলমান রয়েছে।`,
     };
   }
 
@@ -259,17 +286,20 @@ export function evaluateAlterationEligibility(
       eligible: false,
       reasonCode: 'WINDOW_EXPIRED',
       daysRemaining: 0,
+      windowDays,
       deliveredAt,
       expiresAt,
       activeRequest: null,
-      messageEn: 'The 7-day free alteration window has ended. Message us on WhatsApp for paid adjustments.',
-      messageBn: '৭ দিনের ফ্রি অলটারেশনের সময় শেষ হয়েছে। প্রয়োজনীয় সমন্বয়ের জন্য হোয়াটসঅ্যাপে যোগাযোগ করুন।',
+      messageEn: `The ${windowDays}-day free alteration window for this order has ended. You can still message us on WhatsApp for paid fitting support.`,
+      messageBn: `এই অর্ডারের ${windowDays} দিনের ফ্রি অলটারেশনের সময়সীমা শেষ হয়ে গেছে। ফিটিং সহায়তার জন্য হোয়াটসঅ্যাপে যোগাযোগ করতে পারেন।`,
     };
   }
 
+  const daysRemaining = Math.max(1, Math.ceil(remainingMs / (24 * 60 * 60 * 1000)));
   return {
     eligible: true,
     daysRemaining,
+    windowDays,
     deliveredAt,
     expiresAt,
     activeRequest: null,

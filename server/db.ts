@@ -99,6 +99,23 @@ export interface FreePickupZone {
   approxDistanceKm?: number;
 }
 
+export interface SocialLinksConfig {
+  facebook?: string;
+  instagram?: string;
+  youtube?: string;
+  tiktok?: string;
+}
+
+export interface PolicyPageOverride {
+  titleEn?: string;
+  titleBn?: string;
+  bodyEn?: string;
+  bodyBn?: string;
+  updatedAt?: string;
+}
+
+export type PolicyPageKey = 'about' | 'shipping' | 'refund' | 'privacy' | 'terms';
+
 export interface ShopSettings {
   shopName: string;
   hotline: string;
@@ -124,6 +141,8 @@ export interface ShopSettings {
   localPickupFee?: number;
   chattogramCityDeliveryFee?: number;
   nationwideCourierFee?: number;
+  alterationEnabled?: boolean;
+  alterationWindowDays?: number;
   activeZones: string[];
   freePickupZones?: FreePickupZone[];
   codAllowedDistricts?: string[];
@@ -141,7 +160,14 @@ export interface ShopSettings {
   smsTemplateConfirmation?: string;
   smsTemplateFabricPicked?: string;
   smsTemplateInStitching?: string;
+  smsTemplateReadyForDelivery?: string;
   smsTemplateOutForDelivery?: string;
+  smsTemplateDelivered?: string;
+  smsTemplateCancelled?: string;
+  smsTemplateAlterationUpdate?: string;
+  brandLogoUrl?: string;
+  socialLinks?: SocialLinksConfig;
+  policyPages?: Partial<Record<PolicyPageKey, PolicyPageOverride>>;
   homepageCustomization?: any;
 }
 
@@ -314,8 +340,25 @@ export interface ContactInquiry {
   email?: string;
   subject: string;
   message: string;
-  status: 'new' | 'replied' | 'closed';
+  status: 'new' | 'in_progress' | 'replied' | 'resolved' | 'closed';
+  adminNote?: string;
+  repliedBy?: string;
   createdAt: string;
+  updatedAt?: string;
+}
+
+export interface AuditLogEntry {
+  id: string;
+  category: 'order' | 'payment' | 'settings' | 'staff' | 'catalog' | 'inquiry' | 'alteration';
+  action: string;
+  targetId: string;
+  targetLabel: string;
+  summary: string;
+  actorId: string;
+  actorName: string;
+  actorRole: string;
+  timestamp: string;
+  meta?: Record<string, any>;
 }
 
 export interface DatabaseSchema {
@@ -330,6 +373,7 @@ export interface DatabaseSchema {
   sessions?: any[];
   expenses?: Expense[];
   contactInquiries?: ContactInquiry[];
+  auditLogs?: AuditLogEntry[];
 
   // 12 Core Relational Tables
   customers: Customer[];
@@ -479,10 +523,21 @@ const INITIAL_DB: DatabaseSchema = {
     mapsQuotaEnabled: true,
     mapsDailyGlobalLimit: 300,
     mapsDailyPerUserLimit: 7,
+    alterationEnabled: true,
+    alterationWindowDays: 7,
+    brandLogoUrl: '',
+    socialLinks: {
+      facebook: '',
+      instagram: '',
+      youtube: '',
+      tiktok: '',
+    },
+    policyPages: {},
   },
   orders: [],
   savedMeasurements: [],
   pickups: [],
+  auditLogs: [],
 
   // ==============================================================
   // 12 CORE RELATIONAL TABLES (CLEAN PRODUCTION INITIAL STATE)
@@ -828,8 +883,24 @@ class Database {
           if (typeof merged.settings.mapsDailyPerUserLimit !== 'number' || !Number.isFinite(merged.settings.mapsDailyPerUserLimit)) {
             merged.settings.mapsDailyPerUserLimit = 7;
           }
+          if (typeof merged.settings.expressDays !== 'number') merged.settings.expressDays = 2;
+          if (typeof merged.settings.urgentDays !== 'number') merged.settings.urgentDays = 1;
+          if (typeof merged.settings.urgentFee !== 'number') merged.settings.urgentFee = 500;
+          if (typeof merged.settings.alterationEnabled !== 'boolean') merged.settings.alterationEnabled = true;
+          if (typeof merged.settings.alterationWindowDays !== 'number' || !Number.isFinite(merged.settings.alterationWindowDays)) {
+            merged.settings.alterationWindowDays = 7;
+          }
+          if (!merged.settings.socialLinks || typeof merged.settings.socialLinks !== 'object') {
+            merged.settings.socialLinks = { facebook: '', instagram: '', youtube: '', tiktok: '' };
+          }
+          if (!merged.settings.policyPages || typeof merged.settings.policyPages !== 'object') {
+            merged.settings.policyPages = {};
+          }
           merged.settings.shopFabricAdvanceEnabled = resolvedAdvRules.shopFabric.enabled;
           merged.settings.shopFabricAdvancePercent = resolvedAdvRules.shopFabric.percent;
+        }
+        if (!Array.isArray(merged.auditLogs)) {
+          merged.auditLogs = [];
         }
 
         // Backfill numeric stockGaz, lowStockThresholdGaz, and primary gender on fabrics_catalog

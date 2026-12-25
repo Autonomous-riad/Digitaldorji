@@ -850,7 +850,7 @@ export const FabricCatalog: React.FC = () => {
               role="tab"
               aria-selected={selectedGender === 'all'}
               aria-label={t('All fabrics', 'সব কাপড়')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-3.5 py-0.5 lg:h-8 rounded-md text-[11px] sm:text-xs lg:text-[13.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-4 py-0.5 lg:h-9 rounded-md text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                 selectedGender === 'all'
                   ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                   : 'text-purple-950 hover:text-purple-900'
@@ -858,7 +858,7 @@ export const FabricCatalog: React.FC = () => {
             >
               <span className="whitespace-nowrap">{t('All', 'সব')}</span>
               <span
-                className={`text-[10px] lg:text-[11px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                className={`text-[10px] lg:text-[12.5px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                   selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                 }`}
               >
@@ -873,16 +873,16 @@ export const FabricCatalog: React.FC = () => {
                 role="tab"
                 aria-selected={selectedGender === 'men'}
                 aria-label={t("Men's fabrics", 'পুরুষদের কাপড়')}
-                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-3.5 py-0.5 lg:h-8 rounded-md text-[11px] sm:text-xs lg:text-[13.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-4 py-0.5 lg:h-9 rounded-md text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                   selectedGender === 'men'
                     ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                     : 'text-purple-950 hover:text-purple-900'
                 }`}
               >
-                <User className={`w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
+                <User className={`w-3 h-3 lg:w-4 lg:h-4 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
                 <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
                 <span
-                  className={`text-[10px] lg:text-[11px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                  className={`text-[10px] lg:text-[12.5px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                     selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                   }`}
                 >
@@ -898,20 +898,20 @@ export const FabricCatalog: React.FC = () => {
                 role="tab"
                 aria-selected={selectedGender === 'women'}
                 aria-label={t("Women's fabrics", 'নারীদের কাপড়')}
-                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-3.5 py-0.5 lg:h-8 rounded-md text-[11px] sm:text-xs lg:text-[13.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-4 py-0.5 lg:h-9 rounded-md text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                   selectedGender === 'women'
                     ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                     : 'text-purple-950 hover:text-purple-900'
                 }`}
               >
                 <Heart
-                  className={`w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0 hidden sm:inline ${
+                  className={`w-3 h-3 lg:w-4 lg:h-4 shrink-0 hidden sm:inline ${
                     selectedGender === 'women' ? 'fill-cream-50 text-cream-50' : 'text-purple-950'
                   }`}
                 />
                 <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
                 <span
-                  className={`text-[10px] lg:text-[11px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                  className={`text-[10px] lg:text-[12.5px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                     selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                   }`}
                 >
@@ -927,16 +927,16 @@ export const FabricCatalog: React.FC = () => {
                 role="tab"
                 aria-selected={selectedGender === 'kids'}
                 aria-label={t("Kids' fabrics", 'ছোটদের কাপড়')}
-                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-3.5 py-0.5 lg:h-8 rounded-md text-[11px] sm:text-xs lg:text-[13.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-4 py-0.5 lg:h-9 rounded-md text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-purple-950/20 ${
                   selectedGender === 'kids'
                     ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                     : 'text-purple-950 hover:text-purple-900'
                 }`}
               >
-                <Baby className={`w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0 hidden sm:inline ${selectedGender === 'kids' ? 'text-cream-50' : 'text-purple-950'}`} />
+                <Baby className={`w-3 h-3 lg:w-4 lg:h-4 shrink-0 hidden sm:inline ${selectedGender === 'kids' ? 'text-cream-50' : 'text-purple-950'}`} />
                 <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
                 <span
-                  className={`text-[10px] lg:text-[11px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+                  className={`text-[10px] lg:text-[12.5px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                     selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
                   }`}
                 >
@@ -959,7 +959,7 @@ export const FabricCatalog: React.FC = () => {
                   'Search Giza Cotton, Linen, Silk, Color, Pattern, SKU...',
                   'গিজা কটন, লিনেন, সিল্ক, রঙ, প্যাটার্ন বা SKU খুঁজুন...'
                 )}
-                className="w-full h-7 lg:h-9 pl-7 lg:pl-8 pr-7 py-0.5 text-xs lg:text-[13.5px] rounded-lg border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
+                className="w-full h-7 lg:h-9 pl-7 lg:pl-8 pr-7 py-0.5 text-xs lg:text-[14px] rounded-lg border border-cream-300 bg-cream-100/50 text-purple-950 placeholder:text-purple-950/50 focus:bg-cream-50 focus:outline-none focus:ring-2 focus:ring-purple-950/20 focus:border-purple-800 transition-colors"
               />
               {searchQuery && (
                 <button
@@ -980,7 +980,7 @@ export const FabricCatalog: React.FC = () => {
                 aria-label={t('Sort fabrics', 'কাপড় সাজান')}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as FabricSortBy)}
-                className="w-full min-w-0 h-7 lg:h-9 pl-6 lg:pl-8 pr-1.5 lg:pr-3 py-0.5 text-[11px] sm:text-xs lg:text-[13px] font-semibold rounded-lg border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors truncate"
+                className="w-full min-w-0 h-7 lg:h-9 pl-6 lg:pl-8 pr-1.5 lg:pr-3 py-0.5 text-[11px] sm:text-xs lg:text-[14px] font-semibold rounded-lg border border-cream-300 bg-cream-200 hover:bg-cream-300 text-purple-950 focus:outline-none focus:ring-2 focus:ring-purple-950/20 cursor-pointer transition-colors truncate"
               >
                 <option value="featured">{t('Featured', 'জনপ্রিয়')}</option>
                 <option value="price_low">{t('Price/Gaz: Low to High', 'দাম: কম থেকে বেশি')}</option>
@@ -994,7 +994,7 @@ export const FabricCatalog: React.FC = () => {
               type="button"
               onClick={() => setOnlyInStock((prev) => !prev)}
               aria-pressed={onlyInStock}
-              className={`h-7 lg:h-9 w-full sm:w-auto px-2 lg:px-3 py-0.5 text-[11px] sm:text-xs lg:text-[13px] leading-tight font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 lg:gap-1.5 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
+              className={`h-7 lg:h-9 w-full sm:w-auto px-2 lg:px-3 py-0.5 text-[11px] sm:text-xs lg:text-[14px] leading-tight font-semibold rounded-lg border transition-all flex items-center justify-center gap-1 lg:gap-1.5 cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 onlyInStock
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 shadow-2xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
@@ -1010,7 +1010,7 @@ export const FabricCatalog: React.FC = () => {
               type="button"
               onClick={() => setIsFilterPanelOpen((prev) => !prev)}
               aria-expanded={isFilterPanelOpen}
-              className={`h-7 lg:h-9 w-full sm:w-auto flex items-center justify-center gap-1 lg:gap-1.5 px-2 lg:px-3 py-0.5 rounded-lg text-[11px] sm:text-xs lg:text-[13px] leading-tight font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
+              className={`h-7 lg:h-9 w-full sm:w-auto flex items-center justify-center gap-1 lg:gap-1.5 px-2 lg:px-3 py-0.5 rounded-lg text-[11px] sm:text-xs lg:text-[14px] leading-tight font-semibold border transition-all cursor-pointer whitespace-nowrap min-w-0 sm:shrink-0 ${
                 isFilterPanelOpen || drawerActiveFiltersCount > 0
                   ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
@@ -1021,7 +1021,7 @@ export const FabricCatalog: React.FC = () => {
               <span className="sm:hidden truncate">{t('Filters', 'ফিল্টার')}</span>
               <span className="hidden sm:inline">{t('More Filters', 'আরো ফিল্টার')}</span>
               {drawerActiveFiltersCount > 0 && (
-                <span className="px-1 lg:px-1.5 py-0.5 rounded-full text-[10px] lg:text-[11px] bg-amber-400 text-purple-950 font-bold shrink-0 tabular-nums leading-none">
+                <span className="px-1 lg:px-1.5 py-0.5 rounded-full text-[10px] lg:text-[12px] bg-amber-400 text-purple-950 font-bold shrink-0 tabular-nums leading-none">
                   {drawerActiveFiltersCount}
                 </span>
               )}

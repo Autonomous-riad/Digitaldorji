@@ -97,10 +97,10 @@ export const Footer: React.FC<FooterProps> = ({
               onClick={() => !previewMode && navigate('/')}
               className="flex items-center gap-2.5 lg:gap-3 text-left group cursor-pointer focus:outline-none"
             >
-              {fCfg.logoImageUrl ? (
+              {(shopSettings?.brandLogoUrl?.trim() || fCfg.logoImageUrl) ? (
                 <img
-                  src={fCfg.logoImageUrl}
-                  alt={fCfg.brandTitle}
+                  src={shopSettings?.brandLogoUrl?.trim() || fCfg.logoImageUrl}
+                  alt={fCfg.brandTitle || shopSettings?.shopName || 'Digital Dorji'}
                   style={{ borderColor }}
                   className="w-10 h-10 lg:w-11 lg:h-11 rounded-xl object-cover border shadow-xs"
                 />
@@ -119,27 +119,57 @@ export const Footer: React.FC<FooterProps> = ({
                 >
                   {fCfg.brandTitle || 'Digital Dorji BD'}
                 </span>
-                <span style={{ color: mutedColor }} className="block text-xs opacity-85 font-medium">
+                <span style={{ color: mutedColor }} className="block text-xs lg:text-[14px] opacity-85 font-medium">
                   {t(fCfg.brandSubtitleEn, fCfg.brandSubtitleBn)}
                 </span>
               </div>
             </button>
 
-            <p style={{ color: mutedColor }} className="text-sm leading-relaxed max-w-md lg:max-w-lg opacity-90">
+            <p style={{ color: mutedColor }} className="text-sm lg:text-[15px] leading-relaxed max-w-md lg:max-w-lg opacity-90">
               {t(fCfg.descriptionEn, fCfg.descriptionBn)}
             </p>
+
+            {(() => {
+              const sl = shopSettings?.socialLinks || {};
+              const items = [
+                { key: 'facebook', label: 'Facebook', url: sl.facebook },
+                { key: 'instagram', label: 'Instagram', url: sl.instagram },
+                { key: 'youtube', label: 'YouTube', url: sl.youtube },
+                { key: 'tiktok', label: 'TikTok', url: sl.tiktok }
+              ].filter((s) => typeof s.url === 'string' && /^https?:\/\//i.test(s.url.trim()));
+              if (items.length === 0) return null;
+              return (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {items.map((item) => (
+                    <a
+                      key={item.key}
+                      href={item.url!.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => {
+                        if (previewMode) e.preventDefault();
+                      }}
+                      style={{ borderColor, color: textColor }}
+                      className="px-2.5 py-1 rounded-lg border text-xs font-semibold hover:opacity-80 transition-opacity"
+                    >
+                      {item.label}
+                    </a>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Col 2: Legal & Consumer Rights */}
           {fCfg.showLegalCol && (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:space-y-3.5">
               <h4
                 style={{ ...headingFontStyle, color: textColor }}
-                className="font-bold uppercase text-xs tracking-wider"
+                className="font-bold uppercase text-xs lg:text-[13.5px] tracking-wider"
               >
                 {t(fCfg.legalTitleEn, fCfg.legalTitleBn)}
               </h4>
-              <ul className="space-y-2 text-sm">
+              <ul className="space-y-2 lg:space-y-2.5 text-sm lg:text-[15px]">
                 <li>
                   <button
                     type="button"
@@ -186,14 +216,14 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Col 3: Company & Information */}
           {fCfg.showCompanyCol && (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:space-y-3.5">
               <h4
                 style={{ ...headingFontStyle, color: textColor }}
-                className="font-bold uppercase text-xs tracking-wider"
+                className="font-bold uppercase text-xs lg:text-[13.5px] tracking-wider"
               >
                 {t(fCfg.companyTitleEn, fCfg.companyTitleBn)}
               </h4>
-              <ul className="space-y-2 text-sm">
+              <ul className="space-y-2 lg:space-y-2.5 text-sm lg:text-[15px]">
                 <li>
                   <button
                     type="button"
@@ -230,16 +260,16 @@ export const Footer: React.FC<FooterProps> = ({
 
           {/* Col 4: Real Business Address & Hotline */}
           {fCfg.showHotlineCol && (
-            <div className="space-y-3">
+            <div className="space-y-3 lg:space-y-3.5">
               <h4
                 style={{ ...headingFontStyle, color: textColor }}
-                className="font-bold uppercase text-xs tracking-wider"
+                className="font-bold uppercase text-xs lg:text-[13.5px] tracking-wider"
               >
                 {t(fCfg.hotlineTitleEn, fCfg.hotlineTitleBn)}
               </h4>
-              <div style={{ color: mutedColor }} className="space-y-2 text-sm">
+              <div style={{ color: mutedColor }} className="space-y-2 lg:space-y-2.5 text-sm lg:text-[15px]">
                 <p className="flex items-start gap-2">
-                  <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 opacity-80" />
+                  <MapPin className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0 mt-0.5 opacity-80" />
                   <span>{resolvedAddress}</span>
                 </p>
                 <p style={{ color: textColor }} className="flex items-center gap-2 font-bold font-mono tabular-nums">
@@ -289,8 +319,8 @@ export const Footer: React.FC<FooterProps> = ({
                     </a>
                   </p>
                 )}
-                <p className="flex items-center gap-2 text-xs opacity-85">
-                  <Clock className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                <p className="flex items-center gap-2 text-xs lg:text-[14px] opacity-85">
+                  <Clock className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0 opacity-80" />
                   <span>{resolvedHours}</span>
                 </p>
               </div>
@@ -301,7 +331,7 @@ export const Footer: React.FC<FooterProps> = ({
         {/* Bottom Bar: Copyright */}
         <div
           style={{ borderColor, color: mutedColor }}
-          className="pt-8 mt-8 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs opacity-80"
+          className="pt-8 mt-8 border-t flex flex-col sm:flex-row items-center justify-between gap-4 text-xs lg:text-[14px] opacity-80"
         >
           <p>
             © {new Date().getFullYear()} {fCfg.brandTitle || 'Digital Dorji BD'}.{' '}

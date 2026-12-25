@@ -110,7 +110,7 @@ export const GarmentCatalog: React.FC = () => {
 
         <div className="flex items-center justify-center">
           <div
-            className="flex items-center bg-cream-200 p-0.5 lg:p-1 rounded-lg lg:rounded-xl border border-cream-300 shadow-xs w-full sm:w-fit gap-0.5 lg:gap-1 overflow-x-auto no-scrollbar"
+            className="flex items-center bg-cream-200 p-0.5 lg:p-1.5 rounded-lg lg:rounded-xl border border-cream-300 shadow-xs w-full sm:w-fit gap-0.5 lg:gap-1.5 overflow-x-auto no-scrollbar"
             role="tablist"
             aria-label="লিঙ্গ অনুসারে পোশাক ফিল্টার"
           >
@@ -120,7 +120,7 @@ export const GarmentCatalog: React.FC = () => {
             role="tab"
             aria-selected={selectedGender === 'all'}
             aria-label="সব পোশাক (All garments)"
-            className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-4 py-0.5 lg:py-1.5 lg:min-h-[36px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[13.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
+            className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-2 px-2 sm:px-2.5 lg:px-4.5 py-0.5 lg:py-2 lg:min-h-[38px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
               selectedGender === 'all'
                 ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                 : 'text-purple-950 hover:text-purple-900 hover:bg-cream-300/60'
@@ -128,7 +128,7 @@ export const GarmentCatalog: React.FC = () => {
           >
             <span className="whitespace-nowrap">{t('All', 'সব')}</span>
             <span
-              className={`text-[10px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+              className={`text-[10px] lg:text-[13px] px-1 lg:px-2 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                 selectedGender === 'all' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
               }`}
             >
@@ -142,16 +142,16 @@ export const GarmentCatalog: React.FC = () => {
             role="tab"
             aria-selected={selectedGender === 'men'}
             aria-label="পুরুষদের পোশাক (Men garments)"
-            className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-4 py-0.5 lg:py-1.5 lg:min-h-[36px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[13.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
+            className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-2 px-2 sm:px-2.5 lg:px-4.5 py-0.5 lg:py-2 lg:min-h-[38px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
               selectedGender === 'men'
                 ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                 : 'text-purple-950 hover:text-purple-900 hover:bg-cream-300/60'
             }`}
           >
-            <User className={`w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
+            <User className={`w-3 h-3 lg:w-4 lg:h-4 shrink-0 hidden sm:inline ${selectedGender === 'men' ? 'text-cream-50' : 'text-purple-950'}`} />
             <span className="whitespace-nowrap">{t("Men's", 'পুরুষ')}</span>
             <span
-              className={`text-[10px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+              className={`text-[10px] lg:text-[13px] px-1 lg:px-2 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                 selectedGender === 'men' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
               }`}
             >
@@ -165,20 +165,20 @@ export const GarmentCatalog: React.FC = () => {
             role="tab"
             aria-selected={selectedGender === 'women'}
             aria-label="মহিলাদের পোশাক (Women garments)"
-            className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-4 py-0.5 lg:py-1.5 lg:min-h-[36px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[13.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
+            className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-2 px-2 sm:px-2.5 lg:px-4.5 py-0.5 lg:py-2 lg:min-h-[38px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
               selectedGender === 'women'
                 ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                 : 'text-purple-950 hover:text-purple-900 hover:bg-cream-300/60'
             }`}
           >
             <Heart
-              className={`w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0 hidden sm:inline ${
+              className={`w-3 h-3 lg:w-4 lg:h-4 shrink-0 hidden sm:inline ${
                 selectedGender === 'women' ? 'fill-cream-50 text-cream-50' : 'text-purple-950'
               }`}
             />
             <span className="whitespace-nowrap">{t("Women's", 'নারী')}</span>
             <span
-              className={`text-[10px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+              className={`text-[10px] lg:text-[13px] px-1 lg:px-2 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                 selectedGender === 'women' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
               }`}
             >
@@ -192,16 +192,16 @@ export const GarmentCatalog: React.FC = () => {
             role="tab"
             aria-selected={selectedGender === 'kids'}
             aria-label="ছোটদের পোশাক (Kids garments)"
-            className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-1.5 px-2 sm:px-2.5 lg:px-4 py-0.5 lg:py-1.5 lg:min-h-[36px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[13.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
+            className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-2 px-2 sm:px-2.5 lg:px-4.5 py-0.5 lg:py-2 lg:min-h-[38px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
               selectedGender === 'kids'
                 ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
                 : 'text-purple-950 hover:text-purple-900 hover:bg-cream-300/60'
             }`}
           >
-            <Baby className={`w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0 hidden sm:inline ${selectedGender === 'kids' ? 'text-cream-50' : 'text-purple-950'}`} />
+            <Baby className={`w-3 h-3 lg:w-4 lg:h-4 shrink-0 hidden sm:inline ${selectedGender === 'kids' ? 'text-cream-50' : 'text-purple-950'}`} />
             <span className="whitespace-nowrap">{t("Kids'", 'ছোটদের')}</span>
             <span
-              className={`text-[10px] px-1 lg:px-1.5 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
+              className={`text-[10px] lg:text-[13px] px-1 lg:px-2 py-0.5 rounded-full font-bold shrink-0 tabular-nums leading-none ${
                 selectedGender === 'kids' ? 'bg-purple-900 text-cream-50' : 'bg-cream-300 text-purple-950'
               }`}
             >

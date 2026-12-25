@@ -27,7 +27,8 @@ import {
   getAlterationIssueLabel,
   getAlterationStageMeta,
 } from '../../utils/alterationRules';
-import { buildWhatsAppOrderUrl } from '../../utils/orderMessageTemplates';
+import { buildWhatsAppOrderUrl, renderCustomerOrderMessage } from '../../utils/orderMessageTemplates';
+import { toBengaliNumerals } from '../../utils/currency';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 
 interface RiderOption {
@@ -50,10 +51,12 @@ const NEXT_STAGE_MAP: Partial<Record<AlterationStatus, AlterationStatus>> = {
 const cleanTel = (phone?: string) => (phone || '').replace(/[^+\d]/g, '');
 
 export const AdminAlterations: React.FC = () => {
-  const { lang, t } = useTailor();
+  const { lang, t, shopSettings } = useTailor();
   const { user } = useAuth();
   const isBn = lang === 'bn';
   const isDeliveryOnly = isDeliveryStaffUser(user);
+  const alterationWindowDays =
+    typeof shopSettings?.alterationWindowDays === 'number' ? shopSettings.alterationWindowDays : 7;
 
   const [requests, setRequests] = useState<AlterationRequest[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -191,7 +194,12 @@ export const AdminAlterations: React.FC = () => {
         <div>
           <h1 className="text-base sm:text-lg font-bold text-[#0F172A] flex items-center gap-2">
             <Scissors className="w-5 h-5 text-[#1E293B]" />
-            <span>{t('7-Day Free Alterations', '৭ দিনের ফ্রি অলটারেশন')}</span>
+            <span>
+              {t(
+                `${alterationWindowDays}-Day Free Alterations`,
+                `${toBengaliNumerals(alterationWindowDays)} দিনের ফ্রি অলটারেশন`
+              )}
+            </span>
           </h1>
           <p className="text-xs text-[#475569] mt-0.5">
             {isDeliveryOnly
@@ -408,12 +416,12 @@ export const AdminAlterations: React.FC = () => {
         const meta = getAlterationStageMeta(selected.status);
         const nextStage = NEXT_STAGE_MAP[selected.status];
         const nextMeta = nextStage ? getAlterationStageMeta(nextStage) : null;
-        const waCustomer = buildWhatsAppOrderUrl(
-          selected.customerPhone,
-          isBn
-            ? `প্রিয় ${selected.customerName}, আপনার অর্ডার #${selected.orderNumber}-এর ফ্রি অলটারেশন (${selected.ticketNumber}) স্ট্যাটাস: ${meta.labelBn}।`
-            : `Hello ${selected.customerName}, update on your free alteration ${selected.ticketNumber} (order #${selected.orderNumber}): ${meta.labelEn}.`
-        );
+        const waMessage = renderCustomerOrderMessage(shopSettings, 'alteration', {
+          customerName: selected.customerName,
+          orderNumber: selected.orderNumber,
+          stageLabel: isBn ? meta.labelBn : meta.labelEn,
+        });
+        const waCustomer = buildWhatsAppOrderUrl(selected.customerPhone, waMessage);
 
         return (
           <div

@@ -141,7 +141,10 @@ interface TailorContextType {
     shopLng: number;
     pickupServiceRadiusKm: number;
     standardDays: number;
+    expressDays?: number;
+    urgentDays?: number;
     expressFee: number;
+    urgentFee?: number;
     standardPickupFee: number;
     measurementFee: number;
     expressMarkupPercent: number;
@@ -149,6 +152,27 @@ interface TailorContextType {
     localPickupFee: number;
     chattogramCityDeliveryFee: number;
     nationwideCourierFee: number;
+    alterationEnabled?: boolean;
+    alterationWindowDays?: number;
+    brandLogoUrl?: string;
+    socialLinks?: {
+      facebook?: string;
+      instagram?: string;
+      youtube?: string;
+      tiktok?: string;
+    };
+    policyPages?: Record<
+      string,
+      { titleEn?: string; titleBn?: string; bodyEn?: string; bodyBn?: string; updatedAt?: string }
+    >;
+    smsTemplateConfirmation?: string;
+    smsTemplateFabricPicked?: string;
+    smsTemplateInStitching?: string;
+    smsTemplateReadyForDelivery?: string;
+    smsTemplateOutForDelivery?: string;
+    smsTemplateDelivered?: string;
+    smsTemplateCancelled?: string;
+    smsTemplateAlterationUpdate?: string;
     freePickupZones?: FreePickupZone[];
     codAllowedDistricts?: string[];
     disabledDistricts?: string[];
@@ -550,7 +574,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     shopLng: number;
     pickupServiceRadiusKm: number;
     standardDays: number;
+    expressDays?: number;
+    urgentDays?: number;
     expressFee: number;
+    urgentFee?: number;
     standardPickupFee: number;
     measurementFee: number;
     expressMarkupPercent: number;
@@ -558,6 +585,27 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     localPickupFee: number;
     chattogramCityDeliveryFee: number;
     nationwideCourierFee: number;
+    alterationEnabled?: boolean;
+    alterationWindowDays?: number;
+    brandLogoUrl?: string;
+    socialLinks?: {
+      facebook?: string;
+      instagram?: string;
+      youtube?: string;
+      tiktok?: string;
+    };
+    policyPages?: Record<
+      string,
+      { titleEn?: string; titleBn?: string; bodyEn?: string; bodyBn?: string; updatedAt?: string }
+    >;
+    smsTemplateConfirmation?: string;
+    smsTemplateFabricPicked?: string;
+    smsTemplateInStitching?: string;
+    smsTemplateReadyForDelivery?: string;
+    smsTemplateOutForDelivery?: string;
+    smsTemplateDelivered?: string;
+    smsTemplateCancelled?: string;
+    smsTemplateAlterationUpdate?: string;
     freePickupZones?: FreePickupZone[];
     codAllowedDistricts?: string[];
     disabledDistricts?: string[];
@@ -584,7 +632,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     shopLng: 91.8215,
     pickupServiceRadiusKm: 3.0,
     standardDays: 4,
+    expressDays: 2,
+    urgentDays: 1,
     expressFee: 250,
+    urgentFee: 500,
     standardPickupFee: 60,
     measurementFee: 150,
     expressMarkupPercent: 30,
@@ -592,6 +643,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     localPickupFee: 0,
     chattogramCityDeliveryFee: 60,
     nationwideCourierFee: 130,
+    alterationEnabled: true,
+    alterationWindowDays: 7,
+    brandLogoUrl: '',
+    socialLinks: { facebook: '', instagram: '', youtube: '', tiktok: '' },
+    policyPages: {},
     freePickupZones: DEFAULT_FREE_PICKUP_ZONES,
     disabledDistricts: [],
     disabledThanas: [],
@@ -623,7 +679,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       shopLng: typeof newSettings.shopLng === 'number' ? newSettings.shopLng : prev.shopLng,
       pickupServiceRadiusKm: typeof newSettings.pickupServiceRadiusKm === 'number' ? newSettings.pickupServiceRadiusKm : prev.pickupServiceRadiusKm,
       standardDays: typeof newSettings.standardDays === 'number' ? newSettings.standardDays : prev.standardDays,
+      expressDays: typeof newSettings.expressDays === 'number' ? newSettings.expressDays : prev.expressDays,
+      urgentDays: typeof newSettings.urgentDays === 'number' ? newSettings.urgentDays : prev.urgentDays,
       expressFee: typeof newSettings.expressFee === 'number' ? newSettings.expressFee : prev.expressFee,
+      urgentFee: typeof newSettings.urgentFee === 'number' ? newSettings.urgentFee : prev.urgentFee,
       standardPickupFee: typeof newSettings.standardPickupFee === 'number' ? newSettings.standardPickupFee : prev.standardPickupFee,
       measurementFee: typeof newSettings.measurementFee === 'number' ? newSettings.measurementFee : prev.measurementFee,
       expressMarkupPercent: typeof newSettings.expressMarkupPercent === 'number' ? newSettings.expressMarkupPercent : prev.expressMarkupPercent,
@@ -631,6 +690,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       localPickupFee: typeof newSettings.localPickupFee === 'number' ? newSettings.localPickupFee : prev.localPickupFee,
       chattogramCityDeliveryFee: typeof newSettings.chattogramCityDeliveryFee === 'number' ? newSettings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
       nationwideCourierFee: typeof newSettings.nationwideCourierFee === 'number' ? newSettings.nationwideCourierFee : prev.nationwideCourierFee,
+      alterationEnabled: typeof newSettings.alterationEnabled === 'boolean' ? newSettings.alterationEnabled : prev.alterationEnabled,
+      alterationWindowDays: typeof newSettings.alterationWindowDays === 'number' ? newSettings.alterationWindowDays : prev.alterationWindowDays,
+      brandLogoUrl: typeof newSettings.brandLogoUrl === 'string' ? newSettings.brandLogoUrl : prev.brandLogoUrl,
+      socialLinks: newSettings.socialLinks && typeof newSettings.socialLinks === 'object' ? newSettings.socialLinks : prev.socialLinks,
+      policyPages: newSettings.policyPages && typeof newSettings.policyPages === 'object' ? newSettings.policyPages : prev.policyPages,
       freePickupZones: Array.isArray(newSettings.freePickupZones) ? newSettings.freePickupZones : prev.freePickupZones,
       codAllowedDistricts: Array.isArray(newSettings.codAllowedDistricts) ? newSettings.codAllowedDistricts : prev.codAllowedDistricts,
       disabledDistricts: Array.isArray(newSettings.disabledDistricts) ? newSettings.disabledDistricts : prev.disabledDistricts,
@@ -695,7 +759,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               shopLng: typeof sData.settings.shopLng === 'number' ? sData.settings.shopLng : prev.shopLng,
               pickupServiceRadiusKm: typeof sData.settings.pickupServiceRadiusKm === 'number' ? sData.settings.pickupServiceRadiusKm : prev.pickupServiceRadiusKm,
               standardDays: typeof sData.settings.standardDays === 'number' ? sData.settings.standardDays : prev.standardDays,
+              expressDays: typeof sData.settings.expressDays === 'number' ? sData.settings.expressDays : prev.expressDays,
+              urgentDays: typeof sData.settings.urgentDays === 'number' ? sData.settings.urgentDays : prev.urgentDays,
               expressFee: typeof sData.settings.expressFee === 'number' ? sData.settings.expressFee : prev.expressFee,
+              urgentFee: typeof sData.settings.urgentFee === 'number' ? sData.settings.urgentFee : prev.urgentFee,
               standardPickupFee: typeof sData.settings.standardPickupFee === 'number' ? sData.settings.standardPickupFee : prev.standardPickupFee,
               measurementFee: typeof sData.settings.measurementFee === 'number' ? sData.settings.measurementFee : prev.measurementFee,
               expressMarkupPercent: typeof sData.settings.expressMarkupPercent === 'number' ? sData.settings.expressMarkupPercent : prev.expressMarkupPercent,
@@ -703,6 +770,11 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               localPickupFee: typeof sData.settings.localPickupFee === 'number' ? sData.settings.localPickupFee : prev.localPickupFee,
               chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
               nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee,
+              alterationEnabled: typeof sData.settings.alterationEnabled === 'boolean' ? sData.settings.alterationEnabled : prev.alterationEnabled,
+              alterationWindowDays: typeof sData.settings.alterationWindowDays === 'number' ? sData.settings.alterationWindowDays : prev.alterationWindowDays,
+              brandLogoUrl: typeof sData.settings.brandLogoUrl === 'string' ? sData.settings.brandLogoUrl : prev.brandLogoUrl,
+              socialLinks: sData.settings.socialLinks && typeof sData.settings.socialLinks === 'object' ? sData.settings.socialLinks : prev.socialLinks,
+              policyPages: sData.settings.policyPages && typeof sData.settings.policyPages === 'object' ? sData.settings.policyPages : prev.policyPages,
               freePickupZones: Array.isArray(sData.settings.freePickupZones) ? sData.settings.freePickupZones : prev.freePickupZones,
               codAllowedDistricts: Array.isArray(sData.settings.codAllowedDistricts) ? sData.settings.codAllowedDistricts : prev.codAllowedDistricts,
               disabledDistricts: Array.isArray(sData.settings.disabledDistricts) ? sData.settings.disabledDistricts : prev.disabledDistricts,

@@ -195,7 +195,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     const heroMutedColor = hero.mutedTextColor || hero.textColor || '#E8ECF2';
 
     const textColumn = (
-      <div className="lg:col-span-12 space-y-2 sm:space-y-3">
+      <div className="lg:col-span-12 space-y-2 sm:space-y-3 lg:space-y-4">
         <h1
           style={{ ...headingFontStyle, color: hero.textColor }}
           className={`${heroHeadingSizeClass} font-extrabold tracking-tight leading-snug sm:leading-tight [text-wrap:balance] text-center`}
@@ -206,14 +206,14 @@ export const HomePage: React.FC<HomePageProps> = ({
         {hero.showSubtitle && (
           <p
             style={{ color: heroMutedColor, opacity: 0.94 }}
-            className="text-sm sm:text-base leading-relaxed max-w-2xl font-medium text-center mx-auto"
+            className="text-sm sm:text-base lg:text-lg leading-relaxed lg:leading-relaxed max-w-2xl lg:max-w-3xl font-medium text-center mx-auto"
           >
             {t(hero.subtitleEn, hero.subtitleBn)}
           </p>
         )}
 
-        <div className="flex justify-center pt-0.5 sm:pt-1">
-          <div className="flex flex-nowrap items-center justify-center gap-1.5 sm:gap-2.5 max-w-full">
+        <div className="flex justify-center pt-0.5 sm:pt-1 lg:pt-2">
+          <div className="flex flex-nowrap items-center justify-center gap-1.5 sm:gap-2.5 lg:gap-3.5 max-w-full">
             <button
               key={primaryBtn.id}
               id={previewMode ? undefined : 'hero-login-button'}
@@ -223,9 +223,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                 backgroundColor: primaryBtn.bgColor,
                 color: primaryBtn.textColor,
               }}
-              className="min-h-[34px] sm:min-h-[38px] px-2.5 min-[380px]:px-3 sm:px-4.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[34px] sm:min-h-[38px] lg:min-h-[42px] px-2.5 min-[380px]:px-3 sm:px-4.5 lg:px-5.5 py-1 sm:py-1.5 lg:py-2 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm lg:text-[15px] leading-tight inline-flex items-center justify-center gap-1 sm:gap-1.5 lg:gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
             >
-              {renderCustomIcon(primaryBtn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
+              {renderCustomIcon(primaryBtn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 lg:w-4.5 lg:h-4.5 shrink-0')}
               <span className="text-center whitespace-nowrap">{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
             </button>
 
@@ -238,9 +238,9 @@ export const HomePage: React.FC<HomePageProps> = ({
                   backgroundColor: primaryBtn.bgColor,
                   color: primaryBtn.textColor,
                 }}
-                className="min-h-[34px] sm:min-h-[38px] px-2.5 min-[380px]:px-3 sm:px-4.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm leading-tight inline-flex items-center justify-center gap-1 sm:gap-1.5 shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
+                className="min-h-[34px] sm:min-h-[38px] lg:min-h-[42px] px-2.5 min-[380px]:px-3 sm:px-4.5 lg:px-5.5 py-1 sm:py-1.5 lg:py-2 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm lg:text-[15px] leading-tight inline-flex items-center justify-center gap-1 sm:gap-1.5 lg:gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
-                {renderCustomIcon(btn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0')}
+                {renderCustomIcon(btn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 lg:w-4.5 lg:h-4.5 shrink-0')}
                 <span className="text-center whitespace-nowrap">{t(btn.labelEn, btn.labelBn)}</span>
               </button>
             ))}
@@ -293,32 +293,32 @@ export const HomePage: React.FC<HomePageProps> = ({
           color: shopCardText,
           borderColor: shopCardBorder,
         }}
-        className={`${radiusClass} px-3 py-2 sm:px-3.5 sm:py-2.5 border shadow-lg space-y-1.5`}
+        className={`${radiusClass} px-3 py-2 sm:px-3.5 sm:py-2.5 lg:p-6 border shadow-lg space-y-1.5 lg:space-y-4`}
       >
         <div
           style={{ borderColor: shopCardBorder }}
-          className="flex items-center justify-between gap-2 border-b pb-1.5"
+          className="flex items-center justify-between gap-2 lg:gap-3 border-b pb-1.5 lg:pb-3.5"
         >
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 lg:gap-3 min-w-0">
             {hero.shopCard.logoImageUrl ? (
               <img
                 src={hero.shopCard.logoImageUrl}
                 alt="Atelier Logo"
                 style={{ borderColor: shopCardBorder }}
-                className="w-7 h-7 rounded-lg object-cover border shadow-xs shrink-0"
+                className="w-7 h-7 lg:w-10 lg:h-10 rounded-lg lg:rounded-xl object-cover border shadow-xs shrink-0"
               />
             ) : (
               <div
                 style={{ backgroundColor: hero.shopCard.iconBgColor }}
-                className="w-7 h-7 rounded-lg text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
+                className="w-7 h-7 lg:w-10 lg:h-10 rounded-lg lg:rounded-xl text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
               >
-                <Building2 className="w-3.5 h-3.5" />
+                <Building2 className="w-3.5 h-3.5 lg:w-5 lg:h-5" />
               </div>
             )}
             <div className="min-w-0">
               <h2
                 style={{ ...headingFontStyle, color: shopCardText }}
-                className="text-sm sm:text-base font-extrabold leading-tight truncate"
+                className="text-sm sm:text-base lg:text-xl font-extrabold leading-tight truncate"
               >
                 {hero.shopCard.customTitle || shopSettings?.shopName || 'Digital Dorji Atelier'}
               </h2>
@@ -330,14 +330,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                 backgroundColor: hero.shopCard.statusBadgeBgColor,
                 color: hero.shopCard.statusBadgeTextColor,
               }}
-              className="px-2 py-0.5 rounded-full text-[10px] font-bold leading-none whitespace-nowrap shrink-0"
+              className="px-2 py-0.5 lg:px-3 lg:py-1 rounded-full text-[10px] lg:text-[13.5px] font-bold leading-none whitespace-nowrap shrink-0"
             >
               {t(hero.shopCard.statusBadgeEn, hero.shopCard.statusBadgeBn)}
             </span>
           )}
         </div>
 
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 lg:space-y-3">
           {visibleInfoRows.length > 0 &&
             (() => {
               const resolveRowDisplay = (row: (typeof visibleInfoRows)[number]) => {
@@ -385,11 +385,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                         borderColor: shopCardBorder,
                         color: '#0F172A',
                       }}
-                      className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border"
+                      className="flex items-start gap-2 lg:gap-3 px-2.5 py-1.5 lg:px-4 lg:py-3 rounded-lg lg:rounded-xl border"
                     >
-                      {renderCustomIcon(firstRow.icon, 'w-3.5 h-3.5 shrink-0 mt-0.5')}
+                      {renderCustomIcon(firstRow.icon, 'w-3.5 h-3.5 lg:w-4.5 lg:h-4.5 shrink-0 mt-0.5')}
                       <div className="min-w-0">
-                        <p className="text-xs font-bold leading-tight">{firstDisplay.titleText}</p>
+                        <p className="text-xs lg:text-[15.5px] font-bold leading-tight lg:leading-snug">
+                          {firstDisplay.titleText}
+                        </p>
                         {firstDisplay.subtitleText &&
                           (firstDisplay.telHref ? (
                             <a
@@ -397,12 +399,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                               onClick={(e) => {
                                 if (previewMode) e.preventDefault();
                               }}
-                              className="text-[11px] font-medium leading-tight opacity-85 hover:underline inline-block font-mono tabular-nums"
+                              className="text-[11px] lg:text-[14px] font-medium leading-tight lg:leading-relaxed lg:mt-0.5 opacity-85 hover:underline inline-block font-mono tabular-nums"
                             >
                               {firstDisplay.subtitleText}
                             </a>
                           ) : (
-                            <p className="text-[11px] font-medium leading-tight opacity-85">
+                            <p className="text-[11px] lg:text-[14px] font-medium leading-tight lg:leading-relaxed lg:mt-0.5 opacity-85">
                               {firstDisplay.subtitleText}
                             </p>
                           ))}
@@ -411,7 +413,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   )}
 
                   {visibleInfoRows.length > 1 && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 lg:gap-3.5">
                       {visibleInfoRows.slice(1).map((row) => {
                         const display = resolveRowDisplay(row);
                         return (
@@ -422,11 +424,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                               borderColor: shopCardBorder,
                               color: '#0F172A',
                             }}
-                            className="flex items-start gap-2 px-2.5 py-1.5 rounded-lg border"
+                            className="flex items-start gap-2 lg:gap-3 px-2.5 py-1.5 lg:px-4 lg:py-3 rounded-lg lg:rounded-xl border"
                           >
-                            {renderCustomIcon(row.icon, 'w-3.5 h-3.5 shrink-0 mt-0.5')}
+                            {renderCustomIcon(row.icon, 'w-3.5 h-3.5 lg:w-4.5 lg:h-4.5 shrink-0 mt-0.5')}
                             <div className="min-w-0">
-                              <p className="text-xs font-bold leading-tight">{display.titleText}</p>
+                              <p className="text-xs lg:text-[15.5px] font-bold leading-tight lg:leading-snug">
+                                {display.titleText}
+                              </p>
                               {display.subtitleText &&
                                 (display.telHref ? (
                                   <a
@@ -434,12 +438,12 @@ export const HomePage: React.FC<HomePageProps> = ({
                                     onClick={(e) => {
                                       if (previewMode) e.preventDefault();
                                     }}
-                                    className="text-[11px] font-medium leading-tight opacity-85 hover:underline inline-block font-mono tabular-nums"
+                                    className="text-[11px] lg:text-[14px] font-medium leading-tight lg:leading-relaxed lg:mt-0.5 opacity-85 hover:underline inline-block font-mono tabular-nums"
                                   >
                                     {display.subtitleText}
                                   </a>
                                 ) : (
-                                  <p className="text-[11px] font-medium leading-tight opacity-85">
+                                  <p className="text-[11px] lg:text-[14px] font-medium leading-tight lg:leading-relaxed lg:mt-0.5 opacity-85">
                                     {display.subtitleText}
                                   </p>
                                 ))}
@@ -460,10 +464,10 @@ export const HomePage: React.FC<HomePageProps> = ({
                 color: hero.shopCard.guaranteeTextColor,
                 borderColor: shopCardBorder,
               }}
-              className="flex items-center justify-between gap-2 px-2.5 py-1 rounded-lg border text-xs font-semibold leading-tight"
+              className="flex items-center justify-between gap-2 lg:gap-3 px-2.5 py-1 lg:px-4 lg:py-3 rounded-lg lg:rounded-xl border text-xs lg:text-[15px] font-semibold leading-tight lg:leading-snug"
             >
-              <span className="flex items-center gap-1.5">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span className="flex items-center gap-1.5 lg:gap-2">
+                <ShieldCheck className="w-3.5 h-3.5 lg:w-4.5 lg:h-4.5 shrink-0" />
                 {t(hero.shopCard.guaranteeTextEn, hero.shopCard.guaranteeTextBn)}
               </span>
               <span className="font-bold shrink-0">
@@ -525,7 +529,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             <div className="max-w-full">
               <h2
                 style={{ ...headingFontStyle, color: divTextColor }}
-                className="text-xs min-[355px]:text-sm min-[420px]:text-base sm:text-2xl font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
+                className="text-xs min-[355px]:text-sm min-[420px]:text-base sm:text-2xl lg:text-[28px] font-extrabold text-center leading-snug tracking-tight whitespace-nowrap"
               >
                 {t(divisions.titleEn, divisions.titleBn)}
               </h2>
@@ -555,7 +559,7 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         )}
 
-        <div className={`grid ${gridColsClass} gap-2.5 sm:gap-3`}>
+        <div className={`grid ${gridColsClass} gap-2.5 sm:gap-3 lg:gap-5`}>
           {visibleCards.map((card) => {
             const cardSurface = resolveSurfaceStyle(card.surfaceBackground, card.cardBgColor);
             const cardText = card.textColor || '#0F172A';
@@ -571,13 +575,13 @@ export const HomePage: React.FC<HomePageProps> = ({
                   color: cardText,
                   borderColor: cardBorder,
                 }}
-                className={`${radiusClass} border px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-xs hover:shadow-md transition-all flex flex-col justify-between`}
+                className={`${radiusClass} border px-2.5 py-1.5 sm:px-3 sm:py-2 lg:p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between`}
               >
-                <div className="space-y-1">
+                <div className="space-y-1 lg:space-y-3">
                   {card.imageUrl && (
                     <div
                       style={{ borderColor: cardBorder }}
-                      className="w-full h-24 sm:h-28 rounded-lg overflow-hidden border"
+                      className="w-full h-24 sm:h-28 lg:h-36 rounded-lg lg:rounded-xl overflow-hidden border"
                     >
                       <img
                         src={card.imageUrl}
@@ -588,17 +592,17 @@ export const HomePage: React.FC<HomePageProps> = ({
                     </div>
                   )}
 
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
+                  <div className="space-y-0.5 lg:space-y-2">
+                    <div className="flex items-center gap-2 lg:gap-3">
                       <div
                         style={{ backgroundColor: card.iconBgColor }}
-                        className="w-6 h-6 rounded-md text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
+                        className="w-6 h-6 lg:w-9 lg:h-9 rounded-md lg:rounded-lg text-[#FCFBF8] flex items-center justify-center shadow-xs shrink-0"
                       >
-                        {renderCustomIcon(card.icon, 'w-3.5 h-3.5')}
+                        {renderCustomIcon(card.icon, 'w-3.5 h-3.5 lg:w-4.5 lg:h-4.5')}
                       </div>
                       <h3
                         style={{ ...headingFontStyle, color: cardText }}
-                        className="text-sm font-bold leading-tight min-w-0"
+                        className="text-sm lg:text-[18px] font-bold leading-tight lg:leading-snug min-w-0"
                       >
                         {t(card.titleEn, card.titleBn)}
                       </h3>
@@ -606,7 +610,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                     {cardDescription && (
                       <p
                         style={{ color: cardMuted }}
-                        className="text-xs font-normal leading-tight opacity-90"
+                        className="text-xs lg:text-[15px] font-normal leading-tight lg:leading-relaxed opacity-90"
                       >
                         {cardDescription}
                       </p>
@@ -616,11 +620,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                   {card.bullets.length > 0 && (
                     <ul
                       style={{ borderColor: cardBorder, color: cardText }}
-                      className="space-y-0.5 pt-1 border-t text-xs leading-tight font-medium"
+                      className="space-y-0.5 lg:space-y-2 pt-1 lg:pt-3 border-t text-xs lg:text-[14.5px] leading-tight lg:leading-relaxed font-medium"
                     >
                       {card.bullets.map((b) => (
-                        <li key={b.id} className="flex items-start gap-1.5">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0 mt-0.5" />
+                        <li key={b.id} className="flex items-start gap-1.5 lg:gap-2">
+                          <CheckCircle2 className="w-3 h-3 lg:w-4 lg:h-4 text-emerald-600 shrink-0 mt-0.5 lg:mt-1" />
                           <span>{t(b.textEn, b.textBn)}</span>
                         </li>
                       ))}
@@ -635,11 +639,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                     backgroundColor: card.buttonBgColor,
                     color: card.buttonTextColor,
                   }}
-                  className="mt-1.5 w-full py-1 px-2.5 rounded-lg hover:opacity-95 font-bold text-xs leading-tight flex items-center justify-center gap-1.5 shadow-xs transition-all cursor-pointer"
+                  className="mt-1.5 lg:mt-4 w-full py-1 lg:py-2.5 px-2.5 lg:px-4 lg:min-h-[40px] rounded-lg lg:rounded-xl hover:opacity-95 font-bold text-xs lg:text-[14.5px] leading-tight flex items-center justify-center gap-1.5 lg:gap-2 shadow-xs transition-all cursor-pointer"
                 >
-                  {renderCustomIcon(card.icon, 'w-3.5 h-3.5 shrink-0')}
+                  {renderCustomIcon(card.icon, 'w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0')}
                   <span>{t(card.buttonLabelEn, card.buttonLabelBn)}</span>
-                  <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
                 </button>
               </div>
             );
@@ -682,21 +686,21 @@ export const HomePage: React.FC<HomePageProps> = ({
           color: coverageText,
           borderColor: coverageBorder,
         }}
-        className={`${radiusClass} border px-3 py-2 sm:px-3.5 sm:py-2.5 shadow-xs flex flex-col justify-between space-y-2 h-full`}
+        className={`${radiusClass} border px-3 py-2 sm:px-3.5 sm:py-2.5 lg:p-6 shadow-xs flex flex-col justify-between space-y-2 lg:space-y-4 h-full`}
       >
-        <div className="space-y-1.5">
-          <div>
+        <div className="space-y-1.5 lg:space-y-3">
+          <div className="lg:space-y-1">
             {coverageBadge && (
               <span
                 style={{ color: coverageMuted }}
-                className="block text-[10px] font-bold uppercase tracking-wider leading-none opacity-85"
+                className="block text-[10px] lg:text-[13.5px] font-bold uppercase tracking-wider leading-none lg:leading-snug opacity-85"
               >
                 {coverageBadge}
               </span>
             )}
             <h3
               style={{ ...headingFontStyle, color: coverageText }}
-              className="text-sm sm:text-base font-extrabold leading-tight"
+              className="text-sm sm:text-base lg:text-xl font-extrabold leading-tight"
             >
               {t(processCoverage.coverageTitleEn, processCoverage.coverageTitleBn)}
             </h3>
@@ -715,11 +719,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                   color: zone.textColor,
                   borderColor: zone.borderColor,
                 }}
-                className="px-2.5 py-1.5 rounded-lg border space-y-0.5"
+                className="px-2.5 py-1.5 lg:px-4 lg:py-3.5 rounded-lg lg:rounded-xl border space-y-0.5 lg:space-y-1.5"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold flex items-center gap-1.5 leading-tight">
-                    {renderCustomIcon(zone.icon, 'w-3.5 h-3.5 shrink-0')}
+                <div className="flex items-center justify-between gap-2 lg:gap-3">
+                  <span className="text-xs lg:text-[15.5px] font-bold flex items-center gap-1.5 lg:gap-2 leading-tight lg:leading-snug">
+                    {renderCustomIcon(zone.icon, 'w-3.5 h-3.5 lg:w-4.5 lg:h-4.5 shrink-0')}
                     {t(formatRadiusEn(zone.titleEn), formatRadiusBn(zone.titleBn))}
                   </span>
                   {zone.badgeText && (
@@ -728,14 +732,14 @@ export const HomePage: React.FC<HomePageProps> = ({
                         backgroundColor: zone.badgeBgColor,
                         color: zone.badgeTextColor,
                       }}
-                      className="text-[10px] font-bold px-2 py-0.5 rounded-full leading-none shrink-0"
+                      className="text-[10px] lg:text-[13.5px] font-bold px-2 py-0.5 lg:px-3 lg:py-1 rounded-full leading-none shrink-0"
                     >
                       {zone.badgeText}
                     </span>
                   )}
                 </div>
                 {zoneDescription && (
-                  <p className="text-xs font-normal leading-tight opacity-90">
+                  <p className="text-xs lg:text-[15px] font-normal leading-tight lg:leading-relaxed opacity-90">
                     {zoneDescription}
                   </p>
                 )}
@@ -747,13 +751,13 @@ export const HomePage: React.FC<HomePageProps> = ({
         {processCoverage.showBottomLinks && (
           <div
             style={{ borderColor: coverageBorder }}
-            className="pt-1.5 border-t flex flex-wrap items-center justify-between gap-2"
+            className="pt-1.5 lg:pt-3 border-t flex flex-wrap items-center justify-between gap-2 lg:gap-4"
           >
             <button
               type="button"
               onClick={() => !previewMode && navigate('/about')}
               style={{ color: coverageText }}
-              className="text-xs font-bold leading-tight hover:underline cursor-pointer py-0"
+              className="text-xs lg:text-[14.5px] font-bold leading-tight hover:underline cursor-pointer py-0"
             >
               {t(processCoverage.aboutLinkEn, processCoverage.aboutLinkBn)}
             </button>
@@ -761,7 +765,7 @@ export const HomePage: React.FC<HomePageProps> = ({
               type="button"
               onClick={() => !previewMode && navigate('/contact')}
               style={{ color: coverageText }}
-              className="text-xs font-bold leading-tight hover:underline cursor-pointer py-0"
+              className="text-xs lg:text-[14.5px] font-bold leading-tight hover:underline cursor-pointer py-0"
             >
               {t(processCoverage.contactLinkEn, processCoverage.contactLinkBn)}
             </button>

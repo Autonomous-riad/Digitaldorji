@@ -572,8 +572,8 @@ export const ReadyMadeDetailPage: React.FC = () => {
           {/* Right Product Configurator Column (lg:col-span-6) */}
           <div className="lg:col-span-6 space-y-4 sm:space-y-6">
             {/* Title & Metadata */}
-            <div className="bg-cream-50 p-4 sm:p-6 rounded-2xl border border-cream-300 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#434C5E]">
+            <div className="bg-cream-50 p-4 sm:p-6 lg:p-7 rounded-2xl border border-cream-300 shadow-2xs space-y-3 lg:space-y-4">
+              <div className="flex items-center justify-between gap-2 text-xs lg:text-[14px] text-[#434C5E]">
                 <span className="font-bold text-purple-950 tracking-wide">
                   {localizedCategory}
                 </span>
@@ -592,21 +592,21 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 </div>
               </div>
 
-              <h1 className="text-xl sm:text-2xl font-extrabold text-purple-950 font-serif-title leading-tight">
+              <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-purple-950 font-serif-title leading-tight">
                 {lang === 'bn' ? product.name_bn : product.name_en}
               </h1>
 
-              <p className="text-sm text-purple-950/75 leading-relaxed">
+              <p className="text-sm lg:text-base text-purple-950/75 leading-relaxed">
                 {lang === 'bn' ? product.description_bn : product.description_en}
               </p>
 
               {/* Price Display */}
-              <div className="pt-2 border-t border-cream-200 flex items-baseline gap-3 tabular-nums">
-                <div className="text-2xl sm:text-3xl font-extrabold text-purple-950 font-mono">
+              <div className="pt-2 lg:pt-3 border-t border-cream-200 flex items-baseline gap-3 tabular-nums">
+                <div className="text-2xl sm:text-3xl lg:text-[32px] font-extrabold text-purple-950 font-mono">
                   {formatPrice(liveUnitPrice)}
                 </div>
                 {product.sale_price && product.sale_price < product.base_price && (
-                  <div className="text-sm text-purple-950/40 line-through font-mono">
+                  <div className="text-sm lg:text-base text-purple-950/40 line-through font-mono">
                     {formatPrice(product.base_price)}
                   </div>
                 )}
@@ -654,7 +654,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
             {(!hideRedundantSizeSelector ||
               (product.available_colors && product.available_colors.length > 0) ||
               addNotice) && (
-            <div className="bg-cream-50 p-4 sm:p-6 rounded-2xl border border-cream-300 shadow-2xs space-y-5">
+            <div className="bg-cream-50 p-4 sm:p-6 lg:p-7 rounded-2xl border border-cream-300 shadow-2xs space-y-5">
               {/* Variant Auto-Switch / Stock Notice */}
               {addNotice && (
                 <div className="p-3 bg-amber-50 border border-amber-200 text-xs text-amber-900 rounded-xl flex items-center gap-2 animate-fadeIn">
@@ -792,7 +792,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
             )}
 
             {/* Quantity and Actions Bar */}
-            <div className="bg-cream-50 p-4 sm:p-6 rounded-2xl border border-cream-300 shadow-sm space-y-4">
+            <div className="bg-cream-50 p-4 sm:p-6 lg:p-7 rounded-2xl border border-cream-300 shadow-sm space-y-4 lg:space-y-5">
               <div className="flex items-center gap-4">
                 {/* Quantity Stepper */}
                 <div className="flex items-center border border-cream-300 rounded-xl overflow-hidden bg-cream-100 shrink-0">
@@ -805,7 +805,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   >
                     <Minus className="w-4 h-4" />
                   </button>
-                  <span className="px-4 text-xs font-bold text-purple-950 min-w-[32px] text-center tabular-nums">
+                  <span className="px-4 text-xs lg:text-[15px] font-bold text-purple-950 min-w-[32px] text-center tabular-nums">
                     {quantity}
                   </span>
                   <button
@@ -821,10 +821,10 @@ export const ReadyMadeDetailPage: React.FC = () => {
 
                 {/* Live total display */}
                 <div className="text-right flex-1 tabular-nums">
-                  <span className="text-xs text-purple-950/70 block">
+                  <span className="text-xs lg:text-[14px] text-purple-950/70 block">
                     {t('Total for', 'মোট')} {quantity} {t('piece(s)', 'টি')}
                   </span>
-                  <span className="text-xl sm:text-2xl font-extrabold text-purple-950 font-mono">
+                  <span className="text-xl sm:text-2xl lg:text-[26px] font-extrabold text-purple-950 font-mono">
                     {formatPrice(liveTotalPrice)}
                   </span>
                 </div>
@@ -836,7 +836,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   type="button"
                   onClick={() => handleAddToCart(false)}
                   disabled={isOutOfStock}
-                  className="py-3.5 px-2.5 sm:px-4 bg-cream-200 hover:bg-cream-300 border border-cream-300 disabled:opacity-40 text-purple-950 rounded-xl text-sm font-bold shadow-2xs hover:shadow-xs transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
+                  className="py-3.5 px-2.5 sm:px-4 bg-cream-200 hover:bg-cream-300 border border-cream-300 disabled:opacity-40 text-purple-950 rounded-xl text-sm lg:text-[15.5px] font-bold shadow-2xs hover:shadow-xs transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
                 >
                   <ShoppingBag className="w-4 h-4 shrink-0" />
                   <span className="truncate">{t('Add to Cart', 'কার্টে যোগ করুন')}</span>
@@ -846,7 +846,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   type="button"
                   onClick={() => handleAddToCart(true)}
                   disabled={isOutOfStock}
-                  className="py-3.5 px-2.5 sm:px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
+                  className="py-3.5 px-2.5 sm:px-4 bg-purple-950 hover:bg-purple-900 disabled:opacity-40 text-cream-50 rounded-xl text-sm lg:text-[15.5px] font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer min-h-[44px] min-w-0 whitespace-nowrap"
                 >
                   <Sparkles className="w-4 h-4 shrink-0" />
                   <span className="truncate">{t('Buy Now', 'এখনই অর্ডার')}</span>
@@ -854,7 +854,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
               </div>
 
               {/* Assurances (Live store delivery charge & return policy) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-cream-200 text-xs text-purple-950/75">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 lg:gap-3 pt-3 border-t border-cream-200 text-xs lg:text-[14px] text-purple-950/75">
                 <div className="flex items-center gap-1.5">
                   <Truck className="w-3.5 h-3.5 text-purple-800 shrink-0" />
                   <span className="tabular-nums">

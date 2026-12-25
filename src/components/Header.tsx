@@ -87,7 +87,7 @@ export const Header: React.FC<HeaderProps> = ({
   selectedZone,
   onSelectZone,
 }) => {
-  const { lang, setLang, t, activeStep, setActiveStep, homepageConfig } = useTailor();
+  const { lang, setLang, t, activeStep, setActiveStep, homepageConfig, shopSettings } = useTailor();
   const { user, logout } = useAuth();
   const { currentPath, fullUrl, search, navigate, getCatalogUrl } = useRouter();
   const { cartCount, setIsCartOpen } = useReadyMadeCart();
@@ -392,10 +392,10 @@ export const Header: React.FC<HeaderProps> = ({
               }}
               className="flex items-center gap-1.5 sm:gap-3 text-left focus:outline-none group cursor-pointer shrink-0"
             >
-              {hCfg.logoImageUrl ? (
+              {(shopSettings?.brandLogoUrl?.trim() || hCfg.logoImageUrl) ? (
                 <img
-                  src={hCfg.logoImageUrl}
-                  alt={hCfg.logoTitle || 'Digital Dorji'}
+                  src={shopSettings?.brandLogoUrl?.trim() || hCfg.logoImageUrl}
+                  alt={hCfg.logoTitle || shopSettings?.shopName || 'Digital Dorji'}
                   style={{ borderColor: headerBorderColor }}
                   className={`${logoBoxSizeClass} rounded-lg sm:rounded-xl object-cover border shadow-xs shrink-0`}
                 />

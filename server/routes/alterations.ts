@@ -20,6 +20,7 @@ import {
 import { broadcastServerNotification } from './realtime';
 import { isDeliveryStaffUser } from '../../src/utils/permissions';
 import { normalizePhoneDigits as normalizeBdPhone, generateId } from '../lib/security';
+import { appendAuditLog } from '../lib/audit';
 
 export const alterationsRouter = Router();
 
@@ -181,7 +182,11 @@ alterationsRouter.post('/request', optionalAuth, (req: AuthenticatedRequest, res
     if (!Array.isArray(data.alteration_requests)) {
       data.alteration_requests = [];
     }
-    const eligibility = evaluateAlterationEligibility(order, data.alteration_requests);
+    const alterationOpts = {
+      windowDays: data.settings?.alterationWindowDays,
+      enabled: data.settings?.alterationEnabled,
+    };
+    const eligibility = evaluateAlterationEligibility(order, data.alteration_requests, Date.now(), alterationOpts);
     if (!eligibility.eligible) {
       eligibilityFail = eligibility;
       return;
@@ -519,6 +524,17 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
         },
       });
     }
+
+    appendAuditLog(data, {
+      category: 'alteration',
+      action: 'alteration_updated',
+      targetId: ticket.id,
+      targetLabel: ticket.ticketNumber,
+      summary: `Updated alteration ${ticket.ticketNumber} (${prevStatus} → ${ticket.status})${ticket.assignedRiderName ? ` · Rider: ${ticket.assignedRiderName}` : ''}`,
+      actorId: actor.id,
+      actorName: actor.name || actor.email,
+      actorRole: actor.role,
+    });
   });
 
   if (forbiddenError) {

@@ -46,8 +46,13 @@ import {
 
 const FEE_AND_DAY_FIELDS = [
   'standardDays',
+  'expressDays',
+  'urgentDays',
   'expressFee',
+  'urgentFee',
+  'measurementFee',
   'expressMarkupPercent',
+  'alterationWindowDays',
   'freePickupMinAmount',
   'localPickupFee',
   'chattogramCityDeliveryFee',
@@ -108,8 +113,14 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
         pickupServiceRadiusKm: raw.pickupServiceRadiusKm ?? 3.0,
         freePickupZones: Array.isArray(raw.freePickupZones) ? raw.freePickupZones : [],
         standardDays: raw.standardDays ?? 4,
+        expressDays: raw.expressDays ?? 2,
+        urgentDays: raw.urgentDays ?? 1,
         expressFee: raw.expressFee ?? 250,
+        urgentFee: raw.urgentFee ?? 400,
+        measurementFee: raw.measurementFee ?? 100,
         expressMarkupPercent: raw.expressMarkupPercent ?? 30,
+        alterationEnabled: raw.alterationEnabled !== false,
+        alterationWindowDays: raw.alterationWindowDays ?? 7,
         freePickupMinAmount: raw.freePickupMinAmount ?? 1500,
         localPickupFee: raw.localPickupFee ?? 0,
         chattogramCityDeliveryFee: raw.chattogramCityDeliveryFee ?? 60,
@@ -218,6 +229,8 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
         next[key] = Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
       }
     }
+    next.alterationEnabled = next.alterationEnabled !== false;
+    next.alterationWindowDays = Math.min(30, Math.max(0, Math.round(Number(next.alterationWindowDays ?? 7))));
     if (next.pickupServiceRadiusKm === '' || next.pickupServiceRadiusKm === null || next.pickupServiceRadiusKm === undefined) {
       next.pickupServiceRadiusKm = 0.5;
     } else {
@@ -309,8 +322,14 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
       pickupServiceRadiusKm: normalized.pickupServiceRadiusKm,
       freePickupZones: normalized.freePickupZones,
       standardDays: normalized.standardDays,
+      expressDays: normalized.expressDays,
+      urgentDays: normalized.urgentDays,
       expressFee: normalized.expressFee,
+      urgentFee: normalized.urgentFee,
+      measurementFee: normalized.measurementFee,
       expressMarkupPercent: normalized.expressMarkupPercent,
+      alterationEnabled: normalized.alterationEnabled,
+      alterationWindowDays: normalized.alterationWindowDays,
       freePickupMinAmount: normalized.freePickupMinAmount,
       localPickupFee: normalized.localPickupFee,
       chattogramCityDeliveryFee: normalized.chattogramCityDeliveryFee,
@@ -1481,15 +1500,15 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-            <div className="sm:col-span-2">
-              <div className="flex items-center justify-between gap-2 mb-1">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <div className="flex items-center justify-between gap-1 mb-1">
                 <label className="block text-[#0F172A] font-semibold">
-                  {t('Standard Stitching Turnaround (Days)', 'সাধারণ সেলাই ডেলিভারি সময় (দিন)')}
+                  {t('Standard Days', 'সাধারণ সময় (দিন)')}
                 </label>
                 {isZeroSetting(settings.standardDays ?? 4) && (
-                  <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Same-Day (0d)', 'একই দিনে (০ দিন)')}
+                  <span className="text-[10.5px] font-mono font-bold text-emerald-700">
+                    {t('0d', '০ দিন')}
                   </span>
                 )}
               </div>
@@ -1503,14 +1522,42 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                 onBlur={() => handleNumericBlur('standardDays')}
                 className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
               />
-              <p className="text-[11px] text-[#64748B] mt-1">
-                {t(
-                  'Shown as the default delivery estimate for stitched garments at checkout.',
-                  'চেকআউটে সেলাই পোশাকের সাধারণ ডেলিভারি সময় হিসেবে দেখানো হয়।'
-                )}
-              </p>
             </div>
 
+            <div>
+              <label className="block text-[#0F172A] font-semibold mb-1">
+                {t('Express Days', 'এক্সপ্রেস সময় (দিন)')}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={!canEdit}
+                value={settings.expressDays === '' ? '' : (settings.expressDays ?? 2)}
+                onChange={(e) => handleNumericDraftChange('expressDays', e.target.value)}
+                onBlur={() => handleNumericBlur('expressDays')}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[#0F172A] font-semibold mb-1">
+                {t('Urgent Days', 'আর্জেন্ট সময় (দিন)')}
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={!canEdit}
+                value={settings.urgentDays === '' ? '' : (settings.urgentDays ?? 1)}
+                onChange={(e) => handleNumericDraftChange('urgentDays', e.target.value)}
+                onBlur={() => handleNumericBlur('urgentDays')}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <label className="block text-[#0F172A] font-semibold">
@@ -1537,6 +1584,29 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <label className="block text-[#0F172A] font-semibold">
+                  {t('Urgent Flat Surcharge (৳)', 'আর্জেন্ট ফিক্সড চার্জ (৳)')}
+                </label>
+                {isZeroSetting(settings.urgentFee ?? 400) && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-700">
+                    {t('Free (৳0)', 'ফ্রি (৳০)')}
+                  </span>
+                )}
+              </div>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={!canEdit}
+                value={settings.urgentFee === '' ? '' : (settings.urgentFee ?? 400)}
+                onChange={(e) => handleNumericDraftChange('urgentFee', e.target.value)}
+                onBlur={() => handleNumericBlur('urgentFee')}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-[#0F172A] font-semibold">
                   {t('Express Garment Markup (%)', 'এক্সপ্রেস শতকরা হার (%)')}
                 </label>
                 {isZeroSetting(settings.expressMarkupPercent ?? 30) && (
@@ -1556,6 +1626,79 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                 className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
               />
             </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="block text-[#0F172A] font-semibold">
+                  {t('Home Measurement Visit Fee (৳)', 'বাসায় মাপ নেওয়ার ফি (৳)')}
+                </label>
+                {isZeroSetting(settings.measurementFee ?? 100) && (
+                  <span className="text-[11px] font-mono font-bold text-emerald-700">
+                    {t('Free (৳0)', 'ফ্রি (৳০)')}
+                  </span>
+                )}
+              </div>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                disabled={!canEdit}
+                value={settings.measurementFee === '' ? '' : (settings.measurementFee ?? 100)}
+                onChange={(e) => handleNumericDraftChange('measurementFee', e.target.value)}
+                onBlur={() => handleNumericBlur('measurementFee')}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+            </div>
+          </div>
+
+          {/* Free Alteration Guarantee Window Control */}
+          <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <div className="font-bold text-[#0F172A]">
+                  {t('Free Alteration Guarantee Policy', 'ফ্রি অলটারেশন গ্যারান্টি সময়সীমা')}
+                </div>
+                <p className="text-[11px] text-[#475569] mt-0.5">
+                  {t(
+                    'Allow customers to request free fitting adjustments within this many days after delivery.',
+                    'ডেলিভারির পর কত দিনের মধ্যে গ্রাহকরা বিনামূল্যে ফিট অলটারেশন আবেদন করতে পারবেন।'
+                  )}
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-2 shrink-0 cursor-pointer">
+                <input
+                  type="checkbox"
+                  disabled={!canEdit}
+                  checked={settings.alterationEnabled !== false}
+                  onChange={(e) =>
+                    setSettings((prev: any) => ({ ...prev, alterationEnabled: e.target.checked }))
+                  }
+                  className="w-4 h-4 accent-[#1E293B] rounded cursor-pointer"
+                />
+                <span className="font-semibold text-[#0F172A]">
+                  {settings.alterationEnabled !== false ? t('Enabled', 'চালু') : t('Paused', 'বন্ধ')}
+                </span>
+              </label>
+            </div>
+            <div className="flex items-center gap-3">
+              <label className="text-[#334155] font-semibold whitespace-nowrap">
+                {t('Guarantee Window (0–30 Days):', 'সময়সীমা (০–৩০ দিন):')}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                step={1}
+                disabled={!canEdit || settings.alterationEnabled === false}
+                value={settings.alterationWindowDays === '' ? '' : (settings.alterationWindowDays ?? 7)}
+                onChange={(e) => handleNumericDraftChange('alterationWindowDays', e.target.value)}
+                onBlur={() => handleNumericBlur('alterationWindowDays')}
+                className="w-24 min-h-[38px] px-3 py-1.5 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+              />
+              <span className="text-[11px] text-[#64748B]">
+                {t('days after delivery', 'দিন (ডেলিভারির পর)')}
+              </span>
+            </div>
           </div>
 
           {/* Live Express Formula Helper */}
@@ -1564,15 +1707,15 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
               {t('How Express & Urgent fees calculate on a ৳1,000 garment:', '৳১,০০০ সেলাই পোশাকে এক্সপ্রেস ও আর্জেন্ট চার্জ যেমন হবে:')}
             </div>
             <div className="flex items-center justify-between text-[#334155] font-mono tabular-nums">
-              <span>{t('Express (Flat + %)', 'এক্সপ্রেস (ফিক্সড + %)')}</span>
+              <span>{t(`Express (${settings.expressDays ?? 2}d · Flat + %)`, `এক্সপ্রেস (${fmtNum(settings.expressDays ?? 2)} দিন · ফিক্সড + %)`)}</span>
               <span className="font-bold text-[#0F172A]">
                 +৳{fmtNum((Number(settings.expressFee) || 0) + Math.round(1000 * ((Number(settings.expressMarkupPercent) || 0) / 100)))}
               </span>
             </div>
             <div className="flex items-center justify-between text-[#334155] font-mono tabular-nums">
-              <span>{t('Urgent (2× Flat + %)', 'আর্জেন্ট (২× ফিক্সড + %)')}</span>
+              <span>{t(`Urgent (${settings.urgentDays ?? 1}d · Urgent Flat + %)`, `আর্জেন্ট (${fmtNum(settings.urgentDays ?? 1)} দিন · আর্জেন্ট ফিক্সড + %)`)}</span>
               <span className="font-bold text-[#0F172A]">
-                +৳{fmtNum(((Number(settings.expressFee) || 0) * 2) + Math.round(1000 * ((Number(settings.expressMarkupPercent) || 0) / 100)))}
+                +৳{fmtNum((Number(settings.urgentFee) || (Number(settings.expressFee) || 0) * 2) + Math.round(1000 * ((Number(settings.expressMarkupPercent) || 0) / 100)))}
               </span>
             </div>
           </div>

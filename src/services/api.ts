@@ -257,6 +257,27 @@ export const contactApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  list: () =>
+    apiRequest<{
+      inquiries: any[];
+      counts: {
+        total: number;
+        new: number;
+        in_progress: number;
+        replied: number;
+        resolved: number;
+        closed: number;
+      };
+    }>('/api/contact'),
+  update: (id: string, payload: { status?: string; adminNote?: string }) =>
+    apiRequest<{ success: boolean; inquiry: any }>(`/api/contact/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  delete: (id: string) =>
+    apiRequest<{ success: boolean; message: string }>(`/api/contact/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
 };
 
 // Optional Server-Side Google Routes & Quota API Proxy
@@ -667,7 +688,34 @@ export const adminApi = {
   deleteUser: (id: string) => apiRequest<{ message: string }>(`/api/admin/users/${id}`, { method: 'DELETE' }),
   getSettings: () => apiRequest<{ settings: any }>('/api/admin/settings'),
   updateSettings: (data: any) =>
-    apiRequest('/api/admin/settings', { method: 'PUT', body: JSON.stringify(data) })
+    apiRequest('/api/admin/settings', { method: 'PUT', body: JSON.stringify(data) }),
+  createManualOrder: (payload: any) =>
+    apiRequest<{ success: boolean; order: any; message: string }>('/api/admin/orders/manual', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  bulkUpdateOrders: (payload: {
+    orderIds: string[];
+    status?: string;
+    assignedTailor?: string;
+    assignedRider?: string;
+    note?: string;
+  }) =>
+    apiRequest<{ success: boolean; updatedCount: number; updatedIds: string[]; message: string }>(
+      '/api/admin/orders/bulk-update',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
+  getAuditLogs: (params?: { category?: string; search?: string; limit?: number }) => {
+    const query = new URLSearchParams();
+    if (params?.category && params.category !== 'all') query.set('category', params.category);
+    if (params?.search?.trim()) query.set('search', params.search.trim());
+    if (params?.limit) query.set('limit', String(params.limit));
+    const qs = query.toString();
+    return apiRequest<{ logs: any[]; total: number }>(`/api/admin/audit-logs${qs ? `?${qs}` : ''}`);
+  },
 };
 
 // Unified Product Studio & Shared Libraries API (Accessible by Owner & Manager)

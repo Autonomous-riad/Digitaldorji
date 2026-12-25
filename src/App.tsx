@@ -70,6 +70,7 @@ const AdminProduction = lazyNamed(() => import('./components/admin/AdminProducti
 const AdminDelivery = lazyNamed(() => import('./components/admin/AdminDelivery'), 'AdminDelivery');
 const AdminLogistics = lazyNamed(() => import('./components/admin/AdminLogistics'), 'AdminLogistics');
 const AdminAlterations = lazyNamed(() => import('./components/admin/AdminAlterations'), 'AdminAlterations');
+const AdminInquiries = lazyNamed(() => import('./components/admin/AdminInquiries'), 'AdminInquiries');
 const ProductStudio = lazyNamed(() => import('./components/admin/ProductStudio'), 'ProductStudio');
 const AdminStaff = lazyNamed(() => import('./components/admin/AdminStaff'), 'AdminStaff');
 const AdminSettings = lazyNamed(() => import('./components/admin/AdminSettings'), 'AdminSettings');
@@ -365,6 +366,7 @@ const AppRouterContent: React.FC = () => {
       if (adminPath === '/admin' || adminPath === '/admin/dashboard') return <AdminDashboard />;
       if (adminPath === '/admin/orders' || adminPath.startsWith('/admin/orders/')) return <AdminOrders />;
       if (adminPath === '/admin/alterations') return <AdminAlterations />;
+      if (adminPath === '/admin/inquiries') return <AdminInquiries />;
       if (adminPath === '/admin/customers' || adminPath === '/admin/measurements') return <AdminCustomers />;
       if (adminPath === '/admin/production') return <AdminProduction />;
       if (adminPath === '/admin/logistics' || adminPath === '/admin/pickups' || adminPath === '/admin/delivery') return <AdminLogistics />;

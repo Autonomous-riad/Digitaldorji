@@ -1096,13 +1096,13 @@ export const OrderTracker: React.FC = () => {
       {/* Section 1: Collapsible Order Lookup Form (hidden when an order is active to remove duplicate top bar) */}
       {shouldRenderLookupCard && (
         <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden">
-          <div className="p-4 sm:p-6 space-y-3.5 sm:space-y-4">
-              <div className="flex items-start justify-between gap-3 pb-2.5 sm:pb-3 border-b border-[#DCE0E6]">
+          <div className="p-4 sm:p-6 lg:p-7 space-y-3.5 sm:space-y-4 lg:space-y-5">
+              <div className="flex items-start justify-between gap-3 pb-2.5 sm:pb-3 lg:pb-4 border-b border-[#DCE0E6]">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#434C5E]">
+                  <p className="text-xs lg:text-sm font-medium text-[#434C5E]">
                     {t('Live Order Tracking · No login required', 'লাইভ অর্ডার ট্র্যাকিং · লগইন ছাড়াই দেখুন')}
                   </p>
-                  <h1 className="text-xl sm:text-2xl font-bold text-[#1E2530] mt-0.5 font-serif-title">
+                  <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-[#1E2530] mt-0.5 lg:mt-1 font-serif-title">
                     {t('Track Your Order', 'আপনার অর্ডার ট্র্যাক করুন')}
                   </h1>
                 </div>
@@ -1111,7 +1111,7 @@ export const OrderTracker: React.FC = () => {
                     type="button"
                     onClick={() => setIsSearchExpanded(false)}
                     aria-expanded={true}
-                    className="min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-xs font-semibold text-[#434C5E] flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+                    className="min-h-[40px] sm:min-h-[36px] lg:min-h-[38px] px-3 lg:px-3.5 py-1.5 rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-xs lg:text-sm font-semibold text-[#434C5E] flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
                   >
                     <span>{t('Hide', 'লুকান')}</span>
                     <ChevronUp className="w-4 h-4" />
@@ -1119,11 +1119,11 @@ export const OrderTracker: React.FC = () => {
                 )}
               </div>
 
-              <form onSubmit={handleTrackSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-3">
+              <form onSubmit={handleTrackSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 sm:gap-3 lg:gap-4">
                 <div className="sm:col-span-5">
                   <label
                     htmlFor="track-order-id"
-                    className="block text-xs font-semibold text-[#1E2530] mb-1"
+                    className="block text-xs lg:text-sm font-semibold text-[#1E2530] mb-1 lg:mb-1.5"
                   >
                     {t('Order ID / Number', 'অর্ডার আইডি / নম্বর')}
                   </label>
@@ -1137,7 +1137,7 @@ export const OrderTracker: React.FC = () => {
                       value={searchOrderId}
                       onChange={(e) => setSearchOrderId(e.target.value)}
                       placeholder={t('e.g. DB-2026-1001 or RM-...', 'যেমন: DB-2026-1001 বা RM-...')}
-                      className="w-full min-h-[44px] pl-9 pr-9 text-sm font-mono font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] lg:min-h-[46px] pl-9 pr-9 text-sm lg:text-[15px] font-mono font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     />
                     {searchOrderId && (
                       <button
@@ -1155,7 +1155,7 @@ export const OrderTracker: React.FC = () => {
                 <div className="sm:col-span-4">
                   <label
                     htmlFor="track-order-phone"
-                    className="block text-xs font-semibold text-[#1E2530] mb-1"
+                    className="block text-xs lg:text-sm font-semibold text-[#1E2530] mb-1 lg:mb-1.5"
                   >
                     {t('Mobile Phone Number', 'মোবাইল নম্বর')}
                   </label>
@@ -1169,7 +1169,7 @@ export const OrderTracker: React.FC = () => {
                       value={searchPhone}
                       onChange={(e) => setSearchPhone(formatBDPhoneInput(e.target.value))}
                       placeholder={t('01XXXXXXXXX', '০১XXXXXXXXX')}
-                      className="w-full min-h-[44px] pl-9 pr-9 text-sm font-mono tabular-nums font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
+                      className="w-full min-h-[44px] lg:min-h-[46px] pl-9 pr-9 text-sm lg:text-[15px] font-mono tabular-nums font-medium rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 focus:border-[#2C3A52]"
                     />
                     {searchPhone && (
                       <button
@@ -1188,7 +1188,7 @@ export const OrderTracker: React.FC = () => {
                   <button
                     type="submit"
                     disabled={isSearching}
-                    className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#162030] text-[#FCFBF8] text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    className="w-full min-h-[44px] lg:min-h-[46px] px-4 py-2.5 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#162030] text-[#FCFBF8] text-sm lg:text-[15px] font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap"
                   >
                     {isSearching ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -1216,9 +1216,9 @@ export const OrderTracker: React.FC = () => {
       {currentOrder && (
         <>
           {/* Section 2: Compact Active Order Status Header Card + 1-Row Quick Summary Strip */}
-          <div className="bg-[#FCFBF8] p-3.5 sm:p-5 rounded-2xl border border-[#DCE0E6] shadow-xs space-y-3 sm:space-y-4">
+          <div className="bg-[#FCFBF8] p-3.5 sm:p-5 lg:p-6 rounded-2xl border border-[#DCE0E6] shadow-xs space-y-3 sm:space-y-4 lg:space-y-5">
             {isDemoOrder && (
-              <div className="p-2.5 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] flex items-center gap-2 text-xs text-[#2C3A52]">
+              <div className="p-2.5 lg:p-3 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] flex items-center gap-2 text-xs lg:text-sm text-[#2C3A52]">
                 <FlaskConical className="w-4 h-4 shrink-0" />
                 <span>
                   {t(
@@ -1231,7 +1231,7 @@ export const OrderTracker: React.FC = () => {
 
             {/* Top Kicker + Merged "Track Another" Toggle */}
             <div className="flex items-start justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[#434C5E] min-w-0 pt-1">
+              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs lg:text-sm text-[#434C5E] min-w-0 pt-1">
                 <span className="font-semibold text-[#2C3A52]">{orderTypeLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>
@@ -1256,7 +1256,7 @@ export const OrderTracker: React.FC = () => {
                 type="button"
                 onClick={() => setIsSearchExpanded((prev) => !prev)}
                 aria-expanded={isSearchExpanded}
-                className="min-h-[34px] px-2.5 py-1 rounded-lg border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                className="min-h-[34px] lg:min-h-[38px] px-2.5 lg:px-3.5 py-1 rounded-lg border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#1E2530] text-xs lg:text-sm font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
               >
                 <Search className="w-3.5 h-3.5 text-[#2C3A52]" />
                 <span>
@@ -1269,9 +1269,9 @@ export const OrderTracker: React.FC = () => {
 
             {/* Order ID Row + Actions */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="min-w-0 space-y-0.5">
+              <div className="min-w-0 space-y-0.5 lg:space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-xl sm:text-2xl font-bold text-[#1E2530] font-mono tabular-nums tracking-tight">
+                  <h2 className="text-xl sm:text-2xl lg:text-3xl font-bold text-[#1E2530] font-mono tabular-nums tracking-tight">
                     {currentOrder.orderNumber}
                   </h2>
                   <button
@@ -1284,7 +1284,7 @@ export const OrderTracker: React.FC = () => {
                         'অর্ডার নম্বর'
                       )
                     }
-                    className="min-h-[32px] px-2 py-1 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                    className="min-h-[32px] lg:min-h-[34px] px-2 lg:px-2.5 py-1 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-xs lg:text-[13.5px] font-semibold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                     aria-label={t('Copy Order ID', 'অর্ডার নম্বর কপি করুন')}
                   >
                     {copiedKey === 'order-num' ? (
@@ -1296,7 +1296,7 @@ export const OrderTracker: React.FC = () => {
                   </button>
                 </div>
 
-                <p className="text-xs text-[#434C5E] line-clamp-2 sm:line-clamp-none break-words">
+                <p className="text-xs lg:text-[15px] text-[#434C5E] line-clamp-2 sm:line-clamp-none break-words">
                   {t(
                     currentOrder.garment?.nameEn || 'Order',
                     currentOrder.garment?.nameBn || currentOrder.garment?.nameEn || 'অর্ডার'
@@ -1417,13 +1417,13 @@ export const OrderTracker: React.FC = () => {
               })()}
 
             {/* 1-Row Quick Summary Strip (Current Status · Est. Delivery · Balance/Paid) */}
-            <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-[#DCE0E6]">
-              <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]/80 px-2.5 py-2 min-w-0">
-                <p className="text-xs font-medium text-[#5C6677] truncate">
+            <div className="grid grid-cols-3 gap-2 lg:gap-3 pt-2.5 lg:pt-3.5 border-t border-[#DCE0E6]">
+              <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]/80 px-2.5 py-2 lg:px-4 lg:py-3 min-w-0">
+                <p className="text-xs lg:text-[13.5px] font-medium text-[#5C6677] truncate">
                   {t('Current Status', 'বর্তমান ধাপ')}
                 </p>
                 <p
-                  className={`text-xs font-bold truncate mt-0.5 ${
+                  className={`text-xs lg:text-[15.5px] font-bold truncate mt-0.5 lg:mt-1 ${
                     isCancelledOrder ? 'text-[#991B1B]' : 'text-[#1E2530]'
                   }`}
                 >
@@ -1431,23 +1431,23 @@ export const OrderTracker: React.FC = () => {
                 </p>
               </div>
 
-              <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]/80 px-2.5 py-2 min-w-0">
-                <p className="text-xs font-medium text-[#5C6677] truncate">
+              <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]/80 px-2.5 py-2 lg:px-4 lg:py-3 min-w-0">
+                <p className="text-xs lg:text-[13.5px] font-medium text-[#5C6677] truncate">
                   {t('Est. Delivery', 'সম্ভাব্য ডেলিভারি')}
                 </p>
-                <p className="text-xs font-bold text-[#2C3A52] truncate mt-0.5 tabular-nums">
+                <p className="text-xs lg:text-[15.5px] font-bold text-[#2C3A52] truncate mt-0.5 lg:mt-1 tabular-nums">
                   {isCancelledOrder
                     ? t('N/A', 'প্রযোজ্য নয়')
                     : estimatedDeliveryDisplay || t('Scheduled', 'নির্ধারিত')}
                 </p>
               </div>
 
-              <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]/80 px-2.5 py-2 min-w-0">
-                <p className="text-xs font-medium text-[#5C6677] truncate">
+              <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6]/80 px-2.5 py-2 lg:px-4 lg:py-3 min-w-0">
+                <p className="text-xs lg:text-[13.5px] font-medium text-[#5C6677] truncate">
                   {quickSummaryPaymentLabel}
                 </p>
                 <p
-                  className={`text-xs font-bold font-mono truncate mt-0.5 tabular-nums ${
+                  className={`text-xs lg:text-[15.5px] font-bold font-mono truncate mt-0.5 lg:mt-1 tabular-nums ${
                     paymentInfo?.balanceDue === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
                   }`}
                 >
@@ -1458,14 +1458,14 @@ export const OrderTracker: React.FC = () => {
 
             {/* Slim Progress Bar */}
             {!isCancelledOrder && (
-              <div className="space-y-1">
-                <div className="h-1.5 w-full rounded-full bg-[#EFECE6] overflow-hidden">
+              <div className="space-y-1 lg:space-y-1.5">
+                <div className="h-1.5 lg:h-2 w-full rounded-full bg-[#EFECE6] overflow-hidden">
                   <div
                     className="h-full rounded-full bg-[#2C3A52] transition-all duration-300"
                     style={{ width: `${progressPercent}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-xs text-[#434C5E] tabular-nums">
+                <div className="flex items-center justify-between text-xs lg:text-[14px] text-[#434C5E] tabular-nums">
                   <span>
                     {t(
                       `Step ${currentStageIndex + 1} of ${stageKeys.length}`,
@@ -1481,14 +1481,14 @@ export const OrderTracker: React.FC = () => {
           </div>
 
           {/* Main 2-Column Responsive Layout */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 sm:gap-5 lg:gap-6 items-start">
             {/* Left 2 Columns: Timeline first on mobile readability + Collapsible Order Items */}
-            <div className="lg:col-span-2 space-y-3.5 sm:space-y-5">
+            <div className="lg:col-span-2 space-y-3.5 sm:space-y-5 lg:space-y-6">
               {/* Order Progress Timeline Card (Compact tap-to-expand stages on mobile) */}
-              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-3.5 sm:space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#DCE0E6]">
-                  <h3 className="text-base font-bold text-[#1E2530] flex items-center gap-2">
-                    <Truck className="w-4 h-4 text-[#2C3A52]" />
+              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-5 lg:p-6 shadow-xs space-y-3.5 sm:space-y-4 lg:space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 lg:pb-3.5 border-b border-[#DCE0E6]">
+                  <h3 className="text-base lg:text-lg font-bold text-[#1E2530] flex items-center gap-2">
+                    <Truck className="w-4 h-4 lg:w-5 lg:h-5 text-[#2C3A52]" />
                     <span>
                       {resolvedOrderType === 'ready_made'
                         ? t('Delivery Timeline', 'ডেলিভারি অগ্রগতির ধাপ')
@@ -1501,7 +1501,7 @@ export const OrderTracker: React.FC = () => {
                       type="button"
                       id="simulate-next-stage-button"
                       onClick={() => handleSimulateStage()}
-                      className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-xs font-bold flex items-center gap-1.5 transition-colors border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] lg:min-h-[38px] px-3 lg:px-3.5 py-1.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#2C3A52] text-xs lg:text-sm font-bold flex items-center gap-1.5 transition-colors border border-[#C5CBD4] cursor-pointer whitespace-nowrap"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>{t('Advance Stage', 'পরবর্তী ধাপ')}</span>
@@ -1602,10 +1602,10 @@ export const OrderTracker: React.FC = () => {
                         <div
                           className={`rounded-xl border transition-colors ${
                             isCurrent
-                              ? 'bg-[#F6F4EF] border-[#2C3A52]/35 px-3 py-2.5 sm:px-3.5 sm:py-3'
+                              ? 'bg-[#F6F4EF] border-[#2C3A52]/35 px-3 py-2.5 sm:px-3.5 sm:py-3 lg:px-4 lg:py-3.5'
                               : isPassed
-                              ? 'bg-white border-[#DCE0E6] px-3 py-2 sm:px-3.5 sm:py-3'
-                              : 'bg-transparent border-transparent px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 opacity-70'
+                              ? 'bg-white border-[#DCE0E6] px-3 py-2 sm:px-3.5 sm:py-3 lg:px-4 lg:py-3.5'
+                              : 'bg-transparent border-transparent px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 lg:px-4 lg:py-3 opacity-70'
                           }`}
                         >
                           <button
@@ -1619,7 +1619,7 @@ export const OrderTracker: React.FC = () => {
                             }`}
                           >
                             <h4
-                              className={`text-sm font-bold leading-snug ${
+                              className={`text-sm lg:text-[15.5px] font-bold leading-snug ${
                                 isCurrent || isPassed ? 'text-[#1E2530]' : 'text-[#5C6677]'
                               }`}
                             >
@@ -1627,7 +1627,7 @@ export const OrderTracker: React.FC = () => {
                             </h4>
                             <span className="flex items-center gap-1 shrink-0">
                               <span
-                                className={`text-xs font-semibold whitespace-nowrap ${
+                                className={`text-xs lg:text-[13.5px] font-semibold whitespace-nowrap ${
                                   isCurrent
                                     ? 'text-[#2C3A52]'
                                     : isPassed
@@ -1652,19 +1652,19 @@ export const OrderTracker: React.FC = () => {
                           </button>
 
                           <div className={isMobileExpanded ? 'block' : 'hidden sm:block'}>
-                            <p className="text-xs text-[#434C5E] mt-1 leading-relaxed">
+                            <p className="text-xs lg:text-[14.5px] text-[#434C5E] mt-1 lg:mt-1.5 leading-relaxed">
                               {t(meta.descEn, meta.descBn)}
                             </p>
 
                             {latestHistory && (
-                              <div className="mt-2 pt-2 border-t border-[#DCE0E6]/80 flex flex-wrap items-center justify-between gap-2 text-xs text-[#434C5E]">
+                              <div className="mt-2 pt-2 border-t border-[#DCE0E6]/80 flex flex-wrap items-center justify-between gap-2 text-xs lg:text-[13.5px] text-[#434C5E]">
                                 <span className="min-w-0 break-words">
                                   {t(
                                     latestHistory.noteEn || '',
                                     latestHistory.noteBn || latestHistory.noteEn || ''
                                   )}
                                 </span>
-                                <span className="font-mono tabular-nums text-xs text-[#5C6677] shrink-0 whitespace-nowrap">
+                                <span className="font-mono tabular-nums text-xs lg:text-[13px] text-[#5C6677] shrink-0 whitespace-nowrap">
                                   {formatHistoryDateTime(latestHistory.timestamp, lang)}
                                 </span>
                               </div>
@@ -1684,13 +1684,13 @@ export const OrderTracker: React.FC = () => {
                     type="button"
                     onClick={() => toggleMobileSection('items')}
                     aria-expanded={mobileSections.items}
-                    className="w-full px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between gap-2 text-left cursor-pointer lg:cursor-default"
+                    className="w-full px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-4 flex items-center justify-between gap-2 text-left cursor-pointer lg:cursor-default"
                   >
-                    <h3 className="text-base font-bold text-[#1E2530] flex items-center gap-2 min-w-0">
+                    <h3 className="text-base lg:text-lg font-bold text-[#1E2530] flex items-center gap-2 min-w-0">
                       {isAccessoriesOnlyOrder ? (
-                        <ShoppingBag className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                        <ShoppingBag className="w-4 h-4 lg:w-5 lg:h-5 text-[#2C3A52] shrink-0" />
                       ) : (
-                        <Package className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                        <Package className="w-4 h-4 lg:w-5 lg:h-5 text-[#2C3A52] shrink-0" />
                       )}
                       <span className="truncate">
                         {resolvedOrderType === 'combined_order'
@@ -1699,7 +1699,7 @@ export const OrderTracker: React.FC = () => {
                       </span>
                     </h3>
                     <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs font-semibold text-[#434C5E] tabular-nums">
+                      <span className="text-xs lg:text-[14px] font-semibold text-[#434C5E] tabular-nums">
                         {t(
                           `${currentOrder.items.length} ${currentOrder.items.length === 1 ? 'item' : 'items'}`,
                           `${fmtNum(currentOrder.items.length)}টি আইটেম`
@@ -1716,7 +1716,7 @@ export const OrderTracker: React.FC = () => {
                   <div
                     className={`${
                       mobileSections.items ? 'block' : 'hidden'
-                    } lg:block px-3.5 pb-3.5 sm:px-5 sm:pb-5 pt-3 border-t border-[#DCE0E6] space-y-3.5`}
+                    } lg:block px-3.5 pb-3.5 sm:px-5 sm:pb-5 lg:px-6 lg:pb-6 pt-3 lg:pt-4 border-t border-[#DCE0E6] space-y-3.5`}
                   >
                     {resolvedOrderType === 'combined_order' && (
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1863,23 +1863,23 @@ export const OrderTracker: React.FC = () => {
             </div>
 
             {/* Right Column: Collapsible Payment & Balance + Collapsible Delivery Details + Clean 2-Button Helpline */}
-            <div className="space-y-3.5 sm:space-y-5">
+            <div className="space-y-3.5 sm:space-y-5 lg:space-y-6">
               {/* Payment & Balance Summary Card (Collapsible on mobile; Pay Now always visible) */}
               {paymentInfo && (
-                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden text-xs">
+                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden text-xs lg:text-[14.5px]">
                   <button
                     type="button"
                     onClick={() => toggleMobileSection('payment')}
                     aria-expanded={mobileSections.payment}
-                    className="w-full px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between gap-2 text-left cursor-pointer lg:cursor-default"
+                    className="w-full px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-4 flex items-center justify-between gap-2 text-left cursor-pointer lg:cursor-default"
                   >
-                    <h3 className="text-base font-bold text-[#1E2530] flex items-center gap-2 min-w-0">
-                      <CreditCard className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                    <h3 className="text-base lg:text-lg font-bold text-[#1E2530] flex items-center gap-2 min-w-0">
+                      <CreditCard className="w-4 h-4 lg:w-5 lg:h-5 text-[#2C3A52] shrink-0" />
                       <span className="truncate">{t('Payment & Balance', 'পেমেন্ট ও বকেয়া হিসাব')}</span>
                     </h3>
                     <div className="flex items-center gap-2 shrink-0">
                       <span
-                        className={`text-xs font-bold font-mono tabular-nums ${
+                        className={`text-xs lg:text-[14px] font-bold font-mono tabular-nums ${
                           paymentInfo.balanceDue === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
                         }`}
                       >
@@ -1902,13 +1902,13 @@ export const OrderTracker: React.FC = () => {
                   <div
                     className={`${
                       mobileSections.payment ? 'block' : 'hidden'
-                    } lg:block px-3.5 pb-3.5 sm:px-5 sm:pb-5 pt-3 border-t border-[#DCE0E6] space-y-3`}
+                    } lg:block px-3.5 pb-3.5 sm:px-5 sm:pb-5 lg:px-6 lg:pb-6 pt-3 lg:pt-4 border-t border-[#DCE0E6] space-y-3 lg:space-y-3.5`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <p className={`text-xs font-bold ${paymentInfo.statusLabel.tone}`}>
+                      <p className={`text-xs lg:text-[14px] font-bold ${paymentInfo.statusLabel.tone}`}>
                         {t(paymentInfo.statusLabel.en, paymentInfo.statusLabel.bn)}
                       </p>
-                      <span className="text-xs font-semibold text-[#434C5E]">
+                      <span className="text-xs lg:text-[14px] font-semibold text-[#434C5E]">
                         {paymentInfo.methodLabel}
                       </span>
                     </div>
@@ -1998,15 +1998,15 @@ export const OrderTracker: React.FC = () => {
               )}
 
               {/* Delivery, Courier & Address Details Card (Collapsible on mobile) */}
-              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden text-xs">
+              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] shadow-xs overflow-hidden text-xs lg:text-[14.5px]">
                 <button
                   type="button"
                   onClick={() => toggleMobileSection('delivery')}
                   aria-expanded={mobileSections.delivery}
-                  className="w-full px-3.5 py-3 sm:px-5 sm:py-4 flex items-center justify-between gap-2 text-left cursor-pointer lg:cursor-default"
+                  className="w-full px-3.5 py-3 sm:px-5 sm:py-4 lg:px-6 lg:py-4 flex items-center justify-between gap-2 text-left cursor-pointer lg:cursor-default"
                 >
-                  <h3 className="text-base font-bold text-[#1E2530] flex items-center gap-2 min-w-0">
-                    <MapPin className="w-4 h-4 text-[#2C3A52] shrink-0" />
+                  <h3 className="text-base lg:text-lg font-bold text-[#1E2530] flex items-center gap-2 min-w-0">
+                    <MapPin className="w-4 h-4 lg:w-5 lg:h-5 text-[#2C3A52] shrink-0" />
                     <span className="truncate">
                       {t('Delivery & Address', 'ডেলিভারি ও ঠিকানার বিবরণ')}
                     </span>
@@ -2028,7 +2028,7 @@ export const OrderTracker: React.FC = () => {
                 <div
                   className={`${
                     mobileSections.delivery ? 'block' : 'hidden'
-                  } lg:block px-3.5 pb-3.5 sm:px-5 sm:pb-5 pt-3 border-t border-[#DCE0E6] space-y-3`}
+                  } lg:block px-3.5 pb-3.5 sm:px-5 sm:pb-5 lg:px-6 lg:pb-6 pt-3 lg:pt-4 border-t border-[#DCE0E6] space-y-3 lg:space-y-3.5`}
                 >
                   {currentOrder.fabricDetails && (
                     <div className="flex items-start justify-between gap-2">
@@ -2196,14 +2196,14 @@ export const OrderTracker: React.FC = () => {
               </div>
 
               {/* Shop Helpline Support Card (Clean 2-button mobile layout + inline copy icon) */}
-              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-5 shadow-xs space-y-2.5 sm:space-y-3 text-xs">
+              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-5 lg:p-6 shadow-xs space-y-2.5 sm:space-y-3 lg:space-y-3.5 text-xs lg:text-[14.5px]">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-[#1E2530] font-bold text-base">
-                    <Phone className="w-4 h-4 text-[#2C3A52]" />
+                  <div className="flex items-center gap-2 text-[#1E2530] font-bold text-base lg:text-lg">
+                    <Phone className="w-4 h-4 lg:w-5 lg:h-5 text-[#2C3A52]" />
                     <span>{t('Shop Helpline', 'শপ হেল্পলাইন')}</span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <span className="font-mono tabular-nums text-xs font-semibold text-[#2C3A52]">
+                    <span className="font-mono tabular-nums text-xs lg:text-[14px] font-semibold text-[#2C3A52]">
                       {shopHelplineNumber}
                     </span>
                     <button
@@ -2246,7 +2246,7 @@ export const OrderTracker: React.FC = () => {
                   normalizedCurrentStage !== 'delivered' &&
                   cancelEligibility &&
                   !cancelEligibility.canCancel && (
-                    <div className="p-2.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs text-[#434C5E] leading-relaxed">
+                    <div className="p-2.5 lg:p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs lg:text-[14px] text-[#434C5E] leading-relaxed">
                       <p className="font-semibold text-[#1E2530] mb-0.5">
                         {t('Need to change or cancel?', 'পরিবর্তন বা বাতিল করতে চান?')}
                       </p>
@@ -2255,15 +2255,15 @@ export const OrderTracker: React.FC = () => {
                   )}
 
                 <div
-                  className={`grid gap-2 pt-0.5 ${
+                  className={`grid gap-2 lg:gap-2.5 pt-0.5 ${
                     shopWhatsappLink ? 'grid-cols-2' : 'grid-cols-1'
                   }`}
                 >
                   <a
                     href={`tel:${shopHelplineDial}`}
-                    className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                    className="min-h-[42px] lg:min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm lg:text-[15px] font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                   >
-                    <Phone className="w-3.5 h-3.5 shrink-0" />
+                    <Phone className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
                     <span>{t('Call Helpline', 'কল করুন')}</span>
                   </a>
                   {shopWhatsappLink && (
@@ -2271,9 +2271,9 @@ export const OrderTracker: React.FC = () => {
                       href={shopWhatsappLink}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="min-h-[42px] px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-sm font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                      className="min-h-[42px] lg:min-h-[44px] px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-sm lg:text-[15px] font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                     >
-                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                      <MessageCircle className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
                       <span>WhatsApp</span>
                     </a>
                   )}
@@ -2282,9 +2282,9 @@ export const OrderTracker: React.FC = () => {
 
               {/* 7-Day Free Alteration Guarantee (Tailored & Mixed Orders ONLY) */}
               {resolvedOrderType !== 'ready_made' && (
-                <div className="bg-[#F6F4EF] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-5 space-y-2 text-xs">
-                  <div className="flex items-center gap-2 text-[#1E2530] font-bold text-base">
-                    <ShieldCheck className="w-4 h-4 text-[#2C3A52]" />
+                <div className="bg-[#F6F4EF] rounded-2xl border border-[#DCE0E6] p-3.5 sm:p-5 lg:p-6 space-y-2 lg:space-y-2.5 text-xs lg:text-[14.5px]">
+                  <div className="flex items-center gap-2 text-[#1E2530] font-bold text-base lg:text-lg">
+                    <ShieldCheck className="w-4 h-4 lg:w-5 lg:h-5 text-[#2C3A52]" />
                     <span>{t('7-Day Free Alteration Guarantee', '৭ দিনের ফ্রি অলটারেশন নিশ্চয়তা')}</span>
                   </div>
                   <p className="text-[#434C5E] leading-relaxed">

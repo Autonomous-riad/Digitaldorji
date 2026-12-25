@@ -1,0 +1,575 @@
+import { Router, Response } from 'express';
+import { db } from '../../db';
+import { AuthenticatedRequest } from '../../auth';
+import { requireAnyPermission, requirePermission } from '../../lib/permissions';
+import { normalizePhoneDigits, generateId } from '../../lib/security';
+import { appendAuditLog } from '../../lib/audit';
+import { broadcastServerNotification } from '../realtime';
+import { createAdminOrderNotification } from '../admin';
+
+const ALLOWED_BULK_STAGES = new Set([
+  'order_placed',
+  'pickup_scheduled',
+  'deliveryman_enroute_pickup',
+  'fabric_received_at_shop',
+  'cutting_in_progress',
+  'stitching_in_progress',
+  'quality_and_ironing',
+  'ready',
+  'out_for_delivery',
+  'delivered',
+  'cancelled',
+  'returned',
+]);
+
+function mapStageToReadyMadeStatus(stage: string): string {
+  switch (stage) {
+    case 'order_placed':
+    case 'pickup_scheduled':
+    case 'deliveryman_enroute_pickup':
+    case 'fabric_received_at_shop':
+      return 'Confirmed';
+    case 'cutting_in_progress':
+    case 'stitching_in_progress':
+    case 'quality_and_ironing':
+      return 'Processing';
+    case 'ready':
+      return 'Ready';
+    case 'out_for_delivery':
+      return 'Shipped';
+    case 'delivered':
+      return 'Delivered';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'returned':
+      return 'Returned';
+    default:
+      return 'Confirmed';
+  }
+}
+
+export function registerAdminOperationsRoutes(adminRouter: Router) {
+  /**
+   * POST /api/admin/orders/manual
+   * Create a Walk-In / Phone / WhatsApp order directly from the Admin Portal.
+   * Supports both Custom Tailoring and Ready-Made / Accessories items.
+   */
+  adminRouter.post(
+    '/orders/manual',
+    requirePermission('orders', 'create'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const body = req.body || {};
+      const orderMode = body.orderMode === 'ready_made' ? 'ready_made' : 'bespoke';
+      const customerName = String(body.customerName || '').trim();
+      const customerPhoneRaw = String(body.customerPhone || '').trim();
+      const customerPhone = normalizePhoneDigits(customerPhoneRaw) || customerPhoneRaw;
+      const customerEmail = String(body.customerEmail || '').trim().toLowerCase();
+      const customerAddress = String(body.address || '').trim() || 'Walk-in Shop Counter';
+      const customerDistrict = String(body.district || 'Chattogram').trim();
+      const customerArea = String(body.area || 'Shop Counter').trim();
+      const sourceChannel = String(body.sourceChannel || 'walk_in').trim();
+      const paymentMethod = String(body.paymentMethod || 'cash').trim().toLowerCase();
+      const advancePaidInput = Math.max(0, Number(body.advancePaid) || 0);
+      const deliveryCharge = Math.max(0, Number(body.deliveryCharge) || 0);
+      const discountAmount = Math.max(0, Number(body.discountAmount) || 0);
+      const notes = String(body.notes || '').trim().slice(0, 800);
+
+      if (customerName.length < 2) {
+        return res.status(400).json({ error: 'Customer name is required (at least 2 characters).' });
+      }
+      if (!customerPhone || customerPhone.replace(/\D/g, '').length < 10) {
+        return res.status(400).json({ error: 'A valid customer phone number is required.' });
+      }
+
+      const nowIso = new Date().toISOString();
+      const actorName = req.user?.name || req.user?.email || 'Admin';
+
+      if (orderMode === 'ready_made') {
+        const rawItems = Array.isArray(body.items) ? body.items : [];
+        if (rawItems.length === 0) {
+          return res.status(400).json({ error: 'Please add at least one ready-made product or accessory.' });
+        }
+
+        let createdRmOrder: any = null;
+        let validationError = '';
+
+        db.mutate((data) => {
+          const products = data.ready_made_products || [];
+          const variants = data.product_variants || [];
+          const builtItems: any[] = [];
+          let subtotal = 0;
+
+          for (const reqItem of rawItems) {
+            const product = products.find((p: any) => p.id === reqItem.productId);
+            if (!product) {
+              validationError = 'Selected ready-made product not found.';
+              return;
+            }
+            const qty = Math.max(1, Math.min(50, Math.round(Number(reqItem.quantity) || 1)));
+            const variant =
+              variants.find((v: any) => v.id === reqItem.variantId && v.product_id === product.id) ||
+              variants.find((v: any) => v.product_id === product.id && v.is_active !== false);
+
+            const baseUnit = Number(product.sale_price ?? product.base_price ?? 0);
+            const variantAdj = Number(variant?.price_adjustment ?? 0);
+            const unitPrice = Math.max(0, baseUnit + variantAdj);
+            const lineTotal = unitPrice * qty;
+            subtotal += lineTotal;
+
+            if (variant && typeof variant.stock_quantity === 'number') {
+              variant.stock_quantity = Math.max(0, variant.stock_quantity - qty);
+            }
+
+            const firstImg = (data.product_images || []).find((img: any) => img.product_id === product.id)?.image_url || '';
+            builtItems.push({
+              id: generateId('rmoi'),
+              product_id: product.id,
+              variant_id: variant?.id || null,
+              product_name_en: product.name_en,
+              product_name_bn: product.name_bn || product.name_en,
+              product_image: firstImg,
+              selected_size: variant?.size || reqItem.size || 'Standard',
+              selected_color: variant?.color || reqItem.color || 'Default',
+              quantity: qty,
+              unit_price: unitPrice,
+              line_total: lineTotal,
+            });
+          }
+
+          const total = Math.max(0, subtotal - discountAmount + deliveryCharge);
+          const clampedPaid = Math.min(total, advancePaidInput);
+          const balanceDue = Math.max(0, total - clampedPaid);
+          const paymentStatus: 'paid' | 'advance_paid' | 'pending' =
+            clampedPaid >= total && total > 0
+              ? 'paid'
+              : clampedPaid > 0
+              ? 'advance_paid'
+              : 'pending';
+
+          const orderNumber = `RM-${new Date().getFullYear().toString().slice(-2)}${String(
+            Math.floor(10000 + Math.random() * 90000)
+          )}`;
+          const newOrder: any = {
+            id: generateId('rmo'),
+            order_number: orderNumber,
+            customer_name: customerName,
+            customer_phone: customerPhone,
+            customer_email: customerEmail || undefined,
+            shipping_address: {
+              full_name: customerName,
+              phone: customerPhone,
+              district: customerDistrict,
+              area: customerArea,
+              street: customerAddress,
+            },
+            items: builtItems,
+            subtotal,
+            discount: discountAmount,
+            delivery_charge: deliveryCharge,
+            total,
+            advance_paid: clampedPaid,
+            balance_due: balanceDue,
+            payment_method: paymentMethod,
+            payment_status: paymentStatus,
+            order_status: 'Confirmed',
+            source_channel: sourceChannel,
+            notes,
+            created_by_staff: actorName,
+            status_history: [
+              {
+                status: 'Confirmed',
+                timestamp: nowIso,
+                note: `Manual ${sourceChannel.replace('_', ' ')} order created by ${actorName}`,
+              },
+            ],
+            created_at: nowIso,
+            updated_at: nowIso,
+          };
+
+          if (!Array.isArray(data.ready_made_orders)) data.ready_made_orders = [];
+          data.ready_made_orders.unshift(newOrder);
+          createdRmOrder = newOrder;
+
+          appendAuditLog(data, {
+            category: 'order',
+            action: 'manual_order_created',
+            targetId: newOrder.id,
+            targetLabel: orderNumber,
+            summary: `Created manual Ready-Made order ${orderNumber} for ${customerName} (৳${total}, Paid: ৳${clampedPaid})`,
+            actorId: req.user?.id,
+            actorName,
+            actorRole: req.user?.role,
+          });
+        });
+
+        if (validationError) {
+          return res.status(400).json({ error: validationError });
+        }
+
+        return res.status(201).json({
+          success: true,
+          order: createdRmOrder,
+          orderNumber: createdRmOrder.order_number,
+        });
+      }
+
+      // BESPOKE CUSTOM TAILORING MANUAL ORDER
+      const garmentId = String(body.garmentId || '').trim();
+      const fabricSource = body.fabricSource === 'shop_fabric' ? 'shop_fabric' : 'own_fabric';
+      const fabricId = String(body.fabricId || '').trim();
+      const fabricGaz = Math.max(0.5, Number(body.fabricGaz) || 2.5);
+      const urgency = ['standard', 'express', 'urgent'].includes(body.urgency) ? body.urgency : 'standard';
+      const assignedTailor = String(body.assignedTailor || '').trim();
+      const measurements = body.measurements && typeof body.measurements === 'object' ? body.measurements : {};
+
+      let createdOrder: any = null;
+      let errMsg = '';
+
+      db.mutate((data) => {
+        const garment = (data.garments_catalog || []).find((g: any) => g.id === garmentId);
+        if (!garment) {
+          errMsg = 'Please select a valid tailoring garment.';
+          return;
+        }
+
+        const settings = data.settings || ({} as any);
+        let fabricObj: any = null;
+        let fabricCost = 0;
+
+        if (fabricSource === 'shop_fabric') {
+          fabricObj = (data.fabrics_catalog || []).find((f: any) => f.id === fabricId);
+          if (!fabricObj) {
+            errMsg = 'Please select a shop fabric when using Shop Fabric mode.';
+            return;
+          }
+          fabricCost = Math.round((Number(fabricObj.pricePerGaz) || 0) * fabricGaz);
+          if (typeof fabricObj.stockGaz === 'number') {
+            fabricObj.stockGaz = Math.max(0, Number((fabricObj.stockGaz - fabricGaz).toFixed(2)));
+          }
+        }
+
+        const stitchingBase =
+          body.customStitchingPrice !== undefined && Number.isFinite(Number(body.customStitchingPrice))
+            ? Math.max(0, Number(body.customStitchingPrice))
+            : Number(garment.basePrice) || 0;
+
+        const expressFlat = Number(settings.expressFee ?? 250);
+        const urgentFlat = Number(settings.urgentFee ?? expressFlat * 2);
+        const markupPct = Number(settings.expressMarkupPercent ?? 30);
+        const urgencyFee =
+          urgency === 'urgent'
+            ? urgentFlat + Math.round(stitchingBase * (markupPct / 100))
+            : urgency === 'express'
+            ? expressFlat + Math.round(stitchingBase * (markupPct / 100))
+            : 0;
+
+        const subtotal = stitchingBase + fabricCost + urgencyFee;
+        const grandTotal = Math.max(0, subtotal - discountAmount + deliveryCharge);
+        const clampedPaid = Math.min(grandTotal, advancePaidInput);
+        const balanceDue = Math.max(0, grandTotal - clampedPaid);
+        const paymentStatus =
+          clampedPaid >= grandTotal && grandTotal > 0
+            ? 'paid'
+            : clampedPaid > 0
+            ? 'advance_paid'
+            : paymentMethod === 'cod'
+            ? 'cod_pending'
+            : 'pending';
+
+        const estDays =
+          urgency === 'urgent'
+            ? Number(settings.urgentDays ?? 1)
+            : urgency === 'express'
+            ? Number(settings.expressDays ?? 2)
+            : Number(garment.estimatedDays ?? settings.standardDays ?? 4);
+        const estimatedDeliveryDate = new Date(Date.now() + Math.max(1, estDays) * 86400000).toISOString();
+
+        const orderNumber = `DD-${new Date().getFullYear().toString().slice(-2)}${String(
+          Math.floor(10000 + Math.random() * 90000)
+        )}`;
+
+        const initialStage =
+          fabricSource === 'own_fabric' && sourceChannel !== 'walk_in'
+            ? 'pickup_scheduled'
+            : 'fabric_received_at_shop';
+
+        const order: any = {
+          id: generateId('ord'),
+          orderNumber,
+          orderType: fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric',
+          sourceChannel,
+          customerName,
+          customerPhone,
+          customerEmail: customerEmail || undefined,
+          garment: {
+            id: garment.id,
+            nameEn: garment.nameEn,
+            nameBn: garment.nameBn || garment.nameEn,
+            category: garment.category,
+            basePrice: stitchingBase,
+            image: garment.image,
+          },
+          fabricDetails: {
+            fabricSource,
+            ...(fabricObj
+              ? {
+                  fabricId: fabricObj.id,
+                  fabricNameEn: fabricObj.nameEn,
+                  fabricNameBn: fabricObj.nameBn,
+                  pricePerGaz: fabricObj.pricePerGaz,
+                  gaz: fabricGaz,
+                  fabricCost,
+                }
+              : { note: String(body.fabricNote || 'Customer own fabric at shop').trim() }),
+          },
+          measurements,
+          measurementMethod: 'custom_manual',
+          urgency,
+          urgencyFee,
+          stitchingCharge: stitchingBase,
+          fabricCost,
+          deliveryCharge,
+          discount: discountAmount,
+          subtotal,
+          grandTotal,
+          total: grandTotal,
+          advancePaid: clampedPaid,
+          paidAmount: clampedPaid,
+          balanceDue,
+          paymentMethod,
+          paymentStatus,
+          pickupAddress: {
+            name: customerName,
+            phone: customerPhone,
+            street: customerAddress,
+            area: customerArea,
+            district: customerDistrict,
+          },
+          deliveryAddress: {
+            name: customerName,
+            phone: customerPhone,
+            street: customerAddress,
+            area: customerArea,
+            district: customerDistrict,
+          },
+          assignedTailor: assignedTailor || undefined,
+          masterTailorName: assignedTailor || undefined,
+          tailorNotes: notes,
+          currentStage: initialStage,
+          status: initialStage,
+          estimatedDeliveryDate,
+          statusHistory: [
+            {
+              stage: initialStage,
+              timestamp: nowIso,
+              note: `Manual ${sourceChannel.replace('_', ' ')} order created by ${actorName}`,
+              updatedBy: actorName,
+            },
+          ],
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+
+        if (!Array.isArray(data.orders)) data.orders = [];
+        data.orders.unshift(order);
+        createdOrder = order;
+
+        // Save customer measurements to vault if requested
+        if (body.saveMeasurementsToVault && Object.keys(measurements).length > 0) {
+          if (!Array.isArray(data.savedMeasurements)) data.savedMeasurements = [];
+          data.savedMeasurements.unshift({
+            id: generateId('meas'),
+            profileName: `${customerName} - ${garment.nameEn}`,
+            customerName,
+            customerPhone,
+            garmentType: garment.nameEn,
+            gender: garment.category || 'men',
+            fit: body.fitPreference || 'regular',
+            measurements,
+            notes,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          });
+        }
+
+        appendAuditLog(data, {
+          category: 'order',
+          action: 'manual_order_created',
+          targetId: order.id,
+          targetLabel: orderNumber,
+          summary: `Created manual tailoring order ${orderNumber} (${garment.nameEn}) for ${customerName} — ৳${grandTotal} (Paid: ৳${clampedPaid})`,
+          actorId: req.user?.id,
+          actorName,
+          actorRole: req.user?.role,
+        });
+      });
+
+      if (errMsg) {
+        return res.status(400).json({ error: errMsg });
+      }
+
+      try {
+        const notif = createAdminOrderNotification(createdOrder, createdOrder.currentStage);
+        broadcastServerNotification(notif, createdOrder);
+      } catch {
+        // Non-blocking
+      }
+
+      return res.status(201).json({
+        success: true,
+        order: createdOrder,
+        orderNumber: createdOrder.orderNumber,
+      });
+    }
+  );
+
+  /**
+   * POST /api/admin/orders/bulk-update
+   * Bulk update order status and/or assign tailor/rider across multiple selected orders.
+   */
+  adminRouter.post(
+    '/orders/bulk-update',
+    requirePermission('orders', 'edit'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const { orderIds, status, assignedTailor, assignedRider, note } = req.body || {};
+
+      if (!Array.isArray(orderIds) || orderIds.length === 0) {
+        return res.status(400).json({ error: 'Select at least one order to update.' });
+      }
+      if (orderIds.length > 100) {
+        return res.status(400).json({ error: 'Cannot bulk update more than 100 orders at once.' });
+      }
+      if (status !== undefined && status !== '' && !ALLOWED_BULK_STAGES.has(String(status))) {
+        return res.status(400).json({ error: 'Invalid order status provided for bulk update.' });
+      }
+      if (!status && !assignedTailor && !assignedRider) {
+        return res.status(400).json({ error: 'Choose a status, tailor, or rider to apply.' });
+      }
+
+      const idSet = new Set(orderIds.map((x: any) => String(x)));
+      const nowIso = new Date().toISOString();
+      const actorName = req.user?.name || req.user?.email || 'Admin';
+      const updatedOrderNumbers: string[] = [];
+
+      db.mutate((data) => {
+        const staffList = data.staff || [];
+        const fallbackPhone = data.settings?.hotline || '';
+        const fallbackCity = data.settings?.shopCity || 'Chattogram';
+        const matchedRider =
+          assignedRider && typeof assignedRider === 'string'
+            ? staffList.find((s: any) => s.name === assignedRider.trim())
+            : null;
+
+        for (const order of data.orders || []) {
+          if (!idSet.has(String(order.id)) && !idSet.has(String(order.orderNumber))) continue;
+
+          if (status) {
+            order.currentStage = status;
+            order.status = status;
+            if (status === 'delivered') {
+              order.deliveredAt = order.deliveredAt || nowIso;
+            }
+            if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
+            order.statusHistory.push({
+              stage: status,
+              timestamp: nowIso,
+              note: note ? String(note).trim() : `Bulk status updated to ${status} by ${actorName}`,
+              updatedBy: actorName,
+            });
+          }
+
+          if (typeof assignedTailor === 'string' && assignedTailor.trim()) {
+            order.assignedTailor = assignedTailor.trim();
+            order.masterTailorName = assignedTailor.trim();
+          }
+
+          if (typeof assignedRider === 'string' && assignedRider.trim()) {
+            order.assignedRider = assignedRider.trim();
+            order.assignedDeliveryMan = {
+              ...(order.assignedDeliveryMan || {}),
+              name: assignedRider.trim(),
+              phone: matchedRider?.phone || order.assignedDeliveryMan?.phone || fallbackPhone,
+              vehicleNumber: order.assignedDeliveryMan?.vehicleNumber || fallbackCity,
+            };
+          }
+
+          order.updatedAt = nowIso;
+          updatedOrderNumbers.push(order.orderNumber || order.id);
+        }
+
+        for (const rmOrder of data.ready_made_orders || []) {
+          if (!idSet.has(String(rmOrder.id)) && !idSet.has(String(rmOrder.order_number))) continue;
+          if (status) {
+            const mappedRm = mapStageToReadyMadeStatus(String(status));
+            rmOrder.order_status = mappedRm as any;
+            if (!Array.isArray(rmOrder.status_history)) rmOrder.status_history = [];
+            rmOrder.status_history.push({
+              status: mappedRm as any,
+              timestamp: nowIso,
+              note: note ? String(note).trim() : `Bulk updated to ${mappedRm} by ${actorName}`,
+            });
+          }
+          if (typeof assignedRider === 'string' && assignedRider.trim()) {
+            (rmOrder as any).assignedRider = assignedRider.trim();
+          }
+          rmOrder.updated_at = nowIso;
+          updatedOrderNumbers.push(rmOrder.order_number || rmOrder.id);
+        }
+
+        if (updatedOrderNumbers.length > 0) {
+          const parts: string[] = [];
+          if (status) parts.push(`status → ${status}`);
+          if (assignedTailor) parts.push(`tailor → ${assignedTailor}`);
+          if (assignedRider) parts.push(`rider → ${assignedRider}`);
+          appendAuditLog(data, {
+            category: 'order',
+            action: 'bulk_order_update',
+            targetId: updatedOrderNumbers.slice(0, 5).join(','),
+            targetLabel: `${updatedOrderNumbers.length} orders`,
+            summary: `Bulk updated ${updatedOrderNumbers.length} order(s): ${parts.join(', ')}`,
+            actorId: req.user?.id,
+            actorName,
+            actorRole: req.user?.role,
+          });
+        }
+      });
+
+      res.json({
+        success: true,
+        updatedCount: updatedOrderNumbers.length,
+        updatedOrderNumbers,
+      });
+    }
+  );
+
+  /**
+   * GET /api/admin/audit-logs
+   * Query recorded admin & staff activity logs (Settings/Reports view or Admin).
+   */
+  adminRouter.get(
+    '/audit-logs',
+    requireAnyPermission(['settings', 'reports', 'staff'], 'view'),
+    (req: AuthenticatedRequest, res: Response) => {
+      const category = String(req.query.category || 'all').toLowerCase();
+      const search = String(req.query.search || '').trim().toLowerCase();
+      const limit = Math.min(200, Math.max(10, Number(req.query.limit) || 100));
+
+      const allLogs = db.getData().auditLogs || [];
+      const filtered = allLogs.filter((entry) => {
+        if (category !== 'all' && entry.category !== category) return false;
+        if (!search) return true;
+        return (
+          entry.summary.toLowerCase().includes(search) ||
+          entry.actorName.toLowerCase().includes(search) ||
+          entry.targetLabel.toLowerCase().includes(search) ||
+          entry.action.toLowerCase().includes(search)
+        );
+      });
+
+      res.json({
+        logs: filtered.slice(0, limit),
+        total: filtered.length,
+      });
+    }
+  );
+}

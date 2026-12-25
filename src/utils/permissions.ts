@@ -186,7 +186,8 @@ export function canAccessRoute(
     cleanPath.startsWith('/admin/pickups') ||
     cleanPath.startsWith('/admin/measurements') ||
     cleanPath.startsWith('/admin/payments') ||
-    cleanPath.startsWith('/admin/alterations')
+    cleanPath.startsWith('/admin/alterations') ||
+    cleanPath.startsWith('/admin/inquiries')
   ) {
     return hasPermission(user, 'orders', 'view');
   }

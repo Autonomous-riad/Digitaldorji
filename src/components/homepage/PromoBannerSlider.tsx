@@ -261,28 +261,28 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
                 } flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 lg:gap-6`}
               >
                 {/* Left: Category Tag + Message */}
-                <div className="min-w-0 flex-1 space-y-0.5 lg:space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-x-2 lg:gap-x-2.5 gap-y-0.5">
+                <div className="min-w-0 flex-1 space-y-0.5 lg:space-y-2">
+                  <div className="flex flex-wrap items-center gap-x-2 lg:gap-x-3 gap-y-0.5 lg:gap-y-1">
                     {badgeText && (
                       <span
                         style={{
                           backgroundColor: slide.badgeBgColor,
                           color: slide.badgeTextColor,
                         }}
-                        className="inline-flex items-center px-2 lg:px-2.5 py-0.5 lg:py-1 rounded-md text-xs font-bold tracking-wide whitespace-nowrap shrink-0"
+                        className="inline-flex items-center px-2 lg:px-3 py-0.5 lg:py-1 rounded-md text-xs lg:text-[13.5px] font-bold tracking-wide whitespace-nowrap shrink-0"
                       >
                         {badgeText}
                       </span>
                     )}
                     <p
                       style={headingFontStyle}
-                      className="text-sm sm:text-base lg:text-xl font-bold leading-snug text-pretty"
+                      className="text-sm sm:text-base lg:text-2xl font-bold leading-snug text-pretty"
                     >
                       {titleText}
                     </p>
                   </div>
                   {subtitleText && (
-                    <p className="hidden sm:block text-xs lg:text-sm font-medium opacity-85 leading-snug truncate">
+                    <p className="hidden sm:block text-xs lg:text-base font-medium opacity-90 leading-snug lg:leading-relaxed truncate">
                       {subtitleText}
                     </p>
                   )}
@@ -306,10 +306,10 @@ export const PromoBannerSlider: React.FC<PromoBannerSliderProps> = ({
                           backgroundColor: slide.ctaBgColor,
                           color: slide.ctaTextColor,
                         }}
-                        className="min-h-[34px] lg:min-h-[42px] px-3 sm:px-3.5 lg:px-5 py-1 lg:py-2 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 shadow-2xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[34px] lg:min-h-[44px] px-3 sm:px-3.5 lg:px-6 py-1 lg:py-2.5 rounded-lg lg:rounded-xl text-xs sm:text-sm lg:text-[15px] font-bold inline-flex items-center justify-center gap-1.5 lg:gap-2 shadow-2xs hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <span>{ctaText}</span>
-                        <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                        <ArrowRight className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
                       </button>
                     ) : (
                       <span className="sm:hidden" />

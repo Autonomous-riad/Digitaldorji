@@ -4,11 +4,19 @@ import { requirePermission } from '../lib/permissions';
 import { AuthenticatedRequest } from '../auth';
 import { broadcastServerNotification } from './realtime';
 import { normalizePhoneDigits, generateId } from '../lib/security';
+import { appendAuditLog } from '../lib/audit';
 
 export const contactRouter = Router();
 
 const BD_MOBILE_REGEX = /^01[3-9]\d{8}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const ALLOWED_INQUIRY_STATUSES = new Set<ContactInquiry['status']>([
+  'new',
+  'in_progress',
+  'replied',
+  'resolved',
+  'closed',
+]);
 
 // POST /api/contact - Public customer inquiry submission
 contactRouter.post('/', (req: Request, res: Response) => {
@@ -46,6 +54,7 @@ contactRouter.post('/', (req: Request, res: Response) => {
     message: trimmedMessage,
     status: 'new',
     createdAt: nowIso,
+    updatedAt: nowIso,
   };
 
   db.mutate((data) => {
@@ -100,5 +109,88 @@ contactRouter.post('/', (req: Request, res: Response) => {
 // GET /api/contact - Staff/Admin view of submitted inquiries
 contactRouter.get('/', requirePermission('orders', 'view'), (_req: AuthenticatedRequest, res: Response) => {
   const inquiries = db.getData().contactInquiries || [];
-  res.json({ inquiries });
+  const counts = {
+    all: inquiries.length,
+    new: inquiries.filter((i) => i.status === 'new').length,
+    in_progress: inquiries.filter((i) => i.status === 'in_progress').length,
+    replied: inquiries.filter((i) => i.status === 'replied').length,
+    resolved: inquiries.filter((i) => i.status === 'resolved' || i.status === 'closed').length,
+  };
+  res.json({ inquiries, counts });
+});
+
+// PATCH /api/contact/:id - Update inquiry status and internal note
+contactRouter.patch('/:id', requirePermission('orders', 'edit'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const { status, adminNote } = req.body || {};
+
+  if (status !== undefined && !ALLOWED_INQUIRY_STATUSES.has(status)) {
+    return res.status(400).json({ error: 'Invalid inquiry status.' });
+  }
+
+  let updated: ContactInquiry | null = null;
+  const nowIso = new Date().toISOString();
+
+  db.mutate((data) => {
+    if (!Array.isArray(data.contactInquiries)) return;
+    const item = data.contactInquiries.find((q) => q.id === id || q.ticketNumber === id);
+    if (!item) return;
+
+    const prevStatus = item.status;
+    if (status !== undefined) {
+      item.status = status;
+    }
+    if (adminNote !== undefined) {
+      item.adminNote = String(adminNote || '').trim().slice(0, 1000);
+    }
+    item.repliedBy = req.user?.name || req.user?.email || 'Admin';
+    item.updatedAt = nowIso;
+    updated = { ...item };
+
+    appendAuditLog(data, {
+      category: 'inquiry',
+      action: 'inquiry_updated',
+      targetId: item.id,
+      targetLabel: item.ticketNumber,
+      summary: `Updated inquiry ${item.ticketNumber} (${prevStatus} → ${item.status})`,
+      actorId: req.user?.id,
+      actorName: req.user?.name || req.user?.email,
+      actorRole: req.user?.role,
+    });
+  });
+
+  if (!updated) {
+    return res.status(404).json({ error: 'Inquiry not found.' });
+  }
+
+  res.json({ success: true, inquiry: updated });
+});
+
+// DELETE /api/contact/:id - Delete an inquiry record
+contactRouter.delete('/:id', requirePermission('orders', 'delete'), (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  let removed: ContactInquiry | null = null;
+
+  db.mutate((data) => {
+    if (!Array.isArray(data.contactInquiries)) return;
+    const idx = data.contactInquiries.findIndex((q) => q.id === id || q.ticketNumber === id);
+    if (idx === -1) return;
+    removed = data.contactInquiries.splice(idx, 1)[0];
+    appendAuditLog(data, {
+      category: 'inquiry',
+      action: 'inquiry_deleted',
+      targetId: removed.id,
+      targetLabel: removed.ticketNumber,
+      summary: `Deleted customer inquiry ${removed.ticketNumber} (${removed.name})`,
+      actorId: req.user?.id,
+      actorName: req.user?.name || req.user?.email,
+      actorRole: req.user?.role,
+    });
+  });
+
+  if (!removed) {
+    return res.status(404).json({ error: 'Inquiry not found.' });
+  }
+
+  res.json({ success: true, message: 'Inquiry deleted.' });
 });
