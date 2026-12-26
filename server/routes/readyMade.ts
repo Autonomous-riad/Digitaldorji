@@ -1,16 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { db, restoreReadyMadeOrderInventory } from '../db';
 import { requirePermission, getStaffRoleTier } from '../lib/permissions';
-import { AuthenticatedRequest, optionalAuth, requireAdmin } from '../auth';
+import { AuthenticatedRequest, optionalAuth } from '../auth';
 import { phonesMatchStrict, generateId } from '../lib/security';
-import {
-  INITIAL_CATEGORIES,
-  INITIAL_PRODUCTS,
-  INITIAL_PRODUCT_VARIANTS,
-  INITIAL_PRODUCT_IMAGES,
-  INITIAL_CUSTOMIZATION_GROUPS,
-  INITIAL_COUPONS
-} from '../readyMadeData';
 import {
   ProductDepartment,
   ReadyMadeProduct,
@@ -441,16 +433,6 @@ router.get('/products/:slug/related', (req: Request, res: Response) => {
       .map(p => hydrateProduct(p));
 
     res.json({ success: true, data: related });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-// 5. GET /api/ready-made/customization-groups
-router.get('/customization-groups', (req: Request, res: Response) => {
-  try {
-    const groups = db.getCustomizationGroups();
-    res.json({ success: true, data: groups });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }
@@ -1723,31 +1705,6 @@ router.get('/orders', requirePermission('readyMade', 'view'), (req: Authenticate
   }
 });
 
-// 9. POST /api/ready-made/seed (Destructive catalog reset - Owner/Admin only)
-router.post('/seed', requireAdmin, (req: AuthenticatedRequest, res: Response) => {
-  try {
-    db.mutate(data => {
-      data.ready_made_categories = INITIAL_CATEGORIES;
-      data.ready_made_products = INITIAL_PRODUCTS;
-      data.product_variants = INITIAL_PRODUCT_VARIANTS;
-      data.product_images = INITIAL_PRODUCT_IMAGES;
-      data.customization_groups = INITIAL_CUSTOMIZATION_GROUPS;
-      data.coupons = INITIAL_COUPONS;
-    });
-    res.json({
-      success: true,
-      message: 'Ready-Made catalog re-seeded successfully.',
-      data: {
-        categories: INITIAL_CATEGORIES.length,
-        products: INITIAL_PRODUCTS.length,
-        variants: INITIAL_PRODUCT_VARIANTS.length
-      }
-    });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message || 'Failed to seed catalog' });
-  }
-});
-
 // 10. GET /api/ready-made/orders/:orderNumber (Tracking with phone or auth check)
 router.get('/orders/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -2432,63 +2389,6 @@ router.post('/admin/products/:id/variants', requirePermission('readyMade', 'edit
     }
 
     res.json({ success: true, data: newVariant });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-// PUT /api/ready-made/admin/variants/:variantId (Update variant)
-router.put('/admin/variants/:variantId', requirePermission('readyMade', 'edit'), (req: Request, res: Response) => {
-  try {
-    const { variantId } = req.params;
-    const payload = req.body;
-
-    let updatedVariant: ProductVariant | null = null;
-
-    db.mutate(data => {
-      const variant = data.product_variants.find(v => v.id === variantId);
-      if (!variant) return;
-
-      if (payload.sku) variant.sku = payload.sku;
-      if (payload.size) variant.size = payload.size;
-      if (payload.color) variant.color = payload.color;
-      if (payload.color_code) variant.color_code = payload.color_code;
-      if (payload.price_adjustment !== undefined) variant.price_adjustment = Number(payload.price_adjustment);
-      if (payload.low_stock_threshold !== undefined) variant.low_stock_threshold = Number(payload.low_stock_threshold);
-      if (payload.active !== undefined) variant.active = Boolean(payload.active);
-
-      updatedVariant = variant;
-    });
-
-    if (!updatedVariant) {
-      return res.status(404).json({ success: false, message: 'Variant not found' });
-    }
-
-    res.json({ success: true, data: updatedVariant });
-  } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message });
-  }
-});
-
-// DELETE /api/ready-made/admin/variants/:variantId
-router.delete('/admin/variants/:variantId', requirePermission('readyMade', 'delete'), (req: Request, res: Response) => {
-  try {
-    const { variantId } = req.params;
-    let deleted = false;
-
-    db.mutate(data => {
-      const idx = data.product_variants.findIndex(v => v.id === variantId);
-      if (idx !== -1) {
-        data.product_variants.splice(idx, 1);
-        deleted = true;
-      }
-    });
-
-    if (!deleted) {
-      return res.status(404).json({ success: false, message: 'Variant not found' });
-    }
-
-    res.json({ success: true, message: 'Variant deleted successfully' });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message });
   }

@@ -629,8 +629,6 @@ export const CustomizerForm: React.FC = () => {
                   ? t('Back to Cart', 'কার্টে ফিরুন')
                   : wizardEntryOrigin === 'fabric_catalog'
                   ? t('Back to Fabrics', 'কাপড় তালিকায় ফিরুন')
-                  : wizardEntryOrigin === 'saved_measurements'
-                  ? t('Back to Saved Sizes', 'সংরক্ষিত মাপে ফিরুন')
                   : t('Back to Garments', 'পোশাক তালিকায় ফিরুন')}
               </button>
 

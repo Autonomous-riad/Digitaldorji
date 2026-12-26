@@ -104,7 +104,6 @@ async function startServer() {
   app.use('/api/auth/register', registerRateLimiter);
   app.use('/api/auth/admin-login', loginRateLimiter);
   app.use('/api/auth/staff-login', loginRateLimiter);
-  app.use('/api/auth/phone-otp', loginRateLimiter);
   app.use('/api/auth/password-reset', loginRateLimiter);
   app.use('/api/admin/login', loginRateLimiter);
   app.use('/api/auth', authRouter);

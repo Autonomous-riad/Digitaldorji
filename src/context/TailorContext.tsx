@@ -46,7 +46,6 @@ export type WizardEntryOrigin =
   | 'catalog'
   | 'fabric_catalog'
   | 'cart_edit'
-  | 'saved_measurements'
   | 'other';
 
 export const WIZARD_STEP_ORDER: readonly WizardStep[] = [
@@ -66,7 +65,6 @@ export const STEP_TO_PATH: Partial<Record<AppStep, string>> = {
   checkout: '/order/review',
   order_success: '/order/confirmed',
   track_orders: '/track-orders',
-  saved_measurements: '/saved-measurements',
 };
 
 export function resolveStepFromPath(pathname: string): AppStep | null {
@@ -80,7 +78,6 @@ export function resolveStepFromPath(pathname: string): AppStep | null {
   if (clean === '/order/review') return 'checkout';
   if (clean === '/order/confirmed') return 'order_success';
   if (clean === '/track-orders' || clean === '/track') return 'track_orders';
-  if (clean === '/saved-measurements') return 'saved_measurements';
   return null;
 }
 
@@ -88,7 +85,6 @@ function resolveEntryOrigin(pathname: string): WizardEntryOrigin {
   const clean = (pathname || '/').split('?')[0];
   if (clean === '/fabric-catalog') return 'fabric_catalog';
   if (clean === '/catalog') return 'catalog';
-  if (clean === '/saved-measurements') return 'saved_measurements';
   return 'other';
 }
 
@@ -102,7 +98,6 @@ export type AppStep =
   | 'checkout'
   | 'order_success'
   | 'track_orders'
-  | 'saved_measurements'
   | 'tailor_dashboard';
 
 interface TailorContextType {
@@ -413,7 +408,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [wizardEntryOrigin, setWizardEntryOrigin] = useState<WizardEntryOrigin>(
     () =>
       initialDraft?.wizardEntryOrigin &&
-      ['catalog', 'fabric_catalog', 'cart_edit', 'saved_measurements', 'other'].includes(
+      ['catalog', 'fabric_catalog', 'cart_edit', 'other'].includes(
         initialDraft.wizardEntryOrigin
       )
         ? initialDraft.wizardEntryOrigin

@@ -3787,15 +3787,15 @@ async function runTests() {
       });
       const wsVerifyJson = await wsVerifyRes.json();
 
-      const wsRefundAdminRes = await fetch(`${baseUrl}/api/admin/orders/${financeOrder.id}/refund`, {
+      const legacyRefundRes = await fetch(`${baseUrl}/api/admin/orders/${financeOrder.id}/refund`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${workshopToken}` },
-        body: JSON.stringify({ reason: 'Unauthorized attempt' }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${managerToken}` },
+        body: JSON.stringify({ reason: 'Legacy removed route check' }),
       });
       const wsRefundPayRes = await fetch(`${baseUrl}/api/payment/refund`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${workshopToken}` },
-        body: JSON.stringify({ orderNumber: financeOrder.orderNumber, reason: 'Unauthorized attempt' }),
+        body: JSON.stringify({ orderId: financeOrder.id, reason: 'Unauthorized attempt' }),
       });
 
       const mgrVerifyRes = await fetch(`${baseUrl}/api/admin/payments/${financeOrder.id}/verify`, {
@@ -3803,24 +3803,24 @@ async function runTests() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${managerToken}` },
         body: JSON.stringify({ paymentStatus: 'paid', paymentNote: 'Manager verified' }),
       });
-      const mgrRefundRes = await fetch(`${baseUrl}/api/admin/orders/${financeOrder.id}/refund`, {
+      const mgrRefundRes = await fetch(`${baseUrl}/api/payment/refund`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${managerToken}` },
-        body: JSON.stringify({ reason: 'Manager approved refund' }),
+        body: JSON.stringify({ orderId: financeOrder.id, reason: 'Manager approved refund' }),
       });
 
       assert(
         wsVerifyRes.status === 403 &&
           wsVerifyJson.code === 'FINANCE_MANAGER_REQUIRED' &&
-          wsRefundAdminRes.status === 403 &&
+          legacyRefundRes.status === 404 &&
           wsRefundPayRes.status === 403 &&
           mgrVerifyRes.status === 200 &&
           mgrRefundRes.status === 200 &&
           !canManageOrderFinance(workshopStaff as any) &&
           !canManageOrderFinance(riderStaff as any) &&
           canManageOrderFinance(managerStaff as any),
-        'Refunds and manual payment verification are blocked (403 FINANCE_MANAGER_REQUIRED) for regular staff & riders, and allowed for Managers/Admin',
-        `wsVerify=${wsVerifyRes.status}/${wsVerifyJson.code}, wsRefundAdmin=${wsRefundAdminRes.status}, wsRefundPay=${wsRefundPayRes.status}, mgrVerify=${mgrVerifyRes.status}, mgrRefund=${mgrRefundRes.status}`
+        'Refunds and manual payment verification are blocked (403 FINANCE_MANAGER_REQUIRED) for regular staff & riders, legacy admin refund route is removed (404), and unified refund is allowed for Managers/Admin',
+        `wsVerify=${wsVerifyRes.status}/${wsVerifyJson.code}, legacyRefund=${legacyRefundRes.status}, wsRefundPay=${wsRefundPayRes.status}, mgrVerify=${mgrVerifyRes.status}, mgrRefund=${mgrRefundRes.status}`
       );
 
       // 15.2 Exact cash-due helper + Rider COD/partial-advance cash collection on delivery

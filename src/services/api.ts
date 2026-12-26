@@ -394,7 +394,6 @@ export const customerApi = {
     apiRequest<{ message: string; addresses: any[] }>(`/api/customer/addresses/${id}`, {
       method: 'DELETE'
     }),
-  getProfile: () => apiRequest<{ profile: UserProfile }>('/api/customer/profile'),
   updateProfile: (data: Partial<UserProfile> & { password?: string }) =>
     apiRequest<{ message: string; profile: UserProfile }>('/api/customer/profile', {
       method: 'PUT',
@@ -455,11 +454,6 @@ export const adminApi = {
     apiRequest<{ success: boolean; url: string; filename: string; mimeType: string; sizeBytes: number }>('/api/upload', {
       method: 'POST',
       body: JSON.stringify(data)
-    }),
-  triggerRefund: (id: string, data: { refundAmount: number; reason: string }) =>
-    apiRequest<{ message: string; order: any }>(`/api/admin/orders/${encodeURIComponent(id)}/refund`, {
-      method: 'POST',
-      body: JSON.stringify({ refundAmount: data.refundAmount, reason: data.reason })
     }),
   updateOrderNotes: (id: string, tailorNotes?: string, assignedTailor?: string, assignedRider?: string) =>
     apiRequest(`/api/admin/orders/${id}/notes`, {
@@ -635,11 +629,6 @@ export const adminApi = {
   deleteFabric: (id: string) =>
     apiRequest<{ message: string }>(`/api/admin/catalog/fabrics/${id}`, {
       method: 'DELETE'
-    }),
-  updateReadyMadeProductImages: (id: string, data: { primary_image?: string; images?: any[] }) =>
-    apiRequest<{ success: boolean; data: any }>(`/api/ready-made/admin/products/${id}/images`, {
-      method: 'PUT',
-      body: JSON.stringify(data)
     }),
   getStaff: () => apiRequest<{ staff: any[] }>('/api/admin/staff'),
   addStaff: (data: { name: string; role: string; phone: string; experienceYears: number }) =>
@@ -838,7 +827,6 @@ export const productStudioApi = {
     }),
 
   // Promo Coupons CRUD
-  getCoupons: () => apiRequest<{ success: boolean; data: any[] }>('/api/ready-made/admin/coupons'),
   createCoupon: (data: Record<string, any>) =>
     apiRequest<{ success: boolean; data: any }>('/api/ready-made/admin/coupons', {
       method: 'POST',
@@ -906,15 +894,6 @@ export interface SSLCommerzGatewayStatusResponse {
 }
 
 export const paymentApi = {
-  getConfig: () =>
-    apiRequest<{
-      storeId: string;
-      isSandbox: boolean;
-      isLive?: boolean;
-      hasExternalGateway?: boolean;
-      testCredentials: any;
-    }>('/api/payment/config'),
-
   getGatewayStatus: (probe = false) =>
     apiRequest<SSLCommerzGatewayStatusResponse>(
       `/api/payment/gateway-status${probe ? '?probe=1' : ''}`
@@ -1007,28 +986,14 @@ export const paymentApi = {
     })
 };
 
-// 12 Relational Tables Schema API
+// Shop Data Backup API
 export const schemaApi = {
   getOverview: () => apiRequest<{ database: string; version: string; total_tables: number; tables: any[] }>('/api/schema'),
   getCustomers: () => apiRequest<{ count: number; data: any[] }>('/api/schema/customers'),
-  getAddresses: (customerId?: string) =>
-    apiRequest<{ count: number; data: any[] }>(`/api/schema/addresses${customerId ? `?customer_id=${customerId}` : ''}`),
-  getMeasurementProfiles: (customerId?: string) =>
-    apiRequest<{ count: number; data: any[] }>(`/api/schema/measurement-profiles${customerId ? `?customer_id=${customerId}` : ''}`),
-  getMeasurements: (profileId?: string) =>
-    apiRequest<{ count: number; data: any[] }>(`/api/schema/measurements${profileId ? `?profile_id=${profileId}` : ''}`),
-  getGarments: () => apiRequest<{ count: number; data: any[] }>('/api/schema/garments'),
   getOrders: (relational: boolean = true) =>
     apiRequest<{ count: number; data: any[] }>(`/api/schema/orders${relational ? '?relational=true' : ''}`),
-  getOrderItems: (orderId?: string) =>
-    apiRequest<{ count: number; data: any[] }>(`/api/schema/order-items${orderId ? `?order_id=${orderId}` : ''}`),
-  getOrderStatusHistory: (orderId?: string) =>
-    apiRequest<{ count: number; data: any[] }>(`/api/schema/order-status-history${orderId ? `?order_id=${orderId}` : ''}`),
   getPayments: (orderId?: string) =>
     apiRequest<{ count: number; data: any[] }>(`/api/schema/payments${orderId ? `?order_id=${orderId}` : ''}`),
-  getDeliveries: (orderId?: string) =>
-    apiRequest<{ count: number; data: any[] }>(`/api/schema/deliveries${orderId ? `?order_id=${orderId}` : ''}`),
-  getStaff: () => apiRequest<{ count: number; data: any[] }>('/api/schema/staff'),
   getNotifications: (orderId?: string) =>
     apiRequest<{ count: number; data: any[] }>(`/api/schema/notifications${orderId ? `?order_id=${orderId}` : ''}`)
 };

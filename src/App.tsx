@@ -30,7 +30,6 @@ const FabricPickupForm = lazyNamed(() => import('./components/FabricPickupForm')
 const CheckoutReview = lazyNamed(() => import('./components/CheckoutReview'), 'CheckoutReview');
 const OrderSuccessModal = lazyNamed(() => import('./components/OrderSuccessModal'), 'OrderSuccessModal');
 const OrderTracker = lazyNamed(() => import('./components/OrderTracker'), 'OrderTracker');
-const SavedMeasurementsManager = lazyNamed(() => import('./components/SavedMeasurementsManager'), 'SavedMeasurementsManager');
 
 // Lazy-Loaded Legal & Info Pages
 const PrivacyPolicy = lazyNamed(() => import('./components/legal/PrivacyPolicy'), 'PrivacyPolicy');
@@ -65,14 +64,11 @@ const AdminLayout = lazyNamed(() => import('./components/admin/AdminLayout'), 'A
 const AdminDashboard = lazyNamed(() => import('./components/admin/AdminDashboard'), 'AdminDashboard');
 const AdminOrders = lazyNamed(() => import('./components/admin/AdminOrders'), 'AdminOrders');
 const AdminCustomers = lazyNamed(() => import('./components/admin/AdminCustomers'), 'AdminCustomers');
-const AdminPickups = lazyNamed(() => import('./components/admin/AdminPickups'), 'AdminPickups');
 const AdminProduction = lazyNamed(() => import('./components/admin/AdminProduction'), 'AdminProduction');
-const AdminDelivery = lazyNamed(() => import('./components/admin/AdminDelivery'), 'AdminDelivery');
 const AdminLogistics = lazyNamed(() => import('./components/admin/AdminLogistics'), 'AdminLogistics');
 const AdminAlterations = lazyNamed(() => import('./components/admin/AdminAlterations'), 'AdminAlterations');
 const AdminInquiries = lazyNamed(() => import('./components/admin/AdminInquiries'), 'AdminInquiries');
 const ProductStudio = lazyNamed(() => import('./components/admin/ProductStudio'), 'ProductStudio');
-const AdminStaff = lazyNamed(() => import('./components/admin/AdminStaff'), 'AdminStaff');
 const AdminSettings = lazyNamed(() => import('./components/admin/AdminSettings'), 'AdminSettings');
 const AdminReports = lazyNamed(() => import('./components/admin/AdminReports'), 'AdminReports');
 
@@ -403,6 +399,7 @@ const AppRouterContent: React.FC = () => {
   const isCustomerAccountRoute =
     cleanCustomerPath === '/account' ||
     cleanCustomerPath === '/dashboard' ||
+    cleanCustomerPath === '/saved-measurements' ||
     cleanCustomerPath.startsWith('/customer');
 
   if (isCustomerAccountRoute) {
@@ -421,7 +418,7 @@ const AppRouterContent: React.FC = () => {
 
     if (cleanCustomerPath !== '/account') {
       const tabTarget =
-        cleanCustomerPath === '/customer/measurements'
+        cleanCustomerPath === '/customer/measurements' || cleanCustomerPath === '/saved-measurements'
           ? 'measurements'
           : cleanCustomerPath === '/customer/profile'
           ? 'profile'
@@ -607,7 +604,6 @@ const AppRouterContent: React.FC = () => {
                 {activeStep === 'checkout' && <CheckoutReview />}
                 {activeStep === 'order_success' && <OrderSuccessModal />}
                 {activeStep === 'track_orders' && <OrderTracker />}
-                {activeStep === 'saved_measurements' && <SavedMeasurementsManager />}
               </Suspense>
             )}
           </div>
