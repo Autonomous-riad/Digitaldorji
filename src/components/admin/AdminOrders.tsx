@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { adminApi } from '../../services/api';
+import { adminApi, paymentApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
@@ -43,7 +43,9 @@ import {
   Plus,
   Download,
   CheckSquare,
-  ZoomIn
+  ZoomIn,
+  AlertTriangle,
+  ShieldCheck
 } from 'lucide-react';
 import { AdminManualOrderModal } from './AdminManualOrderModal';
 import { AdminJobSlipPrint } from './AdminJobSlipPrint';
@@ -168,6 +170,9 @@ export const AdminOrders: React.FC = () => {
   const [updatingLogistics, setUpdatingLogistics] = useState(false);
   const [processingRefund, setProcessingRefund] = useState(false);
   const [markingPaid, setMarkingPaid] = useState(false);
+  const [reconcilingPayment, setReconcilingPayment] = useState(false);
+  const [checkingRefundStatus, setCheckingRefundStatus] = useState(false);
+  const [clearingRiskFlag, setClearingRiskFlag] = useState(false);
 
   useEffect(() => {
     const nextType = resolveOrderTypeFromSearch(routeSearch);
@@ -538,6 +543,103 @@ export const AdminOrders: React.FC = () => {
     }
   };
 
+  const handleReconcilePayment = async (order: any) => {
+    if (!order || !canManageFinance) return;
+    setReconcilingPayment(true);
+    try {
+      const res = await paymentApi.reconcileOrder(order.id);
+      if (res.status === 'reconciled') {
+        await fetchOrders();
+        if (res.riskFlagged) {
+          toast.warning(
+            t(
+              res.message || 'Payment reconciled, but SSLCommerz flagged it for risk review.',
+              res.messageBn || 'পেমেন্ট পাওয়া গেছে, তবে ঝুঁকিপূর্ণ হিসেবে চিহ্নিত হয়েছে।'
+            )
+          );
+        } else {
+          toast.success(
+            t(
+              res.message || 'Payment verified and reconciled from SSLCommerz.',
+              res.messageBn || 'SSLCommerz থেকে পেমেন্ট যাচাই ও আপডেট সম্পন্ন হয়েছে।'
+            )
+          );
+        }
+      } else if (res.status === 'already_paid') {
+        await fetchOrders();
+        toast.info(t(res.message || 'Order is already paid.', res.messageBn || 'এই অর্ডারের পেমেন্ট ইতিমধ্যেই সম্পন্ন।'));
+      } else {
+        toast.info(
+          t(
+            res.message || `SSLCommerz status: ${res.gatewayStatus || 'Not Paid'}`,
+            res.messageBn || `SSLCommerz স্ট্যাটাস: ${res.gatewayStatus || 'অপরিশোধিত'}`
+          )
+        );
+      }
+    } catch (err: any) {
+      toast.error(
+        err?.message ||
+          t('Could not verify payment with SSLCommerz.', 'SSLCommerz থেকে পেমেন্ট যাচাই করা যায়নি।')
+      );
+    } finally {
+      setReconcilingPayment(false);
+    }
+  };
+
+  const handleClearRiskFlag = async (order: any) => {
+    if (!order || !canManageFinance) return;
+    setClearingRiskFlag(true);
+    try {
+      const res = await paymentApi.clearRiskFlag(order.id);
+      mergeUpdatedOrder(order.id, undefined, {
+        paymentRiskReviewedAt: res.reviewedAt,
+        paymentRiskReviewedBy: res.reviewedBy,
+      });
+      toast.success(
+        t('High-risk payment marked as reviewed and safe.', 'ঝুঁকিপূর্ণ পেমেন্ট যাচাইকৃত ও নিরাপদ হিসেবে চিহ্নিত হয়েছে।')
+      );
+    } catch (err: any) {
+      toast.error(err?.message || t('Could not clear risk flag.', 'রিস্ক ফ্ল্যাগ আপডেট করা যায়নি।'));
+    } finally {
+      setClearingRiskFlag(false);
+    }
+  };
+
+  const handleCheckRefundStatus = async (order: any) => {
+    if (!order || !canManageFinance) return;
+    setCheckingRefundStatus(true);
+    try {
+      const res = await paymentApi.checkRefundStatus(order.id);
+      mergeUpdatedOrder(order.id, undefined, {
+        refundStatus: res.status,
+        refundStatusCheckedAt: res.checkedAt,
+        refundRefId: res.refundRefId || order.refundRefId,
+      });
+      const labelMap: Record<string, { en: string; bn: string }> = {
+        refunded: { en: 'Refund settled at bank.', bn: 'ব্যাংক থেকে রিফান্ড সম্পন্ন হয়েছে।' },
+        processing: { en: 'Refund is currently processing at bank.', bn: 'ব্যাংকে রিফান্ড প্রক্রিয়াধীন আছে।' },
+        initiated: { en: 'Refund initiated with SSLCommerz.', bn: 'SSLCommerz-এ রিফান্ড শুরু হয়েছে।' },
+        cancelled: { en: 'Refund was cancelled by gateway.', bn: 'গেটওয়ে রিফান্ডটি বাতিল করেছে।' },
+        unknown: { en: res.errorReason || 'Refund status could not be confirmed yet.', bn: 'রিফান্ড স্ট্যাটাস এখনো নিশ্চিত করা যায়নি।' },
+      };
+      const msg = labelMap[res.status] || labelMap.unknown;
+      if (res.status === 'refunded') {
+        toast.success(t(msg.en, msg.bn));
+      } else if (res.status === 'cancelled' || res.status === 'unknown') {
+        toast.warning(t(msg.en, msg.bn));
+      } else {
+        toast.info(t(msg.en, msg.bn));
+      }
+    } catch (err: any) {
+      toast.error(
+        err?.message ||
+          t('Could not check SSLCommerz refund status.', 'SSLCommerz রিফান্ড স্ট্যাটাস যাচাই করা যায়নি।')
+      );
+    } finally {
+      setCheckingRefundStatus(false);
+    }
+  };
+
   const handleTriggerRefund = async () => {
     if (!selectedOrder) return;
     if (!canManageFinance) {
@@ -549,22 +651,52 @@ export const AdminOrders: React.FC = () => {
       );
       return;
     }
+
+    const paySummary = getPaymentAmounts(selectedOrder);
+    const maxRefundable = paySummary.paid;
+    const requestedAmount = Number(refundAmountInput) || maxRefundable;
+
+    if (maxRefundable <= 0) {
+      toast.error(t('Cannot refund an unpaid order.', 'অপরিশোধিত অর্ডারে রিফান্ড করা যাবে না।'));
+      return;
+    }
+    if (!Number.isFinite(requestedAmount) || requestedAmount <= 0 || requestedAmount > maxRefundable + 0.01) {
+      toast.error(
+        t(
+          `Refund amount must be between ৳1 and ${fmtMoney(maxRefundable)}.`,
+          `রিফান্ডের পরিমাণ ৳১ থেকে ${fmtMoney(maxRefundable)}-এর মধ্যে হতে হবে।`
+        )
+      );
+      return;
+    }
+
     setProcessingRefund(true);
     try {
-      const res = await adminApi.triggerRefund(selectedOrder.id, {
-        refundAmount: Number(refundAmountInput) || Number(selectedOrder.grandTotal || selectedOrder.total || 0),
-        reason: refundReasonInput || 'Admin requested cancellation and refund'
+      const res = await paymentApi.refund({
+        orderId: selectedOrder.id,
+        amount: requestedAmount,
+        reason: refundReasonInput || 'Admin requested cancellation and refund',
       });
-      mergeUpdatedOrder(selectedOrder.id, res?.order, {
+      mergeUpdatedOrder(selectedOrder.id, undefined, {
         paymentStatus: 'refunded',
         currentStage: 'cancelled',
         status: 'cancelled',
-        balanceDue: 0
+        balanceDue: 0,
+        refundAmount: res.refundAmount ?? requestedAmount,
+        refundRefId: res.refundRefId || '',
+        refundStatus: res.refundStatus || 'initiated',
+        refundChannel: res.refundChannel || 'manual_offline',
       });
       setShowRefundModal(false);
       setRefundAmountInput('');
       setRefundReasonInput('');
-      toast.success(t('Refund issued successfully', 'রিফান্ড সফলভাবে সম্পন্ন হয়েছে'));
+      toast.success(
+        t(
+          res.message || 'Refund processed successfully',
+          res.messageBn || 'রিফান্ড সফলভাবে সম্পন্ন হয়েছে'
+        )
+      );
+      fetchOrders();
     } catch (err: any) {
       console.error('Failed to trigger refund:', err);
       toast.error(err.message || t('Could not issue refund.', 'রিফান্ড প্রক্রিয়া ব্যর্থ হয়েছে।'));
@@ -1044,25 +1176,140 @@ export const AdminOrders: React.FC = () => {
           </div>
 
           {(order.paymentTrxId || order.transactionId) && (
-            <div className="text-[11px] text-[#475569] font-mono truncate">
+            <div className="text-[11px] text-[#475569] font-mono tabular-nums truncate">
               TrxID: {order.paymentTrxId || order.transactionId}
             </div>
           )}
 
-          {canManageFinance && !settled && !isRefunded && (
-            <button
-              type="button"
-              disabled={markingPaid}
-              onClick={() => handleMarkAsPaid(order)}
-              className="w-full min-h-[40px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+          {/* High-Risk Payment Review Banner (SSLCommerz risk_level === '1') */}
+          {String(order.paymentRiskLevel || '0') === '1' && !order.paymentRiskReviewedAt && (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 p-3 space-y-2 text-rose-900">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="font-bold text-xs">
+                    {t('High-Risk SSLCommerz Payment — Review Before Dispatch', 'ঝুঁকিপূর্ণ SSLCommerz পেমেন্ট — ডেলিভারির আগে যাচাই করুন')}
+                  </p>
+                  {order.paymentRiskTitle && (
+                    <p className="text-[11px] text-rose-800/90 mt-0.5 break-words">
+                      {order.paymentRiskTitle}
+                    </p>
+                  )}
+                </div>
+              </div>
+              {canManageFinance && (
+                <button
+                  type="button"
+                  disabled={clearingRiskFlag}
+                  onClick={() => handleClearRiskFlag(order)}
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FCFBF8] hover:bg-rose-100/70 border border-rose-300 text-rose-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>
+                    {clearingRiskFlag
+                      ? t('Updating...', 'আপডেট হচ্ছে...')
+                      : t('Approve & Clear Risk Flag', 'যাচাই সম্পন্ন ও রিস্ক ফ্ল্যাগ মুছুন')}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {String(order.paymentRiskLevel || '0') === '1' && order.paymentRiskReviewedAt && (
+            <div className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-800">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               <span>
-                {markingPaid
-                  ? t('Updating...', 'আপডেট হচ্ছে...')
-                  : t('Mark Payment as Paid', 'পেমেন্ট পরিশোধিত চিহ্নিত করুন')}
+                {t(
+                  `Risk flag reviewed by ${order.paymentRiskReviewedBy || 'Admin'}`,
+                  `${order.paymentRiskReviewedBy || 'অ্যাডমিন'} দ্বারা রিস্ক ফ্ল্যাগ যাচাইকৃত`
+                )}
               </span>
-            </button>
+            </div>
+          )}
+
+          {/* Refund Reference & Live Bank Refund Status Polling */}
+          {isRefunded && (order.refundRefId || order.refundStatus) && (
+            <div className="rounded-xl border border-[#DCE0E6] bg-[#FCFBF8] p-3 space-y-2 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[#334155]">
+                  {order.refundChannel === 'manual_offline'
+                    ? t('Offline / Manual Refund', 'অফলাইন / ম্যানুয়াল রিফান্ড')
+                    : t('SSLCommerz Refund Status', 'SSLCommerz রিফান্ড স্ট্যাটাস')}
+                </span>
+                <span
+                  className={`font-bold ${
+                    order.refundStatus === 'refunded'
+                      ? 'text-emerald-700'
+                      : order.refundStatus === 'cancelled'
+                      ? 'text-rose-700'
+                      : 'text-amber-800'
+                  }`}
+                >
+                  {order.refundStatus === 'refunded'
+                    ? t('Settled at Bank', 'ব্যাংকে সম্পন্ন')
+                    : order.refundStatus === 'processing'
+                    ? t('Processing at Bank', 'ব্যাংকে প্রক্রিয়াধীন')
+                    : order.refundStatus === 'cancelled'
+                    ? t('Cancelled', 'বাতিল')
+                    : t('Initiated', 'শুরু হয়েছে')}
+                </span>
+              </div>
+              {order.refundRefId && (
+                <p className="font-mono tabular-nums text-[#475569] break-all">
+                  Ref: {order.refundRefId}
+                </p>
+              )}
+              {canManageFinance && order.refundRefId && (
+                <button
+                  type="button"
+                  disabled={checkingRefundStatus}
+                  onClick={() => handleCheckRefundStatus(order)}
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${checkingRefundStatus ? 'animate-spin' : ''}`} />
+                  <span>
+                    {checkingRefundStatus
+                      ? t('Checking Bank Status...', 'স্ট্যাটাস যাচাই হচ্ছে...')
+                      : t('Check Refund Status', 'রিফান্ড স্ট্যাটাস দেখুন')}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Admin Finance Actions: Re-Verify with SSLCommerz & Manual Mark Paid */}
+          {canManageFinance && !settled && !isRefunded && (
+            <div className="space-y-2">
+              {order.latestTranId && (
+                <button
+                  type="button"
+                  disabled={reconcilingPayment}
+                  onClick={() => handleReconcilePayment(order)}
+                  className="w-full min-h-[40px] px-3 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${reconcilingPayment ? 'animate-spin' : ''}`} />
+                  <span>
+                    {reconcilingPayment
+                      ? t('Verifying with SSLCommerz...', 'SSLCommerz-এ যাচাই হচ্ছে...')
+                      : t('Re-Verify Payment with SSLCommerz', 'SSLCommerz থেকে পেমেন্ট যাচাই করুন')}
+                  </span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                disabled={markingPaid}
+                onClick={() => handleMarkAsPaid(order)}
+                className="w-full min-h-[40px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                <span>
+                  {markingPaid
+                    ? t('Updating...', 'আপডেট হচ্ছে...')
+                    : t('Mark Payment as Paid', 'পেমেন্ট পরিশোধিত চিহ্নিত করুন')}
+                </span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -1512,9 +1759,9 @@ export const AdminOrders: React.FC = () => {
             {canManageFinance && (
               <button
                 type="button"
-                disabled={isRefunded}
+                disabled={isRefunded || paySummary.paid <= 0}
                 onClick={() => {
-                  setRefundAmountInput(String(order.grandTotal || order.total || ''));
+                  setRefundAmountInput(String(paySummary.paid || ''));
                   setShowRefundModal(true);
                 }}
                 className="flex-1 min-h-[44px] px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl border border-rose-200 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
@@ -2216,62 +2463,96 @@ export const AdminOrders: React.FC = () => {
       )}
 
       {/* Refund Trigger Modal */}
-      {showRefundModal && (
-        <ModalShell
-          onClose={() => setShowRefundModal(false)}
-          maxWidthClass="max-w-md"
-          title={
-            <span className="text-rose-700">
-              {t(`Issue Refund for #${selectedOrder?.orderNumber}`, `অর্ডার #${selectedOrder?.orderNumber}-এর রিফান্ড`)}
-            </span>
-          }
-          bodyClassName="p-5 space-y-3 text-xs"
-          footer={
-            <div className="flex justify-end gap-2 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setShowRefundModal(false)}
-                className="min-h-[40px] px-4 py-2 bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] rounded-xl cursor-pointer"
-              >
-                {t('Cancel', 'বাতিল')}
-              </button>
-              <button
-                type="button"
-                disabled={processingRefund}
-                onClick={handleTriggerRefund}
-                className="min-h-[40px] px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl cursor-pointer disabled:opacity-50"
-              >
-                {processingRefund ? t('Processing...', 'প্রক্রিয়াকরণ চলছে...') : t('Confirm Refund', 'রিফান্ড নিশ্চিত করুন')}
-              </button>
+      {showRefundModal && selectedOrder && (() => {
+        const refundPaySummary = getPaymentAmounts(selectedOrder);
+        const maxRefundable = refundPaySummary.paid;
+        const payMethodLower = String(selectedOrder.paymentMethod || '').toLowerCase();
+        const trxLower = String(selectedOrder.paymentTrxId || selectedOrder.transactionId || '');
+        const willUseSslGateway =
+          ['sslcommerz', 'bkash', 'nagad', 'rocket', 'card'].includes(payMethodLower) &&
+          Boolean(trxLower) &&
+          !trxLower.startsWith('COD-') &&
+          !trxLower.startsWith('PAID-');
+        return (
+          <ModalShell
+            onClose={() => setShowRefundModal(false)}
+            maxWidthClass="max-w-md"
+            title={
+              <span className="text-rose-700">
+                {t(`Issue Refund for #${selectedOrder.orderNumber}`, `অর্ডার #${selectedOrder.orderNumber}-এর রিফান্ড`)}
+              </span>
+            }
+            bodyClassName="p-5 space-y-3.5 text-xs"
+            footer={
+              <div className="flex justify-end gap-2 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setShowRefundModal(false)}
+                  className="min-h-[42px] px-4 py-2 bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] rounded-xl cursor-pointer"
+                >
+                  {t('Cancel', 'বাতিল')}
+                </button>
+                <button
+                  type="button"
+                  disabled={processingRefund || maxRefundable <= 0}
+                  onClick={handleTriggerRefund}
+                  className="min-h-[42px] px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl cursor-pointer disabled:opacity-50"
+                >
+                  {processingRefund
+                    ? t('Processing...', 'প্রক্রিয়াকরণ চলছে...')
+                    : willUseSslGateway
+                    ? t('Refund via SSLCommerz', 'SSLCommerz রিফান্ড নিশ্চিত করুন')
+                    : t('Record Offline Refund', 'অফলাইন রিফান্ড নিশ্চিত করুন')}
+                </button>
+              </div>
+            }
+          >
+            <div className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] p-3 space-y-1.5">
+              <div className="flex items-center justify-between text-[#475569]">
+                <span>{t('Refund Channel', 'রিফান্ড মাধ্যম')}</span>
+                <span className="font-bold text-[#0F172A]">
+                  {willUseSslGateway
+                    ? t('SSLCommerz Refund API', 'SSLCommerz রিফান্ড API')
+                    : t('Manual / Offline Refund', 'ম্যানুয়াল / অফলাইন রিফান্ড')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-[#475569]">
+                <span>{t('Verified Paid Amount (Max)', 'পরিশোধিত সর্বোচ্চ সীমা')}</span>
+                <span className="font-mono tabular-nums font-bold text-emerald-700">
+                  {fmtMoney(maxRefundable)}
+                </span>
+              </div>
             </div>
-          }
-        >
-          <div>
-            <label className="text-[#334155] font-semibold block mb-1">
-              {t('Refund Amount (BDT)', 'রিফান্ডের পরিমাণ (টাকা)')}
-            </label>
-            <input
-              type="number"
-              value={refundAmountInput}
-              onChange={(e) => setRefundAmountInput(e.target.value)}
-              className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs font-mono font-bold text-[#0F172A] focus:outline-none focus:border-rose-600"
-            />
-          </div>
 
-          <div>
-            <label className="text-[#334155] font-semibold block mb-1">
-              {t('Reason for Refund', 'রিফান্ডের কারণ')}
-            </label>
-            <textarea
-              value={refundReasonInput}
-              onChange={(e) => setRefundReasonInput(e.target.value)}
-              placeholder={t('e.g. Fabric unavailable or customer cancelled', 'যেমন: কাপড় পাওয়া যায়নি বা গ্রাহক বাতিল করেছেন')}
-              rows={3}
-              className="w-full p-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] focus:outline-none focus:border-rose-600"
-            />
-          </div>
-        </ModalShell>
-      )}
+            <div>
+              <label className="text-[#334155] font-semibold block mb-1">
+                {t('Refund Amount (BDT)', 'রিফান্ডের পরিমাণ (টাকা)')}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={maxRefundable}
+                value={refundAmountInput}
+                onChange={(e) => setRefundAmountInput(e.target.value)}
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs font-mono tabular-nums font-bold text-[#0F172A] focus:outline-none focus:border-rose-600"
+              />
+            </div>
+
+            <div>
+              <label className="text-[#334155] font-semibold block mb-1">
+                {t('Reason for Refund', 'রিফান্ডের কারণ')}
+              </label>
+              <textarea
+                value={refundReasonInput}
+                onChange={(e) => setRefundReasonInput(e.target.value)}
+                placeholder={t('e.g. Fabric unavailable or customer cancelled', 'যেমন: কাপড় পাওয়া যায়নি বা গ্রাহক বাতিল করেছেন')}
+                rows={3}
+                className="w-full p-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] focus:outline-none focus:border-rose-600"
+              />
+            </div>
+          </ModalShell>
+        );
+      })()}
 
       {/* Clean Printable Order & Tailor Slip (Hidden on screen, isolated via @media print #printable-tailor-slip) */}
       {selectedOrder && (

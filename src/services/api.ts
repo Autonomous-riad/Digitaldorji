@@ -877,9 +877,48 @@ export const uploadApi = {
 };
 
 // SSLCommerz Payment API
+export interface SSLCommerzGatewayStatusResponse {
+  mode: 'live' | 'official_sandbox' | 'simulated_sandbox';
+  isLive: boolean;
+  isSandbox: boolean;
+  hasExternalGateway: boolean;
+  hasStoreId: boolean;
+  hasStorePasswd: boolean;
+  isLiveFlag: boolean;
+  simulatedAllowed: boolean;
+  httpsReady: boolean;
+  storeIdMasked: string;
+  gatewayHost: string;
+  currency: 'BDT';
+  callbackUrls: {
+    ipn: string;
+    success: string;
+    fail: string;
+    cancel: string;
+  };
+  probe?: {
+    reachable: boolean;
+    mode: 'live' | 'official_sandbox' | 'simulated_sandbox';
+    messageEn: string;
+    messageBn: string;
+    latencyMs?: number;
+  };
+}
+
 export const paymentApi = {
   getConfig: () =>
-    apiRequest<{ storeId: string; isSandbox: boolean; testCredentials: any }>('/api/payment/config'),
+    apiRequest<{
+      storeId: string;
+      isSandbox: boolean;
+      isLive?: boolean;
+      hasExternalGateway?: boolean;
+      testCredentials: any;
+    }>('/api/payment/config'),
+
+  getGatewayStatus: (probe = false) =>
+    apiRequest<SSLCommerzGatewayStatusResponse>(
+      `/api/payment/gateway-status${probe ? '?probe=1' : ''}`
+    ),
 
   initiatePayment: (payload: {
     order_id?: string;
@@ -907,19 +946,62 @@ export const paymentApi = {
       body: JSON.stringify(payload)
     }),
 
+  reconcileOrder: (orderId: string) =>
+    apiRequest<{
+      status: 'reconciled' | 'already_paid' | 'not_paid' | 'amount_mismatch' | 'out_of_stock' | 'error';
+      gatewayStatus?: string;
+      amount?: number;
+      tranId?: string;
+      riskFlagged?: boolean;
+      riskTitle?: string;
+      message?: string;
+      messageBn?: string;
+      order?: any;
+    }>(`/api/payment/reconcile/${encodeURIComponent(orderId)}`, {
+      method: 'POST',
+    }),
+
+  clearRiskFlag: (orderId: string, note?: string) =>
+    apiRequest<{
+      success: boolean;
+      reviewedAt: string;
+      reviewedBy: string;
+      order: any;
+    }>(`/api/payment/risk-review/${encodeURIComponent(orderId)}`, {
+      method: 'POST',
+      body: JSON.stringify({ note: note || '' }),
+    }),
+
   refund: (payload: { orderId: string; amount?: number; reason?: string }) =>
     apiRequest<{
       success: boolean;
       message: string;
+      messageBn?: string;
+      refundChannel?: 'sslcommerz' | 'manual_offline';
       refundRefId?: string;
+      refundStatus?: string;
+      refundAmount?: number;
+      orderId?: string;
       orderNumber?: string;
+      order?: any;
     }>('/api/payment/refund', {
       method: 'POST',
       body: JSON.stringify(payload)
     }),
 
+  checkRefundStatus: (orderId: string) =>
+    apiRequest<{
+      ok: boolean;
+      refundRefId: string;
+      status: 'refunded' | 'processing' | 'cancelled' | 'initiated' | 'unknown';
+      initiatedOn?: string;
+      refundedOn?: string;
+      checkedAt: string;
+      errorReason?: string;
+    }>(`/api/payment/refund-status/${encodeURIComponent(orderId)}`),
+
   markCodCollected: (orderId: string, payload?: { amountCollected?: number; notes?: string }) =>
-    apiRequest<{ message: string; order: any }>(`/api/payment/cod-collected/${orderId}`, {
+    apiRequest<{ message: string; order: any }>(`/api/payment/cod-collected/${encodeURIComponent(orderId)}`, {
       method: 'PUT',
       body: JSON.stringify(payload || {})
     })

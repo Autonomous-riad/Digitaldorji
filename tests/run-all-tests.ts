@@ -8,6 +8,7 @@
  */
 
 import express from 'express';
+import crypto from 'crypto';
 import {
   db,
   restoreReadyMadeOrderInventory,
@@ -19,6 +20,7 @@ import { adminRouter } from '../server/routes/admin';
 import { ordersRouter } from '../server/routes/orders';
 import { customerRouter } from '../server/routes/customer';
 import { paymentRouter } from '../server/routes/payment';
+import { sslcommerz } from '../server/sslcommerz';
 import readyMadeRouter from '../server/routes/readyMade';
 import { uploadRouter } from '../server/routes/upload';
 import { mapsRouter } from '../server/routes/maps';
@@ -6070,6 +6072,235 @@ async function runTests() {
       usersWithPlaintext.length === 0,
       'All user accounts store scrypt-hashed passwords with zero plaintext credentials',
       `plaintextCount=${usersWithPlaintext.length}`
+    );
+
+    // -------------------------------------------------------------------------
+    // SECTION 25: SSLCommerz v4 Hardening, IPN Hash, Risk Review, Reconciliation & Refunds
+    // -------------------------------------------------------------------------
+    console.log('\n[25] Testing SSLCommerz v4 Hardening, Risk Review, Reconciliation & Refunds...');
+
+    // 25.1 SSLCommerz v4 MD5 IPN signature verification accepts valid hashes and rejects tampered/missing hashes
+    const mockPasswd = 'test_sslc_store_secret_123';
+    const ipnFields: Record<string, string> = {
+      amount: '1500.00',
+      currency: 'BDT',
+      status: 'VALID',
+      tran_id: 'SSL-DD-HASH-TEST',
+      val_id: 'VAL-HASH-001',
+    };
+    const hashedPass = crypto.createHash('md5').update(mockPasswd, 'utf8').digest('hex');
+    const signedEntries: Record<string, string> = { ...ipnFields, store_passwd: hashedPass };
+    const canonicalString = Object.keys(signedEntries)
+      .sort()
+      .map(k => `${k}=${signedEntries[k]}`)
+      .join('&');
+    const validVerifySign = crypto.createHash('md5').update(canonicalString, 'utf8').digest('hex');
+
+    const validSigCheck = sslcommerz.verifyIpnHash(
+      { ...ipnFields, verify_key: 'amount,currency,status,tran_id,val_id', verify_sign: validVerifySign },
+      mockPasswd
+    );
+    const tamperedSigCheck = sslcommerz.verifyIpnHash(
+      { ...ipnFields, amount: '10.00', verify_key: 'amount,currency,status,tran_id,val_id', verify_sign: validVerifySign },
+      mockPasswd
+    );
+    const missingSigCheck = sslcommerz.verifyIpnHash({ ...ipnFields }, mockPasswd);
+
+    assert(
+      validSigCheck.verified === true &&
+        tamperedSigCheck.verified === false &&
+        missingSigCheck.verified === false,
+      'SSLCommerz IPN MD5 signature verifier accepts authentic signed payloads and rejects tampered or unsigned payloads',
+      `valid=${validSigCheck.verified}, tampered=${tamperedSigCheck.verified}, missing=${missingSigCheck.verified}`
+    );
+
+    // 25.2 Gateway status endpoint requires Admin/Manager auth and exposes read-only readiness + callback URLs without secrets
+    const guestGwStatusRes = await fetch(`${baseUrl}/api/payment/gateway-status`);
+    const adminGwStatusRes = await fetch(`${baseUrl}/api/payment/gateway-status?probe=1`, {
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const adminGwStatusJson = await adminGwStatusRes.json();
+    const statusSerialized = JSON.stringify(adminGwStatusJson);
+    assert(
+      guestGwStatusRes.status === 401 &&
+        adminGwStatusRes.status === 200 &&
+        adminGwStatusJson.currency === 'BDT' &&
+        typeof adminGwStatusJson.callbackUrls?.ipn === 'string' &&
+        adminGwStatusJson.callbackUrls.ipn.endsWith('/api/payment/ipn') &&
+        adminGwStatusJson.probe?.reachable === true &&
+        !statusSerialized.includes('storePasswd'),
+      'GET /api/payment/gateway-status rejects unauthenticated access (401) and returns read-only readiness + probe for Admin without leaking secrets',
+      `guest=${guestGwStatusRes.status}, admin=${adminGwStatusRes.status}, mode=${adminGwStatusJson.mode}, ipn=${adminGwStatusJson.callbackUrls?.ipn}`
+    );
+
+    // 25.3 Create pending SSLCommerz order, verify pending reconciliation, then settle with RISK val_id and approve risk review
+    const sec25OrderId = `ord-ssl25-${Date.now()}`;
+    const sec25OrderNum = `DD-SSL25-${Date.now().toString().slice(-4)}`;
+    db.mutate(d => {
+      d.orders.unshift({
+        id: sec25OrderId,
+        orderNumber: sec25OrderNum,
+        customerName: 'SSL Test Customer',
+        customerPhone: '01711223344',
+        garmentName: 'Three-Piece',
+        fabricSource: 'shop_fabric',
+        grandTotal: 2000,
+        payableAmount: 1000,
+        advanceOption: 'advance',
+        advancePaid: 0,
+        balanceDue: 2000,
+        paymentMethod: 'sslcommerz',
+        paymentStatus: 'pending',
+        currentStage: 'pending_payment',
+        status: 'pending_payment',
+        deliveryAddress: {
+          district: 'Chattogram',
+          thana: 'Panchlaish',
+          area: 'GEC Circle',
+          street: '10 CDA Ave',
+          phone: '01711223344',
+        },
+        createdAt: new Date().toISOString(),
+        statusHistory: [],
+      } as any);
+    });
+
+    const init25Res = await fetch(`${baseUrl}/api/payment/initiate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({
+        orderId: sec25OrderId,
+        orderNumber: sec25OrderNum,
+        customerName: 'SSL Test Customer',
+        customerPhone: '01711223344',
+        advanceOption: 'advance',
+      }),
+    });
+    const init25Json = await init25Res.json();
+
+    // Pending reconcile should report not_paid (PENDING_PAYMENT)
+    const reconcilePendingRes = await fetch(`${baseUrl}/api/payment/reconcile/${sec25OrderId}`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const reconcilePendingJson = await reconcilePendingRes.json();
+
+    assert(
+      init25Res.status === 200 &&
+        Boolean(init25Json.tran_id) &&
+        reconcilePendingRes.status === 200 &&
+        reconcilePendingJson.status === 'not_paid' &&
+        reconcilePendingJson.gatewayStatus === 'PENDING_PAYMENT',
+      'Pending SSLCommerz order reconciliation cleanly reports PENDING_PAYMENT before customer completes payment',
+      `init=${init25Res.status}, tranId=${init25Json.tran_id}, recon=${reconcilePendingRes.status}/${reconcilePendingJson.status}/${reconcilePendingJson.gatewayStatus}`
+    );
+
+    // Complete payment via IPN using a simulated RISK val_id to trigger risk_level='1' flag
+    const ipnRiskRes = await fetch(`${baseUrl}/api/payment/ipn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        tran_id: init25Json.tran_id,
+        val_id: `VAL-RISK-${Date.now()}`,
+        status: 'VALID',
+        amount: '1000',
+        currency: 'BDT',
+        value_a: sec25OrderNum,
+        value_b: sec25OrderId,
+        value_c: 'advance',
+      }),
+    });
+
+    const flaggedOrder = db.getData().orders.find(o => o.id === sec25OrderId) as any;
+
+    const clearRiskRes = await fetch(`${baseUrl}/api/payment/risk-review/${sec25OrderId}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({ note: 'Verified with customer phone call' }),
+    });
+    const clearRiskJson = await clearRiskRes.json();
+
+    assert(
+      ipnRiskRes.status === 200 &&
+        flaggedOrder?.paymentStatus === 'advance_paid' &&
+        flaggedOrder?.advancePaid === 1000 &&
+        flaggedOrder?.paymentRiskLevel === '1' &&
+        clearRiskRes.status === 200 &&
+        clearRiskJson.success === true &&
+        Boolean(clearRiskJson.reviewedAt) &&
+        Boolean(clearRiskJson.reviewedBy),
+      'High-risk SSLCommerz payment stamps paymentRiskLevel=1 on order and Admin risk-review endpoint records clearance',
+      `ipn=${ipnRiskRes.status}, payStatus=${flaggedOrder?.paymentStatus}, risk=${flaggedOrder?.paymentRiskLevel}, clear=${clearRiskRes.status}/${clearRiskJson.reviewedBy}`
+    );
+
+    // 25.4 Unified Refund enforces paid-amount cap, executes gateway refund, blocks duplicate refunds, and polls refund status
+    const overRefundRes = await fetch(`${baseUrl}/api/payment/refund`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({
+        orderId: sec25OrderId,
+        amount: 2000, // Exceeds actual ৳1000 advance paid!
+        reason: 'Over-refund test',
+      }),
+    });
+    const overRefundJson = await overRefundRes.json();
+
+    const validRefundRes = await fetch(`${baseUrl}/api/payment/refund`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({
+        orderId: sec25OrderId,
+        amount: 1000,
+        reason: 'Customer cancelled advance order',
+      }),
+    });
+    const validRefundJson = await validRefundRes.json();
+
+    const dupRefundRes = await fetch(`${baseUrl}/api/payment/refund`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({
+        orderId: sec25OrderId,
+        amount: 1000,
+        reason: 'Duplicate refund attempt',
+      }),
+    });
+    const dupRefundJson = await dupRefundRes.json();
+
+    const refundStatusRes = await fetch(`${baseUrl}/api/payment/refund-status/${sec25OrderId}`, {
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const refundStatusJson = await refundStatusRes.json();
+
+    assert(
+      overRefundRes.status === 400 &&
+        overRefundJson.code === 'REFUND_EXCEEDS_PAID' &&
+        validRefundRes.status === 200 &&
+        validRefundJson.success === true &&
+        validRefundJson.refundChannel === 'sslcommerz' &&
+        Boolean(validRefundJson.refundRefId) &&
+        dupRefundRes.status === 409 &&
+        dupRefundJson.code === 'ALREADY_REFUNDED' &&
+        refundStatusRes.status === 200 &&
+        refundStatusJson.ok === true &&
+        refundStatusJson.status === 'refunded',
+      'Unified refund blocks over-refund above paid amount (400), executes SSLCommerz refund with ref ID, blocks duplicates (409), and polls bank settlement status',
+      `over=${overRefundRes.status}/${overRefundJson.code}, ok=${validRefundRes.status}/${validRefundJson.refundChannel}/${validRefundJson.refundRefId}, dup=${dupRefundRes.status}/${dupRefundJson.code}, poll=${refundStatusRes.status}/${refundStatusJson.status}`
     );
 
     console.log('\n======================================================');

@@ -3,13 +3,14 @@ import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
-import { hasPermission } from '../../utils/permissions';
+import { canManageOrderFinance, hasPermission } from '../../utils/permissions';
 import { HomepageVisualBuilder } from './HomepageVisualBuilder';
 import { DatabaseSchemaViewer } from './DatabaseSchemaViewer';
 import { AdminLocationsZonesSettings } from './AdminLocationsZonesSettings';
 import { AdminStaff } from './AdminStaff';
 import { AdminBrandPoliciesSettings } from './AdminBrandPoliciesSettings';
 import { AdminAuditLogPanel } from './AdminAuditLogPanel';
+import { AdminSSLCommerzStatusCard } from './AdminSSLCommerzStatusCard';
 import { HomepageCustomizationConfig } from '../../data/defaultHomepageConfig';
 import { toast } from 'sonner';
 import {
@@ -768,6 +769,10 @@ export const AdminSettings: React.FC = () => {
                 </div>
               )}
             </form>
+          )}
+
+          {activeSetupTab === 'operations' && settings && canManageOrderFinance(user) && (
+            <AdminSSLCommerzStatusCard />
           )}
 
           {/* TAB 1B: BRAND LOGO, SOCIAL LINKS & POLICY PAGES */}

@@ -492,7 +492,13 @@ function mapReadyMadeOrderToAdminOrder(ro: any) {
     balanceDue,
     paymentMethod: ro.payment_method,
     paymentStatus: ro.payment_status,
+    paymentGateway: ro.payment_gateway || '',
+    latestTranId: ro.latest_tran_id || '',
     paymentTrxId: ro.payment_trx_id || ro.latest_tran_id || '',
+    paymentRiskLevel: ro.paymentRiskLevel || '0',
+    paymentRiskTitle: ro.paymentRiskTitle || '',
+    paymentRiskReviewedAt: ro.paymentRiskReviewedAt || '',
+    paymentRiskReviewedBy: ro.paymentRiskReviewedBy || '',
     currentStage: mappedStage,
     status: mappedStage,
     rawOrderStatus: ro.order_status,
@@ -503,9 +509,13 @@ function mapReadyMadeOrderToAdminOrder(ro: any) {
     statusHistory: normalizedHistory,
     logisticsStatus: ro.logisticsStatus,
     logisticsStatusHistory: ro.logisticsStatusHistory || [],
-    refundAmount: ro.refundAmount,
+    refundAmount: ro.refundAmount ?? ro.refundedAmount,
     refundReason: ro.refundReason,
-    refundedAt: ro.refundedAt
+    refundedAt: ro.refundedAt,
+    refundRefId: ro.refundRefId || '',
+    refundStatus: ro.refundStatus || '',
+    refundStatusCheckedAt: ro.refundStatusCheckedAt || '',
+    refundChannel: ro.refundChannel || ''
   };
 }
 

@@ -109,7 +109,25 @@ paymentRouter.get('/config', (req: Request, res: Response) => {
   res.json({
     storeId: isProd ? '[REDACTED]' : config.storeId,
     isSandbox: config.isSandbox,
+    isLive: config.isLive,
+    hasExternalGateway: config.hasExternalGateway,
     testCredentials: isProd ? null : SSLCOMMERZ_TEST_CREDENTIALS,
+  });
+});
+
+/**
+ * GET /api/payment/gateway-status
+ * Read-only SSLCommerz readiness & callback URL snapshot for Admin / Manager Shop Setup.
+ * Never exposes store passwords or raw live secrets.
+ */
+paymentRouter.get('/gateway-status', requireAdminOrManager, async (req: AuthenticatedRequest, res: Response) => {
+  const appBaseUrl = getAppBaseUrl(req);
+  const readiness = sslcommerz.getGatewayReadiness(appBaseUrl);
+  const shouldProbe = req.query.probe === '1' || req.query.probe === 'true';
+  const probe = shouldProbe ? await sslcommerz.probeGatewayConnectivity() : undefined;
+  res.json({
+    ...readiness,
+    ...(probe ? { probe } : {}),
   });
 });
 
@@ -447,7 +465,31 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
   const customerPhone = order.customerPhone || order.pickupAddress?.phone || '01700000000';
   const customerEmail = order.customerEmail || 'customer@digitaldorji.com';
   const street = effectiveAddressForGateway?.streetAddress || order.pickupAddress?.streetAddress || 'Customer Address';
-  const city = effectiveAddressForGateway?.district || effectiveAddressForGateway?.division || order.pickupAddress?.division || 'Dhaka';
+  const city = effectiveAddressForGateway?.district || effectiveAddressForGateway?.division || order.pickupAddress?.division || 'Chattogram';
+  const postcode = effectiveAddressForGateway?.postalCode || effectiveAddressForGateway?.postcode || '4000';
+
+  const gatewayItemCount = isReadyMadeTarget && matchedRmo
+    ? Math.max(
+        1,
+        Array.isArray(matchedRmo.items)
+          ? matchedRmo.items.reduce((sum: number, it: any) => sum + Math.max(1, Number(it?.quantity) || 1), 0)
+          : 1
+      )
+    : Math.max(1, Number(order.quantity) || 1);
+
+  const gatewayProductName = isReadyMadeTarget && matchedRmo
+    ? (Array.isArray(matchedRmo.items) && matchedRmo.items.length > 0
+        ? matchedRmo.items
+            .map((it: any) => `${it.product_name_en || it.nameEn || 'Item'} x${Math.max(1, Number(it.quantity) || 1)}`)
+            .join(', ')
+        : 'Ready-Made Clothing Order')
+    : order.garment?.nameEn
+    ? `Custom ${order.garment.nameEn}${gatewayItemCount > 1 ? ` x${gatewayItemCount}` : ''}`
+    : 'Bespoke Tailoring Order';
+
+  const gatewayProductCategory = isReadyMadeTarget
+    ? 'Ready-Made Apparel & Tailoring'
+    : 'Bespoke Tailored Clothing';
 
   try {
     const initResult = await sslcommerz.initSession({
@@ -463,9 +505,18 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
       cus_email: customerEmail,
       cus_add1: street,
       cus_city: city,
-      product_name: order.garment?.nameEn ? `Custom ${order.garment.nameEn}` : 'Bespoke Tailoring',
-      product_category: 'Tailored Clothing',
-      product_profile: 'general',
+      cus_postcode: postcode,
+      cus_country: 'Bangladesh',
+      shipping_method: 'Courier',
+      ship_name: effectiveAddressForGateway?.fullName || customerName,
+      ship_add1: street,
+      ship_city: city,
+      ship_postcode: postcode,
+      ship_country: 'Bangladesh',
+      num_of_item: gatewayItemCount,
+      product_name: gatewayProductName,
+      product_category: gatewayProductCategory,
+      product_profile: 'physical-goods',
       value_a: order.orderNumber,
       value_b: order.id,
       value_c: effectiveAdvanceType,
@@ -525,51 +576,57 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
   }
 });
 
+interface FinalizePaymentResult {
+  matchedOrder: any | null;
+  matchedReadyMadeOrder: any | null;
+  notFound: boolean;
+  alreadyFinalized: boolean;
+  amountMismatch: boolean;
+  stockRetryError: string | null;
+  wasAdvancePaid: boolean;
+  finalBalanceDue: number;
+  verifiedAmount: number;
+  effectiveTrxId: string;
+  isHighRisk: boolean;
+  riskTitle: string;
+}
+
 /**
- * Helper to process successful verification server-side.
+ * Unified, idempotent server-side finalizer for validated SSLCommerz payments.
+ * Shared by /success return redirect, /ipn background webhook, and Admin /reconcile.
  */
-async function processSuccessfulPayment(payload: any, res: Response) {
-  const val_id = payload.val_id;
-  const tran_id = payload.tran_id;
-  const orderNumber = payload.value_a;
-  const orderId = payload.value_b;
-  const advanceType = payload.value_c;
-
-  // CRITICAL SECURITY: Verify with SSLCommerz Validation API server-side (bound to active tran_id)
-  const expectedAmt = payload.amount || payload.currency_amount || payload.value_d;
-  const validation = await sslcommerz.validatePayment(val_id, expectedAmt, tran_id);
-
-  if (!validation.isValid) {
-    console.error('SSLCommerz Server-Side Validation REJECTED:', validation.error);
-    const safeSegment = encodeSafeRedirectSegment(orderNumber, 'failed');
-    return res.redirect(
-      `/order/${safeSegment}/failed?reason=validation_rejected&val_id=${encodeURIComponent(String(val_id || ''))}`
-    );
-  }
-
-  const valData = validation.data;
+function finalizeValidatedOrderPayment(params: {
+  tran_id: string;
+  val_id?: string;
+  valData: Record<string, any>;
+  rawPayload?: Record<string, any>;
+  advanceType?: string;
+  sourceLabel: 'redirect' | 'ipn' | 'reconcile';
+}): FinalizePaymentResult {
+  const { tran_id, val_id, valData, rawPayload = {}, advanceType, sourceLabel } = params;
   const verifiedAmount = parseFloat(
-    (valData.amount && valData.amount !== '0' ? valData.amount : '') ||
-    payload.amount ||
-    payload.currency_amount ||
-    payload.value_d ||
-    '0'
+    (valData.amount && valData.amount !== '0' ? String(valData.amount) : '') ||
+      String(rawPayload.amount || rawPayload.currency_amount || rawPayload.value_d || '0')
   );
+  const effectiveTrxId = valData.bank_tran_id || valData.tran_id || tran_id;
+  const riskLevel = String(valData.risk_level ?? rawPayload.risk_level ?? '0').trim();
+  const isHighRisk = riskLevel === '1';
+  const riskTitle = String(
+    valData.risk_title || rawPayload.risk_title || (isHighRisk ? 'SSLCommerz Flagged High-Risk Transaction' : '')
+  ).trim();
 
   let matchedOrder: any = null;
   let matchedReadyMadeOrder: any = null;
   let notFound = false;
+  let alreadyFinalized = false;
   let amountMismatch = false;
   let stockRetryError: string | null = null;
   let wasAdvancePaid = false;
   let finalBalanceDue = 0;
 
   db.mutate(d => {
-    // 1. Find bespoke order strictly bound to the active server-initiated tran_id
     if (tran_id && typeof tran_id === 'string') {
       matchedOrder = d.orders.find(o => o.latestTranId && o.latestTranId === tran_id);
-
-      // 2. Find ready-made order strictly bound to the active server-initiated tran_id
       if (!matchedOrder && d.ready_made_orders) {
         matchedReadyMadeOrder = d.ready_made_orders.find(
           ro => (ro as any).latest_tran_id && (ro as any).latest_tran_id === tran_id
@@ -582,7 +639,6 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       return;
     }
 
-    const effectiveTrxId = valData.bank_tran_id || valData.tran_id || tran_id;
     const targetOrderId = matchedOrder ? matchedOrder.id : matchedReadyMadeOrder.id;
 
     // Idempotency guard: prevent duplicate payment rows & status history on callback refresh or IPN replay
@@ -592,11 +648,12 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         (p.status === 'paid' || p.status === 'advance_paid') &&
         ((effectiveTrxId && p.provider_txn_id === effectiveTrxId) || (val_id && p.raw_response?.val_id === val_id))
     );
-    const alreadyFinalized = matchedOrder
+    const orderSettled = matchedOrder
       ? isFinalizedPaymentStatus(matchedOrder.paymentStatus)
       : isFinalizedPaymentStatus(matchedReadyMadeOrder?.payment_status);
 
-    if (alreadyRecorded || alreadyFinalized) {
+    if (alreadyRecorded || orderSettled) {
+      alreadyFinalized = true;
       if (matchedOrder) {
         wasAdvancePaid = matchedOrder.paymentStatus === 'advance_paid';
         finalBalanceDue = Number(matchedOrder.balanceDue || 0);
@@ -615,6 +672,15 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       amountMismatch = true;
       return;
     }
+
+    const sourceTagEn =
+      sourceLabel === 'ipn'
+        ? 'SSLCommerz IPN'
+        : sourceLabel === 'reconcile'
+        ? 'SSLCommerz Admin Re-Verify'
+        : 'SSLCommerz';
+    const riskNoteEn = isHighRisk ? ` [HIGH RISK REVIEW REQUIRED: ${riskTitle}]` : '';
+    const riskNoteBn = isHighRisk ? ` [ঝুঁকিপূর্ণ লেনদেন — অ্যাডমিন যাচাই প্রয়োজন]` : '';
 
     if (matchedOrder) {
       if (matchedOrder.inventoryRestocked) {
@@ -640,11 +706,14 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       matchedOrder.advancePaid = verifiedAmount;
       matchedOrder.balanceDue = nextBalance;
       matchedOrder.advanceOption = isPartialAdvance ? 'advance' : 'full';
-
       matchedOrder.paymentMethod = 'sslcommerz';
       matchedOrder.paymentTrxId = effectiveTrxId;
-      matchedOrder.cardType = valData.card_type || payload.card_type;
+      matchedOrder.cardType = valData.card_type || rawPayload.card_type;
       matchedOrder.cardIssuer = valData.card_issuer;
+      matchedOrder.paymentRiskLevel = isHighRisk ? '1' : '0';
+      if (isHighRisk) {
+        matchedOrder.paymentRiskTitle = riskTitle;
+      }
 
       // Reactivate order if retrying after a previous failed/cancelled attempt
       const isShopFabricOrder =
@@ -660,17 +729,16 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         matchedOrder.status = 'cutting_in_progress';
       }
 
-      // Status history entry
       if (!matchedOrder.statusHistory) matchedOrder.statusHistory = [];
       matchedOrder.statusHistory.push({
         stage: matchedOrder.currentStage,
         timestamp: new Date().toISOString(),
         noteEn: isPartialAdvance
-          ? `Online advance of ৳${verifiedAmount} confirmed via SSLCommerz (Remaining COD: ৳${nextBalance}, TrxID: ${matchedOrder.paymentTrxId})`
-          : `Online payment of ৳${verifiedAmount} confirmed via SSLCommerz (${valData.card_type || 'Payment Gateway'}, TrxID: ${matchedOrder.paymentTrxId})`,
+          ? `Online advance of ৳${verifiedAmount} confirmed via ${sourceTagEn} (Remaining COD: ৳${nextBalance}, TrxID: ${effectiveTrxId})${riskNoteEn}`
+          : `Online payment of ৳${verifiedAmount} confirmed via ${sourceTagEn} (${valData.card_type || 'Payment Gateway'}, TrxID: ${effectiveTrxId})${riskNoteEn}`,
         noteBn: isPartialAdvance
-          ? `অগ্রিম অনলাইন পেমেন্ট ৳${verifiedAmount} সফল হয়েছে (ডেলিভারিতে বাকি COD: ৳${nextBalance}, TrxID: ${matchedOrder.paymentTrxId})`
-          : `পেমেন্ট সফল হয়েছে ৳${verifiedAmount} (এসএসএলকমার্জ ট্রানজেকশন: ${matchedOrder.paymentTrxId})`,
+          ? `অগ্রিম অনলাইন পেমেন্ট ৳${verifiedAmount} সফল হয়েছে (ডেলিভারিতে বাকি COD: ৳${nextBalance}, TrxID: ${effectiveTrxId})${riskNoteBn}`
+          : `পেমেন্ট সফল হয়েছে ৳${verifiedAmount} (এসএসএলকমার্জ ট্রানজেকশন: ${effectiveTrxId})${riskNoteBn}`,
       });
 
       const paymentRow: Payment = {
@@ -730,12 +798,16 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       matchedReadyMadeOrder.advance_option = isPartialAdvance ? 'advance' : 'full';
       matchedReadyMadeOrder.order_status = 'Confirmed';
       const resolvedGatewayCardType =
-        payload.card_type && (!valData.card_type || valData.card_type === 'SSLCommerz Sandbox Test Gateway')
-          ? payload.card_type
-          : valData.card_type || payload.card_type;
+        rawPayload.card_type && (!valData.card_type || valData.card_type === 'SSLCommerz Sandbox Test Gateway')
+          ? rawPayload.card_type
+          : valData.card_type || rawPayload.card_type;
       matchedReadyMadeOrder.payment_method = normalizeReadyMadePaymentMethod(resolvedGatewayCardType);
       (matchedReadyMadeOrder as any).payment_gateway = resolvedGatewayCardType || 'sslcommerz';
       matchedReadyMadeOrder.payment_trx_id = effectiveTrxId;
+      (matchedReadyMadeOrder as any).paymentRiskLevel = isHighRisk ? '1' : '0';
+      if (isHighRisk) {
+        (matchedReadyMadeOrder as any).paymentRiskTitle = riskTitle;
+      }
       matchedReadyMadeOrder.updated_at = new Date().toISOString();
 
       if (!matchedReadyMadeOrder.status_history) matchedReadyMadeOrder.status_history = [];
@@ -743,8 +815,8 @@ async function processSuccessfulPayment(payload: any, res: Response) {
         status: 'Confirmed',
         timestamp: new Date().toISOString(),
         note: isPartialAdvance
-          ? `Online advance of ৳${verifiedAmount} confirmed via SSLCommerz (Remaining COD: ৳${nextBalance}, TrxID: ${matchedReadyMadeOrder.payment_trx_id})`
-          : `Online payment of ৳${verifiedAmount} confirmed via SSLCommerz (${valData.card_type || 'Payment Gateway'}, TrxID: ${matchedReadyMadeOrder.payment_trx_id})`
+          ? `Online advance of ৳${verifiedAmount} confirmed via ${sourceTagEn} (Remaining COD: ৳${nextBalance}, TrxID: ${effectiveTrxId})${riskNoteEn}`
+          : `Online payment of ৳${verifiedAmount} confirmed via ${sourceTagEn} (${valData.card_type || 'Payment Gateway'}, TrxID: ${effectiveTrxId})${riskNoteEn}`
       });
 
       // Synchronize any linked child workshop tailoring orders created from a Mixed Cart
@@ -756,6 +828,10 @@ async function processSuccessfulPayment(payload: any, res: Response) {
           if (childOrder.currentStage === 'cancelled' || childOrder.status === 'cancelled') {
             childOrder.currentStage = isChildShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
             childOrder.status = isChildShopFab ? 'cutting_in_progress' : 'active';
+          }
+          if (isHighRisk) {
+            childOrder.paymentRiskLevel = '1';
+            childOrder.paymentRiskTitle = riskTitle;
           }
           if (isPartialAdvance) {
             if (isChildShopFab) {
@@ -787,11 +863,11 @@ async function processSuccessfulPayment(payload: any, res: Response) {
             stage: childOrder.currentStage,
             timestamp: new Date().toISOString(),
             noteEn: isPartialAdvance && isChildShopFab
-              ? `Online advance confirmed via parent cart order #${matchedReadyMadeOrder.order_number} (TrxID: ${effectiveTrxId})`
-              : `Online payment confirmed via parent cart order #${matchedReadyMadeOrder.order_number} (TrxID: ${effectiveTrxId})`,
+              ? `Online advance confirmed via parent cart order #${matchedReadyMadeOrder.order_number} (TrxID: ${effectiveTrxId})${riskNoteEn}`
+              : `Online payment confirmed via parent cart order #${matchedReadyMadeOrder.order_number} (TrxID: ${effectiveTrxId})${riskNoteEn}`,
             noteBn: isPartialAdvance && isChildShopFab
-              ? `প্যারেন্ট কার্ট অর্ডার #${matchedReadyMadeOrder.order_number}-এর মাধ্যমে অগ্রিম পেমেন্ট নিশ্চিত হয়েছে।`
-              : `প্যারেন্ট কার্ট অর্ডার #${matchedReadyMadeOrder.order_number}-এর মাধ্যমে অনলাইন পেমেন্ট নিশ্চিত হয়েছে।`
+              ? `প্যারেন্ট কার্ট অর্ডার #${matchedReadyMadeOrder.order_number}-এর মাধ্যমে অগ্রিম পেমেন্ট নিশ্চিত হয়েছে।${riskNoteBn}`
+              : `প্যারেন্ট কার্ট অর্ডার #${matchedReadyMadeOrder.order_number}-এর মাধ্যমে অনলাইন পেমেন্ট নিশ্চিত হয়েছে।${riskNoteBn}`
           });
         }
       }
@@ -824,59 +900,142 @@ async function processSuccessfulPayment(payload: any, res: Response) {
     }
   });
 
-  if (notFound) {
-    return res.redirect(`/order/${orderNumber || 'unknown'}/failed?reason=order_not_found`);
+  if (!notFound && !alreadyFinalized && !amountMismatch && !stockRetryError) {
+    const liveOrder = matchedOrder || matchedReadyMadeOrder;
+    if (liveOrder) {
+      const liveStage = matchedOrder ? matchedOrder.currentStage : 'fabric_received_at_shop';
+      const orderNum = liveOrder.orderNumber || liveOrder.order_number;
+      broadcastServerNotification(
+        {
+          id: `notif-pay-${Date.now().toString(36)}`,
+          orderId: liveOrder.id,
+          orderNumber: orderNum,
+          customerPhone: liveOrder.customerPhone || liveOrder.pickupAddress?.phone || liveOrder.customer_phone,
+          customerEmail: liveOrder.customerEmail || liveOrder.customer_email,
+          customerName: liveOrder.customerName || liveOrder.customer_name,
+          stage: liveStage,
+          stageTitleEn: isHighRisk
+            ? 'Payment Flagged for Risk Review'
+            : wasAdvancePaid
+            ? 'Advance Payment Confirmed'
+            : 'Payment Confirmed',
+          stageTitleBn: isHighRisk
+            ? 'ঝুঁকিপূর্ণ পেমেন্ট যাচাই প্রয়োজন'
+            : wasAdvancePaid
+            ? 'অগ্রিম পেমেন্ট নিশ্চিত হয়েছে'
+            : 'পেমেন্ট নিশ্চিত হয়েছে',
+          messageEn: isHighRisk
+            ? `SSLCommerz flagged order #${orderNum} (৳${verifiedAmount}) as high risk (${riskTitle}). Please review before dispatch.`
+            : wasAdvancePaid
+            ? `Online advance of ৳${verifiedAmount} confirmed for order #${orderNum} (COD due: ৳${finalBalanceDue}).`
+            : `Online payment of ৳${verifiedAmount} confirmed for order #${orderNum}.`,
+          messageBn: isHighRisk
+            ? `অর্ডার #${orderNum}-এর ৳${verifiedAmount} পেমেন্টটি ঝুঁকিপূর্ণ হিসেবে চিহ্নিত হয়েছে। ডেলিভারির আগে যাচাই করুন।`
+            : wasAdvancePaid
+            ? `অর্ডার #${orderNum}-এর জন্য ৳${verifiedAmount} অগ্রিম পেমেন্ট নিশ্চিত হয়েছে (ডেলিভারিতে বাকি: ৳${finalBalanceDue})।`
+            : `অর্ডার #${orderNum}-এর জন্য ৳${verifiedAmount} পেমেন্ট নিশ্চিত হয়েছে।`,
+          timestamp: new Date().toISOString(),
+          read: false,
+          iconType: 'ready'
+        },
+        liveOrder
+      );
+    }
   }
 
-  const failedRedirectNum = matchedReadyMadeOrder?.order_number || matchedOrder?.orderNumber || orderNumber || 'failed';
-  const failedRedirectPhone = matchedReadyMadeOrder?.customer_phone || matchedOrder?.customerPhone || matchedOrder?.pickupAddress?.phone || '';
-  const failedRedirectDistrict = matchedReadyMadeOrder?.district ||
-    (matchedOrder?.deliverySameAsPickup === false ? matchedOrder?.deliveryAddress?.district : matchedOrder?.pickupAddress?.district) || '';
-  const failedExtraQuery = `${failedRedirectPhone ? `&phone=${encodeURIComponent(failedRedirectPhone)}` : ''}${failedRedirectDistrict ? `&district=${encodeURIComponent(failedRedirectDistrict)}` : ''}`;
+  return {
+    matchedOrder,
+    matchedReadyMadeOrder,
+    notFound,
+    alreadyFinalized,
+    amountMismatch,
+    stockRetryError,
+    wasAdvancePaid,
+    finalBalanceDue,
+    verifiedAmount,
+    effectiveTrxId,
+    isHighRisk,
+    riskTitle,
+  };
+}
 
-  if (amountMismatch) {
-    console.error('Payment amount mismatch rejected for order:', failedRedirectNum, 'verifiedAmount:', verifiedAmount);
-    return res.redirect(`/order/${failedRedirectNum}/failed?reason=validation_rejected&error=${encodeURIComponent('Verified payment amount does not match the order payable total.')}${failedExtraQuery}`);
-  }
+/**
+ * Helper to process successful verification server-side on browser redirect.
+ */
+async function processSuccessfulPayment(payload: any, res: Response) {
+  const val_id = payload.val_id;
+  const tran_id = payload.tran_id;
+  const orderNumber = payload.value_a;
+  const advanceType = payload.value_c;
 
-  if (stockRetryError) {
-    console.error('Payment retry aborted due to insufficient stock for order:', failedRedirectNum, stockRetryError);
-    return res.redirect(`/order/${failedRedirectNum}/failed?reason=out_of_stock&error=${encodeURIComponent(stockRetryError)}${failedExtraQuery}`);
-  }
+  // CRITICAL SECURITY: Verify with SSLCommerz Validation API server-side (bound to active tran_id & BDT currency)
+  const expectedAmt = payload.amount || payload.currency_amount || payload.value_d;
+  const validation = await sslcommerz.validatePayment(val_id, expectedAmt, tran_id, 'BDT');
 
-  const liveOrder = matchedOrder || matchedReadyMadeOrder;
-  if (liveOrder) {
-    const liveStage = matchedOrder ? matchedOrder.currentStage : 'fabric_received_at_shop';
-    broadcastServerNotification(
-      {
-        id: `notif-pay-${Date.now().toString(36)}`,
-        orderId: liveOrder.id,
-        orderNumber: liveOrder.orderNumber || liveOrder.order_number,
-        customerPhone: liveOrder.customerPhone || liveOrder.pickupAddress?.phone || liveOrder.customer_phone,
-        customerEmail: liveOrder.customerEmail || liveOrder.customer_email,
-        customerName: liveOrder.customerName || liveOrder.customer_name,
-        stage: liveStage,
-        stageTitleEn: wasAdvancePaid ? 'Advance Payment Confirmed' : 'Payment Confirmed',
-        stageTitleBn: wasAdvancePaid ? 'অগ্রিম পেমেন্ট নিশ্চিত হয়েছে' : 'পেমেন্ট নিশ্চিত হয়েছে',
-        messageEn: wasAdvancePaid
-          ? `Online advance of ৳${verifiedAmount} confirmed for order #${liveOrder.orderNumber || liveOrder.order_number} (COD due: ৳${finalBalanceDue}).`
-          : `Online payment of ৳${verifiedAmount} confirmed for order #${liveOrder.orderNumber || liveOrder.order_number}.`,
-        messageBn: wasAdvancePaid
-          ? `অর্ডার #${liveOrder.orderNumber || liveOrder.order_number}-এর জন্য ৳${verifiedAmount} অগ্রিম পেমেন্ট নিশ্চিত হয়েছে (ডেলিভারিতে বাকি: ৳${finalBalanceDue})।`
-          : `অর্ডার #${liveOrder.orderNumber || liveOrder.order_number}-এর জন্য ৳${verifiedAmount} পেমেন্ট নিশ্চিত হয়েছে।`,
-        timestamp: new Date().toISOString(),
-        read: false,
-        iconType: 'ready'
-      },
-      liveOrder
+  if (!validation.isValid) {
+    console.error('SSLCommerz Server-Side Validation REJECTED:', validation.error);
+    const safeSegment = encodeSafeRedirectSegment(orderNumber, 'failed');
+    return res.redirect(
+      `/order/${safeSegment}/failed?reason=validation_rejected&val_id=${encodeURIComponent(String(val_id || ''))}`
     );
   }
 
-  const redirectOrderNumber = matchedReadyMadeOrder?.order_number || matchedOrder?.orderNumber || orderNumber || 'success';
-  const trxId = valData.bank_tran_id || valData.tran_id || tran_id || '';
-  const redirectPhone = matchedReadyMadeOrder?.customer_phone || matchedOrder?.customerPhone || matchedOrder?.pickupAddress?.phone || '';
-  const advanceQuery = wasAdvancePaid ? `&advance_type=advance&balance_due=${finalBalanceDue}` : '';
-  return res.redirect(`/order/${redirectOrderNumber}/success?tran_id=${encodeURIComponent(trxId)}&amount=${verifiedAmount}${advanceQuery}${redirectPhone ? `&phone=${encodeURIComponent(redirectPhone)}` : ''}`);
+  const outcome = finalizeValidatedOrderPayment({
+    tran_id,
+    val_id,
+    valData: validation.data,
+    rawPayload: payload,
+    advanceType,
+    sourceLabel: 'redirect',
+  });
+
+  if (outcome.notFound) {
+    const safeSegment = encodeSafeRedirectSegment(orderNumber, 'unknown');
+    return res.redirect(`/order/${safeSegment}/failed?reason=order_not_found`);
+  }
+
+  const failedRedirectNum =
+    outcome.matchedReadyMadeOrder?.order_number || outcome.matchedOrder?.orderNumber || orderNumber || 'failed';
+  const safeFailedSegment = encodeSafeRedirectSegment(failedRedirectNum, 'failed');
+  const failedRedirectPhone =
+    outcome.matchedReadyMadeOrder?.customer_phone ||
+    outcome.matchedOrder?.customerPhone ||
+    outcome.matchedOrder?.pickupAddress?.phone ||
+    '';
+  const failedRedirectDistrict =
+    outcome.matchedReadyMadeOrder?.district ||
+    (outcome.matchedOrder?.deliverySameAsPickup === false
+      ? outcome.matchedOrder?.deliveryAddress?.district
+      : outcome.matchedOrder?.pickupAddress?.district) ||
+    '';
+  const failedExtraQuery = `${failedRedirectPhone ? `&phone=${encodeURIComponent(failedRedirectPhone)}` : ''}${failedRedirectDistrict ? `&district=${encodeURIComponent(failedRedirectDistrict)}` : ''}`;
+
+  if (outcome.amountMismatch) {
+    console.error('Payment amount mismatch rejected for order:', failedRedirectNum, 'verifiedAmount:', outcome.verifiedAmount);
+    return res.redirect(
+      `/order/${safeFailedSegment}/failed?reason=validation_rejected&error=${encodeURIComponent('Verified payment amount does not match the order payable total.')}${failedExtraQuery}`
+    );
+  }
+
+  if (outcome.stockRetryError) {
+    console.error('Payment retry aborted due to insufficient stock for order:', failedRedirectNum, outcome.stockRetryError);
+    return res.redirect(
+      `/order/${safeFailedSegment}/failed?reason=out_of_stock&error=${encodeURIComponent(outcome.stockRetryError)}${failedExtraQuery}`
+    );
+  }
+
+  const redirectOrderNumber =
+    outcome.matchedReadyMadeOrder?.order_number || outcome.matchedOrder?.orderNumber || orderNumber || 'success';
+  const safeSuccessSegment = encodeSafeRedirectSegment(redirectOrderNumber, 'success');
+  const redirectPhone =
+    outcome.matchedReadyMadeOrder?.customer_phone ||
+    outcome.matchedOrder?.customerPhone ||
+    outcome.matchedOrder?.pickupAddress?.phone ||
+    '';
+  const advanceQuery = outcome.wasAdvancePaid ? `&advance_type=advance&balance_due=${outcome.finalBalanceDue}` : '';
+  return res.redirect(
+    `/order/${safeSuccessSegment}/success?tran_id=${encodeURIComponent(outcome.effectiveTrxId)}&amount=${outcome.verifiedAmount}${advanceQuery}${redirectPhone ? `&phone=${encodeURIComponent(redirectPhone)}` : ''}`
+  );
 }
 
 /**
@@ -1122,175 +1281,32 @@ paymentRouter.get('/cancel', (req: Request, res: Response) => {
 /**
  * POST /api/payment/ipn
  * Instant Payment Notification webhook from SSLCommerz.
- * Handles both bespoke orders and Ready-Made / mixed-cart orders (plus linked child orders).
+ * Verifies official MD5 verify_sign hash (when external credentials are configured),
+ * validates via SSLCommerz Validation API (BDT currency + amount), and finalizes idempotently.
  */
 paymentRouter.post('/ipn', async (req: Request, res: Response) => {
-  const { val_id, tran_id, status, value_a, value_b, value_c, amount } = req.body;
-  console.log(`[SSLCommerz IPN] received for tran_id: ${tran_id}, status: ${status}, val_id: ${val_id}`);
+  const { val_id, tran_id, status, value_c, amount } = req.body || {};
+
+  // Verify SSLCommerz MD5 signature before performing external API calls or DB writes
+  const sigCheck = sslcommerz.verifyIpnHash(req.body || {});
+  if (!sigCheck.verified) {
+    console.error('[SSLCommerz IPN] Rejected invalid signature:', sigCheck.reason);
+    return res.status(400).send('IPN_INVALID_SIGNATURE');
+  }
 
   if (val_id && tran_id && (status === 'VALID' || status === 'VALIDATED')) {
-    const validation = await sslcommerz.validatePayment(val_id, amount, tran_id);
+    const validation = await sslcommerz.validatePayment(val_id, amount, tran_id, 'BDT');
     if (validation.isValid) {
-      const valData = validation.data;
-      const effectiveTrxId = valData.bank_tran_id || valData.tran_id || tran_id;
-      const verifiedAmount = parseFloat(valData.amount || amount || '0') || 0;
-
-      db.mutate(d => {
-        const order = d.orders.find(o => o.latestTranId && o.latestTranId === tran_id);
-        const rmo = !order
-          ? (d.ready_made_orders || []).find(ro => (ro as any).latest_tran_id && (ro as any).latest_tran_id === tran_id)
-          : null;
-
-        const targetId = order ? order.id : rmo?.id;
-        if (!targetId) return;
-
-        const alreadyRecorded = d.payments.some(
-          p =>
-            p.order_id === targetId &&
-            (p.status === 'paid' || p.status === 'advance_paid') &&
-            ((effectiveTrxId && p.provider_txn_id === effectiveTrxId) || (val_id && p.raw_response?.val_id === val_id))
-        );
-        const alreadyFinalized = order
-          ? isFinalizedPaymentStatus(order.paymentStatus)
-          : isFinalizedPaymentStatus(rmo?.payment_status);
-        if (alreadyRecorded || alreadyFinalized) return;
-
-        // Authoritative amount verification for IPN
-        const expectedIpnPayable = order
-          ? Number(order.payableAmount || order.grandTotal || 0)
-          : Number(rmo!.payable_amount || rmo!.total || 0);
-        if (!Number.isFinite(verifiedAmount) || verifiedAmount <= 0 || verifiedAmount + 1 < expectedIpnPayable) {
-          console.error('[SSLCommerz IPN] Amount mismatch rejected:', targetId, verifiedAmount, expectedIpnPayable);
-          return;
-        }
-
-        if (order) {
-          if (order.inventoryRestocked) {
-            const rededuct = redeductBespokeOrderInventory(d, order, 'IPN Payment Confirmation');
-            if (!rededuct.ok) {
-              console.error('[SSLCommerz IPN] Stock rededuct failed for order:', order.orderNumber, rededuct.error);
-              return;
-            }
-          }
-          const isShopFab = order.fabricSource === 'shop_fabric' || order.fabricDetails?.fabricSource === 'shop_fabric';
-          if (order.currentStage === 'cancelled' || order.status === 'cancelled') {
-            order.currentStage = isShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
-            order.status = isShopFab ? 'cutting_in_progress' : 'active';
-          }
-          const orderGrandTotal = Number(order.grandTotal || 0);
-          const isPartialAdvance =
-            (value_c === 'advance' || order.advanceOption === 'advance') &&
-            verifiedAmount > 0 &&
-            verifiedAmount < orderGrandTotal;
-          const nextPayStatus = isPartialAdvance ? 'advance_paid' : 'paid';
-          const nextBalance = isPartialAdvance ? Math.max(0, Math.round(orderGrandTotal - verifiedAmount)) : 0;
-
-          order.paymentStatus = nextPayStatus;
-          order.paymentMethod = 'sslcommerz';
-          order.paymentTrxId = effectiveTrxId;
-          order.advancePaid = verifiedAmount || orderGrandTotal;
-          order.balanceDue = nextBalance;
-
-          d.payments.unshift({
-            id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`,
-            order_id: order.id,
-            provider: 'sslcommerz',
-            provider_txn_id: effectiveTrxId,
-            amount: verifiedAmount || orderGrandTotal,
-            status: nextPayStatus,
-            raw_response: valData,
-            created_at: new Date().toISOString(),
-          });
-          const relOrder = d.relational_orders?.find(ro => ro.order_number === order.orderNumber || ro.id === order.id);
-          if (relOrder) {
-            relOrder.payment_status = nextPayStatus;
-            relOrder.updated_at = new Date().toISOString();
-          }
-        } else if (rmo) {
-          if ((rmo as any).inventoryRestocked) {
-            const rededuct = redeductReadyMadeOrderInventory(d, rmo, 'IPN Payment Confirmation');
-            if (!rededuct.ok) {
-              console.error('[SSLCommerz IPN] Stock rededuct failed for RM order:', rmo.order_number, rededuct.error);
-              return;
-            }
-          }
-          const rmGrandTotal = Number(rmo.total || 0);
-          const isPartialAdvance =
-            (value_c === 'advance' || rmo.advance_option === 'advance') &&
-            verifiedAmount > 0 &&
-            verifiedAmount < rmGrandTotal;
-          const nextPayStatus = isPartialAdvance ? 'advance_paid' : 'paid';
-          const nextBalance = isPartialAdvance ? Math.max(0, Math.round(rmGrandTotal - verifiedAmount)) : 0;
-
-          rmo.payment_status = nextPayStatus;
-          rmo.advance_paid = verifiedAmount || rmGrandTotal;
-          rmo.balance_due = nextBalance;
-          rmo.order_status = 'Confirmed';
-          const resolvedIpnCardType =
-            req.body?.card_type && (!valData.card_type || valData.card_type === 'SSLCommerz Sandbox Test Gateway')
-              ? req.body.card_type
-              : valData.card_type || req.body?.card_type;
-          rmo.payment_method = normalizeReadyMadePaymentMethod(resolvedIpnCardType);
-          (rmo as any).payment_gateway = resolvedIpnCardType || 'sslcommerz';
-          (rmo as any).payment_trx_id = effectiveTrxId;
-          rmo.updated_at = new Date().toISOString();
-          rmo.status_history = rmo.status_history || [];
-          rmo.status_history.push({
-            status: 'Confirmed',
-            timestamp: new Date().toISOString(),
-            note: isPartialAdvance
-              ? `Online advance of ৳${verifiedAmount} confirmed via SSLCommerz IPN (Remaining COD: ৳${nextBalance}, TrxID: ${effectiveTrxId})`
-              : `Online payment confirmed via SSLCommerz IPN (TrxID: ${effectiveTrxId})`
-          });
-
-          const advancePct = Number(rmo.advance_percent || 50);
-          for (const childOrder of d.orders) {
-            if (childOrder.parentCartOrderNumber === rmo.order_number) {
-              const isChildShopFab = childOrder.fabricSource === 'shop_fabric' || childOrder.fabricDetails?.fabricSource === 'shop_fabric';
-              if (childOrder.currentStage === 'cancelled' || childOrder.status === 'cancelled') {
-                childOrder.currentStage = isChildShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
-                childOrder.status = isChildShopFab ? 'cutting_in_progress' : 'active';
-              }
-              if (isPartialAdvance) {
-                if (isChildShopFab) {
-                  const childAdv = Math.min(
-                    Number(childOrder.grandTotal || 0),
-                    Math.round((Number(childOrder.grandTotal || 0) * advancePct) / 100)
-                  );
-                  childOrder.paymentStatus = 'advance_paid';
-                  childOrder.paymentMethod = 'sslcommerz';
-                  childOrder.paymentTrxId = effectiveTrxId;
-                  childOrder.advanceOption = 'advance';
-                  childOrder.advancePaid = childAdv;
-                  childOrder.balanceDue = Math.max(0, Number(childOrder.grandTotal || 0) - childAdv);
-                } else {
-                  childOrder.paymentStatus = 'cod_pending';
-                  childOrder.paymentMethod = 'cod';
-                  childOrder.advancePaid = 0;
-                  childOrder.balanceDue = Number(childOrder.grandTotal || 0);
-                }
-              } else {
-                childOrder.paymentStatus = 'paid';
-                childOrder.paymentMethod = 'sslcommerz';
-                childOrder.paymentTrxId = effectiveTrxId;
-                childOrder.advancePaid = childOrder.grandTotal;
-                childOrder.balanceDue = 0;
-              }
-            }
-          }
-
-          d.payments.unshift({
-            id: `pay-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`,
-            order_id: rmo.id,
-            provider: 'sslcommerz',
-            provider_txn_id: effectiveTrxId,
-            amount: verifiedAmount || rmGrandTotal,
-            status: nextPayStatus,
-            raw_response: valData,
-            created_at: new Date().toISOString(),
-          });
-        }
+      finalizeValidatedOrderPayment({
+        tran_id,
+        val_id,
+        valData: validation.data,
+        rawPayload: req.body || {},
+        advanceType: value_c,
+        sourceLabel: 'ipn',
       });
+    } else {
+      console.error('[SSLCommerz IPN] Server validation rejected:', validation.error);
     }
   }
 
@@ -1298,16 +1314,12 @@ paymentRouter.post('/ipn', async (req: Request, res: Response) => {
 });
 
 /**
- * POST /api/payment/refund
- * Admin-only refund execution via SSLCommerz Refund API.
+ * POST /api/payment/reconcile/:orderId
+ * Admin/Manager-only reconciliation using SSLCommerz Transaction Query API (by tran_id).
+ * Safely recovers missed payments when customer closed browser or IPN was delayed.
  */
-paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRequest, res: Response) => {
-  const { orderId, amount, reason } = req.body;
-
-  if (!orderId) {
-    return res.status(400).json({ error: 'Order ID is required to process refund.' });
-  }
-
+paymentRouter.post('/reconcile/:orderId', requireAdminOrManager, async (req: AuthenticatedRequest, res: Response) => {
+  const { orderId } = req.params;
   const data = db.getData();
   const order = data.orders.find(o => o.id === orderId || o.orderNumber === orderId);
   const rmOrder = !order
@@ -1318,114 +1330,418 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
     return res.status(404).json({ error: 'Order not found.' });
   }
 
-  const targetId = order ? order.id : rmOrder!.id;
-  const targetOrderNumber = order ? order.orderNumber : rmOrder!.order_number;
-  const targetPhone = order
-    ? (order.customerPhone || order.pickupAddress?.phone || '01700000000')
-    : (rmOrder!.customer_phone || '01700000000');
+  const alreadySettled = order
+    ? isFinalizedPaymentStatus(order.paymentStatus)
+    : isFinalizedPaymentStatus(rmOrder!.payment_status);
 
-  const refundAmount = Number(
-    amount || (order ? (order.advancePaid || order.grandTotal) : rmOrder!.total)
-  );
-  if (refundAmount <= 0) {
-    return res.status(400).json({ error: 'Refund amount must be greater than zero.' });
+  if (alreadySettled) {
+    return res.json({
+      status: 'already_paid',
+      message: 'Order payment is already confirmed.',
+      messageBn: 'এই অর্ডারের পেমেন্ট ইতিমধ্যেই নিশ্চিত করা আছে।',
+      order: order || rmOrder,
+    });
   }
 
-  // Find SSLCommerz payment record
-  const payment = data.payments.find(p => p.order_id === targetId && p.provider === 'sslcommerz' && p.status !== 'refunded');
-  const bankTranId = payment?.provider_txn_id || (order ? order.paymentTrxId : (rmOrder as any)?.payment_trx_id);
-
-  try {
-    const refundResult = await sslcommerz.refund({
-      bank_tran_id: bankTranId || `TEST-TRX-${targetOrderNumber}`,
-      refund_amount: refundAmount,
-      refund_remarks: reason || 'Customer requested refund / order cancelled by master tailor',
+  const tranId = order ? order.latestTranId : (rmOrder as any)?.latest_tran_id;
+  if (!tranId) {
+    return res.status(400).json({
+      error: 'No SSLCommerz transaction ID exists for this order yet.',
+      errorBn: 'এই অর্ডারের কোনো SSLCommerz ট্রানজেকশন আইডি পাওয়া যায়নি।',
+      code: 'NO_TRAN_ID',
     });
+  }
 
-    if (refundResult.success) {
-      db.mutate(d => {
-        if (order) {
-          const o = d.orders.find(item => item.id === order.id);
-          if (o) {
-            o.paymentStatus = 'refunded';
-            o.refundedAmount = refundAmount;
-            o.currentStage = 'cancelled';
-            o.status = 'cancelled';
-            restoreBespokeOrderInventory(d, o, reason || 'Order Refunded via SSLCommerz');
-            if (!o.statusHistory) o.statusHistory = [];
-            o.statusHistory.push({
-              stage: o.currentStage,
-              timestamp: new Date().toISOString(),
-              noteEn: `Refund of ৳${refundAmount} successfully processed via SSLCommerz (Ref ID: ${refundResult.refund_ref_id || 'N/A'}). Reason: ${reason || 'Customer request'}`,
-              noteBn: `এসএসএলকমার্জের মাধ্যমে ৳${refundAmount} রিফান্ড সফলভাবে সম্পন্ন হয়েছে। কারণ: ${reason || 'গ্রাহকের অনুরোধ'}`,
-            });
-          }
-        } else if (rmOrder) {
-          const ro = (d.ready_made_orders || []).find(item => item.id === rmOrder.id);
-          if (ro) {
-            ro.payment_status = 'refunded';
-            ro.order_status = 'Cancelled';
-            restoreReadyMadeOrderInventory(d, ro, reason || 'Ready-Made Order Refunded via SSLCommerz');
-            ro.status_history = ro.status_history || [];
-            ro.status_history.push({
-              status: 'Cancelled',
-              timestamp: new Date().toISOString(),
-              note: `Refund of ৳${refundAmount} processed via SSLCommerz (Ref ID: ${refundResult.refund_ref_id || 'N/A'}). Reason: ${reason || 'Customer request'}`,
-            });
-            ro.updated_at = new Date().toISOString();
+  const queryRes = await sslcommerz.queryByTransactionId(tranId);
+  if (!queryRes.ok) {
+    return res.status(502).json({
+      status: 'error',
+      error: queryRes.error || 'Could not contact SSLCommerz for verification.',
+      gatewayStatus: queryRes.gatewayStatus,
+    });
+  }
 
-            // Sync linked child tailoring orders created from a mixed cart
-            for (const childOrder of d.orders) {
-              if (childOrder.parentCartOrderNumber === ro.order_number) {
-                childOrder.paymentStatus = 'refunded';
-                childOrder.currentStage = 'cancelled';
-                childOrder.status = 'cancelled';
-                childOrder.inventoryRestocked = true;
-                if (!childOrder.statusHistory) childOrder.statusHistory = [];
-                childOrder.statusHistory.push({
-                  stage: 'cancelled',
-                  timestamp: new Date().toISOString(),
-                  noteEn: `Parent cart order #${ro.order_number} refunded via SSLCommerz. Child tailoring order marked refunded.`,
-                  noteBn: `প্যারেন্ট কার্ট অর্ডার #${ro.order_number} রিফান্ড হওয়ায় সংযুক্ত টেইলারিং অর্ডারটি রিফান্ডেড হিসেবে চিহ্নিত হয়েছে।`,
-                });
-              }
-            }
-          }
-        }
+  if (!queryRes.isPaid || !queryRes.data) {
+    return res.json({
+      status: 'not_paid',
+      found: queryRes.found,
+      gatewayStatus: queryRes.gatewayStatus,
+      tranId,
+      message: `SSLCommerz reports transaction status as "${queryRes.gatewayStatus}". Payment has not settled yet.`,
+      messageBn: `SSLCommerz-এ এই লেনদেনের বর্তমান অবস্থা "${queryRes.gatewayStatus}"। পেমেন্ট এখনো সম্পন্ন হয়নি।`,
+    });
+  }
 
-        // Update payment table status
-        const pay = d.payments.find(p => p.order_id === targetId);
-        if (pay) {
-          pay.status = 'refunded';
-          pay.raw_response = { ...pay.raw_response, refund: refundResult };
-        }
+  const outcome = finalizeValidatedOrderPayment({
+    tran_id: tranId,
+    val_id: queryRes.data.val_id,
+    valData: queryRes.data,
+    rawPayload: queryRes.data,
+    advanceType: order ? order.advanceOption : rmOrder?.advance_option,
+    sourceLabel: 'reconcile',
+  });
 
-        // Trigger SMS notification
-        const smsTemplate = `আপনার অর্ডারের রিফান্ড ৳${refundAmount} সফলভাবে প্রসেস করা হয়েছে। অর্ডার নং: ${targetOrderNumber}। ধন্যবাদ, ডিজিটাল দর্জি।`;
-        d.notifications.unshift({
-          id: `notif-${Date.now().toString(36)}`,
-          order_id: targetId,
-          channel: 'sms',
-          recipient: targetPhone,
-          template: smsTemplate,
-          status: 'sent',
-          sent_at: new Date().toISOString(),
-        });
+  if (outcome.amountMismatch) {
+    return res.status(400).json({
+      status: 'amount_mismatch',
+      error: 'Gateway confirmed amount is lower than expected order payable amount.',
+      errorBn: 'গেটওয়েতে প্রাপ্ত টাকার পরিমাণ অর্ডারের প্রদেয় মূল্যের চেয়ে কম।',
+    });
+  }
+
+  if (outcome.stockRetryError) {
+    return res.status(409).json({
+      status: 'out_of_stock',
+      error: outcome.stockRetryError,
+    });
+  }
+
+  const fresh = db.getData();
+  const updatedOrder = order
+    ? fresh.orders.find(o => o.id === order.id)
+    : (fresh.ready_made_orders || []).find(ro => ro.id === rmOrder!.id);
+
+  return res.json({
+    status: outcome.alreadyFinalized ? 'already_paid' : 'reconciled',
+    gatewayStatus: queryRes.gatewayStatus,
+    amount: outcome.verifiedAmount,
+    tranId: outcome.effectiveTrxId,
+    riskFlagged: outcome.isHighRisk,
+    riskTitle: outcome.riskTitle,
+    message: outcome.isHighRisk
+      ? `Payment of ৳${outcome.verifiedAmount} reconciled from SSLCommerz, but flagged for high-risk review.`
+      : `Payment of ৳${outcome.verifiedAmount} verified and reconciled from SSLCommerz.`,
+    messageBn: outcome.isHighRisk
+      ? `৳${outcome.verifiedAmount} পেমেন্ট SSLCommerz থেকে পাওয়া গেছে, তবে ঝুঁকিপূর্ণ হিসেবে চিহ্নিত হয়েছে।`
+      : `SSLCommerz থেকে ৳${outcome.verifiedAmount} পেমেন্ট যাচাই ও আপডেট সম্পন্ন হয়েছে।`,
+    order: updatedOrder,
+  });
+});
+
+/**
+ * POST /api/payment/risk-review/:orderId
+ * Admin/Manager approval to clear a high-risk payment review flag (risk_level === '1').
+ */
+paymentRouter.post('/risk-review/:orderId', requireAdminOrManager, (req: AuthenticatedRequest, res: Response) => {
+  const { orderId } = req.params;
+  const note = String(req.body?.note || '').trim();
+  const reviewerName = req.user?.name || 'Admin';
+  const nowIso = new Date().toISOString();
+  let updatedOrder: any = null;
+
+  db.mutate(d => {
+    const order: any = d.orders.find(o => o.id === orderId || o.orderNumber === orderId);
+    if (order) {
+      order.paymentRiskReviewedAt = nowIso;
+      order.paymentRiskReviewedBy = reviewerName;
+      if (!order.statusHistory) order.statusHistory = [];
+      order.statusHistory.push({
+        stage: order.currentStage,
+        timestamp: nowIso,
+        changedBy: reviewerName,
+        noteEn: `High-risk SSLCommerz payment reviewed and approved by ${reviewerName}.${note ? ` Note: ${note}` : ''}`,
+        noteBn: `ঝুঁকিপূর্ণ SSLCommerz পেমেন্ট ${reviewerName} দ্বারা যাচাই ও অনুমোদিত হয়েছে।`,
       });
-
-      return res.json({
-        success: true,
-        message: `Refund of ৳${refundAmount} processed successfully.`,
-        refundRefId: refundResult.refund_ref_id,
-        orderId: targetId,
-        orderNumber: targetOrderNumber,
-      });
+      updatedOrder = order;
+      return;
     }
 
+    const rmo: any = (d.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId);
+    if (rmo) {
+      rmo.paymentRiskReviewedAt = nowIso;
+      rmo.paymentRiskReviewedBy = reviewerName;
+      rmo.updated_at = nowIso;
+      rmo.status_history = rmo.status_history || [];
+      rmo.status_history.push({
+        status: rmo.order_status,
+        timestamp: nowIso,
+        note: `High-risk SSLCommerz payment reviewed and approved by ${reviewerName}.${note ? ` Note: ${note}` : ''}`,
+      });
+      for (const childOrder of d.orders) {
+        if (childOrder.parentCartOrderNumber === rmo.order_number) {
+          childOrder.paymentRiskReviewedAt = nowIso;
+          childOrder.paymentRiskReviewedBy = reviewerName;
+        }
+      }
+      updatedOrder = rmo;
+    }
+  });
+
+  if (!updatedOrder) {
+    return res.status(404).json({ error: 'Order not found.' });
+  }
+
+  return res.json({
+    success: true,
+    reviewedAt: nowIso,
+    reviewedBy: reviewerName,
+    order: updatedOrder,
+  });
+});
+
+/**
+ * POST /api/payment/refund
+ * Admin/Manager-only unified refund execution.
+ * Enforces paid-amount cap, blocks double refunds, executes real SSLCommerz Refund API
+ * for gateway-paid orders, and supports offline/COD manual refunds cleanly.
+ */
+paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRequest, res: Response) => {
+  const { orderId, amount, refundAmount: refundAmountAlias, reason } = req.body || {};
+
+  if (!orderId) {
+    return res.status(400).json({ error: 'Order ID is required to process refund.' });
+  }
+
+  const data = db.getData();
+  const order: any = data.orders.find(o => o.id === orderId || o.orderNumber === orderId);
+  const rmOrder: any = !order
+    ? (data.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId)
+    : null;
+
+  if (!order && !rmOrder) {
+    return res.status(404).json({ error: 'Order not found.' });
+  }
+
+  const currentPayStatus = String(order ? order.paymentStatus : rmOrder.payment_status || '').toLowerCase();
+  if (currentPayStatus === 'refunded') {
+    return res.status(409).json({
+      success: false,
+      error: 'This order has already been refunded.',
+      errorBn: 'এই অর্ডারের রিফান্ড ইতিমধ্যেই সম্পন্ন হয়েছে।',
+      code: 'ALREADY_REFUNDED',
+    });
+  }
+
+  const targetId = order ? order.id : rmOrder.id;
+  const targetOrderNumber = order ? order.orderNumber : rmOrder.order_number;
+  const targetPhone = order
+    ? order.customerPhone || order.pickupAddress?.phone || '01700000000'
+    : rmOrder.customer_phone || '01700000000';
+
+  const orderGrandTotal = Number(order ? order.grandTotal || order.total || 0 : rmOrder.total || 0);
+  const recordedPaidAmount = order
+    ? currentPayStatus === 'paid' || currentPayStatus === 'cod_collected'
+      ? Math.max(Number(order.advancePaid || order.paidAmount || order.collectedAmount || 0), orderGrandTotal)
+      : Number(order.advancePaid || order.paidAmount || order.collectedAmount || 0)
+    : currentPayStatus === 'paid' || currentPayStatus === 'cod_collected'
+    ? Math.max(Number(rmOrder.advance_paid || rmOrder.paidAmount || 0), orderGrandTotal)
+    : Number(rmOrder.advance_paid || rmOrder.paidAmount || 0);
+
+  const payment = data.payments.find(
+    p => p.order_id === targetId && p.provider === 'sslcommerz' && (p.status === 'paid' || p.status === 'advance_paid')
+  );
+  const maxRefundable = Math.max(recordedPaidAmount, Number(payment?.amount || 0));
+
+  if (maxRefundable <= 0) {
     return res.status(400).json({
       success: false,
-      error: refundResult.errorReason || 'SSLCommerz refund request declined.',
-      raw: refundResult.raw,
+      error: 'Cannot refund an unpaid order with zero collected amount.',
+      errorBn: 'অপরিশোধিত অর্ডারে রিফান্ড করা যাবে না।',
+      code: 'NO_PAID_AMOUNT',
+    });
+  }
+
+  const rawRequested = amount !== undefined && amount !== '' ? Number(amount) : refundAmountAlias !== undefined && refundAmountAlias !== '' ? Number(refundAmountAlias) : maxRefundable;
+  const refundAmount = Math.round(rawRequested * 100) / 100;
+
+  if (!Number.isFinite(refundAmount) || refundAmount <= 0) {
+    return res.status(400).json({
+      success: false,
+      error: 'Refund amount must be greater than zero.',
+      errorBn: 'রিফান্ডের পরিমাণ শূন্যের চেয়ে বেশি হতে হবে।',
+    });
+  }
+
+  if (refundAmount > maxRefundable + 0.01) {
+    return res.status(400).json({
+      success: false,
+      error: `Refund amount (৳${refundAmount}) cannot exceed the verified paid amount (৳${maxRefundable}).`,
+      errorBn: `রিফান্ডের পরিমাণ (৳${refundAmount}) পরিশোধিত টাকার (৳${maxRefundable}) চেয়ে বেশি হতে পারবে না।`,
+      code: 'REFUND_EXCEEDS_PAID',
+      maxRefundable,
+    });
+  }
+
+  const paymentMethodNorm = String(order ? order.paymentMethod : rmOrder.payment_method || '').toLowerCase();
+  const rawBankTranId = String(
+    payment?.raw_response?.bank_tran_id ||
+      payment?.provider_txn_id ||
+      (order ? order.paymentTrxId : rmOrder?.payment_trx_id) ||
+      ''
+  ).trim();
+
+  const isOnlineGatewayPayment = Boolean(
+    payment ||
+      (['sslcommerz', 'bkash', 'nagad', 'rocket', 'card'].includes(paymentMethodNorm) &&
+        rawBankTranId &&
+        !rawBankTranId.startsWith('COD-') &&
+        !rawBankTranId.startsWith('PAID-'))
+  );
+
+  const gatewayConfig = sslcommerz.getConfig();
+  if (isOnlineGatewayPayment && gatewayConfig.hasExternalGateway && (!rawBankTranId || rawBankTranId.startsWith('TEST-TRX-'))) {
+    return res.status(400).json({
+      success: false,
+      error: 'Missing valid SSLCommerz bank transaction ID (bank_tran_id) for gateway refund.',
+      errorBn: 'SSLCommerz রিফান্ডের জন্য সঠিক ব্যাংক ট্রানজেকশন আইডি (bank_tran_id) পাওয়া যায়নি।',
+      code: 'MISSING_BANK_TRAN_ID',
+    });
+  }
+
+  const cleanReason = String(reason || 'Customer requested refund / order cancelled by admin').trim();
+  const actorName = req.user?.name || 'Admin';
+  const nowIso = new Date().toISOString();
+
+  try {
+    let refundChannel: 'sslcommerz' | 'manual_offline' = 'manual_offline';
+    let refundRefId: string | undefined;
+    let refundStatus: 'initiated' | 'refunded' = 'refunded';
+    let refundRaw: any = { manualOffline: true, processedBy: actorName };
+
+    if (isOnlineGatewayPayment) {
+      const refundResult = await sslcommerz.refund({
+        bank_tran_id: rawBankTranId,
+        refund_amount: refundAmount,
+        refund_remarks: cleanReason,
+      });
+
+      if (!refundResult.success) {
+        return res.status(400).json({
+          success: false,
+          error: refundResult.errorReason || 'SSLCommerz refund request declined.',
+          errorBn: 'SSLCommerz রিফান্ড অনুরোধ প্রত্যাখ্যান করেছে।',
+          raw: refundResult.raw,
+        });
+      }
+
+      refundChannel = 'sslcommerz';
+      refundRefId = refundResult.refund_ref_id;
+      refundStatus = refundResult.refundStatus === 'refunded' ? 'refunded' : 'initiated';
+      refundRaw = refundResult;
+    }
+
+    let updatedOrder: any = null;
+
+    db.mutate(d => {
+      if (order) {
+        const o: any = d.orders.find(item => item.id === order.id);
+        if (o) {
+          o.paymentStatus = 'refunded';
+          o.balanceDue = 0;
+          o.refundAmount = refundAmount;
+          o.refundedAmount = refundAmount;
+          o.refundReason = cleanReason;
+          o.refundedAt = nowIso;
+          o.refundRefId = refundRefId || '';
+          o.refundStatus = refundStatus;
+          o.refundChannel = refundChannel;
+          o.currentStage = 'cancelled';
+          o.status = 'cancelled';
+          restoreBespokeOrderInventory(d, o, cleanReason);
+          if (!o.statusHistory) o.statusHistory = [];
+          o.statusHistory.push({
+            stage: o.currentStage,
+            timestamp: nowIso,
+            changedBy: actorName,
+            noteEn:
+              refundChannel === 'sslcommerz'
+                ? `Refund of ৳${refundAmount} initiated via SSLCommerz (Ref ID: ${refundRefId || 'N/A'}). Reason: ${cleanReason}`
+                : `Offline/manual refund of ৳${refundAmount} recorded by ${actorName}. Reason: ${cleanReason}`,
+            noteBn:
+              refundChannel === 'sslcommerz'
+                ? `SSLCommerz-এর মাধ্যমে ৳${refundAmount} রিফান্ড শুরু হয়েছে (Ref: ${refundRefId || 'N/A'})। কারণ: ${cleanReason}`
+                : `${actorName} দ্বারা ৳${refundAmount} অফলাইন রিফান্ড সম্পন্ন হয়েছে। কারণ: ${cleanReason}`,
+          });
+          updatedOrder = o;
+        }
+      } else if (rmOrder) {
+        const ro: any = (d.ready_made_orders || []).find(item => item.id === rmOrder.id);
+        if (ro) {
+          ro.payment_status = 'refunded';
+          ro.balance_due = 0;
+          ro.order_status = 'Cancelled';
+          ro.refundAmount = refundAmount;
+          ro.refundedAmount = refundAmount;
+          ro.refundReason = cleanReason;
+          ro.refundedAt = nowIso;
+          ro.refundRefId = refundRefId || '';
+          ro.refundStatus = refundStatus;
+          ro.refundChannel = refundChannel;
+          restoreReadyMadeOrderInventory(d, ro, cleanReason);
+          ro.status_history = ro.status_history || [];
+          ro.status_history.push({
+            status: 'Cancelled',
+            timestamp: nowIso,
+            note:
+              refundChannel === 'sslcommerz'
+                ? `Refund of ৳${refundAmount} initiated via SSLCommerz (Ref ID: ${refundRefId || 'N/A'}). Reason: ${cleanReason}`
+                : `Offline/manual refund of ৳${refundAmount} recorded by ${actorName}. Reason: ${cleanReason}`,
+          });
+          ro.updated_at = nowIso;
+
+          // Sync linked child tailoring orders created from a mixed cart
+          for (const childOrder of d.orders) {
+            if (childOrder.parentCartOrderNumber === ro.order_number) {
+              childOrder.paymentStatus = 'refunded';
+              childOrder.balanceDue = 0;
+              childOrder.refundAmount = childOrder.advancePaid || childOrder.grandTotal;
+              childOrder.refundedAt = nowIso;
+              childOrder.refundRefId = refundRefId || '';
+              childOrder.refundStatus = refundStatus;
+              childOrder.refundChannel = refundChannel;
+              childOrder.currentStage = 'cancelled';
+              childOrder.status = 'cancelled';
+              restoreBespokeOrderInventory(d, childOrder, `Parent Cart #${ro.order_number} Refunded`);
+              if (!childOrder.statusHistory) childOrder.statusHistory = [];
+              childOrder.statusHistory.push({
+                stage: 'cancelled',
+                timestamp: nowIso,
+                changedBy: actorName,
+                noteEn: `Parent cart order #${ro.order_number} refunded (${refundChannel === 'sslcommerz' ? 'SSLCommerz' : 'Manual'}). Child tailoring order marked refunded.`,
+                noteBn: `প্যারেন্ট কার্ট অর্ডার #${ro.order_number} রিফান্ড হওয়ায় সংযুক্ত টেইলারিং অর্ডারটি রিফান্ডেড হিসেবে চিহ্নিত হয়েছে।`,
+              });
+            }
+          }
+          updatedOrder = ro;
+        }
+      }
+
+      // Update payment table status
+      const pay = d.payments.find(p => p.order_id === targetId && p.status !== 'refunded');
+      if (pay) {
+        pay.status = 'refunded';
+        pay.raw_response = { ...pay.raw_response, refund: refundRaw };
+      }
+
+      const smsTemplate = `আপনার অর্ডারের রিফান্ড ৳${refundAmount} প্রসেস করা হয়েছে। অর্ডার নং: ${targetOrderNumber}। ধন্যবাদ, ডিজিটাল দর্জি।`;
+      d.notifications.unshift({
+        id: `notif-${Date.now().toString(36)}`,
+        order_id: targetId,
+        channel: 'sms',
+        recipient: targetPhone,
+        template: smsTemplate,
+        status: 'sent',
+        sent_at: nowIso,
+      });
+    });
+
+    return res.json({
+      success: true,
+      message:
+        refundChannel === 'sslcommerz'
+          ? `SSLCommerz refund of ৳${refundAmount} initiated successfully.`
+          : `Manual refund of ৳${refundAmount} recorded successfully.`,
+      messageBn:
+        refundChannel === 'sslcommerz'
+          ? `SSLCommerz-এর মাধ্যমে ৳${refundAmount} রিফান্ড সফলভাবে শুরু হয়েছে।`
+          : `৳${refundAmount} অফলাইন রিফান্ড সফলভাবে সংরক্ষণ হয়েছে।`,
+      refundChannel,
+      refundRefId,
+      refundStatus,
+      refundAmount,
+      orderId: targetId,
+      orderNumber: targetOrderNumber,
+      order: updatedOrder,
     });
   } catch (err: any) {
     console.error('Error in refund handler:', err);
@@ -1434,6 +1750,71 @@ paymentRouter.post('/refund', requireAdminOrManager, async (req: AuthenticatedRe
       error: err.message || 'Internal server error processing refund.',
     });
   }
+});
+
+/**
+ * GET /api/payment/refund-status/:orderId
+ * Admin/Manager polling of live SSLCommerz bank refund settlement status via refund_ref_id.
+ */
+paymentRouter.get('/refund-status/:orderId', requireAdminOrManager, async (req: AuthenticatedRequest, res: Response) => {
+  const { orderId } = req.params;
+  const data = db.getData();
+  const order: any = data.orders.find(o => o.id === orderId || o.orderNumber === orderId);
+  const rmOrder: any = !order
+    ? (data.ready_made_orders || []).find(ro => ro.id === orderId || ro.order_number === orderId)
+    : null;
+
+  if (!order && !rmOrder) {
+    return res.status(404).json({ error: 'Order not found.' });
+  }
+
+  const targetId = order ? order.id : rmOrder.id;
+  const payment = data.payments.find(p => p.order_id === targetId && p.provider === 'sslcommerz');
+  const refundRefId = String(
+    (order ? order.refundRefId : rmOrder.refundRefId) ||
+      payment?.raw_response?.refund?.refund_ref_id ||
+      ''
+  ).trim();
+
+  if (!refundRefId) {
+    return res.status(400).json({
+      ok: false,
+      error: 'No SSLCommerz refund reference ID found for this order.',
+      errorBn: 'এই অর্ডারের জন্য কোনো SSLCommerz রিফান্ড রেফারেন্স আইডি পাওয়া যায়নি।',
+    });
+  }
+
+  const statusRes = await sslcommerz.queryRefundStatus(refundRefId);
+  const checkedAt = new Date().toISOString();
+
+  if (statusRes.ok) {
+    db.mutate(d => {
+      if (order) {
+        const o: any = d.orders.find(item => item.id === order.id);
+        if (o) {
+          o.refundStatus = statusRes.status;
+          o.refundStatusCheckedAt = checkedAt;
+        }
+      } else if (rmOrder) {
+        const ro: any = (d.ready_made_orders || []).find(item => item.id === rmOrder.id);
+        if (ro) {
+          ro.refundStatus = statusRes.status;
+          ro.refundStatusCheckedAt = checkedAt;
+          ro.updated_at = checkedAt;
+        }
+      }
+    });
+  }
+
+  return res.json({
+    ok: statusRes.ok,
+    refundRefId: statusRes.refund_ref_id || refundRefId,
+    status: statusRes.status,
+    initiatedOn: statusRes.initiated_on,
+    refundedOn: statusRes.refunded_on,
+    checkedAt,
+    errorReason: statusRes.errorReason,
+  });
 });
 
 /**
