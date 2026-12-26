@@ -490,7 +490,10 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       sizePreset: selectedSizePreset,
       selectedSizePreset,
       measurements: { ...measurements },
-      referenceClothDetails: referenceClothDetails ? { ...referenceClothDetails } : undefined,
+      referenceClothDetails:
+        measurementMethod === 'reference_sample' && referenceClothDetails
+          ? { ...referenceClothDetails }
+          : undefined,
       selectedCustomizations: { ...selectedCustomizations },
       customizationLabels,
       stitchingSpecs: { ...stitchingSpecs },

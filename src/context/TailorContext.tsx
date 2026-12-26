@@ -1864,7 +1864,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         specialNotes: fabricDetails.specialInstructions
       }),
       selectedSizePreset,
-      referenceClothDetails: { ...referenceClothDetails, useAsDefaultDelivery: effectiveSameAsPickup },
+      referenceClothDetails:
+        measurementMethod === 'reference_sample'
+          ? { ...referenceClothDetails, useAsDefaultDelivery: effectiveSameAsPickup }
+          : undefined,
       selectedCustomizations: { ...selectedCustomizations },
       fabricDetails: orderFabricDetails,
       pickupAddress: { ...pickupAddress, ...(overrides?.pickupAddress || {}) },

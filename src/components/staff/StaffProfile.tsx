@@ -4,7 +4,6 @@ import { useTailor } from '../../context/TailorContext';
 import { authApi } from '../../services/api';
 import {
   getStaffRoleTier,
-  hasPermission,
   isDeliveryStaffUser,
   isOrderCoordinatorUser,
 } from '../../utils/permissions';
@@ -13,10 +12,7 @@ import {
   UserCircle,
   Mail,
   Phone,
-  ShieldCheck,
   Truck,
-  CheckCircle2,
-  XCircle,
   Briefcase,
   KeyRound,
   Save,
@@ -57,61 +53,6 @@ export const StaffProfile: React.FC = () => {
       ? t('View-Only Staff', 'ভিউ-অনলি স্টাফ')
       : t('Workshop Staff', 'ওয়ার্কশপ স্টাফ');
 
-  const permissionChecklist: Array<{
-    label: string;
-    granted: boolean;
-    editGranted: boolean;
-    customBadge?: string;
-  }> = [
-    {
-      label: t('Pickups & Local Delivery', 'পিকআপ ও লোকাল ডেলিভারি'),
-      granted: isDelivery || hasPermission(user, 'orders', 'view'),
-      editGranted: hasPermission(user, 'orders', 'edit'),
-    },
-    {
-      label: t('Orders & Tailoring Workshop', 'অর্ডার ও সেলাই ওয়ার্কশপ'),
-      granted: !isDelivery && hasPermission(user, 'orders', 'view'),
-      editGranted: !isDelivery && hasPermission(user, 'orders', 'edit'),
-    },
-    {
-      label: t('Free Alterations Queue', 'ফ্রি অলটারেশন তালিকা'),
-      granted: isDelivery || hasPermission(user, 'orders', 'view'),
-      editGranted: hasPermission(user, 'orders', 'edit'),
-      customBadge:
-        isDelivery && hasPermission(user, 'orders', 'edit')
-          ? t('Pickup & Return Transit Only', 'শুধু পিকআপ ও রিটার্ন ডেলিভারি')
-          : undefined,
-    },
-    {
-      label: t('Walk-In & Phone Order Creation', 'ওয়াক-ইন ও ফোন অর্ডার তৈরি'),
-      granted: !isDelivery && hasPermission(user, 'orders', 'create'),
-      editGranted: !isDelivery && hasPermission(user, 'orders', 'create'),
-      customBadge:
-        !isDelivery && hasPermission(user, 'orders', 'create')
-          ? t('Allowed', 'অনুমোদিত')
-          : undefined,
-    },
-    {
-      label: t('Refunds & Payment Overrides', 'রিফান্ড ও পেমেন্ট অনুমোদন'),
-      granted: roleTier === 'manager',
-      editGranted: roleTier === 'manager',
-    },
-    {
-      label: t('Custom Tailoring & Fabrics', 'কাস্টম সেলাই ও কাপড়'),
-      granted: !isDelivery && hasPermission(user, 'catalog', 'view'),
-      editGranted: !isDelivery && hasPermission(user, 'catalog', 'edit'),
-    },
-    {
-      label: t('Ready-Made Stock & Coupons', 'রেডিমেড স্টক ও কুপন'),
-      granted: !isDelivery && hasPermission(user, 'readyMade', 'view'),
-      editGranted: !isDelivery && hasPermission(user, 'readyMade', 'edit'),
-    },
-    {
-      label: t('Customers & Measurements', 'গ্রাহক ও মাপের তালিকা'),
-      granted: !isDelivery && hasPermission(user, 'customers', 'view'),
-      editGranted: !isDelivery && hasPermission(user, 'customers', 'edit'),
-    },
-  ];
 
   const handleSavePhone = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -176,8 +117,8 @@ export const StaffProfile: React.FC = () => {
         </h1>
         <p className="text-xs text-[#475569] mt-0.5">
           {t(
-            'Manage your mobile number, update your password, and view your assigned access.',
-            'আপনার মোবাইল নম্বর ও পাসওয়ার্ড আপডেট করুন এবং নির্ধারিত কাজের অনুমতি দেখুন।'
+            'Manage your mobile number and update your password.',
+            'আপনার মোবাইল নম্বর এবং পাসওয়ার্ড আপডেট করুন।'
           )}
         </p>
       </div>
@@ -326,54 +267,6 @@ export const StaffProfile: React.FC = () => {
             <span>{t('Update Password', 'পাসওয়ার্ড আপডেট করুন')}</span>
           </button>
         </form>
-      </div>
-
-      {/* Assigned Access Checklist */}
-      <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#DCE0E6] flex items-start gap-2.5">
-          <ShieldCheck className="w-5 h-5 text-[#1E293B] shrink-0 mt-0.5" />
-          <div>
-            <h2 className="text-sm font-bold text-[#0F172A]">
-              {t('What You Can Access', 'আপনার কাজের অনুমতি')}
-            </h2>
-            <p className="text-xs text-[#475569] mt-0.5">
-              {t(
-                'Managed by the shop owner. Accounts, team settings, and shop configuration are owner-only.',
-                'দোকানের মালিক দ্বারা নিয়ন্ত্রিত। হিসাব-নিকাশ, টিম ম্যানেজমেন্ট ও দোকান সেটিংস শুধুমাত্র মালিকের জন্য সংরক্ষিত।'
-              )}
-            </p>
-          </div>
-        </div>
-
-        <div className="divide-y divide-[#DCE0E6]">
-          {permissionChecklist.map((item) => (
-            <div
-              key={item.label}
-              className="px-5 py-3.5 flex items-center justify-between gap-3 text-xs"
-            >
-              <span className="font-semibold text-[#0F172A]">{item.label}</span>
-              <div className="shrink-0">
-                {item.granted ? (
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                    <span>
-                      {item.customBadge
-                        ? item.customBadge
-                        : item.editGranted
-                        ? t('View & Update', 'দেখা ও আপডেট')
-                        : t('View Only', 'শুধু দেখা')}
-                    </span>
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 font-medium text-[#64748B]">
-                    <XCircle className="w-4 h-4 text-[#94A3B8] shrink-0" />
-                    <span>{t('Not Assigned', 'অনুমতি নেই')}</span>
-                  </span>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
       </div>
     </div>
   );

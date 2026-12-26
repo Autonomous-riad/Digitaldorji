@@ -2567,21 +2567,78 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
       sampleAddr?.area ||
       order?.pickupAddress?.area ||
       'Oxygen, Chattogram';
-    const samplePhotos =
-      Array.isArray(order?.referenceClothDetails?.samplePhotos) &&
-      order.referenceClothDetails.samplePhotos.length > 0
+    const isSafePickupPhoto = (src: unknown): src is string => {
+      if (typeof src !== 'string') return false;
+      const s = src.trim();
+      if (!s) return false;
+      return (
+        s.startsWith('/uploads/') ||
+        s.startsWith('https://') ||
+        s.startsWith('http://') ||
+        /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(s)
+      );
+    };
+    const dedupeSafePhotos = (list: unknown[]): string[] => {
+      const seen = new Set<string>();
+      const out: string[] = [];
+      for (const item of list) {
+        if (!isSafePickupPhoto(item)) continue;
+        const clean = item.trim();
+        if (!seen.has(clean)) {
+          seen.add(clean);
+          out.push(clean);
+        }
+      }
+      return out;
+    };
+
+    const rawSamplePhotos = [
+      ...(Array.isArray(p.samplePhotos) ? p.samplePhotos : []),
+      ...(Array.isArray(order?.referenceClothDetails?.samplePhotos)
         ? order.referenceClothDetails.samplePhotos
-        : order?.referenceClothDetails?.samplePhotoUrl
-        ? [order.referenceClothDetails.samplePhotoUrl]
-        : [];
-    const fabricPhotos =
-      Array.isArray(p.fabricPhotos) && p.fabricPhotos.length > 0
-        ? p.fabricPhotos
-        : Array.isArray(order?.fabricDetails?.fabricPhotos) && order.fabricDetails.fabricPhotos.length > 0
+        : []),
+      ...(order?.referenceClothDetails?.samplePhotoUrl ? [order.referenceClothDetails.samplePhotoUrl] : []),
+    ];
+    const samplePhotos = dedupeSafePhotos(rawSamplePhotos);
+
+    const rawFabricPhotos = [
+      ...(Array.isArray(p.fabricPhotos) ? p.fabricPhotos : []),
+      ...(Array.isArray(order?.fabricDetails?.fabricPhotos)
         ? order.fabricDetails.fabricPhotos
-        : order?.fabricDetails?.fabricPhotoUrl
-        ? [order.fabricDetails.fabricPhotoUrl]
-        : [];
+        : []),
+      ...(order?.fabricDetails?.fabricPhotoUrl ? [order.fabricDetails.fabricPhotoUrl] : []),
+    ];
+    const fabricPhotos = dedupeSafePhotos(rawFabricPhotos);
+
+    const garmentNameEn = String(p.garmentNameEn || order?.garment?.nameEn || '').trim();
+    const garmentNameBn = String(p.garmentNameBn || order?.garment?.nameBn || garmentNameEn).trim();
+    const garmentQuantity = Math.max(1, Math.round(Number(p.garmentQuantity || order?.quantity || 1) || 1));
+
+    const rawGaz = Number(
+      p.fabricLengthGaz ??
+        p.lengthGaz ??
+        order?.fabricDetails?.lengthGaz ??
+        order?.garment?.recommendedFabricGaz ??
+        0
+    );
+    const fabricLengthGaz =
+      pickupKind === 'sample_garment'
+        ? null
+        : Number.isFinite(rawGaz) && rawGaz > 0
+        ? Number(rawGaz.toFixed(2))
+        : null;
+    const fabricType =
+      pickupKind === 'sample_garment'
+        ? ''
+        : String(p.fabricType || order?.fabricDetails?.fabricType || '').trim();
+    const fabricColor =
+      pickupKind === 'sample_garment'
+        ? ''
+        : String(p.fabricColor || p.colorName || order?.fabricDetails?.colorName || '').trim();
+    const samplePieceCount =
+      pickupKind === 'sample_garment' || pickupKind === 'fabric_and_sample'
+        ? Math.max(1, Math.round(Number(p.samplePieceCount || order?.referenceClothDetails?.pieceCount || 1) || 1))
+        : 0;
 
     const shopSettings: Record<string, any> = data.settings || {};
     const shopLatRef = typeof shopSettings.shopLat === 'number' && Number.isFinite(shopSettings.shopLat)
@@ -2633,6 +2690,16 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
     return {
       ...p,
       pickupKind,
+      garmentNameEn,
+      garmentNameBn,
+      garmentQuantity,
+      fabricLengthGaz,
+      lengthGaz: fabricLengthGaz ?? p.lengthGaz,
+      fabricType,
+      fabricColor,
+      colorName: fabricColor || p.colorName,
+      samplePieceCount,
+      securityBagCode: p.securityBagCode || '',
       sampleTagNumber: p.sampleTagNumber || order?.referenceClothDetails?.tagNumber,
       sampleGarmentDescription: order?.referenceClothDetails?.description,
       samplePhotos,

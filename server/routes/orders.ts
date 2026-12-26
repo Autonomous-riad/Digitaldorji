@@ -878,15 +878,24 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     measurementMethod: orderData.measurementMethod || 'custom_manual',
     measurements: orderData.measurements || {},
     selectedSizePreset: orderData.selectedSizePreset,
-    referenceClothDetails: orderData.referenceClothDetails,
+    referenceClothDetails:
+      orderData.measurementMethod === 'reference_sample' && orderData.referenceClothDetails
+        ? orderData.referenceClothDetails
+        : undefined,
     selectedCustomizations: selectedCustoms,
-    fabricDetails: orderData.fabricDetails || {
-      fabricSource: 'customer_provided',
-      hasFabricAtHome: true,
-      fabricType: 'Cotton',
-      colorName: 'Standard',
-      lengthGaz: 3.5
-    },
+    fabricDetails: orderData.fabricDetails
+      ? {
+          ...orderData.fabricDetails,
+          ...(monoSpecs ? { stitchingSpecs: monoSpecs } : {}),
+        }
+      : {
+          fabricSource: 'customer_provided',
+          hasFabricAtHome: true,
+          fabricType: 'Cotton',
+          colorName: 'Standard',
+          lengthGaz: 3.5,
+          ...(monoSpecs ? { stitchingSpecs: monoSpecs } : {}),
+        },
     pickupAddress: normalizedPickupAddress,
     deliverySameAsPickup,
     deliveryAddress: normalizedDeliveryAddress,
@@ -1056,6 +1065,9 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     status: 'scheduled',
     logisticsStatus: 'assigned',
     assignedRider: 'Rashedul Karim',
+    garmentNameEn: newOrder.garment?.nameEn || '',
+    garmentNameBn: newOrder.garment?.nameBn || newOrder.garment?.nameEn || '',
+    garmentQuantity: Math.max(1, Math.round(Number(orderData.quantity) || 1)),
     fabricType: newOrder.fabricDetails.fabricType,
     colorName: newOrder.fabricDetails.colorName,
     lengthGaz: newOrder.fabricDetails.lengthGaz || 3.5,
@@ -1063,6 +1075,11 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       ? newOrder.fabricDetails.fabricPhotos
       : newOrder.fabricDetails.fabricPhotoUrl
       ? [newOrder.fabricDetails.fabricPhotoUrl]
+      : [],
+    samplePhotos: Array.isArray(orderData.referenceClothDetails?.samplePhotos) && orderData.referenceClothDetails.samplePhotos.length > 0
+      ? orderData.referenceClothDetails.samplePhotos
+      : orderData.referenceClothDetails?.samplePhotoUrl
+      ? [orderData.referenceClothDetails.samplePhotoUrl]
       : [],
     sampleGarmentProvided: newOrder.measurementMethod === 'reference_sample',
     securityBagCode: `BAG-CTG-${Math.floor(100 + Math.random() * 900)}`,

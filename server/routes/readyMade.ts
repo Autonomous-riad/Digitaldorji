@@ -1519,11 +1519,15 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               basePrice: Number(tDetails.stitchingBasePrice) || item.unit_price,
               image: tDetails.garmentImage || item.product_image
             },
+            quantity: Math.max(1, Math.round(Number(item.quantity) || 1)),
             gender: tDetails.gender || 'men',
             measurementMethod: tDetails.measurementMethod || 'custom_manual',
             measurements: tDetails.measurements || {},
             selectedSizePreset: tDetails.selectedSizePreset || tDetails.sizePreset,
-            referenceClothDetails: tDetails.referenceClothDetails,
+            referenceClothDetails:
+              (tDetails.measurementMethod || 'custom_manual') === 'reference_sample' && tDetails.referenceClothDetails
+                ? tDetails.referenceClothDetails
+                : undefined,
             selectedCustomizations: tDetails.selectedCustomizations || {},
             fabricDetails: {
               fabricSource: isShopFab ? 'shop_fabric' : 'customer_provided',
@@ -1534,6 +1538,12 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               lengthGaz: usedGaz,
               needLiningAstra: Boolean(tDetails.needLiningAstra),
               specialInstructions: tDetails.specialInstructions || notes || '',
+              fabricPhotoUrl: tDetails.fabricPhotoUrl,
+              fabricPhotos: Array.isArray(tDetails.fabricPhotos) && tDetails.fabricPhotos.length > 0
+                ? tDetails.fabricPhotos
+                : tDetails.fabricPhotoUrl
+                ? [tDetails.fabricPhotoUrl]
+                : [],
               stitchingSpecs: tDetails.stitchingSpecs
             },
             pickupAddress: {
@@ -1586,7 +1596,6 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
             doorstepPickupFee: 0,
             discountAmount: 0,
             grandTotal: item.total_price,
-            quantity: item.quantity,
             ...(isShopFab && shopFabId
               ? (() => {
                   const snap = buildFabricCostSnapshot(
@@ -1633,12 +1642,29 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
           });
 
           if (needsPickupForThisItem) {
+            const hasCartSampleRunner =
+              tDetails.measurementMethod === 'reference_sample' &&
+              tDetails.referenceClothDetails?.pickupMode !== 'photo_only' &&
+              !tDetails.referenceClothDetails?.usePhotoAndDimensionsOnly;
+            const cartPickupKind: 'own_fabric' | 'sample_garment' | 'fabric_and_sample' =
+              hasCartSampleRunner
+                ? isShopFab
+                  ? 'sample_garment'
+                  : 'fabric_and_sample'
+                : 'own_fabric';
+
             data.pickups.unshift({
               id: `pic-cart-${Date.now()}-${idx + 1}`,
               orderId: bespokeOrder.id,
               order_id: bespokeOrder.id,
               orderNumber: bespokeOrder.orderNumber,
               order_number: bespokeOrder.orderNumber,
+              pickupKind: cartPickupKind,
+              garmentNameEn: bespokeOrder.garment.nameEn,
+              garmentNameBn: bespokeOrder.garment.nameBn,
+              garmentQuantity: Math.max(1, Math.round(Number(item.quantity) || 1)),
+              sampleTagNumber: tDetails.referenceClothDetails?.tagNumber,
+              sampleGarmentProvided: hasCartSampleRunner,
               customerName: cleanName,
               customer_name: cleanName,
               customerPhone: cleanPhone,
@@ -1657,6 +1683,12 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
               fabricType: bespokeOrder.fabricDetails.fabricType,
               colorName: bespokeOrder.fabricDetails.colorName,
               lengthGaz: usedGaz,
+              fabricPhotos: bespokeOrder.fabricDetails.fabricPhotos || [],
+              samplePhotos: Array.isArray(tDetails.referenceClothDetails?.samplePhotos) && tDetails.referenceClothDetails.samplePhotos.length > 0
+                ? tDetails.referenceClothDetails.samplePhotos
+                : tDetails.referenceClothDetails?.samplePhotoUrl
+                ? [tDetails.referenceClothDetails.samplePhotoUrl]
+                : [],
               securityBagCode: `BAG-CTG-${Math.floor(100 + Math.random() * 900)}`,
               fabricNotes: bespokeOrder.tailorNotes,
               ...(!sanitizedPickupSchedule?.differentPickupAddress && safeCustomerLat !== undefined && safeCustomerLng !== undefined

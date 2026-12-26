@@ -19,6 +19,11 @@ import {
   isStopAssignedToUser,
 } from '../../utils/logisticsHelpers';
 import { RiderCashConfirmModal, RiderCashConfirmTarget } from './RiderCashConfirmModal';
+import {
+  PickupManifestBlock,
+  PickupPhotoLightbox,
+  PickupPhotoLightboxState,
+} from './PickupManifestBlock';
 import { toast } from 'sonner';
 import {
   Truck,
@@ -101,6 +106,7 @@ export const StaffLocalLogistics: React.FC = () => {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [cashConfirmTarget, setCashConfirmTarget] = useState<RiderCashConfirmTarget | null>(null);
   const [confirmingCash, setConfirmingCash] = useState(false);
+  const [photoLightbox, setPhotoLightbox] = useState<PickupPhotoLightboxState | null>(null);
 
   // Follow-up Note Modal State
   const [noteTarget, setNoteTarget] = useState<{
@@ -641,11 +647,10 @@ export const StaffLocalLogistics: React.FC = () => {
                       </div>
                     </div>
 
-                    {p.fabricNotes && (
-                      <p className="text-xs text-[#334155] bg-[#F6F4EF] px-3 py-2 rounded-xl border border-[#DCE0E6]">
-                        <strong className="text-[#0F172A]">{t('Note:', 'নোট:')}</strong> {p.fabricNotes}
-                      </p>
-                    )}
+                    <PickupManifestBlock
+                      pickup={p}
+                      onOpenPhoto={setPhotoLightbox}
+                    />
                   </div>
 
                   {/* Primary Action Row: Call, WhatsApp, Navigate, Single Next Step */}
@@ -1313,12 +1318,6 @@ export const StaffLocalLogistics: React.FC = () => {
                       </div>
                     )}
 
-                    {isPickupStop && item.fabricNotes && (
-                      <p className="text-xs text-[#334155] bg-[#FCFBF8] px-3 py-2 rounded-xl border border-[#DCE0E6]">
-                        <strong>{t('Fabric / Sample Note:', 'নোট:')}</strong> {item.fabricNotes}
-                      </p>
-                    )}
-
                     <div className="grid grid-cols-2 gap-2">
                       {stopPhone && (
                         <a
@@ -1342,6 +1341,13 @@ export const StaffLocalLogistics: React.FC = () => {
                       )}
                     </div>
                   </div>
+
+                  {isPickupStop && (
+                    <PickupManifestBlock
+                      pickup={item}
+                      onOpenPhoto={setPhotoLightbox}
+                    />
+                  )}
 
                   {/* Direct Google Maps Navigation */}
                   <div className="space-y-2">
@@ -1449,6 +1455,14 @@ export const StaffLocalLogistics: React.FC = () => {
         submitting={confirmingCash}
         onClose={() => setCashConfirmTarget(null)}
         onConfirm={handleConfirmCashDelivery}
+      />
+
+      <PickupPhotoLightbox
+        state={photoLightbox}
+        onClose={() => setPhotoLightbox(null)}
+        onChangeIndex={(nextIndex) =>
+          setPhotoLightbox((prev) => (prev ? { ...prev, index: nextIndex } : null))
+        }
       />
     </div>
   );

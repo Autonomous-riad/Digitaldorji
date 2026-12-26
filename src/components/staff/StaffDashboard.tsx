@@ -20,6 +20,11 @@ import {
   OrderCashDueInfo,
 } from '../../utils/logisticsHelpers';
 import { RiderCashConfirmModal, RiderCashConfirmTarget } from './RiderCashConfirmModal';
+import {
+  PickupManifestBlock,
+  PickupPhotoLightbox,
+  PickupPhotoLightboxState,
+} from './PickupManifestBlock';
 import { AdminJobSlipPrint } from '../admin/AdminJobSlipPrint';
 import { toast } from 'sonner';
 import {
@@ -113,6 +118,7 @@ export const StaffDashboard: React.FC = () => {
 
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [photoLightbox, setPhotoLightbox] = useState<PickupPhotoLightboxState | null>(null);
   const [stopScope, setStopScope] = useState<'all' | 'mine'>('all');
   const [orderScope, setOrderScope] = useState<'mine' | 'all'>('all');
   const [orderScopeInitialized, setOrderScopeInitialized] = useState(false);
@@ -766,6 +772,14 @@ export const StaffDashboard: React.FC = () => {
                       </p>
                     </div>
 
+                    {stop.leg === 'pickup' && (
+                      <PickupManifestBlock
+                        pickup={stop.raw}
+                        compact
+                        onOpenPhoto={setPhotoLightbox}
+                      />
+                    )}
+
                     {/* Clean Thumb-Friendly Actions: Call, WhatsApp, Navigate, Next Step */}
                     <div className="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2">
                       {stop.phone && (
@@ -825,6 +839,14 @@ export const StaffDashboard: React.FC = () => {
           submitting={confirmingCash}
           onClose={() => setCashConfirmTarget(null)}
           onConfirm={handleConfirmCashDelivery}
+        />
+
+        <PickupPhotoLightbox
+          state={photoLightbox}
+          onClose={() => setPhotoLightbox(null)}
+          onChangeIndex={(nextIndex) =>
+            setPhotoLightbox((prev) => (prev ? { ...prev, index: nextIndex } : null))
+          }
         />
       </div>
     );

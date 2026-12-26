@@ -1,6 +1,8 @@
 import React from 'react';
 import { useTailor } from '../../context/TailorContext';
 import { toBengaliNumerals } from '../../utils/currency';
+import { resolveOrderCustomDesign } from '../../utils/orderCustomDesign';
+import { CustomizationOptionArt } from '../CustomizationArt';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { Printer, Scissors, X, Calendar, Ruler, FileText } from 'lucide-react';
 
@@ -35,7 +37,7 @@ const MEASUREMENT_LABELS: Record<string, { en: string; bn: string }> = {
 };
 
 export const AdminJobSlipPrint: React.FC<AdminJobSlipPrintProps> = ({ order, onClose }) => {
-  const { lang, t, shopSettings } = useTailor();
+  const { lang, t, shopSettings, garments } = useTailor();
   const isBn = lang === 'bn';
   const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
 
@@ -50,30 +52,18 @@ export const AdminJobSlipPrint: React.FC<AdminJobSlipPrintProps> = ({ order, onC
     ([, v]) => v !== null && v !== undefined && String(v).trim() !== ''
   );
 
-  const styleEntries: Array<{ label: string; value: string }> = [];
-  const rawStyles = order.customizations || order.selectedOptions || order.styleSelections;
-  if (Array.isArray(rawStyles)) {
-    rawStyles.forEach((item: any) => {
-      if (!item) return;
-      const label = isBn ? item.groupNameBn || item.groupNameEn || item.label : item.groupNameEn || item.label;
-      const value = isBn ? item.optionNameBn || item.optionNameEn || item.value : item.optionNameEn || item.value;
-      if (label && value) styleEntries.push({ label: String(label), value: String(value) });
-    });
-  } else if (rawStyles && typeof rawStyles === 'object') {
-    Object.entries(rawStyles).forEach(([k, v]) => {
-      if (v === null || v === undefined || v === '') return;
-      const label = k.replace(/_/g, ' ');
-      if (typeof v === 'object') {
-        const obj: any = v;
-        const val = isBn
-          ? obj.nameBn || obj.labelBn || obj.nameEn || obj.label || obj.value
-          : obj.nameEn || obj.labelEn || obj.label || obj.value;
-        if (val) styleEntries.push({ label, value: String(val) });
-      } else {
-        styleEntries.push({ label, value: String(v) });
-      }
-    });
-  }
+  const designSummary = resolveOrderCustomDesign(order, garments, lang);
+  const combinedTailorNotes = [
+    designSummary.specialInstructions,
+    order.tailorNotes && order.tailorNotes !== designSummary.specialInstructions ? order.tailorNotes : '',
+    order.specialInstructions &&
+    order.specialInstructions !== designSummary.specialInstructions &&
+    order.specialInstructions !== order.tailorNotes
+      ? order.specialInstructions
+      : '',
+  ]
+    .filter((s) => typeof s === 'string' && s.trim().length > 0)
+    .join('\n');
 
   const getMeasLabel = (key: string) => {
     const norm = key.toLowerCase().replace(/[\s-]+/g, '_');
@@ -211,20 +201,81 @@ export const AdminJobSlipPrint: React.FC<AdminJobSlipPrintProps> = ({ order, onC
                 )}
               </div>
 
-              {/* Style Customizations */}
-              {styleEntries.length > 0 && (
-                <div className="space-y-1.5 pt-2 border-t border-slate-300">
+              {/* Chosen Custom Design Options with Visual Thumbnails */}
+              {designSummary.designOptions.length > 0 && (
+                <div className="space-y-2 pt-2 border-t border-slate-300">
                   <div className="text-xs font-bold uppercase text-[#0F172A]">
-                    {t('Design & Collar / Cuff Specifications', 'ডিজাইন, কলার ও কাফ নির্দেশনা')}
+                    {t("Customer's Chosen Design Specifications", 'গ্রাহকের নির্বাচিত কাস্টম ডিজাইন')}
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    {styleEntries.map((s, idx) => (
-                      <div key={idx} className="border border-slate-300 rounded-lg px-2.5 py-1.5">
-                        <span className="text-[#475569] capitalize">{s.label}: </span>
-                        <strong className="text-[#0F172A]">{s.value}</strong>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                    {designSummary.designOptions.map((opt) => (
+                      <div
+                        key={`${opt.groupId}-${opt.optionId}`}
+                        className="border border-slate-300 rounded-lg p-2 flex items-center gap-2.5 bg-slate-50/40"
+                      >
+                        <div className="w-12 h-10 rounded border border-slate-300 bg-white overflow-hidden shrink-0">
+                          <CustomizationOptionArt
+                            optionId={opt.optionId}
+                            groupId={opt.groupId}
+                            labelEn={opt.optionLabelEn}
+                            customImage={opt.customImage}
+                            imageFit="cover"
+                            isSelected
+                            className="w-full h-full"
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-[#475569] truncate">{opt.groupLabel}</div>
+                          <div className="font-bold text-[#0F172A] leading-snug">{opt.optionLabel}</div>
+                        </div>
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {/* Fit, Button, Thread, Stitching, Lining & Monogram Specs */}
+              {(designSummary.stitchingSpecItems.length > 0 || designSummary.monogram) && (
+                <div className="space-y-1.5 pt-2 border-t border-slate-300">
+                  <div className="text-xs font-bold uppercase text-[#0F172A]">
+                    {t('Fit, Stitching & Finishing Specs', 'ফিটিং, সেলাই ও ফিনিশিং বিবরণ')}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {designSummary.stitchingSpecItems.map((spec) => (
+                      <div key={spec.key} className="border border-slate-300 rounded-lg px-2.5 py-1.5">
+                        <span className="text-[#475569]">{spec.label}: </span>
+                        <strong className="text-[#0F172A]">{spec.value}</strong>
+                      </div>
+                    ))}
+                    {designSummary.monogram && (
+                      <div className="col-span-2 border border-slate-300 rounded-lg px-2.5 py-1.5">
+                        <span className="text-[#475569]">{t('Monogram', 'মনোগ্রাম')}: </span>
+                        <strong className="font-mono text-[#0F172A]">&ldquo;{designSummary.monogram.text}&rdquo;</strong>
+                        {[
+                          designSummary.monogram.placementLabel,
+                          designSummary.monogram.fontLabel,
+                          designSummary.monogram.color,
+                        ]
+                          .filter(Boolean)
+                          .map((part, i) => (
+                            <span key={i} className="text-[#334155]"> · {part}</span>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Sample Tag Notice strictly for reference_sample orders */}
+              {designSummary.isSampleMeasurement && (
+                <div className="border border-emerald-400 bg-emerald-50/70 rounded-lg px-3 py-2 text-xs text-emerald-950">
+                  <strong>{t('Reference Sample Garment:', 'নমুনা পোশাক:')}</strong>{' '}
+                  {order.referenceClothDetails?.tagNumber
+                    ? `#${order.referenceClothDetails.tagNumber}`
+                    : t('Clone fit from collected sample garment', 'সংগৃহীত নমুনা পোশাক অনুযায়ী মাপ নিন')}
+                  {order.referenceClothDetails?.description
+                    ? ` · ${order.referenceClothDetails.description}`
+                    : ''}
                 </div>
               )}
 
@@ -235,7 +286,7 @@ export const AdminJobSlipPrint: React.FC<AdminJobSlipPrintProps> = ({ order, onC
                   <span>{t('Tailor / Cutting Notes', 'দর্জির বিশেষ নোট')}</span>
                 </div>
                 <div className="min-h-[48px] p-2.5 border border-slate-300 rounded-lg text-xs text-[#0F172A] whitespace-pre-wrap">
-                  {order.tailorNotes || order.specialInstructions || t('Follow standard atelier finish and QC check.', 'স্ট্যান্ডার্ড কারখানা ফিনিশিং ও মান যাচাই অনুসরণ করুন।')}
+                  {combinedTailorNotes || t('Follow standard atelier finish and QC check.', 'স্ট্যান্ডার্ড কারখানা ফিনিশিং ও মান যাচাই অনুসরণ করুন।')}
                 </div>
               </div>
 
@@ -297,22 +348,59 @@ export const AdminJobSlipPrint: React.FC<AdminJobSlipPrintProps> = ({ order, onC
             </div>
           )}
 
-          {styleEntries.length > 0 && (
+          {designSummary.designOptions.length > 0 && (
             <div className="border-b border-gray-400 pb-3 text-xs">
-              <div className="font-bold uppercase mb-1">Style & Design Specs</div>
+              <div className="font-bold uppercase mb-1.5">Chosen Custom Design Specifications</div>
               <div className="grid grid-cols-2 gap-1.5">
-                {styleEntries.map((s, idx) => (
-                  <div key={idx}>
-                    <span className="capitalize">{s.label}:</span> <strong>{s.value}</strong>
+                {designSummary.designOptions.map((opt) => (
+                  <div key={`${opt.groupId}-${opt.optionId}`} className="border border-gray-400 px-2 py-1">
+                    <span>{opt.groupLabel}:</span> <strong>{opt.optionLabel}</strong>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
+          {(designSummary.stitchingSpecItems.length > 0 || designSummary.monogram) && (
+            <div className="border-b border-gray-400 pb-3 text-xs">
+              <div className="font-bold uppercase mb-1.5">Fit, Stitching & Finishing Specs</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {designSummary.stitchingSpecItems.map((spec) => (
+                  <div key={spec.key}>
+                    <span>{spec.label}:</span> <strong>{spec.value}</strong>
+                  </div>
+                ))}
+                {designSummary.monogram && (
+                  <div className="col-span-2">
+                    <span>Monogram:</span>{' '}
+                    <strong>&ldquo;{designSummary.monogram.text}&rdquo;</strong>
+                    {[
+                      designSummary.monogram.placementLabel,
+                      designSummary.monogram.fontLabel,
+                      designSummary.monogram.color,
+                    ]
+                      .filter(Boolean)
+                      .map((part, i) => ` · ${part}`)
+                      .join('')}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {designSummary.isSampleMeasurement && (
+            <div className="border-b border-gray-400 pb-3 text-xs">
+              <div className="font-bold uppercase mb-1">Reference Sample Garment</div>
+              <div>
+                {order.referenceClothDetails?.tagNumber ? `Tag #${order.referenceClothDetails.tagNumber}` : 'Copy exact fit from customer sample garment'}
+                {order.referenceClothDetails?.description ? ` · ${order.referenceClothDetails.description}` : ''}
+              </div>
+            </div>
+          )}
+
           <div className="border-b border-gray-400 pb-3 text-xs">
             <div className="font-bold uppercase mb-1">Tailor Notes</div>
-            <div className="min-h-[40px]">{order.tailorNotes || order.specialInstructions || '—'}</div>
+            <div className="min-h-[40px] whitespace-pre-wrap">{combinedTailorNotes || '—'}</div>
           </div>
 
           <div className="grid grid-cols-3 gap-6 pt-6 text-[11px]">

@@ -42,10 +42,17 @@ import {
   Check,
   Plus,
   Download,
-  CheckSquare
+  CheckSquare,
+  ZoomIn
 } from 'lucide-react';
 import { AdminManualOrderModal } from './AdminManualOrderModal';
 import { AdminJobSlipPrint } from './AdminJobSlipPrint';
+import { OrderCustomDesignSection } from './OrderCustomDesignSection';
+import { resolveOrderCustomDesign } from '../../utils/orderCustomDesign';
+import {
+  PickupPhotoLightbox,
+  PickupPhotoLightboxState,
+} from '../staff/PickupManifestBlock';
 import { downloadCsvFile } from '../../utils/csvExport';
 import {
   buildWhatsAppOrderUrl,
@@ -107,7 +114,7 @@ function isPaymentSettled(status?: string): boolean {
 }
 
 export const AdminOrders: React.FC = () => {
-  const { lang, t, shopSettings } = useTailor();
+  const { lang, t, shopSettings, garments } = useTailor();
   const { user } = useAuth();
   const { search: routeSearch } = useRouter();
   const canFollowUp = user?.role === 'admin' || hasPermission(user, 'orders', 'edit');
@@ -200,6 +207,7 @@ export const AdminOrders: React.FC = () => {
   // Walk-in manual order modal, Price-free Job Slip modal & Bulk selection state
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
   const [jobSlipOrder, setJobSlipOrder] = useState<any | null>(null);
+  const [photoLightbox, setPhotoLightbox] = useState<PickupPhotoLightboxState | null>(null);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [bulkStatus, setBulkStatus] = useState('');
   const [bulkTailor, setBulkTailor] = useState('');
@@ -725,29 +733,25 @@ export const AdminOrders: React.FC = () => {
   };
 
   const extractStyleEntries = (order: any): Array<{ label: string; value: string }> => {
-    const raw = order?.customizations || order?.selectedOptions || order?.styleSelections;
-    if (!raw || typeof raw !== 'object') return [];
-    const entries: Array<{ label: string; value: string }> = [];
-    if (Array.isArray(raw)) {
-      raw.forEach((item: any) => {
-        if (!item) return;
-        const label = isBn ? item.groupNameBn || item.groupNameEn || item.label : item.groupNameEn || item.label;
-        const value = isBn ? item.optionNameBn || item.optionNameEn || item.value : item.optionNameEn || item.value;
-        if (label && value) entries.push({ label: String(label), value: String(value) });
-      });
-    } else {
-      Object.entries(raw).forEach(([k, v]) => {
-        if (v === null || v === undefined || v === '') return;
-        const label = k.replace(/_/g, ' ');
-        if (typeof v === 'object') {
-          const obj: any = v;
-          const val = isBn
-            ? obj.nameBn || obj.labelBn || obj.nameEn || obj.label || obj.value
-            : obj.nameEn || obj.labelEn || obj.label || obj.value;
-          if (val) entries.push({ label, value: String(val) });
-        } else {
-          entries.push({ label, value: String(v) });
-        }
+    const resolved = resolveOrderCustomDesign(order, garments, lang);
+    const entries: Array<{ label: string; value: string }> = resolved.designOptions.map((opt) => ({
+      label: opt.groupLabel,
+      value: opt.optionLabel,
+    }));
+    resolved.stitchingSpecItems.forEach((spec) => {
+      entries.push({ label: spec.label, value: spec.value });
+    });
+    if (resolved.monogram) {
+      entries.push({
+        label: t('Monogram', 'মনোগ্রাম'),
+        value: [
+          `"${resolved.monogram.text}"`,
+          resolved.monogram.placementLabel,
+          resolved.monogram.fontLabel,
+          resolved.monogram.color,
+        ]
+          .filter(Boolean)
+          .join(' · '),
       });
     }
     return entries;
@@ -784,7 +788,7 @@ export const AdminOrders: React.FC = () => {
     const normalizedCurrentStage = normalizeStageKey(order.currentStage || order.status);
     const availableStages = getStagesForOrder(order);
     const nextStage = getNextLinearStage(order);
-    const styleEntries = extractStyleEntries(order);
+    const designSummary = resolveOrderCustomDesign(order, garments, lang);
     const paySummary = getPaymentAmounts(order);
     const settled = isPaymentSettled(order.paymentStatus);
     const isRefunded = String(order.paymentStatus || '').toLowerCase() === 'refunded';
@@ -794,7 +798,7 @@ export const AdminOrders: React.FC = () => {
     const proofPhoto = order.proofPhotoUrl || order.fabricDetails?.fabricPhotoUrl || '';
     const historyItems = Array.isArray(order.statusHistory) ? [...order.statusHistory].reverse() : [];
     const showPickupAddress =
-      !isRM && (order.orderType === 'custom_own_fabric' || order.measurementMethod === 'reference_sample');
+      !isRM && (order.orderType === 'custom_own_fabric' || designSummary.isSampleMeasurement);
 
     return (
       <div className="space-y-4">
@@ -872,7 +876,7 @@ export const AdminOrders: React.FC = () => {
             </div>
           )}
 
-          {/* Bespoke Fabric & Style Details */}
+          {/* Bespoke Fabric Summary */}
           {!isRM && order.fabricDetails && (
             <div className="pt-2 border-t border-[#DCE0E6] grid grid-cols-2 gap-2 text-[11px]">
               {order.fabricDetails.fabricType && (
@@ -884,7 +888,7 @@ export const AdminOrders: React.FC = () => {
               {(order.fabricDetails.colorName || order.fabricDetails.lengthGaz > 0) && (
                 <div className="bg-[#FCFBF8] p-2 rounded-lg border border-[#DCE0E6]">
                   <span className="text-[#64748B] block">{t('Color / Length', 'রঙ / পরিমাণ')}</span>
-                  <span className="font-semibold text-[#0F172A]">
+                  <span className="font-semibold text-[#0F172A] font-mono tabular-nums">
                     {[
                       order.fabricDetails.colorName,
                       order.fabricDetails.lengthGaz > 0 ? `${fmtNum(order.fabricDetails.lengthGaz)} ${t('Gaz', 'গজ')}` : ''
@@ -896,23 +900,101 @@ export const AdminOrders: React.FC = () => {
               )}
             </div>
           )}
+        </div>
 
-          {!isRM && styleEntries.length > 0 && (
-            <div className="pt-2 border-t border-[#DCE0E6] space-y-1.5">
-              <span className="text-[11px] font-semibold text-[#475569] block">
-                {t('Style Customizations', 'ডিজাইন ও স্টাইল পছন্দ')}
+        {/* Customer's Chosen Custom Design, Stitching Specs & Own-Fabric Photos (Promoted Above Addresses) */}
+        {!isRM && (
+          <OrderCustomDesignSection
+            order={order}
+            onOpenPhoto={setPhotoLightbox}
+          />
+        )}
+
+        {/* Measurements Snapshot (Promoted Above Addresses) */}
+        {!isRM && Object.keys(order.measurements || {}).length > 0 && (
+          <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-[#0F172A]">
+                {t('Measurements (Inches)', 'পরিমাপের মাপ (ইঞ্চি)')}
               </span>
-              <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                {styleEntries.map((entry, idx) => (
-                  <div key={idx} className="bg-[#FCFBF8] px-2.5 py-1.5 rounded-lg border border-[#DCE0E6] min-w-0">
-                    <span className="text-[#64748B] block truncate capitalize">{entry.label}</span>
-                    <span className="font-semibold text-[#0F172A] block truncate">{entry.value}</span>
-                  </div>
+              {order.measurementMethod && (
+                <span className="text-[11px] font-medium text-[#475569]">
+                  {order.measurementMethod === 'reference_sample'
+                    ? t('Reference Sample', 'নমুনা পোশাক')
+                    : order.measurementMethod === 'size_preset'
+                    ? t('Standard Size', 'স্ট্যান্ডার্ড সাইজ')
+                    : t('Manual / Saved', 'কাস্টম মাপ')}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-3 gap-2 text-center text-xs">
+              {Object.entries(order.measurements || {}).map(([key, val]) => (
+                <div key={key} className="p-2 bg-[#FCFBF8] rounded-lg border border-[#DCE0E6]">
+                  <span className="text-[11px] text-[#475569] block truncate font-medium">
+                    {getMeasurementLabel(key)}
+                  </span>
+                  <span className="text-sm font-bold text-[#0F172A] font-mono tabular-nums">
+                    {fmtNum(val as number)}&quot;
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Sample Garment Pickup & Photos (Strictly shown ONLY when measurementMethod === 'reference_sample') */}
+        {!isRM && designSummary.isSampleMeasurement && (
+          <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-emerald-950 flex items-center gap-1.5">
+                <Truck className="w-4 h-4 text-emerald-700" />
+                <span>{t('Sample Pickup & Photos', 'স্যাম্পল পিকআপ ও ছবি')}</span>
+              </span>
+              {order.referenceClothDetails?.tagNumber && (
+                <span className="font-mono tabular-nums text-[11px] font-bold text-emerald-900">
+                  #{order.referenceClothDetails.tagNumber}
+                </span>
+              )}
+            </div>
+            {designSummary.samplePhotos.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {designSummary.samplePhotos.map((photo, idx) => (
+                  <button
+                    key={`${photo.src}-${idx}`}
+                    type="button"
+                    onClick={() =>
+                      setPhotoLightbox({
+                        orderNumber: String(order.orderNumber || order.id || ''),
+                        photos: designSummary.samplePhotos,
+                        index: idx,
+                      })
+                    }
+                    aria-label={`${t('View sample photo', 'স্যাম্পল ছবি দেখুন')}: ${photo.label}`}
+                    className="group relative w-14 h-14 rounded-lg overflow-hidden border border-emerald-300 bg-[#FCFBF8] shrink-0 cursor-pointer focus:outline-none focus:ring-2 focus:ring-emerald-700"
+                  >
+                    <img
+                      src={photo.src}
+                      referrerPolicy="no-referrer"
+                      alt={photo.label}
+                      className="w-full h-full object-cover transition-transform duration-150 group-hover:scale-105"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-1 right-1 w-4 h-4 rounded bg-[#0F172A]/75 text-[#FCFBF8] flex items-center justify-center"
+                    >
+                      <ZoomIn className="w-2.5 h-2.5" />
+                    </span>
+                  </button>
                 ))}
               </div>
-            </div>
-          )}
-        </div>
+            )}
+            {order.referenceClothDetails?.description && (
+              <p className="text-[#1E293B]">
+                <strong>{t('Note', 'নোট')}:</strong> {order.referenceClothDetails.description}
+              </p>
+            )}
+          </div>
+        )}
 
         {/* Payment Summary Card */}
         <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5 text-xs">
@@ -1234,66 +1316,6 @@ export const AdminOrders: React.FC = () => {
             )}
           </div>
         </div>
-
-        {/* Sample Pickup Details & Uploaded Photos */}
-        {!isRM && (order.measurementMethod === 'reference_sample' || order.referenceClothDetails) && (
-          <div className="p-3.5 bg-emerald-50 rounded-xl border border-emerald-200 text-xs space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-emerald-950 flex items-center gap-1.5">
-                <Truck className="w-4 h-4 text-emerald-700" />
-                <span>{t('Sample Pickup & Photos', 'স্যাম্পল পিকআপ ও ছবি')}</span>
-              </span>
-              {order.referenceClothDetails?.tagNumber && (
-                <span className="font-mono text-[11px] font-bold bg-[#FCFBF8] px-2 py-0.5 rounded border border-emerald-300 text-[#0F172A]">
-                  {order.referenceClothDetails.tagNumber}
-                </span>
-              )}
-            </div>
-            {((order.referenceClothDetails?.samplePhotos && order.referenceClothDetails.samplePhotos.length > 0) ||
-              order.referenceClothDetails?.samplePhotoUrl) && (
-              <div className="flex flex-wrap gap-2">
-                {(order.referenceClothDetails.samplePhotos && order.referenceClothDetails.samplePhotos.length > 0
-                  ? order.referenceClothDetails.samplePhotos
-                  : [order.referenceClothDetails.samplePhotoUrl]
-                ).map((src: string, idx: number) => (
-                  <img
-                    key={idx}
-                    src={src}
-                    referrerPolicy="no-referrer"
-                    alt={`Customer Sample ${idx + 1}`}
-                    className="w-16 h-16 rounded-lg object-cover border border-emerald-300 bg-[#FCFBF8]"
-                  />
-                ))}
-              </div>
-            )}
-            {order.referenceClothDetails?.description && (
-              <p className="text-[#1E293B]">
-                <strong>{t('Note', 'নোট')}:</strong> {order.referenceClothDetails.description}
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* Measurements Snapshot with Bangla Labels */}
-        {!isRM && Object.keys(order.measurements || {}).length > 0 && (
-          <div className="space-y-2">
-            <span className="text-xs font-bold text-[#0F172A] block">
-              {t('Measurements (Inches)', 'পরিমাপের মাপ (ইঞ্চি)')}
-            </span>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              {Object.entries(order.measurements || {}).map(([key, val]) => (
-                <div key={key} className="p-2.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
-                  <span className="text-[11px] text-[#475569] block truncate font-medium">
-                    {getMeasurementLabel(key)}
-                  </span>
-                  <span className="text-sm font-bold text-[#0F172A] font-mono tabular-nums">
-                    {fmtNum(val as number)}"
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
 
         {/* Stage Change Selector (Normalized & Type-Specific) */}
         <div className="space-y-2.5 pt-2 border-t border-[#DCE0E6]">
@@ -2377,6 +2399,15 @@ export const AdminOrders: React.FC = () => {
           onClose={() => setJobSlipOrder(null)}
         />
       )}
+
+      {/* Full-Screen Zoom Lightbox for Own-Fabric, Sample & Custom Design Photos */}
+      <PickupPhotoLightbox
+        state={photoLightbox}
+        onClose={() => setPhotoLightbox(null)}
+        onChangeIndex={(nextIndex) =>
+          setPhotoLightbox((prev) => (prev ? { ...prev, index: nextIndex } : null))
+        }
+      />
     </div>
   );
 };

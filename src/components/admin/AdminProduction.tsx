@@ -9,6 +9,12 @@ import { ModalShell } from '../common/ModalShell';
 import { toast } from 'sonner';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
 import { AdminJobSlipPrint } from './AdminJobSlipPrint';
+import { OrderCustomDesignSection } from './OrderCustomDesignSection';
+import { resolveOrderCustomDesign } from '../../utils/orderCustomDesign';
+import {
+  PickupPhotoLightbox,
+  PickupPhotoLightboxState,
+} from '../staff/PickupManifestBlock';
 import {
   Scissors,
   RefreshCw,
@@ -26,7 +32,8 @@ import {
   Truck,
   Save,
   Users,
-  AlertTriangle
+  AlertTriangle,
+  ZoomIn
 } from 'lucide-react';
 
 type MobileColumnFilter = 'all' | 'cutting' | 'stitching' | 'qc';
@@ -69,7 +76,7 @@ function getNormalizedStage(item: any): string {
 }
 
 export const AdminProduction: React.FC = () => {
-  const { lang, t } = useTailor();
+  const { lang, t, garments } = useTailor();
   const { user } = useAuth();
   const { currentPath, navigate } = useRouter();
 
@@ -88,6 +95,7 @@ export const AdminProduction: React.FC = () => {
   const [jobNotesDraft, setJobNotesDraft] = useState('');
   const [savingNotes, setSavingNotes] = useState(false);
   const [jobSlipOrder, setJobSlipOrder] = useState<any | null>(null);
+  const [photoLightbox, setPhotoLightbox] = useState<PickupPhotoLightboxState | null>(null);
 
   const artisanWorkload: Array<{
     id: string;
@@ -219,35 +227,6 @@ export const AdminProduction: React.FC = () => {
     return key.replace(/_/g, ' ');
   };
 
-  const extractStyleEntries = (order: any): Array<{ label: string; value: string }> => {
-    const raw = order?.customizations || order?.selectedOptions || order?.styleSelections;
-    if (!raw || typeof raw !== 'object') return [];
-    const entries: Array<{ label: string; value: string }> = [];
-    if (Array.isArray(raw)) {
-      raw.forEach((item: any) => {
-        if (!item) return;
-        const label = isBn ? item.groupNameBn || item.groupNameEn || item.label : item.groupNameEn || item.label;
-        const value = isBn ? item.optionNameBn || item.optionNameEn || item.value : item.optionNameEn || item.value;
-        if (label && value) entries.push({ label: String(label), value: String(value) });
-      });
-    } else {
-      Object.entries(raw).forEach(([k, v]) => {
-        if (v === null || v === undefined || v === '') return;
-        const label = k.replace(/_/g, ' ');
-        if (typeof v === 'object') {
-          const obj: any = v;
-          const val = isBn
-            ? obj.nameBn || obj.labelBn || obj.nameEn || obj.label || obj.value
-            : obj.nameEn || obj.labelEn || obj.label || obj.value;
-          if (val) entries.push({ label, value: String(val) });
-        } else {
-          entries.push({ label, value: String(v) });
-        }
-      });
-    }
-    return entries;
-  };
-
   const getRoleLabel = (role: string) => {
     if (!isBn) return role;
     if (role === 'Cutting Master') return 'কাটিং মাস্টার';
@@ -328,17 +307,25 @@ export const AdminProduction: React.FC = () => {
 
   const renderCardMetaLine = (item: any) => {
     const measurementCount = Object.keys(item.measurements || {}).length;
-    const hasSampleTag = Boolean(item.referenceClothDetails?.tagNumber);
-    const hasNotes = Boolean(item.tailorNotes?.trim());
+    const designCount = resolveOrderCustomDesign(item, garments, lang).designOptions.length;
+    const hasSampleTag =
+      item.measurementMethod === 'reference_sample' && Boolean(item.referenceClothDetails?.tagNumber);
+    const hasNotes = Boolean(item.tailorNotes?.trim() || item.fabricDetails?.specialInstructions?.trim());
 
-    if (!measurementCount && !hasSampleTag && !hasNotes) return null;
+    if (!measurementCount && !designCount && !hasSampleTag && !hasNotes) return null;
 
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#475569]">
+        {designCount > 0 && (
+          <span className="inline-flex items-center gap-1 font-semibold text-[#0F172A]">
+            <Scissors className="w-3 h-3 text-[#334155]" />
+            <span className="font-mono tabular-nums">{fmtNum(designCount)} {t('design parts', 'ডিজাইন')}</span>
+          </span>
+        )}
         {measurementCount > 0 && (
           <span className="inline-flex items-center gap-1 font-medium">
             <Ruler className="w-3 h-3 text-[#334155]" />
-            <span>{fmtNum(measurementCount)} {t('measurements', 'টি মাপ')}</span>
+            <span className="font-mono tabular-nums">{fmtNum(measurementCount)} {t('measurements', 'টি মাপ')}</span>
           </span>
         )}
         {hasSampleTag && (
@@ -1092,94 +1079,142 @@ export const AdminProduction: React.FC = () => {
             )}
           </div>
 
-          {/* Fabric, Sample Cloth & Style Customizations */}
-          <div className="bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl p-3.5 space-y-2.5">
-            <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5">
-              <Shirt className="w-3.5 h-3.5 text-[#1E293B]" />
-              <span>{t('Fabric, Sample & Style Specs', 'কাপড়, নমুনা ও ডিজাইন বিবরণ')}</span>
-            </h4>
+          {/* Customer's Chosen Custom Design, Stitching Specs & Own-Fabric Photos */}
+          <OrderCustomDesignSection
+            order={selectedJob}
+            onOpenPhoto={setPhotoLightbox}
+          />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-lg p-2.5 space-y-1">
-                <div className="text-[11px] font-semibold text-[#475569]">{t('Fabric Source', 'কাপড়ের উৎস')}</div>
-                <div className="font-semibold text-[#0F172A]">
-                  {selectedJob.orderType === 'fabric_and_tailoring' ||
-                  selectedJob.fabricDetails?.fabricSource === 'shop_fabric'
-                    ? t('Shop Fabric', 'দোকানের কাপড়')
-                    : t('Customer Own Fabric', 'গ্রাহকের নিজস্ব কাপড়')}
-                </div>
-                {selectedJob.fabricDetails?.fabricType && (
-                  <div className="text-[#334155] font-mono tabular-nums">
-                    {selectedJob.fabricDetails.fabricType}
-                    {selectedJob.fabricDetails.colorName ? ` · ${selectedJob.fabricDetails.colorName}` : ''}
-                    {selectedJob.fabricDetails.lengthGaz
-                      ? ` · ${fmtNum(selectedJob.fabricDetails.lengthGaz)} ${t('Gaz', 'গজ')}`
-                      : ''}
-                  </div>
-                )}
-              </div>
+          {/* Fabric Source & Optional Sample Cloth (Sample Card shown ONLY for reference_sample orders) */}
+          {(() => {
+            const jobDesign = resolveOrderCustomDesign(selectedJob, garments, lang);
+            const jobOrderNumber = String(selectedJob.orderNumber || selectedJob.id || '');
+            return (
+              <div className="bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl p-3.5 space-y-2.5">
+                <h4 className="font-bold text-[#0F172A] flex items-center gap-1.5">
+                  <Shirt className="w-3.5 h-3.5 text-[#1E293B]" />
+                  <span>
+                    {jobDesign.isSampleMeasurement
+                      ? t('Fabric & Reference Sample Cloth', 'কাপড় ও নমুনা পোশাক')
+                      : t('Fabric Specification', 'কাপড়ের বিবরণ')}
+                  </span>
+                </h4>
 
-              <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-lg p-2.5 space-y-1">
-                <div className="text-[11px] font-semibold text-[#475569]">
-                  {t('Sample Cloth / Tag', 'নমুনা কাপড় ও ট্যাগ')}
-                </div>
-                {selectedJob.referenceClothDetails?.tagNumber || selectedJob.referenceClothDetails?.notes ? (
-                  <div className="text-[#0F172A]">
-                    {selectedJob.referenceClothDetails?.tagNumber && (
-                      <div className="font-mono font-bold">
-                        {t('Tag', 'ট্যাগ')}: {selectedJob.referenceClothDetails.tagNumber}
+                <div
+                  className={`grid grid-cols-1 ${
+                    jobDesign.isSampleMeasurement ? 'sm:grid-cols-2' : ''
+                  } gap-2.5 text-xs`}
+                >
+                  <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-lg p-2.5 space-y-1">
+                    <div className="text-[11px] font-semibold text-[#475569]">{t('Fabric Source', 'কাপড়ের উৎস')}</div>
+                    <div className="font-semibold text-[#0F172A]">
+                      {selectedJob.orderType === 'fabric_and_tailoring' ||
+                      selectedJob.fabricDetails?.fabricSource === 'shop_fabric'
+                        ? t('Shop Fabric', 'দোকানের কাপড়')
+                        : t('Customer Own Fabric', 'গ্রাহকের নিজস্ব কাপড়')}
+                    </div>
+                    {selectedJob.fabricDetails?.fabricType && (
+                      <div className="text-[#334155] font-mono tabular-nums">
+                        {selectedJob.fabricDetails.fabricType}
+                        {selectedJob.fabricDetails.colorName ? ` · ${selectedJob.fabricDetails.colorName}` : ''}
+                        {selectedJob.fabricDetails.lengthGaz
+                          ? ` · ${fmtNum(selectedJob.fabricDetails.lengthGaz)} ${t('Gaz', 'গজ')}`
+                          : ''}
                       </div>
                     )}
-                    {selectedJob.referenceClothDetails?.notes && (
-                      <div className="text-[#334155]">{selectedJob.referenceClothDetails.notes}</div>
-                    )}
                   </div>
-                ) : (
-                  <div className="text-[#475569]">{t('No sample cloth tag', 'নমুনা ট্যাগ নেই')}</div>
+
+                  {jobDesign.isSampleMeasurement && (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 space-y-1.5">
+                      <div className="text-[11px] font-semibold text-emerald-900">
+                        {t('Reference Sample Garment', 'নমুনা পোশাক ও ট্যাগ')}
+                      </div>
+                      {selectedJob.referenceClothDetails?.tagNumber && (
+                        <div className="font-mono font-bold text-[#0F172A]">
+                          {t('Tag', 'ট্যাগ')}: #{selectedJob.referenceClothDetails.tagNumber}
+                        </div>
+                      )}
+                      {(selectedJob.referenceClothDetails?.description || selectedJob.referenceClothDetails?.notes) && (
+                        <div className="text-[#334155]">
+                          {selectedJob.referenceClothDetails.description || selectedJob.referenceClothDetails.notes}
+                        </div>
+                      )}
+                      {jobDesign.samplePhotos.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {jobDesign.samplePhotos.map((photo, idx) => (
+                            <button
+                              key={`${photo.src}-${idx}`}
+                              type="button"
+                              onClick={() =>
+                                setPhotoLightbox({
+                                  orderNumber: jobOrderNumber,
+                                  photos: jobDesign.samplePhotos,
+                                  index: idx,
+                                })
+                              }
+                              aria-label={`${t('View sample photo', 'নমুনা ছবি দেখুন')}: ${photo.label}`}
+                              className="group relative w-14 h-14 rounded-lg overflow-hidden border border-emerald-300 bg-[#FCFBF8] shrink-0 cursor-pointer"
+                            >
+                              <img
+                                src={photo.src}
+                                alt={photo.label}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover transition-transform duration-150 group-hover:scale-105"
+                              />
+                              <span
+                                aria-hidden="true"
+                                className="absolute bottom-1 right-1 w-4 h-4 rounded bg-[#0F172A]/75 text-[#FCFBF8] flex items-center justify-center"
+                              >
+                                <ZoomIn className="w-2.5 h-2.5" />
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {selectedJob.proofPhotoUrl && (
+                  <div className="pt-1 space-y-1.5">
+                    <div className="text-[11px] font-semibold text-[#475569]">
+                      {t('Workshop Proof Photo', 'ওয়ার্কশপ প্রুফ ছবি')}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPhotoLightbox({
+                          orderNumber: jobOrderNumber,
+                          photos: [
+                            {
+                              src: selectedJob.proofPhotoUrl,
+                              label: t('Workshop Proof Photo', 'ওয়ার্কশপ প্রুফ ছবি'),
+                              category: 'fabric',
+                            },
+                          ],
+                          index: 0,
+                        })
+                      }
+                      className="group relative w-24 h-20 rounded-lg overflow-hidden border border-[#C5CBD4] bg-[#FCFBF8] cursor-pointer"
+                    >
+                      <img
+                        src={selectedJob.proofPhotoUrl}
+                        alt={t('Workshop Proof Photo', 'ওয়ার্কশপ প্রুফ ছবি')}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover transition-transform duration-150 group-hover:scale-105"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="absolute bottom-1 right-1 w-4 h-4 rounded bg-[#0F172A]/75 text-[#FCFBF8] flex items-center justify-center"
+                      >
+                        <ZoomIn className="w-2.5 h-2.5" />
+                      </span>
+                    </button>
+                  </div>
                 )}
               </div>
-            </div>
-
-            {extractStyleEntries(selectedJob).length > 0 && (
-              <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-lg p-2.5 space-y-1.5">
-                <div className="text-[11px] font-semibold text-[#475569]">
-                  {t('Style Customizations', 'ডিজাইন ও স্টাইল পছন্দ')}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  {extractStyleEntries(selectedJob).map((entry, idx) => (
-                    <div key={`${entry.label}-${idx}`} className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-[#475569] capitalize">{entry.label}:</span>
-                      <span className="font-semibold text-[#0F172A] text-right">{entry.value}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {(selectedJob.proofPhotoUrl ||
-              selectedJob.fabricDetails?.fabricPhotoUrl ||
-              selectedJob.referenceClothDetails?.samplePhotoUrl) && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
-                {[
-                  { url: selectedJob.fabricDetails?.fabricPhotoUrl, label: t('Fabric Photo', 'কাপড়ের ছবি') },
-                  { url: selectedJob.referenceClothDetails?.samplePhotoUrl, label: t('Sample Photo', 'নমুনা ছবি') },
-                  { url: selectedJob.proofPhotoUrl, label: t('Proof Photo', 'প্রুফ ছবি') }
-                ]
-                  .filter((p) => Boolean(p.url))
-                  .map((p, i) => (
-                    <div key={i} className="rounded-lg overflow-hidden border border-[#DCE0E6] bg-[#FCFBF8]">
-                      <img
-                        src={p.url}
-                        alt={p.label}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-24 object-cover"
-                      />
-                      <div className="px-2 py-1 text-[11px] font-medium text-[#475569] truncate">{p.label}</div>
-                    </div>
-                  ))}
-              </div>
-            )}
-          </div>
+            );
+          })()}
 
           {/* Assign Tailor / Inspector directly in sheet */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1259,6 +1294,15 @@ export const AdminProduction: React.FC = () => {
       {jobSlipOrder && (
         <AdminJobSlipPrint order={jobSlipOrder} onClose={() => setJobSlipOrder(null)} />
       )}
+
+      {/* Full-Screen Zoom Lightbox for Own-Fabric, Sample & Proof Photos */}
+      <PickupPhotoLightbox
+        state={photoLightbox}
+        onClose={() => setPhotoLightbox(null)}
+        onChangeIndex={(nextIndex) =>
+          setPhotoLightbox((prev) => (prev ? { ...prev, index: nextIndex } : null))
+        }
+      />
     </div>
   );
 };
