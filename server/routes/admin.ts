@@ -3124,6 +3124,10 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
         nameEn: ro.items?.map((i: any) => `${i.product_name_en} (x${i.quantity})`).join(', ') || 'Ready-Made Clothing',
         nameBn: ro.items?.map((i: any) => `${i.product_name_bn} (x${i.quantity})`).join(', ') || 'রেডিমেড পোশাক'
       },
+      items: Array.isArray(ro.items) ? ro.items : [],
+      totalPieces: Array.isArray(ro.items) && ro.items.length > 0
+        ? ro.items.reduce((sum: number, i: any) => sum + Math.max(1, Number(i?.quantity) || 1), 0)
+        : 1,
       pickupAddress: rmAddressObj,
       deliveryAddress: rmAddressObj,
       ...(rmLat !== undefined ? { customerLat: rmLat } : {}),

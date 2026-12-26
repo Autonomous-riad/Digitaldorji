@@ -14,6 +14,7 @@ import {
 } from '../../utils/googleMapsLinks';
 import {
   buildRiderWhatsAppUrl,
+  extractDeliveryParcelSummary,
   getOrderCashDueInfo,
   isLocalDeliveryOrder,
   isStopAssignedToUser,
@@ -27,6 +28,7 @@ import {
 import { toast } from 'sonner';
 import {
   Truck,
+  Package,
   PackageCheck,
   Navigation,
   PhoneCall,
@@ -43,25 +45,51 @@ import {
   Map as MapIcon,
   Route as RouteIcon,
   X,
-  ExternalLink,
 } from 'lucide-react';
 
-const QUICK_FOLLOWUP_PRESETS = [
+const PICKUP_FOLLOWUP_PRESETS = [
   {
-    en: 'Called customer — confirmed home availability',
-    bn: 'গ্রাহককে কল করা হয়েছে — বাসায় থাকার সময় নিশ্চিত হয়েছে',
+    en: 'Called customer — confirmed home pickup time',
+    bn: 'গ্রাহককে কল করা হয়েছে — বাসা থেকে পিকআপের সময় নিশ্চিত হয়েছে',
   },
   {
-    en: 'Customer unreachable — will retry call in 1 hour',
-    bn: 'গ্রাহকের ফোন পাওয়া যায়নি — ১ ঘণ্টা পর আবার কল করা হবে',
+    en: 'Fabric & sample ready at gate / reception',
+    bn: 'গেট বা রিসেপশনে কাপড় ও নমুনা প্রস্তুত আছে',
   },
   {
     en: 'Landmark & flat number verified over phone',
     bn: 'ফোনে বাসার ল্যান্ডমার্ক ও ফ্ল্যাট নম্বর নিশ্চিত করা হয়েছে',
   },
   {
-    en: 'Customer requested evening slot',
-    bn: 'গ্রাহক বিকেলের স্লটে নিতে অনুরোধ করেছেন',
+    en: 'Customer unreachable — will retry call in 1 hour',
+    bn: 'গ্রাহকের ফোন পাওয়া যায়নি — ১ ঘণ্টা পর আবার কল করা হবে',
+  },
+  {
+    en: 'Customer requested evening pickup slot',
+    bn: 'গ্রাহক বিকেলের স্লটে পিকআপ করতে অনুরোধ করেছেন',
+  },
+];
+
+const DELIVERY_FOLLOWUP_PRESETS = [
+  {
+    en: 'Called customer — available for doorstep delivery',
+    bn: 'গ্রাহককে কল করা হয়েছে — বাসায় ডেলিভারি নিতে প্রস্তুত',
+  },
+  {
+    en: 'Customer requested exact cash change',
+    bn: 'গ্রাহক ভাঙতি টাকা সাথে রাখতে বলেছেন',
+  },
+  {
+    en: 'Parcel handed to family member / reception',
+    bn: 'পরিবারের সদস্য বা রিসেপশনে পার্সেল দেওয়া হয়েছে',
+  },
+  {
+    en: 'Customer unreachable — will retry call in 1 hour',
+    bn: 'গ্রাহকের ফোন পাওয়া যায়নি — ১ ঘণ্টা পর আবার কল করা হবে',
+  },
+  {
+    en: 'Customer requested evening delivery slot',
+    bn: 'গ্রাহক বিকেলের স্লটে ডেলিভারি নিতে অনুরোধ করেছেন',
   },
 ];
 
@@ -1036,76 +1064,98 @@ export const StaffLocalLogistics: React.FC = () => {
         </div>
       )}
 
-      {/* Bilingual Follow-up Note Modal */}
-      {noteTarget && (
-        <ModalShell
-          onClose={() => setNoteTarget(null)}
-          onSubmit={handleSaveFollowUpNote}
-          maxWidthClass="max-w-md"
-          title={t('Add Follow-up Note', 'ফলো-আপ নোট যুক্ত করুন')}
-          subtitle={`${noteTarget.orderNumber} · ${noteTarget.customerName}`}
-          icon={
-            <div className="w-8 h-8 rounded-lg bg-[#EFECE6] border border-[#DCE0E6] text-[#1E293B] flex items-center justify-center">
-              <MessageSquarePlus className="w-4 h-4" />
+      {/* Bilingual Leg-Specific Follow-up Note Modal */}
+      {noteTarget && (() => {
+        const isPickupNote = noteTarget.type === 'pickup';
+        const presets = isPickupNote ? PICKUP_FOLLOWUP_PRESETS : DELIVERY_FOLLOWUP_PRESETS;
+        return (
+          <ModalShell
+            onClose={() => setNoteTarget(null)}
+            onSubmit={handleSaveFollowUpNote}
+            maxWidthClass="max-w-md"
+            title={
+              isPickupNote
+                ? t('Pickup Follow-up Note', 'পিকআপ ফলো-আপ নোট')
+                : t('Delivery Follow-up Note', 'ডেলিভারি ফলো-আপ নোট')
+            }
+            subtitle={`${noteTarget.orderNumber} · ${noteTarget.customerName}`}
+            icon={
+              <div className="w-8 h-8 rounded-lg bg-[#EFECE6] border border-[#DCE0E6] text-[#1E293B] flex items-center justify-center">
+                <MessageSquarePlus className="w-4 h-4" />
+              </div>
+            }
+            bodyClassName="p-5 space-y-4"
+            footer={
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNoteTarget(null)}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#334155] text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  {t('Cancel', 'বাতিল')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingNote}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{t('Save Note', 'সংরক্ষণ করুন')}</span>
+                </button>
+              </div>
+            }
+          >
+            <div className="space-y-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#475569]">
+                {isPickupNote
+                  ? t('Quick Pickup Notes', 'দ্রুত পিকআপ নোট')
+                  : t('Quick Delivery Notes', 'দ্রুত ডেলিভারি নোট')}
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {presets.map((preset) => {
+                  const label = t(preset.en, preset.bn);
+                  const selected = noteText.trim() === label;
+                  return (
+                    <button
+                      key={preset.en}
+                      type="button"
+                      onClick={() => setNoteText(label)}
+                      className={`min-h-[40px] text-xs px-3 py-2 rounded-xl border cursor-pointer text-left transition-colors ${
+                        selected
+                          ? 'bg-[#EFECE6] border-[#1E293B] text-[#0F172A] font-semibold'
+                          : 'bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border-[#DCE0E6]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          }
-          bodyClassName="p-5 space-y-4"
-          footer={
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setNoteTarget(null)}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#334155] text-xs font-semibold cursor-pointer"
-              >
-                {t('Cancel', 'বাতিল')}
-              </button>
-              <button
-                type="submit"
-                disabled={savingNote}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{t('Save Note', 'সংরক্ষণ করুন')}</span>
-              </button>
-            </div>
-          }
-        >
-          <div className="space-y-2">
-            <span className="text-xs font-semibold text-[#475569]">
-              {t('Quick Tap Notes', 'দ্রুত নোট নির্বাচন')}
-            </span>
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_FOLLOWUP_PRESETS.map((preset) => {
-                const label = t(preset.en, preset.bn);
-                return (
-                  <button
-                    key={preset.en}
-                    type="button"
-                    onClick={() => setNoteText(label)}
-                    className="min-h-[36px] text-xs px-3 py-1.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#DCE0E6] cursor-pointer text-left transition-colors"
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
-          <textarea
-            ref={noteTextRef}
-            rows={3}
-            value={noteText}
-            onChange={(e) => setNoteText(e.target.value)}
-            placeholder={t(
-              'Write customer call outcome, landmark details, or rescheduled time...',
-              'গ্রাহকের সাথে কথা বলার ফলাফল বা ঠিকানার নোট লিখুন...'
-            )}
-            className="w-full p-3 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] text-xs text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
-          />
-        </ModalShell>
-      )}
+            <textarea
+              ref={noteTextRef}
+              rows={3}
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+              placeholder={
+                isPickupNote
+                  ? t(
+                      'Write pickup call outcome, fabric readiness, or rescheduled time...',
+                      'পিকআপ কলের ফলাফল, কাপড় প্রস্তুতি বা পরিবর্তিত সময় লিখুন...'
+                    )
+                  : t(
+                      'Write delivery call outcome, doorstep handoff, or cash note...',
+                      'ডেলিভারি কলের ফলাফল, পার্সেল হস্তান্তর বা ক্যাশ সংক্রান্ত নোট লিখুন...'
+                    )
+              }
+              className="w-full p-3 rounded-xl bg-[#F6F4EF] border border-[#C5CBD4] text-xs text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+            />
+          </ModalShell>
+        );
+      })()}
 
-      {/* Driver Slide-Over Route Map & Manual 4-Step Status Drawer */}
+      {/* Driver Slide-Over Route & Status Stop Drawer (Active Leg Only, Zero Duplication) */}
       {activeRouteStop && (() => {
         const { leg, item } = activeRouteStop;
         const isPickupStop = leg === 'pickup';
@@ -1118,6 +1168,7 @@ export const StaffLocalLogistics: React.FC = () => {
         const deliveryDest = isPickupStop
           ? item.deliveryAddress
           : item.deliveryAddress || item.pickupAddress;
+
         const pickupStop = isPickupStop
           ? {
               lat: item.customerLat,
@@ -1127,23 +1178,12 @@ export const StaffLocalLogistics: React.FC = () => {
               streetAddress: item.address || item.area,
               routeSummary: item.pickupRouteSummary,
             }
-          : item.pickupAddress
-          ? {
-              lat: item.pickupAddress.customerLat,
-              lng: item.pickupAddress.customerLng,
-              label: item.pickupAddress.fullName || item.customerName,
-              formattedAddress:
-                item.pickupAddress.formattedAddress ||
-                [item.pickupAddress.streetAddress, item.pickupAddress.area].filter(Boolean).join(', '),
-              streetAddress: item.pickupAddress.streetAddress,
-              routeSummary: item.pickupRouteSummary || item.pickupAddress.routeSummary,
-            }
-          : undefined;
+          : null;
 
-        const deliveryStop = deliveryDest
+        const deliveryStop = !isPickupStop && deliveryDest
           ? {
-              lat: deliveryDest.customerLat,
-              lng: deliveryDest.customerLng,
+              lat: deliveryDest.customerLat ?? item.customerLat,
+              lng: deliveryDest.customerLng ?? item.customerLng,
               label: deliveryDest.fullName || item.customerName,
               formattedAddress:
                 deliveryDest.formattedAddress ||
@@ -1151,30 +1191,14 @@ export const StaffLocalLogistics: React.FC = () => {
               streetAddress: deliveryDest.streetAddress,
               routeSummary: item.deliveryRouteSummary || deliveryDest.routeSummary,
             }
-          : undefined;
+          : null;
 
-        const activeTarget = isPickupStop ? pickupStop : deliveryStop;
-        const directNavUrl = buildGoogleMapsNavigationUrl({
-          lat: activeTarget?.lat,
-          lng: activeTarget?.lng,
-          address: activeTarget?.formattedAddress || activeTarget?.streetAddress,
-        });
-        const workshopRouteUrl = buildGoogleMapsNavigationUrl(
-          {
-            lat: activeTarget?.lat,
-            lng: activeTarget?.lng,
-            address: activeTarget?.formattedAddress || activeTarget?.streetAddress,
-          },
-          workshopInfo.lat && workshopInfo.lng
-            ? { lat: workshopInfo.lat, lng: workshopInfo.lng }
-            : undefined
-        );
         const stopPhone = isPickupStop
           ? item.customerPhone || item.phone
           : deliveryDest?.phone || item.customerPhone || item.pickupAddress?.phone;
         const stopOrderNumber = item.orderNumber || item.order_number || item.id;
-        const stopOrderId = isPickupStop ? item.orderId || item.order_id || item.orderNumber : item.id;
         const stopCashInfo = !isPickupStop ? getOrderCashDueInfo(item) : null;
+        const deliveryParcel = !isPickupStop ? extractDeliveryParcelSummary(item) : null;
         const stopWaUrl = buildRiderWhatsAppUrl({
           phone: stopPhone,
           customerName: deliveryDest?.fullName && !isPickupStop ? deliveryDest.fullName : item.customerName,
@@ -1227,12 +1251,16 @@ export const StaffLocalLogistics: React.FC = () => {
                 <div className="px-5 py-4 border-b border-[#DCE0E6] bg-[#F6F4EF] flex items-start justify-between gap-3 shrink-0">
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap text-xs">
-                      <span className="font-bold text-[#0F172A]">
+                      <span
+                        className={`font-bold ${
+                          isPickupStop ? 'text-blue-700' : 'text-emerald-700'
+                        }`}
+                      >
                         {isPickupStop ? t('Pickup Stop', 'পিকআপ স্টপ') : t('Delivery Stop', 'ডেলিভারি স্টপ')}
                       </span>
                       <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums font-bold text-[#334155]">
-                        {stopOrderNumber}
+                        #{stopOrderNumber}
                       </span>
                       <span className="text-[#94A3B8]" aria-hidden="true">·</span>
                       <span className="font-semibold text-[#1E293B]">
@@ -1248,7 +1276,7 @@ export const StaffLocalLogistics: React.FC = () => {
                     type="button"
                     onClick={() => setActiveRouteStop(null)}
                     aria-label={t('Close route drawer', 'বন্ধ করুন')}
-                    className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#DCE0E6] text-[#334155] cursor-pointer shrink-0"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#DCE0E6] text-[#334155] cursor-pointer shrink-0 transition-colors"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1256,73 +1284,23 @@ export const StaffLocalLogistics: React.FC = () => {
 
                 {/* Drawer Body */}
                 <div className="flex-1 overflow-y-auto p-5 space-y-4">
+                  {/* 1. Single Active-Leg Route, Address & 2 Google Maps Links */}
                   <OrderRouteMap
                     workshop={workshopInfo}
                     pickup={pickupStop}
                     delivery={deliveryStop}
                     defaultLeg={leg}
-                    heightClass="h-[250px]"
-                    onRoutesComputed={(res) => {
-                      if (!stopOrderId) return;
-                      const payload: {
-                        pickupRouteSummary?: { distanceMeters: number; durationSeconds: number };
-                        deliveryRouteSummary?: { distanceMeters: number; durationSeconds: number };
-                      } = {};
-                      if (res.pickupRoute) {
-                        payload.pickupRouteSummary = {
-                          distanceMeters: res.pickupRoute.distanceMeters,
-                          durationSeconds: res.pickupRoute.durationSeconds,
-                        };
-                      }
-                      if (res.deliveryRoute) {
-                        payload.deliveryRouteSummary = {
-                          distanceMeters: res.deliveryRoute.distanceMeters,
-                          durationSeconds: res.deliveryRoute.durationSeconds,
-                        };
-                      }
-                      if (payload.pickupRouteSummary || payload.deliveryRouteSummary) {
-                        adminApi.saveOrderRouteMetrics(stopOrderId, payload).catch(() => {});
-                      }
-                    }}
+                    singleLegOnly={true}
+                    isBn={isBn}
                   />
 
-                  {/* Address & Contact Summary */}
-                  <div className="rounded-2xl border border-[#DCE0E6] bg-[#F6F4EF] p-4 space-y-3 text-xs">
-                    <div className="flex items-start gap-2">
-                      <MapPin className="w-4 h-4 text-[#1E293B] shrink-0 mt-0.5" />
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-[11px] font-semibold text-[#475569]">
-                          {isPickupStop ? t('Pickup Address', 'পিকআপ ঠিকানা') : t('Delivery Address', 'ডেলিভারি ঠিকানা')}
-                        </p>
-                        <p className="font-bold text-[#0F172A] break-words">
-                          {activeTarget?.streetAddress || activeTarget?.formattedAddress || 'Chattogram'}
-                        </p>
-                        {activeTarget?.formattedAddress &&
-                          activeTarget.formattedAddress !== activeTarget.streetAddress && (
-                            <p className="text-[11px] text-[#475569] break-words">
-                              {activeTarget.formattedAddress}
-                            </p>
-                          )}
-                      </div>
-                    </div>
-
-                    {stopCashInfo && stopCashInfo.needsCashCollection && currentDeliveryStatus !== 'delivered' && (
-                      <div className="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-amber-900">
-                        <span className="font-semibold inline-flex items-center gap-1.5">
-                          <Banknote className="w-4 h-4" />
-                          <span>{t('Cash Due on Delivery', 'ডেলিভারিতে ক্যাশ বকেয়া')}</span>
-                        </span>
-                        <span className="font-mono tabular-nums font-bold text-sm">
-                          {formatBDT(stopCashInfo.balanceDue, { useBanglaNumerals: isBn })}
-                        </span>
-                      </div>
-                    )}
-
+                  {/* 2. Direct Customer Contact Actions */}
+                  {(stopPhone || stopWaUrl) && (
                     <div className="grid grid-cols-2 gap-2">
                       {stopPhone && (
                         <a
                           href={`tel:${stopPhone}`}
-                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] font-semibold text-xs transition-colors"
+                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] font-semibold text-xs transition-colors"
                         >
                           <PhoneCall className="w-4 h-4 shrink-0" />
                           <span className="font-mono tabular-nums truncate">{stopPhone}</span>
@@ -1333,58 +1311,129 @@ export const StaffLocalLogistics: React.FC = () => {
                           href={stopWaUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-xs transition-colors"
+                          className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-xs transition-colors"
                         >
                           <MessageCircle className="w-4 h-4 shrink-0" />
                           <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
                         </a>
                       )}
                     </div>
-                  </div>
+                  )}
 
-                  {isPickupStop && (
+                  {/* 3. Leg-Specific Stop Manifest */}
+                  {isPickupStop ? (
                     <PickupManifestBlock
                       pickup={item}
                       onOpenPhoto={setPhotoLightbox}
                     />
+                  ) : (
+                    deliveryParcel && (
+                      <div className="rounded-2xl border border-[#DCE0E6] bg-[#F6F4EF] p-4 space-y-3 text-xs">
+                        {/* Parcel Header */}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 font-bold text-[#0F172A]">
+                            <Package className="w-4 h-4 text-[#1E293B] shrink-0" />
+                            <span>{t('Parcel & Payment', 'পার্সেল ও পেমেন্ট')}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#475569]">
+                            <span>{t(deliveryParcel.categoryEn, deliveryParcel.categoryBn)}</span>
+                            <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums font-bold text-[#0F172A]">
+                              {fmtNum(deliveryParcel.totalPieces)} {t(deliveryParcel.totalPieces === 1 ? 'pc' : 'pcs', 'পিস')}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Item Lines */}
+                        {deliveryParcel.items.length > 0 && (
+                          <div className="rounded-xl border border-[#DCE0E6] bg-[#FCFBF8] divide-y divide-[#EFECE6]">
+                            {deliveryParcel.items.map((line, idx) => (
+                              <div
+                                key={`${line.nameEn}-${idx}`}
+                                className="px-3 py-2.5 flex items-start justify-between gap-3"
+                              >
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-[#0F172A] break-words">
+                                    {t(line.nameEn, line.nameBn)}
+                                  </p>
+                                  {(line.detailEn || line.detailBn) && (
+                                    <p className="text-[11px] text-[#475569] mt-0.5 break-words">
+                                      {t(line.detailEn || '', line.detailBn || line.detailEn || '')}
+                                    </p>
+                                  )}
+                                </div>
+                                <span className="font-mono tabular-nums font-bold text-[#1E293B] shrink-0">
+                                  ×{fmtNum(line.quantity)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Payment Status Guidance */}
+                        {stopCashInfo && (
+                          currentDeliveryStatus === 'delivered' ? (
+                            <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2.5 text-emerald-900">
+                              <span className="font-semibold inline-flex items-center gap-1.5">
+                                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                                <span>{t('Delivered & Settled', 'ডেলিভারি ও পেমেন্ট সম্পন্ন')}</span>
+                              </span>
+                              {Number(item.codCollectedAmount || 0) > 0 && (
+                                <span className="font-mono tabular-nums font-bold">
+                                  {formatBDT(Number(item.codCollectedAmount), { useBanglaNumerals: isBn })}
+                                </span>
+                              )}
+                            </div>
+                          ) : stopCashInfo.needsCashCollection ? (
+                            <div className="rounded-xl border border-amber-200 bg-[#FEFCE8] p-3 space-y-1.5 text-amber-950">
+                              <div className="flex items-center justify-between text-[11px] text-amber-900/80">
+                                <span>{t('Order Total', 'মোট মূল্য')}</span>
+                                <span className="font-mono tabular-nums font-semibold">
+                                  {formatBDT(stopCashInfo.grandTotal, { useBanglaNumerals: isBn })}
+                                </span>
+                              </div>
+                              {stopCashInfo.advancePaid > 0 && (
+                                <div className="flex items-center justify-between text-[11px] text-emerald-800">
+                                  <span>{t('Advance Paid Online', 'অনলাইন অগ্রিম')}</span>
+                                  <span className="font-mono tabular-nums font-semibold">
+                                    −{formatBDT(stopCashInfo.advancePaid, { useBanglaNumerals: isBn })}
+                                  </span>
+                                </div>
+                              )}
+                              <div className="pt-1.5 border-t border-amber-200/80 flex items-center justify-between">
+                                <span className="font-bold inline-flex items-center gap-1.5">
+                                  <Banknote className="w-4 h-4 text-amber-700 shrink-0" />
+                                  <span>{t('Collect Cash at Doorstep', 'ডেলিভারিতে ক্যাশ সংগ্রহ করুন')}</span>
+                                </span>
+                                <span className="font-mono tabular-nums font-bold text-sm text-amber-900">
+                                  {formatBDT(stopCashInfo.balanceDue, { useBanglaNumerals: isBn })}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-2.5 text-emerald-900">
+                              <span className="font-semibold inline-flex items-center gap-1.5">
+                                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                                <span>{t('Prepaid — Do Not Collect Cash', 'অগ্রিম পরিশোধিত — ক্যাশ নেবেন না')}</span>
+                              </span>
+                              <span className="font-mono tabular-nums font-bold text-emerald-800">
+                                {formatBDT(0, { useBanglaNumerals: isBn })}
+                              </span>
+                            </div>
+                          )
+                        )}
+                      </div>
+                    )
                   )}
 
-                  {/* Direct Google Maps Navigation */}
-                  <div className="space-y-2">
-                    <a
-                      href={directNavUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full min-h-[46px] inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold text-sm transition-colors"
-                    >
-                      <Navigation className="w-4 h-4" />
-                      <span>{t('Open in Google Maps', 'গুগল ম্যাপস চালু করুন')}</span>
-                    </a>
-
-                    <a
-                      href={workshopRouteUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#C5CBD4] bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#334155] font-semibold text-xs transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>{t('Preview Route from Workshop', 'ওয়ার্কশপ থেকে সম্পূর্ণ রুট দেখুন')}</span>
-                    </a>
-                  </div>
-
-                  {/* Simplified Leg-Specific Stop Status Controls */}
+                  {/* 4. Simplified 3-Step Stop Status Controls */}
                   {canEditOrders && (
                     <div className="rounded-2xl border border-[#DCE0E6] bg-[#FCFBF8] p-4 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-[#0F172A]">
-                          {isPickupStop
-                            ? t('Update Pickup Step', 'পিকআপের ধাপ আপডেট করুন')
-                            : t('Update Delivery Step', 'ডেলিভারির ধাপ আপডেট করুন')}
-                        </span>
-                        <span className="text-xs font-semibold text-[#475569]">
-                          {currentStatusLabel}
-                        </span>
-                      </div>
+                      <span className="block text-xs font-bold text-[#0F172A]">
+                        {isPickupStop
+                          ? t('Update Pickup Step', 'পিকআপের ধাপ আপডেট করুন')
+                          : t('Update Delivery Step', 'ডেলিভারির ধাপ আপডেট করুন')}
+                      </span>
 
                       {isPickupStop ? (
                         <div className="grid grid-cols-3 gap-2">

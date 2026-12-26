@@ -19,6 +19,7 @@ import {
   buildGoogleMapsNavigationUrl,
   formatRouteDuration,
 } from '../../utils/googleMapsLinks';
+import { toBengaliNumerals } from '../../utils/currency';
 
 export interface RouteStopPoint {
   lat?: number;
@@ -39,6 +40,7 @@ export interface OrderRouteMapProps {
   pickup?: RouteStopPoint | null;
   delivery?: RouteStopPoint | null;
   defaultLeg?: 'both' | 'pickup' | 'delivery';
+  singleLegOnly?: boolean;
   heightClass?: string;
   compact?: boolean;
   isBn?: boolean;
@@ -68,6 +70,8 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
   workshop,
   pickup,
   delivery,
+  defaultLeg = 'both',
+  singleLegOnly = false,
   compact = false,
   isBn = false,
 }) => {
@@ -80,12 +84,23 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
       ? workshop.radiusKm
       : DEFAULT_SERVICE_RADIUS_KM;
 
-  const pickupHasPin = hasValidPoint(pickup);
-  const deliveryHasPin = hasValidPoint(delivery);
-  const sameLocation = isSamePoint(pickup, delivery);
+  const fmtDigits = (val: string) => (isBn ? toBengaliNumerals(val) : val);
 
-  const pickupRoute = pickup?.routeSummary || null;
-  const deliveryRoute = delivery?.routeSummary || null;
+  const pickupHasData = Boolean(
+    pickup && (hasValidPoint(pickup) || pickup.formattedAddress || pickup.streetAddress)
+  );
+  const deliveryHasData = Boolean(
+    delivery && (hasValidPoint(delivery) || delivery.formattedAddress || delivery.streetAddress)
+  );
+  const sameLocation = !singleLegOnly && isSamePoint(pickup, delivery);
+
+  const showPickup = singleLegOnly
+    ? defaultLeg !== 'delivery' && pickupHasData
+    : pickupHasData;
+
+  const showDelivery = singleLegOnly
+    ? defaultLeg === 'delivery' && deliveryHasData
+    : deliveryHasData && !sameLocation;
 
   const pickupZoneEval = useMemo(
     () => evaluateStoreFreeZone(pickup?.lat, pickup?.lng, workshopLat, workshopLng, radiusKm),
@@ -97,207 +112,167 @@ export const OrderRouteMap: React.FC<OrderRouteMapProps> = ({
     [delivery?.lat, delivery?.lng, workshopLat, workshopLng, radiusKm]
   );
 
-  const pickupNavUrl = buildGoogleMapsNavigationUrl({
-    lat: pickup?.lat,
-    lng: pickup?.lng,
-    address: pickup?.formattedAddress || pickup?.streetAddress,
-  });
-  const pickupWorkshopNavUrl = buildGoogleMapsNavigationUrl(
-    {
-      lat: pickup?.lat,
-      lng: pickup?.lng,
-      address: pickup?.formattedAddress || pickup?.streetAddress,
-    },
-    { lat: workshopLat, lng: workshopLng }
-  );
+  const renderLegRow = (
+    kind: 'pickup' | 'delivery',
+    stop: RouteStopPoint,
+    zoneEval: ReturnType<typeof evaluateStoreFreeZone>
+  ) => {
+    const hasPin = hasValidPoint(stop);
+    const route = stop.routeSummary || null;
+    const directNavUrl = buildGoogleMapsNavigationUrl({
+      lat: stop.lat,
+      lng: stop.lng,
+      address: stop.formattedAddress || stop.streetAddress,
+    });
+    const workshopNavUrl = buildGoogleMapsNavigationUrl(
+      {
+        lat: stop.lat,
+        lng: stop.lng,
+        address: stop.formattedAddress || stop.streetAddress,
+      },
+      { lat: workshopLat, lng: workshopLng }
+    );
 
-  const deliveryNavUrl = buildGoogleMapsNavigationUrl({
-    lat: delivery?.lat,
-    lng: delivery?.lng,
-    address: delivery?.formattedAddress || delivery?.streetAddress,
-  });
-  const deliveryWorkshopNavUrl = buildGoogleMapsNavigationUrl(
-    {
-      lat: delivery?.lat,
-      lng: delivery?.lng,
-      address: delivery?.formattedAddress || delivery?.streetAddress,
-    },
-    { lat: workshopLat, lng: workshopLng }
-  );
+    const legHeading = sameLocation
+      ? isBn
+        ? 'পিকআপ ও ডেলিভারি ঠিকানা'
+        : 'Pickup & Delivery Address'
+      : kind === 'pickup'
+      ? isBn
+        ? 'পিকআপ ঠিকানা'
+        : 'Pickup Address'
+      : isBn
+      ? 'ডেলিভারি ঠিকানা'
+      : 'Delivery Address';
 
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-50/90 border-b border-slate-200">
-        <div className="flex items-center gap-2 min-w-0">
-          <RouteIcon className="w-4 h-4 text-slate-700 shrink-0" />
-          <span className="text-xs font-bold text-slate-800 truncate">
-            {isBn ? 'গুগল ম্যাপস নেভিগেশন' : 'Google Maps Navigation'}
+    const primaryAddress =
+      stop.streetAddress || stop.formattedAddress || (isBn ? 'চট্টগ্রাম' : 'Chattogram');
+    const secondaryAddress =
+      stop.formattedAddress && stop.formattedAddress !== primaryAddress ? stop.formattedAddress : '';
+
+    return (
+      <div key={kind} className={compact ? 'p-3.5 space-y-2.5 bg-[#FCFBF8]' : 'p-4 space-y-3 bg-[#FCFBF8]'}>
+        {/* Quiet unboxed metadata line */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A]">
+            <MapPin
+              className={`w-3.5 h-3.5 shrink-0 ${
+                kind === 'pickup' ? 'text-blue-700' : 'text-emerald-700'
+              }`}
+            />
+            <span>{legHeading}</span>
           </span>
+
+          {route ? (
+            <>
+              <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+              <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#334155]">
+                <span>{fmtDigits(route.distanceKm.toFixed(1))} {isBn ? 'কিমি' : 'km'}</span>
+                <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                <Clock className="w-3 h-3 text-[#64748B]" />
+                <span>{formatRouteDuration(route.durationMinutes, isBn)}</span>
+              </span>
+            </>
+          ) : zoneEval.distanceKm !== undefined ? (
+            <>
+              <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+              <span className="font-mono tabular-nums font-semibold text-[#475569]">
+                {fmtDigits(zoneEval.distanceKm.toFixed(1))} {isBn ? 'কিমি (সরাসরি)' : 'km direct'}
+              </span>
+            </>
+          ) : null}
+
+          {zoneEval.hasCoordinates && (
+            <>
+              <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+              <span
+                className={`inline-flex items-center gap-1 font-semibold ${
+                  zoneEval.isInsideFreeZone ? 'text-emerald-700' : 'text-amber-700'
+                }`}
+              >
+                {zoneEval.isInsideFreeZone ? (
+                  <>
+                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                    <span>{isBn ? 'ফ্রি জোন' : 'Free Zone'}</span>
+                  </>
+                ) : (
+                  <>
+                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                    <span>{isBn ? 'জোনের বাইরে' : 'Outside Free Zone'}</span>
+                  </>
+                )}
+              </span>
+            </>
+          )}
+        </div>
+
+        {/* Address details */}
+        <div className="space-y-0.5">
+          <p className="text-sm font-bold text-[#0F172A] leading-snug break-words">
+            {primaryAddress}
+          </p>
+          {secondaryAddress && (
+            <p className="text-xs text-[#475569] leading-relaxed break-words">
+              {secondaryAddress}
+            </p>
+          )}
+          {hasPin && (
+            <p className="text-[11px] text-[#64748B] font-mono tabular-nums pt-0.5">
+              {stop.lat.toFixed(5)}, {stop.lng.toFixed(5)}
+            </p>
+          )}
+        </div>
+
+        {/* Single pair of Free Google Maps navigation links */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+          <a
+            href={directNavUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold text-xs transition-colors"
+          >
+            <Navigation className="w-3.5 h-3.5 shrink-0" />
+            <span>{isBn ? 'গুগল ম্যাপস নেভিগেশন' : 'Navigate'}</span>
+          </a>
+          <a
+            href={workshopNavUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={isBn ? 'ওয়ার্কশপ থেকে রুট দেখুন' : 'View route from Workshop in Google Maps'}
+            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] font-semibold text-xs transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+            <span>{isBn ? 'ওয়ার্কশপ থেকে রুট' : 'Workshop Route'}</span>
+          </a>
         </div>
       </div>
+    );
+  };
 
-      {/* Leg Metrics & One-Tap Free Google Maps Navigation Links */}
-      <div className={`divide-y divide-slate-100 ${compact ? 'text-xs' : 'text-xs'}`}>
-        {pickup && (pickupHasPin || pickup.formattedAddress || pickup.streetAddress) && (
-          <div className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
-                  <MapPin className="w-3 h-3" />
-                  {sameLocation
-                    ? isBn
-                      ? 'পিকআপ ও ডেলিভারি'
-                      : 'Pickup & Delivery'
-                    : isBn
-                    ? 'পিকআপ অবস্থান'
-                    : 'Workshop → Pickup'}
-                </span>
-
-                {pickupRoute ? (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold tabular-nums text-xs">
-                    <RouteIcon className="w-3 h-3 text-emerald-700" />
-                    {pickupRoute.distanceKm.toFixed(1)} km
-                    <span className="text-slate-400">·</span>
-                    <Clock className="w-3 h-3 text-slate-600" />
-                    {formatRouteDuration(pickupRoute.durationMinutes, isBn)}
-                  </span>
-                ) : pickupZoneEval.distanceKm !== undefined ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold tabular-nums text-xs">
-                    {pickupZoneEval.distanceKm.toFixed(2)} km {isBn ? '(সরাসরি)' : 'direct'}
-                  </span>
-                ) : null}
-
-                {pickupZoneEval.hasCoordinates && (
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold border ${
-                      pickupZoneEval.isInsideFreeZone
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-rose-50 text-rose-700 border-rose-200'
-                    }`}
-                  >
-                    {pickupZoneEval.isInsideFreeZone ? (
-                      <>
-                        <CheckCircle2 className="w-3 h-3" />
-                        {isBn ? 'ফ্রি জোনের ভেতরে' : 'Green Free Zone'}
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle className="w-3 h-3" />
-                        {isBn ? 'ফ্রি জোনের বাইরে' : 'Outside Free Zone'}
-                      </>
-                    )}
-                  </span>
-                )}
-              </div>
-
-              <p className="text-slate-700 font-medium break-words">
-                {pickup.formattedAddress || pickup.streetAddress}
-              </p>
-              {pickupHasPin && (
-                <p className="text-xs text-slate-400 font-mono tabular-nums">
-                  {pickup.lat.toFixed(5)}, {pickup.lng.toFixed(5)}
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              <a
-                href={pickupNavUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors"
-              >
-                <Navigation className="w-3.5 h-3.5" />
-                {isBn ? 'গুগল ম্যাপস নেভিগেশন' : 'Navigate'}
-              </a>
-              <a
-                href={pickupWorkshopNavUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="View route from Workshop in Google Maps"
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                {isBn ? 'রুট দেখুন' : 'Workshop Route'}
-              </a>
-            </div>
-          </div>
+  return (
+    <div className="rounded-2xl border border-[#DCE0E6] bg-[#F6F4EF] overflow-hidden">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[#F6F4EF] border-b border-[#DCE0E6]">
+        <div className="flex items-center gap-2 min-w-0">
+          <RouteIcon className="w-4 h-4 text-[#1E293B] shrink-0" />
+          <span className="text-xs font-bold text-[#0F172A] truncate">
+            {isBn ? 'রুট ও নেভিগেশন' : 'Route & Navigation'}
+          </span>
+        </div>
+        {workshop?.name && (
+          <span className="text-[11px] font-medium text-[#64748B] truncate">
+            {workshop.name}
+          </span>
         )}
+      </div>
 
-        {delivery && !sameLocation && (deliveryHasPin || delivery.formattedAddress || delivery.streetAddress) && (
-          <div className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-[#2C3A52] border border-slate-300 text-xs font-bold">
-                  <MapPin className="w-3 h-3" />
-                  {isBn ? 'ডেলিভারি অবস্থান' : 'Workshop → Delivery'}
-                </span>
-
-                {deliveryRoute ? (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold tabular-nums text-xs">
-                    <RouteIcon className="w-3 h-3 text-[#2C3A52]" />
-                    {deliveryRoute.distanceKm.toFixed(1)} km
-                    <span className="text-slate-400">·</span>
-                    <Clock className="w-3 h-3 text-slate-600" />
-                    {formatRouteDuration(deliveryRoute.durationMinutes, isBn)}
-                  </span>
-                ) : deliveryZoneEval.distanceKm !== undefined ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold tabular-nums text-xs">
-                    {deliveryZoneEval.distanceKm.toFixed(2)} km {isBn ? '(সরাসরি)' : 'direct'}
-                  </span>
-                ) : null}
-
-                {deliveryZoneEval.hasCoordinates && (
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold border ${
-                      deliveryZoneEval.isInsideFreeZone
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-slate-100 text-slate-700 border-slate-200'
-                    }`}
-                  >
-                    {deliveryZoneEval.isInsideFreeZone
-                      ? isBn
-                        ? 'ফ্রি জোনের ভেতরে'
-                        : 'Green Free Zone'
-                      : isBn
-                      ? 'জোনের বাইরে (ডেলিভারি)'
-                      : 'Outside Free Zone'}
-                  </span>
-                )}
-              </div>
-
-              <p className="text-slate-700 font-medium break-words">
-                {delivery.formattedAddress || delivery.streetAddress}
-              </p>
-              {deliveryHasPin && (
-                <p className="text-xs text-slate-400 font-mono tabular-nums">
-                  {delivery.lat.toFixed(5)}, {delivery.lng.toFixed(5)}
-                </p>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              <a
-                href={deliveryNavUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#2C3A52] hover:bg-slate-900 text-white font-bold text-xs transition-colors"
-              >
-                <Navigation className="w-3.5 h-3.5" />
-                {isBn ? 'গুগল ম্যাপস নেভিগেশন' : 'Navigate'}
-              </a>
-              <a
-                href={deliveryWorkshopNavUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="View route from Workshop in Google Maps"
-                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                {isBn ? 'রুট দেখুন' : 'Workshop Route'}
-              </a>
-            </div>
+      {/* Active Leg Row(s) */}
+      <div className="divide-y divide-[#DCE0E6]">
+        {showPickup && pickup && renderLegRow('pickup', pickup, pickupZoneEval)}
+        {showDelivery && delivery && renderLegRow('delivery', delivery, deliveryZoneEval)}
+        {!showPickup && !showDelivery && (
+          <div className="p-4 bg-[#FCFBF8] text-xs text-[#64748B]">
+            {isBn ? 'এই স্টপের ঠিকানা পাওয়া যায়নি।' : 'No route address available for this stop.'}
           </div>
         )}
       </div>

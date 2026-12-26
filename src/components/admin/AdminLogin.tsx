@@ -72,9 +72,15 @@ export const AdminLogin: React.FC = () => {
         </div>
 
         <div className="flex justify-center">
-          <div className="w-14 h-14 rounded-2xl bg-[#1E293B] border border-[#0F172A] flex items-center justify-center text-[#FCFBF8] shadow-sm">
+          <button
+            type="button"
+            onClick={() => navigate('/staff')}
+            aria-label={t('Open Staff Portal', 'স্টাফ পোর্টালে যান')}
+            title={t('Staff Portal', 'স্টাফ পোর্টাল')}
+            className="w-14 h-14 rounded-2xl bg-[#1E293B] hover:bg-[#0F172A] active:scale-95 border border-[#0F172A] flex items-center justify-center text-[#FCFBF8] shadow-sm cursor-pointer transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E293B] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F4F1EA]"
+          >
             <Scissors className="w-7 h-7" />
-          </div>
+          </button>
         </div>
 
         <h1 className="mt-4 text-center text-2xl sm:text-3xl font-bold tracking-tight font-serif-title text-[#0F172A]">

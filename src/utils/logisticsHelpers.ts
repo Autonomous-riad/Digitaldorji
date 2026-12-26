@@ -181,3 +181,118 @@ export function buildRiderWhatsAppUrl(params: {
 
   return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
 }
+
+export interface DeliveryParcelLineItem {
+  nameEn: string;
+  nameBn: string;
+  quantity: number;
+  detailEn?: string;
+  detailBn?: string;
+}
+
+export interface DeliveryParcelSummary {
+  isReadyMade: boolean;
+  categoryEn: string;
+  categoryBn: string;
+  items: DeliveryParcelLineItem[];
+  totalPieces: number;
+}
+
+/**
+ * Extracts normalized garment / Ready-Made parcel line items and total piece count
+ * for rider delivery handoff verification and cash confirmation modals.
+ */
+export function extractDeliveryParcelSummary(order: any): DeliveryParcelSummary {
+  if (!order) {
+    return {
+      isReadyMade: false,
+      categoryEn: 'Bespoke Tailoring',
+      categoryBn: 'কাস্টম টেইলারিং',
+      items: [],
+      totalPieces: 1,
+    };
+  }
+
+  const isReadyMade = Boolean(
+    order.isReadyMade ||
+      String(order.orderType || '').toLowerCase() === 'ready_made' ||
+      (Array.isArray(order.items) && order.items.length > 0 && order.items[0]?.product_name_en)
+  );
+
+  if (isReadyMade) {
+    const rawItems: any[] = Array.isArray(order.items) ? order.items : [];
+    const items: DeliveryParcelLineItem[] =
+      rawItems.length > 0
+        ? rawItems.map((it) => {
+            const qty = Math.max(1, Number(it?.quantity) || 1);
+            const variantParts = [
+              it?.selected_size || it?.size,
+              it?.selected_color || it?.color,
+            ].filter(Boolean);
+            const variantStr = variantParts.length > 0 ? variantParts.join(' · ') : undefined;
+            return {
+              nameEn: String(it?.product_name_en || it?.nameEn || it?.name || 'Ready-Made Item'),
+              nameBn: String(it?.product_name_bn || it?.nameBn || it?.product_name_en || 'রেডিমেড পোশাক'),
+              quantity: qty,
+              detailEn: variantStr,
+              detailBn: variantStr,
+            };
+          })
+        : [
+            {
+              nameEn: String(order.garment?.nameEn || 'Ready-Made Clothing'),
+              nameBn: String(order.garment?.nameBn || order.garment?.nameEn || 'রেডিমেড পোশাক'),
+              quantity: Math.max(1, Number(order.totalPieces || order.quantity) || 1),
+            },
+          ];
+
+    const totalPieces = items.reduce((sum, item) => sum + item.quantity, 0);
+    return {
+      isReadyMade: true,
+      categoryEn: 'Ready-Made Order',
+      categoryBn: 'রেডিমেড অর্ডার',
+      items,
+      totalPieces,
+    };
+  }
+
+  const qty = Math.max(1, Number(order.quantity || order.garmentQuantity) || 1);
+  const nameEn = String(
+    order.garment?.nameEn || order.garmentName || order.garmentType || 'Custom Garment'
+  );
+  const nameBn = String(
+    order.garment?.nameBn || order.garment?.nameEn || order.garmentName || 'কাস্টম পোশাক'
+  );
+  const fabricSource = String(
+    order.fabricDetails?.fabricSource || order.fabricSource || ''
+  ).toLowerCase();
+  const isShopFabric =
+    fabricSource === 'shop_fabric' ||
+    String(order.orderType || '').toLowerCase() === 'fabric_and_tailoring';
+  const fabricNameEn =
+    order.selectedFabric?.nameEn ||
+    order.fabricDetails?.fabricName ||
+    (isShopFabric ? 'Shop Fabric' : fabricSource === 'own_fabric' ? 'Customer Fabric' : undefined);
+  const fabricNameBn =
+    order.selectedFabric?.nameBn ||
+    order.selectedFabric?.nameEn ||
+    order.fabricDetails?.fabricName ||
+    (isShopFabric ? 'শপের কাপড়' : fabricSource === 'own_fabric' ? 'গ্রাহকের কাপড়' : undefined);
+
+  return {
+    isReadyMade: false,
+    categoryEn: isShopFabric ? 'Fabric + Tailoring' : 'Bespoke Tailoring',
+    categoryBn: isShopFabric ? 'কাপড় + টেইলারিং' : 'কাস্টম টেইলারিং',
+    items: [
+      {
+        nameEn,
+        nameBn,
+        quantity: qty,
+        detailEn: fabricNameEn,
+        detailBn: fabricNameBn,
+      },
+    ],
+    totalPieces: qty,
+  };
+}
+
