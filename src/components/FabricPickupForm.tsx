@@ -152,20 +152,6 @@ export const FabricPickupForm: React.FC = () => {
     return () => registerStepValidator('pickup_details', null);
   }, [registerStepValidator]);
 
-  if (!activeGarment) {
-    return (
-      <div className="text-center py-12 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] max-w-lg mx-auto">
-        <p className="text-sm text-[#434C5E]">{t('Please select a garment first.', 'অনুগ্রহ করে প্রথমে একটি পোশাক বেছে নিন।')}</p>
-        <button
-          onClick={() => setActiveStep('catalog')}
-          className="mt-4 px-5 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-sm font-bold cursor-pointer transition-colors"
-        >
-          {t('Back to Catalog', 'ক্যাটালগে ফিরে যান')}
-        </button>
-      </div>
-    );
-  }
-
   // Filter districts by selected division
   const availableDistricts = useMemo(() => {
     const div = (pickupAddress.division || 'Chattogram').toLowerCase();
@@ -1327,6 +1313,20 @@ export const FabricPickupForm: React.FC = () => {
     }
     return [];
   }, [fabricDetails.fabricPhotos, fabricDetails.fabricPhotoUrl]);
+
+  if (!activeGarment) {
+    return (
+      <div className="text-center py-12 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] max-w-lg mx-auto">
+        <p className="text-sm text-[#434C5E]">{t('Please select a garment first.', 'অনুগ্রহ করে প্রথমে একটি পোশাক বেছে নিন।')}</p>
+        <button
+          onClick={() => setActiveStep('catalog')}
+          className="mt-4 px-5 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-sm font-bold cursor-pointer transition-colors"
+        >
+          {t('Back to Catalog', 'ক্যাটালগে ফিরে যান')}
+        </button>
+      </div>
+    );
+  }
 
   const handleOwnFabricPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);

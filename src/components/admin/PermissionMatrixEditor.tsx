@@ -30,6 +30,7 @@ interface PermissionMatrixEditorProps {
   isSelf: boolean;
   canAssignAdmin: boolean;
   disabled?: boolean;
+  hideRoleTierPicker?: boolean;
 }
 
 const MODULE_DEFINITIONS: {
@@ -121,7 +122,8 @@ export const PermissionMatrixEditor: React.FC<PermissionMatrixEditorProps> = ({
   onModulesChange,
   isSelf,
   canAssignAdmin,
-  disabled = false
+  disabled = false,
+  hideRoleTierPicker = false
 }) => {
   const { t } = useTailor();
 
@@ -214,54 +216,56 @@ export const PermissionMatrixEditor: React.FC<PermissionMatrixEditorProps> = ({
         </div>
       )}
 
-      {/* Role Tier Selection Cards */}
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
-          <span className="text-[#0F172A] font-bold">
-            {t('Role Tier & Base Preset', 'রোল টিয়ার ও মূল টেমপ্লেট')}
-          </span>
-          <span className="text-[11px] text-[#64748B]">
-            {t('Sets default permissions below', 'নিচের ডিফল্ট পারমিশন সেট হবে')}
-          </span>
-        </div>
+      {/* Role Tier Selection Cards (hidden when parent modal already provides Role Presets) */}
+      {!hideRoleTierPicker && (
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-1 mb-2">
+            <span className="text-[#0F172A] font-bold">
+              {t('Role Tier & Base Preset', 'রোল টিয়ার ও মূল টেমপ্লেট')}
+            </span>
+            <span className="text-[11px] text-[#64748B]">
+              {t('Sets default permissions below', 'নিচের ডিফল্ট পারমিশন সেট হবে')}
+            </span>
+          </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {tierCards.map((card) => {
-            const Icon = card.icon;
-            const isSelected = roleTier === card.key;
-            const isDisabled = disabled || isSelf || Boolean(card.locked);
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {tierCards.map((card) => {
+              const Icon = card.icon;
+              const isSelected = roleTier === card.key;
+              const isDisabled = disabled || isSelf || Boolean(card.locked);
 
-            return (
-              <button
-                key={card.key}
-                type="button"
-                disabled={isDisabled}
-                onClick={() => handleSelectTier(card.key)}
-                className={`min-h-[60px] p-3 rounded-xl border text-left transition-colors ${
-                  isSelected
-                    ? 'bg-[#1E293B] border-[#1E293B] text-[#FCFBF8]'
-                    : 'bg-[#F6F4EF] border-[#DCE0E6] hover:bg-[#EFECE6] text-[#0F172A]'
-                } ${isDisabled ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer'}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Icon className={`w-4 h-4 shrink-0 ${isSelected ? 'text-[#FCFBF8]' : 'text-[#1E293B]'}`} />
-                    <span className="font-bold text-xs">{t(card.titleEn, card.titleBn)}</span>
-                  </div>
-                  {isSelected && <Check className="w-4 h-4 text-[#FCFBF8] shrink-0" />}
-                </div>
-                <p
-                  className={`text-[11px] mt-1 leading-snug ${
-                    isSelected ? 'text-[#E2E8F0]' : 'text-[#475569]'
-                  }`}
+              return (
+                <button
+                  key={card.key}
+                  type="button"
+                  disabled={isDisabled}
+                  onClick={() => handleSelectTier(card.key)}
+                  className={`min-h-[60px] p-3 rounded-xl border text-left transition-colors ${
+                    isSelected
+                      ? 'bg-[#1E293B] border-[#1E293B] text-[#FCFBF8]'
+                      : 'bg-[#F6F4EF] border-[#DCE0E6] hover:bg-[#EFECE6] text-[#0F172A]'
+                  } ${isDisabled ? 'opacity-55 cursor-not-allowed' : 'cursor-pointer'}`}
                 >
-                  {t(card.descEn, card.descBn)}
-                </p>
-              </button>
-            );
-          })}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Icon className={`w-4 h-4 shrink-0 ${isSelected ? 'text-[#FCFBF8]' : 'text-[#1E293B]'}`} />
+                      <span className="font-bold text-xs">{t(card.titleEn, card.titleBn)}</span>
+                    </div>
+                    {isSelected && <Check className="w-4 h-4 text-[#FCFBF8] shrink-0" />}
+                  </div>
+                  <p
+                    className={`text-[11px] mt-1 leading-snug ${
+                      isSelected ? 'text-[#E2E8F0]' : 'text-[#475569]'
+                    }`}
+                  >
+                    {t(card.descEn, card.descBn)}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Granular Permission Controls: Mobile Cards (< md) + Desktop Matrix (>= md) */}
       <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] overflow-hidden">

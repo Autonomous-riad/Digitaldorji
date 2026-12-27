@@ -27,11 +27,9 @@ import {
 } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
-import {
-  checkOfflinePinExclusion,
-  sanitizePinQuality,
-} from '../../src/utils/pinReachability';
-import { isMapsFallbackActiveForRequest } from '../lib/mapsQuota';
+import { sanitizePinQuality } from '../../src/utils/pinReachability';
+import { isMapsFallbackActiveForRequest, extractClientIp } from '../lib/mapsQuota';
+import { verifyPinReachabilityOnServer } from './maps';
 import { calculateCartShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 import {
   computeProductCostFields,
@@ -496,7 +494,7 @@ router.get('/coupons/validate', (req: Request, res: Response) => {
 });
 
 // 7. POST /api/ready-made/orders (Place ready-made or unified mixed cart order)
-router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
+router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const {
       customer_name,
@@ -1096,15 +1094,20 @@ router.post('/orders', optionalAuth, (req: AuthenticatedRequest, res: Response) 
         code: 'OUTSIDE_BANGLADESH',
       });
     }
-    const rmPinExclusion = checkOfflinePinExclusion(safeCustomerLat, safeCustomerLng);
-    if (rmPinExclusion) {
+    const rmPinReachability = await verifyPinReachabilityOnServer(safeCustomerLat, safeCustomerLng, {
+      ip: extractClientIp(req),
+    });
+    if (rmPinReachability.status === 'blocked') {
       return res.status(400).json({
         success: false,
-        message: rmPinExclusion.messageEn,
-        messageBn: rmPinExclusion.messageBn,
+        message: rmPinReachability.messageEn,
+        messageBn: rmPinReachability.messageBn,
         code: 'UNDELIVERABLE_LOCATION',
-        zoneNameEn: rmPinExclusion.zoneNameEn,
-        zoneNameBn: rmPinExclusion.zoneNameBn,
+        reasonCode: rmPinReachability.reasonCode,
+        zoneNameEn: rmPinReachability.zoneNameEn,
+        zoneNameBn: rmPinReachability.zoneNameBn,
+        roadSnapDistanceMeters: rmPinReachability.roadSnapDistanceMeters,
+        suggestedRoadPoint: rmPinReachability.suggestedRoadPoint || null,
       });
     }
 

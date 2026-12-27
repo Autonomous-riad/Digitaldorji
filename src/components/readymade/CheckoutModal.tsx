@@ -891,20 +891,6 @@ export const CheckoutModal: React.FC = () => {
     stitchingDays: shopSettings?.standardDays,
   });
 
-  if (!isCheckoutOpen && !completedOrder) return null;
-
-  if (completedOrder) {
-    return (
-      <OrderSuccessModal
-        order={completedOrder}
-        onClose={() => {
-          setCompletedOrder(null);
-          setIsCheckoutOpen(false);
-        }}
-      />
-    );
-  }
-
   // Delivery zone check for own-fabric/sample pickup eligibility
   const deliveryZoneCheck = validatePickupEligibility({
     district,
@@ -957,13 +943,15 @@ export const CheckoutModal: React.FC = () => {
 
   // Auto-switch from COD to online payment whenever district disallows COD or any division advance rule is active
   useEffect(() => {
+    if (!isCheckoutOpen || completedOrder) return;
     if ((!isCodAllowed || advanceCalc.advanceRequired) && paymentMethod === 'cod') {
       setPaymentMethod('bkash');
     }
-  }, [isCodAllowed, advanceCalc.advanceRequired, paymentMethod]);
+  }, [isCheckoutOpen, completedOrder, isCodAllowed, advanceCalc.advanceRequired, paymentMethod]);
 
   // Force 100% online plan when COD is disabled in the selected district or advance covers 100% of grandTotal
   useEffect(() => {
+    if (!isCheckoutOpen || completedOrder) return;
     if (
       advanceCalc.advanceRequired &&
       !advanceCalc.canUseAdvancePlusCod &&
@@ -971,7 +959,21 @@ export const CheckoutModal: React.FC = () => {
     ) {
       setPaymentPlan('full_online');
     }
-  }, [advanceCalc.advanceRequired, advanceCalc.canUseAdvancePlusCod, paymentPlan]);
+  }, [isCheckoutOpen, completedOrder, advanceCalc.advanceRequired, advanceCalc.canUseAdvancePlusCod, paymentPlan]);
+
+  if (!isCheckoutOpen && !completedOrder) return null;
+
+  if (completedOrder) {
+    return (
+      <OrderSuccessModal
+        order={completedOrder}
+        onClose={() => {
+          setCompletedOrder(null);
+          setIsCheckoutOpen(false);
+        }}
+      />
+    );
+  }
   const effectiveAdvanceOption: 'advance' | 'full' = advanceCalc.advanceRequired
     ? advanceCalc.canUseAdvancePlusCod && paymentPlan === 'advance_cod'
       ? 'advance'

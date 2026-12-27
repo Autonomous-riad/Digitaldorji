@@ -27,6 +27,7 @@ import {
   DEFAULT_SHOP_LAT,
   DEFAULT_SHOP_LNG,
   DEFAULT_SERVICE_RADIUS_KM,
+  calculateHaversineDistanceKm,
   evaluateAdminServiceArea,
   isChattogramDistrictValue,
 } from '../../utils/geoDistance';
@@ -51,8 +52,12 @@ import { mapsApi } from '../../services/api';
 import {
   PinQuality,
   PinReachabilityAssessment,
+  ROAD_HARD_BLOCK_METERS,
   checkOfflinePinExclusion,
   combinePinReachability,
+  isUndeliverablePlaceSelection,
+  pickNearestRoadProbeOrigin,
+  sanitizeSuggestedRoadPoint,
 } from '../../utils/pinReachability';
 
 interface ReverseGeocodeResult {
@@ -62,7 +67,11 @@ interface ReverseGeocodeResult {
   thana?: string;
   locality?: string;
   formattedAddress?: string;
+  allFormattedAddresses?: string[];
   primaryTypes?: string[];
+  allTypes?: string[];
+  hasVerifiedStreetResult?: boolean;
+  nearestGeocodeRoadPoint?: { lat: number; lng: number } | null;
   locationType?: string;
   zeroResults?: boolean;
   upstreamStatus?: string;
@@ -76,36 +85,212 @@ const sessionReverseGeocodeCache = new Map<
 >();
 let reverseGeocodeProxyDisabledForSession = false;
 
-const HIGH_PRECISION_GEOCODE_TYPES = new Set([
+// Strictly real street / building address types — NEVER plus_code, sublocality, or neighborhood,
+// because Google returns plus_code / sublocality even in the middle of rivers, lakes, and hills.
+const VERIFIED_STREET_GEOCODE_TYPES = new Set([
   'street_address',
   'premise',
   'subpremise',
   'route',
   'intersection',
-  'point_of_interest',
-  'establishment',
-  'neighborhood',
-  'sublocality',
-  'sublocality_level_1',
-  'sublocality_level_2',
-  'plus_code',
 ]);
 
 function isHighPrecisionStreetGeocode(geo: ReverseGeocodeResult | null | undefined): boolean {
   if (!geo || geo.zeroResults) return false;
+  if (typeof geo.hasVerifiedStreetResult === 'boolean') {
+    return geo.hasVerifiedStreetResult;
+  }
   const locType = String(geo.locationType || '').toUpperCase();
-  if (locType === 'ROOFTOP' || locType === 'RANGE_INTERPOLATED') return true;
-  const types = Array.isArray(geo.primaryTypes) ? geo.primaryTypes : [];
-  return types.some((tp) => HIGH_PRECISION_GEOCODE_TYPES.has(String(tp || '').toLowerCase()));
+  const types = Array.isArray(geo.primaryTypes)
+    ? geo.primaryTypes.map((tp) => String(tp || '').toLowerCase())
+    : [];
+  const hasStreetType = types.some((tp) => VERIFIED_STREET_GEOCODE_TYPES.has(tp));
+  if (!hasStreetType) return false;
+  return (
+    locType === 'ROOFTOP' ||
+    locType === 'RANGE_INTERPOLATED' ||
+    (locType === 'GEOMETRIC_CENTER' && types.includes('route'))
+  );
+}
+
+function extractLatLngCoords(loc: any): { lat: number; lng: number } | null {
+  if (!loc) return null;
+  const lat = typeof loc.lat === 'function' ? Number(loc.lat()) : Number(loc.lat);
+  const lng = typeof loc.lng === 'function' ? Number(loc.lng()) : Number(loc.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+}
+
+/**
+ * Runs the official, non-deprecated Maps JS Geocoder (`geocoding` library) in the browser
+ * whenever the backend reverse-geocode proxy has no server key configured.
+ * Strictly requires verified street/premise results to be within <= ROAD_HARD_BLOCK_METERS (100m)
+ * of the pin so a river/hill pin cannot falsely inherit a distant road's geocode.
+ */
+async function runBrowserReverseGeocode(
+  lat: number,
+  lng: number,
+  geocodingLib?: google.maps.GeocodingLibrary | null
+): Promise<ReverseGeocodeResult | null> {
+  if (isMapsQuotaExceededInSession()) return null;
+
+  const GeocoderCtor =
+    geocodingLib?.Geocoder ||
+    (typeof window !== 'undefined' ? (window as any)?.google?.maps?.Geocoder : null);
+  if (!GeocoderCtor) return null;
+
+  try {
+    const geocoder = new GeocoderCtor();
+    const response = await Promise.race([
+      geocoder.geocode({ location: { lat, lng } }),
+      new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2800)),
+    ]);
+    if (!response) return null;
+
+    const rawResults = Array.isArray(response.results) ? response.results : [];
+    if (rawResults.length === 0) {
+      return {
+        zeroResults: true,
+        upstreamStatus: 'ZERO_RESULTS',
+        hasVerifiedStreetResult: false,
+      };
+    }
+
+    const topResults = rawResults.slice(0, 5);
+    const primary = topResults[0];
+    const primaryTypes = Array.isArray(primary?.types)
+      ? primary.types.map((tp: string) => String(tp || '').toLowerCase())
+      : [];
+    const allTypesSet = new Set<string>();
+    const allFormattedAddresses: string[] = [];
+    for (const r of topResults) {
+      if (Array.isArray(r?.types)) {
+        for (const tp of r.types) {
+          if (tp) allTypesSet.add(String(tp).toLowerCase());
+        }
+      }
+      if (typeof r?.formatted_address === 'string' && r.formatted_address.trim()) {
+        allFormattedAddresses.push(r.formatted_address.trim());
+      }
+    }
+
+    let hasVerifiedStreetResult = false;
+    let nearestGeocodeRoadPoint: { lat: number; lng: number } | null = null;
+
+    for (let i = 0; i < Math.min(topResults.length, 4); i++) {
+      const r = topResults[i];
+      const rTypes = Array.isArray(r?.types)
+        ? r.types.map((tp: string) => String(tp || '').toLowerCase())
+        : [];
+      const rLocType = String(r?.geometry?.location_type || '').toUpperCase();
+      const isStreetType = rTypes.some((tp) => VERIFIED_STREET_GEOCODE_TYPES.has(tp));
+      const isPrecise =
+        rLocType === 'ROOFTOP' ||
+        rLocType === 'RANGE_INTERPOLATED' ||
+        (rLocType === 'GEOMETRIC_CENTER' && rTypes.includes('route'));
+
+      if (isStreetType) {
+        const resultCoords = extractLatLngCoords(r?.geometry?.location);
+        if (resultCoords) {
+          const distMeters = Math.round(
+            calculateHaversineDistanceKm(lat, lng, resultCoords.lat, resultCoords.lng) * 1000
+          );
+          if (i < 3 && isPrecise && distMeters <= ROAD_HARD_BLOCK_METERS) {
+            hasVerifiedStreetResult = true;
+          }
+          if (!nearestGeocodeRoadPoint) {
+            const safePoint = sanitizeSuggestedRoadPoint(resultCoords);
+            if (safePoint) {
+              nearestGeocodeRoadPoint = safePoint;
+            }
+          }
+        }
+      }
+    }
+
+    const combinedComponents: AddressComponentLike[] = [];
+    let countryCode: string | undefined;
+    let division: string | undefined;
+    let district: string | undefined;
+    let thana: string | undefined;
+    let locality: string | undefined;
+
+    for (const r of topResults) {
+      if (!Array.isArray(r?.address_components)) continue;
+      for (const comp of r.address_components) {
+        const types = Array.isArray(comp?.types) ? comp.types : [];
+        const longName = comp?.long_name || '';
+        const shortName = comp?.short_name || '';
+        if (r === primary) {
+          combinedComponents.push({
+            long_name: longName,
+            short_name: shortName,
+            longText: longName,
+            shortText: shortName,
+            types,
+          });
+        }
+        if (!countryCode && types.includes('country')) countryCode = shortName || longName;
+        if (!division && types.includes('administrative_area_level_1')) division = longName;
+        if (!district && types.includes('administrative_area_level_2')) district = longName;
+        if (!thana && types.includes('administrative_area_level_3')) thana = longName;
+        if (
+          !locality &&
+          (types.includes('sublocality_level_1') ||
+            types.includes('sublocality') ||
+            types.includes('locality') ||
+            types.includes('neighborhood'))
+        ) {
+          locality = longName;
+        }
+      }
+    }
+
+    return {
+      countryCode,
+      division,
+      district,
+      thana,
+      locality,
+      formattedAddress: primary?.formatted_address || allFormattedAddresses[0] || undefined,
+      allFormattedAddresses,
+      primaryTypes,
+      allTypes: Array.from(allTypesSet),
+      hasVerifiedStreetResult,
+      nearestGeocodeRoadPoint,
+      locationType: String(primary?.geometry?.location_type || '').toUpperCase() || undefined,
+      zeroResults: false,
+      upstreamStatus: 'OK',
+      addressComponents: combinedComponents,
+    };
+  } catch (err: any) {
+    const code = String(err?.code || err?.message || err || '').toUpperCase();
+    if (code.includes('ZERO_RESULTS')) {
+      return {
+        zeroResults: true,
+        upstreamStatus: 'ZERO_RESULTS',
+        hasVerifiedStreetResult: false,
+      };
+    }
+    if (
+      code.includes('OVER_QUERY_LIMIT') ||
+      code.includes('RESOURCE_EXHAUSTED') ||
+      code.includes('OVER_DAILY_LIMIT')
+    ) {
+      markMapsQuotaExceededInSession({ quotaReason: 'GEOCODE_QUOTA_EXCEEDED' });
+    }
+    return null;
+  }
 }
 
 async function fetchReverseGeocodeOnce(
   lat: number,
   lng: number,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  geocodingLib?: google.maps.GeocodingLibrary | null
 ): Promise<ReverseGeocodeResult | null> {
   if (externalSignal?.aborted) return null;
-  if (reverseGeocodeProxyDisabledForSession || isMapsQuotaExceededInSession()) {
+  if (isMapsQuotaExceededInSession()) {
     return null;
   }
 
@@ -115,57 +300,71 @@ async function fetchReverseGeocodeOnce(
     return cached.result;
   }
 
-  const controller = new AbortController();
-  const handleExternalAbort = () => controller.abort();
-  externalSignal?.addEventListener('abort', handleExternalAbort, { once: true });
-  const timeout = window.setTimeout(() => controller.abort(), 2500);
-  try {
-    const res = await fetch('/api/maps/reverse-geocode', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lat, lng }),
-      signal: controller.signal,
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.quotaExceeded) {
-      markMapsQuotaExceededInSession({
-        quotaReason: data.quotaReason,
-        resetsAtBst: data.resetsAtBst,
+  if (!reverseGeocodeProxyDisabledForSession) {
+    const controller = new AbortController();
+    const handleExternalAbort = () => controller.abort();
+    externalSignal?.addEventListener('abort', handleExternalAbort, { once: true });
+    const timeout = window.setTimeout(() => controller.abort(), 2500);
+    try {
+      const res = await fetch('/api/maps/reverse-geocode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lat, lng }),
+        signal: controller.signal,
       });
-      return null;
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.quotaExceeded) {
+          markMapsQuotaExceededInSession({
+            quotaReason: data.quotaReason,
+            resetsAtBst: data.resetsAtBst,
+          });
+          return null;
+        }
+        if (data?.available === false && data?.reason === 'SERVER_KEY_MISSING') {
+          reverseGeocodeProxyDisabledForSession = true;
+        } else if (data?.available && data?.geocode) {
+          const parsed: ReverseGeocodeResult = {
+            ...data.geocode,
+            zeroResults: Boolean(data.zeroResults || data.geocode.zeroResults),
+            upstreamStatus: data.upstreamStatus || data.geocode.upstreamStatus,
+          };
+          sessionReverseGeocodeCache.set(cacheKey, {
+            result: parsed,
+            expiresAt: Date.now() + REVERSE_GEO_CACHE_TTL_MS,
+          });
+          return parsed;
+        }
+      }
+    } catch {
+      // Fall through to browser Geocoder below if not aborted
+    } finally {
+      window.clearTimeout(timeout);
+      externalSignal?.removeEventListener('abort', handleExternalAbort);
     }
-    if (data?.available === false && data?.reason === 'SERVER_KEY_MISSING') {
-      reverseGeocodeProxyDisabledForSession = true;
-      return null;
-    }
-    if (data?.available && data?.geocode) {
-      const parsed: ReverseGeocodeResult = {
-        ...data.geocode,
-        zeroResults: Boolean(data.zeroResults || data.geocode.zeroResults),
-        upstreamStatus: data.upstreamStatus || data.geocode.upstreamStatus,
-      };
-      sessionReverseGeocodeCache.set(cacheKey, {
-        result: parsed,
-        expiresAt: Date.now() + REVERSE_GEO_CACHE_TTL_MS,
-      });
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  } finally {
-    window.clearTimeout(timeout);
-    externalSignal?.removeEventListener('abort', handleExternalAbort);
   }
+
+  if (externalSignal?.aborted || isMapsQuotaExceededInSession()) {
+    return null;
+  }
+
+  const browserParsed = await runBrowserReverseGeocode(lat, lng, geocodingLib);
+  if (browserParsed) {
+    sessionReverseGeocodeCache.set(cacheKey, {
+      result: browserParsed,
+      expiresAt: Date.now() + REVERSE_GEO_CACHE_TTL_MS,
+    });
+  }
+  return browserParsed;
 }
 
 const GOOGLE_MAPS_API_KEY = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || '';
-const STORE_MAP_LIBRARIES: ('places' | 'routes' | 'geometry' | 'marker')[] = [
+const STORE_MAP_LIBRARIES: ('places' | 'routes' | 'geometry' | 'marker' | 'geocoding')[] = [
   'places',
   'routes',
   'geometry',
   'marker',
+  'geocoding',
 ];
 
 export type LocationSelectionSource =
@@ -471,7 +670,8 @@ const PlacesAutocompleteControl: React.FC<{
     lng: number,
     formattedAddress?: string,
     displayName?: string,
-    addressComponents?: AddressComponentLike[]
+    addressComponents?: AddressComponentLike[],
+    placeTypes?: string[]
   ) => void;
 }> = ({ placeholder, t, onPlaceChosen }) => {
   const placesLib = useMapsLibrary('places');
@@ -522,7 +722,7 @@ const PlacesAutocompleteControl: React.FC<{
         if (!prediction || typeof prediction.toPlace !== 'function') return;
         const place = prediction.toPlace();
         await place.fetchFields({
-          fields: ['location', 'displayName', 'formattedAddress', 'addressComponents'],
+          fields: ['location', 'displayName', 'formattedAddress', 'addressComponents', 'types'],
         });
         const loc = place.location;
         if (!loc) return;
@@ -536,12 +736,16 @@ const PlacesAutocompleteControl: React.FC<{
               types: Array.isArray(c?.types) ? c.types : [],
             }))
           : undefined;
+        const placeTypes = Array.isArray(place.types)
+          ? (place.types as any[]).map((tp) => String(tp || '').toLowerCase()).filter(Boolean)
+          : undefined;
         callbackRef.current(
           lat,
           lng,
           place.formattedAddress || undefined,
           place.displayName || undefined,
-          rawComponents
+          rawComponents,
+          placeTypes
         );
       } catch (err: any) {
         const msg = String(err?.message || err || '');
@@ -613,6 +817,7 @@ interface DraftLocationState {
   formattedAddress?: string;
   displayName?: string;
   addressComponents?: AddressComponentLike[];
+  placeTypes?: string[];
 }
 
 const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
@@ -658,10 +863,12 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
 
   const routesLib = useMapsLibrary('routes');
   const geometryLib = useMapsLibrary('geometry');
+  const geocodingLib = useMapsLibrary('geocoding');
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [isResolvingLocation, setIsResolvingLocation] = useState(false);
+  const [isLiveChecking, setIsLiveChecking] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const [confirmedPlaceLabel, setConfirmedPlaceLabel] = useState<string>(selectedFormattedAddress || '');
   const [isPanning, setIsPanning] = useState(false);
@@ -692,10 +899,13 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   const lastExternalFocusSeqRef = useRef<number>(0);
   const pickerSessionRef = useRef<number>(0);
   const confirmAbortRef = useRef<AbortController | null>(null);
+  const liveCheckAbortRef = useRef<AbortController | null>(null);
+  const lastLiveCheckedKeyRef = useRef<string | null>(null);
   const lastVerifiedDraftRef = useRef<{
     key: string;
     reverseGeo: ReverseGeocodeResult | null;
     routeCheck: Awaited<ReturnType<typeof checkPinDrivingReachability>> | null;
+    assessment: PinReachabilityAssessment;
   } | null>(null);
 
   const refreshQuotaStatus = useCallback(() => {
@@ -734,6 +944,8 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       pickerSessionRef.current += 1;
       confirmAbortRef.current?.abort();
       confirmAbortRef.current = null;
+      liveCheckAbortRef.current?.abort();
+      liveCheckAbortRef.current = null;
     };
   }, [refreshQuotaStatus]);
 
@@ -865,11 +1077,204 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
     isDraftAreaDisabled ||
     (blockOutOfZoneConfirm && !draftEvaluation.isInsideFreeZone);
 
+  const hasDraftOfflineExclusion = Boolean(draftOfflineExclusion);
+  const draftLatRounded4 = Number(draftLocation.lat.toFixed(4));
+  const draftLngRounded4 = Number(draftLocation.lng.toFixed(4));
+  const draftLocationMetaRef = useRef({
+    lat: draftLocation.lat,
+    lng: draftLocation.lng,
+    source: draftLocation.source,
+    formattedAddress: draftLocation.formattedAddress,
+    displayName: draftLocation.displayName,
+    placeTypes: draftLocation.placeTypes,
+  });
+  draftLocationMetaRef.current = {
+    lat: draftLocation.lat,
+    lng: draftLocation.lng,
+    source: draftLocation.source,
+    formattedAddress: draftLocation.formattedAddress,
+    displayName: draftLocation.displayName,
+    placeTypes: draftLocation.placeTypes,
+  };
+
+  // Automatic debounced live reachability check right after the map stops moving (450ms settle).
+  // Depends ONLY on primitive coordinates/booleans and stable library references to avoid request loops.
+  useEffect(() => {
+    liveCheckAbortRef.current?.abort();
+    liveCheckAbortRef.current = null;
+
+    if (
+      !isPickerOpen ||
+      isPanning ||
+      isDraftOutsideBangladesh ||
+      hasDraftOfflineExclusion ||
+      isDraftAreaDisabled ||
+      quotaFallbackActive ||
+      isMapsQuotaExceededInSession()
+    ) {
+      setIsLiveChecking(false);
+      return;
+    }
+
+    const coordKey4 = `${draftLatRounded4.toFixed(4)},${draftLngRounded4.toFixed(4)}`;
+    const liveKey = `${coordKey4}|${draftLocation.source}`;
+    if (lastLiveCheckedKeyRef.current === liveKey) {
+      setIsLiveChecking(false);
+      return;
+    }
+
+    const meta = draftLocationMetaRef.current;
+    const cleanLat = Number(meta.lat.toFixed(6));
+    const cleanLng = Number(meta.lng.toFixed(6));
+
+    // Close search-bar natural-feature bypass immediately without wasting an API call
+    if (meta.source === 'place_autocomplete') {
+      const placeBlock = isUndeliverablePlaceSelection({
+        lat: cleanLat,
+        lng: cleanLng,
+        placeTypes: meta.placeTypes,
+        formattedAddress: meta.formattedAddress,
+        displayName: meta.displayName,
+      });
+      if (placeBlock) {
+        lastLiveCheckedKeyRef.current = liveKey;
+        setReachabilityFeedback(placeBlock);
+        setIsLiveChecking(false);
+        return;
+      }
+    }
+
+    // Reuse already-verified result if coordinates match
+    if (lastVerifiedDraftRef.current?.key === coordKey4) {
+      lastLiveCheckedKeyRef.current = liveKey;
+      const prevAssessment = lastVerifiedDraftRef.current.assessment;
+      setReachabilityFeedback(
+        prevAssessment.status === 'blocked' || prevAssessment.status === 'soft_warning'
+          ? { ...prevAssessment, status: 'blocked' }
+          : null
+      );
+      setIsLiveChecking(false);
+      return;
+    }
+
+    const sessionId = pickerSessionRef.current;
+    let cancelled = false;
+    setIsLiveChecking(true);
+
+    const timer = window.setTimeout(async () => {
+      if (cancelled || pickerSessionRef.current !== sessionId) return;
+      const controller = new AbortController();
+      liveCheckAbortRef.current = controller;
+
+      try {
+        const reverseGeo = await fetchReverseGeocodeOnce(
+          cleanLat,
+          cleanLng,
+          controller.signal,
+          geocodingLib
+        );
+        if (cancelled || controller.signal.aborted || pickerSessionRef.current !== sessionId) return;
+
+        let routeCheck: Awaited<ReturnType<typeof checkPinDrivingReachability>> | null = null;
+        const stillAllowed = !quotaFallbackActive && !isMapsQuotaExceededInSession();
+        if (stillAllowed && !isHighPrecisionStreetGeocode(reverseGeo)) {
+          const probeOrigin = pickNearestRoadProbeOrigin(
+            { lat: cleanLat, lng: cleanLng },
+            { lat: safeShopLat, lng: safeShopLng }
+          );
+          const isShopOrigin =
+            Math.abs(probeOrigin.lat - safeShopLat) < 0.0005 &&
+            Math.abs(probeOrigin.lng - safeShopLng) < 0.0005;
+
+          routeCheck = await Promise.race([
+            checkPinDrivingReachability(
+              probeOrigin,
+              { lat: cleanLat, lng: cleanLng },
+              routesLib,
+              geometryLib,
+              { mode: isShopOrigin ? 'delivery_route' : 'reachability_probe' }
+            ),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2800)),
+          ]);
+        }
+
+        if (cancelled || controller.signal.aborted || pickerSessionRef.current !== sessionId) return;
+
+        const quotaNow = quotaFallbackActive || isMapsQuotaExceededInSession();
+        const assessment = combinePinReachability({
+          lat: cleanLat,
+          lng: cleanLng,
+          reverseGeocode: reverseGeo,
+          routeCheck,
+          requireVerifiedRoad: !quotaNow,
+          allowFallbackOnApiUnavailable: quotaNow,
+        });
+
+        lastVerifiedDraftRef.current = {
+          key: coordKey4,
+          reverseGeo,
+          routeCheck,
+          assessment,
+        };
+        lastLiveCheckedKeyRef.current = liveKey;
+
+        if (assessment.status === 'blocked' || assessment.status === 'soft_warning') {
+          setReachabilityFeedback({ ...assessment, status: 'blocked' });
+        } else {
+          setReachabilityFeedback(null);
+          if (reverseGeo?.formattedAddress && !draftLocationMetaRef.current.formattedAddress) {
+            setDraftLocation((prev) =>
+              prev.formattedAddress
+                ? prev
+                : {
+                    ...prev,
+                    formattedAddress: reverseGeo.formattedAddress,
+                  }
+            );
+          }
+        }
+      } finally {
+        if (liveCheckAbortRef.current === controller) {
+          liveCheckAbortRef.current = null;
+        }
+        if (!cancelled && pickerSessionRef.current === sessionId) {
+          setIsLiveChecking(false);
+        }
+      }
+    }, 450);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      liveCheckAbortRef.current?.abort();
+      liveCheckAbortRef.current = null;
+    };
+  }, [
+    isPickerOpen,
+    isPanning,
+    draftLatRounded4,
+    draftLngRounded4,
+    draftLocation.source,
+    isDraftOutsideBangladesh,
+    hasDraftOfflineExclusion,
+    isDraftAreaDisabled,
+    quotaFallbackActive,
+    safeShopLat,
+    safeShopLng,
+    routesLib,
+    geometryLib,
+    geocodingLib,
+  ]);
+
   const closePickerModal = useCallback(() => {
     pickerSessionRef.current += 1;
     confirmAbortRef.current?.abort();
     confirmAbortRef.current = null;
+    liveCheckAbortRef.current?.abort();
+    liveCheckAbortRef.current = null;
+    lastLiveCheckedKeyRef.current = null;
     setIsResolvingLocation(false);
+    setIsLiveChecking(false);
     setIsPanning(false);
     setGpsError(null);
     setReachabilityFeedback(null);
@@ -880,7 +1285,11 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
     pickerSessionRef.current += 1;
     confirmAbortRef.current?.abort();
     confirmAbortRef.current = null;
+    liveCheckAbortRef.current?.abort();
+    liveCheckAbortRef.current = null;
+    lastLiveCheckedKeyRef.current = null;
     setIsResolvingLocation(false);
+    setIsLiveChecking(false);
     setGpsError(null);
     setReachabilityFeedback(null);
     const hasExisting =
@@ -983,8 +1392,48 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
         const cleanLng = Number(pos.coords.longitude.toFixed(6));
 
         if (commitImmediately) {
-          const reverseGeo = await fetchReverseGeocodeOnce(cleanLat, cleanLng);
+          const offlineGpsBlock = restrictToBangladesh
+            ? checkOfflinePinExclusion(cleanLat, cleanLng)
+            : null;
+          if (offlineGpsBlock) {
+            setIsLocatingGps(false);
+            setGpsError(t(offlineGpsBlock.messageEn, offlineGpsBlock.messageBn));
+            return;
+          }
+
+          const reverseGeo = await fetchReverseGeocodeOnce(
+            cleanLat,
+            cleanLng,
+            undefined,
+            geocodingLib
+          );
+          let gpsRouteCheck: Awaited<ReturnType<typeof checkPinDrivingReachability>> | null = null;
+          const canProbeGpsRoad =
+            !quotaFallbackActive &&
+            !isMapsQuotaExceededInSession() &&
+            !isHighPrecisionStreetGeocode(reverseGeo);
+
+          if (canProbeGpsRoad) {
+            const probeOrigin = pickNearestRoadProbeOrigin(
+              { lat: cleanLat, lng: cleanLng },
+              { lat: safeShopLat, lng: safeShopLng }
+            );
+            const isShopOrigin =
+              Math.abs(probeOrigin.lat - safeShopLat) < 0.0005 &&
+              Math.abs(probeOrigin.lng - safeShopLng) < 0.0005;
+            gpsRouteCheck = await Promise.race([
+              checkPinDrivingReachability(
+                probeOrigin,
+                { lat: cleanLat, lng: cleanLng },
+                routesLib,
+                geometryLib,
+                { mode: isShopOrigin ? 'delivery_route' : 'reachability_probe' }
+              ),
+              new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2600)),
+            ]);
+          }
           setIsLocatingGps(false);
+
           const resolvedBD = resolveBangladeshLocationFromPin({
             lat: cleanLat,
             lng: cleanLng,
@@ -1029,12 +1478,16 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
             return;
           }
 
+          const gpsQuotaRestricted = quotaFallbackActive || isMapsQuotaExceededInSession();
           const gpsReachability = combinePinReachability({
             lat: cleanLat,
             lng: cleanLng,
             reverseGeocode: reverseGeo,
+            routeCheck: gpsRouteCheck,
+            requireVerifiedRoad: !gpsQuotaRestricted,
+            allowFallbackOnApiUnavailable: gpsQuotaRestricted,
           });
-          if (gpsReachability.status === 'blocked') {
+          if (gpsReachability.status === 'blocked' || gpsReachability.status === 'soft_warning') {
             setGpsError(t(gpsReachability.messageEn, gpsReachability.messageBn));
             return;
           }
@@ -1064,8 +1517,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
             displayName: resolvedBD.areaName || undefined,
             resolvedBangladeshLocation: resolvedBD,
             pinQuality: gpsReachability.pinQuality,
-            pinWarningNote:
-              gpsReachability.status === 'soft_warning' ? gpsReachability.messageEn : undefined,
+            pinWarningNote: undefined,
           };
           onSelectRef.current(selection);
           if (
@@ -1121,12 +1573,21 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       lng: number,
       formattedAddress?: string,
       displayName?: string,
-      addressComponents?: AddressComponentLike[]
+      addressComponents?: AddressComponentLike[],
+      placeTypes?: string[]
     ) => {
       setGpsError(null);
-      setReachabilityFeedback(null);
+      lastLiveCheckedKeyRef.current = null;
       const cleanLat = Number(lat.toFixed(6));
       const cleanLng = Number(lng.toFixed(6));
+      const placeBlock = isUndeliverablePlaceSelection({
+        lat: cleanLat,
+        lng: cleanLng,
+        placeTypes,
+        formattedAddress,
+        displayName,
+      });
+      setReachabilityFeedback(placeBlock);
       pendingSourceRef.current = 'place_autocomplete';
       setDraftLocation({
         lat: cleanLat,
@@ -1135,6 +1596,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
         formattedAddress,
         displayName,
         addressComponents,
+        placeTypes,
       });
       setPanRequest((prev) => ({
         lat: cleanLat,
@@ -1151,6 +1613,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
     if (!latLng) return;
     setGpsError(null);
     setReachabilityFeedback(null);
+    lastLiveCheckedKeyRef.current = null;
     const cleanLat = Number(latLng.lat.toFixed(6));
     const cleanLng = Number(latLng.lng.toFixed(6));
     pendingSourceRef.current = 'map_click';
@@ -1170,7 +1633,18 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
     (lat: number, lng: number, source: LocationSelectionSource) => {
       const cleanLat = Number(lat.toFixed(6));
       const cleanLng = Number(lng.toFixed(6));
-      setReachabilityFeedback(null);
+      const prevMeta = draftLocationMetaRef.current;
+      const movedMeaningfully =
+        Math.abs(prevMeta.lat - cleanLat) >= 0.00005 ||
+        Math.abs(prevMeta.lng - cleanLng) >= 0.00005;
+
+      if (movedMeaningfully) {
+        lastLiveCheckedKeyRef.current = null;
+        if (source !== 'place_autocomplete') {
+          setReachabilityFeedback(null);
+        }
+      }
+
       setDraftLocation((prev) => {
         if (source === 'place_autocomplete') {
           return {
@@ -1191,22 +1665,110 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   );
 
   const handleSnapToNearestRoad = (point: { lat: number; lng: number }) => {
-    const cleanLat = Number(point.lat.toFixed(6));
-    const cleanLng = Number(point.lng.toFixed(6));
+    const safePoint = sanitizeSuggestedRoadPoint(point);
+    if (!safePoint) {
+      setReachabilityFeedback({
+        status: 'blocked',
+        pinQuality: 'needs_review',
+        reasonCode: 'NO_DRIVABLE_ROUTE',
+        suggestedRoadPoint: null,
+        messageEn:
+          'No reachable street was found immediately next to this water or forest area. Please pan the map to a nearby town or road.',
+        messageBn:
+          'এই নদী বা বনাঞ্চলের ঠিক পাশে পৌঁছানো যায় এমন কোনো রাস্তা পাওয়া যায়নি। অনুগ্রহ করে ম্যাপটি কাছের শহর বা রাস্তার দিকে সরান।',
+      });
+      return;
+    }
     setGpsError(null);
     setReachabilityFeedback(null);
     pendingSourceRef.current = 'map_click';
     setDraftLocation({
-      lat: cleanLat,
-      lng: cleanLng,
+      lat: safePoint.lat,
+      lng: safePoint.lng,
       source: 'map_click',
     });
     setPanRequest((prev) => ({
-      lat: cleanLat,
-      lng: cleanLng,
+      lat: safePoint.lat,
+      lng: safePoint.lng,
       zoom: 17,
       seq: (prev?.seq || 0) + 1,
     }));
+  };
+
+  /**
+   * 1-tap recovery when the user dropped a pin inside an offline-blocked river/lake/forest zone:
+   * probes Routes API once from the nearest district hub / workshop to find the closest real
+   * drivable street outside water/forest zones, then snaps the pin straight onto that road.
+   */
+  const handleFindAndSnapToNearestRoad = async () => {
+    if (isResolvingLocation) return;
+    const cleanLat = Number(draftLocation.lat.toFixed(6));
+    const cleanLng = Number(draftLocation.lng.toFixed(6));
+
+    if (quotaFallbackActive || isMapsQuotaExceededInSession()) {
+      setReachabilityFeedback({
+        status: 'blocked',
+        pinQuality: 'needs_review',
+        reasonCode: 'NO_DRIVABLE_ROUTE',
+        suggestedRoadPoint: null,
+        messageEn:
+          'Please pan the map out of the river or restricted zone onto a nearby named street.',
+        messageBn:
+          'অনুগ্রহ করে ম্যাপটি নদী বা দুর্গম এলাকা থেকে কাছের রাস্তার ওপর সরিয়ে নিন।',
+      });
+      return;
+    }
+
+    const sessionId = pickerSessionRef.current;
+    setIsResolvingLocation(true);
+    try {
+      const probeOrigin = pickNearestRoadProbeOrigin(
+        { lat: cleanLat, lng: cleanLng },
+        { lat: safeShopLat, lng: safeShopLng }
+      );
+      const isShopOrigin =
+        Math.abs(probeOrigin.lat - safeShopLat) < 0.0005 &&
+        Math.abs(probeOrigin.lng - safeShopLng) < 0.0005;
+
+      const probeResult = await Promise.race([
+        checkPinDrivingReachability(
+          probeOrigin,
+          { lat: cleanLat, lng: cleanLng },
+          routesLib,
+          geometryLib,
+          { mode: isShopOrigin ? 'delivery_route' : 'reachability_probe' }
+        ),
+        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2800)),
+      ]);
+
+      if (pickerSessionRef.current !== sessionId) return;
+
+      let snapped = sanitizeSuggestedRoadPoint(probeResult?.snappedRoadEnd || null);
+      if (!snapped) {
+        const geoFallback = await fetchReverseGeocodeOnce(cleanLat, cleanLng, undefined, geocodingLib);
+        if (pickerSessionRef.current !== sessionId) return;
+        snapped = sanitizeSuggestedRoadPoint(geoFallback?.nearestGeocodeRoadPoint || null);
+      }
+
+      if (snapped) {
+        handleSnapToNearestRoad(snapped);
+      } else {
+        setReachabilityFeedback({
+          status: 'blocked',
+          pinQuality: 'needs_review',
+          reasonCode: 'NO_DRIVABLE_ROUTE',
+          suggestedRoadPoint: null,
+          messageEn:
+            'No drivable road was found close to this spot. Please zoom out and pan the pin onto a reachable street.',
+          messageBn:
+            'এই অবস্থানের কাছে কোনো মূল রাস্তা পাওয়া যায়নি। অনুগ্রহ করে ম্যাপ জুম আউট করে কাছের রাস্তার ওপর পিন বসান।',
+        });
+      }
+    } finally {
+      if (pickerSessionRef.current === sessionId) {
+        setIsResolvingLocation(false);
+      }
+    }
   };
 
   const handleCenterOnStore = () => {
@@ -1226,7 +1788,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
     }));
   };
 
-  const handleConfirmLocation = async (allowSoftWarningOverride = false) => {
+  const handleConfirmLocation = async () => {
     if (isResolvingLocation) return;
     const cleanLat = Number(draftLocation.lat.toFixed(6));
     const cleanLng = Number(draftLocation.lng.toFixed(6));
@@ -1263,65 +1825,80 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       return;
     }
 
+    if (draftLocation.source === 'place_autocomplete') {
+      const placeBlock = isUndeliverablePlaceSelection({
+        lat: cleanLat,
+        lng: cleanLng,
+        placeTypes: draftLocation.placeTypes,
+        formattedAddress: draftLocation.formattedAddress,
+        displayName: draftLocation.displayName,
+      });
+      if (placeBlock) {
+        setReachabilityFeedback(placeBlock);
+        return;
+      }
+    }
+
     const sessionId = pickerSessionRef.current;
     confirmAbortRef.current?.abort();
     const controller = new AbortController();
     confirmAbortRef.current = controller;
 
-    const draftCacheKey = `${cleanLat.toFixed(5)},${cleanLng.toFixed(5)}`;
+    const draftCacheKey = `${cleanLat.toFixed(4)},${cleanLng.toFixed(4)}`;
     const quotaRestricted = quotaFallbackActive || isMapsQuotaExceededInSession();
 
-    setIsResolvingLocation(true);
     let reverseGeo: ReverseGeocodeResult | null = null;
     let routeCheck: Awaited<ReturnType<typeof checkPinDrivingReachability>> | null = null;
-    try {
-      if (allowSoftWarningOverride && lastVerifiedDraftRef.current?.key === draftCacheKey) {
-        reverseGeo = lastVerifiedDraftRef.current.reverseGeo;
-        routeCheck = lastVerifiedDraftRef.current.routeCheck;
-      } else {
-        const shouldReverseGeocode =
-          !quotaRestricted &&
-          (!draftLocation.addressComponents || draftLocation.addressComponents.length === 0);
 
-        if (shouldReverseGeocode) {
-          reverseGeo = await fetchReverseGeocodeOnce(cleanLat, cleanLng, controller.signal);
+    if (!quotaRestricted && lastVerifiedDraftRef.current?.key === draftCacheKey) {
+      reverseGeo = lastVerifiedDraftRef.current.reverseGeo;
+      routeCheck = lastVerifiedDraftRef.current.routeCheck;
+    } else {
+      setIsResolvingLocation(true);
+      try {
+        if (!quotaRestricted) {
+          reverseGeo = await fetchReverseGeocodeOnce(
+            cleanLat,
+            cleanLng,
+            controller.signal,
+            geocodingLib
+          );
         }
 
         const stillAllowedAfterGeo = !quotaFallbackActive && !isMapsQuotaExceededInSession();
-        const preliminaryDistrict =
-          reverseGeo?.district || draftResolvedBD.districtId || draftResolvedBD.districtNameEn;
-        const isPreliminaryChattogram = isChattogramDistrictValue(preliminaryDistrict);
 
+        // Run strict nationwide <=100m driving-road reachability check across ALL 64 Bangladesh districts
+        // whenever the pin is not backed by a verified <=100m street/building geocode result.
         const shouldCheckRoad =
-          stillAllowedAfterGeo &&
-          draftLocation.source !== 'place_autocomplete' &&
-          !isHighPrecisionStreetGeocode(reverseGeo) &&
-          (isPreliminaryChattogram || Boolean(reverseGeo?.zeroResults));
+          stillAllowedAfterGeo && !isHighPrecisionStreetGeocode(reverseGeo);
 
         if (shouldCheckRoad && !controller.signal.aborted) {
+          const probeOrigin = pickNearestRoadProbeOrigin(
+            { lat: cleanLat, lng: cleanLng },
+            { lat: safeShopLat, lng: safeShopLng }
+          );
+          const isShopOrigin =
+            Math.abs(probeOrigin.lat - safeShopLat) < 0.0005 &&
+            Math.abs(probeOrigin.lng - safeShopLng) < 0.0005;
+
           routeCheck = await Promise.race([
             checkPinDrivingReachability(
-              { lat: safeShopLat, lng: safeShopLng },
+              probeOrigin,
               { lat: cleanLat, lng: cleanLng },
               routesLib,
-              geometryLib
+              geometryLib,
+              { mode: isShopOrigin ? 'delivery_route' : 'reachability_probe' }
             ),
-            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2600)),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2800)),
           ]);
         }
-
-        lastVerifiedDraftRef.current = {
-          key: draftCacheKey,
-          reverseGeo,
-          routeCheck,
-        };
-      }
-    } finally {
-      if (confirmAbortRef.current === controller) {
-        confirmAbortRef.current = null;
-      }
-      if (pickerSessionRef.current === sessionId) {
-        setIsResolvingLocation(false);
+      } finally {
+        if (confirmAbortRef.current === controller) {
+          confirmAbortRef.current = null;
+        }
+        if (pickerSessionRef.current === sessionId) {
+          setIsResolvingLocation(false);
+        }
       }
     }
 
@@ -1375,20 +1952,28 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       return;
     }
 
+    const finalQuotaRestricted = quotaFallbackActive || isMapsQuotaExceededInSession();
     const reachability = combinePinReachability({
       lat: cleanLat,
       lng: cleanLng,
       reverseGeocode: reverseGeo,
       routeCheck,
+      requireVerifiedRoad: !finalQuotaRestricted,
+      allowFallbackOnApiUnavailable: finalQuotaRestricted,
     });
 
-    if (reachability.status === 'blocked') {
-      setReachabilityFeedback(reachability);
-      return;
-    }
+    lastVerifiedDraftRef.current = {
+      key: draftCacheKey,
+      reverseGeo,
+      routeCheck,
+      assessment: reachability,
+    };
 
-    if (reachability.status === 'soft_warning' && !allowSoftWarningOverride) {
-      setReachabilityFeedback(reachability);
+    if (reachability.status === 'blocked' || reachability.status === 'soft_warning') {
+      setReachabilityFeedback({
+        ...reachability,
+        status: 'blocked',
+      });
       return;
     }
 
@@ -1420,8 +2005,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
       resolvedBangladeshLocation: resolvedBD,
       routeSummary: routeCheck?.routeResult?.summary,
       pinQuality: reachability.pinQuality,
-      pinWarningNote:
-        reachability.status === 'soft_warning' ? reachability.messageEn : undefined,
+      pinWarningNote: undefined,
       isFallbackMode: quotaRestricted || isMapsQuotaExceededInSession(),
     };
     onSelectRef.current(selection);
@@ -1468,6 +2052,10 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
         `Undeliverable (${draftOfflineExclusion.zoneNameEn}) — move pin to road`,
         `ডেলিভারি সম্ভব নয় (${draftOfflineExclusion.zoneNameBn}) — রাস্তায় পিন সরান`
       )
+    : reachabilityFeedback?.status === 'blocked' || reachabilityFeedback?.status === 'soft_warning'
+    ? t('Unreachable spot — move pin to a road', 'ডেলিভারি অযোগ্য — পিন রাস্তায় সরান')
+    : isLiveChecking
+    ? t('Checking road access...', 'রাস্তা যাচাই হচ্ছে...')
     : t(
         pinTooltipEn || 'Your order will be delivered here',
         pinTooltipBn || 'আপনার অর্ডারটি এখানে ডেলিভারি হবে'
@@ -1964,6 +2552,25 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                       <p className="text-xs text-red-900 leading-snug">
                         {t(draftOfflineExclusion.messageEn, draftOfflineExclusion.messageBn)}
                       </p>
+                      {!quotaFallbackActive && !isMapsQuotaExceededInSession() && (
+                        <button
+                          type="button"
+                          disabled={isResolvingLocation}
+                          onClick={handleFindAndSnapToNearestRoad}
+                          className="mt-1.5 inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-semibold cursor-pointer transition-colors disabled:opacity-60"
+                        >
+                          {isResolvingLocation ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                          ) : (
+                            <Crosshair className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {isResolvingLocation
+                              ? t('Finding Nearest Road...', 'কাছের রাস্তা খোঁজা হচ্ছে...')
+                              : t('Snap Pin to Nearest Road', 'কাছের রাস্তায় পিন সরান')}
+                          </span>
+                        </button>
+                      )}
                     </>
                   ) : isDraftAreaDisabled ? (
                     <>
@@ -1977,10 +2584,21 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                         {t(draftAreaAvailability.messageEn, draftAreaAvailability.messageBn)}
                       </p>
                     </>
-                  ) : reachabilityFeedback?.status === 'blocked' ? (
+                  ) : reachabilityFeedback?.status === 'blocked' ||
+                    reachabilityFeedback?.status === 'soft_warning' ? (
                     <>
                       <div className="text-xs font-bold text-red-950">
-                        {t('No Reachable Road at This Pin', 'এই পিনে পৌঁছানো সম্ভব নয়')}
+                        {reachabilityFeedback.reasonCode === 'GEOCODE_NATURAL_FEATURE'
+                          ? t(
+                              'Unreachable Water / Hill / Forest Area',
+                              'নদী, পাহাড় বা বনাঞ্চলে ডেলিভারি সম্ভব নয়'
+                            )
+                          : reachabilityFeedback.reasonCode === 'FAR_FROM_ROAD'
+                          ? t(
+                              'Too Far From Nearest Road (>100m)',
+                              'কাছের রাস্তা থেকে অনেক দূরে (>১০০ মিটার)'
+                            )
+                          : t('No Reachable Road at This Pin', 'এই পিনে পৌঁছানো সম্ভব নয়')}
                       </div>
                       <p className="text-xs text-red-900 leading-snug">
                         {t(reachabilityFeedback.messageEn, reachabilityFeedback.messageBn)}
@@ -1998,40 +2616,16 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                         </button>
                       )}
                     </>
-                  ) : reachabilityFeedback?.status === 'soft_warning' ? (
-                    <>
-                      <div className="text-xs font-bold text-amber-950">
-                        {t('Approximate / Off-Road Pin Detected', 'স্পষ্ট রাস্তা শনাক্ত হয়নি — অনুগ্রহ করে যাচাই করুন')}
-                      </div>
-                      <p className="text-xs text-amber-900 leading-snug">
-                        {t(reachabilityFeedback.messageEn, reachabilityFeedback.messageBn)}
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        {reachabilityFeedback.suggestedRoadPoint && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleSnapToNearestRoad(reachabilityFeedback.suggestedRoadPoint!)
-                            }
-                            className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold cursor-pointer transition-colors"
-                          >
-                            <Crosshair className="w-3.5 h-3.5 shrink-0" />
-                            <span>{t('Move to Nearest Road', 'কাছের রাস্তায় পিন সরান')}</span>
-                          </button>
+                  ) : isLiveChecking ? (
+                    <div className="flex items-center gap-2 py-0.5 text-xs font-semibold text-[#2C3A52]">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                      <span>
+                        {t(
+                          'Checking road & address reachability...',
+                          'রাস্তা ও ডেলিভারিযোগ্যতা যাচাই করা হচ্ছে...'
                         )}
-                        <button
-                          type="button"
-                          disabled={isResolvingLocation}
-                          onClick={() => handleConfirmLocation(true)}
-                          className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-white hover:bg-amber-100 text-amber-950 border border-amber-400 text-xs font-semibold cursor-pointer transition-colors"
-                        >
-                          <Check className="w-3.5 h-3.5 shrink-0" />
-                          <span>
-                            {t('Keep Pin Anyway (Rider Will Call)', 'এই পিনেই নিশ্চিত করুন (রাইডার কল করবে)')}
-                          </span>
-                        </button>
-                      </div>
-                    </>
+                      </span>
+                    </div>
                   ) : (
                     <>
                       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-bold">
@@ -2107,22 +2701,30 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
               <button
                 type="button"
                 disabled={
+                  isPanning ||
+                  isLiveChecking ||
                   isConfirmBlocked ||
                   isResolvingLocation ||
-                  reachabilityFeedback?.status === 'blocked'
+                  reachabilityFeedback?.status === 'blocked' ||
+                  reachabilityFeedback?.status === 'soft_warning'
                 }
-                onClick={() => handleConfirmLocation(false)}
+                onClick={handleConfirmLocation}
                 className={`w-full min-h-[48px] py-3 px-4 rounded-2xl text-sm font-bold flex items-center justify-center gap-2 transition-colors shadow-xs ${
+                  isPanning ||
+                  isLiveChecking ||
                   isConfirmBlocked ||
                   isResolvingLocation ||
-                  reachabilityFeedback?.status === 'blocked'
+                  reachabilityFeedback?.status === 'blocked' ||
+                  reachabilityFeedback?.status === 'soft_warning'
                     ? 'bg-[#C5CBD4] text-[#5C6677] cursor-not-allowed'
                     : 'bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] cursor-pointer'
                 }`}
               >
-                {isResolvingLocation ? (
+                {isResolvingLocation || isLiveChecking ? (
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                ) : isConfirmBlocked || reachabilityFeedback?.status === 'blocked' ? (
+                ) : isConfirmBlocked ||
+                  reachabilityFeedback?.status === 'blocked' ||
+                  reachabilityFeedback?.status === 'soft_warning' ? (
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                 ) : (
                   <Check className="w-4 h-4 shrink-0" />
@@ -2130,11 +2732,17 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                 <span>
                   {isResolvingLocation
                     ? t('Verifying Road & Address...', 'রাস্তা ও ঠিকানা যাচাই হচ্ছে...')
+                    : isLiveChecking
+                    ? t('Checking Road Access...', 'রাস্তা যাচাই হচ্ছে...')
                     : isDraftOutsideBangladesh
                     ? t('Location Must Be Inside Bangladesh', 'অবস্থান বাংলাদেশের ভেতরে হতে হবে')
                     : draftOfflineExclusion
-                    ? t('Move Pin Out of Water / Restricted Zone', 'নদী বা দুর্গম এলাকা থেকে পিন রাস্তায় সরান')
-                    : reachabilityFeedback?.status === 'blocked'
+                    ? t(
+                        'Move Pin Out of Water / Hill / Restricted Zone',
+                        'নদী, পাহাড় বা দুর্গম এলাকা থেকে পিন রাস্তায় সরান'
+                      )
+                    : reachabilityFeedback?.status === 'blocked' ||
+                      reachabilityFeedback?.status === 'soft_warning'
                     ? t('Move Pin to a Reachable Street', 'পৌঁছানো যায় এমন রাস্তায় পিন সরান')
                     : isDraftAreaDisabled
                     ? t('Service Unavailable in This Area', 'এই এলাকায় সার্ভিস বন্ধ রয়েছে')

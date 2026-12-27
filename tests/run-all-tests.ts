@@ -5545,11 +5545,12 @@ async function runTests() {
         roadNone?.status === 'blocked' &&
         roadFarBlock?.status === 'blocked' &&
         Boolean(roadFarBlock?.suggestedRoadPoint) &&
-        roadMidWarn?.status === 'soft_warning' &&
+        roadMidWarn?.status === 'blocked' &&
+        Boolean(roadMidWarn?.suggestedRoadPoint) &&
         roadNearOk?.status === 'valid' &&
-        combinedWarn.status === 'soft_warning' &&
+        combinedWarn.status === 'blocked' &&
         combinedWarn.pinQuality === 'needs_review',
-      'Geocoding & road-snap reachability cleanly distinguishes blocked water/off-road pins, soft-warning rural pins, and verified street pins',
+      'Geocoding & road-snap reachability strictly blocks water and >150m off-road pins while verifying <=150m street pins',
       `geoWater=${geoWater?.status}, geoZero=${geoZero?.status}, geoApprox=${geoApprox?.status}, roadFar=${roadFarBlock?.status}/${roadFarBlock?.roadSnapDistanceMeters}m, roadMid=${roadMidWarn?.status}/${roadMidWarn?.roadSnapDistanceMeters}m, roadNear=${roadNearOk?.status}`
     );
 
@@ -6301,6 +6302,436 @@ async function runTests() {
         refundStatusJson.status === 'refunded',
       'Unified refund blocks over-refund above paid amount (400), executes SSLCommerz refund with ref ID, blocks duplicates (409), and polls bank settlement status',
       `over=${overRefundRes.status}/${overRefundJson.code}, ok=${validRefundRes.status}/${validRefundJson.refundChannel}/${validRefundJson.refundRefId}, dup=${dupRefundRes.status}/${dupRefundJson.code}, poll=${refundStatusRes.status}/${refundStatusJson.status}`
+    );
+
+    // =========================================================================
+    // 26. TEAM & ARTISANS AUTO-SYNC, REAL STATS, DELETE GUARD & AUDIT LOGS
+    // =========================================================================
+    console.log('\n📋 Section 26: Team & Artisans Auto-Sync, Delete Protection & Audit Logs');
+
+    // 26.1 Delivery Rider created in Team Accounts auto-syncs into Pickups, Delivery & Alterations without duplicates
+    const sec26RiderEmail = `rider.sync.${Date.now()}@digitaldorji.local`;
+    const sec26RiderName = 'Synced Rider Hasan';
+    const createRiderRes = await fetch(`${baseUrl}/api/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({
+        name: sec26RiderName,
+        email: sec26RiderEmail,
+        password: 'rider1234',
+        role: 'staff',
+        title: 'Local Delivery Rider',
+        phone: '01788112233',
+        permissions: {
+          staffRole: 'editor',
+          staffSpecialty: 'delivery',
+        },
+      }),
+    });
+    const createRiderJson = await createRiderRes.json();
+    const sec26RiderId = createRiderJson?.user?.id;
+
+    const [pickupsSyncRes, deliverySyncRes, altSyncRes] = await Promise.all([
+      fetch(`${baseUrl}/api/admin/pickups`, { headers: { Authorization: `Bearer ${sec23AdminToken}` } }),
+      fetch(`${baseUrl}/api/admin/delivery`, { headers: { Authorization: `Bearer ${sec23AdminToken}` } }),
+      fetch(`${baseUrl}/api/alterations/admin`, { headers: { Authorization: `Bearer ${sec23AdminToken}` } }),
+    ]);
+    const [pickupsSyncJson, deliverySyncJson, altSyncJson] = await Promise.all([
+      pickupsSyncRes.json(),
+      deliverySyncRes.json(),
+      altSyncRes.json(),
+    ]);
+
+    const inPickups = (pickupsSyncJson.riders || []).some((r: any) => r.name === sec26RiderName);
+    const inDelivery = (deliverySyncJson.riders || []).some((r: any) => r.name === sec26RiderName);
+    const inAlterations = (altSyncJson.riders || []).some((r: any) => r.name === sec26RiderName);
+    const createdAuditHit = (db.getData().auditLogs || []).some(
+      (a: any) => a.category === 'staff' && a.action === 'team_account_created' && a.targetId === sec26RiderId
+    );
+
+    assert(
+      createRiderRes.status === 201 &&
+        Boolean(sec26RiderId) &&
+        inPickups &&
+        inDelivery &&
+        inAlterations &&
+        createdAuditHit,
+      'Delivery Rider created in Team Accounts auto-syncs into Pickups, Delivery & Alterations and records audit log',
+      `status=${createRiderRes.status}, pickups=${inPickups}, delivery=${inDelivery}, alt=${inAlterations}, audit=${createdAuditHit}`
+    );
+
+    // 26.2 Workshop Artisan stats remove fake onTimeRate, enforce active-assignment delete guard, and log audit trail
+    const sec26ArtisanName = 'Master Synced Karim';
+    const createArtisanRes = await fetch(`${baseUrl}/api/admin/staff`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sec23AdminToken}`,
+      },
+      body: JSON.stringify({
+        name: sec26ArtisanName,
+        role: 'Master Tailor',
+        phone: '01788119944',
+        experienceYears: 9,
+      }),
+    });
+    const createArtisanJson = await createArtisanRes.json();
+    const sec26ArtisanId = createArtisanJson?.staff?.id;
+
+    // Assign an active order to this artisan to trigger delete protection
+    const sec26OrderId = `ord-sec26-${Date.now()}`;
+    db.mutate((d: any) => {
+      d.orders = d.orders || [];
+      d.orders.push({
+        id: sec26OrderId,
+        orderNumber: 'DD-SEC26-01',
+        customerName: 'Guard Test Customer',
+        customerPhone: '01700001122',
+        currentStage: 'sewing',
+        status: 'sewing',
+        assignedTailor: sec26ArtisanName,
+        assignedRider: sec26RiderName,
+        totalPrice: 1200,
+        createdAt: new Date().toISOString(),
+      });
+    });
+
+    const staffListAfterRes = await fetch(`${baseUrl}/api/admin/staff`, {
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const staffListAfterJson = await staffListAfterRes.json();
+    const matchedArtisan = (staffListAfterJson.staff || []).find((s: any) => s.id === sec26ArtisanId);
+
+    const blockedArtisanDelRes = await fetch(`${baseUrl}/api/admin/staff/${sec26ArtisanId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const blockedArtisanDelJson = await blockedArtisanDelRes.json();
+
+    const blockedUserDelRes = await fetch(`${baseUrl}/api/admin/users/${sec26RiderId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const blockedUserDelJson = await blockedUserDelRes.json();
+
+    // Mark the order delivered so activeAssigned drops to 0 and deletion succeeds cleanly
+    db.mutate((d: any) => {
+      const ord = (d.orders || []).find((o: any) => o.id === sec26OrderId);
+      if (ord) {
+        ord.currentStage = 'delivered';
+        ord.status = 'delivered';
+      }
+    });
+
+    const okArtisanDelRes = await fetch(`${baseUrl}/api/admin/staff/${sec26ArtisanId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const okUserDelRes = await fetch(`${baseUrl}/api/admin/users/${sec26RiderId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${sec23AdminToken}` },
+    });
+    const deletedAuditsOk =
+      (db.getData().auditLogs || []).some((a: any) => a.action === 'artisan_deleted' && a.targetId === sec26ArtisanId) &&
+      (db.getData().auditLogs || []).some((a: any) => a.action === 'team_account_deleted' && a.targetId === sec26RiderId);
+
+    assert(
+      Boolean(matchedArtisan) &&
+        matchedArtisan.onTimeRate === undefined &&
+        matchedArtisan.activeAssigned === 1 &&
+        blockedArtisanDelRes.status === 409 &&
+        blockedArtisanDelJson.code === 'ACTIVE_ASSIGNMENTS_EXIST' &&
+        blockedUserDelRes.status === 409 &&
+        blockedUserDelJson.code === 'ACTIVE_ASSIGNMENTS_EXIST' &&
+        okArtisanDelRes.status === 200 &&
+        okUserDelRes.status === 200 &&
+        deletedAuditsOk,
+      'Real workload stats omit hardcoded onTimeRate, active-assignment guard blocks deletion (409) until tasks finish, and audit logs record lifecycle',
+      `active=${matchedArtisan?.activeAssigned}, onTime=${matchedArtisan?.onTimeRate}, artBlk=${blockedArtisanDelRes.status}/${blockedArtisanDelJson.code}, usrBlk=${blockedUserDelRes.status}/${blockedUserDelJson.code}, del=${okArtisanDelRes.status}/${okUserDelRes.status}, audit=${deletedAuditsOk}`
+    );
+
+    // =========================================================================
+    // SECTION 27: Nationwide Unreachable Pin Blocking (>100m Off-Road, Rivers,
+    //             Hills, Forests, Fail-Closed Verification, Search-Bar Guard
+    //             & Backend Checkout Enforcement)
+    // =========================================================================
+    console.log('\n[Section 27] Nationwide Unreachable Pin Blocking, Hills/Forests & Fail-Closed Guards');
+    const pinMod = await import('../src/utils/pinReachability');
+    const geoMod = await import('../src/utils/bangladeshGeoResolver');
+
+    const sec27WaterHillForestPoints: Array<[string, number, number]> = [
+      ['Karnaphuli River mid-channel', 22.3135, 91.8495],
+      ['Halda River', 22.47, 91.8715],
+      ['Buriganga River Dhaka', 23.702, 90.402],
+      ['Shitalakshya River', 23.695, 90.523],
+      ['Hatirjheel Lake', 23.758, 90.409],
+      ['Padma River Mawa', 23.445, 90.265],
+      ['Jamuna River central', 24.32, 89.78],
+      ['Surma River Sylhet', 24.8875, 91.885],
+      ['Rupsha River Khulna', 22.68, 89.588],
+      ['Bay of Bengal offshore', 22.2, 91.68],
+      ['Kaptai Lake', 22.62, 92.23],
+      ['Sundarbans Reserve Forest', 22.0, 89.45],
+      ['Tanguar Haor Wetland', 25.14, 91.08],
+      ['Kassalong Forest Reserve', 23.3, 92.32],
+      ['Batali Hill Interior Chattogram', 22.3448, 91.8148],
+      ['Foys Lake Hill Ridge Chattogram', 22.3775, 91.8],
+      ['Sitakunda Chandranath Hills', 22.6, 91.73],
+      ['Himchari Teknaf Hill Reserve', 21.25, 92.1],
+      ['Lawachara Reserve Forest', 24.32, 91.79],
+      ['Madhupur National Forest', 24.67, 90.1],
+      ['CHT Rangamati Barkal Hills', 22.8, 92.4],
+      ['CHT Khagrachhari Sajek Hills', 23.38, 92.2],
+    ];
+    const sec27Missed = sec27WaterHillForestPoints
+      .filter(([, lat, lng]) => pinMod.checkOfflinePinExclusion(lat, lng)?.status !== 'blocked')
+      .map(([name]) => name);
+
+    const sec27DistrictFalsePositives = Object.entries(geoMod.BANGLADESH_DISTRICT_COORDS)
+      .filter(([, c]) => Boolean(pinMod.checkOfflinePinExclusion(c.lat, c.lng)))
+      .map(([id]) => id);
+    const sec27UrbanSafeOk =
+      pinMod.checkOfflinePinExclusion(22.3918, 91.8215) === null && // Oxygen Mor
+      pinMod.checkOfflinePinExclusion(22.3735, 91.814) === null && // Hill View R/A Chattogram
+      pinMod.checkOfflinePinExclusion(23.7465, 90.3765) === null; // Dhanmondi Dhaka
+
+    const sec27PlusCodeOverRiver = pinMod.evaluateReverseGeocodeReachability({
+      primaryTypes: ['plus_code'],
+      allTypes: ['plus_code', 'natural_feature', 'river'],
+      locationType: 'APPROXIMATE',
+      formattedAddress: '8M7R+22, Chattogram',
+      allFormattedAddresses: ['8M7R+22, Chattogram', 'Karnaphuli River, Bangladesh'],
+    });
+    const sec27PlusCodeOverHill = pinMod.evaluateReverseGeocodeReachability({
+      primaryTypes: ['plus_code'],
+      allTypes: ['plus_code', 'natural_feature'],
+      locationType: 'APPROXIMATE',
+      formattedAddress: '8RR8+44, Chandranath Hill, Sitakunda',
+    });
+    const sec27LakeCircusValid = pinMod.evaluateReverseGeocodeReachability({
+      primaryTypes: ['route'],
+      allTypes: ['route', 'political'],
+      locationType: 'GEOMETRIC_CENTER',
+      hasVerifiedStreetResult: true,
+      formattedAddress: 'Lake Circus Road, Kalabagan, Dhaka 1205, Bangladesh',
+    });
+    const sec27OffRoad125m = pinMod.evaluateRoadReachability(
+      { lat: 23.79, lng: 90.41 },
+      { checked: true, noRoute: false, snappedRoadEnd: { lat: 23.79113, lng: 90.41 } }
+    );
+    const sec27OnRoad80m = pinMod.evaluateRoadReachability(
+      { lat: 23.79, lng: 90.41 },
+      { checked: true, noRoute: false, snappedRoadEnd: { lat: 23.79072, lng: 90.41 } }
+    );
+    const sec27UnsafeSnapNull = pinMod.sanitizeSuggestedRoadPoint({ lat: 22.3135, lng: 91.8495 }) === null;
+
+    // Fail-closed: requireVerifiedRoad blocks unverified pins when route & street proof are absent
+    const sec27FailClosedNullApis = pinMod.combinePinReachability({
+      lat: 23.79,
+      lng: 90.41,
+      reverseGeocode: null,
+      routeCheck: null,
+      requireVerifiedRoad: true,
+      allowFallbackOnApiUnavailable: false,
+    });
+    const sec27FailClosedUncheckedRoute = pinMod.combinePinReachability({
+      lat: 23.79,
+      lng: 90.41,
+      reverseGeocode: {
+        primaryTypes: ['plus_code'],
+        allTypes: ['plus_code'],
+        locationType: 'APPROXIMATE',
+        hasVerifiedStreetResult: false,
+        nearestGeocodeRoadPoint: { lat: 23.7905, lng: 90.41 },
+      },
+      routeCheck: { checked: false },
+      requireVerifiedRoad: true,
+      allowFallbackOnApiUnavailable: false,
+    });
+    const sec27FailClosedVerifiedStreetPass = pinMod.combinePinReachability({
+      lat: 23.79,
+      lng: 90.41,
+      reverseGeocode: {
+        primaryTypes: ['street_address'],
+        allTypes: ['street_address'],
+        locationType: 'ROOFTOP',
+        hasVerifiedStreetResult: true,
+        formattedAddress: 'House 10, Road 5, Gulshan, Dhaka',
+      },
+      routeCheck: null,
+      requireVerifiedRoad: true,
+      allowFallbackOnApiUnavailable: false,
+    });
+
+    // Search-bar guard: blocks river/hill places, allows Hill View R/A & Lake Circus Road
+    const sec27SearchRiverBlocked = pinMod.isUndeliverablePlaceSelection({
+      lat: 22.35,
+      lng: 91.85,
+      placeTypes: ['natural_feature', 'river'],
+      displayName: 'Karnaphuli River',
+      formattedAddress: 'Karnaphuli River, Chattogram',
+    });
+    const sec27SearchHillBlocked = pinMod.isUndeliverablePlaceSelection({
+      lat: 22.35,
+      lng: 91.81,
+      placeTypes: ['tourist_attraction'],
+      displayName: 'Chandranath Hill',
+      formattedAddress: 'Chandranath Hill, Sitakunda',
+    });
+    const sec27SearchHillViewAllowed = pinMod.isUndeliverablePlaceSelection({
+      lat: 22.3735,
+      lng: 91.814,
+      placeTypes: ['sublocality', 'political'],
+      displayName: 'Hill View Residential Area',
+      formattedAddress: 'Hill View R/A, Panchlaish, Chattogram',
+    });
+    const sec27SearchLakeRoadAllowed = pinMod.isUndeliverablePlaceSelection({
+      lat: 23.7465,
+      lng: 90.382,
+      placeTypes: ['route'],
+      displayName: 'Lake Circus Road',
+      formattedAddress: 'Lake Circus Road, Kalabagan, Dhaka',
+    });
+
+    assert(
+      pinMod.ROAD_HARD_BLOCK_METERS === 100 &&
+        sec27Missed.length === 0 &&
+        sec27DistrictFalsePositives.length === 0 &&
+        sec27UrbanSafeOk &&
+        sec27PlusCodeOverRiver?.status === 'blocked' &&
+        sec27PlusCodeOverHill?.status === 'blocked' &&
+        sec27LakeCircusValid?.status === 'valid' &&
+        sec27OffRoad125m?.status === 'blocked' &&
+        Boolean(sec27OffRoad125m?.suggestedRoadPoint) &&
+        sec27OnRoad80m?.status === 'valid' &&
+        sec27UnsafeSnapNull &&
+        sec27FailClosedNullApis.status === 'blocked' &&
+        sec27FailClosedUncheckedRoute.status === 'blocked' &&
+        Boolean(sec27FailClosedUncheckedRoute.suggestedRoadPoint) &&
+        sec27FailClosedVerifiedStreetPass.status === 'valid' &&
+        sec27SearchRiverBlocked?.status === 'blocked' &&
+        sec27SearchHillBlocked?.status === 'blocked' &&
+        sec27SearchHillViewAllowed === null &&
+        sec27SearchLakeRoadAllowed === null,
+      'Nationwide rivers/hills/forests blocked, zero district false positives, strict 100m road limit, fail-closed verification & search-bar guard work',
+      `missed=${sec27Missed.join(',')}, fp=${sec27DistrictFalsePositives.join(',')}, hillGeo=${sec27PlusCodeOverHill?.status}, off125=${sec27OffRoad125m?.status}, on80=${sec27OnRoad80m?.status}, failNull=${sec27FailClosedNullApis.status}, failUnchk=${sec27FailClosedUncheckedRoute.status}, streetOk=${sec27FailClosedVerifiedStreetPass.status}, searchRiver=${sec27SearchRiverBlocked?.status}, searchHill=${sec27SearchHillBlocked?.status}, hillView=${sec27SearchHillViewAllowed}`
+    );
+
+    // Backend HTTP 400 enforcement across tailoring orders and ready-made orders for rivers & Sitakunda Hill
+    const sec27TailorRiverRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'River Block Test',
+        customerPhone: '01755119901',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        fabricDetails: { fabricSource: 'own_fabric' },
+        pickupAddress: {
+          fullName: 'River Block Test',
+          phone: '01755119901',
+          division: 'Chattogram',
+          district: 'Chattogram',
+          thana: 'Hathazari',
+          area: 'Hathazari',
+          streetAddress: 'Halda Channel',
+          customerLat: 22.47,
+          customerLng: 91.8715,
+        },
+        deliveryAddress: {
+          fullName: 'River Block Test',
+          phone: '01755119901',
+          division: 'Chattogram',
+          district: 'Chattogram',
+          thana: 'Hathazari',
+          area: 'Hathazari',
+          streetAddress: 'Halda Channel',
+          customerLat: 22.47,
+          customerLng: 91.8715,
+        },
+      }),
+    });
+    const sec27TailorRiverJson = await sec27TailorRiverRes.json();
+
+    const sec27TailorHillRes = await fetch(`${baseUrl}/api/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        customerName: 'Hill Block Test',
+        customerPhone: '01755119903',
+        garment: { id: bdSampleGarment.id, nameEn: bdSampleGarment.nameEn, basePrice: bdSampleGarment.basePrice },
+        gender: bdSampleGarment.gender || 'men',
+        measurementMethod: 'standard_size',
+        fabricDetails: { fabricSource: 'own_fabric' },
+        pickupAddress: {
+          fullName: 'Hill Block Test',
+          phone: '01755119903',
+          division: 'Chattogram',
+          district: 'Chattogram',
+          thana: 'Sitakunda',
+          area: 'Sitakunda',
+          streetAddress: 'Chandranath Hill Ridge',
+          customerLat: 22.6,
+          customerLng: 91.73,
+        },
+        deliveryAddress: {
+          fullName: 'Hill Block Test',
+          phone: '01755119903',
+          division: 'Chattogram',
+          district: 'Chattogram',
+          thana: 'Sitakunda',
+          area: 'Sitakunda',
+          streetAddress: 'Chandranath Hill Ridge',
+          customerLat: 22.6,
+          customerLng: 91.73,
+        },
+      }),
+    });
+    const sec27TailorHillJson = await sec27TailorHillRes.json();
+
+    const sec27RmProd = (db.getData().ready_made_products || []).find((p: any) => p.status === 'published');
+    const sec27RmVar = sec27RmProd
+      ? (db.getData().product_variants || []).find((v: any) => v.product_id === sec27RmProd.id && v.active && v.stock_quantity > 0)
+      : null;
+
+    let sec27RmBlockedOk = false;
+    let sec27RmDebug = 'skipped_no_product';
+    if (sec27RmProd && sec27RmVar) {
+      const sec27RmRiverRes = await fetch(`${baseUrl}/api/ready-made/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customer_name: 'Buriganga Block Test',
+          customer_phone: '01755119902',
+          delivery_address: 'Buriganga Mid Channel',
+          district: 'Dhaka',
+          thana: 'Kotwali',
+          area: 'Sadarghat',
+          customer_lat: 23.702,
+          customer_lng: 90.402,
+          delivery_method: 'standard',
+          payment_method: 'bkash',
+          items: [{ product_id: sec27RmProd.id, variant_id: sec27RmVar.id, quantity: 1 }],
+        }),
+      });
+      const sec27RmRiverJson = await sec27RmRiverRes.json();
+      sec27RmBlockedOk =
+        sec27RmRiverRes.status === 400 && sec27RmRiverJson.code === 'UNDELIVERABLE_LOCATION';
+      sec27RmDebug = `${sec27RmRiverRes.status}/${sec27RmRiverJson.code}`;
+    }
+
+    assert(
+      sec27TailorRiverRes.status === 400 &&
+        sec27TailorRiverJson.code === 'UNDELIVERABLE_LOCATION' &&
+        sec27TailorHillRes.status === 400 &&
+        sec27TailorHillJson.code === 'UNDELIVERABLE_LOCATION' &&
+        sec27RmBlockedOk,
+      'Backend order endpoints reject Halda River, Sitakunda Hill, and Buriganga River pins with HTTP 400 UNDELIVERABLE_LOCATION',
+      `tailorRiver=${sec27TailorRiverRes.status}/${sec27TailorRiverJson.code}, tailorHill=${sec27TailorHillRes.status}/${sec27TailorHillJson.code}, rm=${sec27RmDebug}`
     );
 
     console.log('\n======================================================');

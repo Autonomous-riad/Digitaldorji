@@ -307,7 +307,11 @@ export interface AdminMapsQuotaStats {
 }
 
 export const mapsApi = {
-  computeServerRoute: (origin: { lat: number; lng: number }, destination: { lat: number; lng: number }) =>
+  computeServerRoute: (
+    origin: { lat: number; lng: number },
+    destination: { lat: number; lng: number },
+    mode?: 'delivery_route' | 'reachability_probe'
+  ) =>
     apiRequest<{
       available: boolean;
       fallbackToClientSdk?: boolean;
@@ -324,12 +328,13 @@ export const mapsApi = {
         durationSeconds: number;
         durationMinutes: number;
         encodedPolyline: string;
+        snappedRoadEnd?: { lat: number; lng: number } | null;
         calculatedAt: string;
         travelMode: 'DRIVING';
       } | null;
     }>('/api/maps/route', {
       method: 'POST',
-      body: JSON.stringify({ origin, destination }),
+      body: JSON.stringify({ origin, destination, ...(mode ? { mode } : {}) }),
     }),
   getQuotaStatus: () => apiRequest<PublicMapsQuotaStatus>('/api/maps/quota-status'),
   getAdminQuotaStats: () => apiRequest<AdminMapsQuotaStats>('/api/maps/admin/quota'),

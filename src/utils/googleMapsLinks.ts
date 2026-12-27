@@ -10,6 +10,7 @@ export interface ComputedRouteResult {
   summary: RouteMetricsSummary;
   pathCoords: LatLngPoint[];
   encodedPolyline?: string;
+  snappedRoadEnd?: LatLngPoint | null;
 }
 
 // Session-only in-memory deduplication cache (never persisted to localStorage/disk per GMP ToS)
@@ -81,7 +82,8 @@ export async function computeDrivingRouteOnce(
   origin: LatLngPoint,
   destination: LatLngPoint,
   routesLib?: any,
-  geometryLib?: any
+  geometryLib?: any,
+  options?: { mode?: 'delivery_route' | 'reachability_probe' }
 ): Promise<ComputedRouteResult | null> {
   if (
     !Number.isFinite(origin.lat) ||
@@ -107,7 +109,7 @@ export async function computeDrivingRouteOnce(
     // 1. Optional server-side Routes API proxy (when GOOGLE_MAPS_SERVER_API_KEY is configured)
     if (!serverProxyDisabledForSession) {
       try {
-        const proxyRes = await mapsApi.computeServerRoute(origin, destination);
+        const proxyRes = await mapsApi.computeServerRoute(origin, destination, options?.mode);
         if (proxyRes?.quotaExceeded) {
           markMapsQuotaExceededInSession({
             quotaReason: proxyRes.quotaReason,
@@ -124,6 +126,14 @@ export async function computeDrivingRouteOnce(
               lng: typeof pt.lng === 'function' ? pt.lng() : pt.lng,
             }));
           }
+          const snappedRoadEnd =
+            proxyRes.route.snappedRoadEnd &&
+            Number.isFinite(proxyRes.route.snappedRoadEnd.lat) &&
+            Number.isFinite(proxyRes.route.snappedRoadEnd.lng)
+              ? proxyRes.route.snappedRoadEnd
+              : pathCoords.length > 0
+              ? pathCoords[pathCoords.length - 1]
+              : null;
           const result: ComputedRouteResult = {
             summary: {
               distanceMeters: proxyRes.route.distanceMeters,
@@ -135,6 +145,7 @@ export async function computeDrivingRouteOnce(
             },
             pathCoords,
             encodedPolyline: proxyRes.route.encodedPolyline,
+            snappedRoadEnd,
           };
           sessionRouteCache.set(key, { result, expiresAt: Date.now() + SESSION_ROUTE_TTL_MS });
           return result;
@@ -169,7 +180,7 @@ export async function computeDrivingRouteOnce(
         destination: { lat: destination.lat, lng: destination.lng },
         travelMode: 'DRIVING',
         routingPreference: 'TRAFFIC_UNAWARE',
-        fields: ['path', 'distanceMeters', 'durationMillis', 'viewport'],
+        fields: ['path', 'legs', 'distanceMeters', 'durationMillis', 'viewport'],
       });
 
       const primary = response?.routes?.[0];
@@ -202,6 +213,25 @@ export async function computeDrivingRouteOnce(
         }
       }
 
+      // Extract exact snapped road endpoint from the last leg's endLocation when available,
+      // falling back to the final point of the decoded driving polyline path.
+      let legSnappedEnd: LatLngPoint | null = null;
+      if (Array.isArray(primary.legs) && primary.legs.length > 0) {
+        const lastLeg = primary.legs[primary.legs.length - 1];
+        const endLoc = lastLeg?.endLocation;
+        if (endLoc) {
+          const rawLat = typeof endLoc.lat === 'function' ? endLoc.lat() : Number(endLoc.lat ?? endLoc.latLng?.latitude);
+          const rawLng = typeof endLoc.lng === 'function' ? endLoc.lng() : Number(endLoc.lng ?? endLoc.latLng?.longitude);
+          if (Number.isFinite(rawLat) && Number.isFinite(rawLng)) {
+            legSnappedEnd = { lat: Number(rawLat.toFixed(6)), lng: Number(rawLng.toFixed(6)) };
+          }
+        }
+      }
+
+      const snappedRoadEnd =
+        legSnappedEnd ||
+        (pathCoords.length > 0 ? pathCoords[pathCoords.length - 1] : null);
+
       const result: ComputedRouteResult = {
         summary: {
           distanceMeters,
@@ -212,11 +242,18 @@ export async function computeDrivingRouteOnce(
           travelMode: 'DRIVING',
         },
         pathCoords,
+        snappedRoadEnd,
       };
       sessionRouteCache.set(key, { result, expiresAt: Date.now() + SESSION_ROUTE_TTL_MS });
       return result;
-    } catch {
-      // Never auto-retry on 429/403/400; return null so UI gracefully uses fallback distance
+    } catch (err: any) {
+      const errMsg = String(err?.message || err || '').toUpperCase();
+      if (errMsg.includes('ZERO_RESULTS') || errMsg.includes('NO_ROUTE') || errMsg.includes('NOT_FOUND')) {
+        sessionNoRouteCache.set(key, Date.now() + SESSION_ROUTE_TTL_MS);
+      } else if (errMsg.includes('RESOURCE_EXHAUSTED') || errMsg.includes('OVER_QUERY_LIMIT')) {
+        markMapsQuotaExceededInSession({ quotaReason: 'ROUTES_QUOTA_EXCEEDED' });
+      }
+      // Never auto-retry on 429/403/400
       return null;
     }
   })();
@@ -232,13 +269,14 @@ export async function computeDrivingRouteOnce(
 /**
  * Checks whether a customer map pin is reachable by driving road via Google Routes API
  * (reusing the 15-minute session route cache with zero duplicate billing) and returns
- * the snapped final road endpoint so the UI can warn or 1-tap snap off-road pins.
+ * the snapped final road endpoint so the UI can block off-road pins (>150m) and offer 1-tap snap.
  */
 export async function checkPinDrivingReachability(
   origin: LatLngPoint,
   destination: LatLngPoint,
   routesLib?: any,
-  geometryLib?: any
+  geometryLib?: any,
+  options?: { mode?: 'delivery_route' | 'reachability_probe' }
 ): Promise<{
   checked: boolean;
   noRoute: boolean;
@@ -251,12 +289,13 @@ export async function checkPinDrivingReachability(
     return { checked: true, noRoute: true, snappedRoadEnd: null, routeResult: null };
   }
 
-  const routeResult = await computeDrivingRouteOnce(origin, destination, routesLib, geometryLib);
+  const routeResult = await computeDrivingRouteOnce(origin, destination, routesLib, geometryLib, options);
   if (routeResult) {
     const snappedRoadEnd =
-      routeResult.pathCoords.length > 0
+      routeResult.snappedRoadEnd ||
+      (routeResult.pathCoords.length > 0
         ? routeResult.pathCoords[routeResult.pathCoords.length - 1]
-        : null;
+        : null);
     return { checked: true, noRoute: false, snappedRoadEnd, routeResult };
   }
 
@@ -265,7 +304,7 @@ export async function checkPinDrivingReachability(
     return { checked: true, noRoute: true, snappedRoadEnd: null, routeResult: null };
   }
 
-  // Routes API unavailable (no key / offline / quota) — do not falsely block customer
+  // Routes API unavailable (no key / offline / quota) — report unchecked so caller can handle cleanly
   return { checked: false, noRoute: false, snappedRoadEnd: null, routeResult: null };
 }
 

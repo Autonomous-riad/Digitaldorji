@@ -5,7 +5,9 @@ import { phonesMatchStrict, normalizePhoneDigits as normalizeCustomerPhoneDigits
 import { handleCreateOrder } from './orders';
 import { resolveDeliveryPricing, resolveEstimatedDeliveryDays } from '../../src/utils/geoDistance';
 import { validateDistrictAndThana, isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
-import { checkOfflinePinExclusion, sanitizePinQuality } from '../../src/utils/pinReachability';
+import { sanitizePinQuality } from '../../src/utils/pinReachability';
+import { extractClientIp } from '../lib/mapsQuota';
+import { verifyPinReachabilityOnServer } from './maps';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
 import { mapReadyMadeStatusToStage } from '../../src/utils/orderStageMeta';
 import { stripPublicOrderCosts, stripPublicOrderItemCosts } from '../lib/costAccounting';
@@ -461,7 +463,7 @@ customerRouter.get('/addresses', requireCustomer, (req: AuthenticatedRequest, re
 });
 
 // POST /api/customer/addresses - Save new pickup/delivery address
-customerRouter.post('/addresses', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
+customerRouter.post('/addresses', requireCustomer, async (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
   const { label, district, thana, area, street, landmark, is_default, lat, lng, formatted_address, pin_quality } = req.body;
 
@@ -481,14 +483,19 @@ customerRouter.post('/addresses', requireCustomer, (req: AuthenticatedRequest, r
         code: 'OUTSIDE_BANGLADESH',
       });
     }
-    const exclusion = checkOfflinePinExclusion(parsedLat, parsedLng);
-    if (exclusion) {
+    const addrReachability = await verifyPinReachabilityOnServer(parsedLat, parsedLng, {
+      ip: extractClientIp(req),
+    });
+    if (addrReachability.status === 'blocked') {
       return res.status(400).json({
-        error: exclusion.messageEn,
-        errorBn: exclusion.messageBn,
+        error: addrReachability.messageEn,
+        errorBn: addrReachability.messageBn,
         code: 'UNDELIVERABLE_LOCATION',
-        zoneNameEn: exclusion.zoneNameEn,
-        zoneNameBn: exclusion.zoneNameBn,
+        reasonCode: addrReachability.reasonCode,
+        zoneNameEn: addrReachability.zoneNameEn,
+        zoneNameBn: addrReachability.zoneNameBn,
+        roadSnapDistanceMeters: addrReachability.roadSnapDistanceMeters,
+        suggestedRoadPoint: addrReachability.suggestedRoadPoint || null,
       });
     }
     validatedLat = Number(parsedLat.toFixed(6));

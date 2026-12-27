@@ -9,6 +9,7 @@ import {
   buildUserPermissions,
   getStaffRoleTier
 } from '../lib/permissions';
+import { isDeliveryStaffUser } from '../../src/utils/permissions';
 import { handleAdminLogin } from './auth';
 import { broadcastServerNotification } from './realtime';
 import { normalizePhoneDigits } from '../lib/security';
@@ -1025,30 +1026,244 @@ adminRouter.get('/customers/:id', requirePermission('customers', 'view'), (req: 
   });
 });
 
-// GET /api/admin/staff - Staff & Tailors list with live performance stats
+// ==========================================
+// UNIFIED TEAM / ARTISAN SYNC & WORKLOAD HELPERS
+// ==========================================
+const matchesMemberName = (candidate: unknown, targetLower: string): boolean =>
+  Boolean(targetLower) && String(candidate || '').trim().toLowerCase() === targetLower;
+
+function computeMemberWorkload(data: any, memberName: string, memberId?: string) {
+  const targetLower = String(memberName || '').trim().toLowerCase();
+  const targetId = String(memberId || '').trim();
+
+  let activeOrders = 0;
+  let completedOrders = 0;
+  let activeReadyMade = 0;
+  let completedReadyMade = 0;
+  let activePickups = 0;
+  let completedPickups = 0;
+  let activeAlterations = 0;
+  let completedAlterations = 0;
+
+  for (const o of data.orders || []) {
+    const stage = String(o.currentStage || o.status || '').toLowerCase();
+    if (stage === 'cancelled' || stage === 'returned') continue;
+    const isMatched =
+      matchesMemberName(o.assignedTailor, targetLower) ||
+      matchesMemberName(o.masterTailorName, targetLower) ||
+      matchesMemberName(o.assignedInspector, targetLower) ||
+      matchesMemberName(o.assignedRider, targetLower) ||
+      matchesMemberName(o.assignedDeliveryMan?.name, targetLower);
+    if (!isMatched) continue;
+    if (stage === 'delivered' || stage === 'completed') {
+      completedOrders += 1;
+    } else {
+      activeOrders += 1;
+    }
+  }
+
+  for (const ro of data.ready_made_orders || []) {
+    const stage = String(ro.status || ro.order_status || '').toLowerCase();
+    if (stage === 'cancelled' || stage === 'returned') continue;
+    const isMatched = matchesMemberName(ro.assignedRider, targetLower);
+    if (!isMatched) continue;
+    if (stage === 'delivered' || stage === 'completed') {
+      completedReadyMade += 1;
+    } else {
+      activeReadyMade += 1;
+    }
+  }
+
+  for (const p of data.pickups || []) {
+    const status = String(p.status || '').toLowerCase();
+    if (status === 'cancelled') continue;
+    const isMatched =
+      matchesMemberName(p.assignedRider, targetLower) ||
+      matchesMemberName(p.assigned_rider, targetLower) ||
+      matchesMemberName(p.assignedStaff, targetLower);
+    if (!isMatched) continue;
+    if (status === 'collected' || status === 'completed') {
+      completedPickups += 1;
+    } else {
+      activePickups += 1;
+    }
+  }
+
+  for (const a of data.alteration_requests || []) {
+    const status = String(a.status || '').toLowerCase();
+    if (status === 'cancelled') continue;
+    const isMatched =
+      (targetId && String(a.assignedRiderId || '') === targetId) ||
+      matchesMemberName(a.assignedRiderName, targetLower);
+    if (!isMatched) continue;
+    if (status === 'completed' || status === 'closed') {
+      completedAlterations += 1;
+    } else {
+      activeAlterations += 1;
+    }
+  }
+
+  const activeAssigned = activeOrders + activeReadyMade + activePickups + activeAlterations;
+  const totalCompleted = completedOrders + completedReadyMade + completedPickups + completedAlterations;
+
+  return {
+    activeAssigned,
+    ordersCompleted: totalCompleted,
+    assignedOrdersCount: activeAssigned + totalCompleted,
+    workloadBreakdown: {
+      orders: activeOrders,
+      readyMade: activeReadyMade,
+      pickups: activePickups,
+      alterations: activeAlterations
+    }
+  };
+}
+
+function getUnifiedActiveRiders(data: any) {
+  const seen = new Set<string>();
+  const riders: any[] = [];
+
+  for (const s of data.staff || []) {
+    if (s.active === false) continue;
+    const roleStr = String(s.role || '');
+    if (!/rider|delivery|pickup/i.test(roleStr)) continue;
+    const cleanName = String(s.name || '').trim();
+    if (!cleanName) continue;
+    const key = cleanName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    riders.push({
+      id: s.id,
+      name: cleanName,
+      role: s.role || 'Delivery Rider',
+      phone: String(s.phone || ''),
+      active: true,
+      source: 'staff'
+    });
+  }
+
+  for (const u of data.users || []) {
+    if (u.active === false || u.role !== 'staff') continue;
+    if (!isDeliveryStaffUser(u as any)) continue;
+    const cleanName = String(u.name || '').trim();
+    if (!cleanName) continue;
+    const key = cleanName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    riders.push({
+      id: u.id,
+      name: cleanName,
+      role: u.title || 'Delivery Rider',
+      phone: String(u.phone || ''),
+      active: true,
+      source: 'user',
+      userId: u.id
+    });
+  }
+
+  return riders;
+}
+
+function getUnifiedActiveArtisans(data: any) {
+  const seen = new Set<string>();
+  const artisans: any[] = [];
+
+  for (const s of data.staff || []) {
+    if (s.active === false) continue;
+    const isArtisanRole =
+      s.role === 'Master Tailor' ||
+      s.role === 'Cutting Master' ||
+      s.role === 'Artisan Stitcher' ||
+      s.role === 'Quality Inspector';
+    if (!isArtisanRole) continue;
+    const cleanName = String(s.name || '').trim();
+    if (!cleanName) continue;
+    const key = cleanName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    artisans.push(s);
+  }
+
+  for (const u of data.users || []) {
+    if (u.active === false || u.role !== 'staff') continue;
+    if (isDeliveryStaffUser(u as any)) continue;
+    const specialty = u.permissions?.staffSpecialty;
+    if (specialty !== 'workshop') continue;
+    const cleanName = String(u.name || '').trim();
+    if (!cleanName) continue;
+    const key = cleanName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    artisans.push({
+      id: u.id,
+      name: cleanName,
+      role: u.title || 'Workshop Staff',
+      phone: String(u.phone || ''),
+      experienceYears: 0,
+      active: true,
+      source: 'user'
+    });
+  }
+
+  return artisans;
+}
+
+function findUnifiedRiderByName(data: any, name: string) {
+  const clean = String(name || '').trim().toLowerCase();
+  if (!clean) return null;
+  const fromStaff = (data.staff || []).find((s: any) => String(s.name || '').trim().toLowerCase() === clean);
+  if (fromStaff) return fromStaff;
+  const fromUser = (data.users || []).find(
+    (u: any) => (u.role === 'staff' || u.role === 'admin') && String(u.name || '').trim().toLowerCase() === clean
+  );
+  return fromUser || null;
+}
+
+// GET /api/admin/staff - Staff & Tailors list with real live workload stats & login link status
 adminRouter.get('/staff', requirePermission('staff', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
+  const teamUsers = (data.users || []).filter(u => u.role === 'admin' || u.role === 'staff');
+
   const staffList = (data.staff || []).map(s => {
-    const assignedOrders = (data.orders || []).filter(o => {
-      const stage = String(o.currentStage || o.status || '').toLowerCase();
-      if (stage === 'cancelled' || stage === 'returned') return false;
-      return o.assignedTailor === s.name || o.assignedRider === s.name;
+    const workload = computeMemberWorkload(data, s.name);
+    const staffNameLower = String(s.name || '').trim().toLowerCase();
+    const staffPhoneDigits = normalizePhoneDigits(s.phone || '');
+
+    const linkedUser = teamUsers.find(u => {
+      const sameName = staffNameLower && String(u.name || '').trim().toLowerCase() === staffNameLower;
+      const samePhone = staffPhoneDigits && normalizePhoneDigits(u.phone || '') === staffPhoneDigits;
+      return Boolean(sameName || samePhone);
     });
-    const completedOrders = assignedOrders.filter(o => o.currentStage === 'delivered' || o.currentStage === 'quality_and_ironing');
-    const activeAssigned = Math.max(0, assignedOrders.length - completedOrders.length);
-    const onTimeRate = completedOrders.length > 0 ? 96 : 100;
 
     return {
       ...s,
-      assignedOrdersCount: assignedOrders.length,
-      ordersCompleted: completedOrders.length,
-      activeAssigned,
-      onTimeRate
+      assignedOrdersCount: workload.assignedOrdersCount,
+      ordersCompleted: workload.ordersCompleted,
+      activeAssigned: workload.activeAssigned,
+      workloadBreakdown: workload.workloadBreakdown,
+      hasLoginAccount: Boolean(linkedUser && linkedUser.active !== false),
+      linkedUserEmail: linkedUser?.email || undefined
     };
   });
 
   res.json({ staff: staffList });
 });
+
+const ALLOWED_ARTISAN_ROLES = [
+  'Master Tailor',
+  'Cutting Master',
+  'Artisan Stitcher',
+  'Quality Inspector',
+  'Delivery Rider'
+] as const;
+type AllowedArtisanRole = (typeof ALLOWED_ARTISAN_ROLES)[number];
+
+const normalizeArtisanRole = (raw: unknown): AllowedArtisanRole => {
+  const trimmed = String(raw || '').trim();
+  return (ALLOWED_ARTISAN_ROLES as readonly string[]).includes(trimmed)
+    ? (trimmed as AllowedArtisanRole)
+    : 'Master Tailor';
+};
 
 // POST /api/admin/staff - Add staff
 adminRouter.post('/staff', requirePermission('staff', 'create'), (req: AuthenticatedRequest, res: Response) => {
@@ -1059,10 +1274,10 @@ adminRouter.post('/staff', requirePermission('staff', 'create'), (req: Authentic
 
   const newStaff = {
     id: 'stf-' + Date.now().toString(36),
-    name: name.trim(),
-    role,
-    phone: phone.trim(),
-    experienceYears: Number(experienceYears) || 1,
+    name: String(name).trim().slice(0, 100),
+    role: normalizeArtisanRole(role),
+    phone: String(phone).trim().slice(0, 30),
+    experienceYears: Math.max(0, Number(experienceYears) || 0),
     assignedOrdersCount: 0,
     active: true
   };
@@ -1070,6 +1285,17 @@ adminRouter.post('/staff', requirePermission('staff', 'create'), (req: Authentic
   db.mutate(data => {
     if (!data.staff) data.staff = [];
     data.staff.push(newStaff);
+    appendAuditLog(data, {
+      category: 'staff',
+      action: 'artisan_created',
+      targetId: newStaff.id,
+      targetLabel: newStaff.name,
+      summary: `Added workshop artisan "${newStaff.name}" (${newStaff.role})`,
+      actorId: req.user?.id,
+      actorName: req.user?.name,
+      actorRole: req.user?.role,
+      meta: { role: newStaff.role, phone: newStaff.phone }
+    });
   });
 
   res.status(201).json({ message: 'Staff member added', staff: newStaff });
@@ -1084,12 +1310,28 @@ adminRouter.put('/staff/:id', requirePermission('staff', 'edit'), (req: Authenti
   db.mutate(data => {
     const s = data.staff.find(m => m.id === id);
     if (s) {
-      if (name) s.name = name.trim();
-      if (role) s.role = role;
-      if (phone) s.phone = phone.trim();
-      if (active !== undefined) s.active = active;
-      if (experienceYears !== undefined) s.experienceYears = Number(experienceYears);
+      const prevActive = s.active;
+      if (name) s.name = String(name).trim().slice(0, 100);
+      if (role) s.role = normalizeArtisanRole(role);
+      if (phone) s.phone = String(phone).trim().slice(0, 30);
+      if (active !== undefined) s.active = Boolean(active);
+      if (experienceYears !== undefined) s.experienceYears = Math.max(0, Number(experienceYears) || 0);
       updatedStaff = s;
+
+      const statusChanged = active !== undefined && prevActive !== s.active;
+      appendAuditLog(data, {
+        category: 'staff',
+        action: statusChanged ? (s.active ? 'artisan_activated' : 'artisan_on_leave') : 'artisan_updated',
+        targetId: s.id,
+        targetLabel: s.name,
+        summary: statusChanged
+          ? `Marked artisan "${s.name}" as ${s.active ? 'On Duty' : 'On Leave'}`
+          : `Updated workshop artisan "${s.name}" (${s.role})`,
+        actorId: req.user?.id,
+        actorName: req.user?.name,
+        actorRole: req.user?.role,
+        meta: { role: s.role, active: s.active }
+      });
     }
   });
 
@@ -1100,12 +1342,38 @@ adminRouter.put('/staff/:id', requirePermission('staff', 'edit'), (req: Authenti
   res.json({ message: 'Staff updated', staff: updatedStaff });
 });
 
-// DELETE /api/admin/staff/:id - Delete staff member
+// DELETE /api/admin/staff/:id - Delete staff member (with Active Assignment Guard)
 adminRouter.delete('/staff/:id', requirePermission('staff', 'delete'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
+  const currentData = db.getData();
+  const target = (currentData.staff || []).find(s => s.id === id);
+  if (!target) {
+    return res.status(404).json({ error: 'Staff member not found' });
+  }
+
+  const workload = computeMemberWorkload(currentData, target.name);
+  if (workload.activeAssigned > 0) {
+    return res.status(409).json({
+      error: `Cannot remove "${target.name}" while ${workload.activeAssigned} active order/task(s) are assigned. Reassign those tasks or set them On Leave instead.`,
+      code: 'ACTIVE_ASSIGNMENTS_EXIST',
+      activeCount: workload.activeAssigned,
+      breakdown: workload.workloadBreakdown
+    });
+  }
 
   db.mutate(data => {
-    data.staff = data.staff.filter(s => s.id !== id);
+    data.staff = (data.staff || []).filter(s => s.id !== id);
+    appendAuditLog(data, {
+      category: 'staff',
+      action: 'artisan_deleted',
+      targetId: target.id,
+      targetLabel: target.name,
+      summary: `Removed workshop artisan "${target.name}" (${target.role})`,
+      actorId: req.user?.id,
+      actorName: req.user?.name,
+      actorRole: req.user?.role,
+      meta: { role: target.role }
+    });
   });
 
   res.json({ message: 'Staff member deleted' });
@@ -1115,14 +1383,20 @@ adminRouter.delete('/staff/:id', requirePermission('staff', 'delete'), (req: Aut
 // SYSTEM USERS & ACCESS MANAGEMENT ENDPOINTS
 // ==========================================
 
-// GET /api/admin/users - List team accounts only (admin & staff; excludes customers)
+// GET /api/admin/users - List team accounts only (admin & staff; excludes customers) with live workload
 adminRouter.get('/users', requirePermission('staff', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
   const users = (data.users || [])
     .filter(u => u.role === 'admin' || u.role === 'staff')
     .map(u => {
       const { password: _, ...safe } = u;
-      return safe;
+      const workload = computeMemberWorkload(data, u.name, u.id);
+      return {
+        ...safe,
+        activeAssigned: workload.activeAssigned,
+        ordersCompleted: workload.ordersCompleted,
+        workloadBreakdown: workload.workloadBreakdown
+      };
     });
   res.json({ users });
 });
@@ -1190,6 +1464,17 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
   db.mutate(d => {
     if (!d.users) d.users = [];
     d.users.push(newUser);
+    appendAuditLog(d, {
+      category: 'staff',
+      action: 'team_account_created',
+      targetId: newUser.id,
+      targetLabel: newUser.name,
+      summary: `Created ${newUser.role === 'admin' ? 'Admin' : 'Staff'} account "${newUser.name}" (${newUser.title})`,
+      actorId: req.user?.id,
+      actorName: req.user?.name,
+      actorRole: req.user?.role,
+      meta: { email: newUser.email, role: newUser.role, specialty: finalPermissions.staffSpecialty }
+    });
   });
 
   const { password: _, ...safeUser } = newUser;
@@ -1241,6 +1526,8 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
   db.mutate(data => {
     const user = (data.users || []).find(u => u.id === id);
     if (user) {
+      const prevActive = user.active !== false;
+      const passwordChanged = Boolean(password && String(password).trim().length > 0);
       if (name) user.name = String(name).trim().slice(0, 100);
       if (title !== undefined) user.title = String(title).trim().slice(0, 100);
       if (phone !== undefined) user.phone = String(phone).trim().slice(0, 30);
@@ -1252,7 +1539,7 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
       if (active !== undefined && req.user?.id !== id && id !== 'usr-admin-01') {
         user.active = Boolean(active);
       }
-      if (password && String(password).trim().length > 0) {
+      if (passwordChanged) {
         user.password = hashPassword(String(password).trim());
       }
       if (permissions && req.user?.id !== id && id !== 'usr-admin-01') {
@@ -1268,6 +1555,28 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
         user.permissions = nextPerms;
       }
       updatedUser = user;
+
+      const statusChanged = active !== undefined && prevActive !== (user.active !== false);
+      const summaryParts: string[] = [];
+      if (statusChanged) {
+        summaryParts.push(user.active !== false ? `Activated team account "${user.name}"` : `Suspended team account "${user.name}"`);
+      } else {
+        summaryParts.push(`Updated team account "${user.name}" (${user.title || user.role})`);
+      }
+      if (passwordChanged) summaryParts.push('password reset');
+      if (permissions) summaryParts.push('permissions updated');
+
+      appendAuditLog(data, {
+        category: 'staff',
+        action: statusChanged ? (user.active !== false ? 'team_account_activated' : 'team_account_suspended') : 'team_account_updated',
+        targetId: user.id,
+        targetLabel: user.name,
+        summary: summaryParts.join(' · '),
+        actorId: req.user?.id,
+        actorName: req.user?.name,
+        actorRole: req.user?.role,
+        meta: { role: user.role, active: user.active !== false, passwordChanged }
+      });
     }
   });
 
@@ -1287,7 +1596,7 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
   res.json({ message: 'User updated successfully', user: safeUser });
 });
 
-// DELETE /api/admin/users/:id - Delete a user
+// DELETE /api/admin/users/:id - Delete a user (with Active Assignment Guard)
 adminRouter.delete('/users/:id', requirePermission('staff', 'delete'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
 
@@ -1295,10 +1604,26 @@ adminRouter.delete('/users/:id', requirePermission('staff', 'delete'), (req: Aut
     return res.status(400).json({ error: 'Cannot delete the primary Shop Master account or your own logged-in session.' });
   }
 
+  const currentData = db.getData();
+  const targetUser = (currentData.users || []).find(u => u.id === id);
+  if (!targetUser) {
+    return res.status(404).json({ error: 'User not found' });
+  }
+
   // Non-super-admins cannot delete an admin user
-  const targetUser = db.getData().users.find(u => u.id === id);
-  if (targetUser && targetUser.role === 'admin' && req.user?.role !== 'admin') {
+  if (targetUser.role === 'admin' && req.user?.role !== 'admin') {
     return res.status(403).json({ error: 'Permission denied: Cannot delete an Administrator account.' });
+  }
+
+  // Active assignment delete protection
+  const workload = computeMemberWorkload(currentData, targetUser.name, targetUser.id);
+  if (workload.activeAssigned > 0) {
+    return res.status(409).json({
+      error: `Cannot delete "${targetUser.name}" while ${workload.activeAssigned} active order/task(s) are assigned. Suspend the account or reassign active tasks first.`,
+      code: 'ACTIVE_ASSIGNMENTS_EXIST',
+      activeCount: workload.activeAssigned,
+      breakdown: workload.workloadBreakdown
+    });
   }
 
   let deleted = false;
@@ -1306,6 +1631,19 @@ adminRouter.delete('/users/:id', requirePermission('staff', 'delete'), (req: Aut
     const initialCount = data.users.length;
     data.users = data.users.filter(u => u.id !== id);
     deleted = data.users.length < initialCount;
+    if (deleted) {
+      appendAuditLog(data, {
+        category: 'staff',
+        action: 'team_account_deleted',
+        targetId: targetUser.id,
+        targetLabel: targetUser.name,
+        summary: `Deleted ${targetUser.role === 'admin' ? 'Admin' : 'Staff'} account "${targetUser.name}" (${targetUser.email})`,
+        actorId: req.user?.id,
+        actorName: req.user?.name,
+        actorRole: req.user?.role,
+        meta: { email: targetUser.email, role: targetUser.role }
+      });
+    }
   });
 
   if (!deleted) {
@@ -2678,7 +3016,7 @@ adminRouter.get('/pickups', requirePermission('orders', 'view'), (req: Authentic
   });
 
   const shopSettings: Record<string, any> = data.settings || {};
-  const riders = (data.staff || []).filter(s => s.active !== false && s.role === 'Delivery Rider');
+  const riders = getUnifiedActiveRiders(data);
   res.json({
     pickups,
     riders,
@@ -2783,7 +3121,7 @@ adminRouter.put('/pickups/:id/status', requirePermission('orders', 'edit'), (req
         }
         if (assignedRider !== undefined) {
           order.assignedRider = assignedRider;
-          const matchedStaff = (data.staff || []).find((s: any) => s.name === assignedRider);
+          const matchedStaff = findUnifiedRiderByName(data, assignedRider);
           order.assignedDeliveryMan = {
             ...(order.assignedDeliveryMan || {
               phone: matchedStaff?.phone || data.settings?.hotline || '',
@@ -2865,12 +3203,7 @@ adminRouter.get('/production', requirePermission('orders', 'view'), (req: Authen
     return s === 'ready';
   }).length;
 
-  const artisans = (data.staff || []).filter(s =>
-    s.role === 'Master Tailor' ||
-    s.role === 'Cutting Master' ||
-    s.role === 'Artisan Stitcher' ||
-    s.role === 'Quality Inspector'
-  );
+  const artisans = getUnifiedActiveArtisans(data);
 
   // Build real-time workload breakdown per artisan across active workshop queues
   const workloadMap: Record<
@@ -3114,7 +3447,7 @@ adminRouter.get('/delivery', requirePermission('orders', 'view'), (req: Authenti
     return s === 'delivered';
   });
 
-  const riders = (data.staff || []).filter(s => s.active !== false && s.role === 'Delivery Rider');
+  const riders = getUnifiedActiveRiders(data);
   const shopSettings: Record<string, any> = data.settings || {};
 
   // Build real-time rider workload across pickups, active deliveries, and open alterations
@@ -3416,7 +3749,7 @@ adminRouter.put('/orders/:id/logistics-status', requirePermission('orders', 'edi
 
       if (typeof assignedRider === 'string' && assignedRider.trim()) {
         order.assignedRider = assignedRider.trim();
-        const matchedStaff = (data.staff || []).find((s: any) => s.name === assignedRider.trim());
+        const matchedStaff = findUnifiedRiderByName(data, assignedRider.trim());
         order.assignedDeliveryMan = {
           ...(order.assignedDeliveryMan || {
             phone: matchedStaff?.phone || data.settings?.hotline || '',

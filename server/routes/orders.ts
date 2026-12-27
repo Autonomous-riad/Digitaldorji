@@ -19,11 +19,9 @@ import {
 } from '../../src/utils/bangladeshGeoResolver';
 import { evaluateCodEligibility } from '../../src/utils/codEligibility';
 import { evaluateAreaServiceability } from '../../src/utils/areaAvailability';
-import {
-  checkOfflinePinExclusion,
-  sanitizePinQuality,
-} from '../../src/utils/pinReachability';
-import { isMapsFallbackActiveForRequest } from '../lib/mapsQuota';
+import { sanitizePinQuality } from '../../src/utils/pinReachability';
+import { isMapsFallbackActiveForRequest, extractClientIp } from '../lib/mapsQuota';
+import { verifyPinReachabilityOnServer } from './maps';
 import { calculateDirectShopFabricAdvance } from '../../src/utils/shopFabricAdvance';
 import { renderSmsTemplate } from '../lib/smsTemplates';
 import { executeCustomerOrderCancellation } from '../lib/orderCancellation';
@@ -83,7 +81,7 @@ function normalizeServerBDPhone(raw: unknown): string {
  * Allows guest checkout OR authenticated customer order placement with full
  * pickup-radius validation, dual-address delivery fee computation, and inventory sync.
  */
-export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
+export async function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
   const orderData = req.body;
 
   if (!orderData) {
@@ -347,15 +345,21 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
       code: 'OUTSIDE_BANGLADESH',
     });
   }
+  const clientIp = extractClientIp(req);
   if (rawPickupLat !== undefined && rawPickupLng !== undefined) {
-    const pickupExclusion = checkOfflinePinExclusion(rawPickupLat, rawPickupLng);
-    if (pickupExclusion) {
+    const pickupReachability = await verifyPinReachabilityOnServer(rawPickupLat, rawPickupLng, {
+      ip: clientIp,
+    });
+    if (pickupReachability.status === 'blocked') {
       return res.status(400).json({
-        error: pickupExclusion.messageEn,
-        errorBn: pickupExclusion.messageBn,
+        error: pickupReachability.messageEn,
+        errorBn: pickupReachability.messageBn,
         code: 'UNDELIVERABLE_LOCATION',
-        zoneNameEn: pickupExclusion.zoneNameEn,
-        zoneNameBn: pickupExclusion.zoneNameBn,
+        reasonCode: pickupReachability.reasonCode,
+        zoneNameEn: pickupReachability.zoneNameEn,
+        zoneNameBn: pickupReachability.zoneNameBn,
+        roadSnapDistanceMeters: pickupReachability.roadSnapDistanceMeters,
+        suggestedRoadPoint: pickupReachability.suggestedRoadPoint || null,
       });
     }
   }
@@ -372,14 +376,19 @@ export function handleCreateOrder(req: AuthenticatedRequest, res: Response) {
     });
   }
   if (rawDeliveryLat !== undefined && rawDeliveryLng !== undefined) {
-    const deliveryExclusion = checkOfflinePinExclusion(rawDeliveryLat, rawDeliveryLng);
-    if (deliveryExclusion) {
+    const deliveryReachability = await verifyPinReachabilityOnServer(rawDeliveryLat, rawDeliveryLng, {
+      ip: clientIp,
+    });
+    if (deliveryReachability.status === 'blocked') {
       return res.status(400).json({
-        error: deliveryExclusion.messageEn,
-        errorBn: deliveryExclusion.messageBn,
+        error: deliveryReachability.messageEn,
+        errorBn: deliveryReachability.messageBn,
         code: 'UNDELIVERABLE_LOCATION',
-        zoneNameEn: deliveryExclusion.zoneNameEn,
-        zoneNameBn: deliveryExclusion.zoneNameBn,
+        reasonCode: deliveryReachability.reasonCode,
+        zoneNameEn: deliveryReachability.zoneNameEn,
+        zoneNameBn: deliveryReachability.zoneNameBn,
+        roadSnapDistanceMeters: deliveryReachability.roadSnapDistanceMeters,
+        suggestedRoadPoint: deliveryReachability.suggestedRoadPoint || null,
       });
     }
   }

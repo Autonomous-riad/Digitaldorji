@@ -23,7 +23,6 @@ import {
   Edit2,
   Mail,
   Search,
-  Layers,
   Eye,
   CheckCircle2,
   Copy,
@@ -31,7 +30,8 @@ import {
   ChevronDown,
   ChevronUp,
   KeyRound,
-  RotateCcw
+  RotateCcw,
+  MessageCircle
 } from 'lucide-react';
 import { UserPermissions } from '../../types/auth';
 import {
@@ -44,6 +44,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   isDeliveryStaffUser
 } from '../../utils/permissions';
+import { buildWhatsAppOrderUrl } from '../../utils/orderMessageTemplates';
 import { PermissionMatrixEditor } from './PermissionMatrixEditor';
 
 interface ManagedUser {
@@ -57,6 +58,8 @@ interface ManagedUser {
   active?: boolean;
   permissions?: UserPermissions;
   createdAt?: string;
+  activeAssigned?: number;
+  ordersCompleted?: number;
 }
 
 interface CreatedCredentials {
@@ -65,9 +68,11 @@ interface CreatedCredentials {
   password: string;
   role: 'admin' | 'staff';
   title: string;
+  phone?: string;
+  isPasswordReset?: boolean;
 }
 
-type UserRoleFilter = 'all' | 'admin' | 'manager' | 'workshop' | 'delivery' | 'viewer';
+type UserRoleFilter = 'all' | 'leadership' | 'admin' | 'manager' | 'workshop' | 'delivery' | 'viewer';
 
 const ARTISAN_ROLES = [
   { value: 'Master Tailor', labelEn: 'Master Tailor', labelBn: 'মাস্টার টেইলর' },
@@ -451,20 +456,36 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
         modules: userFormData.modules,
         canFollowUpOrders: Boolean(userFormData.modules.orders.edit),
         canManageCustomizations: Boolean(userFormData.modules.catalog.edit),
-        canManageCatalog: Boolean(userFormData.modules.catalog.create || userFormData.modules.catalog.edit),
+        canManageCatalog: Boolean(
+          userFormData.modules.catalog.create ||
+          userFormData.modules.readyMade.create ||
+          userFormData.modules.readyMade.edit
+        ),
         canManageStaff: Boolean(userFormData.staffRole === 'admin' || userFormData.modules.staff.manage)
       };
 
       if (editingUserId) {
+        const updatedPassword = userFormData.password.trim();
         await adminApi.updateUser(editingUserId, {
           name: userFormData.name.trim(),
           title: userFormData.title.trim(),
           phone: userFormData.phone.trim(),
           role: isSelf || isPrimaryOwner ? undefined : userFormData.role,
           active: isSelf || isPrimaryOwner ? undefined : userFormData.active,
-          ...(userFormData.password.trim() ? { password: userFormData.password.trim() } : {}),
+          ...(updatedPassword ? { password: updatedPassword } : {}),
           permissions: isSelf || isPrimaryOwner ? undefined : payloadPermissions
         });
+        if (updatedPassword) {
+          setCreatedCredentials({
+            name: userFormData.name.trim(),
+            email: userFormData.email.trim().toLowerCase(),
+            password: updatedPassword,
+            role: userFormData.role,
+            title: userFormData.title.trim(),
+            phone: userFormData.phone.trim(),
+            isPasswordReset: true
+          });
+        }
         toast.success(t('Team member updated!', 'স্টাফের তথ্য ও পারমিশন আপডেট হয়েছে!'));
       } else {
         const plainPassword = userFormData.password.trim();
@@ -483,7 +504,8 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
           email: userFormData.email.trim().toLowerCase(),
           password: plainPassword,
           role: userFormData.role,
-          title: userFormData.title.trim()
+          title: userFormData.title.trim(),
+          phone: userFormData.phone.trim()
         });
         toast.success(t('New staff account created!', 'নতুন স্টাফ অ্যাকাউন্ট তৈরি হয়েছে!'));
       }
@@ -491,6 +513,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       setShowUserModal(false);
       setEditingUserId(null);
       fetchUsers();
+      fetchStaff();
     } catch (err: any) {
       console.error('Save user failed:', err);
       toast.error(err?.message || t('Operation failed.', 'কাজটি সম্পন্ন করা যায়নি।'));
@@ -499,90 +522,32 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     }
   };
 
-  const handleCopyCreatedCredentials = () => {
-    if (!createdCredentials) return;
+  const buildCredentialsShareText = (creds: CreatedCredentials): string => {
+    const portalPath = creds.role === 'admin' ? '/Autonomous' : '/staff';
     const portalUrl =
       typeof window !== 'undefined'
-        ? `${window.location.origin}${createdCredentials.role === 'admin' ? '/admin' : '/staff'}`
-        : createdCredentials.role === 'admin'
-        ? '/admin'
-        : '/staff';
-    const text = [
-      `${shopSettings?.shopName || 'Digital Dorji'} - স্টাফ লগইন তথ্য`,
-      `নাম: ${createdCredentials.name}`,
+        ? `${window.location.origin}${portalPath}`
+        : portalPath;
+    return [
+      `${shopSettings?.shopName || 'Digital Dorji'} - ${creds.role === 'admin' ? 'অ্যাডমিন লগইন তথ্য' : 'স্টাফ লগইন তথ্য'}`,
+      `নাম: ${creds.name}`,
       `পোর্টাল লিংক: ${portalUrl}`,
-      `ইমেইল: ${createdCredentials.email}`,
-      `পাসওয়ার্ড: ${createdCredentials.password}`,
+      `ইমেইল: ${creds.email}`,
+      `পাসওয়ার্ড: ${creds.password}`,
     ].join('\n');
-
-    navigator.clipboard?.writeText(text);
-    toast.success(t('Login credentials copied! Ready to paste in WhatsApp.', 'লগইন তথ্য কপি হয়েছে! এখন হোয়াটসঅ্যাপে পাঠাতে পারবেন।'));
   };
 
-  const handleToggleInstantPermission = async (
-    targetUser: ManagedUser,
-    permKey: keyof UserPermissions
-  ) => {
-    if (!canEditStaff) return;
-    if (targetUser.id === 'usr-admin-01' || currentUser?.id === targetUser.id) {
-      toast.error(t('Cannot alter owner or own permissions.', 'মালিক বা নিজের পারমিশন পরিবর্তন করা যাবে না।'));
-      return;
-    }
-    if (!isMasterAdmin && (targetUser.role === 'admin' || permKey === 'canManageStaff')) {
-      toast.error(t('Only an Admin can modify Admin or Staff Management privileges.', 'শুধুমাত্র অ্যাডমিন এই পারমিশন পরিবর্তন করতে পারেন।'));
-      return;
-    }
+  const buildCredentialsWhatsAppHref = (creds: CreatedCredentials): string => {
+    const text = buildCredentialsShareText(creds);
+    const directUrl = buildWhatsAppOrderUrl(creds.phone, text);
+    if (directUrl) return directUrl;
+    return `https://wa.me/?text=${encodeURIComponent(text)}`;
+  };
 
-    const currentVal = Boolean(targetUser.permissions?.[permKey]);
-    const newVal = !currentVal;
-
-    try {
-      const targetTier = getStaffRoleTier(targetUser);
-      const baseModules = targetUser.permissions?.modules || DEFAULT_ROLE_PERMISSIONS[targetTier];
-      const updatedModules = {
-        ...baseModules,
-        orders: { ...baseModules.orders },
-        catalog: { ...baseModules.catalog },
-        readyMade: { ...baseModules.readyMade },
-        staff: { ...baseModules.staff }
-      };
-
-      if (permKey === 'canFollowUpOrders') {
-        updatedModules.orders = { ...updatedModules.orders, edit: newVal };
-      } else if (permKey === 'canManageCustomizations') {
-        updatedModules.catalog = { ...updatedModules.catalog, edit: newVal };
-      } else if (permKey === 'canManageCatalog') {
-        updatedModules.catalog = { ...updatedModules.catalog, create: newVal, edit: newVal };
-        updatedModules.readyMade = { ...updatedModules.readyMade, create: newVal, edit: newVal };
-      } else if (permKey === 'canManageStaff') {
-        updatedModules.staff = { ...updatedModules.staff, manage: newVal, edit: newVal };
-      }
-
-      const updatedPermissions: UserPermissions = {
-        staffRole: targetTier,
-        staffSpecialty: targetUser.permissions?.staffSpecialty,
-        modules: updatedModules,
-        canFollowUpOrders: Boolean(updatedModules.orders.edit),
-        canManageCustomizations: Boolean(updatedModules.catalog.edit),
-        canManageCatalog: Boolean(updatedModules.catalog.create || updatedModules.catalog.edit),
-        canManageStaff: Boolean(updatedModules.staff.manage),
-        [permKey]: newVal
-      };
-
-      await adminApi.updateUser(targetUser.id, { permissions: updatedPermissions });
-
-      setUsers(prev =>
-        prev.map(u => (u.id === targetUser.id ? { ...u, permissions: updatedPermissions } : u))
-      );
-
-      toast.success(
-        newVal
-          ? t('Permission enabled', 'পারমিশন চালু করা হয়েছে')
-          : t('Permission disabled', 'পারমিশন বন্ধ করা হয়েছে')
-      );
-    } catch (err: any) {
-      toast.error(err?.message || t('Failed to update permission', 'পারমিশন আপডেট করা যায়নি'));
-    }
+  const handleCopyCreatedCredentials = () => {
+    if (!createdCredentials) return;
+    navigator.clipboard?.writeText(buildCredentialsShareText(createdCredentials));
+    toast.success(t('Login credentials copied! Ready to paste in WhatsApp.', 'লগইন তথ্য কপি হয়েছে! এখন হোয়াটসঅ্যাপে পাঠাতে পারবেন।'));
   };
 
   const handleToggleUserActive = async (targetUser: ManagedUser) => {
@@ -612,9 +577,17 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       await adminApi.deleteUser(id);
       setUsers(prev => prev.filter(u => u.id !== id));
       setDeleteConfirmId(null);
+      fetchStaff();
       toast.success(t('Team account removed', 'টিম অ্যাকাউন্ট মুছে ফেলা হয়েছে'));
     } catch (err: any) {
-      toast.error(err?.message || t('Failed to remove account', 'অ্যাকাউন্ট মুছে ফেলা যায়নি'));
+      setDeleteConfirmId(null);
+      toast.error(
+        err?.message ||
+          t(
+            'Cannot remove account while active orders/tasks are assigned. Suspend instead.',
+            'সক্রিয় কাজ চালু থাকায় অ্যাকাউন্ট মুছে ফেলা যায়নি। এর বদলে অ্যাকাউন্টটি বন্ধ (Suspend) করুন।'
+          )
+      );
     }
   };
 
@@ -693,7 +666,14 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       setDeleteArtisanConfirmId(null);
       toast.success(t('Artisan removed', 'কারিগর তালিকা থেকে সরানো হয়েছে'));
     } catch (err: any) {
-      toast.error(err?.message || t('Failed to remove artisan', 'কারিগর মুছে ফেলা যায়নি'));
+      setDeleteArtisanConfirmId(null);
+      toast.error(
+        err?.message ||
+          t(
+            'Cannot remove artisan while active orders are assigned. Set On Leave instead.',
+            'সক্রিয় অর্ডার চালু থাকায় কারিগর মুছে ফেলা যায়নি। এর বদলে ছুটিতে দিন।'
+          )
+      );
     }
   };
 
@@ -735,6 +715,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
       const tier = getStaffRoleTier(u);
       const isDelivery = isDeliveryStaffUser(u);
 
+      if (userFilter === 'leadership') return tier === 'admin' || tier === 'manager';
       if (userFilter === 'admin') return tier === 'admin';
       if (userFilter === 'manager') return tier === 'manager';
       if (userFilter === 'delivery') return isDelivery;
@@ -765,6 +746,49 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
     if (isDeliveryStaffUser(u)) return t('Delivery & Pickup', 'ডেলিভারি ও পিকআপ');
     if (tier === 'editor') return t('Workshop Staff', 'ওয়ার্কশপ স্টাফ');
     return t('View-Only', 'ভিউ-অনলি');
+  };
+
+  const getAccessSummary = (u: ManagedUser): string => {
+    const tier = getStaffRoleTier(u);
+    if (u.id === 'usr-admin-01') {
+      return t('Full owner access (protected)', 'দোকানের মূল মালিক — পূর্ণ এক্সেস (সুরক্ষিত)');
+    }
+    if (tier === 'admin') {
+      return t('Full access to all modules & settings', 'সব মডিউল ও সেটিংসে পূর্ণ এক্সেস');
+    }
+    if (isDeliveryStaffUser(u)) {
+      return t(
+        'Auto-synced to Pickups, Delivery & Alterations · Local stops only',
+        'পিকআপ, ডেলিভারি ও অল্টারেশনে অটো-সিঙ্কড · লোকাল স্টপ এক্সেস'
+      );
+    }
+    if (tier === 'viewer') {
+      return t('Read-only access to orders, catalog & reports', 'অর্ডার, ক্যাটালগ ও রিপোর্ট শুধু দেখার অনুমতি');
+    }
+    const items: string[] = [];
+    if (u.permissions?.modules?.orders?.edit ?? u.permissions?.canFollowUpOrders) {
+      items.push(t('Orders', 'অর্ডার'));
+    }
+    if (u.permissions?.modules?.catalog?.edit ?? u.permissions?.canManageCustomizations) {
+      items.push(t('Customizations', 'কাস্টমাইজেশন'));
+    }
+    if (
+      u.permissions?.modules?.catalog?.create ||
+      u.permissions?.modules?.readyMade?.create ||
+      u.permissions?.modules?.readyMade?.edit ||
+      u.permissions?.canManageCatalog
+    ) {
+      items.push(t('Products & Stock', 'প্রোডাক্ট ও স্টক'));
+    }
+    if (u.permissions?.modules?.reports?.view) {
+      items.push(t('Reports', 'রিপোর্ট'));
+    }
+    if (u.permissions?.modules?.staff?.manage || u.permissions?.canManageStaff) {
+      items.push(t('Team Admin', 'টিম ম্যানেজ'));
+    }
+    return items.length > 0
+      ? items.join(' · ')
+      : t('Standard staff view access', 'সাধারণ স্টাফ এক্সেস');
   };
 
   return (
@@ -846,70 +870,75 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
           TAB 1: TEAM ACCOUNTS & PERMISSIONS
       ======================================================== */}
       {activeTab === 'users' && (
-        <div className="space-y-4">
-          {/* Newly Created Account Credentials 1-Tap Copy Banner */}
+        <div className="space-y-3.5">
+          {/* Newly Created / Password-Reset Credentials Banner with 1-Tap WhatsApp + Copy */}
           {createdCredentials && (
-            <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5">
+            <div className="p-3.5 sm:p-4 bg-emerald-50 border border-emerald-200 rounded-2xl space-y-3">
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-start gap-2.5 min-w-0">
                   <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
-                  <div>
-                    <h3 className="text-sm font-bold text-emerald-950">
-                      {t('Staff Account Created — Share Login Details', 'নতুন স্টাফ অ্যাকাউন্ট তৈরি হয়েছে — লগইন তথ্য শেয়ার করুন')}
+                  <div className="min-w-0">
+                    <h3 className="text-xs sm:text-sm font-bold text-emerald-950">
+                      {createdCredentials.isPasswordReset
+                        ? t('Password Updated — Share New Login Details', 'নতুন পাসওয়ার্ড সেট হয়েছে — লগইন তথ্য শেয়ার করুন')
+                        : t('Account Created — Share Login Details', 'নতুন অ্যাকাউন্ট তৈরি হয়েছে — লগইন তথ্য শেয়ার করুন')}
                     </h3>
-                    <p className="text-xs text-emerald-900 mt-0.5">
-                      {createdCredentials.name} ({createdCredentials.title}) ·{' '}
+                    <p className="text-xs text-emerald-900 mt-0.5 break-all">
+                      <strong>{createdCredentials.name}</strong> ({createdCredentials.title}) ·{' '}
                       <span className="font-mono">{createdCredentials.email}</span> ·{' '}
                       {t('Password:', 'পাসওয়ার্ড:')}{' '}
                       <span className="font-mono font-bold">{createdCredentials.password}</span>
+                    </p>
+                    <p className="text-[11px] text-emerald-800 mt-0.5 font-mono">
+                      {t('Portal:', 'পোর্টাল:')}{' '}
+                      {createdCredentials.role === 'admin' ? '/Autonomous' : '/staff'}
                     </p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setCreatedCredentials(null)}
-                  className="p-1.5 text-emerald-800 hover:bg-emerald-100 rounded-lg cursor-pointer shrink-0"
+                  className="min-h-[36px] min-w-[36px] flex items-center justify-center text-emerald-800 hover:bg-emerald-100 rounded-lg cursor-pointer shrink-0"
                   aria-label={t('Dismiss', 'বন্ধ করুন')}
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
               <div className="flex flex-wrap items-center gap-2">
+                <a
+                  href={buildCredentialsWhatsAppHref(createdCredentials)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition-colors"
+                >
+                  <MessageCircle className="w-4 h-4 shrink-0" />
+                  <span>{t('Send via WhatsApp', 'হোয়াটসঅ্যাপে পাঠান')}</span>
+                </a>
                 <button
                   type="button"
                   onClick={handleCopyCreatedCredentials}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-100/70 text-emerald-900 border border-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                 >
-                  <Copy className="w-4 h-4" />
-                  <span>{t('Copy Login Details for WhatsApp', 'হোয়াটসঅ্যাপের জন্য লগইন তথ্য কপি করুন')}</span>
+                  <Copy className="w-4 h-4 shrink-0" />
+                  <span>{t('Copy Details', 'তথ্য কপি করুন')}</span>
                 </button>
               </div>
             </div>
           )}
 
-          {/* Dedicated Staff Portal Link Card (Cream-Slate, Mobile Safe) */}
-          <div className="p-4 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#EFECE6] text-[#1E293B] flex items-center justify-center shrink-0">
-                <Navigation className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs sm:text-sm font-bold text-[#0F172A]">
-                  {t('Staff & Delivery Portal Link', 'স্টাফ ও ডেলিভারি পোর্টাল লিংক')}
-                </div>
-                <p className="text-xs text-[#475569] mt-0.5">
-                  {t(
-                    'Share this direct login link with your staff and delivery riders.',
-                    'আপনার স্টাফ ও ডেলিভারি রাইডারদের লগইন করার জন্য এই লিংকটি শেয়ার করুন।'
-                  )}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <code className="flex-1 sm:flex-initial min-w-0 truncate px-3 py-2.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-xs font-mono text-[#0F172A]">
+          {/* Compact Single-Strip Staff Portal Link Bar */}
+          <div className="px-3.5 py-2.5 bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Navigation className="w-4 h-4 text-[#1E293B] shrink-0" />
+              <span className="text-xs font-bold text-[#0F172A] whitespace-nowrap">
+                {t('Staff Portal:', 'স্টাফ পোর্টাল:')}
+              </span>
+              <code className="min-w-0 flex-1 truncate px-2 py-1 rounded-lg bg-[#F6F4EF] border border-[#DCE0E6] text-[11px] font-mono text-[#334155]">
                 {typeof window !== 'undefined' ? `${window.location.origin}/staff` : '/staff'}
               </code>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -917,32 +946,45 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                   navigator.clipboard?.writeText(staffUrl);
                   toast.success(t('Staff Portal URL copied!', 'স্টাফ পোর্টাল লিংক কপি হয়েছে!'));
                 }}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                className="flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
-                <Copy className="w-4 h-4" />
-                <span>{t('Copy', 'কপি')}</span>
+                <Copy className="w-3.5 h-3.5" />
+                <span>{t('Copy Link', 'লিংক কপি')}</span>
               </button>
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `${shopSettings?.shopName || 'Digital Dorji'} - স্টাফ ও ডেলিভারি লগইন লিংক:\n${
+                    typeof window !== 'undefined' ? `${window.location.origin}/staff` : '/staff'
+                  }`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 sm:flex-initial min-h-[40px] px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
+              </a>
             </div>
           </div>
 
-          {/* 4 Clickable KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {/* Compact 2x2 Mobile / 4-Col Desktop Clickable KPI Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => {
                 setUserFilter('all');
                 setActiveOnlyFilter(false);
               }}
-              className={`p-3.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+              className={`px-3 py-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border text-left transition-colors cursor-pointer ${
                 userFilter === 'all' && !activeOnlyFilter
                   ? 'bg-[#1E293B] border-[#1E293B] text-[#FCFBF8]'
                   : 'bg-[#FCFBF8] border-[#DCE0E6] hover:bg-[#F6F4EF] text-[#0F172A]'
               }`}
             >
-              <span className={`text-[11px] font-semibold block ${userFilter === 'all' && !activeOnlyFilter ? 'text-[#CBD5E1]' : 'text-[#475569]'}`}>
-                {t('Total Team', 'মোট টিম অ্যাকাউন্ট')}
+              <span className={`text-[11px] font-semibold block truncate ${userFilter === 'all' && !activeOnlyFilter ? 'text-[#CBD5E1]' : 'text-[#475569]'}`}>
+                {t('Total Team', 'মোট টিম')}
               </span>
-              <span className="text-xl font-bold font-mono tabular-nums mt-1 block">
+              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums mt-0.5 block">
                 {teamMetrics.total}
               </span>
             </button>
@@ -950,19 +992,19 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
             <button
               type="button"
               onClick={() => {
-                setUserFilter('manager');
+                setUserFilter('leadership');
                 setActiveOnlyFilter(false);
               }}
-              className={`p-3.5 rounded-2xl border text-left transition-colors cursor-pointer ${
-                userFilter === 'manager'
+              className={`px-3 py-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border text-left transition-colors cursor-pointer ${
+                userFilter === 'leadership'
                   ? 'bg-[#1E293B] border-[#1E293B] text-[#FCFBF8]'
                   : 'bg-[#FCFBF8] border-[#DCE0E6] hover:bg-[#F6F4EF] text-[#0F172A]'
               }`}
             >
-              <span className={`text-[11px] font-semibold block ${userFilter === 'manager' ? 'text-[#CBD5E1]' : 'text-[#475569]'}`}>
+              <span className={`text-[11px] font-semibold block truncate ${userFilter === 'leadership' ? 'text-[#CBD5E1]' : 'text-[#475569]'}`}>
                 {t('Admins & Managers', 'অ্যাডমিন ও ম্যানেজার')}
               </span>
-              <span className="text-xl font-bold font-mono tabular-nums mt-1 block">
+              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums mt-0.5 block">
                 {teamMetrics.adminsAndManagers}
               </span>
             </button>
@@ -973,16 +1015,16 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                 setUserFilter('delivery');
                 setActiveOnlyFilter(false);
               }}
-              className={`p-3.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+              className={`px-3 py-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border text-left transition-colors cursor-pointer ${
                 userFilter === 'delivery'
                   ? 'bg-[#1E293B] border-[#1E293B] text-[#FCFBF8]'
                   : 'bg-[#FCFBF8] border-[#DCE0E6] hover:bg-[#F6F4EF] text-[#0F172A]'
               }`}
             >
-              <span className={`text-[11px] font-semibold block ${userFilter === 'delivery' ? 'text-[#CBD5E1]' : 'text-[#475569]'}`}>
+              <span className={`text-[11px] font-semibold block truncate ${userFilter === 'delivery' ? 'text-[#CBD5E1]' : 'text-[#475569]'}`}>
                 {t('Delivery Staff', 'ডেলিভারি স্টাফ')}
               </span>
-              <span className="text-xl font-bold font-mono tabular-nums mt-1 block">
+              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums mt-0.5 block">
                 {teamMetrics.deliveryCount}
               </span>
             </button>
@@ -993,16 +1035,16 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                 setUserFilter('all');
                 setActiveOnlyFilter(prev => !prev);
               }}
-              className={`p-3.5 rounded-2xl border text-left transition-colors cursor-pointer ${
+              className={`px-3 py-2.5 sm:p-3.5 rounded-xl sm:rounded-2xl border text-left transition-colors cursor-pointer ${
                 activeOnlyFilter
                   ? 'bg-[#1E293B] border-[#1E293B] text-[#FCFBF8]'
                   : 'bg-[#FCFBF8] border-[#DCE0E6] hover:bg-[#F6F4EF] text-[#0F172A]'
               }`}
             >
-              <span className={`text-[11px] font-semibold block ${activeOnlyFilter ? 'text-[#CBD5E1]' : 'text-[#475569]'}`}>
+              <span className={`text-[11px] font-semibold block truncate ${activeOnlyFilter ? 'text-[#CBD5E1]' : 'text-[#475569]'}`}>
                 {t('Active Accounts', 'সচল অ্যাকাউন্ট')}
               </span>
-              <span className="text-xl font-bold font-mono tabular-nums mt-1 block">
+              <span className="text-lg sm:text-xl font-bold font-mono tabular-nums mt-0.5 block">
                 {teamMetrics.activeCount}
               </span>
             </button>
@@ -1120,33 +1162,25 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                 const isPrimaryAdmin = u.id === 'usr-admin-01';
                 const isSelf = currentUser?.id === u.id;
                 const isProtectedAdmin = u.role === 'admin' && !isMasterAdmin;
-                const roleTier = getStaffRoleTier(u);
-                const canFollowUp = Boolean(u.permissions?.modules?.orders?.edit ?? u.permissions?.canFollowUpOrders);
-                const canCustomize = Boolean(u.permissions?.modules?.catalog?.edit ?? u.permissions?.canManageCustomizations);
-                const canCatalog = Boolean(
-                  u.permissions?.modules?.catalog?.create ||
-                    u.permissions?.modules?.readyMade?.create ||
-                    u.permissions?.canManageCatalog
-                );
-                const canStaff = Boolean(u.permissions?.modules?.staff?.manage || u.permissions?.canManageStaff || roleTier === 'admin');
                 const isActive = u.active !== false;
                 const telHref = cleanPhoneForTel(u.phone);
+                const whatsappHref = buildWhatsAppOrderUrl(u.phone);
                 const canEditThisRow = canEditStaff && !isProtectedAdmin;
-                const canToggleQuickPerms = canEditThisRow && !isPrimaryAdmin && !isSelf && roleTier !== 'admin';
+                const activeTaskCount = Number(u.activeAssigned ?? 0);
 
                 return (
                   <div
                     key={u.id}
-                    className={`p-4 sm:p-5 bg-[#FCFBF8] rounded-2xl border transition-colors ${
+                    className={`p-3.5 sm:p-4 bg-[#FCFBF8] rounded-2xl border transition-colors ${
                       isActive ? 'border-[#DCE0E6]' : 'border-rose-200 bg-rose-50/30'
                     }`}
                   >
-                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5">
+                    <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                       {/* Avatar & Clean Unboxed Metadata */}
                       <div className="flex items-start gap-3 min-w-0">
                         <div
                           aria-label={u.name}
-                          className="w-11 h-11 rounded-full bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center text-sm font-bold font-serif-title shrink-0"
+                          className="w-10 h-10 rounded-full bg-[#1E293B] text-[#FCFBF8] flex items-center justify-center text-sm font-bold font-serif-title shrink-0"
                         >
                           {(u.name || 'S').trim().charAt(0).toUpperCase()}
                         </div>
@@ -1158,6 +1192,11 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                             {isSelf && (
                               <span className="text-[11px] font-semibold text-emerald-800">
                                 ({t('You', 'আপনি')})
+                              </span>
+                            )}
+                            {activeTaskCount > 0 && (
+                              <span className="text-[11px] font-semibold font-mono tabular-nums text-amber-800">
+                                · {activeTaskCount} {t('active', 'চলমান')}
                               </span>
                             )}
                           </div>
@@ -1178,7 +1217,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                           </div>
 
                           {/* Contact Info Line */}
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569] mt-1.5">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#475569] mt-1">
                             <span className="inline-flex items-center gap-1 font-mono text-[11px] break-all">
                               <Mail className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
                               {u.email}
@@ -1194,14 +1233,28 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                       </div>
 
                       {/* Action Buttons (44px Mobile Touch Targets) */}
-                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end shrink-0">
+                      <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-end shrink-0">
                         {telHref && (
                           <a
                             href={`tel:${telHref}`}
-                            className="min-h-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                            className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                            title={t('Call', 'কল করুন')}
                           >
                             <Phone className="w-3.5 h-3.5" />
-                            <span>{t('Call', 'কল')}</span>
+                            <span className="hidden sm:inline">{t('Call', 'কল')}</span>
+                          </a>
+                        )}
+
+                        {whatsappHref && (
+                          <a
+                            href={whatsappHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[44px] min-w-[44px] px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                            title={t('Message on WhatsApp', 'হোয়াটসঅ্যাপ মেসেজ')}
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
                           </a>
                         )}
 
@@ -1233,13 +1286,26 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                         {canDeleteStaff && !isPrimaryAdmin && !isSelf && !isProtectedAdmin && (
                           deleteConfirmId === u.id ? (
                             <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteUser(u.id)}
-                                className="min-h-[44px] px-3 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
-                              >
-                                {t('Confirm', 'হ্যাঁ, মুছুন')}
-                              </button>
+                              {activeTaskCount > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setDeleteConfirmId(null);
+                                    handleToggleUserActive(u);
+                                  }}
+                                  className="min-h-[44px] px-3 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
+                                >
+                                  {t('Suspend Instead', 'বন্ধ করুন')}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteUser(u.id)}
+                                  className="min-h-[44px] px-3 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
+                                >
+                                  {t('Confirm', 'হ্যাঁ, মুছুন')}
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => setDeleteConfirmId(null)}
@@ -1263,82 +1329,21 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                       </div>
                     </div>
 
-                    {/* Quick Access Toggles (Only on Editable Staff Accounts; Clean Text on Owner/Admin) */}
-                    {canToggleQuickPerms ? (
-                      <div className="mt-3.5 pt-3 border-t border-[#E5E2DC] flex flex-wrap items-center gap-2">
-                        <span className="text-[11px] font-semibold text-[#475569] mr-1">
-                          {t('Quick Access:', 'দ্রুত এক্সেস:')}
+                    {/* Clean 1-Line Access Summary (Edit Permissions Safely Inside Edit Modal) */}
+                    <div className="mt-2.5 pt-2.5 border-t border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#475569]">
+                      <span>
+                        <strong className="text-[#334155]">{t('Access:', 'এক্সেস:')}</strong>{' '}
+                        {getAccessSummary(u)}
+                      </span>
+                      {deleteConfirmId === u.id && activeTaskCount > 0 && (
+                        <span className="text-amber-800 font-semibold">
+                          {t(
+                            `${activeTaskCount} active task(s) assigned — suspend or reassign before deleting.`,
+                            `${activeTaskCount}টি সক্রিয় কাজ চালু আছে — ডিলিট না করে বন্ধ (Suspend) করুন।`
+                          )}
                         </span>
-
-                        <button
-                          type="button"
-                          onClick={() => handleToggleInstantPermission(u, 'canFollowUpOrders')}
-                          className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                            canFollowUp
-                              ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
-                              : 'bg-[#F6F4EF] text-[#64748B] border-[#DCE0E6] hover:bg-[#EFECE6]'
-                          }`}
-                        >
-                          <ShoppingBag className="w-3.5 h-3.5" />
-                          <span>{t('Orders', 'অর্ডার ফলো-আপ')}</span>
-                          {canFollowUp ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleToggleInstantPermission(u, 'canManageCustomizations')}
-                          className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                            canCustomize
-                              ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
-                              : 'bg-[#F6F4EF] text-[#64748B] border-[#DCE0E6] hover:bg-[#EFECE6]'
-                          }`}
-                        >
-                          <Scissors className="w-3.5 h-3.5" />
-                          <span>{t('Customizations', 'কাস্টমাইজেশন')}</span>
-                          {canCustomize ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleToggleInstantPermission(u, 'canManageCatalog')}
-                          className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                            canCatalog
-                              ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
-                              : 'bg-[#F6F4EF] text-[#64748B] border-[#DCE0E6] hover:bg-[#EFECE6]'
-                          }`}
-                        >
-                          <Layers className="w-3.5 h-3.5" />
-                          <span>{t('Products & Stock', 'প্রোডাক্ট ও স্টক')}</span>
-                          {canCatalog ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
-                        </button>
-
-                        {isMasterAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleInstantPermission(u, 'canManageStaff')}
-                            className={`min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
-                              canStaff
-                                ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
-                                : 'bg-[#F6F4EF] text-[#64748B] border-[#DCE0E6] hover:bg-[#EFECE6]'
-                            }`}
-                          >
-                            <ShieldCheck className="w-3.5 h-3.5" />
-                            <span>{t('Team Admin', 'টিম ম্যানেজ')}</span>
-                            {canStaff ? <Check className="w-3.5 h-3.5" /> : <X className="w-3.5 h-3.5" />}
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="mt-3 pt-2.5 border-t border-[#E5E2DC] text-[11px] text-[#64748B]">
-                        {isPrimaryAdmin
-                          ? t('Primary Shop Owner — full unrestricted system access (protected).', 'দোকানের মূল মালিক — সকল সেকশনে পূর্ণ এক্সেস (সুরক্ষিত)।')
-                          : roleTier === 'admin'
-                          ? t('Administrator — full system access across all modules.', 'অ্যাডমিন — সকল মডিউলে সম্পূর্ণ এক্সেস।')
-                          : isSelf
-                          ? t('Your own permissions are locked against self-modification.', 'নিজের পারমিশন নিরাপত্তার কারণে লক করা রয়েছে।')
-                          : t('Read-only permission view.', 'শুধুমাত্র দেখার মোড।')}
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 );
               })
@@ -1460,25 +1465,34 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredArtisans.map(member => {
                 const telHref = cleanPhoneForTel(member.phone);
+                const whatsappHref = buildWhatsAppOrderUrl(member.phone);
                 const activeCount = Number(member.activeAssigned ?? 0);
                 const completedCount = Number(member.ordersCompleted ?? 0);
 
                 return (
                   <div
                     key={member.id}
-                    className={`bg-[#FCFBF8] rounded-2xl border p-4 sm:p-5 space-y-4 flex flex-col justify-between ${
+                    className={`bg-[#FCFBF8] rounded-2xl border p-4 space-y-3.5 flex flex-col justify-between ${
                       member.active ? 'border-[#DCE0E6]' : 'border-[#C5CBD4] bg-[#F6F4EF]/80'
                     }`}
                   >
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="text-[11px] font-semibold text-[#475569] flex items-center gap-1.5">
+                          <div className="text-[11px] font-semibold text-[#475569] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                             <span>{formatArtisanRole(member.role)}</span>
                             <span aria-hidden="true">·</span>
                             <span className={member.active ? 'text-emerald-700' : 'text-amber-700'}>
                               {member.active ? t('On Duty', 'ডিউটিতে আছেন') : t('On Leave', 'ছুটিতে আছেন')}
                             </span>
+                            {member.hasLoginAccount && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-[#1E293B]">
+                                  {t('Login Active', 'লগইন চালু')}
+                                </span>
+                              </>
+                            )}
                           </div>
                           <h3 className="text-base font-bold text-[#0F172A] mt-0.5 truncate">
                             {member.name}
@@ -1488,21 +1502,35 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                           </span>
                         </div>
 
-                        {telHref && (
-                          <a
-                            href={`tel:${telHref}`}
-                            className="min-h-[40px] min-w-[40px] rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] flex items-center justify-center shrink-0"
-                            title={t('Call artisan', 'কল করুন')}
-                            aria-label={t('Call artisan', 'কল করুন')}
-                          >
-                            <Phone className="w-4 h-4" />
-                          </a>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {telHref && (
+                            <a
+                              href={`tel:${telHref}`}
+                              className="min-h-[44px] min-w-[44px] rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] flex items-center justify-center"
+                              title={t('Call artisan', 'কল করুন')}
+                              aria-label={t('Call artisan', 'কল করুন')}
+                            >
+                              <Phone className="w-4 h-4" />
+                            </a>
+                          )}
+                          {whatsappHref && (
+                            <a
+                              href={whatsappHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[44px] min-w-[44px] rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 flex items-center justify-center"
+                              title={t('Message on WhatsApp', 'হোয়াটসঅ্যাপ মেসেজ')}
+                              aria-label={t('Message on WhatsApp', 'হোয়াটসঅ্যাপ মেসেজ')}
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </a>
+                          )}
+                        </div>
                       </div>
 
-                      {/* Real Live Workload Metrics */}
+                      {/* Real Live Workload Metrics (Orders, Pickups, Deliveries & Alterations) */}
                       <div className="grid grid-cols-3 gap-2 text-center text-xs">
-                        <div className="p-2.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
+                        <div className="p-2 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
                           <span className="text-[10px] text-[#475569] block font-semibold">
                             {t('Experience', 'অভিজ্ঞতা')}
                           </span>
@@ -1510,15 +1538,15 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                             {member.experienceYears || 0} {t('yr', 'বছর')}
                           </span>
                         </div>
-                        <div className="p-2.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
+                        <div className="p-2 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
                           <span className="text-[10px] text-[#475569] block font-semibold">
                             {t('Active', 'চলমান')}
                           </span>
-                          <span className="text-sm font-bold text-[#0F172A] font-mono tabular-nums mt-0.5 block">
+                          <span className={`text-sm font-bold font-mono tabular-nums mt-0.5 block ${activeCount > 0 ? 'text-amber-800' : 'text-[#0F172A]'}`}>
                             {activeCount}
                           </span>
                         </div>
-                        <div className="p-2.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
+                        <div className="p-2 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
                           <span className="text-[10px] text-[#475569] block font-semibold">
                             {t('Completed', 'সম্পন্ন')}
                           </span>
@@ -1531,60 +1559,84 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
 
                     {/* Artisan Action Footer */}
                     {(canEditStaff || canDeleteStaff) && (
-                      <div className="pt-3 border-t border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2">
-                        {canEditStaff && (
-                          <button
-                            type="button"
-                            onClick={() => toggleStaffActive(member.id, member.active)}
-                            className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap"
-                          >
-                            {member.active ? t('Set On Leave', 'ছুটিতে দিন') : t('Set On Duty', 'ডিউটিতে দিন')}
-                          </button>
-                        )}
-
-                        <div className="flex items-center gap-1.5 ml-auto">
+                      <div className="pt-3 border-t border-[#E5E2DC] space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           {canEditStaff && (
                             <button
                               type="button"
-                              onClick={() => openEditArtisan(member)}
-                              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#0F172A] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                              onClick={() => toggleStaffActive(member.id, member.active)}
+                              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] cursor-pointer whitespace-nowrap"
                             >
-                              <Edit2 className="w-3.5 h-3.5" />
-                              <span>{t('Edit', 'এডিট')}</span>
+                              {member.active ? t('Set On Leave', 'ছুটিতে দিন') : t('Set On Duty', 'ডিউটিতে দিন')}
                             </button>
                           )}
 
-                          {canDeleteStaff && (
-                            deleteArtisanConfirmId === member.id ? (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteArtisan(member.id)}
-                                  className="min-h-[40px] px-2.5 py-1 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-semibold cursor-pointer"
-                                >
-                                  {t('Yes', 'হ্যাঁ')}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteArtisanConfirmId(null)}
-                                  className="min-h-[40px] px-2.5 py-1 bg-[#EFECE6] text-[#334155] rounded-xl text-xs font-semibold cursor-pointer"
-                                >
-                                  {t('No', 'না')}
-                                </button>
-                              </div>
-                            ) : (
+                          <div className="flex items-center gap-1.5 ml-auto">
+                            {canEditStaff && (
                               <button
                                 type="button"
-                                onClick={() => setDeleteArtisanConfirmId(member.id)}
-                                className="min-h-[40px] min-w-[40px] rounded-xl text-[#64748B] hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
-                                title={t('Remove artisan', 'কারিগর মুছুন')}
-                                aria-label={t('Remove artisan', 'কারিগর মুছুন')}
+                                onClick={() => openEditArtisan(member)}
+                                className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#0F172A] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                               >
-                                <Trash2 className="w-4 h-4" />
+                                <Edit2 className="w-3.5 h-3.5" />
+                                <span>{t('Edit', 'এডিট')}</span>
                               </button>
-                            )
-                          )}
+                            )}
+
+                            {canDeleteStaff && (
+                              deleteArtisanConfirmId === member.id ? (
+                                <div className="flex items-center gap-1">
+                                  {activeCount > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setDeleteArtisanConfirmId(null);
+                                        if (member.active) toggleStaffActive(member.id, true);
+                                      }}
+                                      className="min-h-[44px] px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-semibold cursor-pointer whitespace-nowrap"
+                                    >
+                                      {t('Set On Leave', 'ছুটিতে দিন')}
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteArtisan(member.id)}
+                                      className="min-h-[44px] px-2.5 py-1 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-semibold cursor-pointer"
+                                    >
+                                      {t('Yes', 'হ্যাঁ')}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteArtisanConfirmId(null)}
+                                    className="min-h-[44px] px-2.5 py-1 bg-[#EFECE6] text-[#334155] rounded-xl text-xs font-semibold cursor-pointer"
+                                  >
+                                    {t('No', 'না')}
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteArtisanConfirmId(member.id)}
+                                  className="min-h-[44px] min-w-[44px] rounded-xl text-[#64748B] hover:text-rose-700 hover:bg-rose-50 flex items-center justify-center cursor-pointer"
+                                  title={t('Remove artisan', 'কারিগর মুছুন')}
+                                  aria-label={t('Remove artisan', 'কারিগর মুছুন')}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )
+                            )}
+                          </div>
                         </div>
+
+                        {deleteArtisanConfirmId === member.id && activeCount > 0 && (
+                          <p className="text-[11px] font-semibold text-amber-800">
+                            {t(
+                              `${activeCount} active task(s) assigned — set On Leave or reassign tasks before deleting.`,
+                              `${activeCount}টি সক্রিয় কাজ চালু আছে — ডিলিট না করে ছুটিতে দিন বা কাজ অন্যজনকে দিন।`
+                            )}
+                          </p>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1853,6 +1905,7 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                     {showAdvancedPerms && (
                       <div className="p-3.5 sm:p-4 border-t border-[#DCE0E6] bg-[#FCFBF8]">
                         <PermissionMatrixEditor
+                          hideRoleTierPicker
                           roleTier={userFormData.staffRole}
                           onRoleTierChange={(newTier) => {
                             setUserFormData(prev => ({
@@ -1868,7 +1921,11 @@ export const AdminStaff: React.FC<{ embedded?: boolean }> = ({ embedded = false 
                               modules: newModules,
                               canFollowUpOrders: Boolean(newModules.orders.edit),
                               canManageCustomizations: Boolean(newModules.catalog.edit),
-                              canManageCatalog: Boolean(newModules.catalog.create || newModules.catalog.edit),
+                              canManageCatalog: Boolean(
+                                newModules.catalog.create ||
+                                newModules.readyMade.create ||
+                                newModules.readyMade.edit
+                              ),
                               canManageStaff: Boolean(newModules.staff.manage || prev.staffRole === 'admin')
                             }));
                           }}

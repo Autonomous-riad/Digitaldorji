@@ -5,6 +5,13 @@ import { requireAdmin, AuthenticatedRequest } from '../auth';
 import { isPointInsideBangladesh } from '../../src/utils/bangladeshGeoResolver';
 import { DEFAULT_SHOP_LAT, DEFAULT_SHOP_LNG } from '../../src/utils/geoDistance';
 import {
+  PinReachabilityAssessment,
+  ReverseGeocodeSignal,
+  checkOfflinePinExclusion,
+  combinePinReachability,
+  pickNearestRoadProbeOrigin,
+} from '../../src/utils/pinReachability';
+import {
   canConsumeMapsQuota,
   extractClientIp,
   getAdminMapsQuotaStats,
@@ -34,6 +41,8 @@ interface CachedRouteEntry {
   durationSeconds: number;
   durationMinutes: number;
   encodedPolyline: string;
+  snappedRoadEnd?: { lat: number; lng: number } | null;
+  noRoute?: boolean;
   expiresAt: number;
 }
 
@@ -127,7 +136,7 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
     });
   }
 
-  const { destination } = req.body || {};
+  const { destination, mode } = req.body || {};
   if (!destination || !isValidLatLng(destination.lat, destination.lng)) {
     return res.status(400).json({
       error: 'Valid numeric destination coordinates are required.',
@@ -152,10 +161,28 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
       ? settings.shopLng
       : DEFAULT_SHOP_LNG;
 
+  // Always server-controlled origin: workshop for Chattogram/delivery routes,
+  // or nearest Bangladesh district hub when probing nationwide road reachability.
+  const effectiveOrigin =
+    mode === 'reachability_probe'
+      ? pickNearestRoadProbeOrigin(
+          { lat: destination.lat, lng: destination.lng },
+          { lat: shopLat, lng: shopLng }
+        )
+      : { lat: shopLat, lng: shopLng };
+
   // Round to 4 decimals (~11m) for safe session deduplication — cache hits never consume quota
-  const cacheKey = `${shopLat.toFixed(4)},${shopLng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
+  const cacheKey = `${effectiveOrigin.lat.toFixed(4)},${effectiveOrigin.lng.toFixed(4)}->${destination.lat.toFixed(4)},${destination.lng.toFixed(4)}`;
   const cached = routeMemoryCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt) {
+    if (cached.noRoute) {
+      return res.json({
+        available: true,
+        cached: true,
+        noRoute: true,
+        route: null,
+      });
+    }
     return res.json({
       available: true,
       cached: true,
@@ -165,6 +192,7 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
         durationSeconds: cached.durationSeconds,
         durationMinutes: cached.durationMinutes,
         encodedPolyline: cached.encodedPolyline,
+        snappedRoadEnd: cached.snappedRoadEnd || null,
         calculatedAt: new Date().toISOString(),
         travelMode: 'DRIVING',
       },
@@ -204,14 +232,15 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
       headers: {
         'Content-Type': 'application/json',
         'X-Goog-Api-Key': serverApiKey,
-        'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline',
+        'X-Goog-FieldMask':
+          'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.endLocation',
       },
       body: JSON.stringify({
         origin: {
           location: {
             latLng: {
-              latitude: shopLat,
-              longitude: shopLng,
+              latitude: effectiveOrigin.lat,
+              longitude: effectiveOrigin.lng,
             },
           },
         },
@@ -245,11 +274,27 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
         distanceMeters?: number;
         duration?: string;
         polyline?: { encodedPolyline?: string };
+        legs?: Array<{
+          endLocation?: {
+            latLng?: { latitude?: number; longitude?: number };
+          };
+        }>;
       }>;
     };
 
     const primary = payload?.routes?.[0];
     if (!primary || typeof primary.distanceMeters !== 'number') {
+      pruneCacheIfNeeded();
+      routeMemoryCache.set(cacheKey, {
+        distanceMeters: 0,
+        distanceKm: 0,
+        durationSeconds: 0,
+        durationMinutes: 0,
+        encodedPolyline: '',
+        snappedRoadEnd: null,
+        noRoute: true,
+        expiresAt: Date.now() + ROUTE_CACHE_TTL_MS,
+      });
       return res.status(200).json({
         available: true,
         noRoute: true,
@@ -262,6 +307,18 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
     const durationSeconds = parseDurationSeconds(primary.duration);
     const durationMinutes = Math.max(1, Math.round(durationSeconds / 60));
     const encodedPolyline = primary.polyline?.encodedPolyline || '';
+    const lastLeg = Array.isArray(primary.legs) && primary.legs.length > 0
+      ? primary.legs[primary.legs.length - 1]
+      : undefined;
+    const endLat = lastLeg?.endLocation?.latLng?.latitude;
+    const endLng = lastLeg?.endLocation?.latLng?.longitude;
+    const snappedRoadEnd =
+      typeof endLat === 'number' &&
+      typeof endLng === 'number' &&
+      Number.isFinite(endLat) &&
+      Number.isFinite(endLng)
+        ? { lat: Number(endLat.toFixed(6)), lng: Number(endLng.toFixed(6)) }
+        : null;
 
     pruneCacheIfNeeded();
     routeMemoryCache.set(cacheKey, {
@@ -270,6 +327,8 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
       durationSeconds,
       durationMinutes,
       encodedPolyline,
+      snappedRoadEnd,
+      noRoute: false,
       expiresAt: Date.now() + ROUTE_CACHE_TTL_MS,
     });
 
@@ -282,6 +341,7 @@ mapsRouter.post('/route', routeProxyRateLimiter, async (req: Request, res: Respo
         durationSeconds,
         durationMinutes,
         encodedPolyline,
+        snappedRoadEnd,
         calculatedAt: new Date().toISOString(),
         travelMode: 'DRIVING',
       },
@@ -301,7 +361,10 @@ interface CachedReverseGeocodeEntry {
   thana?: string;
   locality?: string;
   formattedAddress?: string;
+  allFormattedAddresses?: string[];
   primaryTypes?: string[];
+  allTypes?: string[];
+  hasVerifiedStreetResult?: boolean;
   locationType?: string;
   zeroResults?: boolean;
   addressComponents?: Array<{
@@ -378,7 +441,10 @@ mapsRouter.post(
           thana: cached.thana,
           locality: cached.locality,
           formattedAddress: cached.formattedAddress,
+          allFormattedAddresses: cached.allFormattedAddresses || [],
           primaryTypes: cached.primaryTypes || [],
+          allTypes: cached.allTypes || [],
+          hasVerifiedStreetResult: Boolean(cached.hasVerifiedStreetResult),
           locationType: cached.locationType,
           zeroResults: Boolean(cached.zeroResults),
           addressComponents: cached.addressComponents,
@@ -512,9 +578,38 @@ mapsRouter.post(
         }
       }
 
-      const topResult = payload.results[0];
+      const topResults = payload.results.slice(0, 5);
+      const topResult = topResults[0];
       const formattedAddress = topResult?.formatted_address || undefined;
+      const allFormattedAddresses = topResults
+        .map((r) => (typeof r.formatted_address === 'string' ? r.formatted_address.trim() : ''))
+        .filter(Boolean);
       const primaryTypes = Array.isArray(topResult?.types) ? topResult.types.slice(0, 8) : [];
+      const allTypesSet = new Set<string>();
+      let hasVerifiedStreetResult = false;
+      const verifiedStreetSet = new Set(['street_address', 'premise', 'subpremise', 'intersection', 'route']);
+
+      for (let idx = 0; idx < topResults.length; idx++) {
+        const resItem = topResults[idx];
+        const rTypes = Array.isArray(resItem.types) ? resItem.types : [];
+        for (const tp of rTypes) {
+          allTypesSet.add(String(tp).toLowerCase());
+        }
+        if (idx < 3) {
+          const locType = String(resItem.geometry?.location_type || '').toUpperCase();
+          const hasStreet = rTypes.some((tp) => verifiedStreetSet.has(String(tp).toLowerCase()));
+          if (
+            hasStreet &&
+            (locType === 'ROOFTOP' ||
+              locType === 'RANGE_INTERPOLATED' ||
+              (locType === 'GEOMETRIC_CENTER' && rTypes.includes('route')))
+          ) {
+            hasVerifiedStreetResult = true;
+          }
+        }
+      }
+
+      const allTypes = Array.from(allTypesSet).slice(0, 24);
       const locationType = topResult?.geometry?.location_type || undefined;
 
       pruneReverseGeocodeCacheIfNeeded();
@@ -525,7 +620,10 @@ mapsRouter.post(
         thana,
         locality,
         formattedAddress,
+        allFormattedAddresses,
         primaryTypes,
+        allTypes,
+        hasVerifiedStreetResult,
         locationType,
         zeroResults: false,
         addressComponents: mergedComponents,
@@ -543,7 +641,10 @@ mapsRouter.post(
           thana,
           locality,
           formattedAddress,
+          allFormattedAddresses,
           primaryTypes,
+          allTypes,
+          hasVerifiedStreetResult,
           locationType,
           zeroResults: false,
           addressComponents: mergedComponents,
@@ -556,3 +657,249 @@ mapsRouter.post(
     }
   }
 );
+
+/**
+ * Reusable server-side pin reachability verifier for checkout & saved-address endpoints.
+ * - Always runs Layer 1 (Bangladesh bounds + expanded offline water/river/forest polygons).
+ * - When GOOGLE_MAPS_SERVER_API_KEY is configured, also runs cached Layer 2 (multi-result
+ *   reverse-geocode) + Layer 3 (nationwide <=150m Routes API drivable-road verification),
+ *   strictly using in-memory operational caching (never persisted to disk per GMP ToS).
+ */
+export async function verifyPinReachabilityOnServer(
+  lat: number,
+  lng: number,
+  options?: { ip?: string }
+): Promise<PinReachabilityAssessment> {
+  // Layer 1: Instant offline exclusion check
+  const offlineBlock = checkOfflinePinExclusion(lat, lng);
+  if (offlineBlock) return offlineBlock;
+
+  const serverApiKey = (process.env.GOOGLE_MAPS_SERVER_API_KEY || '').trim();
+  if (!serverApiKey) {
+    return {
+      status: 'valid',
+      pinQuality: 'verified',
+      messageEn: 'Verified deliverable location.',
+      messageBn: 'যাচাইকৃত ডেলিভারি অবস্থান।',
+    };
+  }
+
+  const settings = db.getData().settings;
+  const ip = options?.ip || 'server_checkout';
+  const shopLat =
+    typeof settings?.shopLat === 'number' && Number.isFinite(settings.shopLat)
+      ? settings.shopLat
+      : DEFAULT_SHOP_LAT;
+  const shopLng =
+    typeof settings?.shopLng === 'number' && Number.isFinite(settings.shopLng)
+      ? settings.shopLng
+      : DEFAULT_SHOP_LNG;
+
+  // Layer 2: Cached reverse-geocode signal
+  let reverseSignal: ReverseGeocodeSignal | null = null;
+  const geoCacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  const cachedGeo = reverseGeocodeMemoryCache.get(geoCacheKey);
+  if (cachedGeo && Date.now() < cachedGeo.expiresAt) {
+    reverseSignal = {
+      available: true,
+      zeroResults: Boolean(cachedGeo.zeroResults),
+      countryCode: cachedGeo.countryCode,
+      primaryTypes: cachedGeo.primaryTypes,
+      allTypes: cachedGeo.allTypes,
+      hasVerifiedStreetResult: cachedGeo.hasVerifiedStreetResult,
+      locationType: cachedGeo.locationType,
+      formattedAddress: cachedGeo.formattedAddress,
+      allFormattedAddresses: cachedGeo.allFormattedAddresses,
+      addressComponents: cachedGeo.addressComponents,
+    };
+  } else {
+    const quotaCheck = canConsumeMapsQuota(ip, settings);
+    if (quotaCheck.allowed) {
+      recordMapsQuotaUsage(ip, 'geocode', settings);
+      try {
+        const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+        url.searchParams.set('latlng', `${lat.toFixed(6)},${lng.toFixed(6)}`);
+        url.searchParams.set('language', 'en');
+        const response = await fetch(url.toString(), {
+          method: 'GET',
+          headers: { 'X-Goog-Api-Key': serverApiKey },
+        });
+        if (response.ok) {
+          const payload = (await response.json()) as {
+            status?: string;
+            results?: Array<{
+              formatted_address?: string;
+              types?: string[];
+              geometry?: { location_type?: string };
+              address_components?: Array<{ long_name?: string; short_name?: string; types?: string[] }>;
+            }>;
+          };
+          if (payload.status === 'ZERO_RESULTS') {
+            pruneReverseGeocodeCacheIfNeeded();
+            reverseGeocodeMemoryCache.set(geoCacheKey, {
+              primaryTypes: [],
+              allTypes: [],
+              allFormattedAddresses: [],
+              hasVerifiedStreetResult: false,
+              locationType: 'APPROXIMATE',
+              zeroResults: true,
+              expiresAt: Date.now() + REVERSE_GEOCODE_CACHE_TTL_MS,
+            });
+            reverseSignal = {
+              available: true,
+              zeroResults: true,
+              upstreamStatus: 'ZERO_RESULTS',
+              primaryTypes: [],
+              locationType: 'APPROXIMATE',
+            };
+          } else if (payload.status === 'OK' && Array.isArray(payload.results) && payload.results.length > 0) {
+            const topResults = payload.results.slice(0, 5);
+            const topResult = topResults[0];
+            const allTypesSet = new Set<string>();
+            const verifiedStreetSet = new Set(['street_address', 'premise', 'subpremise', 'intersection', 'route']);
+            let hasVerifiedStreetResult = false;
+            const mergedComponents: Array<{ long_name?: string; short_name?: string; types?: string[] }> = [];
+            for (let idx = 0; idx < topResults.length; idx++) {
+              const r = topResults[idx];
+              const rTypes = Array.isArray(r.types) ? r.types : [];
+              for (const tp of rTypes) allTypesSet.add(String(tp).toLowerCase());
+              if (idx < 3) {
+                const locType = String(r.geometry?.location_type || '').toUpperCase();
+                if (
+                  rTypes.some((tp) => verifiedStreetSet.has(String(tp).toLowerCase())) &&
+                  (locType === 'ROOFTOP' || locType === 'RANGE_INTERPOLATED' || (locType === 'GEOMETRIC_CENTER' && rTypes.includes('route')))
+                ) {
+                  hasVerifiedStreetResult = true;
+                }
+              }
+              if (Array.isArray(r.address_components)) {
+                for (const c of r.address_components) {
+                  if (mergedComponents.length < 24) mergedComponents.push(c);
+                }
+              }
+            }
+            const entry: CachedReverseGeocodeEntry = {
+              formattedAddress: topResult?.formatted_address,
+              allFormattedAddresses: topResults.map((r) => String(r.formatted_address || '').trim()).filter(Boolean),
+              primaryTypes: Array.isArray(topResult?.types) ? topResult.types.slice(0, 8) : [],
+              allTypes: Array.from(allTypesSet).slice(0, 24),
+              hasVerifiedStreetResult,
+              locationType: topResult?.geometry?.location_type,
+              zeroResults: false,
+              addressComponents: mergedComponents,
+              expiresAt: Date.now() + REVERSE_GEOCODE_CACHE_TTL_MS,
+            };
+            pruneReverseGeocodeCacheIfNeeded();
+            reverseGeocodeMemoryCache.set(geoCacheKey, entry);
+            reverseSignal = { available: true, ...entry };
+          }
+        }
+      } catch {
+        // Never retry on upstream failure; fall through gracefully
+      }
+    }
+  }
+
+  // Layer 3: Cached nationwide Routes API road-snap probe (run unless geocode confirmed a rooftop street)
+  let routeCheck: {
+    checked: boolean;
+    noRoute?: boolean;
+    snappedRoadEnd?: { lat: number; lng: number } | null;
+  } | null = null;
+
+  if (!reverseSignal?.hasVerifiedStreetResult) {
+    const probeOrigin = pickNearestRoadProbeOrigin({ lat, lng }, { lat: shopLat, lng: shopLng });
+    const routeCacheKey = `${probeOrigin.lat.toFixed(4)},${probeOrigin.lng.toFixed(4)}->${lat.toFixed(4)},${lng.toFixed(4)}`;
+    const cachedRoute = routeMemoryCache.get(routeCacheKey);
+    if (cachedRoute && Date.now() < cachedRoute.expiresAt) {
+      routeCheck = {
+        checked: true,
+        noRoute: Boolean(cachedRoute.noRoute),
+        snappedRoadEnd: cachedRoute.snappedRoadEnd || null,
+      };
+    } else {
+      const quotaCheck = canConsumeMapsQuota(ip, settings);
+      if (quotaCheck.allowed) {
+        recordMapsQuotaUsage(ip, 'route', settings);
+        try {
+          const response = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Goog-Api-Key': serverApiKey,
+              'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline,routes.legs.endLocation',
+            },
+            body: JSON.stringify({
+              origin: { location: { latLng: { latitude: probeOrigin.lat, longitude: probeOrigin.lng } } },
+              destination: { location: { latLng: { latitude: lat, longitude: lng } } },
+              travelMode: 'DRIVE',
+              routingPreference: 'TRAFFIC_UNAWARE',
+              computeAlternativeRoutes: false,
+              languageCode: 'en-US',
+              units: 'METRIC',
+            }),
+          });
+          if (response.ok) {
+            const payload = (await response.json()) as {
+              routes?: Array<{
+                distanceMeters?: number;
+                duration?: string;
+                polyline?: { encodedPolyline?: string };
+                legs?: Array<{ endLocation?: { latLng?: { latitude?: number; longitude?: number } } }>;
+              }>;
+            };
+            const primary = payload?.routes?.[0];
+            if (!primary || typeof primary.distanceMeters !== 'number') {
+              pruneCacheIfNeeded();
+              routeMemoryCache.set(routeCacheKey, {
+                distanceMeters: 0,
+                distanceKm: 0,
+                durationSeconds: 0,
+                durationMinutes: 0,
+                encodedPolyline: '',
+                snappedRoadEnd: null,
+                noRoute: true,
+                expiresAt: Date.now() + ROUTE_CACHE_TTL_MS,
+              });
+              routeCheck = { checked: true, noRoute: true, snappedRoadEnd: null };
+            } else {
+              const lastLeg = Array.isArray(primary.legs) && primary.legs.length > 0
+                ? primary.legs[primary.legs.length - 1]
+                : undefined;
+              const endLat = lastLeg?.endLocation?.latLng?.latitude;
+              const endLng = lastLeg?.endLocation?.latLng?.longitude;
+              const snappedRoadEnd =
+                typeof endLat === 'number' && typeof endLng === 'number' && Number.isFinite(endLat) && Number.isFinite(endLng)
+                  ? { lat: Number(endLat.toFixed(6)), lng: Number(endLng.toFixed(6)) }
+                  : null;
+              const distanceMeters = Math.max(0, Math.round(primary.distanceMeters));
+              const durationSeconds = parseDurationSeconds(primary.duration);
+              pruneCacheIfNeeded();
+              routeMemoryCache.set(routeCacheKey, {
+                distanceMeters,
+                distanceKm: Number((distanceMeters / 1000).toFixed(2)),
+                durationSeconds,
+                durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
+                encodedPolyline: primary.polyline?.encodedPolyline || '',
+                snappedRoadEnd,
+                noRoute: false,
+                expiresAt: Date.now() + ROUTE_CACHE_TTL_MS,
+              });
+              routeCheck = { checked: true, noRoute: false, snappedRoadEnd };
+            }
+          }
+        } catch {
+          // Never auto-retry; fall back cleanly
+        }
+      }
+    }
+  }
+
+  return combinePinReachability({
+    lat,
+    lng,
+    reverseGeocode: reverseSignal,
+    routeCheck,
+    allowFallbackOnApiUnavailable: !routeCheck?.checked,
+  });
+}

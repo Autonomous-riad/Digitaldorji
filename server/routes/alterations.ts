@@ -416,16 +416,37 @@ alterationsRouter.get('/admin', requireStaffOrAdmin, (req: AuthenticatedRequest,
     );
   }
 
-  // Provide active staff riders for assignment dropdown
-  const riders = (data.users || [])
-    .filter((u: any) => u.active !== false && (u.role === 'staff' || u.role === 'admin'))
-    .map((u: any) => ({
+  // Provide unified active staff & directory riders for assignment dropdown (deduplicated by name)
+  const seenRiderNames = new Set<string>();
+  const riders: Array<{ id: string; name: string; phone: string; title: string; isDelivery: boolean }> = [];
+
+  for (const u of data.users || []) {
+    if (u.active === false || (u.role !== 'staff' && u.role !== 'admin')) continue;
+    const cleanName = String(u.name || '').trim();
+    if (!cleanName) continue;
+    seenRiderNames.add(cleanName.toLowerCase());
+    riders.push({
       id: u.id,
-      name: u.name,
+      name: cleanName,
       phone: u.phone || '',
       title: u.title || (u.role === 'admin' ? 'Owner' : 'Staff'),
       isDelivery: isDeliveryStaffUser(u),
-    }));
+    });
+  }
+
+  for (const s of data.staff || []) {
+    if (s.active === false || !/rider|delivery|pickup/i.test(String(s.role || ''))) continue;
+    const cleanName = String(s.name || '').trim();
+    if (!cleanName || seenRiderNames.has(cleanName.toLowerCase())) continue;
+    seenRiderNames.add(cleanName.toLowerCase());
+    riders.push({
+      id: s.id,
+      name: cleanName,
+      phone: s.phone || '',
+      title: s.role || 'Delivery Rider',
+      isDelivery: true,
+    });
+  }
 
   res.json({
     success: true,
@@ -500,7 +521,8 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
       ticket.assignedRiderId = payload.assignedRiderId || null;
       if (payload.assignedRiderId) {
         const riderUser = (data.users || []).find((u: any) => u.id === payload.assignedRiderId);
-        ticket.assignedRiderName = payload.assignedRiderName || riderUser?.name || 'Rider';
+        const riderStaff = !riderUser ? (data.staff || []).find((s: any) => s.id === payload.assignedRiderId) : null;
+        ticket.assignedRiderName = payload.assignedRiderName || riderUser?.name || riderStaff?.name || 'Rider';
       } else {
         ticket.assignedRiderName = null;
       }
