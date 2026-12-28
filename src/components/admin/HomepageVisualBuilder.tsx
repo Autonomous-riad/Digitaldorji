@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   DEFAULT_HOMEPAGE_CONFIG,
   HomepageCustomizationConfig,
@@ -7,26 +7,29 @@ import {
 } from '../../data/defaultHomepageConfig';
 import { useTailor } from '../../context/TailorContext';
 import { HomepageLivePreview } from './homepage-studio/HomepageLivePreview';
+import { StudioEditMode } from './homepage-studio/BuilderControls';
 import {
   CustomSectionInspector,
   SectionsManagerPanel,
   ThemeInspector,
 } from './homepage-studio/SectionsAndThemeInspectors';
 import {
+  AdminSetupNavigateTarget,
   CoverageCardInspector,
   DivisionsInspector,
   FooterInspector,
   HeaderInspector,
   HeroCardInspector,
   HeroInspector,
-  ProcessCardInspector,
 } from './homepage-studio/SurfaceZoneInspectors';
 import { PromoSliderInspector } from './homepage-studio/PromoSliderInspector';
 import {
+  AlertCircle,
   ArrowLeft,
   Eye,
   ExternalLink,
   Footprints,
+  Layers,
   Layout,
   MapPin,
   Megaphone,
@@ -39,14 +42,16 @@ import {
   Sparkles,
   Store,
   Undo2,
-  Workflow,
-  Layers,
+  Wand2,
 } from 'lucide-react';
 
 interface HomepageVisualBuilderProps {
   value?: Partial<HomepageCustomizationConfig> | null;
+  shopSettings?: any;
   onChange: (nextConfig: HomepageCustomizationConfig) => void;
   onSaveNow: (configToSave: HomepageCustomizationConfig) => Promise<void>;
+  onDiscardChanges?: () => void;
+  onNavigateTab?: (tab: AdminSetupNavigateTarget) => void;
   saving?: boolean;
   readOnly?: boolean;
   hasUnsavedChanges?: boolean;
@@ -54,8 +59,11 @@ interface HomepageVisualBuilderProps {
 
 export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
   value,
+  shopSettings,
   onChange,
   onSaveNow,
+  onDiscardChanges,
+  onNavigateTab,
   saving = false,
   readOnly = false,
   hasUnsavedChanges = false,
@@ -64,10 +72,22 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
   const config = mergeHomepageConfig(value);
 
   const [selectedZone, setSelectedZone] = useState<StudioZoneId>('hero');
+  const [editMode, setEditMode] = useState<StudioEditMode>('quick');
   const [mobileView, setMobileView] = useState<'edit' | 'preview'>('edit');
   const [past, setPast] = useState<HomepageCustomizationConfig[]>([]);
   const [future, setFuture] = useState<HomepageCustomizationConfig[]>([]);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  // Warn before closing/reloading tab if homepage edits are unsaved
+  useEffect(() => {
+    if (!hasUnsavedChanges || readOnly) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges, readOnly]);
 
   const updateConfig = (
     updater: (prev: HomepageCustomizationConfig) => HomepageCustomizationConfig
@@ -96,10 +116,12 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
   };
 
   const handleSelectZoneFromPreview = (zone: StudioZoneId) => {
-    setSelectedZone(zone);
+    const normalizedZone: StudioZoneId = zone === 'process_card' ? 'coverage_card' : zone;
+    setSelectedZone(normalizedZone);
     setMobileView('edit');
   };
 
+  // Clean 9-tab navigation (dead Process Steps tab removed)
   const inspectorTabs: {
     id: StudioZoneId;
     labelEn: string;
@@ -107,14 +129,13 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
     { id: 'sections', labelEn: 'Sections', labelBn: 'সেকশনসমূহ', icon: Layout },
-    { id: 'theme', labelEn: 'Page & Fonts', labelBn: 'পেজ ও ফন্ট', icon: Palette },
+    { id: 'theme', labelEn: 'Theme & Fonts', labelBn: 'থিম ও ফন্ট', icon: Palette },
     { id: 'header', labelEn: 'Header', labelBn: 'হেডার', icon: Navigation },
     { id: 'promo_slider', labelEn: 'Promo Banner', labelBn: 'প্রমো ব্যানার', icon: Megaphone },
     { id: 'hero', labelEn: 'Hero Banner', labelBn: 'হিরো ব্যানার', icon: Sparkles },
-    { id: 'hero_card', labelEn: 'Hero Card', labelBn: 'হিরো কার্ড', icon: Store },
+    { id: 'hero_card', labelEn: 'Shop Card', labelBn: 'শপ কার্ড', icon: Store },
     { id: 'divisions', labelEn: 'Divisions', labelBn: 'বিভাগসমূহ', icon: Layers },
-    { id: 'process_card', labelEn: 'Process Steps', labelBn: 'কাজের ধাপ', icon: Workflow },
-    { id: 'coverage_card', labelEn: 'Coverage Area', labelBn: 'সার্ভিস এলাকা', icon: MapPin },
+    { id: 'coverage_card', labelEn: 'Delivery Area', labelBn: 'ডেলিভারি এলাকা', icon: MapPin },
     { id: 'footer', labelEn: 'Footer', labelBn: 'ফুটার', icon: Footprints },
   ];
 
@@ -124,7 +145,7 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
 
   return (
     <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] overflow-hidden flex flex-col">
-      {/* Top Studio Action Bar (Cream-Slate Atelier Theme) */}
+      {/* Top Studio Action Bar */}
       <div className="bg-[#FCFBF8] border-b border-[#DCE0E6] px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="space-y-0.5 min-w-0">
           <h2 className="text-sm sm:text-base font-bold text-[#0F172A] flex items-center gap-2">
@@ -135,22 +156,22 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
           </h2>
           <p className="text-xs text-[#475569]">
             {t(
-              'Select a section below to customize backgrounds, typography, sizing, or add new blocks.',
-              'নিচের যেকোনো অংশ বেছে ব্যাকগ্রাউন্ড, ফন্ট, সাইজ বা নতুন সেকশন সহজেই পরিবর্তন করুন।'
+              'Use Quick Edit for daily text & photos, or switch to Advanced Look for colors & fonts.',
+              'দৈনন্দিন লেখা ও ছবির জন্য সহজ এডিট ব্যবহার করুন, আর রঙ-ফন্ট বদলাতে অ্যাডভান্সড চালু করুন।'
             )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {!readOnly && (
-            <div className="flex items-center gap-1 bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6]">
+            <div className="hidden xl:flex items-center gap-1 bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6]">
               <button
                 type="button"
                 disabled={past.length === 0}
                 onClick={handleUndo}
-                className="min-h-[36px] min-w-[36px] px-2 rounded-lg text-[#0F172A] hover:bg-[#FCFBF8] disabled:opacity-35 cursor-pointer flex items-center justify-center transition-colors"
+                className="min-h-[38px] min-w-[38px] px-2 rounded-lg text-[#0F172A] hover:bg-[#FCFBF8] disabled:opacity-35 cursor-pointer flex items-center justify-center transition-colors"
                 title={t('Undo last change', 'আগের ধাপে ফিরুন')}
-                aria-label={t('Undo', 'আনডু')}
+                aria-label={t('Undo', 'আন্ডু')}
               >
                 <Undo2 className="w-4 h-4" />
               </button>
@@ -158,7 +179,7 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
                 type="button"
                 disabled={future.length === 0}
                 onClick={handleRedo}
-                className="min-h-[36px] min-w-[36px] px-2 rounded-lg text-[#0F172A] hover:bg-[#FCFBF8] disabled:opacity-35 cursor-pointer flex items-center justify-center transition-colors"
+                className="min-h-[38px] min-w-[38px] px-2 rounded-lg text-[#0F172A] hover:bg-[#FCFBF8] disabled:opacity-35 cursor-pointer flex items-center justify-center transition-colors"
                 title={t('Redo change', 'পুনরায় করুন')}
                 aria-label={t('Redo', 'রিডু')}
               >
@@ -176,6 +197,21 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
             <ExternalLink className="w-3.5 h-3.5" />
             <span>{t('Live Site', 'লাইভ সাইট')}</span>
           </a>
+
+          {!readOnly && hasUnsavedChanges && onDiscardChanges && (
+            <button
+              type="button"
+              onClick={() => {
+                onDiscardChanges();
+                setPast([]);
+                setFuture([]);
+              }}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#334155] border border-[#DCE0E6] text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+            >
+              <Undo2 className="w-3.5 h-3.5" />
+              <span>{t('Discard', 'বাতিল করুন')}</span>
+            </button>
+          )}
 
           {!readOnly && (
             !confirmReset ? (
@@ -202,14 +238,14 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
                     setConfirmReset(false);
                     await onSaveNow(fresh);
                   }}
-                  className="min-h-[36px] px-3 py-1 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 py-1 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   {t('Confirm', 'নিশ্চিত')}
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="min-h-[36px] px-3 py-1 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#334155] border border-[#C5CBD4] rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  className="min-h-[38px] px-3 py-1 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#334155] border border-[#C5CBD4] rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap"
                 >
                   {t('Cancel', 'বাতিল')}
                 </button>
@@ -222,7 +258,7 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
               type="button"
               disabled={saving}
               onClick={() => onSaveNow(config)}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+              className="hidden xl:inline-flex min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-semibold text-xs items-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
             >
               <Save className="w-4 h-4" />
               <span>
@@ -288,6 +324,36 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
             mobileView === 'edit' ? 'flex' : 'hidden xl:flex'
           } xl:col-span-5 bg-[#F6F4EF] flex-col xl:max-h-[820px]`}
         >
+          {/* Quick Edit vs. Advanced Appearance Mode Switcher */}
+          <div className="bg-[#FCFBF8] border-b border-[#DCE0E6] px-3 py-2">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-[#EFECE6] rounded-xl border border-[#DCE0E6]">
+              <button
+                type="button"
+                onClick={() => setEditMode('quick')}
+                className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  editMode === 'quick'
+                    ? 'bg-[#1E293B] text-[#FCFBF8]'
+                    : 'text-[#334155] hover:text-[#0F172A]'
+                }`}
+              >
+                <Wand2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('Quick Edit', 'সহজ এডিট')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditMode('advanced')}
+                className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  editMode === 'advanced'
+                    ? 'bg-[#1E293B] text-[#FCFBF8]'
+                    : 'text-[#334155] hover:text-[#0F172A]'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('Advanced Look', 'অ্যাডভান্সড রঙ ও ফন্ট')}</span>
+              </button>
+            </div>
+          </div>
+
           {/* Unified Single Zone Selector Bar (Horizontally Scrollable on Mobile, Wrap on Desktop) */}
           <div className="bg-[#FCFBF8] border-b border-[#DCE0E6] px-3 py-2.5 flex items-center xl:flex-wrap gap-1.5 overflow-x-auto no-scrollbar">
             {inspectorTabs.map((tab) => {
@@ -298,7 +364,7 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setSelectedZone(tab.id)}
-                  className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`min-h-[44px] xl:min-h-[38px] px-3.5 xl:px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'bg-[#1E293B] text-[#FCFBF8]'
                       : 'bg-[#F6F4EF] text-[#334155] border border-[#DCE0E6] hover:bg-[#EFECE6]'
@@ -313,7 +379,7 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
 
           {/* Active Inspector Body */}
           <div
-            className={`flex-1 overflow-y-auto p-4 space-y-4 ${
+            className={`flex-1 overflow-y-auto p-3.5 sm:p-4 pb-6 space-y-4 ${
               readOnly ? 'pointer-events-none opacity-75 select-none' : ''
             }`}
           >
@@ -326,39 +392,81 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
             )}
 
             {selectedZone === 'theme' && (
-              <ThemeInspector config={config} updateConfig={updateConfig} />
+              <ThemeInspector
+                config={config}
+                updateConfig={updateConfig}
+                editMode={editMode}
+                onOpenAdvanced={() => setEditMode('advanced')}
+              />
             )}
 
             {selectedZone === 'header' && (
-              <HeaderInspector config={config} updateConfig={updateConfig} />
+              <HeaderInspector
+                config={config}
+                updateConfig={updateConfig}
+                editMode={editMode}
+                onOpenAdvanced={() => setEditMode('advanced')}
+                shopSettings={shopSettings}
+                onNavigateTab={onNavigateTab}
+              />
             )}
 
             {selectedZone === 'promo_slider' && (
-              <PromoSliderInspector config={config} updateConfig={updateConfig} />
+              <PromoSliderInspector
+                config={config}
+                updateConfig={updateConfig}
+                editMode={editMode}
+                onOpenAdvanced={() => setEditMode('advanced')}
+              />
             )}
 
             {selectedZone === 'hero' && (
-              <HeroInspector config={config} updateConfig={updateConfig} />
+              <HeroInspector
+                config={config}
+                updateConfig={updateConfig}
+                editMode={editMode}
+                onOpenAdvanced={() => setEditMode('advanced')}
+              />
             )}
 
             {selectedZone === 'hero_card' && (
-              <HeroCardInspector config={config} updateConfig={updateConfig} />
+              <HeroCardInspector
+                config={config}
+                updateConfig={updateConfig}
+                editMode={editMode}
+                onOpenAdvanced={() => setEditMode('advanced')}
+                shopSettings={shopSettings}
+                onNavigateTab={onNavigateTab}
+              />
             )}
 
             {selectedZone === 'divisions' && (
-              <DivisionsInspector config={config} updateConfig={updateConfig} />
+              <DivisionsInspector
+                config={config}
+                updateConfig={updateConfig}
+                editMode={editMode}
+                onOpenAdvanced={() => setEditMode('advanced')}
+              />
             )}
 
-            {selectedZone === 'process_card' && (
-              <ProcessCardInspector config={config} updateConfig={updateConfig} />
-            )}
-
-            {selectedZone === 'coverage_card' && (
-              <CoverageCardInspector config={config} updateConfig={updateConfig} />
+            {(selectedZone === 'coverage_card' || selectedZone === 'process_card') && (
+              <CoverageCardInspector
+                config={config}
+                updateConfig={updateConfig}
+                editMode={editMode}
+                onOpenAdvanced={() => setEditMode('advanced')}
+              />
             )}
 
             {selectedZone === 'footer' && (
-              <FooterInspector config={config} updateConfig={updateConfig} />
+              <FooterInspector
+                config={config}
+                updateConfig={updateConfig}
+                editMode={editMode}
+                onOpenAdvanced={() => setEditMode('advanced')}
+                shopSettings={shopSettings}
+                onNavigateTab={onNavigateTab}
+              />
             )}
 
             {selectedZone.startsWith('section:') &&
@@ -367,15 +475,17 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
                   <button
                     type="button"
                     onClick={() => setSelectedZone('sections')}
-                    className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#FCFBF8] border border-[#DCE0E6] text-xs font-semibold text-[#1E293B] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FCFBF8] border border-[#DCE0E6] text-xs font-semibold text-[#1E293B] hover:bg-[#EFECE6] inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <ArrowLeft className="w-4 h-4" />
                     <span>{t('Back to All Sections', 'সব সেকশনে ফিরে যান')}</span>
                   </button>
                   <CustomSectionInspector
                     section={activeCustomSection}
                     config={config}
                     updateConfig={updateConfig}
+                    editMode={editMode}
+                    onOpenAdvanced={() => setEditMode('advanced')}
                   />
                 </div>
               ) : (
@@ -388,6 +498,56 @@ export const HomepageVisualBuilder: React.FC<HomepageVisualBuilderProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Compact Mobile & Tablet Sticky Save & Publish Bar (<=15% viewport height) */}
+      {!readOnly && (
+        <div className="xl:hidden sticky bottom-0 z-30 bg-[#FCFBF8]/95 backdrop-blur-sm border-t border-[#DCE0E6] px-3 py-2.5 flex items-center justify-between gap-2 shadow-[0_-4px_12px_rgba(15,23,42,0.06)]">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={past.length === 0}
+              onClick={handleUndo}
+              className="min-h-[44px] min-w-[44px] rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#0F172A] border border-[#DCE0E6] disabled:opacity-35 inline-flex items-center justify-center cursor-pointer transition-colors"
+              title={t('Undo', 'আন্ডু')}
+              aria-label={t('Undo', 'আন্ডু')}
+            >
+              <Undo2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              disabled={future.length === 0}
+              onClick={handleRedo}
+              className="min-h-[44px] min-w-[44px] rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#0F172A] border border-[#DCE0E6] disabled:opacity-35 inline-flex items-center justify-center cursor-pointer transition-colors"
+              title={t('Redo', 'রিডু')}
+              aria-label={t('Redo', 'রিডু')}
+            >
+              <Redo2 className="w-4 h-4" />
+            </button>
+            {hasUnsavedChanges && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-amber-800 pl-1">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{t('Unsaved', 'অসংরক্ষিত')}</span>
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onSaveNow(config)}
+            className="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+          >
+            <Save className="w-4 h-4 shrink-0" />
+            <span>
+              {saving
+                ? t('Publishing...', 'পাবলিশ হচ্ছে...')
+                : hasUnsavedChanges
+                ? t('Save & Publish*', 'সেভ ও পাবলিশ*')
+                : t('Save & Publish', 'সেভ ও পাবলিশ')}
+            </span>
+          </button>
+        </div>
+      )}
     </div>
   );
 };

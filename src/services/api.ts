@@ -991,16 +991,115 @@ export const paymentApi = {
     })
 };
 
-// Shop Data Backup API
+export interface BackupBusinessSummary {
+  tailoringOrders: number;
+  readyMadeOrders: number;
+  totalOrders: number;
+  totalCustomers: number;
+  garmentsCount: number;
+  fabricsCount: number;
+  readyMadeProductsCount: number;
+  totalCatalogItems: number;
+  paymentsCount: number;
+  expensesCount: number;
+  alterationsCount: number;
+  staffCount: number;
+  teamAccountsCount: number;
+  auditLogsCount: number;
+  totalOperationsRecords: number;
+  totalRecords: number;
+  collectionsCount: number;
+  estimatedSizeBytes: number;
+}
+
+export interface SafetySnapshotMeta {
+  id: string;
+  trigger: 'manual' | 'pre_restore';
+  createdAt: string;
+  createdBy: string;
+  note: string;
+  sizeBytes: number;
+  summary: BackupBusinessSummary;
+}
+
+export interface SchemaOverviewResponse {
+  database: string;
+  version: string;
+  total_tables: number;
+  tables: any[];
+  summary?: BackupBusinessSummary;
+  storage?: {
+    mode: string;
+    configured?: boolean;
+    connected?: boolean;
+    database?: string | null;
+    host?: string | null;
+    error?: string | null;
+  };
+  lastBackupAt?: string | null;
+  lastBackupBy?: string | null;
+  daysSinceLastBackup?: number | null;
+  backupOverdue?: boolean;
+  reminderDays?: number;
+  snapshotsCount?: number;
+  maxSnapshots?: number;
+}
+
+export interface RestorePreviewResponse {
+  success: boolean;
+  sourceType: 'file' | 'snapshot';
+  snapshotId?: string;
+  formatVersion?: number;
+  exportedAt?: string;
+  exportedBy?: string;
+  checksumVerified?: boolean;
+  incomingSummary: BackupBusinessSummary;
+  currentSummary: BackupBusinessSummary;
+}
+
+export interface RestoreExecuteResponse {
+  success: boolean;
+  message: string;
+  preRestoreSnapshot: SafetySnapshotMeta;
+  summary: BackupBusinessSummary;
+  snapshots: SafetySnapshotMeta[];
+}
+
+// Shop Data Backup & Secure Restore API
 export const schemaApi = {
-  getOverview: () => apiRequest<{ database: string; version: string; total_tables: number; tables: any[] }>('/api/schema'),
+  getOverview: () => apiRequest<SchemaOverviewResponse>('/api/schema'),
   getCustomers: () => apiRequest<{ count: number; data: any[] }>('/api/schema/customers'),
   getOrders: (relational: boolean = true) =>
     apiRequest<{ count: number; data: any[] }>(`/api/schema/orders${relational ? '?relational=true' : ''}`),
   getPayments: (orderId?: string) =>
     apiRequest<{ count: number; data: any[] }>(`/api/schema/payments${orderId ? `?order_id=${orderId}` : ''}`),
   getNotifications: (orderId?: string) =>
-    apiRequest<{ count: number; data: any[] }>(`/api/schema/notifications${orderId ? `?order_id=${orderId}` : ''}`)
+    apiRequest<{ count: number; data: any[] }>(`/api/schema/notifications${orderId ? `?order_id=${orderId}` : ''}`),
+  getSnapshots: () =>
+    apiRequest<{ success: boolean; maxSnapshots: number; snapshots: SafetySnapshotMeta[] }>('/api/schema/snapshots'),
+  createSnapshot: (note?: string) =>
+    apiRequest<{ success: boolean; snapshot: SafetySnapshotMeta; snapshots: SafetySnapshotMeta[] }>(
+      '/api/schema/snapshots',
+      {
+        method: 'POST',
+        body: JSON.stringify({ note }),
+      }
+    ),
+  deleteSnapshot: (id: string) =>
+    apiRequest<{ success: boolean; snapshots: SafetySnapshotMeta[] }>(
+      `/api/schema/snapshots/${encodeURIComponent(id)}`,
+      { method: 'DELETE' }
+    ),
+  previewRestore: (payload: { backup?: unknown; snapshotId?: string }) =>
+    apiRequest<RestorePreviewResponse>('/api/schema/restore/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  executeRestore: (payload: { password: string; backup?: unknown; snapshotId?: string }) =>
+    apiRequest<RestoreExecuteResponse>('/api/schema/restore', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 // 7-Day Free Alteration Workflow API

@@ -169,6 +169,8 @@ export interface ShopSettings {
   socialLinks?: SocialLinksConfig;
   policyPages?: Partial<Record<PolicyPageKey, PolicyPageOverride>>;
   homepageCustomization?: any;
+  lastBackupAt?: string;
+  lastBackupBy?: string;
 }
 
 // ==========================================
@@ -468,7 +470,7 @@ const INITIAL_DB: DatabaseSchema = {
   staff: [],
   settings: {
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
-    hotline: '01700-TAILOR (01700-824567)',
+    hotline: '+880 1700-824567',
     whatsappNumber: '+8801700824567',
     email: 'atelier@digitaldorji.com',
     address: 'Oxygen Mor, Bayazid Bostami Road, Chattogram-4211, Bangladesh',

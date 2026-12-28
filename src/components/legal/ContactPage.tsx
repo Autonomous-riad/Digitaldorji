@@ -44,7 +44,10 @@ export const ContactPage: React.FC = () => {
     '+880 1700-824567';
   const shopWhatsapp = shopSettings?.whatsappNumber?.trim() || shopHotline;
   const shopEmail = shopSettings?.email?.trim() || 'contact@digitaldorji.com';
+  const liveHoursEn = shopSettings?.businessHoursEn?.trim() || '';
+  const liveHoursBn = shopSettings?.businessHoursBn?.trim() || '';
   const shopHours =
+    t(liveHoursEn || liveHoursBn, liveHoursBn || liveHoursEn) ||
     (shopSettings as any)?.businessHours?.trim() ||
     (shopSettings as any)?.openingHours?.trim() ||
     '';

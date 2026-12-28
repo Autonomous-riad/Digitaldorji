@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { adminApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
@@ -34,7 +34,9 @@ import {
   Undo2,
   Users,
   FileText,
-  History
+  History,
+  ChevronDown,
+  ExternalLink
 } from 'lucide-react';
 
 import {
@@ -97,6 +99,38 @@ const renderSampleSmsPreview = (templateText: string, stageBn: string): string =
     .replace(/\{stage\}/g, stageBn);
 };
 
+const validatePhoneInput = (raw: string): { valid: boolean; digits: string } => {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return { valid: true, digits: '' };
+  const digits = trimmed.replace(/\D/g, '');
+  const allowedChars = /^[+\d\s\-()]+$/.test(trimmed);
+  return {
+    valid: allowedChars && digits.length >= 7 && digits.length <= 15,
+    digits,
+  };
+};
+
+const buildSafeTelHref = (raw: string): string => {
+  const { valid, digits } = validatePhoneInput(raw);
+  if (!valid || !digits) return '';
+  const trimmed = String(raw || '').trim();
+  return `tel:${trimmed.startsWith('+') ? '+' : ''}${digits}`;
+};
+
+const buildSafeWhatsAppTestHref = (raw: string, shopName?: string): string => {
+  const { valid, digits } = validatePhoneInput(raw);
+  if (!valid || !digits) return '';
+  const normalized =
+    digits.startsWith('01') && digits.length === 11
+      ? `88${digits}`
+      : digits;
+  const label = (shopName || 'Digital Dorji').trim();
+  const sampleText = encodeURIComponent(
+    `আসসালামু আলাইকুম, ${label}-এর হোয়াটসঅ্যাপ নম্বর যাচাই বার্তা।`
+  );
+  return `https://wa.me/${normalized}?text=${sampleText}`;
+};
+
 export const AdminSettings: React.FC = () => {
   const { t, updateShopSettingsState } = useTailor();
   const { user } = useAuth();
@@ -141,6 +175,11 @@ export const AdminSettings: React.FC = () => {
   const [activeSetupTab, setActiveSetupTab] = useState<ShopSetupTab>(() =>
     resolveTab(currentPath, search)
   );
+  const [openTemplateKey, setOpenTemplateKey] = useState<SmsTemplateKey | null>(
+    'smsTemplateConfirmation'
+  );
+  const [showResetAllConfirm, setShowResetAllConfirm] = useState(false);
+  const smsTextareaRefs = useRef<Partial<Record<SmsTemplateKey, HTMLTextAreaElement | null>>>({});
 
   useEffect(() => {
     setActiveSetupTab(resolveTab(currentPath, search));
@@ -211,6 +250,25 @@ export const AdminSettings: React.FC = () => {
       ? hasUnsavedOperationsChanges
       : false;
 
+  useEffect(() => {
+    if (!hasUnsavedOperationsChanges && !hasUnsavedHomepageChanges) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedOperationsChanges, hasUnsavedHomepageChanges]);
+
+  const isBackupOverdue = useMemo(() => {
+    if (!isMasterAdmin || !settings) return false;
+    const raw = settings.lastBackupAt;
+    if (!raw) return true;
+    const parsed = new Date(raw).getTime();
+    if (!Number.isFinite(parsed)) return true;
+    return Date.now() - parsed >= 7 * 24 * 60 * 60 * 1000;
+  }, [isMasterAdmin, settings]);
+
   const handleSwitchTab = (tab: ShopSetupTab) => {
     setActiveSetupTab(tab);
     const isStaffPortal = currentPath.startsWith('/staff');
@@ -239,6 +297,32 @@ export const AdminSettings: React.FC = () => {
       const emailVal = String(scopedPatch.email || '').trim();
       if (emailVal && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
         toast.error(t('Please enter a valid support email address.', 'অনুগ্রহ করে সঠিক সাপোর্ট ইমেইল দিন।'));
+        return;
+      }
+    }
+
+    if (scopedPatch.hotline !== undefined) {
+      const hotlineCheck = validatePhoneInput(String(scopedPatch.hotline || ''));
+      if (!hotlineCheck.valid) {
+        toast.error(
+          t(
+            'Please enter a valid hotline number (7–15 digits, no letters).',
+            'অনুগ্রহ করে সঠিক হটলাইন নম্বর দিন (৭ থেকে ১৫টি সংখ্যা, কোনো অক্ষর নয়)।'
+          )
+        );
+        return;
+      }
+    }
+
+    if (scopedPatch.whatsappNumber !== undefined) {
+      const waCheck = validatePhoneInput(String(scopedPatch.whatsappNumber || ''));
+      if (!waCheck.valid) {
+        toast.error(
+          t(
+            'Please enter a valid WhatsApp number (7–15 digits, no letters).',
+            'অনুগ্রহ করে সঠিক হোয়াটসঅ্যাপ নম্বর দিন (৭ থেকে ১৫টি সংখ্যা, কোনো অক্ষর নয়)।'
+          )
+        );
         return;
       }
     }
@@ -277,16 +361,37 @@ export const AdminSettings: React.FC = () => {
     await persistScopedSettings(pickShopAndMessagesPayload(settings));
   };
 
-  const appendSmsVariable = (field: SmsTemplateKey, token: string) => {
+  const insertSmsVariableAtCursor = (field: SmsTemplateKey, token: string) => {
     if (!canEdit) return;
-    setSettings((prev: any) => {
-      const current = prev?.[field] ?? DEFAULT_SMS_TEMPLATES[field];
-      const separator = current && !current.endsWith(' ') ? ' ' : '';
-      return {
-        ...prev,
-        [field]: `${current}${separator}${token}`,
-      };
-    });
+    const textarea = smsTextareaRefs.current[field];
+    const current = String(settings?.[field] ?? DEFAULT_SMS_TEMPLATES[field]);
+
+    const hasCursor =
+      textarea &&
+      typeof textarea.selectionStart === 'number' &&
+      typeof textarea.selectionEnd === 'number';
+
+    const start = hasCursor ? textarea.selectionStart : current.length;
+    const end = hasCursor ? textarea.selectionEnd : current.length;
+    const before = current.slice(0, start);
+    const after = current.slice(end);
+    const needsLeadingSpace = before.length > 0 && !/\s$/.test(before);
+    const needsTrailingSpace = after.length > 0 && !/^\s/.test(after);
+    const inserted = `${needsLeadingSpace ? ' ' : ''}${token}${needsTrailingSpace ? ' ' : ''}`;
+    const nextValue = `${before}${inserted}${after}`.slice(0, 500);
+    const nextCursorPos = Math.min(before.length + inserted.length, nextValue.length);
+
+    setSettings((prev: any) => ({
+      ...prev,
+      [field]: nextValue,
+    }));
+
+    if (textarea) {
+      requestAnimationFrame(() => {
+        textarea.focus();
+        textarea.setSelectionRange(nextCursorPos, nextCursorPos);
+      });
+    }
   };
 
   const resetSmsTemplate = (field: SmsTemplateKey) => {
@@ -296,6 +401,21 @@ export const AdminSettings: React.FC = () => {
       [field]: DEFAULT_SMS_TEMPLATES[field],
     }));
     toast.success(t('Template restored to default', 'টেমপ্লেট ডিফল্টে ফিরিয়ে আনা হয়েছে'));
+  };
+
+  const resetAllSmsTemplates = () => {
+    if (!canEdit) return;
+    setSettings((prev: any) => ({
+      ...prev,
+      ...DEFAULT_SMS_TEMPLATES,
+    }));
+    setShowResetAllConfirm(false);
+    toast.success(
+      t(
+        'All 8 message templates restored to default (click Save to apply)',
+        'সব ৮টি বার্তা ডিফল্টে ফেরানো হয়েছে (কার্যকর করতে সংরক্ষণ করুন)'
+      )
+    );
   };
 
   const smsConfigs: {
@@ -463,6 +583,19 @@ export const AdminSettings: React.FC = () => {
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span>{tab.label}</span>
+                {tab.id === 'advanced' && isBackupOverdue && (
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold leading-none ${
+                      isActive
+                        ? 'bg-amber-400/20 text-amber-200 border border-amber-300/40'
+                        : 'bg-amber-100 text-amber-900 border border-amber-300'
+                    }`}
+                    title={t('Weekly backup recommended', 'সাপ্তাহিক ব্যাকআপ নেওয়া জরুরি')}
+                  >
+                    <AlertCircle className="w-3 h-3 shrink-0" />
+                    <span>{t('Due', 'জরুরি')}</span>
+                  </span>
+                )}
               </button>
             );
           })}
@@ -490,286 +623,473 @@ export const AdminSettings: React.FC = () => {
       ) : (
         <>
           {/* TAB 1: SHOP & SMS */}
-          {activeSetupTab === 'operations' && settings && (
-            <form onSubmit={handleSave} className="space-y-5">
-              {/* Shop Identity, Contact, WhatsApp & Business Hours */}
-              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
-                <div>
-                  <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
-                    <Phone className="w-4 h-4 text-[#1E293B]" />
-                    <span>{t('Shop Contact, WhatsApp & Hours', 'দোকানের যোগাযোগ, হোয়াটসঅ্যাপ ও সময়')}</span>
-                  </h2>
-                  <p className="text-[11px] text-[#475569] mt-0.5">
-                    {t(
-                      'Shown on your customer storefront footer, order receipts, and support links.',
-                      'এই তথ্যগুলো সরাসরি গ্রাহকদের ওয়েবসাইটের ফুটার, অর্ডার ইনভয়েস ও সাপোর্ট লিংকে দেখানো হয়।'
-                    )}
-                  </p>
-                </div>
+          {activeSetupTab === 'operations' && settings && (() => {
+            const hotlineValidation = validatePhoneInput(settings.hotline || '');
+            const whatsappValidation = validatePhoneInput(settings.whatsappNumber || '');
+            const emailVal = String(settings.email || '').trim();
+            const isEmailInvalid = Boolean(emailVal) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal);
+            const hasFormValidationError =
+              !hotlineValidation.valid || !whatsappValidation.valid || isEmailInvalid;
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                  <div>
-                    <label className="block text-[#0F172A] font-semibold mb-1.5">
-                      {t('Shop / Brand Name', 'দোকান বা ব্র্যান্ডের নাম')}
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEdit}
-                      value={settings.shopName || ''}
-                      onChange={(e) => setSettings({ ...settings, shopName: e.target.value })}
-                      placeholder={t('e.g. Digital Dorji Atelier', 'যেমন: ডিজিটাল দর্জি')}
-                      className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
-                    />
-                  </div>
+            const hotlineTestHref = buildSafeTelHref(settings.hotline || '');
+            const whatsappTestHref = buildSafeWhatsAppTestHref(
+              settings.whatsappNumber || '',
+              settings.shopName
+            );
 
-                  <div>
-                    <label className="block text-[#0F172A] font-semibold mb-1.5">
-                      {t('Hotline Phone Number', 'হটলাইন ফোন নম্বর')}
-                    </label>
-                    <input
-                      type="tel"
-                      disabled={!canEdit}
-                      value={settings.hotline || ''}
-                      onChange={(e) => setSettings({ ...settings, hotline: e.target.value })}
-                      placeholder="01700-824567"
-                      className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
-                    />
-                  </div>
+            const customizedTemplateCount = smsConfigs.filter((cfg) => {
+              const currentVal = String(settings[cfg.key] ?? DEFAULT_SMS_TEMPLATES[cfg.key]);
+              return currentVal.trim() !== DEFAULT_SMS_TEMPLATES[cfg.key].trim();
+            }).length;
 
-                  <div>
-                    <label className="flex items-center gap-1.5 text-[#0F172A] font-semibold mb-1.5">
-                      <MessageCircle className="w-3.5 h-3.5 text-[#1E293B]" />
-                      <span>{t('WhatsApp Number', 'হোয়াটসঅ্যাপ নম্বর')}</span>
-                    </label>
-                    <input
-                      type="tel"
-                      disabled={!canEdit}
-                      value={settings.whatsappNumber || ''}
-                      onChange={(e) => setSettings({ ...settings, whatsappNumber: e.target.value })}
-                      placeholder="+8801700824567"
-                      className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[#0F172A] font-semibold mb-1.5">
-                      {t('Support Email', 'সাপোর্ট ইমেইল')}
-                    </label>
-                    <input
-                      type="email"
-                      disabled={!canEdit}
-                      value={settings.email || ''}
-                      onChange={(e) => setSettings({ ...settings, email: e.target.value })}
-                      placeholder="atelier@digitaldorji.com"
-                      className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="flex items-center gap-1.5 text-[#0F172A] font-semibold mb-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#1E293B]" />
-                      <span>{t('Business Hours (Bangla)', 'দোকান খোলার সময় (বাংলা)')}</span>
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEdit}
-                      value={settings.businessHoursBn || ''}
-                      onChange={(e) => setSettings({ ...settings, businessHoursBn: e.target.value })}
-                      placeholder="শনি–বৃহঃ সকাল ১০টা – রাত ৯টা"
-                      className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="flex items-center gap-1.5 text-[#0F172A] font-semibold mb-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#1E293B]" />
-                      <span>{t('Business Hours (English)', 'দোকান খোলার সময় (ইংরেজি)')}</span>
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEdit}
-                      value={settings.businessHoursEn || ''}
-                      onChange={(e) => setSettings({ ...settings, businessHoursEn: e.target.value })}
-                      placeholder="Sat–Thu: 10:00 AM – 9:00 PM"
-                      className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
-                    />
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <label className="block text-[#0F172A] font-semibold mb-1.5">
-                      {t('Workshop / Showroom Address', 'প্রধান কারখানা বা শোরুমের ঠিকানা')}
-                    </label>
-                    <input
-                      type="text"
-                      disabled={!canEdit}
-                      value={settings.address || ''}
-                      onChange={(e) => setSettings({ ...settings, address: e.target.value })}
-                      placeholder={t(
-                        'e.g. Oxygen Mor, Bayazid Bostami Road, Chattogram',
-                        'যেমন: অক্সিজেন মোড়, বায়েজিদ বোস্তামী রোড, চট্টগ্রাম'
-                      )}
-                      className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
-                    />
-                  </div>
-                </div>
-
-                {/* Quick Shortcut to Zones & Fees Tab */}
-                <div className="pt-3 border-t border-[#E5E2DC] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-2.5 text-xs text-[#475569]">
-                    <MapPin className="w-4 h-4 text-[#1E293B] shrink-0 mt-0.5" />
-                    <span>
+            return (
+              <form onSubmit={handleSave} className="space-y-5">
+                {/* Shop Identity, Contact, WhatsApp & Business Hours */}
+                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
+                  <div className="space-y-1">
+                    <h2 className="text-sm sm:text-base font-bold text-[#0F172A] flex items-center gap-2">
+                      <Phone className="w-4 h-4 text-[#1E293B] shrink-0" />
+                      <span>{t('Shop Contact, WhatsApp & Hours', 'দোকানের যোগাযোগ, হোয়াটসঅ্যাপ ও সময়')}</span>
+                    </h2>
+                    <p className="text-xs text-[#475569] leading-relaxed">
                       {t(
-                        'Need to adjust delivery charges, free pickup zones, or workshop GPS coordinates?',
-                        'ডেলিভারি চার্জ, ফ্রি পিকআপ এলাকা বা দোকানের ম্যাপ লোকেশন পরিবর্তন করতে চান?'
+                        'Auto-syncs live to: Footer · Contact Page · Homepage Shop Card · Print Invoices',
+                        'একবার সেভ করলেই অটো-সিঙ্ক হয়: ফুটার · যোগাযোগ পেজ · হোমপেজ শপ কার্ড · প্রিন্ট ইনভয়েস'
                       )}
-                    </span>
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleSwitchTab('zones')}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#0F172A] border border-[#DCE0E6] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <span>{t('Open Zones & Fees', 'জোন ও চার্জ খুলুন')}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
 
-              {/* Customer Order Update Message Templates (In-App & WhatsApp) */}
-              <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
-                <div>
-                  <h2 className="text-sm font-bold text-[#0F172A] flex items-center gap-2">
-                    <MessageSquare className="w-4 h-4 text-[#1E293B]" />
-                    <span>{t('Customer Order Update Templates (In-App & WhatsApp)', 'গ্রাহক অর্ডার আপডেট বার্তা (অ্যাপ ও হোয়াটসঅ্যাপ)')}</span>
-                  </h2>
-                  <p className="text-xs text-[#475569] mt-1 leading-relaxed">
-                    {t(
-                      'Used automatically for in-app customer notifications when you change an order stage, and pre-filled when you click the 1-Click WhatsApp button on any order. Tap any tag below a message to insert live order details.',
-                      'অর্ডারের ধাপ পরিবর্তন করলে গ্রাহকের ইন-অ্যাপ নোটিফিকেশনে এবং প্রতিটি অর্ডারের ১-ক্লিক হোয়াটসঅ্যাপ বাটনে এই বার্তাগুলো স্বয়ংক্রিয়ভাবে ব্যবহৃত হয়। যেকোনো ট্যাগে ট্যাপ করে অর্ডারের তথ্য যুক্ত করুন।'
-                    )}
-                  </p>
-                </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <div>
+                      <label className="block text-[#0F172A] font-semibold mb-1.5">
+                        {t('Shop / Brand Name', 'দোকান বা ব্র্যান্ডের নাম')}
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canEdit}
+                        value={settings.shopName || ''}
+                        onChange={(e) => setSettings({ ...settings, shopName: e.target.value })}
+                        placeholder={t('e.g. Digital Dorji Atelier', 'যেমন: ডিজিটাল দর্জি')}
+                        className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
+                      />
+                    </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-                  {smsConfigs.map((cfg) => {
-                    const currentVal = settings[cfg.key] ?? DEFAULT_SMS_TEMPLATES[cfg.key];
-                    const isCustom = currentVal.trim() !== DEFAULT_SMS_TEMPLATES[cfg.key].trim();
-                    const previewText = renderSampleSmsPreview(currentVal, cfg.stageBn);
-
-                    return (
-                      <div
-                        key={cfg.key}
-                        className="p-3.5 sm:p-4 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] space-y-2.5 flex flex-col"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <label className="text-[#0F172A] font-bold">
-                            {t(cfg.titleEn, cfg.titleBn)}
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-mono tabular-nums text-[#64748B]">
-                              {currentVal.length} {t('chars', 'অক্ষর')}
-                            </span>
-                            {canEdit && isCustom && (
-                              <button
-                                type="button"
-                                onClick={() => resetSmsTemplate(cfg.key)}
-                                className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#334155] text-[11px] font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                                title={t('Restore default message', 'ডিফল্ট বার্তায় ফিরুন')}
-                              >
-                                <RotateCcw className="w-3 h-3" />
-                                <span>{t('Default', 'ডিফল্ট')}</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {canEdit && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {SMS_VARIABLES.map((v) => (
-                              <button
-                                key={v.token}
-                                type="button"
-                                onClick={() => appendSmsVariable(cfg.key, v.token)}
-                                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#FCFBF8] hover:bg-[#1E293B] hover:text-[#FCFBF8] border border-[#C5CBD4] text-[#334155] text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap"
-                              >
-                                + {t(v.labelEn, v.labelBn)}
-                              </button>
-                            ))}
-                          </div>
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label className="text-[#0F172A] font-semibold">
+                          {t('Hotline Phone Number', 'হটলাইন ফোন নম্বর')}
+                        </label>
+                        {hotlineTestHref && (
+                          <a
+                            href={hotlineTestHref}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E293B] hover:underline whitespace-nowrap shrink-0"
+                          >
+                            <Phone className="w-3 h-3" />
+                            <span>{t('Test Call', 'কল টেস্ট')}</span>
+                          </a>
                         )}
-
-                        <textarea
-                          disabled={!canEdit}
-                          value={currentVal}
-                          onChange={(e) => setSettings({ ...settings, [cfg.key]: e.target.value })}
-                          rows={3}
-                          maxLength={500}
-                          className="w-full p-3 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] text-xs leading-relaxed focus:outline-none focus:border-[#1E293B] disabled:opacity-65"
-                        />
-
-                        <div className="pt-2 border-t border-[#DCE0E6]/80 space-y-1">
-                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#475569]">
-                            <Eye className="w-3.5 h-3.5 text-[#1E293B]" />
-                            <span>{t('Live Customer Preview:', 'গ্রাহক যে বার্তা দেখবেন:')}</span>
-                          </div>
-                          <p className="text-xs text-[#1E293B] leading-relaxed bg-[#FCFBF8] px-3 py-2 rounded-lg border border-[#E5E2DC]">
-                            {previewText}
-                          </p>
-                        </div>
                       </div>
-                    );
-                  })}
-                </div>
-              </div>
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        disabled={!canEdit}
+                        value={settings.hotline || ''}
+                        onChange={(e) => setSettings({ ...settings, hotline: e.target.value })}
+                        placeholder="+880 1700-824567"
+                        aria-invalid={!hotlineValidation.valid}
+                        className={`w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums focus:outline-none focus:bg-[#FCFBF8] disabled:opacity-65 ${
+                          hotlineValidation.valid
+                            ? 'border-[#C5CBD4] focus:border-[#1E293B]'
+                            : 'border-rose-500 focus:border-rose-600'
+                        }`}
+                      />
+                      {!hotlineValidation.valid && (
+                        <p className="text-xs text-rose-700 mt-1 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {t(
+                              'Use 7–15 digits without letters (e.g. +880 1700-824567).',
+                              'অক্ষর ছাড়া ৭–১৫টি সংখ্যার সঠিক নম্বর দিন (যেমন: +880 1700-824567)।'
+                            )}
+                          </span>
+                        </p>
+                      )}
+                    </div>
 
-              {/* Save Bar */}
-              {canEdit && (
-                <div
-                  className={
-                    hasUnsavedChanges
-                      ? 'sticky bottom-20 lg:bottom-4 z-20 bg-[#FCFBF8]/95 backdrop-blur-sm border border-[#1E293B]/20 shadow-md rounded-2xl p-3 sm:p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5'
-                      : 'flex justify-end'
-                  }
-                >
-                  {hasUnsavedChanges && (
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
-                      <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <label className="flex items-center gap-1.5 text-[#0F172A] font-semibold">
+                          <MessageCircle className="w-3.5 h-3.5 text-[#1E293B]" />
+                          <span>{t('WhatsApp Number', 'হোয়াটসঅ্যাপ নম্বর')}</span>
+                        </label>
+                        {whatsappTestHref && (
+                          <a
+                            href={whatsappTestHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline whitespace-nowrap shrink-0"
+                          >
+                            <span>{t('Test WhatsApp', 'হোয়াটসঅ্যাপ টেস্ট')}</span>
+                            <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        disabled={!canEdit}
+                        value={settings.whatsappNumber || ''}
+                        onChange={(e) => setSettings({ ...settings, whatsappNumber: e.target.value })}
+                        placeholder="+8801700824567"
+                        aria-invalid={!whatsappValidation.valid}
+                        className={`w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums focus:outline-none focus:bg-[#FCFBF8] disabled:opacity-65 ${
+                          whatsappValidation.valid
+                            ? 'border-[#C5CBD4] focus:border-[#1E293B]'
+                            : 'border-rose-500 focus:border-rose-600'
+                        }`}
+                      />
+                      {!whatsappValidation.valid && (
+                        <p className="text-xs text-rose-700 mt-1 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>
+                            {t(
+                              'Use 7–15 digits without letters (e.g. +8801700824567).',
+                              'অক্ষর ছাড়া ৭–১৫টি সংখ্যার সঠিক হোয়াটসঅ্যাপ নম্বর দিন।'
+                            )}
+                          </span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-[#0F172A] font-semibold mb-1.5">
+                        {t('Support Email', 'সাপোর্ট ইমেইল')}
+                      </label>
+                      <input
+                        type="email"
+                        disabled={!canEdit}
+                        value={settings.email || ''}
+                        onChange={(e) => setSettings({ ...settings, email: e.target.value })}
+                        placeholder="atelier@digitaldorji.com"
+                        aria-invalid={isEmailInvalid}
+                        className={`w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono focus:outline-none focus:bg-[#FCFBF8] disabled:opacity-65 ${
+                          isEmailInvalid
+                            ? 'border-rose-500 focus:border-rose-600'
+                            : 'border-[#C5CBD4] focus:border-[#1E293B]'
+                        }`}
+                      />
+                      {isEmailInvalid && (
+                        <p className="text-xs text-rose-700 mt-1 flex items-center gap-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>{t('Enter a valid email address.', 'সঠিক ইমেইল ঠিকানা দিন।')}</span>
+                        </p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="flex items-center gap-1.5 text-[#0F172A] font-semibold mb-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#1E293B]" />
+                        <span>{t('Business Hours (Bangla)', 'দোকান খোলার সময় (বাংলা)')}</span>
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canEdit}
+                        value={settings.businessHoursBn || ''}
+                        onChange={(e) => setSettings({ ...settings, businessHoursBn: e.target.value })}
+                        placeholder="শনি–বৃহঃ সকাল ১০টা – রাত ৯টা"
+                        className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="flex items-center gap-1.5 text-[#0F172A] font-semibold mb-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#1E293B]" />
+                        <span>{t('Business Hours (English)', 'দোকান খোলার সময় (ইংরেজি)')}</span>
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canEdit}
+                        value={settings.businessHoursEn || ''}
+                        onChange={(e) => setSettings({ ...settings, businessHoursEn: e.target.value })}
+                        placeholder="Sat–Thu: 10:00 AM – 9:00 PM"
+                        className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
+                      />
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-[#0F172A] font-semibold mb-1.5">
+                        {t('Workshop / Showroom Address', 'প্রধান কারখানা বা শোরুমের ঠিকানা')}
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canEdit}
+                        value={settings.address || ''}
+                        onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+                        placeholder={t(
+                          'e.g. Oxygen Mor, Bayazid Bostami Road, Chattogram',
+                          'যেমন: অক্সিজেন মোড়, বায়েজিদ বোস্তামী রোড, চট্টগ্রাম'
+                        )}
+                        className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Quick Shortcut to Zones & Fees Tab */}
+                  <div className="pt-3 border-t border-[#E5E2DC] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 text-xs text-[#475569]">
+                      <MapPin className="w-4 h-4 text-[#1E293B] shrink-0 mt-0.5" />
                       <span>
-                        {t('You have unsaved contact or SMS changes.', 'যোগাযোগ বা এসএমএস-এ অসংরক্ষিত পরিবর্তন রয়েছে।')}
+                        {t(
+                          'Need to adjust delivery charges, free pickup zones, or workshop GPS coordinates?',
+                          'ডেলিভারি চার্জ, ফ্রি পিকআপ এলাকা বা দোকানের ম্যাপ লোকেশন পরিবর্তন করতে চান?'
+                        )}
                       </span>
                     </div>
-                  )}
-
-                  <div className="flex items-center gap-2 justify-end">
-                    {hasUnsavedChanges && (
-                      <button
-                        type="button"
-                        disabled={saving}
-                        onClick={handleDiscardChanges}
-                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#334155] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                      >
-                        <Undo2 className="w-3.5 h-3.5" />
-                        <span>{t('Discard', 'বাতিল')}</span>
-                      </button>
-                    )}
-
                     <button
-                      type="submit"
-                      disabled={saving}
-                      className="flex-1 sm:flex-initial min-h-[44px] px-5 py-2.5 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
+                      type="button"
+                      onClick={() => handleSwitchTab('zones')}
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#0F172A] border border-[#DCE0E6] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                     >
-                      <Save className="w-4 h-4" />
-                      <span>
-                        {saving
-                          ? t('Saving...', 'সংরক্ষণ হচ্ছে...')
-                          : t('Save Shop & Message Settings', 'দোকান ও বার্তা সংরক্ষণ করুন')}
-                      </span>
+                      <span>{t('Open Zones & Fees', 'জোন ও চার্জ খুলুন')}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
-              )}
-            </form>
-          )}
+
+                {/* Customer Order Update Message Templates — Collapsible Mobile-First Accordion */}
+                <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <h2 className="text-sm sm:text-base font-bold text-[#0F172A] flex items-center gap-2">
+                        <MessageSquare className="w-4 h-4 text-[#1E293B] shrink-0" />
+                        <span>{t('Customer Order Update Templates (In-App & WhatsApp)', 'গ্রাহক অর্ডার আপডেট বার্তা (অ্যাপ ও হোয়াটসঅ্যাপ)')}</span>
+                      </h2>
+                      <p className="text-xs text-[#475569] leading-relaxed">
+                        {t(
+                          'All 8 templates automatically power both in-app notifications and 1-Click WhatsApp messages. Tap any stage below to edit.',
+                          'সব ৮টি বার্তাই স্বয়ংক্রিয়ভাবে গ্রাহকের অ্যাপ নোটিফিকেশন ও ১-ক্লিক হোয়াটসঅ্যাপ মেসেজে ব্যবহৃত হয়। এডিট করতে যেকোনো ধাপে ট্যাপ করুন।'
+                        )}
+                      </p>
+                      <p className="text-xs text-[#64748B] font-mono tabular-nums pt-0.5">
+                        {t(
+                          `${smsConfigs.length} templates · ${customizedTemplateCount} customized`,
+                          `মোট ${smsConfigs.length}টি বার্তা · ${customizedTemplateCount}টি কাস্টমাইজ করা`
+                        )}
+                      </p>
+                    </div>
+
+                    {canEdit && customizedTemplateCount > 0 && !showResetAllConfirm && (
+                      <button
+                        type="button"
+                        onClick={() => setShowResetAllConfirm(true)}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#334155] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>{t('Reset All to Default', 'সব ডিফল্টে ফিরুন')}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {canEdit && showResetAllConfirm && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-2 text-xs text-amber-950">
+                        <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                        <span>
+                          {t(
+                            'Restore all 8 order message templates back to their original Bangla defaults?',
+                            'সব ৮টি অর্ডার বার্তাকে মূল ডিফল্ট লেখায় ফিরিয়ে আনতে চান? (সেভ করার আগে চাইলে বাতিল করতে পারবেন)'
+                          )}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setShowResetAllConfirm(false)}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#334155] text-xs font-semibold cursor-pointer whitespace-nowrap"
+                        >
+                          {t('Cancel', 'না, থাকুক')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={resetAllSmsTemplates}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold cursor-pointer whitespace-nowrap"
+                        >
+                          {t('Yes, Reset All', 'হ্যাঁ, সব ডিফল্ট করুন')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Collapsible Accordion List */}
+                  <div className="rounded-xl border border-[#DCE0E6] divide-y divide-[#DCE0E6] overflow-hidden bg-[#FCFBF8]">
+                    {smsConfigs.map((cfg, index) => {
+                      const currentVal = String(settings[cfg.key] ?? DEFAULT_SMS_TEMPLATES[cfg.key]);
+                      const isCustom = currentVal.trim() !== DEFAULT_SMS_TEMPLATES[cfg.key].trim();
+                      const isOpen = openTemplateKey === cfg.key;
+                      const previewText = renderSampleSmsPreview(currentVal, cfg.stageBn);
+
+                      return (
+                        <div key={cfg.key} className={isOpen ? 'bg-[#F6F4EF]/70' : 'bg-[#FCFBF8]'}>
+                          <button
+                            type="button"
+                            onClick={() => setOpenTemplateKey(isOpen ? null : cfg.key)}
+                            aria-expanded={isOpen}
+                            className="w-full min-h-[56px] px-3.5 sm:px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[#F6F4EF] transition-colors cursor-pointer"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span className="text-xs sm:text-sm font-bold text-[#0F172A]">
+                                  {index + 1}. {t(cfg.titleEn, cfg.titleBn)}
+                                </span>
+                                <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                                <span
+                                  className={`text-xs font-semibold ${
+                                    isCustom ? 'text-emerald-700' : 'text-[#64748B]'
+                                  }`}
+                                >
+                                  {isCustom ? t('Custom', 'কাস্টম') : t('Default', 'ডিফল্ট')}
+                                </span>
+                                <span className="text-[#94A3B8]" aria-hidden="true">·</span>
+                                <span className="text-xs font-mono tabular-nums text-[#64748B]">
+                                  {currentVal.length} {t('chars', 'অক্ষর')}
+                                </span>
+                              </div>
+                              {!isOpen && (
+                                <p className="text-xs text-[#475569] truncate">
+                                  {previewText}
+                                </p>
+                              )}
+                            </div>
+
+                            <ChevronDown
+                              className={`w-4 h-4 text-[#475569] shrink-0 transition-transform duration-200 ${
+                                isOpen ? 'rotate-180' : ''
+                              }`}
+                            />
+                          </button>
+
+                          {isOpen && (
+                            <div className="px-3.5 sm:px-4 pb-4 pt-2 space-y-3 border-t border-[#E5E2DC]">
+                              {canEdit && (
+                                <div className="space-y-1.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-medium text-[#475569]">
+                                      {t(
+                                        'Tap a tag to insert at cursor:',
+                                        'কার্সারের জায়গায় ট্যাগ বসাতে ট্যাপ করুন:'
+                                      )}
+                                    </span>
+                                    {isCustom && (
+                                      <button
+                                        type="button"
+                                        onClick={() => resetSmsTemplate(cfg.key)}
+                                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#334155] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                                        title={t('Restore default message', 'ডিফল্ট বার্তায় ফিরুন')}
+                                      >
+                                        <RotateCcw className="w-3.5 h-3.5" />
+                                        <span>{t('Restore Default', 'ডিফল্ট করুন')}</span>
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {SMS_VARIABLES.map((v) => (
+                                      <button
+                                        key={v.token}
+                                        type="button"
+                                        onClick={() => insertSmsVariableAtCursor(cfg.key, v.token)}
+                                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#1E293B] hover:text-[#FCFBF8] border border-[#C5CBD4] text-[#1E293B] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                      >
+                                        + {t(v.labelEn, v.labelBn)}
+                                      </button>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+
+                              <textarea
+                                ref={(el) => {
+                                  smsTextareaRefs.current[cfg.key] = el;
+                                }}
+                                disabled={!canEdit}
+                                value={currentVal}
+                                onChange={(e) => setSettings({ ...settings, [cfg.key]: e.target.value })}
+                                rows={4}
+                                maxLength={500}
+                                className="w-full p-3 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] text-sm sm:text-xs leading-relaxed focus:outline-none focus:border-[#1E293B] disabled:opacity-65"
+                              />
+
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#475569]">
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <Eye className="w-3.5 h-3.5 text-[#1E293B]" />
+                                    <span>{t('Live Customer Preview:', 'গ্রাহক যে বার্তা দেখবেন:')}</span>
+                                  </span>
+                                  <span className="font-mono tabular-nums text-[#64748B]">
+                                    {currentVal.length}/500
+                                  </span>
+                                </div>
+                                <p className="text-xs sm:text-[13px] text-[#1E293B] leading-relaxed bg-[#FCFBF8] px-3 py-2.5 rounded-xl border border-[#DCE0E6]">
+                                  {previewText}
+                                </p>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Save Bar */}
+                {canEdit && (
+                  <div
+                    className={
+                      hasUnsavedChanges
+                        ? 'sticky bottom-20 lg:bottom-4 z-20 bg-[#FCFBF8]/95 backdrop-blur-sm border border-[#1E293B]/20 shadow-md rounded-2xl p-3 sm:p-3.5 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5'
+                        : 'flex justify-end'
+                    }
+                  >
+                    {hasUnsavedChanges && (
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A]">
+                        <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+                        <span>
+                          {t('You have unsaved contact or message changes.', 'যোগাযোগ বা বার্তায় অসংরক্ষিত পরিবর্তন রয়েছে।')}
+                        </span>
+                      </div>
+                    )}
+
+                    <div className="flex items-center gap-2 justify-end">
+                      {hasUnsavedChanges && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={handleDiscardChanges}
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E2DFD7] text-[#334155] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+                        >
+                          <Undo2 className="w-3.5 h-3.5" />
+                          <span>{t('Discard', 'বাতিল')}</span>
+                        </button>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={saving || hasFormValidationError}
+                        className="flex-1 sm:flex-initial min-h-[44px] px-5 py-2.5 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors whitespace-nowrap"
+                      >
+                        <Save className="w-4 h-4" />
+                        <span>
+                          {saving
+                            ? t('Saving...', 'সংরক্ষণ হচ্ছে...')
+                            : t('Save Shop & Message Settings', 'দোকান ও বার্তা সংরক্ষণ করুন')}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </form>
+            );
+          })()}
 
           {activeSetupTab === 'operations' && settings && canManageOrderFinance(user) && (
             <AdminSSLCommerzStatusCard />
@@ -789,9 +1109,21 @@ export const AdminSettings: React.FC = () => {
           {activeSetupTab === 'homepage_studio' && settings && (
             <HomepageVisualBuilder
               value={settings.homepageCustomization}
+              shopSettings={settings}
               saving={saving}
               readOnly={!canEdit}
               hasUnsavedChanges={hasUnsavedHomepageChanges}
+              onNavigateTab={(targetTab) => handleSwitchTab(targetTab)}
+              onDiscardChanges={() => {
+                if (!savedParsed) return;
+                setSettings((prev: any) => ({
+                  ...(prev || {}),
+                  homepageCustomization: savedParsed.homepageCustomization,
+                }));
+                toast.info(
+                  t('Unsaved homepage changes discarded', 'হোমপেজের অসংরক্ষিত পরিবর্তন বাতিল করা হয়েছে')
+                );
+              }}
               onChange={(nextHomepageConfig: HomepageCustomizationConfig) => {
                 if (!canEdit) return;
                 setSettings((prev: any) => ({
@@ -836,7 +1168,7 @@ export const AdminSettings: React.FC = () => {
 
           {/* TAB 6: SHOP DATA BACKUP (Owner Only) */}
           {activeSetupTab === 'advanced' && isMasterAdmin && (
-            <DatabaseSchemaViewer />
+            <DatabaseSchemaViewer onBackupMutated={fetchSettings} />
           )}
         </>
       )}

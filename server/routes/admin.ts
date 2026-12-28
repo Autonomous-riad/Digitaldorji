@@ -1119,12 +1119,143 @@ function computeMemberWorkload(data: any, memberName: string, memberId?: string)
   };
 }
 
+function validateTeamPhone(raw: unknown): { valid: boolean; cleaned: string } {
+  const cleaned = String(raw ?? '').trim().slice(0, 30);
+  if (!cleaned) return { valid: true, cleaned: '' };
+  const digits = cleaned.replace(/\D/g, '');
+  const valid = /^[+\d\s\-()]+$/.test(cleaned) && digits.length >= 7 && digits.length <= 15;
+  return { valid, cleaned };
+}
+
+function cascadeMemberRename(data: any, oldName: string, newName: string, memberId?: string): number {
+  const oldClean = String(oldName || '').trim();
+  const newClean = String(newName || '').trim();
+  if (!oldClean || !newClean || oldClean.toLowerCase() === newClean.toLowerCase()) return 0;
+
+  const oldLower = oldClean.toLowerCase();
+  let updatedCount = 0;
+
+  for (const o of data.orders || []) {
+    let touched = false;
+    if (matchesMemberName(o.assignedTailor, oldLower)) {
+      o.assignedTailor = newClean;
+      touched = true;
+    }
+    if (matchesMemberName(o.masterTailorName, oldLower)) {
+      o.masterTailorName = newClean;
+      touched = true;
+    }
+    if (matchesMemberName(o.assignedInspector, oldLower)) {
+      o.assignedInspector = newClean;
+      touched = true;
+    }
+    if (matchesMemberName(o.assignedRider, oldLower)) {
+      o.assignedRider = newClean;
+      touched = true;
+    }
+    if (o.assignedDeliveryMan && matchesMemberName(o.assignedDeliveryMan.name, oldLower)) {
+      o.assignedDeliveryMan.name = newClean;
+      touched = true;
+    }
+    if (touched) updatedCount += 1;
+  }
+
+  for (const ro of data.ready_made_orders || []) {
+    if (matchesMemberName(ro.assignedRider, oldLower)) {
+      ro.assignedRider = newClean;
+      updatedCount += 1;
+    }
+  }
+
+  for (const p of data.pickups || []) {
+    let touched = false;
+    if (matchesMemberName(p.assignedRider, oldLower)) {
+      p.assignedRider = newClean;
+      touched = true;
+    }
+    if (matchesMemberName(p.assigned_rider, oldLower)) {
+      p.assigned_rider = newClean;
+      touched = true;
+    }
+    if (matchesMemberName(p.assignedStaff, oldLower)) {
+      p.assignedStaff = newClean;
+      touched = true;
+    }
+    if (touched) updatedCount += 1;
+  }
+
+  for (const a of data.alteration_requests || []) {
+    const idMatch = Boolean(memberId && String(a.assignedRiderId || '') === String(memberId));
+    if (idMatch || matchesMemberName(a.assignedRiderName, oldLower)) {
+      a.assignedRiderName = newClean;
+      updatedCount += 1;
+    }
+  }
+
+  return updatedCount;
+}
+
+function isLinkedUserSuspended(data: any, staffMember: { name?: string; phone?: string }): boolean {
+  const nameLower = String(staffMember.name || '').trim().toLowerCase();
+  const phoneDigits = normalizePhoneDigits(staffMember.phone || '');
+  const linked = (data.users || []).find((u: any) => {
+    if (u.role !== 'admin' && u.role !== 'staff') return false;
+    const sameName = Boolean(nameLower) && String(u.name || '').trim().toLowerCase() === nameLower;
+    const samePhone = Boolean(phoneDigits && phoneDigits.length >= 7) && normalizePhoneDigits(u.phone || '') === phoneDigits;
+    return sameName || samePhone;
+  });
+  return Boolean(linked && linked.active === false);
+}
+
+function syncLinkedTeamAndArtisanStatus(
+  data: any,
+  source: 'user' | 'staff',
+  matchKeys: { names: string[]; phones: string[] },
+  nextActive: boolean,
+  nextName?: string
+): string[] {
+  const nameSet = new Set(matchKeys.names.map(n => String(n || '').trim().toLowerCase()).filter(Boolean));
+  const phoneSet = new Set(
+    matchKeys.phones
+      .map(p => normalizePhoneDigits(p || ''))
+      .filter(p => p.length >= 7)
+  );
+  const revokedUserIds: string[] = [];
+
+  if (source === 'user') {
+    for (const s of data.staff || []) {
+      const sName = String(s.name || '').trim().toLowerCase();
+      const sPhone = normalizePhoneDigits(s.phone || '');
+      if ((sName && nameSet.has(sName)) || (sPhone && phoneSet.has(sPhone))) {
+        s.active = nextActive;
+        if (nextName) s.name = nextName;
+      }
+    }
+  } else {
+    for (const u of data.users || []) {
+      if (u.role !== 'staff' || u.id === 'usr-admin-01') continue;
+      const uName = String(u.name || '').trim().toLowerCase();
+      const uPhone = normalizePhoneDigits(u.phone || '');
+      if ((uName && nameSet.has(uName)) || (uPhone && phoneSet.has(uPhone))) {
+        if (u.active !== nextActive) {
+          u.active = nextActive;
+          if (!nextActive) revokedUserIds.push(u.id);
+        }
+        if (nextName) u.name = nextName;
+      }
+    }
+  }
+
+  return revokedUserIds;
+}
+
 function getUnifiedActiveRiders(data: any) {
   const seen = new Set<string>();
   const riders: any[] = [];
 
   for (const s of data.staff || []) {
     if (s.active === false) continue;
+    if (isLinkedUserSuspended(data, s)) continue;
     const roleStr = String(s.role || '');
     if (!/rider|delivery|pickup/i.test(roleStr)) continue;
     const cleanName = String(s.name || '').trim();
@@ -1170,6 +1301,7 @@ function getUnifiedActiveArtisans(data: any) {
 
   for (const s of data.staff || []) {
     if (s.active === false) continue;
+    if (isLinkedUserSuspended(data, s)) continue;
     const isArtisanRole =
       s.role === 'Master Tailor' ||
       s.role === 'Cutting Master' ||
@@ -1272,11 +1404,35 @@ adminRouter.post('/staff', requirePermission('staff', 'create'), (req: Authentic
     return res.status(400).json({ error: 'Name, role, and phone are required' });
   }
 
+  const phoneCheck = validateTeamPhone(phone);
+  if (!phoneCheck.valid || !phoneCheck.cleaned) {
+    return res.status(400).json({ error: 'Please enter a valid phone number (7 to 15 digits, no letters).' });
+  }
+
+  const cleanName = String(name).trim().slice(0, 100);
+  const cleanNameLower = cleanName.toLowerCase();
+  const cleanPhoneDigits = normalizePhoneDigits(phoneCheck.cleaned);
+
+  const existingStaff = db.getData().staff || [];
+  const duplicateArtisan = existingStaff.find(s => {
+    const sameName = String(s.name || '').trim().toLowerCase() === cleanNameLower;
+    const samePhone =
+      cleanPhoneDigits.length >= 7 &&
+      normalizePhoneDigits(s.phone || '') === cleanPhoneDigits;
+    return sameName || samePhone;
+  });
+  if (duplicateArtisan) {
+    return res.status(409).json({
+      error: `An artisan with the same name or phone number already exists ("${duplicateArtisan.name}").`,
+      code: 'DUPLICATE_ARTISAN'
+    });
+  }
+
   const newStaff = {
     id: 'stf-' + Date.now().toString(36),
-    name: String(name).trim().slice(0, 100),
+    name: cleanName,
     role: normalizeArtisanRole(role),
-    phone: String(phone).trim().slice(0, 30),
+    phone: phoneCheck.cleaned,
     experienceYears: Math.max(0, Number(experienceYears) || 0),
     assignedOrdersCount: 0,
     active: true
@@ -1306,34 +1462,95 @@ adminRouter.put('/staff/:id', requirePermission('staff', 'edit'), (req: Authenti
   const { id } = req.params;
   const { name, role, phone, active, experienceYears } = req.body;
 
+  if (phone !== undefined) {
+    const phoneCheck = validateTeamPhone(phone);
+    if (!phoneCheck.valid || !phoneCheck.cleaned) {
+      return res.status(400).json({ error: 'Please enter a valid phone number (7 to 15 digits, no letters).' });
+    }
+  }
+
+  const currentData = db.getData();
+  const currentTarget = (currentData.staff || []).find(m => m.id === id);
+  if (!currentTarget) {
+    return res.status(404).json({ error: 'Staff member not found' });
+  }
+
+  const nextName = name !== undefined && String(name).trim() ? String(name).trim().slice(0, 100) : currentTarget.name;
+  const nextPhone = phone !== undefined ? String(phone).trim().slice(0, 30) : currentTarget.phone;
+  const nextNameLower = nextName.toLowerCase();
+  const nextPhoneDigits = normalizePhoneDigits(nextPhone || '');
+
+  const duplicateArtisan = (currentData.staff || []).find(s => {
+    if (s.id === id) return false;
+    const sameName = String(s.name || '').trim().toLowerCase() === nextNameLower;
+    const samePhone =
+      nextPhoneDigits.length >= 7 &&
+      normalizePhoneDigits(s.phone || '') === nextPhoneDigits;
+    return sameName || samePhone;
+  });
+  if (duplicateArtisan) {
+    return res.status(409).json({
+      error: `Another artisan already uses this name or phone number ("${duplicateArtisan.name}").`,
+      code: 'DUPLICATE_ARTISAN'
+    });
+  }
+
   let updatedStaff: any = null;
+  let revokedUserIds: string[] = [];
   db.mutate(data => {
     const s = data.staff.find(m => m.id === id);
     if (s) {
+      const prevName = s.name;
+      const prevPhone = s.phone;
       const prevActive = s.active;
-      if (name) s.name = String(name).trim().slice(0, 100);
+      if (name && String(name).trim()) s.name = nextName;
       if (role) s.role = normalizeArtisanRole(role);
-      if (phone) s.phone = String(phone).trim().slice(0, 30);
+      if (phone !== undefined) s.phone = nextPhone;
       if (active !== undefined) s.active = Boolean(active);
       if (experienceYears !== undefined) s.experienceYears = Math.max(0, Number(experienceYears) || 0);
       updatedStaff = s;
 
+      const renamed = Boolean(prevName && s.name && prevName.trim().toLowerCase() !== s.name.trim().toLowerCase());
+      const cascadedCount = renamed ? cascadeMemberRename(data, prevName, s.name, s.id) : 0;
+
       const statusChanged = active !== undefined && prevActive !== s.active;
+      if (statusChanged || renamed) {
+        revokedUserIds = syncLinkedTeamAndArtisanStatus(
+          data,
+          'staff',
+          { names: [prevName, s.name], phones: [prevPhone, s.phone] },
+          s.active,
+          renamed ? s.name : undefined
+        );
+      }
+
+      const summaryParts: string[] = [];
+      if (statusChanged) {
+        summaryParts.push(`Marked artisan "${s.name}" as ${s.active ? 'On Duty' : 'On Leave'}`);
+      } else {
+        summaryParts.push(`Updated workshop artisan "${s.name}" (${s.role})`);
+      }
+      if (renamed) {
+        summaryParts.push(`renamed from "${prevName}" (${cascadedCount} task(s) synced)`);
+      }
+
       appendAuditLog(data, {
         category: 'staff',
         action: statusChanged ? (s.active ? 'artisan_activated' : 'artisan_on_leave') : 'artisan_updated',
         targetId: s.id,
         targetLabel: s.name,
-        summary: statusChanged
-          ? `Marked artisan "${s.name}" as ${s.active ? 'On Duty' : 'On Leave'}`
-          : `Updated workshop artisan "${s.name}" (${s.role})`,
+        summary: summaryParts.join(' · '),
         actorId: req.user?.id,
         actorName: req.user?.name,
         actorRole: req.user?.role,
-        meta: { role: s.role, active: s.active }
+        meta: { role: s.role, active: s.active, renamed, cascadedCount }
       });
     }
   });
+
+  for (const uid of revokedUserIds) {
+    revokeAllSessionsForUser(uid);
+  }
 
   if (!updatedStaff) {
     return res.status(404).json({ error: 'Staff member not found' });
@@ -1418,9 +1635,13 @@ adminRouter.post('/users', requirePermission('staff', 'create'), (req: Authentic
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
     return res.status(400).json({ error: 'Please provide a valid email address.' });
   }
+  const phoneCheck = validateTeamPhone(phone);
+  if (!phoneCheck.valid) {
+    return res.status(400).json({ error: 'Please enter a valid phone number (7 to 15 digits, no letters).' });
+  }
   const trimmedPassword = String(password).trim();
-  if (trimmedPassword.length < 4) {
-    return res.status(400).json({ error: 'Password must be at least 4 characters long.' });
+  if (trimmedPassword.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
   }
 
   const data = db.getData();
@@ -1518,17 +1739,26 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
     return res.status(403).json({ error: mutationValidation.error, code: 'PERMISSION_DENIED' });
   }
 
-  if (password && String(password).trim().length > 0 && String(password).trim().length < 4) {
-    return res.status(400).json({ error: 'New password must be at least 4 characters long.' });
+  if (phone !== undefined) {
+    const phoneCheck = validateTeamPhone(phone);
+    if (!phoneCheck.valid) {
+      return res.status(400).json({ error: 'Please enter a valid phone number (7 to 15 digits, no letters).' });
+    }
+  }
+
+  if (password && String(password).trim().length > 0 && String(password).trim().length < 6) {
+    return res.status(400).json({ error: 'New password must be at least 6 characters long.' });
   }
 
   let updatedUser: any = null;
   db.mutate(data => {
     const user = (data.users || []).find(u => u.id === id);
     if (user) {
+      const prevName = user.name;
+      const prevPhone = user.phone;
       const prevActive = user.active !== false;
       const passwordChanged = Boolean(password && String(password).trim().length > 0);
-      if (name) user.name = String(name).trim().slice(0, 100);
+      if (name && String(name).trim()) user.name = String(name).trim().slice(0, 100);
       if (title !== undefined) user.title = String(title).trim().slice(0, 100);
       if (phone !== undefined) user.phone = String(phone).trim().slice(0, 30);
       if (role && (role === 'admin' || role === 'staff') && id !== 'usr-admin-01') {
@@ -1556,13 +1786,27 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
       }
       updatedUser = user;
 
+      const renamed = Boolean(prevName && user.name && prevName.trim().toLowerCase() !== user.name.trim().toLowerCase());
+      const cascadedCount = renamed ? cascadeMemberRename(data, prevName, user.name, user.id) : 0;
       const statusChanged = active !== undefined && prevActive !== (user.active !== false);
+
+      if (statusChanged || renamed) {
+        syncLinkedTeamAndArtisanStatus(
+          data,
+          'user',
+          { names: [prevName, user.name], phones: [prevPhone, user.phone] },
+          user.active !== false,
+          renamed ? user.name : undefined
+        );
+      }
+
       const summaryParts: string[] = [];
       if (statusChanged) {
         summaryParts.push(user.active !== false ? `Activated team account "${user.name}"` : `Suspended team account "${user.name}"`);
       } else {
         summaryParts.push(`Updated team account "${user.name}" (${user.title || user.role})`);
       }
+      if (renamed) summaryParts.push(`renamed from "${prevName}" (${cascadedCount} task(s) synced)`);
       if (passwordChanged) summaryParts.push('password reset');
       if (permissions) summaryParts.push('permissions updated');
 
@@ -1575,7 +1819,7 @@ adminRouter.put('/users/:id', requirePermission('staff', 'edit'), (req: Authenti
         actorId: req.user?.id,
         actorName: req.user?.name,
         actorRole: req.user?.role,
-        meta: { role: user.role, active: user.active !== false, passwordChanged }
+        meta: { role: user.role, active: user.active !== false, passwordChanged, renamed, cascadedCount }
       });
     }
   });
@@ -2388,6 +2632,24 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     return res.status(400).json({ error: 'Invalid email address format.' });
   }
 
+  if (updates.hotline) {
+    const hotlineDigits = updates.hotline.replace(/\D/g, '');
+    if (!/^[+\d\s\-()]+$/.test(updates.hotline) || hotlineDigits.length < 7 || hotlineDigits.length > 15) {
+      return res.status(400).json({
+        error: 'Invalid hotline phone number. Use 7 to 15 digits (e.g. +880 1700-824567 or 01700-824567).',
+      });
+    }
+  }
+
+  if (updates.whatsappNumber) {
+    const waDigits = updates.whatsappNumber.replace(/\D/g, '');
+    if (!/^[+\d\s\-()]+$/.test(updates.whatsappNumber) || waDigits.length < 7 || waDigits.length > 15) {
+      return res.status(400).json({
+        error: 'Invalid WhatsApp phone number. Use 7 to 15 digits (e.g. +8801700824567 or 01700824567).',
+      });
+    }
+  }
+
   const nonNegativeNumericFields = [
     'standardDays',
     'expressDays',
@@ -2751,6 +3013,107 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
       }
     }
     updates.policyPages = existingPolicies;
+  }
+
+  if (updates.homepageCustomization !== undefined) {
+    if (
+      !updates.homepageCustomization ||
+      typeof updates.homepageCustomization !== 'object' ||
+      Array.isArray(updates.homepageCustomization)
+    ) {
+      return res.status(400).json({ error: 'homepageCustomization must be an object.' });
+    }
+
+    let serializedSize = 0;
+    try {
+      serializedSize = Buffer.byteLength(JSON.stringify(updates.homepageCustomization), 'utf8');
+    } catch {
+      return res.status(400).json({ error: 'homepageCustomization contains invalid JSON data.' });
+    }
+    if (serializedSize > 250 * 1024) {
+      return res.status(400).json({ error: 'homepageCustomization exceeds the maximum allowed size (250KB).' });
+    }
+
+    const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+    const isSafeCustomNavUrl = (val: string): boolean => {
+      if (!val) return true;
+      if (val.startsWith('/') && !val.startsWith('//') && !val.includes('..')) {
+        return true;
+      }
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    };
+    const isSafeImageAssetUrl = (val: string): boolean => {
+      if (!val) return true;
+      if (/^\/uploads\/[a-zA-Z0-9._/-]+$/.test(val) && !val.includes('..')) {
+        return true;
+      }
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+      } catch {
+        return false;
+      }
+    };
+
+    let validationError: string | null = null;
+    const sanitizeNode = (node: any, depth: number, keyName?: string): any => {
+      if (validationError) return undefined;
+      if (depth > 12) {
+        validationError = 'homepageCustomization nesting depth is too deep.';
+        return undefined;
+      }
+      if (node === null || typeof node === 'boolean' || typeof node === 'number') {
+        return typeof node === 'number' && !Number.isFinite(node) ? 0 : node;
+      }
+      if (typeof node === 'string') {
+        const trimmed = node.slice(0, 4000);
+        const lowerKey = (keyName || '').toLowerCase();
+        if (lowerKey === 'customurl' || lowerKey === 'buttoncustomurl') {
+          const cleanUrl = trimmed.trim();
+          if (!isSafeCustomNavUrl(cleanUrl)) {
+            validationError = `Invalid ${keyName}: only relative paths (/...) or http(s) URLs are allowed.`;
+            return undefined;
+          }
+          return cleanUrl;
+        }
+        if (lowerKey.endsWith('imageurl')) {
+          const cleanImg = trimmed.trim();
+          if (!isSafeImageAssetUrl(cleanImg)) {
+            validationError = `Invalid ${keyName}: only uploaded images (/uploads/...) or http(s) URLs are allowed.`;
+            return undefined;
+          }
+          return cleanImg;
+        }
+        return trimmed;
+      }
+      if (Array.isArray(node)) {
+        return node.slice(0, 80).map((item) => sanitizeNode(item, depth + 1));
+      }
+      if (typeof node === 'object') {
+        const cleanObj: Record<string, any> = {};
+        for (const [k, v] of Object.entries(node)) {
+          if (FORBIDDEN_KEYS.has(k)) continue;
+          const sanitizedVal = sanitizeNode(v, depth + 1, k);
+          if (validationError) return undefined;
+          if (sanitizedVal !== undefined) {
+            cleanObj[k] = sanitizedVal;
+          }
+        }
+        return cleanObj;
+      }
+      return undefined;
+    };
+
+    const sanitizedHomepage = sanitizeNode(updates.homepageCustomization, 0);
+    if (validationError || !sanitizedHomepage || typeof sanitizedHomepage !== 'object') {
+      return res.status(400).json({ error: validationError || 'Invalid homepageCustomization payload.' });
+    }
+    updates.homepageCustomization = sanitizedHomepage;
   }
 
   let updatedSettings: any = null;

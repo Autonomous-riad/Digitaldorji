@@ -205,10 +205,11 @@ export const Header: React.FC<HeaderProps> = ({
         break;
       case 'custom_url':
         if (customUrl) {
-          if (customUrl.startsWith('http://') || customUrl.startsWith('https://')) {
-            window.location.href = customUrl;
-          } else {
-            navigate(customUrl);
+          const clean = customUrl.trim();
+          if (clean.startsWith('http://') || clean.startsWith('https://')) {
+            window.location.href = clean;
+          } else if (clean.startsWith('/') && !clean.startsWith('//')) {
+            navigate(clean);
           }
         }
         break;

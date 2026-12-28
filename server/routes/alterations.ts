@@ -23,6 +23,7 @@ import {
   isDeliveryStaffUser,
   RIDER_ALLOWED_ALTERATION_STAGES,
 } from '../../src/utils/permissions';
+import { renderSmsTemplate } from '../lib/smsTemplates';
 import { normalizePhoneDigits as normalizeBdPhone, generateId } from '../lib/security';
 import { appendAuditLog } from '../lib/audit';
 
@@ -563,17 +564,24 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
       (o: any) => o.id === ticket.orderId || o.orderNumber === ticket.orderNumber
     );
 
+    let renderedAlterationSms = '';
     if (payload.status && payload.status !== prevStatus) {
       const meta = getAlterationStageMeta(payload.status);
+      renderedAlterationSms = renderSmsTemplate(data.settings, 'alteration_update', {
+        customerName: ticket.customerName,
+        orderNumber: ticket.orderNumber,
+        amount: parentOrder?.grandTotal || parentOrder?.total || 0,
+        stageLabel: meta.labelBn,
+      });
       if (!Array.isArray(data.notifications)) data.notifications = [];
       const notifId = generateId('notif-alt');
       data.notifications.unshift({
         id: notifId,
         order_id: ticket.orderId,
         order_number: ticket.orderNumber,
-        channel: 'realtime',
+        channel: 'realtime_and_sms',
         recipient: ticket.customerPhone || 'N/A',
-        template: `Alteration ${ticket.ticketNumber} status: ${meta.labelBn}`,
+        template: renderedAlterationSms,
         status: 'delivered',
         sent_at: nowIso,
         notification: {
@@ -582,7 +590,7 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
           titleEn: `Alteration ${ticket.ticketNumber}: ${meta.labelEn}`,
           titleBn: `অলটারেশন ${ticket.ticketNumber}: ${meta.labelBn}`,
           messageEn: `Your free alteration for order #${ticket.orderNumber} is now ${meta.labelEn}.`,
-          messageBn: `অর্ডার #${ticket.orderNumber}-এর ফ্রি অলটারেশন এখন: ${meta.labelBn}।`,
+          messageBn: renderedAlterationSms,
           orderNumber: ticket.orderNumber,
           createdAt: nowIso,
         },
@@ -621,6 +629,12 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
 
   const finalTicket = updatedTicket as AlterationRequest;
   const meta = getAlterationStageMeta(finalTicket.status);
+  const broadcastAltBn = renderSmsTemplate(db.getData().settings, 'alteration_update', {
+    customerName: finalTicket.customerName,
+    orderNumber: finalTicket.orderNumber,
+    amount: parentOrder?.grandTotal || parentOrder?.total || 0,
+    stageLabel: meta.labelBn,
+  });
   broadcastServerNotification(
     {
       id: generateId('alt-upd'),
@@ -628,7 +642,7 @@ alterationsRouter.patch('/admin/:id', requireStaffOrAdmin, (req: AuthenticatedRe
       titleEn: `Alteration ${finalTicket.ticketNumber}: ${meta.labelEn}`,
       titleBn: `অলটারেশন ${finalTicket.ticketNumber}: ${meta.labelBn}`,
       messageEn: `Free alteration for order #${finalTicket.orderNumber} is now ${meta.labelEn}.`,
-      messageBn: `অর্ডার #${finalTicket.orderNumber}-এর ফ্রি অলটারেশন এখন: ${meta.labelBn}।`,
+      messageBn: broadcastAltBn,
       orderNumber: finalTicket.orderNumber,
       createdAt: finalTicket.updatedAt,
     },

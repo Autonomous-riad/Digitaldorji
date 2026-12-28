@@ -29,7 +29,11 @@ import { contactRouter } from '../server/routes/contact';
 import { alterationsRouter } from '../server/routes/alterations';
 import { realtimeRouter } from '../server/routes/realtime';
 import { productLibrariesRouter } from '../server/routes/productLibraries';
-import { sanitizeString } from '../server/lib/security';
+import { schemaRouter } from '../server/routes/schema';
+import { sanitizeString, sanitizationMiddleware } from '../server/lib/security';
+import { getPublicShopSettings, renderSmsTemplate } from '../server/lib/smsTemplates';
+import { deleteSafetySnapshot, escapeCsvCell } from '../server/lib/backupManager';
+import { hashPassword } from '../server/auth';
 import {
   evaluateAlterationEligibility,
   isCustomTailoringOrder,
@@ -136,6 +140,7 @@ async function runTests() {
   app.use('/api/alterations', alterationsRouter);
   app.use('/api/realtime', realtimeRouter);
   app.use('/api/catalog/libraries', productLibrariesRouter);
+  app.use('/api/schema', sanitizationMiddleware, schemaRouter);
   app.use('/', seoRouter);
 
   // Helper for internal requests
@@ -6733,6 +6738,759 @@ async function runTests() {
       'Backend order endpoints reject Halda River, Sitakunda Hill, and Buriganga River pins with HTTP 400 UNDELIVERABLE_LOCATION',
       `tailorRiver=${sec27TailorRiverRes.status}/${sec27TailorRiverJson.code}, tailorHill=${sec27TailorHillRes.status}/${sec27TailorHillJson.code}, rm=${sec27RmDebug}`
     );
+
+    // =========================================================================
+    // SECTION 28: Shop Data Backup, CSV Export, Auto-Safety Snapshots & Restore
+    // =========================================================================
+    console.log('\n[28] Testing Shop Data Backup, CSV Export, Auto-Safety Snapshots & Password-Protected Restore...');
+    const createdTestSnapshotIds: string[] = [];
+    const sec28AdminPassword = 'Sec28BackupMasterPass!99';
+    const sec28AdminUser = {
+      id: 'usr-sec28-master-admin',
+      name: 'Sec28 Master Owner',
+      email: 'sec28.owner@digitaldorji.test',
+      password: hashPassword(sec28AdminPassword),
+      role: 'admin' as const,
+      phone: '01700000028',
+      address: 'Chattogram',
+      city: 'Chattogram',
+      gender: 'men',
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    const sec28StaffUser = {
+      id: 'usr-sec28-staff',
+      name: 'Sec28 Tailor Staff',
+      email: 'sec28.staff@digitaldorji.test',
+      password: hashPassword('StaffPass!28'),
+      role: 'staff' as const,
+      phone: '01700000029',
+      address: 'Chattogram',
+      city: 'Chattogram',
+      gender: 'men',
+      active: true,
+      createdAt: new Date().toISOString(),
+    };
+    db.getData().users.push(sec28AdminUser as any, sec28StaffUser as any);
+    const sec28AdminToken = createSession(sec28AdminUser as any);
+    const sec28StaffToken = createSession(sec28StaffUser as any);
+    const sec28AdminHeaders = {
+      Authorization: `Bearer ${sec28AdminToken}`,
+      'Content-Type': 'application/json',
+    };
+
+    try {
+      // 28.1 RBAC: Staff cannot access /api/schema or export endpoints (403)
+      const sec28StaffRes = await fetch(`${baseUrl}/api/schema`, {
+        headers: { Authorization: `Bearer ${sec28StaffToken}` },
+      });
+      assert(
+        sec28StaffRes.status === 403,
+        'Non-admin workshop staff are blocked from Backup & Restore endpoints with HTTP 403',
+        `status=${sec28StaffRes.status}`
+      );
+
+      // 28.2 GET /api/schema returns real live KPI summary & storage status
+      const sec28OverviewRes = await fetch(`${baseUrl}/api/schema`, {
+        headers: { Authorization: `Bearer ${sec28AdminToken}` },
+      });
+      const sec28Overview = await sec28OverviewRes.json();
+      assert(
+        sec28OverviewRes.status === 200 &&
+          sec28Overview.version === '3.0.0' &&
+          typeof sec28Overview.summary?.totalOrders === 'number' &&
+          typeof sec28Overview.summary?.totalCustomers === 'number' &&
+          sec28Overview.summary?.collectionsCount >= 30 &&
+          Boolean(sec28Overview.storage?.mode),
+        'GET /api/schema returns v3 overview with real business KPI summary and storage status',
+        `status=${sec28OverviewRes.status}, version=${sec28Overview.version}, collections=${sec28Overview.summary?.collectionsCount}`
+      );
+
+      // 28.3 Full JSON v3 export: includes all business collections + SHA-256 checksum, strictly excludes sessions, logs audit, hides lastBackupAt from public settings
+      const sec28JsonRes = await fetch(`${baseUrl}/api/schema/export-json`, {
+        headers: { Authorization: `Bearer ${sec28AdminToken}` },
+      });
+      const sec28JsonText = await sec28JsonRes.text();
+      const sec28BackupPkg = JSON.parse(sec28JsonText);
+      const sec28PublicSettings = getPublicShopSettings(db.getData().settings);
+      const sec28HasDownloadAudit = (db.getData().auditLogs || []).some(
+        (log: any) => log.action === 'backup_json_downloaded' && log.actorId === sec28AdminUser.id
+      );
+      assert(
+        sec28JsonRes.status === 200 &&
+          sec28BackupPkg.format === 'digital-dorji-backup' &&
+          sec28BackupPkg.version === 3 &&
+          /^[a-f0-9]{64}$/.test(sec28BackupPkg.checksum) &&
+          Boolean(sec28BackupPkg.collections?.orders) &&
+          Boolean(sec28BackupPkg.collections?.ready_made_orders) &&
+          Boolean(sec28BackupPkg.collections?.settings) &&
+          Boolean(sec28BackupPkg.collections?.auditLogs) &&
+          sec28BackupPkg.collections?.sessions === undefined &&
+          !sec28JsonText.includes(sec28AdminToken) &&
+          Boolean(db.getData().settings?.lastBackupAt) &&
+          (sec28PublicSettings as any).lastBackupAt === undefined &&
+          sec28HasDownloadAudit,
+        'Full v3 JSON backup exports all collections with SHA-256 checksum, scrubs active sessions, logs audit, and keeps lastBackupAt private',
+        `status=${sec28JsonRes.status}, hasSessions=${sec28BackupPkg.collections?.sessions !== undefined}, hasToken=${sec28JsonText.includes(sec28AdminToken)}, audit=${sec28HasDownloadAudit}`
+      );
+
+      // 28.4 Hostinger .SQL dump strictly excludes active login sessions
+      const sec28SqlRes = await fetch(`${baseUrl}/api/schema/export-sql`, {
+        headers: { Authorization: `Bearer ${sec28AdminToken}` },
+      });
+      const sec28SqlText = await sec28SqlRes.text();
+      assert(
+        sec28SqlRes.status === 200 &&
+          sec28SqlText.includes('CREATE TABLE IF NOT EXISTS `dd_collections`') &&
+          !sec28SqlText.includes(sec28AdminToken) &&
+          !sec28SqlText.includes("('sessions',"),
+        'Hostinger .SQL dump exports live tables while strictly excluding active session tokens',
+        `status=${sec28SqlRes.status}, hasToken=${sec28SqlText.includes(sec28AdminToken)}`
+      );
+
+      // 28.5 Excel-safe CSV exports (Orders & Customers) with UTF-8 BOM & formula-injection escaping
+      db.getData().orders.push({
+        id: 'ord-sec28-csv-formula',
+        orderNumber: 'ORD-SEC28-CSV',
+        customerName: '=CMD("calc") FormulaTest',
+        customerPhone: '01799000028',
+        currentStage: 'order_confirmed',
+        grandTotal: 1500,
+        createdAt: new Date().toISOString(),
+      } as any);
+      const sec28OrdersCsvRes = await fetch(`${baseUrl}/api/schema/export-csv?type=orders`, {
+        headers: { Authorization: `Bearer ${sec28AdminToken}` },
+      });
+      const sec28OrdersBuf = Buffer.from(await sec28OrdersCsvRes.arrayBuffer());
+      const sec28OrdersHasBom =
+        sec28OrdersBuf.length >= 3 &&
+        sec28OrdersBuf[0] === 0xef &&
+        sec28OrdersBuf[1] === 0xbb &&
+        sec28OrdersBuf[2] === 0xbf;
+      const sec28OrdersCsv = sec28OrdersBuf.toString('utf8');
+
+      const sec28CustomersCsvRes = await fetch(`${baseUrl}/api/schema/export-csv?type=customers`, {
+        headers: { Authorization: `Bearer ${sec28AdminToken}` },
+      });
+      const sec28CustomersBuf = Buffer.from(await sec28CustomersCsvRes.arrayBuffer());
+      const sec28CustomersHasBom =
+        sec28CustomersBuf.length >= 3 &&
+        sec28CustomersBuf[0] === 0xef &&
+        sec28CustomersBuf[1] === 0xbb &&
+        sec28CustomersBuf[2] === 0xbf;
+      const sec28BadCsvRes = await fetch(`${baseUrl}/api/schema/export-csv?type=invalid`, {
+        headers: { Authorization: `Bearer ${sec28AdminToken}` },
+      });
+      assert(
+        sec28OrdersCsvRes.status === 200 &&
+          sec28OrdersHasBom &&
+          sec28OrdersCsv.includes('ORD-SEC28-CSV') &&
+          sec28OrdersCsv.includes("'=CMD") &&
+          sec28CustomersCsvRes.status === 200 &&
+          sec28CustomersHasBom &&
+          escapeCsvCell('+SUM(A1:A2)') === "'+SUM(A1:A2)" &&
+          sec28BadCsvRes.status === 400,
+        'Excel CSV exports include UTF-8 BOM, neutralize formula injection (=,+,-,@), and reject invalid types',
+        `orders=${sec28OrdersCsvRes.status}/bom=${sec28OrdersHasBom}, customers=${sec28CustomersCsvRes.status}/bom=${sec28CustomersHasBom}, bad=${sec28BadCsvRes.status}`
+      );
+
+      // 28.6 Safety Snapshot CRUD + Path Traversal Block
+      const sec28SnapCreateRes = await fetch(`${baseUrl}/api/schema/snapshots`, {
+        method: 'POST',
+        headers: sec28AdminHeaders,
+        body: JSON.stringify({ note: 'Sec28 automated safety point' }),
+      });
+      const sec28SnapCreateJson = await sec28SnapCreateRes.json();
+      const sec28SnapId = sec28SnapCreateJson.snapshot?.id;
+      if (sec28SnapId) createdTestSnapshotIds.push(sec28SnapId);
+
+      const sec28SnapListRes = await fetch(`${baseUrl}/api/schema/snapshots`, {
+        headers: { Authorization: `Bearer ${sec28AdminToken}` },
+      });
+      const sec28SnapListJson = await sec28SnapListRes.json();
+      const sec28SnapDlRes = await fetch(
+        `${baseUrl}/api/schema/snapshots/${encodeURIComponent(sec28SnapId)}/download`,
+        { headers: { Authorization: `Bearer ${sec28AdminToken}` } }
+      );
+      const sec28TraversalRes = await fetch(
+        `${baseUrl}/api/schema/snapshots/${encodeURIComponent('..%2F..%2Fpackage')}/download`,
+        { headers: { Authorization: `Bearer ${sec28AdminToken}` } }
+      );
+      assert(
+        sec28SnapCreateRes.status === 201 &&
+          Boolean(sec28SnapId) &&
+          sec28SnapListRes.status === 200 &&
+          (sec28SnapListJson.snapshots || []).some((s: any) => s.id === sec28SnapId) &&
+          sec28SnapDlRes.status === 200 &&
+          sec28TraversalRes.status === 404,
+        'Server safety snapshots support create/list/download and block path-traversal IDs with 404',
+        `create=${sec28SnapCreateRes.status}, dl=${sec28SnapDlRes.status}, traversal=${sec28TraversalRes.status}`
+      );
+
+      // 28.7 Restore validation: reject corrupted checksum, reject legacy format, reject wrong password
+      const tamperedPkg = JSON.parse(JSON.stringify(sec28BackupPkg));
+      tamperedPkg.collections.settings.shopName = 'Tampered Name';
+      const sec28TamperedRes = await fetch(`${baseUrl}/api/schema/restore/preview`, {
+        method: 'POST',
+        headers: sec28AdminHeaders,
+        body: JSON.stringify({ backup: tamperedPkg }),
+      });
+      const sec28TamperedJson = await sec28TamperedRes.json();
+
+      const sec28LegacyRes = await fetch(`${baseUrl}/api/schema/restore/preview`, {
+        method: 'POST',
+        headers: sec28AdminHeaders,
+        body: JSON.stringify({ backup: { exportedAt: new Date().toISOString(), tables: [], orders: [] } }),
+      });
+      const sec28LegacyJson = await sec28LegacyRes.json();
+
+      const sec28WrongPwRes = await fetch(`${baseUrl}/api/schema/restore`, {
+        method: 'POST',
+        headers: sec28AdminHeaders,
+        body: JSON.stringify({ password: 'WrongAdminPassword!', backup: sec28BackupPkg }),
+      });
+      const sec28WrongPwJson = await sec28WrongPwRes.json();
+
+      assert(
+        sec28TamperedRes.status === 400 &&
+          sec28TamperedJson.code === 'BACKUP_CHECKSUM_MISMATCH' &&
+          sec28LegacyRes.status === 400 &&
+          sec28LegacyJson.code === 'UNSUPPORTED_BACKUP_FORMAT' &&
+          sec28WrongPwRes.status === 401 &&
+          sec28WrongPwJson.code === 'INVALID_ADMIN_PASSWORD',
+        'Restore blocks tampered checksums (400), legacy partial snapshots (400), and wrong admin passwords (401)',
+        `tampered=${sec28TamperedRes.status}/${sec28TamperedJson.code}, legacy=${sec28LegacyRes.status}/${sec28LegacyJson.code}, wrongPw=${sec28WrongPwRes.status}/${sec28WrongPwJson.code}`
+      );
+
+      // 28.8 Valid password-protected restore: creates automatic pre-restore snapshot, reverts mutated data, keeps active admin session alive, logs backup_restored
+      const originalShopName = sec28BackupPkg.collections.settings.shopName;
+      db.getData().settings.shopName = 'TEMP MUTATED SHOP NAME';
+
+      const sec28RestoreRes = await fetch(`${baseUrl}/api/schema/restore`, {
+        method: 'POST',
+        headers: sec28AdminHeaders,
+        body: JSON.stringify({ password: sec28AdminPassword, backup: sec28BackupPkg }),
+      });
+      const sec28RestoreJson = await sec28RestoreRes.json();
+      if (sec28RestoreJson.preRestoreSnapshot?.id) {
+        createdTestSnapshotIds.push(sec28RestoreJson.preRestoreSnapshot.id);
+      }
+
+      // Verify current admin session STILL works immediately after restore
+      const sec28PostRestoreAuthRes = await fetch(`${baseUrl}/api/schema`, {
+        headers: { Authorization: `Bearer ${sec28AdminToken}` },
+      });
+      const sec28HasRestoreAudit = (db.getData().auditLogs || []).some(
+        (log: any) => log.action === 'backup_restored' && log.actorId === sec28AdminUser.id
+      );
+
+      assert(
+        sec28RestoreRes.status === 200 &&
+          sec28RestoreJson.success === true &&
+          sec28RestoreJson.preRestoreSnapshot?.trigger === 'pre_restore' &&
+          db.getData().settings.shopName === originalShopName &&
+          !(db.getData().orders || []).some((o: any) => o.id === 'ord-sec28-csv-formula') &&
+          sec28PostRestoreAuthRes.status === 200 &&
+          sec28HasRestoreAudit,
+        'Password-verified restore auto-creates pre-restore safety snapshot, restores original data, keeps admin session alive, and records audit log',
+        `status=${sec28RestoreRes.status}, code=${sec28RestoreJson.code}, err=${sec28RestoreJson.error}, preSnap=${sec28RestoreJson.preRestoreSnapshot?.trigger}, restoredShop=${db.getData().settings.shopName}, postAuth=${sec28PostRestoreAuthRes.status}, audit=${sec28HasRestoreAudit}`
+      );
+    } finally {
+      // Clean up any disk snapshots created by Section 28 tests
+      for (const snapId of createdTestSnapshotIds) {
+        try {
+          deleteSafetySnapshot(snapId);
+        } catch {
+          // ignore
+        }
+      }
+      revokeAllSessionsForUser(sec28AdminUser.id);
+      revokeAllSessionsForUser(sec28StaffUser.id);
+    }
+
+    // =========================================================================
+    // 29. HOMEPAGE STUDIO VALIDATION & SANITIZATION REGRESSION TESTS
+    // =========================================================================
+    console.log('\n🎨 Section 29: Homepage Studio Validation & Sanitization Tests');
+    const sec29AdminUser = db.getData().users.find((u: any) => u.role === 'admin');
+    const sec29AdminToken = createSession(sec29AdminUser as any);
+    const sec29Headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sec29AdminToken}`,
+    };
+
+    try {
+      // 29.1 Reject non-object homepageCustomization
+      const sec29BadTypeRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec29Headers,
+        body: JSON.stringify({ homepageCustomization: ['invalid'] }),
+      });
+
+      // 29.2 Reject unsafe javascript: customUrl in hero button
+      const sec29JsUrlRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec29Headers,
+        body: JSON.stringify({
+          homepageCustomization: {
+            hero: {
+              buttons: [
+                {
+                  id: 'hero_btn_bad',
+                  labelEn: 'Bad',
+                  labelBn: 'খারাপ',
+                  targetType: 'custom_url',
+                  customUrl: 'javascript:alert(1)',
+                  bgColor: '#FCFBF8',
+                  textColor: '#0F172A',
+                  icon: 'sparkles',
+                  visible: true,
+                },
+              ],
+            },
+          },
+        }),
+      });
+
+      // 29.3 Reject unsafe imageUrl protocol
+      const sec29BadImgRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec29Headers,
+        body: JSON.stringify({
+          homepageCustomization: {
+            hero: {
+              bgImageUrl: 'data:text/html,<script>alert(1)</script>',
+            },
+          },
+        }),
+      });
+
+      // 29.4 Reject oversized payload (>250KB)
+      const sec29HugeRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec29Headers,
+        body: JSON.stringify({
+          homepageCustomization: {
+            hero: {
+              headingEn: 'A'.repeat(260 * 1024),
+            },
+          },
+        }),
+      });
+
+      assert(
+        sec29BadTypeRes.status === 400 &&
+          sec29JsUrlRes.status === 400 &&
+          sec29BadImgRes.status === 400 &&
+          sec29HugeRes.status === 400,
+        'PUT /api/admin/settings blocks invalid homepageCustomization types, javascript: URLs, unsafe image URLs, and >250KB payloads (400)',
+        `badType=${sec29BadTypeRes.status}, jsUrl=${sec29JsUrlRes.status}, badImg=${sec29BadImgRes.status}, huge=${sec29HugeRes.status}`
+      );
+
+      // 29.5 Valid config persists cleanly with relative URLs, /uploads/ image, Bangla fields, and strips forbidden prototype keys
+      const sec29ValidPayload = JSON.parse(
+        JSON.stringify({
+          homepageCustomization: {
+            hero: {
+              headingEn: 'Atelier Master Craft',
+              headingBn: 'দক্ষ মাস্টার সেলাই',
+              buttons: [
+                {
+                  id: 'hero_btn_login',
+                  labelEn: 'Login',
+                  labelBn: 'লগইন',
+                  targetType: 'login',
+                  bgColor: '#FCFBF8',
+                  textColor: '#0F172A',
+                  icon: 'user',
+                  visible: false,
+                },
+                {
+                  id: 'hero_btn_offer',
+                  labelEn: 'Shop Offers',
+                  labelBn: 'অফার দেখুন',
+                  targetType: 'custom_url',
+                  customUrl: '/ready-made?on_sale=true',
+                  bgColor: '#065F46',
+                  textColor: '#FFFFFF',
+                  icon: 'sparkles',
+                  visible: true,
+                },
+              ],
+              shopCard: {
+                statusBadgeEn: 'Open Now',
+                statusBadgeBn: 'এখন খোলা আছে',
+                guaranteeTextEn: '7-Day Fit Guarantee',
+                guaranteeTextBn: '৭ দিনের ফিটিং গ্যারান্টি',
+              },
+            },
+            footer: {
+              descriptionEn: 'Online tailoring in Chattogram',
+              descriptionBn: 'চট্টগ্রামের অনলাইন টেইলারিং সেবা',
+              logoImageUrl: '/uploads/atelier-logo.png',
+            },
+            constructor: { polluted: true },
+          },
+        })
+      );
+
+      const sec29ValidRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec29Headers,
+        body: JSON.stringify(sec29ValidPayload),
+      });
+      const sec29ValidJson = await sec29ValidRes.json();
+      const savedHp = sec29ValidJson.settings?.homepageCustomization;
+
+      assert(
+        sec29ValidRes.status === 200 &&
+          savedHp?.hero?.buttons?.[0]?.visible === false &&
+          savedHp?.hero?.buttons?.[1]?.bgColor === '#065F46' &&
+          savedHp?.hero?.buttons?.[1]?.customUrl === '/ready-made?on_sale=true' &&
+          savedHp?.hero?.shopCard?.statusBadgeBn === 'এখন খোলা আছে' &&
+          savedHp?.footer?.descriptionBn === 'চট্টগ্রামের অনলাইন টেইলারিং সেবা' &&
+          !Object.prototype.hasOwnProperty.call(savedHp || {}, 'constructor'),
+        'PUT /api/admin/settings persists valid homepageCustomization with custom button colors/visibility, Bangla fields, safe URLs, and strips forbidden keys',
+        `status=${sec29ValidRes.status}, err=${sec29ValidJson.error}, btn0Vis=${savedHp?.hero?.buttons?.[0]?.visible}, btn1Bg=${savedHp?.hero?.buttons?.[1]?.bgColor}, bnFooter=${savedHp?.footer?.descriptionBn}`
+      );
+    } finally {
+      revokeAllSessionsForUser(sec29AdminUser.id);
+    }
+
+    // ------------------------------------------------------------------
+    // SECTION 30: SHOP & MESSAGES — ALL 8 SERVER TEMPLATES, PRIVACY & PHONE VALIDATION
+    // ------------------------------------------------------------------
+    console.log('\n📋 SECTION 30: Shop & Messages — 8 Server Templates, Privacy Strip & Phone Validation');
+
+    const sec30AdminUser = db.getData().users.find((u: any) => u.role === 'admin') || db.getData().users[0];
+    const sec30Token = createSession(sec30AdminUser);
+    const sec30Headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sec30Token}`,
+    };
+
+    try {
+      const customTemplates = {
+        smsTemplateConfirmation: 'কাস্টম কনফার্ম {customerName} {orderNumber} ৳{amount}',
+        smsTemplateFabricPicked: 'কাস্টম কাপড় সংগ্রহ {orderNumber}',
+        smsTemplateInStitching: 'কাস্টম সেলাই {orderNumber}',
+        smsTemplateReadyForDelivery: 'কাস্টম প্রস্তুত {customerName} {orderNumber}',
+        smsTemplateOutForDelivery: 'কাস্টম ডেলিভারি পথে {orderNumber}',
+        smsTemplateDelivered: 'কাস্টম ডেলিভারি সম্পন্ন {customerName} {orderNumber}',
+        smsTemplateCancelled: 'কাস্টম বাতিল {orderNumber}',
+        smsTemplateAlterationUpdate: 'কাস্টম অল্টারেশন {orderNumber} ধাপ: {stage}',
+      };
+
+      // 1) Verify all 8 templates render custom admin messages on the server
+      const rReady = renderSmsTemplate(customTemplates, 'ready_for_delivery', {
+        customerName: 'করিম',
+        orderNumber: 'DD-9001',
+      });
+      const rDelivered = renderSmsTemplate(customTemplates, 'delivered', {
+        customerName: 'করিম',
+        orderNumber: 'DD-9001',
+      });
+      const rCancelled = renderSmsTemplate(customTemplates, 'cancelled', {
+        customerName: 'করিম',
+        orderNumber: 'DD-9001',
+      });
+      const rAlteration = renderSmsTemplate(customTemplates, 'alteration_update', {
+        customerName: 'করিম',
+        orderNumber: 'DD-9001',
+        stageLabel: 'অল্টারেশন চলমান',
+      });
+
+      assert(
+        rReady === 'কাস্টম প্রস্তুত করিম DD-9001' &&
+          rDelivered === 'কাস্টম ডেলিভারি সম্পন্ন করিম DD-9001' &&
+          rCancelled === 'কাস্টম বাতিল DD-9001' &&
+          rAlteration === 'কাস্টম অল্টারেশন DD-9001 ধাপ: অল্টারেশন চলমান',
+        'renderSmsTemplate renders all 4 newly wired server templates (Ready, Delivered, Cancelled, Alteration) with live variables',
+        `ready=${rReady} | delivered=${rDelivered} | cancelled=${rCancelled} | alt=${rAlteration}`
+      );
+
+      // 2) Verify getPublicShopSettings strips ALL 8 internal SMS templates
+      const publicStripped = getPublicShopSettings({
+        shopName: 'Test Dorji',
+        hotline: '+880 1700-824567',
+        businessHoursBn: 'শনি–বৃহঃ সকাল ১০টা – রাত ৯টা',
+        ...customTemplates,
+      });
+      const leakedKeys = Object.keys(customTemplates).filter((k) =>
+        Object.prototype.hasOwnProperty.call(publicStripped, k)
+      );
+      assert(
+        leakedKeys.length === 0 &&
+          publicStripped.shopName === 'Test Dorji' &&
+          publicStripped.businessHoursBn === 'শনি–বৃহঃ সকাল ১০টা – রাত ৯টা',
+        'getPublicShopSettings strips all 8 internal SMS templates while preserving public shop contact & hours',
+        `leakedKeys=${leakedKeys.join(',')}`
+      );
+
+      // 3) Verify PUT /api/admin/settings rejects invalid phone/WhatsApp formats and accepts valid ones
+      const badHotlineRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec30Headers,
+        body: JSON.stringify({ hotline: '01700-TAILOR' }),
+      });
+      const shortWaRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec30Headers,
+        body: JSON.stringify({ whatsappNumber: '12345' }),
+      });
+      const validShopRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec30Headers,
+        body: JSON.stringify({
+          hotline: '+880 1711-223344',
+          whatsappNumber: '+8801711223344',
+          businessHoursBn: 'প্রতিদিন সকাল ১০টা – রাত ১০টা',
+          businessHoursEn: 'Daily: 10:00 AM – 10:00 PM',
+          ...customTemplates,
+        }),
+      });
+      const validShopJson = await validShopRes.json();
+
+      assert(
+        badHotlineRes.status === 400 &&
+          shortWaRes.status === 400 &&
+          validShopRes.status === 200 &&
+          validShopJson.settings?.hotline === '+880 1711-223344' &&
+          validShopJson.settings?.smsTemplateReadyForDelivery === customTemplates.smsTemplateReadyForDelivery &&
+          validShopJson.settings?.smsTemplateAlterationUpdate === customTemplates.smsTemplateAlterationUpdate,
+        'PUT /api/admin/settings rejects vanity/short phone numbers (400) and persists valid phone, WhatsApp, hours & all 8 templates (200)',
+        `badHotline=${badHotlineRes.status}, shortWa=${shortWaRes.status}, valid=${validShopRes.status}`
+      );
+    } finally {
+      revokeAllSessionsForUser(sec30AdminUser.id);
+    }
+
+    // ------------------------------------------------------------------
+    // SECTION 31: TEAM & ARTISANS — RENAME CASCADE, DUPLICATE BLOCK & BIDIRECTIONAL SUSPEND SYNC
+    // ------------------------------------------------------------------
+    console.log('\n👥 SECTION 31: Team & Artisans — Rename Cascade, Validation, Duplicate Block & Suspend Sync');
+
+    const sec31AdminUser = db.getData().users.find((u: any) => u.role === 'admin') || db.getData().users[0];
+    const sec31Token = createSession(sec31AdminUser);
+    const sec31Headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sec31Token}`,
+    };
+
+    try {
+      // 31.1 Invalid phone & duplicate artisan blocking (name or phone)
+      const badStaffPhoneRes = await fetch(`${baseUrl}/api/admin/staff`, {
+        method: 'POST',
+        headers: sec31Headers,
+        body: JSON.stringify({
+          name: 'Rider Bad Phone',
+          role: 'Delivery Rider',
+          phone: '017-ABC-123',
+          experienceYears: 2,
+        }),
+      });
+
+      const addRiderRes = await fetch(`${baseUrl}/api/admin/staff`, {
+        method: 'POST',
+        headers: sec31Headers,
+        body: JSON.stringify({
+          name: 'Sec31 Rider Kamal',
+          role: 'Delivery Rider',
+          phone: '01799-887766',
+          experienceYears: 4,
+        }),
+      });
+      const addRiderJson = await addRiderRes.json();
+      const riderStaffId = addRiderJson.staff?.id;
+
+      const dupNameRes = await fetch(`${baseUrl}/api/admin/staff`, {
+        method: 'POST',
+        headers: sec31Headers,
+        body: JSON.stringify({
+          name: 'sec31 rider kamal',
+          role: 'Delivery Rider',
+          phone: '01811-223344',
+          experienceYears: 2,
+        }),
+      });
+      const dupNameJson = await dupNameRes.json();
+
+      const dupPhoneRes = await fetch(`${baseUrl}/api/admin/staff`, {
+        method: 'POST',
+        headers: sec31Headers,
+        body: JSON.stringify({
+          name: 'Another Rider Same Phone',
+          role: 'Delivery Rider',
+          phone: '+880 1799 887766',
+          experienceYears: 1,
+        }),
+      });
+      const dupPhoneJson = await dupPhoneRes.json();
+
+      assert(
+        badStaffPhoneRes.status === 400 &&
+          addRiderRes.status === 201 &&
+          Boolean(riderStaffId) &&
+          dupNameRes.status === 409 &&
+          dupNameJson.code === 'DUPLICATE_ARTISAN' &&
+          dupPhoneRes.status === 409 &&
+          dupPhoneJson.code === 'DUPLICATE_ARTISAN',
+        'POST /api/admin/staff rejects invalid phone (400) and duplicate artisan by name or phone (409 DUPLICATE_ARTISAN)',
+        `badPhone=${badStaffPhoneRes.status}, add=${addRiderRes.status}, dupName=${dupNameRes.status}/${dupNameJson.code}, dupPhone=${dupPhoneRes.status}/${dupPhoneJson.code}`
+      );
+
+      // 31.2 Minimum 6-char password & phone validation on POST /api/admin/users
+      const shortPwRes = await fetch(`${baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: sec31Headers,
+        body: JSON.stringify({
+          name: 'Sec31 Rider Kamal',
+          email: 'sec31.kamal@digitaldorji.com',
+          password: '12345',
+          role: 'staff',
+          phone: '01799-887766',
+          title: 'Local Delivery & Pickup Staff',
+        }),
+      });
+
+      const badUserPhoneRes = await fetch(`${baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: sec31Headers,
+        body: JSON.stringify({
+          name: 'Sec31 Rider Kamal',
+          email: 'sec31.kamal@digitaldorji.com',
+          password: 'StrongPassword99',
+          role: 'staff',
+          phone: 'not-a-phone',
+        }),
+      });
+
+      const validUserRes = await fetch(`${baseUrl}/api/admin/users`, {
+        method: 'POST',
+        headers: sec31Headers,
+        body: JSON.stringify({
+          name: 'Sec31 Rider Kamal',
+          email: 'sec31.kamal@digitaldorji.com',
+          password: 'StrongPassword99',
+          role: 'staff',
+          phone: '01799-887766',
+          title: 'Local Delivery & Pickup Staff',
+          permissions: {
+            staffRole: 'editor',
+            staffSpecialty: 'delivery',
+            canFollowUpOrders: true,
+          },
+        }),
+      });
+      const validUserJson = await validUserRes.json();
+      const linkedUserId = validUserJson.user?.id;
+
+      assert(
+        shortPwRes.status === 400 &&
+          badUserPhoneRes.status === 400 &&
+          validUserRes.status === 201 &&
+          Boolean(linkedUserId),
+        'POST /api/admin/users enforces >=6-char password (400), validates phone (400), and creates linked delivery staff user (201)',
+        `shortPw=${shortPwRes.status}, badPhone=${badUserPhoneRes.status}, valid=${validUserRes.status}`
+      );
+
+      // 31.3 Rename cascade across orders, pickups, alteration_requests & linked user account
+      const liveDb31 = db.getData() as any;
+      const testOrder31 = {
+        id: 'ord-sec31-rename',
+        orderNumber: 'DD-SEC31-01',
+        status: 'in_stitching',
+        assignedTailor: 'Sec31 Rider Kamal',
+        assignedRider: 'Sec31 Rider Kamal',
+        createdAt: new Date().toISOString(),
+      };
+      const testPickup31 = {
+        id: 'pk-sec31-rename',
+        orderNumber: 'DD-SEC31-01',
+        status: 'scheduled',
+        assignedRider: 'Sec31 Rider Kamal',
+        createdAt: new Date().toISOString(),
+      };
+      const testAlt31 = {
+        id: 'alt-sec31-rename',
+        orderNumber: 'DD-SEC31-01',
+        status: 'rider_assigned',
+        assignedRiderId: riderStaffId,
+        assignedRiderName: 'Sec31 Rider Kamal',
+        createdAt: new Date().toISOString(),
+      };
+      liveDb31.orders.push(testOrder31);
+      liveDb31.pickups.push(testPickup31);
+      if (!Array.isArray(liveDb31.alteration_requests)) liveDb31.alteration_requests = [];
+      liveDb31.alteration_requests.push(testAlt31);
+
+      const renameRes = await fetch(`${baseUrl}/api/admin/staff/${riderStaffId}`, {
+        method: 'PUT',
+        headers: sec31Headers,
+        body: JSON.stringify({
+          name: 'Sec31 Kamal Mia',
+        }),
+      });
+      const linkedUserAfterRename = liveDb31.users.find((u: any) => u.id === linkedUserId);
+
+      assert(
+        renameRes.status === 200 &&
+          testOrder31.assignedTailor === 'Sec31 Kamal Mia' &&
+          testOrder31.assignedRider === 'Sec31 Kamal Mia' &&
+          testPickup31.assignedRider === 'Sec31 Kamal Mia' &&
+          testAlt31.assignedRiderName === 'Sec31 Kamal Mia' &&
+          linkedUserAfterRename?.name === 'Sec31 Kamal Mia',
+        'PUT /api/admin/staff/:id cascades renamed member across orders, pickups, alterations, and linked user account',
+        `status=${renameRes.status}, order=${testOrder31.assignedRider}, pickup=${testPickup31.assignedRider}, alt=${testAlt31.assignedRiderName}, user=${linkedUserAfterRename?.name}`
+      );
+
+      // 31.4 Bidirectional Suspend / On Leave sync + Active Rider filtering + Session Revocation
+      const suspendUserRes = await fetch(`${baseUrl}/api/admin/users/${linkedUserId}`, {
+        method: 'PUT',
+        headers: sec31Headers,
+        body: JSON.stringify({ active: false }),
+      });
+      const artisanAfterUserSuspend = liveDb31.staff.find((s: any) => s.id === riderStaffId);
+      const pickupsAfterSuspendRes = await fetch(`${baseUrl}/api/admin/pickups`, {
+        headers: sec31Headers,
+      });
+      const pickupsAfterSuspendJson = await pickupsAfterSuspendRes.json();
+      const riderStillListed = (pickupsAfterSuspendJson.riders || []).some(
+        (r: any) => r.name === 'Sec31 Kamal Mia'
+      );
+
+      // Re-activate user -> artisan reactivates -> create staff session -> put artisan On Leave -> user suspends & session revoked
+      await fetch(`${baseUrl}/api/admin/users/${linkedUserId}`, {
+        method: 'PUT',
+        headers: sec31Headers,
+        body: JSON.stringify({ active: true }),
+      });
+      const linkedStaffObj = liveDb31.users.find((u: any) => u.id === linkedUserId);
+      const linkedStaffToken = createSession(linkedStaffObj);
+
+      const leaveRes = await fetch(`${baseUrl}/api/admin/staff/${riderStaffId}`, {
+        method: 'PUT',
+        headers: sec31Headers,
+        body: JSON.stringify({ active: false }),
+      });
+      const userAfterArtisanLeave = liveDb31.users.find((u: any) => u.id === linkedUserId);
+      const staffMeAfterLeaveRes = await fetch(`${baseUrl}/api/auth/me`, {
+        headers: { Authorization: `Bearer ${linkedStaffToken}` },
+      });
+
+      assert(
+        suspendUserRes.status === 200 &&
+          artisanAfterUserSuspend?.active === false &&
+          !riderStillListed &&
+          leaveRes.status === 200 &&
+          userAfterArtisanLeave?.active === false &&
+          staffMeAfterLeaveRes.status === 401,
+        'Suspending team user syncs linked artisan & excludes from active riders; setting artisan On Leave suspends linked user & revokes session (401)',
+        `susp=${suspendUserRes.status}, artisanAct=${artisanAfterUserSuspend?.active}, stillListed=${riderStillListed}, leave=${leaveRes.status}, userAct=${userAfterArtisanLeave?.active}, meStatus=${staffMeAfterLeaveRes.status}`
+      );
+    } finally {
+      revokeAllSessionsForUser(sec31AdminUser.id);
+    }
 
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);

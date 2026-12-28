@@ -1,12 +1,51 @@
 import { Router, Request, Response } from 'express';
 import { db } from '../db';
-import { requireAdmin, hashPassword } from '../auth';
+import { AuthenticatedRequest, requireAdmin, hashPassword, verifyPassword } from '../auth';
 import { MYSQL_COLLECTION_KEYS } from '../lib/mysqlStorage';
+import { appendAuditLog } from '../lib/audit';
+import { restoreRateLimiter } from '../lib/security';
+import {
+  BACKUP_COLLECTION_KEYS,
+  BACKUP_REMINDER_DAYS,
+  buildFullBackupPackage,
+  computeBusinessSummary,
+  createSafetySnapshot,
+  deleteSafetySnapshot,
+  generateCustomersCsv,
+  generateOrdersCsv,
+  listSafetySnapshots,
+  MAX_SAFETY_SNAPSHOTS,
+  readSafetySnapshot,
+  validateAndParseBackupPayload,
+} from '../lib/backupManager';
 
 export const schemaRouter = Router();
 
-// Strictly protect all schema inspection, mutation, and SQL export endpoints (Master Admin only)
+// Strictly protect all schema inspection, backup, restore, and SQL export endpoints (Master Admin only)
 schemaRouter.use(requireAdmin);
+
+function getActorInfo(req: AuthenticatedRequest) {
+  return {
+    actorId: req.user?.id || 'admin',
+    actorName: req.user?.name || 'Master Admin',
+    actorRole: req.user?.role || 'admin',
+  };
+}
+
+function recordBackupMetadata(actorName: string): string {
+  const nowIso = new Date().toISOString();
+  db.mutate((d) => {
+    if (d.settings) {
+      d.settings.lastBackupAt = nowIso;
+      d.settings.lastBackupBy = actorName;
+    }
+  });
+  return nowIso;
+}
+
+function formatDateSlug(): string {
+  return new Date().toISOString().slice(0, 10);
+}
 
 schemaRouter.get('/db-status', (req: Request, res: Response) => {
   res.json({
@@ -96,11 +135,34 @@ schemaRouter.get('/', (req: Request, res: Response) => {
     }
   ];
 
+  const summary = computeBusinessSummary(data);
+  const storage = db.getStorageStatus();
+  const lastBackupAt = data.settings?.lastBackupAt || null;
+  const lastBackupBy = data.settings?.lastBackupBy || null;
+  let daysSinceLastBackup: number | null = null;
+  if (lastBackupAt) {
+    const parsed = new Date(lastBackupAt).getTime();
+    if (Number.isFinite(parsed)) {
+      daysSinceLastBackup = Math.max(0, Math.floor((Date.now() - parsed) / (24 * 60 * 60 * 1000)));
+    }
+  }
+  const backupOverdue = daysSinceLastBackup === null || daysSinceLastBackup >= BACKUP_REMINDER_DAYS;
+  const snapshots = listSafetySnapshots();
+
   res.json({
     database: 'Digital Dorji Atelier Data Store',
-    version: '2.0.0',
+    version: '3.0.0',
     total_tables: tables.length,
-    tables
+    tables,
+    summary,
+    storage,
+    lastBackupAt,
+    lastBackupBy,
+    daysSinceLastBackup,
+    backupOverdue,
+    reminderDays: BACKUP_REMINDER_DAYS,
+    snapshotsCount: snapshots.length,
+    maxSnapshots: MAX_SAFETY_SNAPSHOTS,
   });
 });
 
@@ -238,15 +300,15 @@ function generateHostingerSqlDump(): string {
   sql += `-- Digital Dorji Atelier - Complete MySQL / MariaDB Hostinger Database Dump\n`;
   sql += `-- Generated on: ${timestamp}\n`;
   sql += `-- Compatible with Hostinger hPanel, phpMyAdmin, MySQL 5.7+, MariaDB 10.3+\n`;
-  sql += `-- Includes: live app store (dd_collections, all 33 collections) + relational tables\n`;
+  sql += `-- Includes: live app store (dd_collections, all ${BACKUP_COLLECTION_KEYS.length} business collections; active sessions excluded for security) + relational tables\n`;
   sql += `-- ==============================================================================\n\n`;
 
   sql += `SET FOREIGN_KEY_CHECKS = 0;\n`;
   sql += `SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";\n`;
   sql += `SET NAMES utf8mb4;\n\n`;
 
-  // 0. Live Node.js App Collection Store (all 33 collections — authoritative store read by mysql2)
-  sql += `-- Table: dd_collections (Live Node.js mysql2 persistence table for all 33 collections)\n`;
+  // 0. Live Node.js App Collection Store (all business collections — active sessions strictly excluded)
+  sql += `-- Table: dd_collections (Live Node.js mysql2 persistence table — active login sessions excluded for security)\n`;
   sql += `CREATE TABLE IF NOT EXISTS \`dd_collections\` (\n`;
   sql += `  \`collection_key\` VARCHAR(64) NOT NULL PRIMARY KEY,\n`;
   sql += `  \`payload\` LONGTEXT NOT NULL,\n`;
@@ -256,6 +318,8 @@ function generateHostingerSqlDump(): string {
 
   const collectionRows: string[] = [];
   for (const key of MYSQL_COLLECTION_KEYS) {
+    // Security: NEVER export active login session tokens into SQL dumps
+    if (key === 'sessions') continue;
     const rawVal = key === 'users' ? safeUsers : (data as any)[key];
     if (rawVal === undefined) continue;
     const count = Array.isArray(rawVal) ? rawVal.length : rawVal && typeof rawVal === 'object' ? 1 : 0;
@@ -723,15 +787,379 @@ function generateHostingerSqlDump(): string {
   return sql;
 }
 
-schemaRouter.get('/export-sql', (req: Request, res: Response) => {
+schemaRouter.get('/export-sql', (req: AuthenticatedRequest, res: Response) => {
   try {
+    const actor = getActorInfo(req);
     const sqlContent = generateHostingerSqlDump();
-    res.setHeader('Content-Type', 'application/sql');
-    res.setHeader('Content-Disposition', 'attachment; filename="digital_dorji_hostinger_db.sql"');
+    recordBackupMetadata(actor.actorName);
+    db.mutate((d) => {
+      appendAuditLog(d, {
+        category: 'settings',
+        action: 'backup_sql_downloaded',
+        targetId: 'hostinger-sql',
+        targetLabel: 'Hostinger MySQL (.SQL)',
+        summary: `${actor.actorName} downloaded full Hostinger MySQL (.SQL) backup`,
+        ...actor,
+      });
+    });
+
+    res.setHeader('Content-Type', 'application/sql; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="digital_dorji_hostinger_${formatDateSlug()}.sql"`
+    );
     res.send(sqlContent);
   } catch (err: any) {
     console.error('Error generating Hostinger SQL dump:', err);
     res.status(500).json({ error: 'Failed to generate SQL dump' });
   }
 });
+
+// ==============================================================================
+// 15. Complete Full JSON Backup Export (v3 with SHA-256 Integrity Checksum)
+// ==============================================================================
+schemaRouter.get('/export-json', (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = getActorInfo(req);
+    const pkg = buildFullBackupPackage(db.getData(), {
+      exportedBy: actor.actorName,
+      trigger: 'manual_download',
+    });
+    recordBackupMetadata(actor.actorName);
+    db.mutate((d) => {
+      appendAuditLog(d, {
+        category: 'settings',
+        action: 'backup_json_downloaded',
+        targetId: 'full-json-v3',
+        targetLabel: 'Full Shop Backup (.JSON)',
+        summary: `${actor.actorName} downloaded full v3 JSON backup (${pkg.summary.totalOrders} orders, ${pkg.summary.totalCustomers} customers, ${pkg.summary.collectionsCount} collections)`,
+        ...actor,
+        meta: {
+          totalOrders: pkg.summary.totalOrders,
+          totalCustomers: pkg.summary.totalCustomers,
+          collectionsCount: pkg.summary.collectionsCount,
+        },
+      });
+    });
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="digital_dorji_backup_${formatDateSlug()}.json"`
+    );
+    res.send(JSON.stringify(pkg, null, 2));
+  } catch (err: any) {
+    console.error('Error exporting full JSON backup:', err);
+    res.status(500).json({ error: 'Failed to export full JSON backup' });
+  }
+});
+
+// ==============================================================================
+// 16. Excel-Friendly CSV Reports (Orders & Customers)
+// ==============================================================================
+schemaRouter.get('/export-csv', (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const type = String(req.query.type || '').trim().toLowerCase();
+    if (type !== 'orders' && type !== 'customers') {
+      return res.status(400).json({
+        error: 'Invalid CSV export type. Supported types: orders, customers.',
+        code: 'INVALID_CSV_TYPE',
+      });
+    }
+
+    const actor = getActorInfo(req);
+    const data = db.getData();
+    const csv = type === 'orders' ? generateOrdersCsv(data) : generateCustomersCsv(data);
+    const filename =
+      type === 'orders'
+        ? `digital_dorji_orders_${formatDateSlug()}.csv`
+        : `digital_dorji_customers_${formatDateSlug()}.csv`;
+
+    db.mutate((d) => {
+      appendAuditLog(d, {
+        category: 'settings',
+        action: 'backup_csv_exported',
+        targetId: `csv-${type}`,
+        targetLabel: type === 'orders' ? 'Orders Excel Report (.CSV)' : 'Customers Excel Report (.CSV)',
+        summary: `${actor.actorName} exported ${type === 'orders' ? 'Orders' : 'Customers'} CSV spreadsheet`,
+        ...actor,
+        meta: { exportType: type },
+      });
+    });
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(csv);
+  } catch (err: any) {
+    console.error('Error exporting CSV report:', err);
+    res.status(500).json({ error: 'Failed to export CSV report' });
+  }
+});
+
+// ==============================================================================
+// 17. Server-Side Auto-Safety Backup Snapshots (Rolling Max 5)
+// ==============================================================================
+schemaRouter.get('/snapshots', (_req: Request, res: Response) => {
+  try {
+    const snapshots = listSafetySnapshots();
+    res.json({
+      success: true,
+      maxSnapshots: MAX_SAFETY_SNAPSHOTS,
+      snapshots,
+    });
+  } catch (err: any) {
+    console.error('Error listing safety snapshots:', err);
+    res.status(500).json({ error: 'Failed to load safety backup points' });
+  }
+});
+
+schemaRouter.post('/snapshots', (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const actor = getActorInfo(req);
+    const rawNote = typeof req.body?.note === 'string' ? req.body.note.trim().slice(0, 120) : '';
+    const snapshot = createSafetySnapshot(db.getData(), {
+      trigger: 'manual',
+      actorName: actor.actorName,
+      note: rawNote || 'Manual safety backup point',
+    });
+    recordBackupMetadata(actor.actorName);
+    db.mutate((d) => {
+      appendAuditLog(d, {
+        category: 'settings',
+        action: 'backup_snapshot_created',
+        targetId: snapshot.id,
+        targetLabel: snapshot.note,
+        summary: `${actor.actorName} created safety backup point (${snapshot.summary.totalOrders} orders, ${snapshot.summary.totalCustomers} customers)`,
+        ...actor,
+      });
+    });
+
+    res.status(201).json({
+      success: true,
+      snapshot,
+      snapshots: listSafetySnapshots(),
+    });
+  } catch (err: any) {
+    console.error('Error creating safety snapshot:', err);
+    res.status(500).json({ error: 'Failed to create safety backup point' });
+  }
+});
+
+schemaRouter.get('/snapshots/:id/download', (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const found = readSafetySnapshot(id);
+    if (!found) {
+      return res.status(404).json({ error: 'Safety backup point not found', code: 'SNAPSHOT_NOT_FOUND' });
+    }
+    const actor = getActorInfo(req);
+    db.mutate((d) => {
+      appendAuditLog(d, {
+        category: 'settings',
+        action: 'backup_snapshot_downloaded',
+        targetId: found.id,
+        targetLabel: found.pkg.note || found.id,
+        summary: `${actor.actorName} downloaded safety backup point ${found.id}`,
+        ...actor,
+      });
+    });
+
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${found.id}.json"`);
+    res.send(found.rawJson);
+  } catch (err: any) {
+    console.error('Error downloading safety snapshot:', err);
+    res.status(500).json({ error: 'Failed to download safety backup point' });
+  }
+});
+
+schemaRouter.delete('/snapshots/:id', (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const id = String(req.params.id || '').trim();
+    const deleted = deleteSafetySnapshot(id);
+    if (!deleted) {
+      return res.status(404).json({ error: 'Safety backup point not found', code: 'SNAPSHOT_NOT_FOUND' });
+    }
+    const actor = getActorInfo(req);
+    db.mutate((d) => {
+      appendAuditLog(d, {
+        category: 'settings',
+        action: 'backup_snapshot_deleted',
+        targetId: id,
+        targetLabel: id,
+        summary: `${actor.actorName} deleted safety backup point ${id}`,
+        ...actor,
+      });
+    });
+
+    res.json({
+      success: true,
+      snapshots: listSafetySnapshots(),
+    });
+  } catch (err: any) {
+    console.error('Error deleting safety snapshot:', err);
+    res.status(500).json({ error: 'Failed to delete safety backup point' });
+  }
+});
+
+// ==============================================================================
+// 18. Secure Backup Restore Preview & Password-Protected Atomic Restore
+// ==============================================================================
+schemaRouter.post('/restore/preview', (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { backup, snapshotId } = req.body || {};
+    let payloadToValidate: unknown = backup;
+    let sourceType: 'file' | 'snapshot' = 'file';
+    let resolvedSnapshotId: string | undefined;
+
+    if (typeof snapshotId === 'string' && snapshotId.trim()) {
+      const found = readSafetySnapshot(snapshotId.trim());
+      if (!found) {
+        return res.status(404).json({
+          error: 'Safety backup point not found.',
+          code: 'SNAPSHOT_NOT_FOUND',
+        });
+      }
+      payloadToValidate = found.pkg;
+      sourceType = 'snapshot';
+      resolvedSnapshotId = found.id;
+    }
+
+    const validation = validateAndParseBackupPayload(payloadToValidate);
+    if (!validation.valid || !validation.summary) {
+      return res.status(400).json({
+        error: validation.error || 'Invalid backup file.',
+        code: validation.code || 'INVALID_BACKUP',
+      });
+    }
+
+    const currentSummary = computeBusinessSummary(db.getData());
+
+    res.json({
+      success: true,
+      sourceType,
+      snapshotId: resolvedSnapshotId,
+      formatVersion: validation.formatVersion,
+      exportedAt: validation.exportedAt,
+      exportedBy: validation.exportedBy,
+      checksumVerified: validation.checksumVerified,
+      incomingSummary: validation.summary,
+      currentSummary,
+    });
+  } catch (err: any) {
+    console.error('Error previewing backup restore:', err);
+    res.status(500).json({ error: 'Failed to inspect backup file' });
+  }
+});
+
+schemaRouter.post('/restore', restoreRateLimiter, (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { password, backup, snapshotId } = req.body || {};
+    const actor = getActorInfo(req);
+
+    // 1. Strict server-side Master Admin password verification
+    if (typeof password !== 'string' || !password.trim()) {
+      return res.status(400).json({
+        error: 'Master Admin password is required to confirm restore.',
+        code: 'PASSWORD_REQUIRED',
+      });
+    }
+
+    const liveData = db.getData();
+    const currentAdmin = (liveData.users || []).find(
+      (u) => u.id === req.user?.id && u.role === 'admin' && u.active !== false
+    );
+    if (!currentAdmin || !verifyPassword(password, currentAdmin.password).valid) {
+      return res.status(401).json({
+        error: 'Incorrect Master Admin password. Restore cancelled.',
+        code: 'INVALID_ADMIN_PASSWORD',
+      });
+    }
+
+    // 2. Resolve and strictly validate incoming backup package
+    let payloadToValidate: unknown = backup;
+    let sourceLabel = 'Uploaded Backup File (.JSON)';
+    if (typeof snapshotId === 'string' && snapshotId.trim()) {
+      const found = readSafetySnapshot(snapshotId.trim());
+      if (!found) {
+        return res.status(404).json({
+          error: 'Safety backup point not found.',
+          code: 'SNAPSHOT_NOT_FOUND',
+        });
+      }
+      payloadToValidate = found.pkg;
+      sourceLabel = `Safety Point (${found.id})`;
+    }
+
+    const validation = validateAndParseBackupPayload(payloadToValidate);
+    if (!validation.valid || !validation.normalizedCollections || !validation.summary) {
+      return res.status(400).json({
+        error: validation.error || 'Backup validation failed.',
+        code: validation.code || 'INVALID_BACKUP',
+      });
+    }
+
+    // 3. Create automatic Pre-Restore Safety Snapshot BEFORE mutating live database
+    const preRestoreSnapshot = createSafetySnapshot(liveData, {
+      trigger: 'pre_restore',
+      actorName: actor.actorName,
+      note: `Auto safety copy before restoring ${sourceLabel}`,
+    });
+
+    // 4. Atomically restore ONLY allowlisted collections while preserving active login sessions
+    const restoredCollections = validation.normalizedCollections;
+    db.mutate((d) => {
+      const preservedSessions = Array.isArray(d.sessions) ? [...d.sessions] : [];
+
+      for (const key of BACKUP_COLLECTION_KEYS) {
+        if (Object.prototype.hasOwnProperty.call(restoredCollections, key)) {
+          (d as any)[key] = restoredCollections[key];
+        }
+      }
+
+      // Preserve active sessions so the Master Admin stays seamlessly logged in
+      d.sessions = preservedSessions;
+
+      // Guarantee currently authenticated Master Admin still exists & stays active
+      if (!Array.isArray(d.users)) {
+        d.users = [];
+      }
+      const existingRestoredAdmin = d.users.find((u) => u.id === currentAdmin.id);
+      if (!existingRestoredAdmin) {
+        d.users.unshift({ ...currentAdmin, active: true });
+      } else {
+        existingRestoredAdmin.active = true;
+      }
+
+      // Record restore event in the restored audit log so there is always an unbroken audit trail
+      appendAuditLog(d, {
+        category: 'settings',
+        action: 'backup_restored',
+        targetId: typeof snapshotId === 'string' && snapshotId.trim() ? snapshotId.trim() : 'uploaded-json',
+        targetLabel: sourceLabel,
+        summary: `${actor.actorName} restored shop data from ${sourceLabel} (pre-restore safety copy: ${preRestoreSnapshot.id})`,
+        ...actor,
+        meta: {
+          preRestoreSnapshotId: preRestoreSnapshot.id,
+          restoredOrders: validation.summary?.totalOrders || 0,
+          restoredCustomers: validation.summary?.totalCustomers || 0,
+        },
+      });
+    });
+
+    const newSummary = computeBusinessSummary(db.getData());
+
+    res.json({
+      success: true,
+      message: 'Shop data restored successfully.',
+      preRestoreSnapshot,
+      summary: newSummary,
+      snapshots: listSafetySnapshots(),
+    });
+  } catch (err: any) {
+    console.error('Error restoring backup:', err);
+    res.status(500).json({ error: 'Failed to restore backup data' });
+  }
+});
+
 

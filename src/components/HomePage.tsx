@@ -53,8 +53,11 @@ export const HomePage: React.FC<HomePageProps> = ({
     shopSettings.pickupServiceRadiusKm > 0
       ? shopSettings.pickupServiceRadiusKm
       : 3;
+  const liveShopName = shopSettings?.shopName?.trim() || '';
   const liveHotline = shopSettings?.hotline?.trim() || '';
   const liveAddress = shopSettings?.address?.trim() || '';
+  const liveHoursEn = shopSettings?.businessHoursEn?.trim() || '';
+  const liveHoursBn = shopSettings?.businessHoursBn?.trim() || '';
 
   const toBanglaDigits = (value: number | string) =>
     String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
@@ -105,10 +108,11 @@ export const HomePage: React.FC<HomePageProps> = ({
         break;
       case 'custom_url':
         if (customUrl) {
-          if (customUrl.startsWith('http://') || customUrl.startsWith('https://')) {
-            window.location.href = customUrl;
-          } else {
-            navigate(customUrl);
+          const clean = customUrl.trim();
+          if (clean.startsWith('http://') || clean.startsWith('https://')) {
+            window.location.href = clean;
+          } else if (clean.startsWith('/') && !clean.startsWith('//')) {
+            navigate(clean);
           }
         }
         break;
@@ -146,52 +150,21 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const renderHeroSection = (key: string) => {
     const isSignedInCustomer = Boolean(user && user.role === 'customer' && !previewMode);
-    const configuredLoginBtn = hero.buttons.find(
-      (b) => b.id === 'hero_btn_login' || b.targetType === 'login' || b.targetType === 'account'
-    );
-    const legacyTailoringBtn = hero.buttons.find((b) => b.id === 'hero_btn_tailoring');
-    const isTranslucentOldBg =
-      !configuredLoginBtn?.bgColor || configuredLoginBtn.bgColor.toLowerCase().startsWith('rgba(');
-    const primaryBtn = {
-      id: 'hero_btn_login',
-      labelEn: isSignedInCustomer
-        ? 'My Account'
-        : configuredLoginBtn?.labelEn &&
-          configuredLoginBtn.labelEn !== 'Customer Login' &&
-          configuredLoginBtn.labelEn !== 'Login / Create Account' &&
-          configuredLoginBtn.labelEn !== 'Login / New Account' &&
-          configuredLoginBtn.labelEn !== 'Sign in / Create Account' &&
-          configuredLoginBtn.labelEn !== 'Sign in / Create new'
-        ? configuredLoginBtn.labelEn
-        : 'Log in / Create new',
-      labelBn: isSignedInCustomer
-        ? 'আমার অ্যাকাউন্ট'
-        : configuredLoginBtn?.labelBn &&
-          configuredLoginBtn.labelBn !== 'লগইন / অ্যাকাউন্ট' &&
-          configuredLoginBtn.labelBn !== 'লগইন / অ্যাকাউন্ট খুলুন' &&
-          configuredLoginBtn.labelBn !== 'লগইন / নতুন অ্যাকাউন্ট' &&
-          configuredLoginBtn.labelBn !== 'সাইন ইন / অ্যাকাউন্ট খুলুন' &&
-          configuredLoginBtn.labelBn !== 'সাইন ইন / নতুন অ্যাকাউন্ট'
-        ? configuredLoginBtn.labelBn
-        : 'লগইন / নতুন অ্যাকাউন্ট',
-      targetType: (isSignedInCustomer ? 'account' : 'login') as NavTargetType,
-      bgColor: isTranslucentOldBg
-        ? legacyTailoringBtn?.bgColor || '#FCFBF8'
-        : configuredLoginBtn.bgColor,
-      textColor: isTranslucentOldBg
-        ? legacyTailoringBtn?.textColor || '#0F172A'
-        : configuredLoginBtn.textColor,
-      icon: configuredLoginBtn?.icon || ('user' as const),
-      customUrl: configuredLoginBtn?.customUrl,
-    };
-    const secondaryBtns = hero.buttons.filter(
-      (b) =>
-        b.visible &&
-        b.id !== 'hero_btn_tailoring' &&
-        b.id !== 'hero_btn_login' &&
-        b.targetType !== 'login' &&
-        b.targetType !== 'account'
-    );
+    const visibleHeroButtons = hero.buttons
+      .filter((b) => b.visible)
+      .map((btn) => {
+        const isLoginBtn =
+          btn.id === 'hero_btn_login' || btn.targetType === 'login' || btn.targetType === 'account';
+        if (isLoginBtn && isSignedInCustomer) {
+          return {
+            ...btn,
+            labelEn: 'My Account',
+            labelBn: 'আমার অ্যাকাউন্ট',
+            targetType: 'account' as NavTargetType,
+          };
+        }
+        return btn;
+      });
     const heroMutedColor = hero.mutedTextColor || hero.textColor || '#E8ECF2';
 
     const textColumn = (
@@ -212,40 +185,38 @@ export const HomePage: React.FC<HomePageProps> = ({
           </p>
         )}
 
-        <div className="flex justify-center pt-0.5 sm:pt-1 lg:pt-2">
-          <div className="flex flex-nowrap items-center justify-center gap-1.5 sm:gap-2.5 lg:gap-3.5 max-w-full">
-            <button
-              key={primaryBtn.id}
-              id={previewMode ? undefined : 'hero-login-button'}
-              type="button"
-              onClick={() => handleNavigateTarget(primaryBtn.targetType, primaryBtn.customUrl)}
-              style={{
-                backgroundColor: primaryBtn.bgColor,
-                color: primaryBtn.textColor,
-              }}
-              className="min-h-[34px] sm:min-h-[38px] lg:min-h-[42px] px-2.5 min-[380px]:px-3 sm:px-4.5 lg:px-5.5 py-1 sm:py-1.5 lg:py-2 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm lg:text-[15px] leading-tight inline-flex items-center justify-center gap-1 sm:gap-1.5 lg:gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
-            >
-              {renderCustomIcon(primaryBtn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 lg:w-4.5 lg:h-4.5 shrink-0')}
-              <span className="text-center whitespace-nowrap">{t(primaryBtn.labelEn, primaryBtn.labelBn)}</span>
-            </button>
-
-            {secondaryBtns.map((btn) => (
-              <button
-                key={btn.id}
-                type="button"
-                onClick={() => handleNavigateTarget(btn.targetType, btn.customUrl)}
-                style={{
-                  backgroundColor: primaryBtn.bgColor,
-                  color: primaryBtn.textColor,
-                }}
-                className="min-h-[34px] sm:min-h-[38px] lg:min-h-[42px] px-2.5 min-[380px]:px-3 sm:px-4.5 lg:px-5.5 py-1 sm:py-1.5 lg:py-2 rounded-lg sm:rounded-xl border border-transparent hover:opacity-95 font-bold text-xs sm:text-sm lg:text-[15px] leading-tight inline-flex items-center justify-center gap-1 sm:gap-1.5 lg:gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
-              >
-                {renderCustomIcon(btn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 lg:w-4.5 lg:h-4.5 shrink-0')}
-                <span className="text-center whitespace-nowrap">{t(btn.labelEn, btn.labelBn)}</span>
-              </button>
-            ))}
+        {visibleHeroButtons.length > 0 && (
+          <div className="flex justify-center pt-0.5 sm:pt-1 lg:pt-2">
+            <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5 lg:gap-3.5 max-w-full">
+              {visibleHeroButtons.map((btn) => {
+                const isLoginBtn =
+                  btn.id === 'hero_btn_login' ||
+                  btn.targetType === 'login' ||
+                  btn.targetType === 'account';
+                const btnBg = btn.bgColor || '#FCFBF8';
+                const btnText = btn.textColor || '#0F172A';
+                const hasBorder = Boolean(btn.borderColor);
+                return (
+                  <button
+                    key={btn.id}
+                    id={!previewMode && isLoginBtn ? 'hero-login-button' : undefined}
+                    type="button"
+                    onClick={() => handleNavigateTarget(btn.targetType, btn.customUrl)}
+                    style={{
+                      backgroundColor: btnBg,
+                      color: btnText,
+                      borderColor: hasBorder ? btn.borderColor : 'rgba(255,255,255,0.2)',
+                    }}
+                    className="min-h-[38px] sm:min-h-[42px] px-3 sm:px-4.5 lg:px-5.5 py-1.5 lg:py-2 rounded-lg sm:rounded-xl border hover:opacity-95 font-bold text-xs sm:text-sm lg:text-[15px] leading-tight inline-flex items-center justify-center gap-1.5 lg:gap-2 shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    {renderCustomIcon(btn.icon, 'w-3.5 h-3.5 sm:w-4 sm:h-4 lg:w-4.5 lg:h-4.5 shrink-0')}
+                    <span className="text-center whitespace-nowrap">{t(btn.labelEn, btn.labelBn)}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     );
 
@@ -285,6 +256,7 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
     const shopCardText = hero.shopCard.textColor || '#0F172A';
     const shopCardBorder = hero.shopCard.borderColor || '#C5CBD4';
+    const resolvedCardLogo = shopSettings?.brandLogoUrl?.trim() || hero.shopCard.logoImageUrl;
 
     const shopCardInner = (
       <div
@@ -300,9 +272,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           className="flex items-center justify-between gap-2 lg:gap-3 border-b pb-1.5 lg:pb-3.5"
         >
           <div className="flex items-center gap-2 lg:gap-3 min-w-0">
-            {hero.shopCard.logoImageUrl ? (
+            {resolvedCardLogo ? (
               <img
-                src={hero.shopCard.logoImageUrl}
+                src={resolvedCardLogo}
                 alt="Atelier Logo"
                 style={{ borderColor: shopCardBorder }}
                 className="w-7 h-7 lg:w-10 lg:h-10 rounded-lg lg:rounded-xl object-cover border shadow-xs shrink-0"
@@ -320,7 +292,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 style={{ ...headingFontStyle, color: shopCardText }}
                 className="text-sm sm:text-base lg:text-xl font-extrabold leading-tight truncate"
               >
-                {hero.shopCard.customTitle || shopSettings?.shopName || 'Digital Dorji Atelier'}
+                {liveShopName || hero.shopCard.customTitle || 'Digital Dorji Atelier'}
               </h2>
             </div>
           </div>
@@ -342,6 +314,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             (() => {
               const resolveRowDisplay = (row: (typeof visibleInfoRows)[number]) => {
                 const isLocationRow = row.id === 'row_location' || row.icon === 'map_pin';
+                const isHoursRow = row.id === 'row_hours' || row.icon === 'clock';
                 const isPhoneRow = row.id === 'row_phone' || row.icon === 'phone';
 
                 let titleText = t(row.titleEn, row.titleBn);
@@ -351,22 +324,16 @@ export const HomePage: React.FC<HomePageProps> = ({
                 );
                 let telHref = '';
 
-                if (
-                  isLocationRow &&
-                  liveAddress &&
-                  row.titleEn.trim() === 'Oxygen, Chattogram, Bangladesh'
-                ) {
+                if (isLocationRow && liveAddress) {
                   titleText = liveAddress;
                 }
 
+                if (isHoursRow && (liveHoursEn || liveHoursBn)) {
+                  subtitleText = t(liveHoursEn || liveHoursBn, liveHoursBn || liveHoursEn);
+                }
+
                 if (isPhoneRow) {
-                  const isPlaceholder =
-                    !row.subtitleEn?.trim() ||
-                    row.subtitleEn.trim() === '+880 1800-000000';
-                  subtitleText =
-                    isPlaceholder && liveHotline
-                      ? liveHotline
-                      : t(row.subtitleEn, row.subtitleBn);
+                  subtitleText = liveHotline || t(row.subtitleEn, row.subtitleBn);
                   telHref = sanitizeTelHref(subtitleText);
                 }
 

@@ -2561,7 +2561,23 @@ export const AdminOrders: React.FC = () => {
             <div className="flex items-start justify-between border-b-2 border-black pb-3">
               <div>
                 <h1 className="text-xl font-bold">{shopSettings?.shopName || 'Digital Dorji'}</h1>
-                <p className="text-xs">{t('Order & Atelier Work Slip', 'অর্ডার ও ওয়ার্কশপ স্লিপ')}</p>
+                <p className="text-xs font-medium">{t('Order & Atelier Work Slip', 'অর্ডার ও ওয়ার্কশপ স্লিপ')}</p>
+                {shopSettings?.address && (
+                  <p className="text-[11px] text-gray-700 mt-0.5">{shopSettings.address}</p>
+                )}
+                {(shopSettings?.hotline || shopSettings?.businessHoursBn || shopSettings?.businessHoursEn) && (
+                  <p className="text-[11px] text-gray-700">
+                    {[
+                      shopSettings?.hotline ? `${t('Hotline', 'হটলাইন')}: ${shopSettings.hotline}` : '',
+                      t(
+                        shopSettings?.businessHoursEn || shopSettings?.businessHoursBn || '',
+                        shopSettings?.businessHoursBn || shopSettings?.businessHoursEn || ''
+                      ),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                )}
               </div>
               <div className="text-right">
                 <div className="font-mono font-bold text-base">{selectedOrder.orderNumber}</div>

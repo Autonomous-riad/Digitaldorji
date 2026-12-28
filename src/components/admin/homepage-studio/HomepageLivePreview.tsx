@@ -22,7 +22,9 @@ export const HomepageLivePreview: React.FC<HomepageLivePreviewProps> = ({
   onSelectZone,
 }) => {
   const { t } = useTailor();
-  const [viewport, setViewport] = useState<'desktop' | 'mobile'>('desktop');
+  const [viewport, setViewport] = useState<'desktop' | 'mobile'>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'mobile' : 'desktop'
+  );
 
   const pageSurfaceStyle = resolveSurfaceStyle(
     config.pageTheme.surfaceBackground,
@@ -53,7 +55,7 @@ export const HomepageLivePreview: React.FC<HomepageLivePreviewProps> = ({
           <button
             type="button"
             onClick={() => setViewport('desktop')}
-            className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               viewport === 'desktop'
                 ? 'bg-[#1E293B] text-[#FCFBF8]'
                 : 'text-[#334155] hover:text-[#0F172A]'
@@ -65,7 +67,7 @@ export const HomepageLivePreview: React.FC<HomepageLivePreviewProps> = ({
           <button
             type="button"
             onClick={() => setViewport('mobile')}
-            className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
+            className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap ${
               viewport === 'mobile'
                 ? 'bg-[#1E293B] text-[#FCFBF8]'
                 : 'text-[#334155] hover:text-[#0F172A]'

@@ -39,19 +39,9 @@ export const Footer: React.FC<FooterProps> = ({
   const liveHoursEn = shopSettings?.businessHoursEn?.trim() || '';
   const liveHoursBn = shopSettings?.businessHoursBn?.trim() || '';
 
-  const resolvedPhone =
-    (!fCfg.phone?.trim() || fCfg.phone.trim() === '+880 1800-000000') && liveHotline
-      ? liveHotline
-      : fCfg.phone;
-  const resolvedAddress =
-    liveAddress &&
-    fCfg.addressEn.trim() === 'Oxygen Moor, Bayazid Bostami, Chattogram, Bangladesh'
-      ? liveAddress
-      : t(fCfg.addressEn, fCfg.addressBn);
-  const resolvedEmail =
-    (!fCfg.email?.trim() || fCfg.email.trim() === 'contact@digitaldorji.com') && liveEmail
-      ? liveEmail
-      : fCfg.email;
+  const resolvedPhone = liveHotline || fCfg.phone;
+  const resolvedAddress = liveAddress || t(fCfg.addressEn, fCfg.addressBn);
+  const resolvedEmail = liveEmail || fCfg.email;
   const resolvedHours =
     liveHoursEn || liveHoursBn
       ? t(liveHoursEn || fCfg.hoursEn, liveHoursBn || fCfg.hoursBn)

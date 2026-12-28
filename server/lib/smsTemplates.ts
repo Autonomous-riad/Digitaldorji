@@ -5,8 +5,16 @@ export const DEFAULT_SMS_TEMPLATES = {
     'প্রিয় {customerName}, আপনার সেলাইয়ের কাপড় ডেলিভারি ম্যান সংগ্রহ করেছে (অর্ডার {orderNumber})। ওয়ার্কশপে কাটিং শুরু হচ্ছে।',
   smsTemplateInStitching:
     'প্রিয় {customerName}, আপনার অর্ডার {orderNumber}-এর সেলাই মাস্টার কারিগরের টেবিলে চলমান রয়েছে।',
+  smsTemplateReadyForDelivery:
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} সম্পূর্ণ প্রস্তুত ও মান যাচাই সম্পন্ন হয়েছে। শীঘ্রই ডেলিভারির জন্য পাঠানো হবে।',
   smsTemplateOutForDelivery:
     'প্রিয় {customerName}, আপনার তৈরি পোশাক (অর্ডার {orderNumber}) মান যাচাইয়ের পর ডেলিভারির জন্য রওয়ানা হয়েছে।',
+  smsTemplateDelivered:
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} সফলভাবে ডেলিভারি সম্পন্ন হয়েছে। আমাদের সাথে থাকার জন্য ধন্যবাদ! প্রয়োজনে ৭ দিনের ফ্রি অল্টারেশন সুবিধা রয়েছে।',
+  smsTemplateCancelled:
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} বাতিল করা হয়েছে। কোনো প্রশ্ন বা রিফান্ড সংক্রান্ত তথ্যের জন্য আমাদের হটলাইনে যোগাযোগ করুন।',
+  smsTemplateAlterationUpdate:
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber}-এর ফ্রি অল্টারেশন অনুরোধের বর্তমান অবস্থা: {stage}। ধন্যবাদ!',
 } as const;
 
 export type SmsTemplateField = keyof typeof DEFAULT_SMS_TEMPLATES;
@@ -37,8 +45,16 @@ const STAGE_LABEL_BN: Record<string, string> = {
   out_for_delivery: 'ডেলিভারি পথে',
   shipped: 'কুরিয়ারে পাঠানো হয়েছে',
   delivered: 'ডেলিভারি সম্পন্ন',
+  completed: 'সম্পন্ন',
   cancelled: 'বাতিল',
+  canceled: 'বাতিল',
   returned: 'ফেরত',
+  alteration_update: 'অল্টারেশন আপডেট',
+  alteration_requested: 'অল্টারেশন অনুরোধ গৃহীত',
+  in_alteration: 'অল্টারেশন চলমান',
+  alteration_completed: 'অল্টারেশন সম্পন্ন',
+  alteration_delivered: 'অল্টারেশন ডেলিভারি সম্পন্ন',
+  alteration_rejected: 'অল্টারেশন বাতিল',
 };
 
 export function resolveTemplateFieldForStage(stage: string): SmsTemplateField | null {
@@ -69,8 +85,33 @@ export function resolveTemplateFieldForStage(stage: string): SmsTemplateField | 
   ) {
     return 'smsTemplateInStitching';
   }
+  if (
+    normalized === 'ready' ||
+    normalized === 'ready_for_delivery' ||
+    normalized === 'quality_check' ||
+    normalized === 'quality_and_ironing'
+  ) {
+    return 'smsTemplateReadyForDelivery';
+  }
   if (normalized === 'out_for_delivery' || normalized === 'shipped') {
     return 'smsTemplateOutForDelivery';
+  }
+  if (normalized === 'delivered' || normalized === 'completed') {
+    return 'smsTemplateDelivered';
+  }
+  if (normalized === 'cancelled' || normalized === 'canceled') {
+    return 'smsTemplateCancelled';
+  }
+  if (
+    normalized === 'alteration' ||
+    normalized === 'alteration_update' ||
+    normalized === 'alteration_requested' ||
+    normalized === 'in_alteration' ||
+    normalized === 'alteration_completed' ||
+    normalized === 'alteration_delivered' ||
+    normalized === 'alteration_rejected'
+  ) {
+    return 'smsTemplateAlterationUpdate';
   }
   return null;
 }
@@ -107,8 +148,8 @@ export function renderSmsTemplate(
 }
 
 /**
- * Strip internal-only operational fields (like SMS notification templates)
- * before returning shop settings on the public storefront API.
+ * Strip internal-only operational fields (like all 8 SMS notification templates
+ * and backup timestamps) before returning shop settings on the public storefront API.
  */
 export function getPublicShopSettings(settings: Record<string, any> | undefined): Record<string, any> {
   if (!settings || typeof settings !== 'object') return {};
@@ -116,7 +157,13 @@ export function getPublicShopSettings(settings: Record<string, any> | undefined)
     smsTemplateConfirmation: _c,
     smsTemplateFabricPicked: _f,
     smsTemplateInStitching: _s,
+    smsTemplateReadyForDelivery: _r,
     smsTemplateOutForDelivery: _d,
+    smsTemplateDelivered: _del,
+    smsTemplateCancelled: _can,
+    smsTemplateAlterationUpdate: _alt,
+    lastBackupAt: _lbAt,
+    lastBackupBy: _lbBy,
     ...publicFields
   } = settings;
   return publicFields;

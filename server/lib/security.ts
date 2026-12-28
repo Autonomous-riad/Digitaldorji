@@ -128,6 +128,12 @@ export const orderTrackRateLimiter = createRateLimiter({
   message: 'অর্ডার ট্র্যাকিংয়ের সীমা অতিক্রম হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর চেষ্টা করুন। (Too many order lookup attempts)',
 });
 
+export const restoreRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000, // 15 mins
+  max: 10,
+  message: 'অনেকবার রিস্টোর চেষ্টা করা হয়েছে। অনুগ্রহ করে ১৫ মিনিট পর আবার চেষ্টা করুন। (Too many restore attempts)',
+});
+
 // ==========================================
 // 2. INPUT SANITIZATION
 // Strips dangerous HTML/script payloads without corrupting legitimate text (e.g. phone=, zone=, one=)
@@ -140,6 +146,8 @@ const PAYMENT_WEBHOOK_PATHS = new Set([
   '/api/payment/fail',
   '/api/payment/cancel',
   '/api/payment/ipn',
+  '/api/schema/restore',
+  '/api/schema/restore/preview',
 ]);
 
 export function sanitizeString(input: string): string {
@@ -196,8 +204,9 @@ export function sanitizeObject<T>(obj: T): T {
 }
 
 export function sanitizationMiddleware(req: Request, _res: Response, next: NextFunction) {
-  // Never mutate raw payment gateway callback payloads
-  if (PAYMENT_WEBHOOK_PATHS.has(req.path)) {
+  // Never mutate raw payment gateway callback or signed backup restore payloads
+  const fullPath = `${req.baseUrl || ''}${req.path || ''}`;
+  if (PAYMENT_WEBHOOK_PATHS.has(req.path) || PAYMENT_WEBHOOK_PATHS.has(fullPath)) {
     return next();
   }
   if (req.body && typeof req.body === 'object') {

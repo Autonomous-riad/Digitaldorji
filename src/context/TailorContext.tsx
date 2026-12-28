@@ -618,6 +618,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   }>({
     shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
     address: 'Oxygen Mor, Bayazid Bostami Road, Chattogram-4211, Bangladesh',
+    hotline: '+880 1700-824567',
     whatsappNumber: '+8801700824567',
     businessHoursEn: 'Sat–Thu: 10:00 AM – 9:00 PM',
     businessHoursBn: 'শনি–বৃহঃ সকাল ১০টা – রাত ৯টা',
