@@ -1,8 +1,10 @@
 import React, { useEffect } from 'react';
+import { SupportedLang, tr } from '../../i18n/translations';
 
 interface SEOHeadProps {
   title?: string;
   description?: string;
+  lang?: SupportedLang;
   canonicalUrl?: string;
   ogImage?: string;
   structuredData?: object;
@@ -10,16 +12,23 @@ interface SEOHeadProps {
 }
 
 export const SEOHead: React.FC<SEOHeadProps> = ({
-  title = 'Digital Dorji - Bespoke Tailoring & Doorstep Fabric Service',
-  description = 'বাংলাদেশের প্রথম ডিজিটাল দর্জি সেবা। হোম পিকআপ, লাইভ ট্র্যাকিং এবং নিখুঁত ফিটিং গ্যারান্টি।',
+  title,
+  description,
+  lang = 'en',
   canonicalUrl,
   ogImage = '/images/garments/panjabi-kurta.jpg',
   structuredData,
   noIndex = false,
 }) => {
+  const effectiveTitle = title || tr(lang, 'seo.homeTitle');
+  const effectiveDescription = description || tr(lang, 'seo.homeDesc');
+
   useEffect(() => {
-    // Set document title
-    document.title = title;
+    // Sync document language & title
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = lang;
+      document.title = effectiveTitle;
+    }
 
     const siteOrigin = typeof window !== 'undefined' 
       ? ((import.meta as any).env?.VITE_SITE_URL || window.location.origin) 
@@ -40,7 +49,7 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
       metaDesc.setAttribute('name', 'description');
       document.head.appendChild(metaDesc);
     }
-    metaDesc.setAttribute('content', description);
+    metaDesc.setAttribute('content', effectiveDescription);
 
     // Update Robots Meta (noindex for 404 pages, index for normal pages)
     let metaRobots = document.querySelector('meta[name="robots"]');
@@ -57,11 +66,11 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
 
     // Update OpenGraph Title
     let ogTitle = document.querySelector('meta[property="og:title"]');
-    if (ogTitle) ogTitle.setAttribute('content', title);
+    if (ogTitle) ogTitle.setAttribute('content', effectiveTitle);
 
     // Update OpenGraph Description
     let ogDesc = document.querySelector('meta[property="og:description"]');
-    if (ogDesc) ogDesc.setAttribute('content', description);
+    if (ogDesc) ogDesc.setAttribute('content', effectiveDescription);
 
     // Update OpenGraph Image
     let ogImg = document.querySelector('meta[property="og:image"]');
@@ -92,7 +101,7 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
       }
       script.textContent = JSON.stringify(structuredData);
     }
-  }, [title, description, canonicalUrl, ogImage, structuredData, noIndex]);
+  }, [effectiveTitle, effectiveDescription, lang, canonicalUrl, ogImage, structuredData, noIndex]);
 
   return null;
 };

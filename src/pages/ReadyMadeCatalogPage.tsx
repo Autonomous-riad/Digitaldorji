@@ -584,6 +584,11 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
     return scope.filter((p) => isProductOnSale(p)).length;
   }, [products, facetPredicates]);
 
+  const hasVerifiedRatings = useMemo(
+    () => products.some((p) => p.review_count > 0 && p.rating > 0),
+    [products]
+  );
+
   // Final Filtered & Sorted products
   const filteredProducts = useMemo(() => {
     return crossFilterItems(products, facetPredicates).sort((a, b) => {
@@ -594,7 +599,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
         return (b.sale_price ?? b.base_price) - (a.sale_price ?? a.base_price);
       }
       if (sortBy === 'rating') {
-        return b.rating - a.rating;
+        return (b.review_count > 0 ? b.rating : 0) - (a.review_count > 0 ? a.rating : 0);
       }
       if (sortBy === 'newest') {
         return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
@@ -927,7 +932,9 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                 <option value="featured">{t('Featured', 'জনপ্রিয়')}</option>
                 <option value="price_asc">{t('Price: Low to High', 'দাম: কম থেকে বেশি')}</option>
                 <option value="price_desc">{t('Price: High to Low', 'দাম: বেশি থেকে কম')}</option>
-                <option value="rating">{t('Top Rated', 'সেরা রেটিং')}</option>
+                {hasVerifiedRatings && (
+                  <option value="rating">{t('Top Rated', 'সেরা রেটিং')}</option>
+                )}
                 <option value="newest">{t('Newest', 'নতুন')}</option>
               </select>
             </div>

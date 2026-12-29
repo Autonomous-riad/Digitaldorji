@@ -263,6 +263,31 @@ export function getDeliveryTierLabel(tier: DeliveryZoneTier, lang: DeliveryLang)
   return lang === 'bn' ? 'ঢাকা ও চট্টগ্রামের বাইরে' : 'Outside Dhaka & Chattogram';
 }
 
+export const PREFERRED_DELIVERY_DISTRICT_KEY = 'digital_dorji_preferred_delivery_district';
+
+export function getStoredDeliveryDistrict(): string {
+  try {
+    if (typeof window === 'undefined') return '';
+    return (window.localStorage.getItem(PREFERRED_DELIVERY_DISTRICT_KEY) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+export function setStoredDeliveryDistrict(district: string): void {
+  try {
+    if (typeof window === 'undefined') return;
+    const trimmed = district.trim();
+    if (trimmed) {
+      window.localStorage.setItem(PREFERRED_DELIVERY_DISTRICT_KEY, trimmed);
+    } else {
+      window.localStorage.removeItem(PREFERRED_DELIVERY_DISTRICT_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
  * Generates a compact one-line fee summary for product cards/pages directly from config.
  */
@@ -284,6 +309,35 @@ export function formatDeliveryFeeCompactLine(
   const base = `Chattogram ${ctg} · Dhaka ${dhaka} · Outside ${outside}`;
   return config.freeDeliveryAbove !== null
     ? `${base} · Free above ${formatDeliveryMoney(config.freeDeliveryAbove, 'en')}`
+    : base;
+}
+
+/**
+ * Generates a district-range delivery preview string directly from config for when
+ * the customer has not yet chosen a delivery district in the Cart Drawer.
+ */
+export function formatDeliveryFeeRangePreview(
+  lang: DeliveryLang,
+  config: DeliveryFeeConfig
+): string {
+  const fees = [config.chattogramLocalFee, config.dhakaFee, config.outsideDhakaChattogramFee];
+  const minFee = Math.min(...fees);
+  const maxFee = Math.max(...fees);
+  const rangeStr =
+    minFee === maxFee
+      ? formatFeeCompact(minFee, lang)
+      : `${formatDeliveryMoney(minFee, lang)}–${formatDeliveryMoney(maxFee, lang)}`;
+
+  if (lang === 'bn') {
+    const base = `জেলা অনুযায়ী ডেলিভারি ${rangeStr}`;
+    return config.freeDeliveryAbove !== null
+      ? `${base} · ${formatDeliveryMoney(config.freeDeliveryAbove, 'bn')}+ অর্ডারে ফ্রি`
+      : base;
+  }
+
+  const base = `Delivery ${rangeStr} by district`;
+  return config.freeDeliveryAbove !== null
+    ? `${base} · Free on ${formatDeliveryMoney(config.freeDeliveryAbove, 'en')}+`
     : base;
 }
 

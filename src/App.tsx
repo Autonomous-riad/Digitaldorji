@@ -168,101 +168,131 @@ const AppRouterContent: React.FC = () => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [currentPath, activeStep]);
 
-  // Dynamic SEO metadata per route
+  // Dynamic SEO metadata per route (strictly follows active language)
   const getRouteSEO = () => {
     if (normalizedPath === '/admin' || normalizedPath.startsWith('/admin/')) {
       return {
-        title: 'Master Atelier Admin Portal | Digital Dorji',
-        description: 'Shop Master Order Management, Tailoring Logistics, and Customer Directory.',
+        title: tr(lang, 'seo.adminPortalTitle'),
+        description: tr(lang, 'seo.adminPortalDesc'),
       };
     }
     if (normalizedPath === '/staff' || normalizedPath.startsWith('/staff/')) {
       return {
-        title: 'Staff & Local Delivery Portal | Digital Dorji',
-        description: 'Workshop staff operations, 3km fabric pickups, and local doorstep delivery follow-up.',
+        title: tr(lang, 'seo.staffPortalTitle'),
+        description: tr(lang, 'seo.staffPortalDesc'),
       };
     }
     if (normalizedPath === '/track-orders' || normalizedPath === '/track') {
       return {
-        title: 'অর্ডার ট্র্যাকিং (Live Order Tracking) | Digital Dorji',
-        description: 'আপনার কাস্টম পোশাকের পিকআপ, কাটিং, সেলাই ও ডেলিভারির লাইভ আপডেট জানুন।',
+        title: tr(lang, 'seo.trackOrdersTitle'),
+        description: tr(lang, 'seo.trackOrdersDesc'),
       };
     }
     if (normalizedPath === '/fabric-catalog') {
       return {
-        title: 'কাপড়ের ক্যাটালগ (Fabric Swatches) | Digital Dorji',
-        description: 'প্রিমিয়াম কটন, লিনেন, রেশম ও জর্জেট ফেব্রিক কালেকশন।',
+        title: tr(lang, 'seo.fabricCatalogTitle'),
+        description: tr(lang, 'seo.fabricCatalogDesc'),
       };
     }
     if (normalizedPath === '/catalog') {
       return {
-        title: 'টেইলরিং ক্যাটালগ (Custom Tailoring Catalog) | Digital Dorji',
-        description: 'কাস্টম পাঞ্জাবি, শার্ট, প্যান্ট ও ব্লেজার সেলাই অর্ডার করুন। হোম মাপ ও পিকআপ সুবিধা।',
+        title: tr(lang, 'seo.catalogTitle'),
+        description: tr(lang, 'seo.catalogDesc'),
+      };
+    }
+    if (normalizedPath === '/order/style' || normalizedPath === '/order/customize') {
+      return {
+        title: tr(lang, 'seo.orderStyleTitle'),
+        description: tr(lang, 'seo.orderStyleDesc'),
+      };
+    }
+    if (normalizedPath === '/order/fit' || normalizedPath === '/order/measurements') {
+      return {
+        title: tr(lang, 'seo.orderFitTitle'),
+        description: tr(lang, 'seo.orderFitDesc'),
+      };
+    }
+    if (normalizedPath === '/order/pickup') {
+      return {
+        title: tr(lang, 'seo.orderPickupTitle'),
+        description: tr(lang, 'seo.orderPickupDesc'),
+      };
+    }
+    if (normalizedPath === '/order/review' || normalizedPath === '/order/checkout') {
+      return {
+        title: tr(lang, 'seo.orderReviewTitle'),
+        description: tr(lang, 'seo.orderReviewDesc'),
+      };
+    }
+    if (normalizedPath === '/order/success') {
+      return {
+        title: tr(lang, 'seo.orderConfirmed'),
+        description: tr(lang, 'seo.homeDesc'),
       };
     }
     if (normalizedPath === '/ready-made') {
       return {
-        title: 'রেডিমেড কালেকশন (Ready-Made Products) | Digital Dorji',
-        description: 'প্রিমিয়াম রেডি-টু-ওয়্যার পাঞ্জাবি, শার্ট, প্যান্ট ও কোটি কালেকশন। দ্রুত হোম ডেলিভারি।',
+        title: tr(lang, 'seo.readyMadeTitle'),
+        description: tr(lang, 'seo.readyMadeDesc'),
       };
     }
     if (/^\/ready-made\/[^/]+$/.test(normalizedPath)) {
       return {
-        title: 'রেডিমেড প্রিমিয়াম পোশাক | Digital Dorji',
-        description: 'রেডি-টু-ওয়্যার প্রিমিয়াম পোশাকের বিবরণ, সাইজ চার্ট ও কাস্টমাইজেশন পছন্দ।',
+        title: tr(lang, 'seo.readyMadeDetailTitle'),
+        description: tr(lang, 'seo.readyMadeDetailDesc'),
       };
     }
     if (normalizedPath === '/accessories') {
       return {
-        title: 'অন্যান্য কালেকশন (Others — Wallets, Bags, Belts & More) | Digital Dorji',
-        description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট, গিফট ও অন্যান্য কালেকশন। দ্রুত হোম ডেলিভারি।',
+        title: tr(lang, 'seo.accessoriesTitle'),
+        description: tr(lang, 'seo.accessoriesDesc'),
       };
     }
     if (/^\/accessories\/[^/]+$/.test(normalizedPath)) {
       return {
-        title: 'অন্যান্য প্রিমিয়াম পণ্য | Digital Dorji',
-        description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট, গিফট ও অন্যান্য পণ্যের বিবরণ ও দ্রুত অর্ডার।',
+        title: tr(lang, 'seo.accessoryDetailTitle'),
+        description: tr(lang, 'seo.accessoryDetailDesc'),
       };
     }
     if (normalizedPath === '/about') {
       return {
-        title: 'আমাদের সম্পর্কে (About Us) | Digital Dorji',
-        description: 'ডিজিটাল দর্জির কাস্টম টেইলরিং সেবা, ডোরস্টেপ মাপ ও ডেলিভারি সম্পর্কে জানুন।',
+        title: tr(lang, 'seo.aboutTitle'),
+        description: tr(lang, 'seo.aboutDesc'),
       };
     }
     if (normalizedPath === '/contact') {
       return {
-        title: 'যোগাযোগ (Contact Us) | Digital Dorji',
-        description: 'অর্ডার, মাপ বা ডেলিভারি সংক্রান্ত যেকোনো প্রশ্নে ডিজিটাল দর্জির সাথে যোগাযোগ করুন।',
+        title: tr(lang, 'seo.contactTitle'),
+        description: tr(lang, 'seo.contactDesc'),
       };
     }
     if (normalizedPath === '/privacy-policy' || normalizedPath === '/legal/privacy') {
       return {
-        title: 'গোপনীয়তা নীতি (Privacy Policy) | Digital Dorji',
-        description: 'ডিজিটাল দর্জির গ্রাহক তথ্য ও গোপনীয়তা নীতিমালা।',
+        title: tr(lang, 'seo.privacyTitle'),
+        description: tr(lang, 'seo.privacyDesc'),
       };
     }
     if (normalizedPath === '/terms' || normalizedPath === '/legal/terms') {
       return {
-        title: 'শর্তাবলী (Terms of Service) | Digital Dorji',
-        description: 'ডিজিটাল দর্জি ব্যবহারের শর্তাবলী।',
+        title: tr(lang, 'seo.termsTitle'),
+        description: tr(lang, 'seo.termsDesc'),
       };
     }
     if (normalizedPath === '/refund-policy' || normalizedPath === '/legal/refund') {
       return {
-        title: 'রিফান্ড ও অলটারেশন নীতি (Refund Policy) | Digital Dorji',
-        description: 'ডিজিটাল দর্জির রিফান্ড, রিটার্ন ও ফ্রি অলটারেশন নীতিমালা।',
+        title: tr(lang, 'seo.refundTitle'),
+        description: tr(lang, 'seo.refundDesc'),
       };
     }
     if (normalizedPath === '/shipping-policy' || normalizedPath === '/legal/shipping') {
       return {
-        title: 'ডেলিভারি নীতি (Shipping Policy) | Digital Dorji',
-        description: 'ডিজিটাল দর্জির ডেলিভারি চার্জ ও সময়সূচী।',
+        title: tr(lang, 'seo.shippingTitle'),
+        description: tr(lang, 'seo.shippingDesc'),
       };
     }
     return {
-      title: 'Digital Dorji - Bespoke Tailoring & Doorstep Fabric Service',
-      description: 'বাংলাদেশের প্রথম ডিজিটাল দর্জি সেবা। হোম পিকআপ, লাইভ ট্র্যাকিং এবং নিখুঁত ফিটিং গ্যারান্টি।',
+      title: tr(lang, 'seo.homeTitle'),
+      description: tr(lang, 'seo.homeDesc'),
     };
   };
 
@@ -278,7 +308,11 @@ const AppRouterContent: React.FC = () => {
     }
     return (
       <Suspense fallback={<StorefrontLoadingFallback />}>
-        <SEOHead title="লগইন (Customer Log in) | Digital Dorji" />
+        <SEOHead
+          title={tr(lang, 'seo.loginTitle')}
+          description={tr(lang, 'seo.loginDesc')}
+          lang={lang}
+        />
         <LoginPage initialTab="signin" />
       </Suspense>
     );
@@ -291,7 +325,11 @@ const AppRouterContent: React.FC = () => {
     }
     return (
       <Suspense fallback={<StorefrontLoadingFallback />}>
-        <SEOHead title="রেজিস্ট্রেশন (Create Customer Account) | Digital Dorji" />
+        <SEOHead
+          title={tr(lang, 'seo.signupTitle')}
+          description={tr(lang, 'seo.signupDesc')}
+          lang={lang}
+        />
         <SignupPage />
       </Suspense>
     );
@@ -310,7 +348,11 @@ const AppRouterContent: React.FC = () => {
     }
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#F4F1EA] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#1E293B]" /></div>}>
-        <SEOHead title="Atelier Master Portal | Digital Dorji" />
+        <SEOHead
+          title={tr(lang, 'seo.adminPortalTitle')}
+          description={tr(lang, 'seo.adminPortalDesc')}
+          lang={lang}
+        />
         <AdminLogin />
       </Suspense>
     );
@@ -331,7 +373,11 @@ const AppRouterContent: React.FC = () => {
     }
     return (
       <Suspense fallback={<div className="min-h-screen bg-[#F4F1EA] flex items-center justify-center"><Loader2 className="w-8 h-8 animate-spin text-[#1E293B]" /></div>}>
-        <SEOHead title="Staff & Delivery Portal Login | Digital Dorji" />
+        <SEOHead
+          title={tr(lang, 'seo.staffLoginTitle')}
+          description={tr(lang, 'seo.staffPortalDesc')}
+          lang={lang}
+        />
         <StaffLogin />
       </Suspense>
     );
@@ -374,7 +420,7 @@ const AppRouterContent: React.FC = () => {
 
     return (
       <Suspense fallback={<AdminLoadingFallback />}>
-        <SEOHead {...seo} />
+        <SEOHead {...seo} lang={lang} />
         <StaffLayout>{renderStaffPage()}</StaffLayout>
       </Suspense>
     );
@@ -423,7 +469,7 @@ const AppRouterContent: React.FC = () => {
 
     return (
       <Suspense fallback={<AdminLoadingFallback />}>
-        <SEOHead {...seo} />
+        <SEOHead {...seo} lang={lang} />
         <AdminLayout>{renderAdminPage()}</AdminLayout>
       </Suspense>
     );
@@ -435,7 +481,11 @@ const AppRouterContent: React.FC = () => {
   if (normalizedPath === '/sandbox/sslcommerz' || normalizedPath === '/payment/sandbox') {
     return (
       <Suspense fallback={<StorefrontLoadingFallback />}>
-        <SEOHead title="SSLCommerz Sandbox Gateway | Digital Dorji" />
+        <SEOHead
+          title={tr(lang, 'seo.paymentSandboxTitle')}
+          description={tr(lang, 'seo.homeDesc')}
+          lang={lang}
+        />
         <SSLCommerzSandboxGateway />
       </Suspense>
     );
@@ -484,7 +534,11 @@ const AppRouterContent: React.FC = () => {
     if (isCustomerAccountRoute) {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead title="আমার একাউন্ট (Customer Portal) | Digital Dorji" />
+          <SEOHead
+            title={tr(lang, 'seo.accountTitle')}
+            description={tr(lang, 'seo.accountDesc')}
+            lang={lang}
+          />
           <Header />
           <main className="flex-1 w-full pb-20 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -501,7 +555,7 @@ const AppRouterContent: React.FC = () => {
       const orderNum = orderSuccessMatch[1] || 'success';
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead title={tr(lang, 'seo.orderConfirmed')} />
+          <SEOHead title={tr(lang, 'seo.orderConfirmed')} lang={lang} />
           <Header />
           <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -518,7 +572,7 @@ const AppRouterContent: React.FC = () => {
       const orderNum = orderFailedMatch[1] || '';
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead title={tr(lang, 'seo.paymentFailed')} />
+          <SEOHead title={tr(lang, 'seo.paymentFailed')} lang={lang} />
           <Header />
           <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -544,7 +598,7 @@ const AppRouterContent: React.FC = () => {
     ) {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead {...seo} />
+          <SEOHead {...seo} lang={lang} />
           <Header />
           <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -564,7 +618,7 @@ const AppRouterContent: React.FC = () => {
     if (normalizedPath === '/ready-made') {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead {...seo} />
+          <SEOHead {...seo} lang={lang} />
           <Header />
           <main className="flex-1 w-full pb-36 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -579,7 +633,6 @@ const AppRouterContent: React.FC = () => {
     if (/^\/ready-made\/[^/]+$/.test(normalizedPath)) {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead {...seo} />
           <Header />
           <main className="flex-1 w-full pb-28 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -594,7 +647,7 @@ const AppRouterContent: React.FC = () => {
     if (normalizedPath === '/accessories') {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead {...seo} />
+          <SEOHead {...seo} lang={lang} />
           <Header />
           <main className="flex-1 w-full pb-36 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -609,7 +662,6 @@ const AppRouterContent: React.FC = () => {
     if (/^\/accessories\/[^/]+$/.test(normalizedPath)) {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead {...seo} />
           <Header />
           <main className="flex-1 w-full pb-28 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
@@ -628,6 +680,7 @@ const AppRouterContent: React.FC = () => {
           <SEOHead
             title={tr(lang, 'seo.notFoundTitle')}
             description={tr(lang, 'seo.notFoundDesc')}
+            lang={lang}
             noIndex
           />
           <Header />
@@ -656,7 +709,7 @@ const AppRouterContent: React.FC = () => {
         }}
         className="desktop-storefront-shell min-h-screen flex flex-col selection:bg-[#DCE0E6] selection:text-[#1E2530]"
       >
-        <SEOHead {...seo} />
+        <SEOHead {...seo} lang={lang} />
         <Header />
 
         <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-8 lg:py-8 pb-36 lg:pb-14`}>

@@ -1,5 +1,5 @@
 // Digital Dorji - Service Worker for Offline Fallback & Safe Asset Handling
-const CACHE_NAME = 'digital-dorji-cache-v3';
+const CACHE_NAME = 'digital-dorji-cache-v4';
 
 // Only cache static manifest/icon assets on install (never cache index.html or hashed /assets/*)
 const PRECACHE_ASSETS = [

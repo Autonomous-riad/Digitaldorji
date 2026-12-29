@@ -60,6 +60,7 @@ import {
 } from '../../utils/areaAvailability';
 import { AreaUnavailableBanner } from '../common/AreaUnavailableBanner';
 import { calculateCartShopFabricAdvance } from '../../utils/shopFabricAdvance';
+import { getStoredDeliveryDistrict, setStoredDeliveryDistrict } from '../../config/deliveryFees';
 
 const PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
 const ORDERED_BD_DISTRICTS: DistrictGeo[] = [
@@ -211,7 +212,10 @@ export const CheckoutModal: React.FC = () => {
   const [customerName, setCustomerName] = useState(user?.name || '');
   const [customerPhone, setCustomerPhone] = useState(user?.phone || '');
   const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [district, setDistrict] = useState('Chattogram');
+  const [district, setDistrict] = useState(() => {
+    const stored = getStoredDeliveryDistrict();
+    return findDistrictGeo(stored)?.nameEn || 'Chattogram';
+  });
   const [thana, setThana] = useState('');
   const [area, setArea] = useState('');
   const [oxygenZoneId, setOxygenZoneId] = useState('');
@@ -314,6 +318,7 @@ export const CheckoutModal: React.FC = () => {
     const matchedGeo = findDistrictGeo(addr.district);
     const matchedDistrict = matchedGeo?.nameEn || 'Chattogram';
     setDistrict(matchedDistrict);
+    setStoredDeliveryDistrict(matchedDistrict);
     const streetFull = [addr.street, addr.landmark].filter(Boolean).join(', ');
     setDeliveryAddress(streetFull);
 
@@ -744,6 +749,23 @@ export const CheckoutModal: React.FC = () => {
     }
   }, [user, customerName, customerPhone]);
 
+  // Sync preferred district selected in Cart Drawer when opening Checkout (never pre-fills thana or map pin)
+  useEffect(() => {
+    if (!isCheckoutOpen) return;
+    if (stitchingPrefilledRef.current || selectedAddressId || deliveryLocationSource !== 'none') return;
+    const stored = getStoredDeliveryDistrict();
+    const matched = findDistrictGeo(stored)?.nameEn;
+    if (matched && matched !== district) {
+      setDistrict(matched);
+      setThana('');
+      setArea('');
+      setOxygenZoneId('');
+      setDeliveryLat(undefined);
+      setDeliveryLng(undefined);
+      setDeliveryLocationSource('none');
+    }
+  }, [isCheckoutOpen]);
+
   // Fetch saved addresses when modal opens for logged-in user (Stitching address takes priority over saved default)
   useEffect(() => {
     if (!isCheckoutOpen || !user) return;
@@ -1092,6 +1114,7 @@ export const CheckoutModal: React.FC = () => {
 
     if (adminEval.isInsideFreeZone) {
       setDistrict('Chattogram');
+      setStoredDeliveryDistrict('Chattogram');
       if (adminEval.matchedCustomZone) {
         const matchedFullZone = enabledAdminZones.find((z) => z.id === adminEval.matchedCustomZone?.id);
         setOxygenZoneId(adminEval.matchedCustomZone.id);
@@ -1105,6 +1128,7 @@ export const CheckoutModal: React.FC = () => {
       }
     } else if (resolvedBD.districtId === 'chattogram') {
       setDistrict('Chattogram');
+      setStoredDeliveryDistrict('Chattogram');
       setOxygenZoneId('__outside_local__');
       const matchedCtgThana =
         chattogramOutsideThanas.find(
@@ -1116,6 +1140,7 @@ export const CheckoutModal: React.FC = () => {
       setArea(matchedCtgThana?.nameEn || '');
     } else {
       setDistrict(matchedBdDistrictName);
+      setStoredDeliveryDistrict(matchedBdDistrictName);
       setOxygenZoneId('');
       const matchedThana =
         (matchedGeo?.thanas || []).find(
@@ -1886,6 +1911,7 @@ export const CheckoutModal: React.FC = () => {
                       const nextDist = e.target.value;
                       setSelectedAddressId(null);
                       setDistrict(nextDist);
+                      setStoredDeliveryDistrict(nextDist);
                       // Changing District clears any previous map pin and Thana/Area selection
                       setDeliveryLat(undefined);
                       setDeliveryLng(undefined);

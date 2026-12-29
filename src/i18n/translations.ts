@@ -100,6 +100,202 @@ export const UI_TRANSLATIONS = {
     en: 'Sorry, this page could not be displayed right now. Reload the page or return to Home.',
     bn: 'দুঃখিত, এই পৃষ্ঠাটি প্রদর্শনে সাময়িক ত্রুটি হয়েছে। অনুগ্রহ করে রিলোড দিন অথবা হোমে ফিরে যান।',
   },
+  'seo.brandSuffix': {
+    en: 'Digital Dorji',
+    bn: 'ডিজিটাল দর্জি',
+  },
+  'seo.homeTitle': {
+    en: 'Digital Dorji — Custom Tailoring & Doorstep Fabric Service',
+    bn: 'ডিজিটাল দর্জি — কাস্টম টেইলারিং ও ডোরস্টেপ ফ্যাব্রিক সেবা',
+  },
+  'seo.homeDesc': {
+    en: 'Custom tailoring, doorstep fabric pickup, ready-made clothing, and live order tracking across Bangladesh.',
+    bn: 'বাংলাদেশ জুড়ে কাস্টম টেইলারিং, ডোরস্টেপ কাপড় পিকআপ, রেডিমেড পোশাক ও লাইভ অর্ডার ট্র্যাকিং সেবা।',
+  },
+  'seo.catalogTitle': {
+    en: 'Custom Tailoring Catalog | Digital Dorji',
+    bn: 'কাস্টম টেইলারিং ক্যাটালগ | ডিজিটাল দর্জি',
+  },
+  'seo.catalogDesc': {
+    en: 'Order custom-stitched Panjabi, formal shirts, trousers, three-piece suits, blouses, and kids wear with doorstep pickup.',
+    bn: 'কাস্টম পাঞ্জাবি, ফরমাল শার্ট, প্যান্ট, থ্রি-পিস, ব্লাউজ ও ছোটদের পোশাক সেলাই অর্ডার করুন ডোরস্টেপ পিকআপ সুবিধাসহ।',
+  },
+  'seo.fabricCatalogTitle': {
+    en: 'Fabric Catalog | Digital Dorji',
+    bn: 'কাপড়ের ক্যাটালগ | ডিজিটাল দর্জি',
+  },
+  'seo.fabricCatalogDesc': {
+    en: 'Browse Egyptian cotton, pure linen, mulberry silk, khadi, and suiting fabrics by the gaz for custom tailoring or direct delivery.',
+    bn: 'মিশরীয় কটন, খাঁটি লিনেন, মালবেরি সিল্ক, খাদি ও স্যুটিং কাপড় গজ হিসেবে দেখুন ও অর্ডার করুন।',
+  },
+  'seo.readyMadeTitle': {
+    en: 'Ready-Made Collection | Digital Dorji',
+    bn: 'রেডিমেড কালেকশন | ডিজিটাল দর্জি',
+  },
+  'seo.readyMadeDesc': {
+    en: 'Shop ready-to-wear Panjabi, formal shirts, trousers, three-piece suits, sarees, and kids wear with fast home delivery.',
+    bn: 'প্রিমিয়াম রেডি-টু-ওয়্যার পাঞ্জাবি, ফরমাল শার্ট, ট্রাউজার্স, থ্রি-পিস, শাড়ি ও ছোটদের পোশাক দ্রুত হোম ডেলিভারিসহ।',
+  },
+  'seo.readyMadeDetailTitle': {
+    en: 'Ready-Made Garment | Digital Dorji',
+    bn: 'রেডিমেড পোশাক | ডিজিটাল দর্জি',
+  },
+  'seo.readyMadeDetailDesc': {
+    en: 'View ready-to-wear garment details, size chart, available colors, and customization options.',
+    bn: 'রেডিমেড পোশাকের বিবরণ, সাইজ চার্ট, রঙ ও কাস্টমাইজেশন অপশন দেখুন।',
+  },
+  'seo.accessoriesTitle': {
+    en: 'Others — Wallets, Bags, Belts & Gifts | Digital Dorji',
+    bn: 'অন্যান্য — ওয়ালেট, ব্যাগ, বেল্ট ও গিফট | ডিজিটাল দর্জি',
+  },
+  'seo.accessoriesDesc': {
+    en: 'Shop full-grain leather wallets, messenger bags, brass-buckle formal belts, and curated gift sets.',
+    bn: 'ফুল-গ্রেইন লেদার ওয়ালেট, মেসেঞ্জার ব্যাগ, ফরমাল বেল্ট ও গিফট বক্স কালেকশন।',
+  },
+  'seo.accessoryDetailTitle': {
+    en: 'Accessory Details | Digital Dorji',
+    bn: 'অন্যান্য পণ্যের বিবরণ | ডিজিটাল দর্জি',
+  },
+  'seo.accessoryDetailDesc': {
+    en: 'View leather accessory specifications, color options, care instructions, and delivery details.',
+    bn: 'লেদার ওয়ালেট, ব্যাগ, বেল্ট ও গিফট পণ্যের বিবরণ, রঙ ও ডেলিভারি তথ্য দেখুন।',
+  },
+  'seo.orderStyleTitle': {
+    en: 'Customize Design & Style | Digital Dorji',
+    bn: 'ডিজাইন ও স্টাইল কাস্টমাইজেশন | ডিজিটাল দর্জি',
+  },
+  'seo.orderStyleDesc': {
+    en: 'Choose collar, sleeve, pocket, fit, and fabric options for your custom tailored garment.',
+    bn: 'আপনার কাস্টম পোশাকের কলার, হাতা, পকেট, ফিটিং ও কাপড়ের ধরন বেছে নিন।',
+  },
+  'seo.orderFitTitle': {
+    en: 'Measurements & Fit | Digital Dorji',
+    bn: 'মাপ ও ফিটিং | ডিজিটাল দর্জি',
+  },
+  'seo.orderFitDesc': {
+    en: 'Enter custom body measurements, pick a standard size, or schedule a sample garment pickup.',
+    bn: 'নিজের মাপ দিন, স্ট্যান্ডার্ড সাইজ বেছে নিন অথবা স্যাম্পল পোশাক পিকআপ শিডিউল করুন।',
+  },
+  'seo.orderPickupTitle': {
+    en: 'Pickup & Delivery Address | Digital Dorji',
+    bn: 'পিকআপ ও ডেলিভারি ঠিকানা | ডিজিটাল দর্জি',
+  },
+  'seo.orderPickupDesc': {
+    en: 'Pin your location or select your district and area for fabric pickup and finished garment delivery.',
+    bn: 'কাপড় পিকআপ ও তৈরি পোশাক ডেলিভারির জন্য ম্যাপে পিন দিন অথবা আপনার জেলা ও এলাকা নির্বাচন করুন।',
+  },
+  'seo.orderReviewTitle': {
+    en: 'Review & Confirm Order | Digital Dorji',
+    bn: 'অর্ডার রিভিউ ও নিশ্চিতকরণ | ডিজিটাল দর্জি',
+  },
+  'seo.orderReviewDesc': {
+    en: 'Review your tailoring specifications, measurements, delivery charges, and confirm your order.',
+    bn: 'আপনার টেইলারিং বিবরণ, মাপ ও ডেলিভারি চার্জ যাচাই করে অর্ডার নিশ্চিত করুন।',
+  },
+  'seo.trackOrdersTitle': {
+    en: 'Live Order Tracking | Digital Dorji',
+    bn: 'লাইভ অর্ডার ট্র্যাকিং | ডিজিটাল দর্জি',
+  },
+  'seo.trackOrdersDesc': {
+    en: 'Track your tailoring or ready-made order from pickup and cutting to stitching and doorstep delivery without logging in.',
+    bn: 'লগইন ছাড়াই আপনার টেইলারিং বা রেডিমেড অর্ডারের পিকআপ, কাটিং, সেলাই ও ডেলিভারির লাইভ অবস্থা জানুন।',
+  },
+  'seo.aboutTitle': {
+    en: 'About Us | Digital Dorji',
+    bn: 'আমাদের সম্পর্কে | ডিজিটাল দর্জি',
+  },
+  'seo.aboutDesc': {
+    en: 'Learn how Digital Dorji combines master tailoring with doorstep pickup, transparent pricing, and nationwide delivery.',
+    bn: 'ডিজিটাল দর্জির কাস্টম টেইলারিং সেবা, ডোরস্টেপ পিকআপ, স্বচ্ছ মূল্য ও সারাদেশে ডেলিভারি সম্পর্কে জানুন।',
+  },
+  'seo.contactTitle': {
+    en: 'Contact Us | Digital Dorji',
+    bn: 'যোগাযোগ | ডিজিটাল দর্জি',
+  },
+  'seo.contactDesc': {
+    en: 'Contact Digital Dorji for questions about tailoring orders, measurements, fabric pickup, or delivery.',
+    bn: 'টেইলারিং অর্ডার, মাপ, কাপড় পিকআপ বা ডেলিভারি সংক্রান্ত যেকোনো প্রশ্নে ডিজিটাল দর্জির সাথে যোগাযোগ করুন।',
+  },
+  'seo.privacyTitle': {
+    en: 'Privacy Policy | Digital Dorji',
+    bn: 'গোপনীয়তা নীতি | ডিজিটাল দর্জি',
+  },
+  'seo.privacyDesc': {
+    en: 'Read how Digital Dorji collects, uses, and protects your order, address, and measurement information.',
+    bn: 'ডিজিটাল দর্জি কীভাবে আপনার অর্ডার, ঠিকানা ও মাপের তথ্য সংরক্ষণ ও সুরক্ষিত রাখে তা জানুন।',
+  },
+  'seo.termsTitle': {
+    en: 'Terms of Service | Digital Dorji',
+    bn: 'শর্তাবলী | ডিজিটাল দর্জি',
+  },
+  'seo.termsDesc': {
+    en: 'Review the terms and conditions for using Digital Dorji tailoring and online shopping services.',
+    bn: 'ডিজিটাল দর্জির টেইলারিং ও অনলাইন শপিং সেবা ব্যবহারের শর্তাবলী পড়ুন।',
+  },
+  'seo.refundTitle': {
+    en: 'Refund & Alteration Policy | Digital Dorji',
+    bn: 'রিফান্ড ও অলটারেশন নীতি | ডিজিটাল দর্জি',
+  },
+  'seo.refundDesc': {
+    en: 'Understand Digital Dorji policies for refunds, exchanges, and tailoring fit alterations.',
+    bn: 'ডিজিটাল দর্জির রিফান্ড, রিটার্ন, এক্সচেঞ্জ ও অলটারেশন নীতিমালা জানুন।',
+  },
+  'seo.shippingTitle': {
+    en: 'Shipping & Delivery Policy | Digital Dorji',
+    bn: 'ডেলিভারি নীতি | ডিজিটাল দর্জি',
+  },
+  'seo.shippingDesc': {
+    en: 'See delivery fees by district, free delivery threshold, doorstep fabric pickup zones, and delivery timelines.',
+    bn: 'জেলা অনুযায়ী ডেলিভারি চার্জ, ফ্রি ডেলিভারি শর্ত, ডোরস্টেপ কাপড় পিকআপ এলাকা ও ডেলিভারি সময়সূচী জানুন।',
+  },
+  'seo.loginTitle': {
+    en: 'Customer Login | Digital Dorji',
+    bn: 'গ্রাহক লগইন | ডিজিটাল দর্জি',
+  },
+  'seo.loginDesc': {
+    en: 'Sign in to your Digital Dorji account to view past orders, saved measurements, and addresses.',
+    bn: 'আপনার পূর্ববর্তী অর্ডার, সংরক্ষিত মাপ ও ঠিকানা দেখতে ডিজিটাল দর্জি একাউন্টে লগইন করুন।',
+  },
+  'seo.signupTitle': {
+    en: 'Create Account | Digital Dorji',
+    bn: 'নতুন একাউন্ট তৈরি করুন | ডিজিটাল দর্জি',
+  },
+  'seo.signupDesc': {
+    en: 'Create a Digital Dorji customer account to save body measurements, addresses, and track orders easily.',
+    bn: 'মাপ ও ঠিকানা সংরক্ষণ এবং সহজে অর্ডার ট্র্যাক করতে ডিজিটাল দর্জি একাউন্ট তৈরি করুন।',
+  },
+  'seo.accountTitle': {
+    en: 'My Account | Digital Dorji',
+    bn: 'আমার একাউন্ট | ডিজিটাল দর্জি',
+  },
+  'seo.accountDesc': {
+    en: 'Manage your Digital Dorji orders, saved measurement profiles, and delivery addresses.',
+    bn: 'আপনার ডিজিটাল দর্জি অর্ডার, সংরক্ষিত মাপের প্রোফাইল ও ডেলিভারি ঠিকানা পরিচালনা করুন।',
+  },
+  'seo.adminPortalTitle': {
+    en: 'Atelier Master Portal | Digital Dorji',
+    bn: 'অ্যাটেলিয়ার মাস্টার পোর্টাল | ডিজিটাল দর্জি',
+  },
+  'seo.adminPortalDesc': {
+    en: 'Order management, tailoring logistics, catalog studio, and customer directory.',
+    bn: 'অর্ডার ম্যানেজমেন্ট, টেইলারিং লজিস্টিকস, ক্যাটালগ স্টুডিও ও গ্রাহক ডিরেক্টরি।',
+  },
+  'seo.staffPortalTitle': {
+    en: 'Staff & Local Delivery Portal | Digital Dorji',
+    bn: 'স্টাফ ও লোকাল ডেলিভারি পোর্টাল | ডিজিটাল দর্জি',
+  },
+  'seo.staffPortalDesc': {
+    en: 'Workshop staff operations, local fabric pickups, and doorstep delivery management.',
+    bn: 'ওয়ার্কশপ স্টাফ কার্যক্রম, লোকাল কাপড় পিকআপ ও ডোরস্টেপ ডেলিভারি ব্যবস্থাপনা।',
+  },
+  'seo.staffLoginTitle': {
+    en: 'Staff Portal Login | Digital Dorji',
+    bn: 'স্টাফ পোর্টাল লগইন | ডিজিটাল দর্জি',
+  },
+  'seo.paymentSandboxTitle': {
+    en: 'SSLCommerz Sandbox Gateway | Digital Dorji',
+    bn: 'SSLCommerz স্যান্ডবক্স গেটওয়ে | ডিজিটাল দর্জি',
+  },
   'seo.orderConfirmed': {
     en: 'Order Confirmed | Digital Dorji',
     bn: 'অর্ডার কনফার্মেশন | ডিজিটাল দর্জি',

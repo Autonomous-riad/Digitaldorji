@@ -1145,6 +1145,91 @@ class Database {
           accessoriesBackfilled = true;
         }
 
+        // One-time idempotent migration to point replaced fabric & kids panjabi images at cache-busted v2 filenames
+        if (!(merged as any)._migrated_accurate_product_images_v2) {
+          const urlRewriteMap: Record<string, string> = {
+            '/images/fabrics/japanese-indigo-chambray.jpg': '/images/fabrics/japanese-indigo-chambray-v2.jpg',
+            '/images/fabrics/black-cotton-twill.jpg': '/images/fabrics/black-cotton-twill-v2.jpg',
+            '/images/fabrics/italian-houndstooth.jpg': '/images/fabrics/italian-houndstooth-v2.jpg',
+            '/images/ready-made/kids-wear-front.jpg': '/images/ready-made/kids-panjabi-set-v2.jpg',
+          };
+          const rewriteUrl = (val: any) =>
+            typeof val === 'string' && urlRewriteMap[val] ? urlRewriteMap[val] : val;
+
+          if (Array.isArray(merged.fabrics_catalog)) {
+            for (const f of merged.fabrics_catalog) {
+              if (!f) continue;
+              if (f.image) f.image = rewriteUrl(f.image);
+              if (f.swatchImage) f.swatchImage = rewriteUrl(f.swatchImage);
+            }
+          }
+          if (Array.isArray(merged.garments_catalog)) {
+            for (const g of merged.garments_catalog) {
+              if (!g) continue;
+              if (g.image) g.image = rewriteUrl(g.image);
+            }
+          }
+          if (Array.isArray(merged.garments)) {
+            for (const g of merged.garments) {
+              if (!g) continue;
+              if (g.image_url) g.image_url = rewriteUrl(g.image_url);
+            }
+          }
+          if (Array.isArray(merged.product_images)) {
+            for (const img of merged.product_images) {
+              if (!img) continue;
+              if (img.image_url) img.image_url = rewriteUrl(img.image_url);
+            }
+          }
+          if (Array.isArray(merged.product_variants)) {
+            for (const v of merged.product_variants) {
+              if (!v) continue;
+              if (v.image_url) v.image_url = rewriteUrl(v.image_url);
+            }
+          }
+          if (Array.isArray(merged.ready_made_categories)) {
+            for (const c of merged.ready_made_categories) {
+              if (!c) continue;
+              if (c.image_url) c.image_url = rewriteUrl(c.image_url);
+            }
+          }
+          if (Array.isArray(libsAny?.categories)) {
+            for (const c of libsAny.categories) {
+              if (!c) continue;
+              if (c.image_url) c.image_url = rewriteUrl(c.image_url);
+            }
+          }
+
+          (merged as any)._migrated_accurate_product_images_v2 = true;
+          accessoriesBackfilled = true;
+        }
+
+        // One-time idempotent migration to remove unverified placeholder ratings/review counts from seeded products
+        if (!(merged as any)._migrated_verified_ratings_only_v1) {
+          if (Array.isArray(merged.ready_made_products)) {
+            for (const p of merged.ready_made_products as any[]) {
+              if (!p) continue;
+              const verifiedReviews = Array.isArray(p.verified_reviews)
+                ? p.verified_reviews.filter(
+                    (r: any) => r && typeof r.rating === 'number' && r.rating > 0
+                  )
+                : [];
+              if (verifiedReviews.length > 0) {
+                const avg =
+                  verifiedReviews.reduce((sum: number, r: any) => sum + Number(r.rating), 0) /
+                  verifiedReviews.length;
+                p.rating = Math.round(avg * 10) / 10;
+                p.review_count = verifiedReviews.length;
+              } else {
+                p.rating = 0;
+                p.review_count = 0;
+              }
+            }
+          }
+          (merged as any)._migrated_verified_ratings_only_v1 = true;
+          accessoriesBackfilled = true;
+        }
+
         return { merged, accessoriesBackfilled };
   }
 

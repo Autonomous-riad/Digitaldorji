@@ -15,15 +15,50 @@ import {
   Pencil,
   ChevronDown,
   ChevronUp,
-  Truck
+  Truck,
+  MapPin
 } from 'lucide-react';
 import { useReadyMadeCart } from '../../context/ReadyMadeCartContext';
 import { useTailor } from '../../context/TailorContext';
+import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { calculateCartTotalsSummary } from '../../utils/geoDistance';
+import {
+  calculateDeliveryCharge,
+  resolveEffectiveDeliveryConfig,
+  formatDeliveryFeeRangePreview,
+  getStoredDeliveryDistrict,
+  setStoredDeliveryDistrict
+} from '../../config/deliveryFees';
+import { BANGLADESH_64_DISTRICTS, DistrictGeo } from '../../data/bangladeshGeo';
+import { getStoredToken } from '../../services/api';
 import { tr } from '../../i18n/translations';
+
+const CART_PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
+const CART_ORDERED_DISTRICTS: DistrictGeo[] = [
+  ...CART_PRIORITY_DISTRICTS
+    .map((name) => BANGLADESH_64_DISTRICTS.find((d) => d.nameEn.toLowerCase() === name.toLowerCase()))
+    .filter((d): d is DistrictGeo => Boolean(d)),
+  ...BANGLADESH_64_DISTRICTS.filter(
+    (d) => !CART_PRIORITY_DISTRICTS.some((p) => p.toLowerCase() === d.nameEn.toLowerCase())
+  ).sort((a, b) => a.nameEn.localeCompare(b.nameEn)),
+];
+
+function matchDistrictGeoName(raw?: string | null): string {
+  const norm = (raw || '').trim().toLowerCase();
+  if (!norm) return '';
+  if (norm === 'chittagong') return 'Chattogram';
+  const found = BANGLADESH_64_DISTRICTS.find(
+    (d) =>
+      d.id === norm ||
+      d.nameEn.toLowerCase() === norm ||
+      d.nameBn.toLowerCase() === norm ||
+      d.nameEn.toLowerCase().includes(norm)
+  );
+  return found ? found.nameEn : '';
+}
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -43,11 +78,15 @@ export const CartDrawer: React.FC = () => {
   } = useReadyMadeCart();
 
   const { t, lang, loadTailoredItemForEdit, shopSettings } = useTailor();
+  const { user } = useAuth();
   const { navigate } = useRouter();
 
   const [stockNotice, setStockNotice] = useState<string | null>(null);
   const [expandedItems, setExpandedItems] = useState<Record<string, boolean>>({});
   const [confirmClear, setConfirmClear] = useState(false);
+  const [selectedDistrict, setSelectedDistrict] = useState<string>(() =>
+    matchDistrictGeoName(getStoredDeliveryDistrict())
+  );
   const clearTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -57,8 +96,41 @@ export const CartDrawer: React.FC = () => {
         window.clearTimeout(clearTimerRef.current);
         clearTimerRef.current = null;
       }
+      return;
     }
-  }, [isCartOpen]);
+
+    // Sync any district picked in CheckoutModal
+    const stored = matchDistrictGeoName(getStoredDeliveryDistrict());
+    if (stored) {
+      setSelectedDistrict(stored);
+      return;
+    }
+
+    // Otherwise, if logged in, check default saved address district
+    if (!user) return;
+    const token = getStoredToken();
+    if (!token) return;
+    let active = true;
+    fetch('/api/customer/addresses', {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data || !Array.isArray(data.addresses) || data.addresses.length === 0) return;
+        const defaultAddr = data.addresses.find((a: any) => a?.is_default) || data.addresses[0];
+        const matched = matchDistrictGeoName(defaultAddr?.district);
+        if (matched) {
+          setSelectedDistrict((prev) => prev || matched);
+        }
+      })
+      .catch(() => {
+        // Non-blocking fallback to district range preview
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [isCartOpen, user]);
 
   useEffect(() => {
     if (cart.length === 0) {
@@ -774,13 +846,26 @@ export const CartDrawer: React.FC = () => {
                   ? 'tailoring_shop_fabric'
                   : 'ready_made';
 
+              const effectiveConfig = resolveEffectiveDeliveryConfig(shopSettings);
               const totalsSummary = calculateCartTotalsSummary({
                 itemsSubtotal: cartSubtotal,
                 discount: couponDiscount,
+                district: selectedDistrict || undefined,
                 orderType: cartOrderType,
                 needsTailoringPickup: cartNeedsPickup,
                 settings: shopSettings,
               });
+              const selectedDistrictObj = selectedDistrict
+                ? BANGLADESH_64_DISTRICTS.find(
+                    (d) => d.nameEn.toLowerCase() === selectedDistrict.toLowerCase()
+                  )
+                : null;
+              const selectedDistrictLabel = selectedDistrictObj
+                ? lang === 'bn'
+                  ? selectedDistrictObj.nameBn
+                  : selectedDistrictObj.nameEn
+                : selectedDistrict;
+              const deliveryRangeText = formatDeliveryFeeRangePreview(lang, effectiveConfig);
 
               return (
                 <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-3">
@@ -809,6 +894,48 @@ export const CartDrawer: React.FC = () => {
                     </div>
                   )}
 
+                  {/* Compact District Selector for exact delivery fee preview below free-delivery threshold */}
+                  {!totalsSummary.isFreeDelivery && (
+                    <div className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl border border-[#DCE0E6] bg-[#FCFBF8]">
+                      <label
+                        htmlFor="cart-drawer-district-select"
+                        className="flex items-center gap-1.5 text-xs font-semibold text-[#434C5E] shrink-0"
+                      >
+                        <MapPin className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
+                        <span>{t('District', 'জেলা')}</span>
+                      </label>
+                      <select
+                        id="cart-drawer-district-select"
+                        aria-label={t('Select delivery district', 'ডেলিভারি জেলা নির্বাচন করুন')}
+                        value={selectedDistrict}
+                        onChange={(e) => {
+                          const next = e.target.value;
+                          setSelectedDistrict(next);
+                          setStoredDeliveryDistrict(next);
+                        }}
+                        className="min-w-0 flex-1 max-w-[230px] text-xs font-semibold text-[#1E2530] bg-white border border-[#C5CBD4] rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 cursor-pointer truncate"
+                      >
+                        <option value="">
+                          {t('Select district…', 'জেলা নির্বাচন করুন…')}
+                        </option>
+                        {CART_ORDERED_DISTRICTS.map((d) => {
+                          const feePreview = calculateDeliveryCharge({
+                            district: d.nameEn,
+                            subtotal: cartSubtotal,
+                            orderType: cartOrderType,
+                            needsTailoringPickup: cartNeedsPickup,
+                            settings: shopSettings,
+                          }).deliveryFee;
+                          return (
+                            <option key={d.id} value={d.nameEn}>
+                              {lang === 'bn' ? d.nameBn : d.nameEn} ({formatPrice(feePreview)})
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                  )}
+
                   {/* Subtotal, Delivery Charge & Total Breakdown */}
                   <div className="space-y-1.5 text-sm tabular-nums">
                     <div className="flex items-baseline justify-between gap-3">
@@ -821,16 +948,21 @@ export const CartDrawer: React.FC = () => {
                     </div>
 
                     <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-[#434C5E] font-medium">
+                      <span className="text-[#434C5E] font-medium shrink-0">
                         {tr(lang, 'cart.deliveryCharge')}
+                        {!totalsSummary.isFreeDelivery && selectedDistrictLabel ? (
+                          <span className="text-xs text-[#5C6677] font-normal ml-1">
+                            ({selectedDistrictLabel})
+                          </span>
+                        ) : null}
                       </span>
-                      {totalsSummary.calculatedAtCheckout ? (
-                        <span className="text-xs font-semibold text-[#5C6677] text-right">
-                          {tr(lang, 'cart.calculatedAtCheckout')}
-                        </span>
-                      ) : totalsSummary.isFreeDelivery ? (
+                      {totalsSummary.isFreeDelivery ? (
                         <span className="font-mono font-bold text-[#166534]">
                           {tr(lang, 'cart.freeDelivery')}
+                        </span>
+                      ) : totalsSummary.calculatedAtCheckout ? (
+                        <span className="text-xs font-semibold text-[#2C3A52] text-right leading-snug">
+                          {deliveryRangeText}
                         </span>
                       ) : (
                         <span className="font-mono font-semibold text-[#1E2530]">

@@ -74,7 +74,7 @@ const READY_MADE_IMAGE_PRESETS = [
   { name: 'Contemporary Kurti', url: '/images/ready-made/kurti-front.jpg' },
   { name: 'Heritage Saree', url: '/images/ready-made/saree-front.jpg' },
   { name: 'Designer Blouse', url: '/images/ready-made/saree-blouse-front.jpg' },
-  { name: 'Kids Festive Suit', url: '/images/ready-made/kids-wear-front.jpg' }
+  { name: 'Kids Festive Suit', url: '/images/ready-made/kids-panjabi-set-v2.jpg' }
 ];
 
 const ACCESSORY_IMAGE_PRESETS = [

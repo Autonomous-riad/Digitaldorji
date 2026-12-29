@@ -27,6 +27,8 @@ import { useRouter } from '../context/RouterContext';
 import { SizeChartModal } from '../components/readymade/SizeChartModal';
 import { ProductCard } from '../components/readymade/ProductCard';
 import { ViewportPortal } from '../components/common/ViewportPortal';
+import { SEOHead } from '../components/common/SEOHead';
+import { tr } from '../i18n/translations';
 import { getReadyMadeAvailabilityStatus } from '../utils/stockAvailability';
 import { formatBDT } from '../utils/currency';
 import {
@@ -260,6 +262,11 @@ export const ReadyMadeDetailPage: React.FC = () => {
   if (loading) {
     return (
       <div className="min-h-screen bg-cream-100 flex items-center justify-center p-6">
+        <SEOHead
+          title={tr(lang, isAccessoryRoute ? 'seo.accessoryDetailTitle' : 'seo.readyMadeDetailTitle')}
+          description={tr(lang, isAccessoryRoute ? 'seo.accessoryDetailDesc' : 'seo.readyMadeDetailDesc')}
+          lang={lang}
+        />
         <div className="flex flex-col items-center gap-3">
           <div className="w-10 h-10 border-4 border-purple-950 border-t-transparent rounded-full animate-spin" />
           <p className="text-sm font-semibold text-purple-950/70">
@@ -275,6 +282,12 @@ export const ReadyMadeDetailPage: React.FC = () => {
   if (error || !product) {
     return (
       <div className="min-h-screen bg-cream-100 flex items-center justify-center p-6">
+        <SEOHead
+          title={tr(lang, 'seo.notFoundTitle')}
+          description={tr(lang, 'seo.notFoundDesc')}
+          lang={lang}
+          noIndex
+        />
         <div className="bg-cream-50 p-8 rounded-2xl border border-cream-300 max-w-md w-full text-center space-y-4 shadow-sm">
           <AlertCircle className="w-12 h-12 text-rose-600 mx-auto" />
           <h2 className="text-lg font-bold text-purple-950">
@@ -468,8 +481,21 @@ export const ReadyMadeDetailPage: React.FC = () => {
     }
   };
 
+  const productSeoTitle = `${
+    lang === 'bn' ? product.name_bn || product.name_en : product.name_en
+  } | ${tr(lang, 'seo.brandSuffix')}`;
+  const productSeoDesc =
+    (lang === 'bn' ? product.description_bn || product.description_en : product.description_en) ||
+    tr(lang, isAccessoryRoute ? 'seo.accessoryDetailDesc' : 'seo.readyMadeDetailDesc');
+
   return (
     <div className="min-h-screen bg-cream-100/70 pb-24 md:pb-20">
+      <SEOHead
+        title={productSeoTitle}
+        description={productSeoDesc}
+        lang={lang}
+        ogImage={activeImage || product.primary_image || fallbackImage}
+      />
       {/* Breadcrumbs */}
       <div className="bg-cream-50 border-b border-cream-300">
         <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 sm:py-3 text-xs text-[#434C5E] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
@@ -803,18 +829,20 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   {localizedCategory}
                 </span>
 
-                <div className="flex items-center gap-1.5 text-purple-950 tabular-nums">
-                  <div className="flex items-center text-amber-500">
-                    <Star className="w-4 h-4 fill-amber-500" />
-                    <span className="font-bold ml-1 text-purple-950">
-                      {product.rating.toFixed(1)}
+                {product.review_count > 0 && product.rating > 0 && (
+                  <div className="flex items-center gap-1.5 text-purple-950 tabular-nums">
+                    <div className="flex items-center text-amber-500">
+                      <Star className="w-4 h-4 fill-amber-500" />
+                      <span className="font-bold ml-1 text-purple-950">
+                        {product.rating.toFixed(1)}
+                      </span>
+                    </div>
+                    <span className="text-purple-950/40">·</span>
+                    <span className="text-purple-950/70 font-medium">
+                      {product.review_count} {t('verified reviews', 'টি রিভিউ')}
                     </span>
                   </div>
-                  <span className="text-purple-950/40">·</span>
-                  <span className="text-purple-950/70 font-medium">
-                    {product.review_count} {t('verified reviews', 'টি রিভিউ')}
-                  </span>
-                </div>
+                )}
               </div>
 
               <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-purple-950 font-serif-title leading-tight">

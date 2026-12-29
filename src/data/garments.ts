@@ -726,7 +726,7 @@ export const GARMENTS_DATA: GarmentItem[] = [
     standardDays: 3,
     recommendedFabricGaz: 1.75,
     popular: true,
-    image: '/images/ready-made/kids-wear-front.jpg',
+    image: '/images/ready-made/kids-panjabi-set-v2.jpg',
     descriptionEn: 'Soft, skin-friendly custom tailored kids Panjabi and elasticated pajama set with smooth inner seams and comfort ease.',
     descriptionBn: 'শিশুদের কোমল ত্বকের জন্য আরামদায়ক নরম সেলাই ও ইলাস্টিক কোমর সহ কাস্টম পাঞ্জাবি ও পায়জামা সেট।',
     measurement_schema: {
