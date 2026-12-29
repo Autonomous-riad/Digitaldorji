@@ -84,11 +84,13 @@ function hydrateProductWithLookup(
   groupsById: Map<string, CustomizationGroup>
 ) {
   const images = (imagesByProduct.get(product.id) || []).slice().sort((a, b) => a.sort_order - b.sort_order);
+  const imageById = new Map(images.map(img => [img.id, img.image_url]));
   const rawVariants = variantsByProduct.get(product.id) || [];
   const variants = rawVariants
     .filter(v => v.active)
     .map(v => ({
       ...v,
+      image_url: v.image_url || (v.image_id ? imageById.get(v.image_id) : undefined),
       price: (product.sale_price ?? product.base_price) + (v.price_adjustment || 0)
     }));
   const groups = (product.customization_group_ids || [])
@@ -128,10 +130,12 @@ function hydrateProductWithLookup(
 // Helper to populate full product with images, variants, customization groups, colors, sizes, stock
 function hydrateProduct(product: ReadyMadeProduct, includeInactiveVariants: boolean = false) {
   const images = db.getProductImages().filter(img => img.product_id === product.id).sort((a, b) => a.sort_order - b.sort_order);
+  const imageById = new Map(images.map(img => [img.id, img.image_url]));
   const variants = db.getProductVariants()
     .filter(v => v.product_id === product.id && (includeInactiveVariants || v.active))
     .map(v => ({
       ...v,
+      image_url: v.image_url || (v.image_id ? imageById.get(v.image_id) : undefined),
       price: (product.sale_price ?? product.base_price) + (v.price_adjustment || 0)
     }));
   const groups = db.getCustomizationGroups().filter(g => product.customization_group_ids?.includes(g.id));
@@ -510,6 +514,7 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
       customer_lng,
       pin_quality,
       pin_warning_note,
+      location_selection_mode,
       map_fallback_accepted,
       mapFallbackAccepted,
       delivery_method,
@@ -993,6 +998,12 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
       const rmUnitCost = prodCost.total_unit_cost;
       const rmLineCostTotal = roundMoney(rmUnitCost * qty);
 
+      const resolvedVariantImg =
+        variant.image_url ||
+        (variant.image_id
+          ? db.getProductImages().find(img => img.id === variant.image_id)?.image_url
+          : undefined);
+
       computedItems.push({
         id: `rm-item-${Date.now()}-${idx + 1}`,
         order_id: '',
@@ -1003,7 +1014,7 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
         sku: variant.sku,
         product_name_en: product.name_en,
         product_name_bn: product.name_bn || product.name_en,
-        product_image: item.product_image || product.primary_image || defaultProductImg,
+        product_image: resolvedVariantImg || item.product_image || product.primary_image || defaultProductImg,
         selected_size: variant.size,
         selected_color: variant.color,
         selected_options: sanitizedOptions,
@@ -1058,6 +1069,9 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
     const mapFallbackVerified = Boolean(
       mapFallbackRequested && isMapsFallbackActiveForRequest(req, settings)
     );
+    const manualAreaSelected =
+      String(location_selection_mode || '').toLowerCase() === 'manual' &&
+      Boolean(canonicalDistrictName && canonicalThanaId);
 
     if (safeCustomerLat === undefined || safeCustomerLng === undefined) {
       if (mapFallbackVerified) {
@@ -1078,37 +1092,40 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
         safeCustomerLat = Number(derivedCoords.lat.toFixed(6));
         safeCustomerLng = Number(derivedCoords.lng.toFixed(6));
         fallbackUsedForRmOrder = true;
-      } else {
+      } else if (!manualAreaSelected) {
         return res.status(400).json({
           success: false,
-          message: 'Please pin your delivery location on the map before placing your order.',
-          messageBn: 'অর্ডার করার আগে অনুগ্রহ করে ম্যাপে আপনার ডেলিভারি অবস্থান পিন করুন।',
-          code: 'DELIVERY_PIN_REQUIRED',
+          message: 'Please drop a pin on the map or select your Thana / Area before confirming your order.',
+          messageBn: 'অর্ডার নিশ্চিত করার আগে অনুগ্রহ করে ম্যাপে পিন দিন অথবা আপনার থানা / এলাকা নির্বাচন করুন।',
+          code: 'DELIVERY_LOCATION_REQUIRED',
         });
       }
     }
-    if (!isPointInsideBangladesh(safeCustomerLat, safeCustomerLng)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
-        code: 'OUTSIDE_BANGLADESH',
+
+    if (safeCustomerLat !== undefined && safeCustomerLng !== undefined) {
+      if (!isPointInsideBangladesh(safeCustomerLat, safeCustomerLng)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Delivery is only available within Bangladesh. Please pin a location inside Bangladesh.',
+          code: 'OUTSIDE_BANGLADESH',
+        });
+      }
+      const rmPinReachability = await verifyPinReachabilityOnServer(safeCustomerLat, safeCustomerLng, {
+        ip: extractClientIp(req),
       });
-    }
-    const rmPinReachability = await verifyPinReachabilityOnServer(safeCustomerLat, safeCustomerLng, {
-      ip: extractClientIp(req),
-    });
-    if (rmPinReachability.status === 'blocked') {
-      return res.status(400).json({
-        success: false,
-        message: rmPinReachability.messageEn,
-        messageBn: rmPinReachability.messageBn,
-        code: 'UNDELIVERABLE_LOCATION',
-        reasonCode: rmPinReachability.reasonCode,
-        zoneNameEn: rmPinReachability.zoneNameEn,
-        zoneNameBn: rmPinReachability.zoneNameBn,
-        roadSnapDistanceMeters: rmPinReachability.roadSnapDistanceMeters,
-        suggestedRoadPoint: rmPinReachability.suggestedRoadPoint || null,
-      });
+      if (rmPinReachability.status === 'blocked') {
+        return res.status(400).json({
+          success: false,
+          message: rmPinReachability.messageEn,
+          messageBn: rmPinReachability.messageBn,
+          code: 'UNDELIVERABLE_LOCATION',
+          reasonCode: rmPinReachability.reasonCode,
+          zoneNameEn: rmPinReachability.zoneNameEn,
+          zoneNameBn: rmPinReachability.zoneNameBn,
+          roadSnapDistanceMeters: rmPinReachability.roadSnapDistanceMeters,
+          suggestedRoadPoint: rmPinReachability.suggestedRoadPoint || null,
+        });
+      }
     }
 
     // Enforce Admin district-level Cash on Delivery (COD) availability
@@ -1200,7 +1217,22 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
       }
     }
 
-    // 5. Calculate authoritative 3-tier delivery fee based on Admin local zones & delivery district
+    // 5. Calculate authoritative delivery fee from the shared delivery fee rule
+    const hasReadyMadeInCart = computedItems.some(
+      (i) => i.item_type !== 'tailored' && !i.tailor_details
+    );
+    const hasTailoredInCart = computedItems.some(
+      (i) => i.item_type === 'tailored' || Boolean(i.tailor_details)
+    );
+    const isMixedCart = hasReadyMadeInCart && hasTailoredInCart;
+    const resolvedCartOrderType = isMixedCart
+      ? 'mixed'
+      : requiresHomePickup
+      ? 'tailoring_own_fabric'
+      : hasTailoredInCart
+      ? 'tailoring_shop_fabric'
+      : 'ready_made';
+
     const itemsSubtotal = Math.max(0, subtotal + customization_total);
     const deliveryPricing = resolveDeliveryPricing({
       district,
@@ -1211,16 +1243,10 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
       customerLat: safeCustomerLat,
       customerLng: safeCustomerLng,
       orderSubtotal: itemsSubtotal,
+      orderType: resolvedCartOrderType,
+      needsTailoringPickup: requiresHomePickup,
       settings,
     });
-
-    const hasReadyMadeInCart = computedItems.some(
-      (i) => i.item_type !== 'tailored' && !i.tailor_details
-    );
-    const hasTailoredInCart = computedItems.some(
-      (i) => i.item_type === 'tailored' || Boolean(i.tailor_details)
-    );
-    const isMixedCart = hasReadyMadeInCart && hasTailoredInCart;
 
     const splitPolicy = resolveMixedDeliverySplitPolicy({
       isMixedOrder: isMixedCart,
@@ -1326,15 +1352,20 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
       area: area ? String(area).trim() : canonicalThanaNameEn,
       ...(safeCustomerLat !== undefined ? { customerLat: safeCustomerLat } : {}),
       ...(safeCustomerLng !== undefined ? { customerLng: safeCustomerLng } : {}),
-      pinQuality: fallbackUsedForRmOrder ? 'needs_review' : sanitizePinQuality(pin_quality),
       ...(fallbackUsedForRmOrder
         ? {
+            pinQuality: 'needs_review' as const,
             pinWarningNote:
               'Daily map limit fallback — confirm exact delivery spot by phone before dispatch.',
             mapFallbackUsed: true,
           }
-        : typeof pin_warning_note === 'string' && pin_warning_note.trim()
-        ? { pinWarningNote: pin_warning_note.trim().slice(0, 300) }
+        : safeCustomerLat !== undefined && safeCustomerLng !== undefined
+        ? {
+            pinQuality: sanitizePinQuality(pin_quality),
+            ...(typeof pin_warning_note === 'string' && pin_warning_note.trim()
+              ? { pinWarningNote: pin_warning_note.trim().slice(0, 300) }
+              : {}),
+          }
         : {}),
       delivery_method: 'standard',
       delivery_preference: normalizedDeliveryPref,

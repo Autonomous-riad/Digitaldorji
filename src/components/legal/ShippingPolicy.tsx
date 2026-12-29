@@ -4,14 +4,22 @@ import { useRouter } from '../../context/RouterContext';
 import { Truck, MapPin, Clock, PackageCheck, ShieldCheck, ArrowLeft } from 'lucide-react';
 import { CustomPolicyBody, usePolicyOverride } from './CustomPolicyContent';
 import { extractLivePolicyFacts, toBanglaNumber } from '../../utils/defaultPolicyContent';
+import {
+  buildDeliveryPolicyText,
+  resolveEffectiveDeliveryConfig,
+} from '../../config/deliveryFees';
 
 export const ShippingPolicy: React.FC = () => {
-  const { t, shopSettings } = useTailor();
+  const { t, lang, shopSettings } = useTailor();
   const { goBack, canGoBack } = useRouter();
   const { hasCustomBody, customTitle, paragraphs } = usePolicyOverride('shipping');
   const f = extractLivePolicyFacts(shopSettings);
-  const localFeeEn = f.localFee === 0 ? 'Free (৳0)' : `৳${f.localFee}`;
-  const localFeeBn = f.localFee === 0 ? 'সম্পূর্ণ ফ্রি (৳০)' : `৳${toBanglaNumber(f.localFee)}`;
+  const deliveryConfig = resolveEffectiveDeliveryConfig(shopSettings);
+  const deliveryPolicy = buildDeliveryPolicyText(lang, deliveryConfig, {
+    radiusKm: f.radiusKm,
+    zoneListEn: f.zoneListEn,
+    zoneListBn: f.zoneListBn,
+  });
 
   return (
     <div className="max-w-4xl lg:max-w-5xl mx-auto px-4 py-8 sm:py-12">
@@ -50,32 +58,47 @@ export const ShippingPolicy: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:gap-5 my-3 lg:my-4">
               <div className="bg-purple-50 p-3.5 lg:p-5 rounded-2xl border border-purple-200">
                 <h3 className="font-bold text-sm lg:text-base text-purple-950 font-mono tabular-nums">
-                  {t(`Local ${f.radiusKm}km Zone · ${localFeeEn}`, `লোকাল ${toBanglaNumber(f.radiusKm)} কি.মি. · ${localFeeBn}`)}
+                  {deliveryPolicy.chattogramTitle}
                 </h3>
                 <p className="text-xs lg:text-[14.5px] lg:leading-relaxed text-purple-950/75 mt-1 lg:mt-1.5">
-                  {t(f.zoneListEn, f.zoneListBn)}
+                  {deliveryPolicy.chattogramDesc}
                 </p>
               </div>
               <div className="bg-purple-50 p-3.5 lg:p-5 rounded-2xl border border-purple-200">
                 <h3 className="font-bold text-sm lg:text-base text-purple-950 font-mono tabular-nums">
-                  {t(`Chattogram District · ৳${f.ctgFee}`, `চট্টগ্রাম জেলা · ৳${toBanglaNumber(f.ctgFee)}`)}
+                  {deliveryPolicy.dhakaTitle}
                 </h3>
                 <p className="text-xs lg:text-[14.5px] lg:leading-relaxed text-purple-950/75 mt-1 lg:mt-1.5">
-                  {t(
-                    `Fast local delivery across Chattogram district outside the ${f.radiusKm}km zone.`,
-                    `লোকাল ${toBanglaNumber(f.radiusKm)} কি.মি. জোনের বাইরে পুরো চট্টগ্রাম জেলায় দ্রুত ডেলিভারি।`
-                  )}
+                  {deliveryPolicy.dhakaDesc}
                 </p>
               </div>
               <div className="bg-purple-50 p-3.5 lg:p-5 rounded-2xl border border-purple-200">
                 <h3 className="font-bold text-sm lg:text-base text-purple-950 font-mono tabular-nums">
-                  {t(`Nationwide Courier · ৳${f.nationwideFee}`, `সারাদেশে কুরিয়ার · ৳${toBanglaNumber(f.nationwideFee)}`)}
+                  {deliveryPolicy.outsideTitle}
                 </h3>
                 <p className="text-xs lg:text-[14.5px] lg:leading-relaxed text-purple-950/75 mt-1 lg:mt-1.5">
-                  {t(
-                    'All 64 districts of Bangladesh for Shop-Fabric tailoring and Ready-Made orders.',
-                    'শপ ফ্যাব্রিক কাস্টম টেইলারিং ও রেডিমেড অর্ডারে বাংলাদেশের ৬৪ জেলায় হোম ডেলিভারি।'
-                  )}
+                  {deliveryPolicy.outsideDesc}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 lg:gap-5">
+              <div className="bg-emerald-50/70 p-3.5 lg:p-5 rounded-2xl border border-emerald-200">
+                <h3 className="font-bold text-sm lg:text-base text-emerald-950 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>{deliveryPolicy.freeDeliveryLabel}</span>
+                </h3>
+                <p className="text-xs lg:text-[14.5px] lg:leading-relaxed text-emerald-950/80 mt-1 lg:mt-1.5">
+                  {deliveryPolicy.freeDeliveryDesc}
+                </p>
+              </div>
+              <div className="bg-cream-50 p-3.5 lg:p-5 rounded-2xl border border-purple-200">
+                <h3 className="font-bold text-sm lg:text-base text-purple-950 font-mono tabular-nums">
+                  {deliveryPolicy.tailoringPickupLabel}
+                </h3>
+                <p className="text-xs lg:text-[14.5px] lg:leading-relaxed text-purple-950/75 mt-1 lg:mt-1.5">
+                  {deliveryPolicy.tailoringPickupDesc}{' '}
+                  <span className="text-purple-950/65">({t(f.zoneListEn, f.zoneListBn)})</span>
                 </p>
               </div>
             </div>
@@ -96,16 +119,13 @@ export const ShippingPolicy: React.FC = () => {
               </li>
               <li>
                 <strong>{t('Own-Fabric Doorstep Pickup:', 'নিজস্ব কাপড় পিকআপ:')}</strong>{' '}
-                {t(
-                  `Direct rider fabric & sample collection is available inside our ${f.radiusKm}km local zone (${localFeeEn}).`,
-                  `আমাদের লোকাল ${toBanglaNumber(f.radiusKm)} কি.মি. এলাকায় সরাসরি রাইডার দিয়ে কাপড় ও স্যাম্পল সংগ্রহ করা হয় (${localFeeBn})।`
-                )}
+                {deliveryPolicy.tailoringPickupDesc}
               </li>
               <li>
                 <strong>{t('Ready-Made Orders:', 'রেডিমেড অর্ডার:')}</strong>{' '}
                 {t(
-                  'Dispatched promptly for 1–2 day local delivery or 3–5 day nationwide courier.',
-                  'লোকাল ও চট্টগ্রাম জেলায় ১–২ দিনে এবং সারাদেশে ৩–৫ দিনে কুরিয়ারে ডেলিভারি করা হয়।'
+                  'Dispatched promptly for 1–2 day Chattogram local delivery, 2–3 day Dhaka delivery, or 3–5 day nationwide courier.',
+                  'চট্টগ্রামে ১–২ দিনে, ঢাকায় ২–৩ দিনে এবং সারাদেশে ৩–৫ দিনে কুরিয়ারে ডেলিভারি করা হয়।'
                 )}
               </li>
             </ul>

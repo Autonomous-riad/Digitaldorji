@@ -3,6 +3,8 @@ import { useTailor, WizardStep } from '../context/TailorContext';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { ArrowLeft, Scissors, Ruler, Truck, CheckCircle2, Home, Check } from 'lucide-react';
 import { formatBDT, toBengaliNumerals } from '../utils/currency';
+import { validateGarmentMeasurements } from '../utils/measurementConverter';
+import { toast } from 'sonner';
 
 export const MobileOrderStepBar: React.FC = () => {
   const {
@@ -12,6 +14,7 @@ export const MobileOrderStepBar: React.FC = () => {
     activeGarment,
     fabricDetails,
     measurementMethod,
+    measurements,
     referenceClothDetails,
     maxReachedWizardStep,
     wizardEntryOrigin,
@@ -84,6 +87,29 @@ export const MobileOrderStepBar: React.FC = () => {
       const currentWizard = activeStep as WizardStep;
       if (!validateWizardStep(currentWizard)) {
         return;
+      }
+      // Prevent skipping past Fit/Measurements (idx 1) from Step 1 when measurements are invalid
+      if (targetIdx > 1 && currentWizard !== 'measurements') {
+        const measCheck = validateGarmentMeasurements({
+          garment: activeGarment,
+          measurementMethod,
+          measurements,
+        });
+        if (!measCheck.valid) {
+          const firstErr = measCheck.invalidFields[0];
+          toast.error(
+            firstErr
+              ? lang === 'bn'
+                ? firstErr.errorBn
+                : firstErr.errorEn
+              : t(
+                  'Please complete valid measurements before continuing.',
+                  'পরবর্তী ধাপে যাওয়ার আগে সঠিক মাপ দিন।'
+                )
+          );
+          setActiveStep('measurements');
+          return;
+        }
       }
     }
     setActiveStep(targetStep);

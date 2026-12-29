@@ -15,6 +15,11 @@ import { evaluateAreaServiceability } from '../utils/areaAvailability';
 import { AreaUnavailableBanner } from './common/AreaUnavailableBanner';
 import { calculateDirectShopFabricAdvance } from '../utils/shopFabricAdvance';
 import {
+  getStoredMeasurementInch,
+  resolveGarmentMeasurementFields,
+  validateGarmentMeasurements,
+} from '../utils/measurementConverter';
+import {
   Wallet,
   Banknote,
   Truck,
@@ -319,7 +324,14 @@ export const CheckoutReview: React.FC = () => {
     month: 'short',
   });
 
-  const measurementFields = activeGarment.measurementFields || [];
+  const schemaFields = resolveGarmentMeasurementFields(activeGarment);
+  const measurementValidation = validateGarmentMeasurements({
+    garment: activeGarment,
+    measurementMethod,
+    measurements,
+  });
+  const hasMeasurementIssues = !measurementValidation.valid;
+
   const samplePhotosList =
     referenceClothDetails.samplePhotos && referenceClothDetails.samplePhotos.length > 0
       ? referenceClothDetails.samplePhotos
@@ -328,8 +340,37 @@ export const CheckoutReview: React.FC = () => {
       : [];
   const sampleFitPrefLabel = getFitPreferenceLabel(referenceClothDetails.fitPreference);
 
+  const notifyMeasurementValidationFailure = () => {
+    const firstErr = measurementValidation.invalidFields[0];
+    const count = measurementValidation.invalidFields.length;
+    if (firstErr) {
+      const baseMsg = lang === 'bn' ? firstErr.errorBn : firstErr.errorEn;
+      toast.error(
+        count > 1
+          ? lang === 'bn'
+            ? `ধাপ ২-এ মাপ ঠিক করুন: ${baseMsg} (আরও ${fmtNum(count - 1)}টি ত্রুটি)`
+            : `Please fix measurements in Step 2: ${baseMsg} (${count - 1} more)`
+          : lang === 'bn'
+          ? `ধাপ ২-এ মাপ ঠিক করুন: ${baseMsg}`
+          : `Please fix measurements in Step 2: ${baseMsg}`
+      );
+    } else {
+      toast.error(
+        t(
+          'Please fix your measurements in Step 2 before submitting this order.',
+          'অর্ডার কনফার্ম করার আগে ধাপ ২-এ গিয়ে মাপগুলো ঠিক করুন।'
+        )
+      );
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleAddToCart = () => {
     if (!activeGarment) return;
+    if (hasMeasurementIssues) {
+      notifyMeasurementValidationFailure();
+      return;
+    }
     const wasUpdated = Boolean(editingCartItemId);
     const res = addTailoredGarmentToCart({
       garment: activeGarment,
@@ -400,6 +441,11 @@ export const CheckoutReview: React.FC = () => {
 
   const handlePlaceOrder = async () => {
     if (isProcessing) return;
+
+    if (hasMeasurementIssues) {
+      notifyMeasurementValidationFailure();
+      return;
+    }
 
     if (hasAddressIssues) {
       toast.error(
@@ -560,6 +606,49 @@ export const CheckoutReview: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Invalid / Incomplete Measurement Validation Banner */}
+      {hasMeasurementIssues && (
+        <div
+          role="alert"
+          className="bg-[#FEF2F2] border border-[#FECACA] rounded-lg px-2.5 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-xs"
+        >
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-[#B91C1C] shrink-0 mt-0.5" />
+            <div className="text-[11px] sm:text-xs min-w-0 leading-snug">
+              <p className="font-bold text-[#991B1B]">
+                {t(
+                  'Measurements need correction before confirming order',
+                  'অর্ডার কনফার্ম করার আগে মাপগুলো ঠিক করা প্রয়োজন'
+                )}
+              </p>
+              <ul className="text-[#B91C1C] mt-1 space-y-0.5 list-disc list-inside">
+                {measurementValidation.invalidFields.slice(0, 4).map((item) => (
+                  <li key={item.field.key} className="font-medium">
+                    {lang === 'bn' ? item.errorBn : item.errorEn}
+                  </li>
+                ))}
+                {measurementValidation.invalidFields.length > 4 && (
+                  <li className="font-semibold">
+                    {t(
+                      `And ${measurementValidation.invalidFields.length - 4} more measurement field(s)`,
+                      `এবং আরও ${fmtNum(measurementValidation.invalidFields.length - 4)}টি মাপে ত্রুটি রয়েছে`
+                    )}
+                  </li>
+                )}
+              </ul>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleJumpToStep('measurements')}
+            className="px-2.5 py-1.5 bg-[#B91C1C] hover:bg-[#991B1B] text-white rounded-md text-xs font-bold flex items-center justify-center gap-1 shrink-0 cursor-pointer transition-colors whitespace-nowrap leading-tight"
+          >
+            <span>{t('Fix Measurements in Step 2', 'ধাপ ২-এ মাপ ঠিক করুন')}</span>
+            <ArrowRight className="w-3 h-3" />
+          </button>
+        </div>
+      )}
 
       {/* Incomplete Address Validation Warning Banner */}
       {hasAddressIssues && (
@@ -982,22 +1071,22 @@ export const CheckoutReview: React.FC = () => {
                 </div>
 
                 {/* Mobile Foldable Toggle for Detailed Measurements */}
-                {measurementFields.length > 0 && (
+                {schemaFields.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setShowAllMeasurements((prev) => !prev)}
-                    aria-expanded={showAllMeasurements}
+                    aria-expanded={showAllMeasurements || hasMeasurementIssues}
                     className="sm:hidden w-full px-2.5 py-1 bg-[#F6F4EF] hover:bg-[#EFECE6] rounded-md border border-[#DCE0E6] text-[11px] font-bold text-[#2C3A52] flex items-center justify-between transition-colors cursor-pointer leading-tight"
                   >
                     <span>
-                      {showAllMeasurements
+                      {showAllMeasurements || hasMeasurementIssues
                         ? t('Hide detailed measurements', 'বিস্তারিত মাপ লুকান')
                         : t(
-                            `View detailed measurements (${measurementFields.length})`,
-                            `বিস্তারিত মাপ দেখুন (${fmtNum(measurementFields.length)}টি মাপ)`
+                            `View detailed measurements (${schemaFields.length})`,
+                            `বিস্তারিত মাপ দেখুন (${fmtNum(schemaFields.length)}টি মাপ)`
                           )}
                     </span>
-                    {showAllMeasurements ? (
+                    {showAllMeasurements || hasMeasurementIssues ? (
                       <ChevronUp className="w-3.5 h-3.5 shrink-0" />
                     ) : (
                       <ChevronDown className="w-3.5 h-3.5 shrink-0" />
@@ -1007,18 +1096,43 @@ export const CheckoutReview: React.FC = () => {
 
                 <div
                   className={`grid-cols-2 sm:grid-cols-4 gap-1.5 text-xs ${
-                    showAllMeasurements ? 'grid' : 'hidden sm:grid'
+                    showAllMeasurements || hasMeasurementIssues ? 'grid' : 'hidden sm:grid'
                   }`}
                 >
-                  {measurementFields.map((f) => {
-                    const fieldKey = f.key || f.id;
-                    const value = measurements[fieldKey] ?? measurements[f.id] ?? f.defaultInch;
+                  {schemaFields.map((f) => {
+                    const storedVal = getStoredMeasurementInch(measurements, f);
+                    const fieldErr = measurementValidation.errors[f.key];
+                    const isInvalid = Boolean(fieldErr && !fieldErr.valid);
                     return (
-                      <div key={fieldKey} className="px-2 py-1 bg-[#F6F4EF] rounded-md border border-[#DCE0E6]">
-                        <span className="text-[#5C6677] block text-[11px] truncate leading-tight">{t(f.nameEn, f.nameBn)}</span>
-                        <span className="font-bold text-[#1E2530] text-xs font-mono tabular-nums leading-tight">
-                          {fmtNum(value)}"
+                      <div
+                        key={f.key}
+                        className={`px-2 py-1 rounded-md border ${
+                          isInvalid
+                            ? 'bg-[#FEF2F2] border-[#FECACA]'
+                            : 'bg-[#F6F4EF] border-[#DCE0E6]'
+                        }`}
+                      >
+                        <span
+                          className={`block text-[11px] truncate leading-tight ${
+                            isInvalid ? 'text-[#991B1B] font-semibold' : 'text-[#5C6677]'
+                          }`}
+                        >
+                          {t(f.label_en, f.label_bn)}
                         </span>
+                        <span
+                          className={`font-bold text-xs font-mono tabular-nums leading-tight ${
+                            isInvalid ? 'text-[#B91C1C]' : 'text-[#1E2530]'
+                          }`}
+                        >
+                          {storedVal !== undefined && Number.isFinite(storedVal)
+                            ? `${fmtNum(storedVal)}"`
+                            : t('Missing', 'নেই')}
+                        </span>
+                        {isInvalid && (
+                          <span className="block text-[10px] text-[#B91C1C] font-medium leading-tight mt-0.5">
+                            {lang === 'bn' ? fieldErr.errorBn : fieldErr.errorEn}
+                          </span>
+                        )}
                       </div>
                     );
                   })}

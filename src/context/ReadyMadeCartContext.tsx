@@ -224,6 +224,15 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   ) => {
     const itemsSubtotal = subtotal + customizationSubtotal;
+    const orderType =
+      hasReadyMadeItems && hasTailoredItems
+        ? 'mixed'
+        : hasOwnFabricOrSampleInCart
+        ? 'tailoring_own_fabric'
+        : hasTailoredItems
+        ? 'tailoring_shop_fabric'
+        : 'ready_made';
+
     const resolved = resolveDeliveryPricing({
       district,
       thana: locationDetails?.thana,
@@ -235,25 +244,12 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       customerLat: locationDetails?.customerLat,
       customerLng: locationDetails?.customerLng,
       orderSubtotal: itemsSubtotal,
+      orderType,
+      needsTailoringPickup: hasOwnFabricOrSampleInCart,
       settings: shopSettings,
     });
 
-    let fee = resolved.fee;
-    if (
-      !resolved.waivedByFreeMin &&
-      isLocalZone === true &&
-      !resolved.isInsideLocalZone &&
-      typeof locationDetails?.customerLat !== 'number'
-    ) {
-      const freeMin = shopSettings.freePickupMinAmount;
-      const baseLocal = resolved.localFee;
-      fee =
-        baseLocal > 0 && typeof freeMin === 'number' && freeMin >= 0 && itemsSubtotal >= freeMin
-          ? 0
-          : baseLocal;
-    }
-
-    return fee;
+    return resolved.fee;
   };
 
   const getGrandTotal = (
@@ -338,7 +334,13 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
         department === 'accessories'
           ? '/images/accessories/wallet.jpg'
           : '/images/ready-made/panjabi-front.jpg';
+      const variantImg =
+        variant.image_url ||
+        (variant.image_id
+          ? product.images?.find(i => i.id === variant.image_id)?.image_url
+          : undefined);
       const primaryImg =
+        variantImg ||
         product.images?.find(i => i.is_primary)?.image_url ||
         product.primary_image ||
         fallbackImg;

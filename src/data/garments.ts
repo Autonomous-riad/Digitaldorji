@@ -787,7 +787,7 @@ export const GARMENTS_DATA: GarmentItem[] = [
     standardDays: 3,
     recommendedFabricGaz: 2.0,
     popular: true,
-    image: '/images/ready-made/kids-wear-detail.jpg',
+    image: '/images/garments/kids-festive-frock.jpg',
     descriptionEn: 'Twirly custom-fitted festive frock or salwar kamiz for girls with breathable cotton lining and concealed back zipper.',
     descriptionBn: 'মেয়ে শিশুদের জন্য সুতি লাইনিং ও আরামদায়ক ব্যাক জিপার সহ উৎসবের কাস্টম ফ্রক বা সালোয়ার কামিজ।',
     measurement_schema: {

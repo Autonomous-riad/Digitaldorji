@@ -65,7 +65,11 @@ export const ItemCard: React.FC<ItemCardProps> = React.memo((props) => {
           alt={
             isGarment
               ? `${t(item.nameEn, item.nameBn)} - ${tr(lang, 'card.bespokeTailoringSuffix')}`
-              : `${t(item.nameEn, item.nameBn)} - ${
+              : `${t(item.nameEn, item.nameBn)}${
+                  fabric?.colorName
+                    ? ` (${t(fabric.colorName, fabric.colorNameBn || fabric.colorName)})`
+                    : ''
+                } - ${
                   translateFabricDescriptor(fabric?.materialComposition, lang) ||
                   tr(lang, 'card.fabricSwatchSuffix')
                 }`

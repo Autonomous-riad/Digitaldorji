@@ -115,7 +115,7 @@ export const INITIAL_CATEGORIES: ReadyMadeCategory[] = [
     name_bn: 'হিজাব / ওড়না',
     description_en: 'Featherlight Swiss chiffon georgette hijabs and festive embroidered dupattas with rolled-hem edges.',
     description_bn: 'নরম সুইস শিফন জর্জেট হিজাব ও পার্টি কাজের চমৎকার ওড়না।',
-    image_url: '/images/ready-made/hijab-dupatta-front.jpg',
+    image_url: '/images/fabrics/chiffon-georgette.jpg',
     product_count: 1
   },
   {
@@ -787,115 +787,104 @@ export const INITIAL_PRODUCTS: ReadyMadeProduct[] = [
 
 export const INITIAL_PRODUCT_IMAGES: ProductImage[] = [
   // Panjabi
-  { id: 'img-pan-01', product_id: 'prod-panjabi-01', image_url: '/images/ready-made/panjabi-front.jpg', alt_en: 'Royal Egyptian Cotton Embroidered Panjabi - Front View', alt_bn: 'রয়েল মিশরীয় কটন পাঞ্জাবি - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-pan-02', product_id: 'prod-panjabi-01', image_url: '/images/ready-made/panjabi-detail.jpg', alt_en: 'Panjabi Placket & Collar Embroidery Detail', alt_bn: 'পাঞ্জাবির কলার ও বুকের এমব্রয়ডারি নকশা', sort_order: 2, is_primary: false },
+  { id: 'img-pan-01', product_id: 'prod-panjabi-01', color: 'Royal White', image_url: '/images/ready-made/panjabi-front.jpg', alt_en: 'Royal White Egyptian Cotton Embroidered Panjabi - Front Flat-Lay', alt_bn: 'রয়েল হোয়াইট মিশরীয় কটন এমব্রয়ডারি করা পাঞ্জাবি - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
 
   // Three-Piece
-  { id: 'img-tp-01', product_id: 'prod-threepiece-02', image_url: '/images/ready-made/three-piece-front.jpg', alt_en: 'Festive Chiffon Embroidered Three-Piece Suit - Front View', alt_bn: 'ফ্যাস্টিভ শিফন কারুকাজ থ্রি-পিস স্যুট - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-tp-02', product_id: 'prod-threepiece-02', image_url: '/images/ready-made/three-piece-detail.jpg', alt_en: 'Three-Piece Dupatta & Resham Work Detail', alt_bn: 'থ্রি-পিসের ওড়না ও রেশম কাজের ক্লোজআপ', sort_order: 2, is_primary: false },
+  { id: 'img-tp-01', product_id: 'prod-threepiece-02', color: 'Mint Pastel Green', image_url: '/images/ready-made/three-piece-front.jpg', alt_en: 'Green Embroidered Festive Chiffon Three-Piece Suit with Matching Dupatta', alt_bn: 'সোনালী কাজ করা সবুজ শিফন থ্রি-পিস স্যুট ও ম্যাচিং ওড়না', sort_order: 1, is_primary: true },
 
   // Kurti
-  { id: 'img-kur-01', product_id: 'prod-kurti-03', image_url: '/images/ready-made/kurti-front.jpg', alt_en: 'Artisan Handloom Khadi Flared Kurti - Front View', alt_bn: 'ঐতিহ্যবাহী তাঁতের খাদি কুর্তি - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-kur-02', product_id: 'prod-kurti-03', image_url: '/images/ready-made/kurti-detail.jpg', alt_en: 'Khadi Weave & Button Detail', alt_bn: 'খাদি সুতার বুনন ও বোতামের বিস্তারিত দৃশ্য', sort_order: 2, is_primary: false },
+  { id: 'img-kur-01', product_id: 'prod-kurti-03', color: 'Earthen Beige', image_url: '/images/ready-made/kurti-front.jpg', alt_en: 'Artisan Handloom Khadi Flared Kurti with Wooden Buttons', alt_bn: 'কাঠের বোতাম সহ ঐতিহ্যবাহী তাঁতের খাদি ফ্লেয়ার্ড কুর্তি', sort_order: 1, is_primary: true },
 
   // Blouse
-  { id: 'img-blo-01', product_id: 'prod-blouse-04', image_url: '/images/ready-made/saree-blouse-front.jpg', alt_en: 'Raw Silk Designer Saree Blouse - Front View', alt_bn: 'র সিল্ক ডিজাইনার ব্লাউজ - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-blo-02', product_id: 'prod-blouse-04', image_url: '/images/ready-made/saree-blouse-back.jpg', alt_en: 'Designer Back Neckline & Dori Latkan Detail', alt_bn: 'ডিজাইনার ব্যাক নেক ও ডোরি লটকন ক্লোজআপ', sort_order: 2, is_primary: false },
+  { id: 'img-blo-01', product_id: 'prod-blouse-04', color: 'Crimson Red', image_url: '/images/ready-made/saree-blouse-front.jpg', alt_en: 'Crimson Red & Gold Embroidered Raw Silk Designer Saree Blouse', alt_bn: 'লাল ও সোনালী জরির কাজ করা র সিল্ক ডিজাইনার শাড়ির ব্লাউজ', sort_order: 1, is_primary: true },
 
-  // Formal Shirt
-  { id: 'img-fsh-01', product_id: 'prod-formalshirt-05', image_url: '/images/ready-made/formal-shirt-front.jpg', alt_en: 'Executive Oxford Twill Formal Shirt - Front View', alt_bn: 'এক্সিকিউটিভ অক্সফোর্ড ফরমাল শার্ট - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-fsh-02', product_id: 'prod-formalshirt-05', image_url: '/images/ready-made/formal-shirt-detail.jpg', alt_en: 'Collar & French Cuff Twill Fabric Detail', alt_bn: 'কলার ও কাফের টুইল ফেব্রিক ক্লোজআপ', sort_order: 2, is_primary: false },
+  // Formal Shirt (Chalk White + Sky Blue Twill)
+  { id: 'img-fsh-02', product_id: 'prod-formalshirt-05', color: 'Chalk White', image_url: '/images/ready-made/formal-shirt-detail.jpg', alt_en: 'Executive Oxford Twill Formal Shirt - Chalk White', alt_bn: 'এক্সিকিউটিভ অক্সফোর্ড টুইল ফরমাল শার্ট - চক হোয়াইট', sort_order: 1, is_primary: true },
+  { id: 'img-fsh-01', product_id: 'prod-formalshirt-05', color: 'Sky Blue Twill', image_url: '/images/ready-made/formal-shirt-front.jpg', alt_en: 'Executive Oxford Twill Formal Shirt - Sky Blue Twill', alt_bn: 'এক্সিকিউটিভ অক্সফোর্ড টুইল ফরমাল শার্ট - স্কাই ব্লু টুইল', sort_order: 2, is_primary: false },
 
   // Casual Shirt
-  { id: 'img-csh-01', product_id: 'prod-casualshirt-06', image_url: '/images/ready-made/casual-shirt-front.jpg', alt_en: 'Japanese Indigo Chambray Casual Shirt - Front View', alt_bn: 'জাপানিজ চাম্ব্রে ক্যাজুয়াল শার্ট - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-csh-02', product_id: 'prod-casualshirt-06', image_url: '/images/ready-made/casual-shirt-detail.jpg', alt_en: 'Indigo Chambray Texture & Pocket Detail', alt_bn: 'ইন্ডিগো চাম্ব্রে টেক্সচার ও পকেট বিস্তারিত', sort_order: 2, is_primary: false },
+  { id: 'img-csh-01', product_id: 'prod-casualshirt-06', color: 'Washed Indigo', image_url: '/images/ready-made/casual-shirt-front.jpg', alt_en: 'Washed Indigo Japanese Chambray Button-Down Casual Shirt', alt_bn: 'ওয়াশড ইন্ডিগো জাপানিজ চাম্ব্রে ক্যাজুয়াল বাটন-ডাউন শার্ট', sort_order: 1, is_primary: true },
 
   // Formal Trousers
-  { id: 'img-ftr-01', product_id: 'prod-trousers-07', image_url: '/images/ready-made/formal-pant-front.jpg', alt_en: 'Super 120s Poly-Wool Formal Trousers - Front View', alt_bn: 'সুপার ১২০ ফরমাল ট্রাউজার্স - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-ftr-02', product_id: 'prod-trousers-07', image_url: '/images/ready-made/formal-pant-detail.jpg', alt_en: 'Waistband & Crease Finish Detail', alt_bn: 'কোমর ও নিখুঁত ক্রিজের ক্লোজআপ', sort_order: 2, is_primary: false },
+  { id: 'img-ftr-01', product_id: 'prod-trousers-07', color: 'Charcoal Slate', image_url: '/images/ready-made/formal-pant-front.jpg', alt_en: 'Charcoal Slate Super 120s Poly-Wool Formal Trousers', alt_bn: 'চারকোল স্লেট সুপার ১২০ পলি-উল ফরমাল ট্রাউজার্স', sort_order: 1, is_primary: true },
 
   // Pajama
-  { id: 'img-paj-01', product_id: 'prod-pajama-08', image_url: '/images/ready-made/pajama-front.jpg', alt_en: 'Classic Cotton Aligarhi Cut Pajama - Front View', alt_bn: 'ক্লাসিক কটন আলিগড় কাট পায়জামা - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-paj-02', product_id: 'prod-pajama-08', image_url: '/images/ready-made/pajama-detail.jpg', alt_en: 'Drawstring & Ankle Hem Detail', alt_bn: 'ড্র-স্ট্রিং ও গোড়ালির হেম বিস্তারিত', sort_order: 2, is_primary: false },
+  { id: 'img-paj-01', product_id: 'prod-pajama-08', color: 'Pure White', image_url: '/images/ready-made/pajama-front.jpg', alt_en: 'Pure White Classic Cotton Aligarhi Cut Drawstring Pajama', alt_bn: 'সাদা ক্লাসিক কটন আলিগড় কাট ড্র-স্ট্রিং পায়জামা', sort_order: 1, is_primary: true },
 
   // Waistcoat
-  { id: 'img-wst-01', product_id: 'prod-waistcoat-09', image_url: '/images/ready-made/waistcoat-front.jpg', alt_en: 'Jamdani Zari Jacquard Nehru Waistcoat - Front View', alt_bn: 'জামদানি জরি জ্যাকার্ড নেহেরু ওয়েস্টকোট - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-wst-02', product_id: 'prod-waistcoat-09', image_url: '/images/ready-made/waistcoat-detail.jpg', alt_en: 'Mandarin Collar & Gold Motif Detail', alt_bn: 'মান্দারিন কলার ও সোনালী জরির মোটিফ', sort_order: 2, is_primary: false },
+  { id: 'img-wst-01', product_id: 'prod-waistcoat-09', color: 'Navy & Gold', image_url: '/images/ready-made/waistcoat-front.jpg', alt_en: 'Navy & Gold Jamdani Zari Jacquard Nehru Waistcoat', alt_bn: 'নেভি ও সোনালী জামদানি জরি জ্যাকার্ড নেহেরু ওয়েস্টকোট', sort_order: 1, is_primary: true },
 
   // Saree
-  { id: 'img-sar-01', product_id: 'prod-saree-10', image_url: '/images/ready-made/saree-front.jpg', alt_en: 'Traditional Dhakai Jamdani Saree - Pallu Drape', alt_bn: 'ঢাকাই জামদানি শাড়ি - আঁচল ও জমিনের দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-sar-02', product_id: 'prod-saree-10', image_url: '/images/ready-made/saree-detail.jpg', alt_en: 'Handwoven Floral Jaal & Zari Border Detail', alt_bn: 'হাতে বোনা ফুলের জাল ও জরির পাড়ের ক্লোজআপ', sort_order: 2, is_primary: false },
+  { id: 'img-sar-01', product_id: 'prod-saree-10', color: 'Off-White & Gold', image_url: '/images/ready-made/saree-front.jpg', alt_en: 'Traditional Handwoven Dhakai Jamdani Saree with Gold Zari Pallu', alt_bn: 'সোনালী জরির আঁচল সহ ঐতিহ্যবাহী হাতে বোনা ঢাকাই জামদানি শাড়ি', sort_order: 1, is_primary: true },
 
   // Hijab
-  { id: 'img-hij-01', product_id: 'prod-hijab-11', image_url: '/images/ready-made/hijab-dupatta-front.jpg', alt_en: 'Premium Swiss Chiffon Georgette Hijab - Drape View', alt_bn: 'সুইস শিফন জর্জেট হিজাব - ড্রাপিং দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-hij-02', product_id: 'prod-hijab-11', image_url: '/images/ready-made/hijab-dupatta-detail.jpg', alt_en: 'Georgette Texture & Hemmed Finish Detail', alt_bn: 'জর্জেট টেক্সচার ও সুক্ষ্ম হেম ফিনিশিং', sort_order: 2, is_primary: false },
+  { id: 'img-hij-01', product_id: 'prod-hijab-11', color: 'Dusty Sage', image_url: '/images/fabrics/chiffon-georgette.jpg', alt_en: 'Dusty Sage Premium Swiss Chiffon Georgette Hijab Drape', alt_bn: 'ডাস্টি সেজ প্রিমিয়াম সুইস শিফন জর্জেট হিজাব', sort_order: 1, is_primary: true },
 
   // Kids Wear
-  { id: 'img-kid-01', product_id: 'prod-kidswear-12', image_url: '/images/ready-made/kids-wear-front.jpg', alt_en: 'Little Nawab Embroidered Kurta Set - Front View', alt_bn: 'লিটল নবাব এমব্রয়ডারি করা পাঞ্জাবি সেট - সম্মুখ দৃশ্য', sort_order: 1, is_primary: true },
-  { id: 'img-kid-02', product_id: 'prod-kidswear-12', image_url: '/images/ready-made/kids-wear-detail.jpg', alt_en: 'Kids Soft Placket & Fabric Detail', alt_bn: 'ছোটদের সফট প্ল্যাকেট ও সুতি কাপড়ের ক্লোজআপ', sort_order: 2, is_primary: false }
+  { id: 'img-kid-01', product_id: 'prod-kidswear-12', color: 'Royal Blue & Cream', image_url: '/images/ready-made/kids-wear-front.jpg', alt_en: 'Royal Blue & Cream Little Nawab Embroidered Kids Kurta-Pajama Set', alt_bn: 'রয়্যাল ব্লু ও ক্রিম লিটল নবাব এমব্রয়ডারি করা ছোটদের পাঞ্জাবি-পায়জামা সেট', sort_order: 1, is_primary: true }
 ];
 
 export const INITIAL_PRODUCT_VARIANTS: ProductVariant[] = [
   // Panjabi Variants
-  { id: 'var-pan-01', product_id: 'prod-panjabi-01', sku: 'PAN-WHT-38', size: 'S (38)', color: 'Royal White', color_code: '#FFFFFF', price_adjustment: 0, stock_quantity: 14, reserved_quantity: 0, low_stock_threshold: 4, active: true },
-  { id: 'var-pan-02', product_id: 'prod-panjabi-01', sku: 'PAN-WHT-40', size: 'M (40)', color: 'Royal White', color_code: '#FFFFFF', price_adjustment: 0, stock_quantity: 22, reserved_quantity: 0, low_stock_threshold: 5, active: true },
-  { id: 'var-pan-03', product_id: 'prod-panjabi-01', sku: 'PAN-WHT-42', size: 'L (42)', color: 'Royal White', color_code: '#FFFFFF', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 5, active: true },
-  { id: 'var-pan-04', product_id: 'prod-panjabi-01', sku: 'PAN-WHT-44', size: 'XL (44)', color: 'Royal White', color_code: '#FFFFFF', price_adjustment: 100, stock_quantity: 8, reserved_quantity: 0, low_stock_threshold: 3, active: true },
+  { id: 'var-pan-01', product_id: 'prod-panjabi-01', sku: 'PAN-WHT-38', size: 'S (38)', color: 'Royal White', color_code: '#FFFFFF', price_adjustment: 0, stock_quantity: 14, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-pan-01', image_url: '/images/ready-made/panjabi-front.jpg', active: true },
+  { id: 'var-pan-02', product_id: 'prod-panjabi-01', sku: 'PAN-WHT-40', size: 'M (40)', color: 'Royal White', color_code: '#FFFFFF', price_adjustment: 0, stock_quantity: 22, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-pan-01', image_url: '/images/ready-made/panjabi-front.jpg', active: true },
+  { id: 'var-pan-03', product_id: 'prod-panjabi-01', sku: 'PAN-WHT-42', size: 'L (42)', color: 'Royal White', color_code: '#FFFFFF', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-pan-01', image_url: '/images/ready-made/panjabi-front.jpg', active: true },
+  { id: 'var-pan-04', product_id: 'prod-panjabi-01', sku: 'PAN-WHT-44', size: 'XL (44)', color: 'Royal White', color_code: '#FFFFFF', price_adjustment: 100, stock_quantity: 8, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-pan-01', image_url: '/images/ready-made/panjabi-front.jpg', active: true },
   { id: 'var-pan-05', product_id: 'prod-panjabi-01', sku: 'PAN-NVY-40', size: 'M (40)', color: 'Midnight Navy', color_code: '#1e293b', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 4, active: true },
   { id: 'var-pan-06', product_id: 'prod-panjabi-01', sku: 'PAN-MRN-42', size: 'L (42)', color: 'Heritage Maroon', color_code: '#881337', price_adjustment: 0, stock_quantity: 9, reserved_quantity: 0, low_stock_threshold: 3, active: true },
 
   // Three-Piece Variants
-  { id: 'var-tp-01', product_id: 'prod-threepiece-02', sku: 'TP-MNT-38', size: '38', color: 'Mint Pastel Green', color_code: '#a7f3d0', price_adjustment: 0, stock_quantity: 11, reserved_quantity: 0, low_stock_threshold: 3, active: true },
-  { id: 'var-tp-02', product_id: 'prod-threepiece-02', sku: 'TP-MNT-40', size: '40', color: 'Mint Pastel Green', color_code: '#a7f3d0', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 4, active: true },
-  { id: 'var-tp-03', product_id: 'prod-threepiece-02', sku: 'TP-MNT-42', size: '42', color: 'Mint Pastel Green', color_code: '#a7f3d0', price_adjustment: 0, stock_quantity: 7, reserved_quantity: 0, low_stock_threshold: 2, active: true },
+  { id: 'var-tp-01', product_id: 'prod-threepiece-02', sku: 'TP-MNT-38', size: '38', color: 'Mint Pastel Green', color_code: '#a7f3d0', price_adjustment: 0, stock_quantity: 11, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-tp-01', image_url: '/images/ready-made/three-piece-front.jpg', active: true },
+  { id: 'var-tp-02', product_id: 'prod-threepiece-02', sku: 'TP-MNT-40', size: '40', color: 'Mint Pastel Green', color_code: '#a7f3d0', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-tp-01', image_url: '/images/ready-made/three-piece-front.jpg', active: true },
+  { id: 'var-tp-03', product_id: 'prod-threepiece-02', sku: 'TP-MNT-42', size: '42', color: 'Mint Pastel Green', color_code: '#a7f3d0', price_adjustment: 0, stock_quantity: 7, reserved_quantity: 0, low_stock_threshold: 2, image_id: 'img-tp-01', image_url: '/images/ready-made/three-piece-front.jpg', active: true },
   { id: 'var-tp-04', product_id: 'prod-threepiece-02', sku: 'TP-ROS-38', size: '38', color: 'Dusty Rose', color_code: '#f43f5e', price_adjustment: 0, stock_quantity: 8, reserved_quantity: 0, low_stock_threshold: 3, active: true },
   { id: 'var-tp-05', product_id: 'prod-threepiece-02', sku: 'TP-ROS-40', size: '40', color: 'Dusty Rose', color_code: '#f43f5e', price_adjustment: 0, stock_quantity: 10, reserved_quantity: 0, low_stock_threshold: 3, active: true },
 
   // Kurti Variants
-  { id: 'var-kur-01', product_id: 'prod-kurti-03', sku: 'KUR-KHD-S', size: 'S (36)', color: 'Earthen Beige', color_code: '#d6c7b2', price_adjustment: 0, stock_quantity: 16, reserved_quantity: 0, low_stock_threshold: 4, active: true },
-  { id: 'var-kur-02', product_id: 'prod-kurti-03', sku: 'KUR-KHD-M', size: 'M (38)', color: 'Earthen Beige', color_code: '#d6c7b2', price_adjustment: 0, stock_quantity: 20, reserved_quantity: 0, low_stock_threshold: 5, active: true },
-  { id: 'var-kur-03', product_id: 'prod-kurti-03', sku: 'KUR-KHD-L', size: 'L (40)', color: 'Earthen Beige', color_code: '#d6c7b2', price_adjustment: 0, stock_quantity: 14, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+  { id: 'var-kur-01', product_id: 'prod-kurti-03', sku: 'KUR-KHD-S', size: 'S (36)', color: 'Earthen Beige', color_code: '#d6c7b2', price_adjustment: 0, stock_quantity: 16, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-kur-01', image_url: '/images/ready-made/kurti-front.jpg', active: true },
+  { id: 'var-kur-02', product_id: 'prod-kurti-03', sku: 'KUR-KHD-M', size: 'M (38)', color: 'Earthen Beige', color_code: '#d6c7b2', price_adjustment: 0, stock_quantity: 20, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-kur-01', image_url: '/images/ready-made/kurti-front.jpg', active: true },
+  { id: 'var-kur-03', product_id: 'prod-kurti-03', sku: 'KUR-KHD-L', size: 'L (40)', color: 'Earthen Beige', color_code: '#d6c7b2', price_adjustment: 0, stock_quantity: 14, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-kur-01', image_url: '/images/ready-made/kurti-front.jpg', active: true },
 
   // Blouse Variants
-  { id: 'var-blo-01', product_id: 'prod-blouse-04', sku: 'BLO-RED-34', size: '34', color: 'Crimson Red', color_code: '#b91c1c', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, active: true },
-  { id: 'var-blo-02', product_id: 'prod-blouse-04', sku: 'BLO-RED-36', size: '36', color: 'Crimson Red', color_code: '#b91c1c', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 4, active: true },
-  { id: 'var-blo-03', product_id: 'prod-blouse-04', sku: 'BLO-RED-38', size: '38', color: 'Crimson Red', color_code: '#b91c1c', price_adjustment: 0, stock_quantity: 10, reserved_quantity: 0, low_stock_threshold: 3, active: true },
+  { id: 'var-blo-01', product_id: 'prod-blouse-04', sku: 'BLO-RED-34', size: '34', color: 'Crimson Red', color_code: '#b91c1c', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-blo-01', image_url: '/images/ready-made/saree-blouse-front.jpg', active: true },
+  { id: 'var-blo-02', product_id: 'prod-blouse-04', sku: 'BLO-RED-36', size: '36', color: 'Crimson Red', color_code: '#b91c1c', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-blo-01', image_url: '/images/ready-made/saree-blouse-front.jpg', active: true },
+  { id: 'var-blo-03', product_id: 'prod-blouse-04', sku: 'BLO-RED-38', size: '38', color: 'Crimson Red', color_code: '#b91c1c', price_adjustment: 0, stock_quantity: 10, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-blo-01', image_url: '/images/ready-made/saree-blouse-front.jpg', active: true },
   { id: 'var-blo-04', product_id: 'prod-blouse-04', sku: 'BLO-GLD-36', size: '36', color: 'Antique Gold', color_code: '#ca8a04', price_adjustment: 100, stock_quantity: 14, reserved_quantity: 0, low_stock_threshold: 4, active: true },
 
   // Formal Shirt Variants
-  { id: 'var-fsh-01', product_id: 'prod-formalshirt-05', sku: 'FSH-WHT-39', size: '38 (S)', color: 'Chalk White', color_code: '#f8fafc', price_adjustment: 0, stock_quantity: 25, reserved_quantity: 0, low_stock_threshold: 5, active: true },
-  { id: 'var-fsh-02', product_id: 'prod-formalshirt-05', sku: 'FSH-WHT-40', size: '40 (M)', color: 'Chalk White', color_code: '#f8fafc', price_adjustment: 0, stock_quantity: 32, reserved_quantity: 0, low_stock_threshold: 6, active: true },
-  { id: 'var-fsh-03', product_id: 'prod-formalshirt-05', sku: 'FSH-WHT-42', size: '42 (L)', color: 'Chalk White', color_code: '#f8fafc', price_adjustment: 0, stock_quantity: 28, reserved_quantity: 0, low_stock_threshold: 5, active: true },
-  { id: 'var-fsh-04', product_id: 'prod-formalshirt-05', sku: 'FSH-BLU-40', size: '40 (M)', color: 'Sky Blue Twill', color_code: '#bae6fd', price_adjustment: 0, stock_quantity: 19, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+  { id: 'var-fsh-01', product_id: 'prod-formalshirt-05', sku: 'FSH-WHT-39', size: '38 (S)', color: 'Chalk White', color_code: '#f8fafc', price_adjustment: 0, stock_quantity: 25, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-fsh-02', image_url: '/images/ready-made/formal-shirt-detail.jpg', active: true },
+  { id: 'var-fsh-02', product_id: 'prod-formalshirt-05', sku: 'FSH-WHT-40', size: '40 (M)', color: 'Chalk White', color_code: '#f8fafc', price_adjustment: 0, stock_quantity: 32, reserved_quantity: 0, low_stock_threshold: 6, image_id: 'img-fsh-02', image_url: '/images/ready-made/formal-shirt-detail.jpg', active: true },
+  { id: 'var-fsh-03', product_id: 'prod-formalshirt-05', sku: 'FSH-WHT-42', size: '42 (L)', color: 'Chalk White', color_code: '#f8fafc', price_adjustment: 0, stock_quantity: 28, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-fsh-02', image_url: '/images/ready-made/formal-shirt-detail.jpg', active: true },
+  { id: 'var-fsh-04', product_id: 'prod-formalshirt-05', sku: 'FSH-BLU-40', size: '40 (M)', color: 'Sky Blue Twill', color_code: '#bae6fd', price_adjustment: 0, stock_quantity: 19, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-fsh-01', image_url: '/images/ready-made/formal-shirt-front.jpg', active: true },
 
   // Casual Shirt Variants
-  { id: 'var-csh-01', product_id: 'prod-casualshirt-06', sku: 'CSH-CHM-M', size: 'M (39-40)', color: 'Washed Indigo', color_code: '#3b82f6', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 3, active: true },
-  { id: 'var-csh-02', product_id: 'prod-casualshirt-06', sku: 'CSH-CHM-L', size: 'L (41-42)', color: 'Washed Indigo', color_code: '#3b82f6', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+  { id: 'var-csh-01', product_id: 'prod-casualshirt-06', sku: 'CSH-CHM-M', size: 'M (39-40)', color: 'Washed Indigo', color_code: '#3b82f6', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-csh-01', image_url: '/images/ready-made/casual-shirt-front.jpg', active: true },
+  { id: 'var-csh-02', product_id: 'prod-casualshirt-06', sku: 'CSH-CHM-L', size: 'L (41-42)', color: 'Washed Indigo', color_code: '#3b82f6', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-csh-01', image_url: '/images/ready-made/casual-shirt-front.jpg', active: true },
 
   // Formal Trousers Variants
-  { id: 'var-ftr-01', product_id: 'prod-trousers-07', sku: 'FTR-CHR-32', size: '32', color: 'Charcoal Slate', color_code: '#334155', price_adjustment: 0, stock_quantity: 16, reserved_quantity: 0, low_stock_threshold: 4, active: true },
-  { id: 'var-ftr-02', product_id: 'prod-trousers-07', sku: 'FTR-CHR-34', size: '34', color: 'Charcoal Slate', color_code: '#334155', price_adjustment: 0, stock_quantity: 21, reserved_quantity: 0, low_stock_threshold: 5, active: true },
+  { id: 'var-ftr-01', product_id: 'prod-trousers-07', sku: 'FTR-CHR-32', size: '32', color: 'Charcoal Slate', color_code: '#334155', price_adjustment: 0, stock_quantity: 16, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-ftr-01', image_url: '/images/ready-made/formal-pant-front.jpg', active: true },
+  { id: 'var-ftr-02', product_id: 'prod-trousers-07', sku: 'FTR-CHR-34', size: '34', color: 'Charcoal Slate', color_code: '#334155', price_adjustment: 0, stock_quantity: 21, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-ftr-01', image_url: '/images/ready-made/formal-pant-front.jpg', active: true },
   { id: 'var-ftr-03', product_id: 'prod-trousers-07', sku: 'FTR-BLK-32', size: '32', color: 'Onyx Black', color_code: '#0f172a', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 4, active: true },
 
   // Pajama Variants
-  { id: 'var-paj-01', product_id: 'prod-pajama-08', sku: 'PAJ-WHT-M', size: 'M (38-40)', color: 'Pure White', color_code: '#ffffff', price_adjustment: 0, stock_quantity: 30, reserved_quantity: 0, low_stock_threshold: 6, active: true },
-  { id: 'var-paj-02', product_id: 'prod-pajama-08', sku: 'PAJ-WHT-L', size: 'L (41-42)', color: 'Pure White', color_code: '#ffffff', price_adjustment: 0, stock_quantity: 26, reserved_quantity: 0, low_stock_threshold: 5, active: true },
+  { id: 'var-paj-01', product_id: 'prod-pajama-08', sku: 'PAJ-WHT-M', size: 'M (38-40)', color: 'Pure White', color_code: '#ffffff', price_adjustment: 0, stock_quantity: 30, reserved_quantity: 0, low_stock_threshold: 6, image_id: 'img-paj-01', image_url: '/images/ready-made/pajama-front.jpg', active: true },
+  { id: 'var-paj-02', product_id: 'prod-pajama-08', sku: 'PAJ-WHT-L', size: 'L (41-42)', color: 'Pure White', color_code: '#ffffff', price_adjustment: 0, stock_quantity: 26, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-paj-01', image_url: '/images/ready-made/pajama-front.jpg', active: true },
 
   // Waistcoat Variants
-  { id: 'var-wst-01', product_id: 'prod-waistcoat-09', sku: 'WST-NVY-40', size: '40 (M)', color: 'Navy & Gold', color_code: '#1e3a8a', price_adjustment: 0, stock_quantity: 10, reserved_quantity: 0, low_stock_threshold: 3, active: true },
-  { id: 'var-wst-02', product_id: 'prod-waistcoat-09', sku: 'WST-NVY-42', size: '42 (L)', color: 'Navy & Gold', color_code: '#1e3a8a', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, active: true },
+  { id: 'var-wst-01', product_id: 'prod-waistcoat-09', sku: 'WST-NVY-40', size: '40 (M)', color: 'Navy & Gold', color_code: '#1e3a8a', price_adjustment: 0, stock_quantity: 10, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-wst-01', image_url: '/images/ready-made/waistcoat-front.jpg', active: true },
+  { id: 'var-wst-02', product_id: 'prod-waistcoat-09', sku: 'WST-NVY-42', size: '42 (L)', color: 'Navy & Gold', color_code: '#1e3a8a', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-wst-01', image_url: '/images/ready-made/waistcoat-front.jpg', active: true },
 
   // Saree Variants
-  { id: 'var-sar-01', product_id: 'prod-saree-10', sku: 'SAR-JAM-WHT', size: 'Standard (12 Haat)', color: 'Off-White & Gold', color_code: '#fef08a', price_adjustment: 0, stock_quantity: 6, reserved_quantity: 0, low_stock_threshold: 2, active: true },
+  { id: 'var-sar-01', product_id: 'prod-saree-10', sku: 'SAR-JAM-WHT', size: 'Standard (12 Haat)', color: 'Off-White & Gold', color_code: '#fef08a', price_adjustment: 0, stock_quantity: 6, reserved_quantity: 0, low_stock_threshold: 2, image_id: 'img-sar-01', image_url: '/images/ready-made/saree-front.jpg', active: true },
   { id: 'var-sar-02', product_id: 'prod-saree-10', sku: 'SAR-JAM-RED', size: 'Standard (12 Haat)', color: 'Bridal Crimson', color_code: '#991b1b', price_adjustment: 200, stock_quantity: 5, reserved_quantity: 0, low_stock_threshold: 2, active: true },
 
   // Hijab Variants
-  { id: 'var-hij-01', product_id: 'prod-hijab-11', sku: 'HIJ-SGE-STD', size: 'Standard Maxi', color: 'Dusty Sage', color_code: '#84cc16', price_adjustment: 0, stock_quantity: 24, reserved_quantity: 0, low_stock_threshold: 5, active: true },
+  { id: 'var-hij-01', product_id: 'prod-hijab-11', sku: 'HIJ-SGE-STD', size: 'Standard Maxi', color: 'Dusty Sage', color_code: '#84cc16', price_adjustment: 0, stock_quantity: 24, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-hij-01', image_url: '/images/fabrics/chiffon-georgette.jpg', active: true },
   { id: 'var-hij-02', product_id: 'prod-hijab-11', sku: 'HIJ-BLK-STD', size: 'Standard Maxi', color: 'Pitch Black', color_code: '#000000', price_adjustment: 0, stock_quantity: 35, reserved_quantity: 0, low_stock_threshold: 6, active: true },
 
   // Kids Wear Variants
-  { id: 'var-kid-01', product_id: 'prod-kidswear-12', sku: 'KID-BLU-45', size: '4-5 Yrs', color: 'Royal Blue & Cream', color_code: '#2563eb', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, active: true },
-  { id: 'var-kid-02', product_id: 'prod-kidswear-12', sku: 'KID-BLU-67', size: '6-7 Yrs', color: 'Royal Blue & Cream', color_code: '#2563eb', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 3, active: true }
+  { id: 'var-kid-01', product_id: 'prod-kidswear-12', sku: 'KID-BLU-45', size: '4-5 Yrs', color: 'Royal Blue & Cream', color_code: '#2563eb', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-kid-01', image_url: '/images/ready-made/kids-wear-front.jpg', active: true },
+  { id: 'var-kid-02', product_id: 'prod-kidswear-12', sku: 'KID-BLU-67', size: '6-7 Yrs', color: 'Royal Blue & Cream', color_code: '#2563eb', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-kid-01', image_url: '/images/ready-made/kids-wear-front.jpg', active: true }
 ];
 
 export const INITIAL_ACCESSORY_PRODUCTS: ReadyMadeProduct[] = [
@@ -1021,36 +1010,50 @@ export const INITIAL_ACCESSORY_IMAGES: ProductImage[] = [
   {
     id: 'img-acc-wal-01',
     product_id: 'prod-acc-wallet-01',
+    color: 'Espresso Brown',
     image_url: '/images/accessories/wallet.jpg',
-    alt_en: 'Heritage Full-Grain Leather Bifold Wallet',
-    alt_bn: 'হেরিটেজ ফুল-গ্রেইন লেদার বাইফোল্ড ওয়ালেট',
+    alt_en: 'Heritage Full-Grain Leather Bifold Wallet - Espresso Brown',
+    alt_bn: 'হেরিটেজ ফুল-গ্রেইন লেদার বাইফোল্ড ওয়ালেট - এসপ্রেসো ব্রাউন',
     sort_order: 1,
     is_primary: true
   },
   {
+    id: 'img-acc-wal-02',
+    product_id: 'prod-acc-wallet-01',
+    color: 'Onyx Black',
+    image_url: '/images/accessories/wallet-onyx-black.jpg',
+    alt_en: 'Heritage Full-Grain Leather Bifold Wallet - Onyx Black',
+    alt_bn: 'হেরিটেজ ফুল-গ্রেইন লেদার বাইফোল্ড ওয়ালেট - অনিক্স ব্ল্যাক',
+    sort_order: 2,
+    is_primary: false
+  },
+  {
     id: 'img-acc-bag-01',
     product_id: 'prod-acc-bag-02',
+    color: 'Cognac Brown',
     image_url: '/images/accessories/messenger-bag.jpg',
-    alt_en: 'Executive Leather Messenger & Laptop Bag',
-    alt_bn: 'এক্সিকিউটিভ লেদার মেসেঞ্জার ও ল্যাপটপ ব্যাগ',
+    alt_en: 'Executive Leather Messenger & Laptop Bag - Cognac Brown',
+    alt_bn: 'এক্সিকিউটিভ লেদার মেসেঞ্জার ও ল্যাপটপ ব্যাগ - কনিয়াক ব্রাউন',
     sort_order: 1,
     is_primary: true
   },
   {
     id: 'img-acc-blt-01',
     product_id: 'prod-acc-belt-03',
+    color: 'Onyx Black',
     image_url: '/images/accessories/leather-belt.jpg',
-    alt_en: 'Classic Brass-Buckle Formal Leather Belt',
-    alt_bn: 'ক্লাসিক ব্রাস-বাকল ফরমাল লেদার বেল্ট',
+    alt_en: 'Classic Brass-Buckle Formal Leather Belt - Onyx Black',
+    alt_bn: 'ক্লাসিক ব্রাস-বাকল ফরমাল লেদার বেল্ট - অনিক্স ব্ল্যাক',
     sort_order: 1,
     is_primary: true
   },
   {
     id: 'img-acc-gft-01',
     product_id: 'prod-acc-gift-04',
+    color: 'Midnight Navy & Espresso',
     image_url: '/images/accessories/gift-set.jpg',
-    alt_en: 'Signature Atelier Gentleman Gift Box',
-    alt_bn: 'সিগনেচার অ্যাটেলিয়ার জেন্টলম্যান গিফট বক্স',
+    alt_en: 'Signature Atelier Gentleman Gift Box - Midnight Navy & Espresso',
+    alt_bn: 'সিগনেচার অ্যাটেলিয়ার জেন্টলম্যান গিফট বক্স - মিডনাইট নেভি ও এসপ্রেসো',
     sort_order: 1,
     is_primary: true
   }
@@ -1058,22 +1061,22 @@ export const INITIAL_ACCESSORY_IMAGES: ProductImage[] = [
 
 export const INITIAL_ACCESSORY_VARIANTS: ProductVariant[] = [
   // Wallet Variants
-  { id: 'var-acc-wal-01', product_id: 'prod-acc-wallet-01', sku: 'ACC-WAL-ESP-STD', size: 'Standard', color: 'Espresso Brown', color_code: '#4A2C1D', price_adjustment: 0, stock_quantity: 24, reserved_quantity: 0, low_stock_threshold: 5, active: true },
-  { id: 'var-acc-wal-02', product_id: 'prod-acc-wallet-01', sku: 'ACC-WAL-BLK-STD', size: 'Standard', color: 'Onyx Black', color_code: '#18181B', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 5, active: true },
+  { id: 'var-acc-wal-01', product_id: 'prod-acc-wallet-01', sku: 'ACC-WAL-ESP-STD', size: 'Standard', color: 'Espresso Brown', color_code: '#4A2C1D', price_adjustment: 0, stock_quantity: 24, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-acc-wal-01', image_url: '/images/accessories/wallet.jpg', active: true },
+  { id: 'var-acc-wal-02', product_id: 'prod-acc-wallet-01', sku: 'ACC-WAL-BLK-STD', size: 'Standard', color: 'Onyx Black', color_code: '#18181B', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-acc-wal-02', image_url: '/images/accessories/wallet-onyx-black.jpg', active: true },
   { id: 'var-acc-wal-03', product_id: 'prod-acc-wallet-01', sku: 'ACC-WAL-TAN-STD', size: 'Standard', color: 'Cognac Tan', color_code: '#9A5B2C', price_adjustment: 0, stock_quantity: 14, reserved_quantity: 0, low_stock_threshold: 4, active: true },
 
   // Bag Variants
-  { id: 'var-acc-bag-01', product_id: 'prod-acc-bag-02', sku: 'ACC-BAG-CGN-15', size: '15" Satchel', color: 'Cognac Brown', color_code: '#8B4F28', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, active: true },
+  { id: 'var-acc-bag-01', product_id: 'prod-acc-bag-02', sku: 'ACC-BAG-CGN-15', size: '15" Satchel', color: 'Cognac Brown', color_code: '#8B4F28', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, image_id: 'img-acc-bag-01', image_url: '/images/accessories/messenger-bag.jpg', active: true },
   { id: 'var-acc-bag-02', product_id: 'prod-acc-bag-02', sku: 'ACC-BAG-BLK-15', size: '15" Satchel', color: 'Jet Black', color_code: '#141414', price_adjustment: 0, stock_quantity: 10, reserved_quantity: 0, low_stock_threshold: 3, active: true },
 
   // Belt Variants
   { id: 'var-acc-blt-01', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-ESP-3234', size: '32–34"', color: 'Dark Chestnut', color_code: '#4B281A', price_adjustment: 0, stock_quantity: 18, reserved_quantity: 0, low_stock_threshold: 4, active: true },
   { id: 'var-acc-blt-02', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-ESP-3638', size: '36–38"', color: 'Dark Chestnut', color_code: '#4B281A', price_adjustment: 0, stock_quantity: 16, reserved_quantity: 0, low_stock_threshold: 4, active: true },
-  { id: 'var-acc-blt-03', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-BLK-3234', size: '32–34"', color: 'Onyx Black', color_code: '#141414', price_adjustment: 0, stock_quantity: 20, reserved_quantity: 0, low_stock_threshold: 5, active: true },
-  { id: 'var-acc-blt-04', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-BLK-3638', size: '36–38"', color: 'Onyx Black', color_code: '#141414', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+  { id: 'var-acc-blt-03', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-BLK-3234', size: '32–34"', color: 'Onyx Black', color_code: '#141414', price_adjustment: 0, stock_quantity: 20, reserved_quantity: 0, low_stock_threshold: 5, image_id: 'img-acc-blt-01', image_url: '/images/accessories/leather-belt.jpg', active: true },
+  { id: 'var-acc-blt-04', product_id: 'prod-acc-belt-03', sku: 'ACC-BLT-BLK-3638', size: '36–38"', color: 'Onyx Black', color_code: '#141414', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-acc-blt-01', image_url: '/images/accessories/leather-belt.jpg', active: true },
 
   // Gift Set Variants
-  { id: 'var-acc-gft-01', product_id: 'prod-acc-gift-04', sku: 'ACC-GFT-NVY-STD', size: 'Gift Box', color: 'Midnight Navy & Espresso', color_code: '#1E293B', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 4, active: true },
+  { id: 'var-acc-gft-01', product_id: 'prod-acc-gift-04', sku: 'ACC-GFT-NVY-STD', size: 'Gift Box', color: 'Midnight Navy & Espresso', color_code: '#1E293B', price_adjustment: 0, stock_quantity: 15, reserved_quantity: 0, low_stock_threshold: 4, image_id: 'img-acc-gft-01', image_url: '/images/accessories/gift-set.jpg', active: true },
   { id: 'var-acc-gft-02', product_id: 'prod-acc-gift-04', sku: 'ACC-GFT-MRN-STD', size: 'Gift Box', color: 'Heritage Maroon & Black', color_code: '#6B1D2C', price_adjustment: 0, stock_quantity: 12, reserved_quantity: 0, low_stock_threshold: 3, active: true }
 ];
 

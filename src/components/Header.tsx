@@ -118,16 +118,18 @@ export const Header: React.FC<HeaderProps> = ({
 
   // Authoritative single active nav item resolution (guarantees mutual exclusion)
   const getActiveNav = (): NavTargetType | null => {
-    if (currentPath.startsWith('/accessories')) return 'accessories';
-    if (currentPath.startsWith('/ready-made')) return 'clothes';
-    if (currentPath === '/fabric-catalog' || activeStep === 'fabric_catalog') return 'fabrics';
-    if (currentPath === '/catalog' || (currentPath === '/' && activeStep === 'catalog')) return 'tailoring';
-    if (currentPath === '/track-orders' || activeStep === 'track_orders') return 'track';
-    if (currentPath === '/about') return 'about';
-    if (currentPath === '/contact') return 'contact';
-    if (currentPath === '/account') return 'account';
-    if (currentPath === '/login') return 'login';
-    if (currentPath === '/' && activeStep === 'home') return 'home';
+    const clean = currentPath.split('?')[0].split('#')[0] || '/';
+    const normalized = clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
+    if (normalized === '/accessories' || normalized.startsWith('/accessories/')) return 'accessories';
+    if (normalized === '/ready-made' || normalized.startsWith('/ready-made/')) return 'clothes';
+    if (normalized === '/fabric-catalog' || (normalized === '/' && activeStep === 'fabric_catalog')) return 'fabrics';
+    if (normalized === '/catalog' || (normalized === '/' && activeStep === 'catalog')) return 'tailoring';
+    if (normalized === '/track-orders' || normalized === '/track' || (normalized === '/' && activeStep === 'track_orders')) return 'track';
+    if (normalized === '/about') return 'about';
+    if (normalized === '/contact') return 'contact';
+    if (normalized === '/account') return 'account';
+    if (normalized === '/login') return 'login';
+    if ((normalized === '/' || normalized === '/home') && activeStep === 'home') return 'home';
     return null;
   };
 

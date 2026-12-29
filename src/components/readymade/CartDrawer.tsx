@@ -750,36 +750,64 @@ export const CartDrawer: React.FC = () => {
 
             {/* Live Totals Footer: Subtotal, Delivery Charge & Total via Shared Rule */}
             {cart.length > 0 && (() => {
+              const hasReadyMade = cart.some((item) => item.item_type !== 'tailored' && !item.tailor_details);
+              const hasTailored = cart.some((item) => item.item_type === 'tailored' || Boolean(item.tailor_details));
+              const cartNeedsPickup = cart.some((item) => {
+                const td = item.tailor_details;
+                if (!td) return false;
+                const isOwnFab =
+                  td.fabricSource === 'customer_provided' ||
+                  td.fabricSource === 'customer_own' ||
+                  (td as any).fabric_source === 'customer_provided';
+                const isSample =
+                  td.measurementMethod === 'reference_sample' &&
+                  td.referenceClothDetails?.pickupMode !== 'photo_only' &&
+                  !td.referenceClothDetails?.usePhotoAndDimensionsOnly;
+                return Boolean(isOwnFab || isSample);
+              });
+              const cartOrderType =
+                hasReadyMade && hasTailored
+                  ? 'mixed'
+                  : cartNeedsPickup
+                  ? 'tailoring_own_fabric'
+                  : hasTailored
+                  ? 'tailoring_shop_fabric'
+                  : 'ready_made';
+
               const totalsSummary = calculateCartTotalsSummary({
                 itemsSubtotal: cartSubtotal,
                 discount: couponDiscount,
+                orderType: cartOrderType,
+                needsTailoringPickup: cartNeedsPickup,
                 settings: shopSettings,
               });
 
               return (
                 <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-3">
-                  {/* Live Free-Delivery Progress / Unlocked Note */}
-                  <div
-                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold tabular-nums ${
-                      totalsSummary.isFreeDelivery
-                        ? 'bg-[#EDF7F0] border-[#B8E1C6] text-[#166534]'
-                        : 'bg-[#FCFBF8] border-[#DCE0E6] text-[#434C5E]'
-                    }`}
-                  >
-                    <Truck
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        totalsSummary.isFreeDelivery ? 'text-[#166534]' : 'text-[#2C3A52]'
+                  {/* Live Free-Delivery Progress / Unlocked Note (hidden when freeDeliveryAbove is null) */}
+                  {totalsSummary.freeDeliveryThreshold !== null && (
+                    <div
+                      className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold tabular-nums ${
+                        totalsSummary.isFreeDelivery
+                          ? 'bg-[#EDF7F0] border-[#B8E1C6] text-[#166534]'
+                          : 'bg-[#FCFBF8] border-[#DCE0E6] text-[#434C5E]'
                       }`}
-                    />
-                    <span className="leading-snug">
-                      {totalsSummary.isFreeDelivery
-                        ? tr(lang, 'cart.freeDeliveryUnlocked')
-                        : t(
-                            `Add ${formatPrice(totalsSummary.remainingForFreeDelivery)} more for FREE delivery`,
-                            `ফ্রি ডেলিভারির জন্য আরও ${formatPrice(totalsSummary.remainingForFreeDelivery)} যোগ করুন`
-                          )}
-                    </span>
-                  </div>
+                    >
+                      <Truck
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          totalsSummary.isFreeDelivery ? 'text-[#166534]' : 'text-[#2C3A52]'
+                        }`}
+                      />
+                      <span className="leading-snug">
+                        {totalsSummary.isFreeDelivery
+                          ? tr(lang, 'cart.freeDeliveryUnlocked')
+                          : t(
+                              `Add ${formatPrice(totalsSummary.remainingForFreeDelivery ?? 0)} more for FREE delivery`,
+                              `ফ্রি ডেলিভারির জন্য আরও ${formatPrice(totalsSummary.remainingForFreeDelivery ?? 0)} যোগ করুন`
+                            )}
+                      </span>
+                    </div>
+                  )}
 
                   {/* Subtotal, Delivery Charge & Total Breakdown */}
                   <div className="space-y-1.5 text-sm tabular-nums">

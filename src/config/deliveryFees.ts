@@ -1,0 +1,388 @@
+/**
+ * SINGLE SOURCE OF TRUTH — Delivery & Tailoring Pickup Fees
+ *
+ * Edit the 5 numbers in `DELIVERY_FEE_CONFIG` below to update delivery charges
+ * across the ENTIRE application (Cart Drawer, Ready-Made Checkout, Tailoring
+ * Pickup & Review, Product Pages, Shipping Policy, FAQ, Admin defaults, and
+ * Server-side order totals) in both English and Bengali automatically.
+ */
+
+import { formatBDT } from '../utils/currency';
+
+export type DeliveryLang = 'en' | 'bn';
+
+export type DeliveryZoneTier =
+  | 'chattogram_local'
+  | 'dhaka'
+  | 'outside_dhaka_chattogram';
+
+export type DeliveryOrderType =
+  | 'ready_made'
+  | 'tailoring_shop_fabric'
+  | 'tailoring_own_fabric'
+  | 'tailoring_sample_pickup'
+  | 'mixed';
+
+export interface DeliveryFeeConfig {
+  /** Chattogram (local) delivery charge in BDT */
+  chattogramLocalFee: number;
+  /** Dhaka district delivery charge in BDT */
+  dhakaFee: number;
+  /** Outside Dhaka & Chattogram (nationwide courier) delivery charge in BDT */
+  outsideDhakaChattogramFee: number;
+  /**
+   * Order subtotal threshold (BDT) at or above which delivery is FREE nationwide.
+   * Set to `null` to disable free delivery ("never").
+   */
+  freeDeliveryAbove: number | null;
+  /**
+   * Tailoring doorstep fabric / sample pickup fee in BDT.
+   * Set to `0` for free doorstep fabric pickup.
+   */
+  tailoringPickupFee: number;
+}
+
+/**
+ * THE ONE AUTHORITATIVE DELIVERY FEE RULE
+ * Change any number here and every page, policy, FAQ, cart, and checkout updates together.
+ */
+export const DELIVERY_FEE_CONFIG: DeliveryFeeConfig = {
+  chattogramLocalFee: 60,
+  dhakaFee: 80,
+  outsideDhakaChattogramFee: 130,
+  freeDeliveryAbove: 3000,
+  tailoringPickupFee: 0,
+};
+
+export interface DeliveryFeeSettingsOverrides {
+  chattogramCityDeliveryFee?: number | null;
+  dhakaDeliveryFee?: number | null;
+  nationwideCourierFee?: number | null;
+  freeDeliveryAbove?: number | null;
+  tailoringPickupFee?: number | null;
+  localPickupFee?: number | null;
+}
+
+function isValidNonNegativeFee(val: unknown): val is number {
+  return typeof val === 'number' && Number.isFinite(val) && val >= 0;
+}
+
+/**
+ * Resolves the active delivery fee config, starting from `DELIVERY_FEE_CONFIG`
+ * and honoring live admin settings overrides when explicitly configured.
+ */
+export function resolveEffectiveDeliveryConfig(
+  settings?: DeliveryFeeSettingsOverrides | null
+): DeliveryFeeConfig {
+  const chattogramLocalFee = isValidNonNegativeFee(settings?.chattogramCityDeliveryFee)
+    ? settings.chattogramCityDeliveryFee
+    : DELIVERY_FEE_CONFIG.chattogramLocalFee;
+
+  const dhakaFee = isValidNonNegativeFee(settings?.dhakaDeliveryFee)
+    ? settings.dhakaDeliveryFee
+    : DELIVERY_FEE_CONFIG.dhakaFee;
+
+  const outsideDhakaChattogramFee = isValidNonNegativeFee(settings?.nationwideCourierFee)
+    ? settings.nationwideCourierFee
+    : DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee;
+
+  let freeDeliveryAbove: number | null = DELIVERY_FEE_CONFIG.freeDeliveryAbove;
+  if (settings && Object.prototype.hasOwnProperty.call(settings, 'freeDeliveryAbove')) {
+    if (settings.freeDeliveryAbove === null) {
+      freeDeliveryAbove = null;
+    } else if (
+      typeof settings.freeDeliveryAbove === 'number' &&
+      Number.isFinite(settings.freeDeliveryAbove) &&
+      settings.freeDeliveryAbove > 0
+    ) {
+      freeDeliveryAbove = settings.freeDeliveryAbove;
+    }
+  }
+
+  const tailoringPickupFee = isValidNonNegativeFee(settings?.tailoringPickupFee)
+    ? settings.tailoringPickupFee
+    : isValidNonNegativeFee(settings?.localPickupFee)
+    ? settings.localPickupFee
+    : DELIVERY_FEE_CONFIG.tailoringPickupFee;
+
+  return {
+    chattogramLocalFee,
+    dhakaFee,
+    outsideDhakaChattogramFee,
+    freeDeliveryAbove,
+    tailoringPickupFee,
+  };
+}
+
+export function isChattogramDistrict(district?: string | null): boolean {
+  const norm = (district || '').toLowerCase().trim();
+  if (!norm) return false;
+  return (
+    norm === 'chattogram' ||
+    norm === 'chittagong' ||
+    norm === 'চট্টগ্রাম' ||
+    norm === 'chattogram district' ||
+    norm === 'chittagong district'
+  );
+}
+
+export function isDhakaDistrict(district?: string | null): boolean {
+  const norm = (district || '').toLowerCase().trim();
+  if (!norm) return false;
+  return (
+    norm === 'dhaka' ||
+    norm === 'ঢাকা' ||
+    norm === 'dhaka district' ||
+    norm === 'dhaka metro' ||
+    norm === 'dhaka city'
+  );
+}
+
+export function classifyDeliveryDistrict(district?: string | null): DeliveryZoneTier {
+  if (isChattogramDistrict(district)) return 'chattogram_local';
+  if (isDhakaDistrict(district)) return 'dhaka';
+  return 'outside_dhaka_chattogram';
+}
+
+export function orderRequiresTailoringPickup(
+  orderType?: DeliveryOrderType,
+  needsTailoringPickup?: boolean
+): boolean {
+  if (needsTailoringPickup === true) return true;
+  return orderType === 'tailoring_own_fabric' || orderType === 'tailoring_sample_pickup';
+}
+
+export interface DeliveryChargeInput {
+  district?: string | null;
+  subtotal: number;
+  orderType?: DeliveryOrderType;
+  needsTailoringPickup?: boolean;
+  settings?: DeliveryFeeSettingsOverrides | null;
+}
+
+export interface DeliveryChargeResult {
+  tier: DeliveryZoneTier;
+  isChattogramLocal: boolean;
+  isDhaka: boolean;
+  isOutsideDhakaChattogram: boolean;
+  /** Base tier delivery fee before free-delivery threshold */
+  baseDeliveryFee: number;
+  /** Delivery charge after free-delivery threshold */
+  deliveryFee: number;
+  /** Tailoring doorstep pickup fee (0 unless order requires doorstep fabric/sample pickup) */
+  pickupFee: number;
+  /** Total shipping + pickup fee charged to the customer */
+  totalFee: number;
+  /** True when deliveryFee === 0 */
+  isFreeDelivery: boolean;
+  /** True when freeDeliveryAbove waived a non-zero baseDeliveryFee */
+  waivedByFreeThreshold: boolean;
+  /** Active free-delivery threshold, or null if disabled ("never") */
+  freeDeliveryAbove: number | null;
+  /** Remaining BDT required to unlock free delivery, or null if threshold is disabled */
+  remainingForFreeDelivery: number | null;
+  /** Effective config used */
+  config: DeliveryFeeConfig;
+}
+
+/**
+ * Shared authoritative delivery charge calculator.
+ * Computes delivery & tailoring pickup charges strictly from district + subtotal + orderType.
+ */
+export function calculateDeliveryCharge(input: DeliveryChargeInput): DeliveryChargeResult {
+  const config = resolveEffectiveDeliveryConfig(input.settings);
+  const safeSubtotal = Math.max(0, Number(input.subtotal) || 0);
+  const tier = classifyDeliveryDistrict(input.district);
+
+  const baseDeliveryFee =
+    tier === 'chattogram_local'
+      ? config.chattogramLocalFee
+      : tier === 'dhaka'
+      ? config.dhakaFee
+      : config.outsideDhakaChattogramFee;
+
+  const qualifiesForFreeDelivery =
+    config.freeDeliveryAbove !== null && safeSubtotal >= config.freeDeliveryAbove;
+
+  const deliveryFee = qualifiesForFreeDelivery ? 0 : baseDeliveryFee;
+  const pickupFee = orderRequiresTailoringPickup(input.orderType, input.needsTailoringPickup)
+    ? config.tailoringPickupFee
+    : 0;
+  const totalFee = deliveryFee + pickupFee;
+
+  const remainingForFreeDelivery =
+    config.freeDeliveryAbove === null
+      ? null
+      : Math.max(0, config.freeDeliveryAbove - safeSubtotal);
+
+  return {
+    tier,
+    isChattogramLocal: tier === 'chattogram_local',
+    isDhaka: tier === 'dhaka',
+    isOutsideDhakaChattogram: tier === 'outside_dhaka_chattogram',
+    baseDeliveryFee,
+    deliveryFee,
+    pickupFee,
+    totalFee,
+    isFreeDelivery: deliveryFee === 0,
+    waivedByFreeThreshold: baseDeliveryFee > 0 && deliveryFee === 0,
+    freeDeliveryAbove: config.freeDeliveryAbove,
+    remainingForFreeDelivery,
+    config,
+  };
+}
+
+/**
+ * Formats a Taka fee in English or Bengali (e.g. "৳60" / "৳৬০", or "Free (৳0)" / "ফ্রি (৳০)").
+ */
+export function formatDeliveryMoney(amount: number, lang: DeliveryLang): string {
+  return formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
+}
+
+export function formatFeeWithFreeLabel(amount: number, lang: DeliveryLang): string {
+  if (amount <= 0) {
+    return lang === 'bn' ? 'ফ্রি (৳০)' : 'Free (৳0)';
+  }
+  return formatDeliveryMoney(amount, lang);
+}
+
+export function formatFeeCompact(amount: number, lang: DeliveryLang): string {
+  if (amount <= 0) {
+    return lang === 'bn' ? 'ফ্রি' : 'Free';
+  }
+  return formatDeliveryMoney(amount, lang);
+}
+
+export function getDeliveryTierLabel(tier: DeliveryZoneTier, lang: DeliveryLang): string {
+  if (tier === 'chattogram_local') {
+    return lang === 'bn' ? 'চট্টগ্রাম (লোকাল)' : 'Chattogram (Local)';
+  }
+  if (tier === 'dhaka') {
+    return lang === 'bn' ? 'ঢাকা' : 'Dhaka';
+  }
+  return lang === 'bn' ? 'ঢাকা ও চট্টগ্রামের বাইরে' : 'Outside Dhaka & Chattogram';
+}
+
+/**
+ * Generates a compact one-line fee summary for product cards/pages directly from config.
+ */
+export function formatDeliveryFeeCompactLine(
+  lang: DeliveryLang,
+  config: DeliveryFeeConfig
+): string {
+  const ctg = formatFeeCompact(config.chattogramLocalFee, lang);
+  const dhaka = formatFeeCompact(config.dhakaFee, lang);
+  const outside = formatFeeCompact(config.outsideDhakaChattogramFee, lang);
+
+  if (lang === 'bn') {
+    const base = `চট্টগ্রাম ${ctg} · ঢাকা ${dhaka} · বাইরে ${outside}`;
+    return config.freeDeliveryAbove !== null
+      ? `${base} · ${formatDeliveryMoney(config.freeDeliveryAbove, 'bn')}+ অর্ডারে ফ্রি`
+      : base;
+  }
+
+  const base = `Chattogram ${ctg} · Dhaka ${dhaka} · Outside ${outside}`;
+  return config.freeDeliveryAbove !== null
+    ? `${base} · Free above ${formatDeliveryMoney(config.freeDeliveryAbove, 'en')}`
+    : base;
+}
+
+export interface DeliveryPolicyTextBundle {
+  chattogramTitle: string;
+  chattogramDesc: string;
+  dhakaTitle: string;
+  dhakaDesc: string;
+  outsideTitle: string;
+  outsideDesc: string;
+  freeDeliveryLabel: string;
+  freeDeliveryDesc: string;
+  tailoringPickupLabel: string;
+  tailoringPickupDesc: string;
+  compactSummary: string;
+  faqAnswer: string;
+}
+
+/**
+ * Generates bilingual policy, product-tab, and FAQ copy directly from the active config
+ * so displayed words can never disagree with what checkout actually charges.
+ */
+export function buildDeliveryPolicyText(
+  lang: DeliveryLang,
+  config: DeliveryFeeConfig,
+  options?: { radiusKm?: number; zoneListEn?: string; zoneListBn?: string }
+): DeliveryPolicyTextBundle {
+  const radiusKm = options?.radiusKm ?? 3;
+  const ctgFeeStr = formatFeeWithFreeLabel(config.chattogramLocalFee, lang);
+  const dhakaFeeStr = formatFeeWithFreeLabel(config.dhakaFee, lang);
+  const outsideFeeStr = formatFeeWithFreeLabel(config.outsideDhakaChattogramFee, lang);
+  const pickupFeeStr = formatFeeWithFreeLabel(config.tailoringPickupFee, lang);
+  const freeThresholdStr =
+    config.freeDeliveryAbove !== null
+      ? formatDeliveryMoney(config.freeDeliveryAbove, lang)
+      : null;
+
+  if (lang === 'bn') {
+    const radiusBn = formatBDT(radiusKm, { useBanglaNumerals: true, showSymbol: false });
+    const freeDeliveryLabel = freeThresholdStr
+      ? `${freeThresholdStr} বা তার বেশি অর্ডারে ফ্রি ডেলিভারি`
+      : 'সব অর্ডারে নির্ধারিত ডেলিভারি চার্জ প্রযোজ্য';
+    const freeDeliveryDesc = freeThresholdStr
+      ? `সারাদেশে যেকোনো জেলায় ${freeThresholdStr} বা তার বেশি অর্ডারে ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳০)।`
+      : 'সকল অর্ডারে এলাকা অনুযায়ী নির্ধারিত ডেলিভারি চার্জ প্রযোজ্য।';
+    const tailoringPickupLabel = `টেইলারিং কাপড় পিকআপ ফি · ${pickupFeeStr}`;
+    const tailoringPickupDesc =
+      config.tailoringPickupFee === 0
+        ? `আমাদের লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড় বা স্যাম্পল সংগ্রহ সম্পূর্ণ ফ্রি (৳০)।`
+        : `আমাদের লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড় বা স্যাম্পল সংগ্রহের জন্য ${pickupFeeStr} পিকআপ ফি প্রযোজ্য।`;
+
+    const faqAnswer = freeThresholdStr
+      ? `ডেলিভারি চার্জ: চট্টগ্রাম (লোকাল) ${ctgFeeStr}, ঢাকা ${dhakaFeeStr}, এবং ঢাকা ও চট্টগ্রামের বাইরে ${outsideFeeStr}। ${freeThresholdStr} বা তার বেশি অর্ডারে সারাদেশে ফ্রি ডেলিভারি (৳০)। লোকাল ${radiusBn} কি.মি. এলাকায় টেইলারিং কাপড় পিকআপ ফি ${pickupFeeStr}।`
+      : `ডেলিভারি চার্জ: চট্টগ্রাম (লোকাল) ${ctgFeeStr}, ঢাকা ${dhakaFeeStr}, এবং ঢাকা ও চট্টগ্রামের বাইরে ${outsideFeeStr}। লোকাল ${radiusBn} কি.মি. এলাকায় টেইলারিং কাপড় পিকআপ ফি ${pickupFeeStr}।`;
+
+    return {
+      chattogramTitle: `চট্টগ্রাম (লোকাল) · ${ctgFeeStr}`,
+      chattogramDesc: 'চট্টগ্রাম শহর ও জেলা জুড়ে দ্রুত লোকাল ডেলিভারি (১–২ দিন)।',
+      dhakaTitle: `ঢাকা · ${dhakaFeeStr}`,
+      dhakaDesc: 'ঢাকা জেলা ও মহানগর জুড়ে নির্ভরযোগ্য হোম ডেলিভারি (২–৩ দিন)।',
+      outsideTitle: `ঢাকা ও চট্টগ্রামের বাইরে · ${outsideFeeStr}`,
+      outsideDesc: 'বাংলাদেশের বাকি সব জেলায় কুরিয়ারের মাধ্যমে নিরাপদ হোম ডেলিভারি (৩–৫ দিন)।',
+      freeDeliveryLabel,
+      freeDeliveryDesc,
+      tailoringPickupLabel,
+      tailoringPickupDesc,
+      compactSummary: formatDeliveryFeeCompactLine('bn', config),
+      faqAnswer,
+    };
+  }
+
+  const freeDeliveryLabel = freeThresholdStr
+    ? `Free Delivery on Orders ${freeThresholdStr}+`
+    : 'Standard Delivery Charges Apply';
+  const freeDeliveryDesc = freeThresholdStr
+    ? `Orders of ${freeThresholdStr} or more automatically qualify for FREE (৳0) delivery nationwide.`
+    : 'Standard district-based delivery rates apply to all orders.';
+  const tailoringPickupLabel = `Tailoring Fabric Pickup Fee · ${pickupFeeStr}`;
+  const tailoringPickupDesc =
+    config.tailoringPickupFee === 0
+      ? `Doorstep fabric and sample garment pickup inside our ${radiusKm}km local service zone is Free (৳0).`
+      : `Doorstep fabric and sample garment pickup inside our ${radiusKm}km local service zone is ${pickupFeeStr}.`;
+
+  const faqAnswer = freeThresholdStr
+    ? `Delivery charges are ${ctgFeeStr} in Chattogram (local), ${dhakaFeeStr} in Dhaka, and ${outsideFeeStr} outside Dhaka & Chattogram. Orders of ${freeThresholdStr} or more get FREE (৳0) delivery nationwide. Tailoring doorstep fabric pickup within our ${radiusKm}km local zone is ${pickupFeeStr}.`
+    : `Delivery charges are ${ctgFeeStr} in Chattogram (local), ${dhakaFeeStr} in Dhaka, and ${outsideFeeStr} outside Dhaka & Chattogram. Tailoring doorstep fabric pickup within our ${radiusKm}km local zone is ${pickupFeeStr}.`;
+
+  return {
+    chattogramTitle: `Chattogram (Local) · ${ctgFeeStr}`,
+    chattogramDesc: 'Fast local delivery across Chattogram city & district (1–2 days).',
+    dhakaTitle: `Dhaka · ${dhakaFeeStr}`,
+    dhakaDesc: 'Reliable doorstep delivery across Dhaka city & district (2–3 days).',
+    outsideTitle: `Outside Dhaka & Chattogram · ${outsideFeeStr}`,
+    outsideDesc: 'Nationwide courier home delivery across all remaining districts of Bangladesh (3–5 days).',
+    freeDeliveryLabel,
+    freeDeliveryDesc,
+    tailoringPickupLabel,
+    tailoringPickupDesc,
+    compactSummary: formatDeliveryFeeCompactLine('en', config),
+    faqAnswer,
+  };
+}

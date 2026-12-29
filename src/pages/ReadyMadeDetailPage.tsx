@@ -29,6 +29,11 @@ import { ProductCard } from '../components/readymade/ProductCard';
 import { ViewportPortal } from '../components/common/ViewportPortal';
 import { getReadyMadeAvailabilityStatus } from '../utils/stockAvailability';
 import { formatBDT } from '../utils/currency';
+import {
+  buildDeliveryPolicyText,
+  calculateDeliveryCharge,
+  resolveEffectiveDeliveryConfig,
+} from '../config/deliveryFees';
 
 const CATEGORY_BN_MAP: Record<string, string> = {
   'panjabi-kurta': 'পাঞ্জাবি / কুর্তা',
@@ -70,6 +75,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
 
   // User selections
   const [activeImage, setActiveImage] = useState<string>('');
+  const [showReferencePhoto, setShowReferencePhoto] = useState<boolean>(false);
   const [selectedSize, setSelectedSize] = useState<string>('');
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [quantity, setQuantity] = useState(1);
@@ -104,24 +110,36 @@ export const ReadyMadeDetailPage: React.FC = () => {
         const prod: ReadyMadeProduct = data.data;
         setProduct(prod);
 
-        // Pre-select first image
-        const fallbackImg =
-          prod.department === 'accessories' || currentPath.startsWith('/accessories')
-            ? '/images/accessories/wallet.jpg'
-            : '/images/ready-made/panjabi-front.jpg';
-        const img = prod.primary_image || prod.images?.[0]?.image_url || fallbackImg;
-        setActiveImage(img);
-
-        // Pre-select first available size and color with real stock
+        // Pre-select first available size and color (preferring a variant with a matching photo)
+        let initialVariant: ProductVariant | undefined;
         if (prod.variants && prod.variants.length > 0) {
-          const firstInStock =
-            prod.variants.find((v) => getVariantAvailableStock(v) > 0) || prod.variants[0];
-          setSelectedSize(firstInStock.size);
-          setSelectedColor(firstInStock.color);
+          initialVariant =
+            prod.variants.find(
+              (v) => getVariantAvailableStock(v) > 0 && Boolean(v.image_url || v.image_id)
+            ) ||
+            prod.variants.find((v) => getVariantAvailableStock(v) > 0) ||
+            prod.variants[0];
+          setSelectedSize(initialVariant.size);
+          setSelectedColor(initialVariant.color);
         } else {
           setSelectedSize('');
           setSelectedColor('');
         }
+
+        // Pre-select matching variant image or primary image
+        const fallbackImg =
+          prod.department === 'accessories' || currentPath.startsWith('/accessories')
+            ? '/images/accessories/wallet.jpg'
+            : '/images/ready-made/panjabi-front.jpg';
+        const initialVariantImg =
+          initialVariant?.image_url ||
+          (initialVariant?.image_id
+            ? prod.images?.find((i) => i.id === initialVariant?.image_id)?.image_url
+            : undefined);
+        const img =
+          initialVariantImg || prod.primary_image || prod.images?.[0]?.image_url || fallbackImg;
+        setActiveImage(img);
+        setShowReferencePhoto(false);
 
         // Fetch related
         const relRes = await fetch(`/api/ready-made/products/${slug}/related`);
@@ -149,6 +167,80 @@ export const ReadyMadeDetailPage: React.FC = () => {
         v.color.toLowerCase() === selectedColor.toLowerCase()
     );
   }, [product, selectedSize, selectedColor]);
+
+  // Unified gallery list combining product images and any unique variant image URLs
+  const galleryImages = useMemo(() => {
+    if (!product) return [];
+    const base = [...(product.images || [])].sort((a, b) => a.sort_order - b.sort_order);
+    const seen = new Set(base.map((img) => img.image_url));
+    (product.variants || []).forEach((v, idx) => {
+      if (v.image_url && !seen.has(v.image_url)) {
+        seen.add(v.image_url);
+        base.push({
+          id: v.image_id || `var-img-${v.id}-${idx}`,
+          product_id: product.id,
+          variant_id: v.id,
+          color: v.color,
+          image_url: v.image_url,
+          alt_en: `${product.name_en} - ${v.color}`,
+          alt_bn: `${product.name_bn || product.name_en} - ${v.color}`,
+          sort_order: base.length + 1,
+          is_primary: false,
+        });
+      }
+    });
+    return base;
+  }, [product]);
+
+  // Resolve the dedicated image URL for the currently selected variant / color (if one exists)
+  const selectedVariantImageUrl = useMemo(() => {
+    if (!product) return undefined;
+    if (activeVariant?.image_url) return activeVariant.image_url;
+    if (activeVariant?.image_id) {
+      const byId = galleryImages.find((img) => img.id === activeVariant.image_id);
+      if (byId) return byId.image_url;
+    }
+    if (selectedColor) {
+      const colorLower = selectedColor.toLowerCase();
+      const sameColorVariant = (product.variants || []).find(
+        (v) => v.color.toLowerCase() === colorLower && (v.image_url || v.image_id)
+      );
+      if (sameColorVariant?.image_url) return sameColorVariant.image_url;
+      if (sameColorVariant?.image_id) {
+        const byId = galleryImages.find((img) => img.id === sameColorVariant.image_id);
+        if (byId) return byId.image_url;
+      }
+      const byColorTag = galleryImages.find(
+        (img) => img.color && img.color.toLowerCase() === colorLower
+      );
+      if (byColorTag) return byColorTag.image_url;
+    }
+    return undefined;
+  }, [product, activeVariant, selectedColor, galleryImages]);
+
+  // Detect whether this product tracks per-color images
+  const hasVariantColorMapping = useMemo(() => {
+    if (!product) return false;
+    return Boolean(
+      (product.variants || []).some((v) => Boolean(v.image_url || v.image_id)) ||
+        galleryImages.some((img) => Boolean(img.color))
+    );
+  }, [product, galleryImages]);
+
+  const isSelectedColorMissingPhoto = Boolean(
+    selectedColor && hasVariantColorMapping && !selectedVariantImageUrl
+  );
+
+  // Sync displayed photo whenever variant color/size changes
+  useEffect(() => {
+    setShowReferencePhoto(false);
+    if (selectedVariantImageUrl) {
+      setActiveImage(selectedVariantImageUrl);
+    } else if (product) {
+      const primaryUrl = product.primary_image || galleryImages[0]?.image_url;
+      if (primaryUrl) setActiveImage(primaryUrl);
+    }
+  }, [selectedColor, selectedSize, selectedVariantImageUrl, product, galleryImages]);
 
   const currentStock = getVariantAvailableStock(activeVariant);
 
@@ -305,16 +397,23 @@ export const ReadyMadeDetailPage: React.FC = () => {
   const liveUnitPrice = basePrice + variantAdjustment;
   const liveTotalPrice = liveUnitPrice * quantity;
 
-  // Live store 3-tier delivery info
-  const localDeliveryFee = shopSettings.localPickupFee ?? 0;
-  const chattogramDeliveryFee = shopSettings.chattogramCityDeliveryFee ?? 60;
-  const outsideDeliveryFee = shopSettings.nationwideCourierFee ?? 130;
+  // Single-source-of-truth delivery fee config & live calculation
+  const deliveryConfig = resolveEffectiveDeliveryConfig(shopSettings);
+  const deliveryPolicyText = buildDeliveryPolicyText(lang, deliveryConfig, {
+    radiusKm: Number(shopSettings?.pickupServiceRadiusKm ?? 3),
+  });
+  const liveDeliveryPreview = calculateDeliveryCharge({
+    district: 'Chattogram',
+    subtotal: liveTotalPrice,
+    orderType: 'ready_made',
+    settings: shopSettings,
+  });
 
   const deliveryTimeLabel =
     lang === 'bn'
-      ? 'চট্টগ্রামে ১–২ দিন | সারাদেশে ৩–৫ দিন'
+      ? 'চট্টগ্রামে ১–২ দিন | ঢাকায় ২–৩ দিন | সারাদেশে ৩–৫ দিন'
       : product.delivery_time_days?.replace(/Dhaka/gi, 'Chattogram') ||
-        '1–2 days in Chattogram | 3–5 days nationwide';
+        '1–2 days in Chattogram | 2–3 days in Dhaka | 3–5 days nationwide';
 
   const availableSizes = product.available_sizes || [];
   const hideRedundantSizeSelector = isAccessoryRoute && availableSizes.length <= 1 && !hasSizeChart;
@@ -409,95 +508,102 @@ export const ReadyMadeDetailPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-start">
           {/* Left Gallery: Sticky Column (lg:col-span-6) */}
           <div className="lg:col-span-6 space-y-3 sm:space-y-4 lg:sticky lg:top-20">
-            {/* Primary Main Image Frame */}
-            <div
-              onClick={() => setLightboxOpen(true)}
-              className="relative aspect-[4/3] sm:aspect-3/4 rounded-2xl overflow-hidden bg-cream-50 border border-cream-300 shadow-sm group cursor-zoom-in"
-            >
-              <img
-                src={activeImage}
-                alt={lang === 'bn' ? product.name_bn || product.name_en : product.name_en}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover object-center group-hover:scale-102 transition-transform duration-500"
-                onError={(e) => {
-                  const img = e.currentTarget;
-                  if (!img.dataset.fallbackApplied) {
-                    img.dataset.fallbackApplied = '1';
-                    img.src = fallbackImage;
-                  }
-                }}
-              />
+            {(() => {
+              const activeImageMeta = galleryImages.find((img) => img.image_url === activeImage);
+              const activeImageAlt =
+                lang === 'bn'
+                  ? activeImageMeta?.alt_bn || activeImageMeta?.alt_en || product.name_bn || product.name_en
+                  : activeImageMeta?.alt_en || product.name_en;
+              const referenceImageMeta =
+                galleryImages.find((img) => img.is_primary) || galleryImages[0];
+              const referenceColorName =
+                referenceImageMeta?.color ||
+                variants.find((v) => v.image_url === referenceImageMeta?.image_url)?.color ||
+                '';
+              const selectedColorHex =
+                activeVariant?.color_code ||
+                product.available_colors?.find(
+                  (c) => c.name.toLowerCase() === selectedColor.toLowerCase()
+                )?.hex ||
+                '#334155';
 
-              {/* Status Badge */}
-              <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5">
-                {product.sale_price && product.sale_price < product.base_price && (
-                  <span className="px-2.5 py-1 bg-rose-600 text-white text-xs font-extrabold rounded-lg shadow-sm tabular-nums">
-                    {Math.round(
-                      ((product.base_price - product.sale_price) / product.base_price) * 100
-                    )}
-                    % {t('OFF', 'ছাড়')}
-                  </span>
-                )}
-                {product.ready_to_ship && (
-                  <span className="px-2.5 py-1 bg-purple-950/90 text-cream-50 text-xs font-semibold rounded-lg backdrop-blur-xs flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-amber-300" />
-                    <span>{t('Ready to Ship', 'রেডি টু শিপ')}</span>
-                  </span>
-                )}
-              </div>
+              const handleThumbnailSelect = (img: (typeof galleryImages)[number]) => {
+                setActiveImage(img.image_url);
+                setShowReferencePhoto(true);
+                const matchedColor =
+                  img.color ||
+                  variants.find(
+                    (v) =>
+                      (v.image_url === img.image_url || v.image_id === img.id) &&
+                      getVariantAvailableStock(v) > 0
+                  )?.color;
+                if (
+                  matchedColor &&
+                  matchedColor.toLowerCase() !== selectedColor.toLowerCase()
+                ) {
+                  handleSelectColor(matchedColor);
+                }
+              };
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setLightboxOpen(true);
-                }}
-                aria-label={t('Zoom product image', 'বড় করে দেখুন')}
-                className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cream-50/95 hover:bg-cream-50 text-purple-950 border border-cream-300 shadow-sm text-xs font-semibold cursor-pointer transition-colors"
-              >
-                <ZoomIn className="w-3.5 h-3.5" />
-                <span>{t('Preview', 'বড় করে দেখুন')}</span>
-              </button>
-            </div>
+              const showingColorPlaceholder = isSelectedColorMissingPhoto && !showReferencePhoto;
 
-            {/* Viewport-Centered Gallery Lightbox */}
-            {lightboxOpen && (
-              <ViewportPortal onClose={() => setLightboxOpen(false)}>
-                <div
-                  className="fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overscroll-contain animate-fadeIn"
-                  onClick={() => setLightboxOpen(false)}
-                  role="dialog"
-                  aria-modal="true"
-                >
+              return (
+                <>
+                  {/* Primary Main Image Frame */}
                   <div
-                    className="bg-cream-50 rounded-2xl max-w-3xl w-full max-h-[92dvh] flex flex-col overflow-hidden border border-cream-300 shadow-2xl animate-modalPop"
-                    onClick={(e) => e.stopPropagation()}
+                    onClick={() => {
+                      if (!showingColorPlaceholder) setLightboxOpen(true);
+                    }}
+                    className={`relative aspect-[4/3] sm:aspect-3/4 rounded-2xl overflow-hidden bg-cream-50 border border-cream-300 shadow-sm group ${
+                      showingColorPlaceholder ? 'cursor-default' : 'cursor-zoom-in'
+                    }`}
                   >
-                    <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-100 shrink-0">
-                      <div className="min-w-0">
-                        <h3 className="text-sm sm:text-base font-bold text-purple-950 truncate">
-                          {lang === 'bn' ? product.name_bn : product.name_en}
-                        </h3>
-                        <p className="text-xs text-[#434C5E] font-mono tabular-nums">
-                          {formatPrice(liveUnitPrice)}
+                    {showingColorPlaceholder ? (
+                      <div className="w-full h-full flex flex-col items-center justify-center p-6 sm:p-8 text-center bg-gradient-to-b from-cream-50 to-cream-200/70">
+                        <div
+                          className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-white shadow-lg ring-1 ring-black/15 mb-4"
+                          style={{ backgroundColor: selectedColorHex }}
+                          aria-label={selectedColor}
+                        />
+                        <span className="text-xs font-bold uppercase tracking-wider text-purple-950/60">
+                          {t('Selected Color', 'নির্বাচিত রং')}
+                        </span>
+                        <p className="text-lg sm:text-xl font-extrabold text-purple-950 font-serif-title mt-0.5">
+                          {selectedColor}
                         </p>
+                        <p className="text-xs sm:text-sm text-[#434C5E] max-w-xs mt-2 leading-relaxed">
+                          {t(
+                            `A separate photo for ${selectedColor} is not available yet. You can still order this color or view the reference design photo.`,
+                            `"${selectedColor}" রঙের আলাদা ছবি এখনো যুক্ত হয়নি। আপনি এই রঙেই অর্ডার করতে পারবেন অথবা রেফারেন্স ডিজাইনের ছবি দেখতে পারবেন।`
+                          )}
+                        </p>
+                        {referenceImageMeta && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveImage(referenceImageMeta.image_url);
+                              setShowReferencePhoto(true);
+                            }}
+                            className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-cream-50 hover:bg-cream-200 text-purple-950 border border-cream-300 shadow-xs text-xs font-bold cursor-pointer transition-colors min-h-[40px]"
+                          >
+                            <ZoomIn className="w-3.5 h-3.5" />
+                            <span>
+                              {referenceColorName
+                                ? t(
+                                    `View ${referenceColorName} Reference Photo`,
+                                    `${referenceColorName} রেফারেন্স ছবি দেখুন`
+                                  )
+                                : t('View Reference Photo', 'রেফারেন্স ছবি দেখুন')}
+                            </span>
+                          </button>
+                        )}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setLightboxOpen(false)}
-                        aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
-                        className="p-2 rounded-lg text-[#434C5E] hover:text-purple-950 hover:bg-cream-200 transition-colors cursor-pointer"
-                      >
-                        <X className="w-5 h-5" />
-                      </button>
-                    </div>
-
-                    <div className="flex-1 min-h-0 p-4 sm:p-6 bg-cream-100/70 flex items-center justify-center overflow-hidden">
+                    ) : (
                       <img
                         src={activeImage}
-                        alt={lang === 'bn' ? product.name_bn || product.name_en : product.name_en}
+                        alt={activeImageAlt}
                         referrerPolicy="no-referrer"
-                        className="max-h-[65dvh] w-auto max-w-full object-contain rounded-xl border border-cream-300 bg-white shadow-xs"
+                        className="w-full h-full object-cover object-center group-hover:scale-102 transition-transform duration-500"
                         onError={(e) => {
                           const img = e.currentTarget;
                           if (!img.dataset.fallbackApplied) {
@@ -506,67 +612,186 @@ export const ReadyMadeDetailPage: React.FC = () => {
                           }
                         }}
                       />
+                    )}
+
+                    {/* Status Badge */}
+                    <div className="absolute top-3 left-3 sm:top-4 sm:left-4 flex flex-col gap-1.5">
+                      {product.sale_price && product.sale_price < product.base_price && (
+                        <span className="px-2.5 py-1 bg-rose-600 text-white text-xs font-extrabold rounded-lg shadow-sm tabular-nums">
+                          {Math.round(
+                            ((product.base_price - product.sale_price) / product.base_price) * 100
+                          )}
+                          % {t('OFF', 'ছাড়')}
+                        </span>
+                      )}
+                      {product.ready_to_ship && (
+                        <span className="px-2.5 py-1 bg-purple-950/90 text-cream-50 text-xs font-semibold rounded-lg backdrop-blur-xs flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5 text-amber-300" />
+                          <span>{t('Ready to Ship', 'রেডি টু শিপ')}</span>
+                        </span>
+                      )}
                     </div>
 
-                    {product.images && product.images.length > 1 && (
-                      <div className="px-5 py-3 border-t border-cream-300 bg-cream-50 flex items-center gap-2 overflow-x-auto shrink-0">
-                        {product.images.map((img) => (
+                    {/* Transparent reference-photo label when viewing another color's photo */}
+                    {isSelectedColorMissingPhoto && showReferencePhoto && referenceColorName && (
+                      <div className="absolute bottom-3 left-3 px-3 py-1.5 rounded-xl bg-purple-950/90 text-cream-50 text-xs font-semibold backdrop-blur-xs max-w-[65%] truncate">
+                        {t(
+                          `Reference photo (${referenceColorName})`,
+                          `রেফারেন্স ছবি (${referenceColorName})`
+                        )}
+                      </div>
+                    )}
+
+                    {!showingColorPlaceholder && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setLightboxOpen(true);
+                        }}
+                        aria-label={t('Zoom product image', 'বড় করে দেখুন')}
+                        className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cream-50/95 hover:bg-cream-50 text-purple-950 border border-cream-300 shadow-sm text-xs font-semibold cursor-pointer transition-colors"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                        <span>{t('Preview', 'বড় করে দেখুন')}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Viewport-Centered Gallery Lightbox */}
+                  {lightboxOpen && !showingColorPlaceholder && (
+                    <ViewportPortal onClose={() => setLightboxOpen(false)}>
+                      <div
+                        className="fixed inset-0 z-[80] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 overscroll-contain animate-fadeIn"
+                        onClick={() => setLightboxOpen(false)}
+                        role="dialog"
+                        aria-modal="true"
+                      >
+                        <div
+                          className="bg-cream-50 rounded-2xl max-w-3xl w-full max-h-[92dvh] flex flex-col overflow-hidden border border-cream-300 shadow-2xl animate-modalPop"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="px-5 py-3.5 border-b border-cream-300 flex items-center justify-between gap-3 bg-cream-100 shrink-0">
+                            <div className="min-w-0">
+                              <h3 className="text-sm sm:text-base font-bold text-purple-950 truncate">
+                                {activeImageAlt}
+                              </h3>
+                              <p className="text-xs text-[#434C5E] font-mono tabular-nums">
+                                {formatPrice(liveUnitPrice)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setLightboxOpen(false)}
+                              aria-label={t('Close preview', 'প্রিভিউ বন্ধ করুন')}
+                              className="p-2 rounded-lg text-[#434C5E] hover:text-purple-950 hover:bg-cream-200 transition-colors cursor-pointer"
+                            >
+                              <X className="w-5 h-5" />
+                            </button>
+                          </div>
+
+                          <div className="flex-1 min-h-0 p-4 sm:p-6 bg-cream-100/70 flex items-center justify-center overflow-hidden">
+                            <img
+                              src={activeImage}
+                              alt={activeImageAlt}
+                              referrerPolicy="no-referrer"
+                              className="max-h-[65dvh] w-auto max-w-full object-contain rounded-xl border border-cream-300 bg-white shadow-xs"
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.fallbackApplied) {
+                                  img.dataset.fallbackApplied = '1';
+                                  img.src = fallbackImage;
+                                }
+                              }}
+                            />
+                          </div>
+
+                          {galleryImages.length > 1 && (
+                            <div className="px-5 py-3 border-t border-cream-300 bg-cream-50 flex items-center gap-2 overflow-x-auto shrink-0">
+                              {galleryImages.map((img) => {
+                                const thumbLabel =
+                                  lang === 'bn'
+                                    ? img.alt_bn || img.alt_en || product.name_bn || product.name_en
+                                    : img.alt_en || product.name_en;
+                                return (
+                                  <button
+                                    key={img.id}
+                                    type="button"
+                                    onClick={() => handleThumbnailSelect(img)}
+                                    aria-label={thumbLabel}
+                                    title={thumbLabel}
+                                    className={`w-14 h-16 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${
+                                      activeImage === img.image_url
+                                        ? 'border-purple-950 ring-2 ring-purple-950/20'
+                                        : 'border-cream-300 opacity-70 hover:opacity-100'
+                                    }`}
+                                  >
+                                    <img
+                                      src={img.image_url}
+                                      alt={thumbLabel}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-full object-cover"
+                                    />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </ViewportPortal>
+                  )}
+
+                  {/* Thumbnail Carousel */}
+                  {galleryImages.length > 1 && (
+                    <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+                      {galleryImages.map((img) => {
+                        const thumbLabel =
+                          lang === 'bn'
+                            ? img.alt_bn || img.alt_en || product.name_bn || product.name_en
+                            : img.alt_en || product.name_en;
+                        const isActiveThumb = !showingColorPlaceholder && activeImage === img.image_url;
+                        return (
                           <button
                             key={img.id}
                             type="button"
-                            onClick={() => setActiveImage(img.image_url)}
-                            className={`w-14 h-16 rounded-lg overflow-hidden border-2 shrink-0 cursor-pointer transition-all ${
-                              activeImage === img.image_url
-                                ? 'border-purple-950 ring-2 ring-purple-950/20'
-                                : 'border-cream-300 opacity-70 hover:opacity-100'
+                            onClick={() => handleThumbnailSelect(img)}
+                            aria-label={thumbLabel}
+                            title={thumbLabel}
+                            className={`relative flex flex-col items-center rounded-xl overflow-hidden border-2 transition-all shrink-0 bg-cream-50 cursor-pointer ${
+                              isActiveThumb
+                                ? 'border-purple-950 shadow-md ring-2 ring-purple-950/20'
+                                : 'border-cream-300 opacity-75 hover:opacity-100'
                             }`}
                           >
-                            <img
-                              src={img.image_url}
-                              alt={img.alt_en || product.name_en}
-                              referrerPolicy="no-referrer"
-                              className="w-full h-full object-cover"
-                            />
+                            <div className="w-16 h-16 sm:w-20 sm:h-20 overflow-hidden bg-cream-100">
+                              <img
+                                src={img.image_url}
+                                alt={thumbLabel}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                                onError={(e) => {
+                                  const el = e.currentTarget;
+                                  if (!el.dataset.fallbackApplied) {
+                                    el.dataset.fallbackApplied = '1';
+                                    el.src = fallbackImage;
+                                  }
+                                }}
+                              />
+                            </div>
+                            {img.color && (
+                              <span className="w-full px-1.5 py-0.5 text-[10px] font-semibold text-purple-950 bg-cream-100 border-t border-cream-200 truncate max-w-[80px] text-center">
+                                {img.color}
+                              </span>
+                            )}
                           </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </ViewportPortal>
-            )}
-
-            {/* Thumbnail Carousel */}
-            {product.images && product.images.length > 1 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                {product.images.map((img) => (
-                  <button
-                    key={img.id}
-                    type="button"
-                    onClick={() => setActiveImage(img.image_url)}
-                    className={`relative w-16 h-16 sm:w-20 sm:h-24 rounded-xl overflow-hidden border-2 transition-all shrink-0 bg-cream-50 cursor-pointer ${
-                      activeImage === img.image_url
-                        ? 'border-purple-950 shadow-md ring-2 ring-purple-950/20'
-                        : 'border-cream-300 opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    <img
-                      src={img.image_url}
-                      alt={img.alt_en || product.name_en}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover"
-                      onError={(e) => {
-                        const img = e.currentTarget;
-                        if (!img.dataset.fallbackApplied) {
-                          img.dataset.fallbackApplied = '1';
-                          img.src = fallbackImage;
-                        }
-                      }}
-                    />
-                  </button>
-                ))}
-              </div>
-            )}
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* Right Product Configurator Column (lg:col-span-6) */}
@@ -858,10 +1083,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 <div className="flex items-center gap-1.5">
                   <Truck className="w-3.5 h-3.5 text-purple-800 shrink-0" />
                   <span className="tabular-nums">
-                    {t(
-                      `Local ${localDeliveryFee === 0 ? 'Free' : formatPrice(localDeliveryFee)} · Ctg ${formatPrice(chattogramDeliveryFee)} · Outside ${formatPrice(outsideDeliveryFee)}`,
-                      `লোকাল ${localDeliveryFee === 0 ? 'ফ্রি' : formatPrice(localDeliveryFee)} · চট্টগ্রাম ${formatPrice(chattogramDeliveryFee)} · বাইরে ${formatPrice(outsideDeliveryFee)}`
-                    )}
+                    {deliveryPolicyText.compactSummary}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -929,7 +1151,28 @@ export const ReadyMadeDetailPage: React.FC = () => {
                   </p>
                 )}
                 {activeTab === 'delivery' && (
-                  <div className="space-y-2">
+                  <div className="space-y-3">
+                    <div className="rounded-xl bg-cream-100/80 border border-cream-300 p-3 space-y-1.5 text-xs sm:text-sm">
+                      <p className="font-bold text-purple-950">
+                        {t('Delivery Charges', 'ডেলিভারি চার্জ')}
+                      </p>
+                      <ul className="space-y-1 text-purple-950/85 tabular-nums">
+                        <li>• {deliveryPolicyText.chattogramTitle}</li>
+                        <li>• {deliveryPolicyText.dhakaTitle}</li>
+                        <li>• {deliveryPolicyText.outsideTitle}</li>
+                        <li className="font-semibold text-emerald-800">
+                          • {deliveryPolicyText.freeDeliveryLabel}
+                        </li>
+                      </ul>
+                      {liveDeliveryPreview.waivedByFreeThreshold && (
+                        <p className="text-xs font-semibold text-emerald-700 pt-1">
+                          {t(
+                            'Your current selection qualifies for FREE (৳0) delivery nationwide.',
+                            'আপনার নির্বাচিত অর্ডারটি সারাদেশে ফ্রি (৳০) ডেলিভারির যোগ্য।'
+                          )}
+                        </p>
+                      )}
+                    </div>
                     <p>
                       <strong>{t('Dispatch Time:', 'ডেলিভারি সময়:')}</strong> {deliveryTimeLabel}
                     </p>

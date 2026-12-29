@@ -1,3 +1,8 @@
+import {
+  buildDeliveryPolicyText,
+  resolveEffectiveDeliveryConfig,
+} from '../config/deliveryFees';
+
 export type PolicyPageKey = 'about' | 'shipping' | 'refund' | 'privacy' | 'terms';
 
 export interface PolicyDraftFields {
@@ -27,9 +32,12 @@ export function extractLivePolicyFacts(shopSettings: any) {
     String(shopSettings?.businessHoursBn || '').trim() || 'শনি–বৃহঃ সকাল ১০টা – রাত ৯টা';
 
   const radiusKm = Number(shopSettings?.pickupServiceRadiusKm ?? 3);
-  const localFee = Number(shopSettings?.localPickupFee ?? 0);
-  const ctgFee = Number(shopSettings?.chattogramCityDeliveryFee ?? 60);
-  const nationwideFee = Number(shopSettings?.nationwideCourierFee ?? 130);
+  const deliveryConfig = resolveEffectiveDeliveryConfig(shopSettings);
+  const localFee = deliveryConfig.tailoringPickupFee;
+  const ctgFee = deliveryConfig.chattogramLocalFee;
+  const dhakaFee = deliveryConfig.dhakaFee;
+  const nationwideFee = deliveryConfig.outsideDhakaChattogramFee;
+  const freeDeliveryAbove = deliveryConfig.freeDeliveryAbove;
   const standardDays = Number(shopSettings?.standardDays ?? 4);
   const alterationDays = Number(shopSettings?.alterationWindowDays ?? 7);
   const advancePercent = Number(shopSettings?.shopFabricAdvancePercent ?? 50);
@@ -58,9 +66,12 @@ export function extractLivePolicyFacts(shopSettings: any) {
     hoursEn,
     hoursBn,
     radiusKm,
+    deliveryConfig,
     localFee,
     ctgFee,
+    dhakaFee,
     nationwideFee,
+    freeDeliveryAbove,
     standardDays,
     alterationDays,
     advancePercent,
@@ -74,8 +85,16 @@ export function buildDefaultPolicyContent(
   shopSettings: any
 ): PolicyDraftFields {
   const f = extractLivePolicyFacts(shopSettings);
-  const localFeeEn = f.localFee === 0 ? 'Free (৳0)' : `৳${f.localFee}`;
-  const localFeeBn = f.localFee === 0 ? 'সম্পূর্ণ ফ্রি (৳০)' : `৳${toBanglaNumber(f.localFee)}`;
+  const shippingTextEn = buildDeliveryPolicyText('en', f.deliveryConfig, {
+    radiusKm: f.radiusKm,
+    zoneListEn: f.zoneListEn,
+    zoneListBn: f.zoneListBn,
+  });
+  const shippingTextBn = buildDeliveryPolicyText('bn', f.deliveryConfig, {
+    radiusKm: f.radiusKm,
+    zoneListEn: f.zoneListEn,
+    zoneListBn: f.zoneListBn,
+  });
 
   switch (pageKey) {
     case 'about':
@@ -101,16 +120,20 @@ export function buildDefaultPolicyContent(
         titleEn: 'Shipping & Doorstep Logistics Policy',
         titleBn: 'ডেলিভারি ও কাপড় সংগ্রহ নীতিমালা',
         bodyEn: [
-          `1. Local ${f.radiusKm}km Doorstep Zone (${localFeeEn}): Our own riders collect your fabric or sample cloth and deliver finished garments directly in ${f.zoneListEn}.`,
-          `2. Chattogram District (৳${f.ctgFee}): Fast local delivery across Chattogram district outside the ${f.radiusKm}km free zone.`,
-          `3. Nationwide Courier (৳${f.nationwideFee}): Safe home delivery across all 64 districts of Bangladesh for Shop-Fabric custom tailoring and Ready-Made orders.`,
-          `4. Turnaround & Handover: Custom tailoring typically takes ${f.standardDays} days after fabric confirmation. Your fabric is tagged securely upon pickup, and live order updates are shared via your tracking page and WhatsApp (${f.whatsapp}).`,
+          `1. ${shippingTextEn.chattogramTitle}: ${shippingTextEn.chattogramDesc}`,
+          `2. ${shippingTextEn.dhakaTitle}: ${shippingTextEn.dhakaDesc}`,
+          `3. ${shippingTextEn.outsideTitle}: ${shippingTextEn.outsideDesc}`,
+          `4. ${shippingTextEn.freeDeliveryLabel}: ${shippingTextEn.freeDeliveryDesc}`,
+          `5. ${shippingTextEn.tailoringPickupLabel}: ${shippingTextEn.tailoringPickupDesc} (${f.zoneListEn}).`,
+          `6. Turnaround & Handover: Custom tailoring typically takes ${f.standardDays} days after fabric confirmation. Your fabric is tagged securely upon pickup, and live order updates are shared via your tracking page and WhatsApp (${f.whatsapp}).`,
         ].join('\n\n'),
         bodyBn: [
-          `১. লোকাল ${toBanglaNumber(f.radiusKm)} কি.মি. ডোরস্টেপ জোন (${localFeeBn}): আমাদের নিজস্ব রাইডার ${f.zoneListBn} এলাকায় সরাসরি বাসা থেকে কাপড় বা স্যাম্পল সংগ্রহ ও তৈরি পোশাক পৌঁছে দেন।`,
-          `২. চট্টগ্রাম জেলা (৳${toBanglaNumber(f.ctgFee)}): লোকাল ${toBanglaNumber(f.radiusKm)} কি.মি. জোনের বাইরে পুরো চট্টগ্রাম জেলায় দ্রুত ডেলিভারি সুবিধা।`,
-          `৩. সারাদেশে কুরিয়ার ডেলিভারি (৳${toBanglaNumber(f.nationwideFee)}): শপ ফ্যাব্রিক কাস্টম টেইলারিং ও রেডিমেড অর্ডার বাংলাদেশের ৬৪ জেলায় নিরাপদে হোম ডেলিভারি করা হয়।`,
-          `৪. ডেলিভারি সময় ও নিরাপত্তা: কাপড় নিশ্চিত হওয়ার পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে কাস্টম পোশাক প্রস্তুত হয়। প্রতিটি ধাপের আপডেট অর্ডার ট্র্যাকিং পেজ ও হোয়াটসঅ্যাপে (${f.whatsapp}) জানানো হয়।`,
+          `১. ${shippingTextBn.chattogramTitle}: ${shippingTextBn.chattogramDesc}`,
+          `২. ${shippingTextBn.dhakaTitle}: ${shippingTextBn.dhakaDesc}`,
+          `৩. ${shippingTextBn.outsideTitle}: ${shippingTextBn.outsideDesc}`,
+          `৪. ${shippingTextBn.freeDeliveryLabel}: ${shippingTextBn.freeDeliveryDesc}`,
+          `৫. ${shippingTextBn.tailoringPickupLabel}: ${shippingTextBn.tailoringPickupDesc} (${f.zoneListBn})।`,
+          `৬. ডেলিভারি সময় ও নিরাপত্তা: কাপড় নিশ্চিত হওয়ার পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে কাস্টম পোশাক প্রস্তুত হয়। প্রতিটি ধাপের আপডেট অর্ডার ট্র্যাকিং পেজ ও হোয়াটসঅ্যাপে (${f.whatsapp}) জানানো হয়।`,
         ].join('\n\n'),
       };
 

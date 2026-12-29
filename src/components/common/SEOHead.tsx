@@ -6,6 +6,7 @@ interface SEOHeadProps {
   canonicalUrl?: string;
   ogImage?: string;
   structuredData?: object;
+  noIndex?: boolean;
 }
 
 export const SEOHead: React.FC<SEOHeadProps> = ({
@@ -14,6 +15,7 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
   canonicalUrl,
   ogImage = '/images/garments/panjabi-kurta.jpg',
   structuredData,
+  noIndex = false,
 }) => {
   useEffect(() => {
     // Set document title
@@ -39,6 +41,19 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
       document.head.appendChild(metaDesc);
     }
     metaDesc.setAttribute('content', description);
+
+    // Update Robots Meta (noindex for 404 pages, index for normal pages)
+    let metaRobots = document.querySelector('meta[name="robots"]');
+    if (noIndex) {
+      if (!metaRobots) {
+        metaRobots = document.createElement('meta');
+        metaRobots.setAttribute('name', 'robots');
+        document.head.appendChild(metaRobots);
+      }
+      metaRobots.setAttribute('content', 'noindex, nofollow');
+    } else if (metaRobots) {
+      metaRobots.setAttribute('content', 'index, follow');
+    }
 
     // Update OpenGraph Title
     let ogTitle = document.querySelector('meta[property="og:title"]');
@@ -77,7 +92,7 @@ export const SEOHead: React.FC<SEOHeadProps> = ({
       }
       script.textContent = JSON.stringify(structuredData);
     }
-  }, [title, description, canonicalUrl, ogImage, structuredData]);
+  }, [title, description, canonicalUrl, ogImage, structuredData, noIndex]);
 
   return null;
 };

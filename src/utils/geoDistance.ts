@@ -1,4 +1,12 @@
 import type { FreePickupZone } from '../types/tailor';
+import {
+  DELIVERY_FEE_CONFIG,
+  DeliveryOrderType,
+  calculateDeliveryCharge,
+  isChattogramDistrict as isChattogramDistrictFromConfig,
+  isDhakaDistrict as isDhakaDistrictFromConfig,
+  resolveEffectiveDeliveryConfig,
+} from '../config/deliveryFees';
 
 export const DEFAULT_SHOP_LAT = 22.3918; // Oxygen Mor, Bayazid Bostami, Chattogram
 export const DEFAULT_SHOP_LNG = 91.8215;
@@ -532,25 +540,23 @@ export function validatePickupEligibility(
   };
 }
 
-export const DEFAULT_LOCAL_DELIVERY_FEE = 0;
-export const DEFAULT_CHATTOGRAM_DISTRICT_FEE = 60;
-export const DEFAULT_OUTSIDE_CHATTOGRAM_FEE = 130;
+export const DEFAULT_LOCAL_DELIVERY_FEE = DELIVERY_FEE_CONFIG.tailoringPickupFee;
+export const DEFAULT_CHATTOGRAM_DISTRICT_FEE = DELIVERY_FEE_CONFIG.chattogramLocalFee;
+export const DEFAULT_DHAKA_DELIVERY_FEE = DELIVERY_FEE_CONFIG.dhakaFee;
+export const DEFAULT_OUTSIDE_CHATTOGRAM_FEE = DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee;
 
 export type DeliveryPricingTier =
   | 'local_zone'
   | 'chattogram_district'
+  | 'dhaka_district'
   | 'outside_chattogram';
 
 export function isChattogramDistrictValue(district?: string | null): boolean {
-  const norm = (district || '').toLowerCase().trim();
-  if (!norm) return false;
-  return (
-    norm === 'chattogram' ||
-    norm === 'chittagong' ||
-    norm === 'চট্টগ্রাম' ||
-    norm === 'chattogram district' ||
-    norm === 'chittagong district'
-  );
+  return isChattogramDistrictFromConfig(district);
+}
+
+export function isDhakaDistrictValue(district?: string | null): boolean {
+  return isDhakaDistrictFromConfig(district);
 }
 
 export const DEFAULT_FREE_PICKUP_ZONES: FreePickupZone[] = OXYGEN_CHATTOGRAM_ZONES.filter(
@@ -678,14 +684,19 @@ export interface DeliveryPricingInput {
   customerLat?: number | null;
   customerLng?: number | null;
   orderSubtotal?: number;
+  orderType?: DeliveryOrderType;
+  needsTailoringPickup?: boolean;
   settings?: {
     shopLat?: number | null;
     shopLng?: number | null;
     pickupServiceRadiusKm?: number | null;
     freePickupZones?: FreePickupZone[] | null;
     localPickupFee?: number | null;
+    tailoringPickupFee?: number | null;
     chattogramCityDeliveryFee?: number | null;
+    dhakaDeliveryFee?: number | null;
     nationwideCourierFee?: number | null;
+    freeDeliveryAbove?: number | null;
     freePickupMinAmount?: number | null;
   } | null;
 }
@@ -694,46 +705,34 @@ export interface DeliveryPricingResolution {
   tier: DeliveryPricingTier;
   isInsideLocalZone: boolean;
   isChattogramDistrict: boolean;
+  isDhakaDistrict: boolean;
   fee: number;
+  deliveryFeeOnly: number;
+  pickupFee: number;
   baseTierFee: number;
   waivedByFreeMin: boolean;
   localFee: number;
   chattogramDistrictFee: number;
+  dhakaFee: number;
   outsideChattogramFee: number;
+  freeDeliveryAbove: number | null;
   distanceKm: number | null;
   matchedZone?: FreePickupZone;
 }
 
 /**
- * Unified 3-tier delivery charge resolver shared by Shop Fabric Tailoring,
- * Ready-Made Garments checkout, and authoritative server-side order creation:
- *  1) Inside Admin Local Delivery Zone -> localPickupFee (default ৳0, customizable; free-min applies here only)
- *  2) Outside Local Zone, Within Chittagong District -> chattogramCityDeliveryFee (default ৳60, always charged)
- *  3) Outside Local Zone, Outside Chittagong District -> nationwideCourierFee (default ৳130, always charged)
+ * Authoritative universal free delivery threshold sourced from src/config/deliveryFees.ts.
+ * Returns 0 when freeDeliveryAbove is disabled (null).
  */
-export const FREE_DELIVERY_ORDER_THRESHOLD = 3000;
+export const FREE_DELIVERY_ORDER_THRESHOLD = DELIVERY_FEE_CONFIG.freeDeliveryAbove ?? 0;
 
+/**
+ * Unified delivery charge resolver shared by Cart Drawer, Ready-Made Checkout,
+ * Shop-Fabric / Own-Fabric Tailoring, and server-side order creation.
+ * Delegates fee computation strictly to `calculateDeliveryCharge` in `src/config/deliveryFees.ts`.
+ */
 export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPricingResolution {
   const settings = input.settings;
-  const localFee =
-    typeof settings?.localPickupFee === 'number' &&
-    Number.isFinite(settings.localPickupFee) &&
-    settings.localPickupFee >= 0
-      ? settings.localPickupFee
-      : DEFAULT_LOCAL_DELIVERY_FEE;
-  const chattogramDistrictFee =
-    typeof settings?.chattogramCityDeliveryFee === 'number' &&
-    Number.isFinite(settings.chattogramCityDeliveryFee) &&
-    settings.chattogramCityDeliveryFee >= 0
-      ? settings.chattogramCityDeliveryFee
-      : DEFAULT_CHATTOGRAM_DISTRICT_FEE;
-  const outsideChattogramFee =
-    typeof settings?.nationwideCourierFee === 'number' &&
-    Number.isFinite(settings.nationwideCourierFee) &&
-    settings.nationwideCourierFee >= 0
-      ? settings.nationwideCourierFee
-      : DEFAULT_OUTSIDE_CHATTOGRAM_FEE;
-
   const enabledZones = resolveConfiguredFreePickupZones(settings?.freePickupZones).filter(
     (z) => z.enabled !== false
   );
@@ -752,13 +751,11 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
   let distanceKm: number | null = mapEval.distanceKm;
 
   if (mapEval.hasCoordinates) {
-    // Priority 1: Map pin coordinates are authoritative when provided
     isInsideLocalZone = mapEval.isInsideFreeZone;
     if (mapEval.matchedCustomZone) {
       matchedZone = enabledZones.find((z) => z.id === mapEval.matchedCustomZone?.id);
     }
   } else {
-    // Priority 2: Match enabled Admin local zone via dropdown/area/thana
     matchedZone = findMatchingConfiguredZone(settings?.freePickupZones, {
       freePickupZoneId: input.freePickupZoneId,
       selectedPickupZoneId: input.selectedPickupZoneId,
@@ -775,69 +772,47 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
     }
   }
 
-  const isChattogramDistrict = isInsideLocalZone || isChattogramDistrictValue(input.district);
-  const qualifiesForUniversalFreeDelivery =
-    typeof input.orderSubtotal === 'number' &&
-    Number.isFinite(input.orderSubtotal) &&
-    input.orderSubtotal >= FREE_DELIVERY_ORDER_THRESHOLD;
+  // If the customer matched a local Chattogram zone without passing district explicitly, treat as Chattogram
+  const effectiveDistrict =
+    input.district && input.district.trim()
+      ? input.district
+      : isInsideLocalZone
+      ? 'Chattogram'
+      : input.district;
 
-  if (isInsideLocalZone) {
-    const baseLocalFee = matchedZone
-      ? resolveZoneDeliveryFee(matchedZone, localFee)
-      : localFee;
-    const freeMin = settings?.freePickupMinAmount;
-    const qualifiesForLocalFreeMin =
-      baseLocalFee > 0 &&
-      typeof input.orderSubtotal === 'number' &&
-      Number.isFinite(input.orderSubtotal) &&
-      typeof freeMin === 'number' &&
-      Number.isFinite(freeMin) &&
-      freeMin >= 0 &&
-      input.orderSubtotal >= freeMin;
+  const calc = calculateDeliveryCharge({
+    district: effectiveDistrict,
+    subtotal: input.orderSubtotal ?? 0,
+    orderType: input.orderType,
+    needsTailoringPickup: input.needsTailoringPickup,
+    settings,
+  });
 
-    const waived = qualifiesForLocalFreeMin || (baseLocalFee > 0 && qualifiesForUniversalFreeDelivery);
-
-    return {
-      tier: 'local_zone',
-      isInsideLocalZone: true,
-      isChattogramDistrict: true,
-      fee: waived ? 0 : baseLocalFee,
-      baseTierFee: baseLocalFee,
-      waivedByFreeMin: waived,
-      localFee,
-      chattogramDistrictFee,
-      outsideChattogramFee,
-      distanceKm,
-      matchedZone,
-    };
-  }
-
-  if (isChattogramDistrict) {
-    return {
-      tier: 'chattogram_district',
-      isInsideLocalZone: false,
-      isChattogramDistrict: true,
-      fee: qualifiesForUniversalFreeDelivery ? 0 : chattogramDistrictFee,
-      baseTierFee: chattogramDistrictFee,
-      waivedByFreeMin: qualifiesForUniversalFreeDelivery && chattogramDistrictFee > 0,
-      localFee,
-      chattogramDistrictFee,
-      outsideChattogramFee,
-      distanceKm,
-    };
-  }
+  const tier: DeliveryPricingTier = calc.isChattogramLocal
+    ? isInsideLocalZone
+      ? 'local_zone'
+      : 'chattogram_district'
+    : calc.isDhaka
+    ? 'dhaka_district'
+    : 'outside_chattogram';
 
   return {
-    tier: 'outside_chattogram',
-    isInsideLocalZone: false,
-    isChattogramDistrict: false,
-    fee: qualifiesForUniversalFreeDelivery ? 0 : outsideChattogramFee,
-    baseTierFee: outsideChattogramFee,
-    waivedByFreeMin: qualifiesForUniversalFreeDelivery && outsideChattogramFee > 0,
-    localFee,
-    chattogramDistrictFee,
-    outsideChattogramFee,
+    tier,
+    isInsideLocalZone,
+    isChattogramDistrict: calc.isChattogramLocal,
+    isDhakaDistrict: calc.isDhaka,
+    fee: calc.totalFee,
+    deliveryFeeOnly: calc.deliveryFee,
+    pickupFee: calc.pickupFee,
+    baseTierFee: calc.baseDeliveryFee,
+    waivedByFreeMin: calc.waivedByFreeThreshold,
+    localFee: calc.config.tailoringPickupFee,
+    chattogramDistrictFee: calc.config.chattogramLocalFee,
+    dhakaFee: calc.config.dhakaFee,
+    outsideChattogramFee: calc.config.outsideDhakaChattogramFee,
+    freeDeliveryAbove: calc.freeDeliveryAbove,
     distanceKm,
+    matchedZone,
   };
 }
 
@@ -852,18 +827,23 @@ export interface CartTotalsSummaryInput {
   oxygenZoneId?: string | null;
   customerLat?: number | null;
   customerLng?: number | null;
+  orderType?: DeliveryOrderType;
+  needsTailoringPickup?: boolean;
   settings?: DeliveryPricingInput['settings'];
 }
 
 export interface CartTotalsSummaryResult {
   subtotal: number;
   discount: number;
-  /** Exact delivery fee when known or free; null when delivery depends on district not yet chosen */
+  /** Exact delivery + pickup fee when known or free; null when delivery depends on district not yet chosen */
   deliveryFee: number | null;
+  pickupFee: number;
   isFreeDelivery: boolean;
   calculatedAtCheckout: boolean;
-  freeDeliveryThreshold: number;
-  remainingForFreeDelivery: number;
+  /** Active free-delivery threshold, or null when free delivery threshold is disabled */
+  freeDeliveryThreshold: number | null;
+  /** Remaining BDT to unlock free delivery (0 when unlocked, null when threshold disabled) */
+  remainingForFreeDelivery: number | null;
   /** Total including deliveryFee when known, or subtotal - discount when calculatedAtCheckout */
   total: number;
   pricing: DeliveryPricingResolution | null;
@@ -871,17 +851,18 @@ export interface CartTotalsSummaryResult {
 
 /**
  * Single shared calculator for Cart Drawer and Checkout totals so they never disagree.
- * - Orders >= FREE_DELIVERY_ORDER_THRESHOLD (৳3,000) unlock FREE (৳0) delivery nationwide.
- * - Below ৳3,000: if district/location is known, computes the exact tier fee via resolveDeliveryPricing;
- *   if no district/location is selected yet (and fees vary by district), returns calculatedAtCheckout: true.
+ * Uses the exact rule from `src/config/deliveryFees.ts`.
  */
 export function calculateCartTotalsSummary(
   input: CartTotalsSummaryInput
 ): CartTotalsSummaryResult {
+  const config = resolveEffectiveDeliveryConfig(input.settings);
   const safeSubtotal = Math.max(0, Number(input.itemsSubtotal) || 0);
   const safeDiscount = Math.max(0, Math.min(safeSubtotal, Number(input.discount) || 0));
   const safeSplitExtra = Math.max(0, Number(input.extraSplitFee) || 0);
-  const remainingForFreeDelivery = Math.max(0, FREE_DELIVERY_ORDER_THRESHOLD - safeSubtotal);
+  const freeThreshold = config.freeDeliveryAbove;
+  const remainingForFreeDelivery =
+    freeThreshold === null ? null : Math.max(0, freeThreshold - safeSubtotal);
 
   const hasExplicitLocation = Boolean(
     (input.district && input.district.trim()) ||
@@ -893,8 +874,8 @@ export function calculateCartTotalsSummary(
       (input.oxygenZoneId && input.oxygenZoneId !== '__outside_local__')
   );
 
-  // Universal free delivery at ৳3,000+ applies regardless of district (no extra split fee when not requested)
-  if (safeSubtotal >= FREE_DELIVERY_ORDER_THRESHOLD) {
+  // Universal free delivery when threshold is configured and met
+  if (freeThreshold !== null && safeSubtotal >= freeThreshold) {
     const pricing = hasExplicitLocation
       ? resolveDeliveryPricing({
           district: input.district,
@@ -905,25 +886,36 @@ export function calculateCartTotalsSummary(
           customerLat: input.customerLat,
           customerLng: input.customerLng,
           orderSubtotal: safeSubtotal,
+          orderType: input.orderType,
+          needsTailoringPickup: input.needsTailoringPickup,
           settings: input.settings,
         })
       : null;
 
-    const fee = safeSplitExtra;
+    const pickupCalc = calculateDeliveryCharge({
+      district: input.district || 'Chattogram',
+      subtotal: safeSubtotal,
+      orderType: input.orderType,
+      needsTailoringPickup: input.needsTailoringPickup,
+      settings: input.settings,
+    });
+
+    const fee = pickupCalc.pickupFee + safeSplitExtra;
     return {
       subtotal: safeSubtotal,
       discount: safeDiscount,
       deliveryFee: fee,
+      pickupFee: pickupCalc.pickupFee,
       isFreeDelivery: fee === 0,
       calculatedAtCheckout: false,
-      freeDeliveryThreshold: FREE_DELIVERY_ORDER_THRESHOLD,
+      freeDeliveryThreshold: freeThreshold,
       remainingForFreeDelivery: 0,
       total: Math.max(0, safeSubtotal - safeDiscount + fee),
       pricing,
     };
   }
 
-  // Below ৳3,000 and location is known -> exact tier pricing
+  // Below threshold (or no threshold) and district/location is known -> exact tier pricing
   if (hasExplicitLocation) {
     const pricing = resolveDeliveryPricing({
       district: input.district,
@@ -934,6 +926,8 @@ export function calculateCartTotalsSummary(
       customerLat: input.customerLat,
       customerLng: input.customerLng,
       orderSubtotal: safeSubtotal,
+      orderType: input.orderType,
+      needsTailoringPickup: input.needsTailoringPickup,
       settings: input.settings,
     });
     const fee = pricing.fee + safeSplitExtra;
@@ -941,40 +935,38 @@ export function calculateCartTotalsSummary(
       subtotal: safeSubtotal,
       discount: safeDiscount,
       deliveryFee: fee,
+      pickupFee: pricing.pickupFee,
       isFreeDelivery: fee === 0,
       calculatedAtCheckout: false,
-      freeDeliveryThreshold: FREE_DELIVERY_ORDER_THRESHOLD,
+      freeDeliveryThreshold: freeThreshold,
       remainingForFreeDelivery,
       total: Math.max(0, safeSubtotal - safeDiscount + fee),
       pricing,
     };
   }
 
-  // Below ৳3,000 and no district/location chosen yet:
-  // Check if all configured delivery fees happen to be identical (e.g., all ৳0); otherwise it truly depends on district.
-  const settings = input.settings;
-  const localFee =
-    typeof settings?.localPickupFee === 'number' && Number.isFinite(settings.localPickupFee) && settings.localPickupFee >= 0
-      ? settings.localPickupFee
-      : DEFAULT_LOCAL_DELIVERY_FEE;
-  const ctgFee =
-    typeof settings?.chattogramCityDeliveryFee === 'number' && Number.isFinite(settings.chattogramCityDeliveryFee) && settings.chattogramCityDeliveryFee >= 0
-      ? settings.chattogramCityDeliveryFee
-      : DEFAULT_CHATTOGRAM_DISTRICT_FEE;
-  const outFee =
-    typeof settings?.nationwideCourierFee === 'number' && Number.isFinite(settings.nationwideCourierFee) && settings.nationwideCourierFee >= 0
-      ? settings.nationwideCourierFee
-      : DEFAULT_OUTSIDE_CHATTOGRAM_FEE;
+  // No district chosen yet: if all 3 district tiers happen to be identical, show the exact fee; otherwise "Calculated at checkout"
+  const pickupCalc = calculateDeliveryCharge({
+    district: 'Chattogram',
+    subtotal: safeSubtotal,
+    orderType: input.orderType,
+    needsTailoringPickup: input.needsTailoringPickup,
+    settings: input.settings,
+  });
 
-  if (localFee === ctgFee && ctgFee === outFee) {
-    const fee = localFee + safeSplitExtra;
+  if (
+    config.chattogramLocalFee === config.dhakaFee &&
+    config.dhakaFee === config.outsideDhakaChattogramFee
+  ) {
+    const fee = config.chattogramLocalFee + pickupCalc.pickupFee + safeSplitExtra;
     return {
       subtotal: safeSubtotal,
       discount: safeDiscount,
       deliveryFee: fee,
+      pickupFee: pickupCalc.pickupFee,
       isFreeDelivery: fee === 0,
       calculatedAtCheckout: false,
-      freeDeliveryThreshold: FREE_DELIVERY_ORDER_THRESHOLD,
+      freeDeliveryThreshold: freeThreshold,
       remainingForFreeDelivery,
       total: Math.max(0, safeSubtotal - safeDiscount + fee),
       pricing: null,
@@ -985,9 +977,10 @@ export function calculateCartTotalsSummary(
     subtotal: safeSubtotal,
     discount: safeDiscount,
     deliveryFee: null,
+    pickupFee: pickupCalc.pickupFee,
     isFreeDelivery: false,
     calculatedAtCheckout: true,
-    freeDeliveryThreshold: FREE_DELIVERY_ORDER_THRESHOLD,
+    freeDeliveryThreshold: freeThreshold,
     remainingForFreeDelivery,
     total: Math.max(0, safeSubtotal - safeDiscount),
     pricing: null,

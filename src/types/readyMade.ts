@@ -33,6 +33,7 @@ export interface ProductVariant {
   reserved_quantity: number;
   low_stock_threshold: number;
   image_id?: string;
+  image_url?: string;
   active: boolean;
 }
 
@@ -40,6 +41,7 @@ export interface ProductImage {
   id: string;
   product_id: string;
   variant_id?: string | null;
+  color?: string | null;
   image_url: string;
   alt_en: string;
   alt_bn: string;

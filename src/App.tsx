@@ -16,6 +16,7 @@ import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import { MobileOrderStepBar } from './components/MobileOrderStepBar';
 import { HomePage } from './components/HomePage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 // Error Boundary & SEO
 import { ErrorBoundary } from './components/common/ErrorBoundary';
@@ -137,9 +138,13 @@ const AppRouterContent: React.FC = () => {
   const wizardResumeRef = React.useRef({ activeGarment, lastWizardStep });
   wizardResumeRef.current = { activeGarment, lastWizardStep };
 
+  const rawCleanPath = (currentPath || '/').split('?')[0].split('#')[0] || '/';
+  const normalizedPath = rawCleanPath.length > 1 ? rawCleanPath.replace(/\/+$/, '') : rawCleanPath;
+  const matchedStep = resolveStepFromPath(normalizedPath);
+
   // Sync route changes with activeStep for storefront without creating history loops
   useEffect(() => {
-    if (currentPath === '/order' || currentPath === '/order/') {
+    if (normalizedPath === '/order') {
       const { activeGarment: currentGarment, lastWizardStep: resumeStep } = wizardResumeRef.current;
       const targetStep = currentGarment ? resumeStep : 'catalog';
       const targetPath = currentGarment ? (STEP_TO_PATH[resumeStep] || '/order/style') : '/catalog';
@@ -147,16 +152,16 @@ const AppRouterContent: React.FC = () => {
       navigate(targetPath, { replace: true, scroll: false });
       return;
     }
-    if (currentPath === '/customize' || currentPath === '/customize/') {
+    if (normalizedPath === '/customize') {
       syncActiveStepFromRoute('customize');
       navigate('/order/style', { replace: true, scroll: false });
       return;
     }
-    const mappedStep = resolveStepFromPath(currentPath);
+    const mappedStep = resolveStepFromPath(normalizedPath);
     if (mappedStep) {
       syncActiveStepFromRoute(mappedStep);
     }
-  }, [currentPath, navigate, syncActiveStepFromRoute]);
+  }, [normalizedPath, navigate, syncActiveStepFromRoute]);
 
   // Scroll to top on route or step change
   useEffect(() => {
@@ -165,52 +170,94 @@ const AppRouterContent: React.FC = () => {
 
   // Dynamic SEO metadata per route
   const getRouteSEO = () => {
-    if (currentPath.startsWith('/admin')) {
+    if (normalizedPath === '/admin' || normalizedPath.startsWith('/admin/')) {
       return {
         title: 'Master Atelier Admin Portal | Digital Dorji',
         description: 'Shop Master Order Management, Tailoring Logistics, and Customer Directory.',
       };
     }
-    if (currentPath === '/staff' || currentPath.startsWith('/staff/')) {
+    if (normalizedPath === '/staff' || normalizedPath.startsWith('/staff/')) {
       return {
         title: 'Staff & Local Delivery Portal | Digital Dorji',
         description: 'Workshop staff operations, 3km fabric pickups, and local doorstep delivery follow-up.',
       };
     }
-    if (currentPath === '/track-orders' || activeStep === 'track_orders') {
+    if (normalizedPath === '/track-orders' || normalizedPath === '/track') {
       return {
         title: 'অর্ডার ট্র্যাকিং (Live Order Tracking) | Digital Dorji',
         description: 'আপনার কাস্টম পোশাকের পিকআপ, কাটিং, সেলাই ও ডেলিভারির লাইভ আপডেট জানুন।',
       };
     }
-    if (currentPath === '/fabric-catalog' || activeStep === 'fabric_catalog') {
+    if (normalizedPath === '/fabric-catalog') {
       return {
         title: 'কাপড়ের ক্যাটালগ (Fabric Swatches) | Digital Dorji',
         description: 'প্রিমিয়াম কটন, লিনেন, রেশম ও জর্জেট ফেব্রিক কালেকশন।',
       };
     }
-    if (currentPath === '/ready-made') {
+    if (normalizedPath === '/catalog') {
+      return {
+        title: 'টেইলরিং ক্যাটালগ (Custom Tailoring Catalog) | Digital Dorji',
+        description: 'কাস্টম পাঞ্জাবি, শার্ট, প্যান্ট ও ব্লেজার সেলাই অর্ডার করুন। হোম মাপ ও পিকআপ সুবিধা।',
+      };
+    }
+    if (normalizedPath === '/ready-made') {
       return {
         title: 'রেডিমেড কালেকশন (Ready-Made Products) | Digital Dorji',
         description: 'প্রিমিয়াম রেডি-টু-ওয়্যার পাঞ্জাবি, শার্ট, প্যান্ট ও কোটি কালেকশন। দ্রুত হোম ডেলিভারি।',
       };
     }
-    if (currentPath.startsWith('/ready-made/')) {
+    if (/^\/ready-made\/[^/]+$/.test(normalizedPath)) {
       return {
         title: 'রেডিমেড প্রিমিয়াম পোশাক | Digital Dorji',
         description: 'রেডি-টু-ওয়্যার প্রিমিয়াম পোশাকের বিবরণ, সাইজ চার্ট ও কাস্টমাইজেশন পছন্দ।',
       };
     }
-    if (currentPath === '/accessories' || currentPath === '/accessories/') {
+    if (normalizedPath === '/accessories') {
       return {
         title: 'অন্যান্য কালেকশন (Others — Wallets, Bags, Belts & More) | Digital Dorji',
         description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট, গিফট ও অন্যান্য কালেকশন। দ্রুত হোম ডেলিভারি।',
       };
     }
-    if (currentPath.startsWith('/accessories/')) {
+    if (/^\/accessories\/[^/]+$/.test(normalizedPath)) {
       return {
         title: 'অন্যান্য প্রিমিয়াম পণ্য | Digital Dorji',
         description: 'প্রিমিয়াম লেদার ওয়ালেট, ব্যাগ, বেল্ট, গিফট ও অন্যান্য পণ্যের বিবরণ ও দ্রুত অর্ডার।',
+      };
+    }
+    if (normalizedPath === '/about') {
+      return {
+        title: 'আমাদের সম্পর্কে (About Us) | Digital Dorji',
+        description: 'ডিজিটাল দর্জির কাস্টম টেইলরিং সেবা, ডোরস্টেপ মাপ ও ডেলিভারি সম্পর্কে জানুন।',
+      };
+    }
+    if (normalizedPath === '/contact') {
+      return {
+        title: 'যোগাযোগ (Contact Us) | Digital Dorji',
+        description: 'অর্ডার, মাপ বা ডেলিভারি সংক্রান্ত যেকোনো প্রশ্নে ডিজিটাল দর্জির সাথে যোগাযোগ করুন।',
+      };
+    }
+    if (normalizedPath === '/privacy-policy' || normalizedPath === '/legal/privacy') {
+      return {
+        title: 'গোপনীয়তা নীতি (Privacy Policy) | Digital Dorji',
+        description: 'ডিজিটাল দর্জির গ্রাহক তথ্য ও গোপনীয়তা নীতিমালা।',
+      };
+    }
+    if (normalizedPath === '/terms' || normalizedPath === '/legal/terms') {
+      return {
+        title: 'শর্তাবলী (Terms of Service) | Digital Dorji',
+        description: 'ডিজিটাল দর্জি ব্যবহারের শর্তাবলী।',
+      };
+    }
+    if (normalizedPath === '/refund-policy' || normalizedPath === '/legal/refund') {
+      return {
+        title: 'রিফান্ড ও অলটারেশন নীতি (Refund Policy) | Digital Dorji',
+        description: 'ডিজিটাল দর্জির রিফান্ড, রিটার্ন ও ফ্রি অলটারেশন নীতিমালা।',
+      };
+    }
+    if (normalizedPath === '/shipping-policy' || normalizedPath === '/legal/shipping') {
+      return {
+        title: 'ডেলিভারি নীতি (Shipping Policy) | Digital Dorji',
+        description: 'ডিজিটাল দর্জির ডেলিভারি চার্জ ও সময়সূচী।',
       };
     }
     return {
@@ -224,7 +271,7 @@ const AppRouterContent: React.FC = () => {
   // ==========================================
   // 1. PUBLIC AUTH ROUTES (/login, /signup)
   // ==========================================
-  if (currentPath === '/login') {
+  if (normalizedPath === '/login') {
     if (!isLoading && user && user.role === 'customer') {
       const target = resolveSafeAuthRedirect(search, previousUrl, '/account');
       return <Navigate to={target} replace />;
@@ -237,7 +284,7 @@ const AppRouterContent: React.FC = () => {
     );
   }
 
-  if (currentPath === '/signup') {
+  if (normalizedPath === '/signup') {
     if (!isLoading && user && user.role === 'customer') {
       const target = resolveSafeAuthRedirect(search, previousUrl, '/account');
       return <Navigate to={target} replace />;
@@ -251,8 +298,8 @@ const AppRouterContent: React.FC = () => {
   }
 
   // Dedicated Master Portal entry route: /Autonomous only (do not expose via /admin or /admin/login)
-  const lowerPath = currentPath.toLowerCase();
-  if (lowerPath === '/autonomous' || lowerPath === '/autonomous/') {
+  const lowerPath = normalizedPath.toLowerCase();
+  if (lowerPath === '/autonomous') {
     if (!isLoading && user) {
       if (user.role === 'admin') {
         return <Navigate to="/admin/dashboard" replace />;
@@ -385,7 +432,7 @@ const AppRouterContent: React.FC = () => {
   // ==========================================
   // 3. PAYMENT GATEWAY SANDBOX (Standalone, no Header/Cart)
   // ==========================================
-  if (currentPath === '/sandbox/sslcommerz' || currentPath === '/payment/sandbox') {
+  if (normalizedPath === '/sandbox/sslcommerz' || normalizedPath === '/payment/sandbox') {
     return (
       <Suspense fallback={<StorefrontLoadingFallback />}>
         <SEOHead title="SSLCommerz Sandbox Gateway | Digital Dorji" />
@@ -397,12 +444,13 @@ const AppRouterContent: React.FC = () => {
   // ==========================================
   // 4. UNIFIED CUSTOMER ACCOUNT REDIRECTS & GUARDS (/account + legacy)
   // ==========================================
-  const cleanCustomerPath = currentPath.split('?')[0];
+  const cleanCustomerPath = normalizedPath;
   const isCustomerAccountRoute =
     cleanCustomerPath === '/account' ||
     cleanCustomerPath === '/dashboard' ||
     cleanCustomerPath === '/saved-measurements' ||
-    cleanCustomerPath.startsWith('/customer');
+    cleanCustomerPath === '/customer' ||
+    cleanCustomerPath.startsWith('/customer/');
 
   if (isCustomerAccountRoute) {
     if (isLoading) {
@@ -448,9 +496,9 @@ const AppRouterContent: React.FC = () => {
       );
     }
 
-    if (currentPath.startsWith('/order/') && currentPath.includes('/success')) {
-      const pathParts = currentPath.split('/');
-      const orderNum = pathParts[2] || 'success';
+    const orderSuccessMatch = normalizedPath.match(/^\/order\/([^/]+)\/success$/);
+    if (orderSuccessMatch) {
+      const orderNum = orderSuccessMatch[1] || 'success';
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead title={tr(lang, 'seo.orderConfirmed')} />
@@ -465,9 +513,9 @@ const AppRouterContent: React.FC = () => {
       );
     }
 
-    if (currentPath.startsWith('/order/') && currentPath.includes('/failed')) {
-      const pathParts = currentPath.split('/');
-      const orderNum = pathParts[2] || '';
+    const orderFailedMatch = normalizedPath.match(/^\/order\/([^/]+)\/failed$/);
+    if (orderFailedMatch) {
+      const orderNum = orderFailedMatch[1] || '';
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead title={tr(lang, 'seo.paymentFailed')} />
@@ -483,16 +531,16 @@ const AppRouterContent: React.FC = () => {
     }
 
     if (
-      currentPath === '/privacy-policy' ||
-      currentPath === '/terms' ||
-      currentPath === '/refund-policy' ||
-      currentPath === '/shipping-policy' ||
-      currentPath === '/legal/privacy' ||
-      currentPath === '/legal/terms' ||
-      currentPath === '/legal/refund' ||
-      currentPath === '/legal/shipping' ||
-      currentPath === '/about' ||
-      currentPath === '/contact'
+      normalizedPath === '/privacy-policy' ||
+      normalizedPath === '/terms' ||
+      normalizedPath === '/refund-policy' ||
+      normalizedPath === '/shipping-policy' ||
+      normalizedPath === '/legal/privacy' ||
+      normalizedPath === '/legal/terms' ||
+      normalizedPath === '/legal/refund' ||
+      normalizedPath === '/legal/shipping' ||
+      normalizedPath === '/about' ||
+      normalizedPath === '/contact'
     ) {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
@@ -500,12 +548,12 @@ const AppRouterContent: React.FC = () => {
           <Header />
           <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
-              {(currentPath === '/privacy-policy' || currentPath === '/legal/privacy') && <PrivacyPolicy />}
-              {(currentPath === '/terms' || currentPath === '/legal/terms') && <TermsOfService />}
-              {(currentPath === '/refund-policy' || currentPath === '/legal/refund') && <RefundPolicy />}
-              {(currentPath === '/shipping-policy' || currentPath === '/legal/shipping') && <ShippingPolicy />}
-              {currentPath === '/about' && <AboutPage />}
-              {currentPath === '/contact' && <ContactPage />}
+              {(normalizedPath === '/privacy-policy' || normalizedPath === '/legal/privacy') && <PrivacyPolicy />}
+              {(normalizedPath === '/terms' || normalizedPath === '/legal/terms') && <TermsOfService />}
+              {(normalizedPath === '/refund-policy' || normalizedPath === '/legal/refund') && <RefundPolicy />}
+              {(normalizedPath === '/shipping-policy' || normalizedPath === '/legal/shipping') && <ShippingPolicy />}
+              {normalizedPath === '/about' && <AboutPage />}
+              {normalizedPath === '/contact' && <ContactPage />}
             </Suspense>
           </main>
           <MobileBottomNav />
@@ -513,7 +561,7 @@ const AppRouterContent: React.FC = () => {
       );
     }
 
-    if (currentPath === '/ready-made' || currentPath === '/ready-made/') {
+    if (normalizedPath === '/ready-made') {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
@@ -528,7 +576,7 @@ const AppRouterContent: React.FC = () => {
       );
     }
 
-    if (currentPath.startsWith('/ready-made/') && currentPath !== '/ready-made/') {
+    if (/^\/ready-made\/[^/]+$/.test(normalizedPath)) {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
@@ -543,7 +591,7 @@ const AppRouterContent: React.FC = () => {
       );
     }
 
-    if (currentPath === '/accessories' || currentPath === '/accessories/') {
+    if (normalizedPath === '/accessories') {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
@@ -558,7 +606,7 @@ const AppRouterContent: React.FC = () => {
       );
     }
 
-    if (currentPath.startsWith('/accessories/') && currentPath !== '/accessories/') {
+    if (/^\/accessories\/[^/]+$/.test(normalizedPath)) {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
@@ -573,7 +621,26 @@ const AppRouterContent: React.FC = () => {
       );
     }
 
+    // CATCH-ALL 404 ROUTE: any path not matched above or by known storefront/order steps
+    if (!matchedStep && normalizedPath !== '/order') {
+      return (
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead
+            title={tr(lang, 'seo.notFoundTitle')}
+            description={tr(lang, 'seo.notFoundDesc')}
+            noIndex
+          />
+          <Header />
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-10 pb-36 lg:pb-14">
+            <NotFoundPage />
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
+
     // PUBLIC STOREFRONT & BESPOKE ORDERING FLOW
+    const effectiveStep = matchedStep || activeStep;
     const pageSurfaceStyle = resolveSurfaceStyle(
       hpConfig.pageTheme.surfaceBackground,
       hpConfig.pageTheme.pageBgColor
@@ -594,18 +661,18 @@ const AppRouterContent: React.FC = () => {
 
         <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-8 lg:py-8 pb-36 lg:pb-14`}>
           <MobileOrderStepBar />
-          <div key={activeStep} className="animate-stepFadeIn">
-            {activeStep === 'home' && <HomePage />}
-            {activeStep !== 'home' && (
+          <div key={effectiveStep} className="animate-stepFadeIn">
+            {effectiveStep === 'home' && <HomePage />}
+            {effectiveStep !== 'home' && (
               <Suspense fallback={<StorefrontLoadingFallback />}>
-                {activeStep === 'catalog' && <GarmentCatalog />}
-                {activeStep === 'fabric_catalog' && <FabricCatalog />}
-                {activeStep === 'customize' && <CustomizerForm />}
-                {activeStep === 'measurements' && <MeasurementForm />}
-                {activeStep === 'pickup_details' && <FabricPickupForm />}
-                {activeStep === 'checkout' && <CheckoutReview />}
-                {activeStep === 'order_success' && <OrderSuccessModal />}
-                {activeStep === 'track_orders' && <OrderTracker />}
+                {effectiveStep === 'catalog' && <GarmentCatalog />}
+                {effectiveStep === 'fabric_catalog' && <FabricCatalog />}
+                {effectiveStep === 'customize' && <CustomizerForm />}
+                {effectiveStep === 'measurements' && <MeasurementForm />}
+                {effectiveStep === 'pickup_details' && <FabricPickupForm />}
+                {effectiveStep === 'checkout' && <CheckoutReview />}
+                {effectiveStep === 'order_success' && <OrderSuccessModal />}
+                {effectiveStep === 'track_orders' && <OrderTracker />}
               </Suspense>
             )}
           </div>
@@ -615,7 +682,7 @@ const AppRouterContent: React.FC = () => {
         <MobileBottomNav />
 
         {/* Storefront Footer — Shown on Homepage ONLY */}
-        {activeStep === 'home' && hpConfig.footer.visible && <Footer />}
+        {effectiveStep === 'home' && hpConfig.footer.visible && <Footer />}
       </div>
     );
   };

@@ -25,8 +25,13 @@ import {
   isChattogramDistrictValue,
   resolveDeliveryPricing
 } from '../utils/geoDistance';
+import { DELIVERY_FEE_CONFIG } from '../config/deliveryFees';
 import { ordersApi, adminApi } from '../services/api';
-import { createMeasurementsSnapshot } from '../utils/measurementConverter';
+import {
+  createMeasurementsSnapshot,
+  resolveGarmentMeasurementFields,
+  validateGarmentMeasurements,
+} from '../utils/measurementConverter';
 import { normalizeGarmentMeasurementSync } from '../utils/measurementPromptSync';
 import { realtimeNotificationService } from '../services/realtimeNotifications';
 import { createNotificationFromOrder } from '../utils/orderStageMeta';
@@ -69,15 +74,16 @@ export const STEP_TO_PATH: Partial<Record<AppStep, string>> = {
 
 export function resolveStepFromPath(pathname: string): AppStep | null {
   const clean = (pathname || '/').split('?')[0].split('#')[0] || '/';
-  if (clean === '/' || clean === '/home') return 'home';
-  if (clean === '/catalog') return 'catalog';
-  if (clean === '/fabric-catalog') return 'fabric_catalog';
-  if (clean === '/order/style' || clean === '/customize') return 'customize';
-  if (clean === '/order/fit') return 'measurements';
-  if (clean === '/order/pickup') return 'pickup_details';
-  if (clean === '/order/review') return 'checkout';
-  if (clean === '/order/confirmed') return 'order_success';
-  if (clean === '/track-orders' || clean === '/track') return 'track_orders';
+  const normalized = clean.length > 1 ? clean.replace(/\/+$/, '') : clean;
+  if (normalized === '/' || normalized === '/home') return 'home';
+  if (normalized === '/catalog') return 'catalog';
+  if (normalized === '/fabric-catalog') return 'fabric_catalog';
+  if (normalized === '/order/style' || normalized === '/customize') return 'customize';
+  if (normalized === '/order/fit') return 'measurements';
+  if (normalized === '/order/pickup') return 'pickup_details';
+  if (normalized === '/order/review') return 'checkout';
+  if (normalized === '/order/confirmed') return 'order_success';
+  if (normalized === '/track-orders' || normalized === '/track') return 'track_orders';
   return null;
 }
 
@@ -144,8 +150,10 @@ interface TailorContextType {
     measurementFee: number;
     expressMarkupPercent: number;
     freePickupMinAmount: number;
+    freeDeliveryAbove?: number | null;
     localPickupFee: number;
     chattogramCityDeliveryFee: number;
+    dhakaDeliveryFee?: number;
     nationwideCourierFee: number;
     alterationEnabled?: boolean;
     alterationWindowDays?: number;
@@ -218,7 +226,7 @@ interface TailorContextType {
   // Actions for wizard
   startOrderWithGarment: (garment: GarmentItem) => void;
   setMeasurementMethod: (method: MeasurementMethod) => void;
-  updateMeasurement: (fieldId: string, val: number) => void;
+  updateMeasurement: (fieldId: string, val: number | undefined) => void;
   applySizePreset: (presetKey: string) => void;
   updateReferenceClothDetails: (details: Partial<ReferenceClothDetails>) => void;
   updateCustomization: (groupId: string, optionId: string) => void;
@@ -577,8 +585,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     measurementFee: number;
     expressMarkupPercent: number;
     freePickupMinAmount: number;
+    freeDeliveryAbove?: number | null;
     localPickupFee: number;
     chattogramCityDeliveryFee: number;
+    dhakaDeliveryFee?: number;
     nationwideCourierFee: number;
     alterationEnabled?: boolean;
     alterationWindowDays?: number;
@@ -632,13 +642,15 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     urgentDays: 1,
     expressFee: 250,
     urgentFee: 500,
-    standardPickupFee: 60,
+    standardPickupFee: DELIVERY_FEE_CONFIG.chattogramLocalFee,
     measurementFee: 150,
     expressMarkupPercent: 30,
-    freePickupMinAmount: 1500,
-    localPickupFee: 0,
-    chattogramCityDeliveryFee: 60,
-    nationwideCourierFee: 130,
+    freePickupMinAmount: DELIVERY_FEE_CONFIG.freeDeliveryAbove ?? 0,
+    freeDeliveryAbove: DELIVERY_FEE_CONFIG.freeDeliveryAbove,
+    localPickupFee: DELIVERY_FEE_CONFIG.tailoringPickupFee,
+    chattogramCityDeliveryFee: DELIVERY_FEE_CONFIG.chattogramLocalFee,
+    dhakaDeliveryFee: DELIVERY_FEE_CONFIG.dhakaFee,
+    nationwideCourierFee: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     alterationEnabled: true,
     alterationWindowDays: 7,
     brandLogoUrl: '',
@@ -683,8 +695,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       measurementFee: typeof newSettings.measurementFee === 'number' ? newSettings.measurementFee : prev.measurementFee,
       expressMarkupPercent: typeof newSettings.expressMarkupPercent === 'number' ? newSettings.expressMarkupPercent : prev.expressMarkupPercent,
       freePickupMinAmount: typeof newSettings.freePickupMinAmount === 'number' ? newSettings.freePickupMinAmount : prev.freePickupMinAmount,
+      freeDeliveryAbove: newSettings.freeDeliveryAbove === null || typeof newSettings.freeDeliveryAbove === 'number' ? newSettings.freeDeliveryAbove : prev.freeDeliveryAbove,
       localPickupFee: typeof newSettings.localPickupFee === 'number' ? newSettings.localPickupFee : prev.localPickupFee,
       chattogramCityDeliveryFee: typeof newSettings.chattogramCityDeliveryFee === 'number' ? newSettings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
+      dhakaDeliveryFee: typeof newSettings.dhakaDeliveryFee === 'number' ? newSettings.dhakaDeliveryFee : prev.dhakaDeliveryFee,
       nationwideCourierFee: typeof newSettings.nationwideCourierFee === 'number' ? newSettings.nationwideCourierFee : prev.nationwideCourierFee,
       alterationEnabled: typeof newSettings.alterationEnabled === 'boolean' ? newSettings.alterationEnabled : prev.alterationEnabled,
       alterationWindowDays: typeof newSettings.alterationWindowDays === 'number' ? newSettings.alterationWindowDays : prev.alterationWindowDays,
@@ -763,8 +777,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
               measurementFee: typeof sData.settings.measurementFee === 'number' ? sData.settings.measurementFee : prev.measurementFee,
               expressMarkupPercent: typeof sData.settings.expressMarkupPercent === 'number' ? sData.settings.expressMarkupPercent : prev.expressMarkupPercent,
               freePickupMinAmount: typeof sData.settings.freePickupMinAmount === 'number' ? sData.settings.freePickupMinAmount : prev.freePickupMinAmount,
+              freeDeliveryAbove: sData.settings.freeDeliveryAbove === null || typeof sData.settings.freeDeliveryAbove === 'number' ? sData.settings.freeDeliveryAbove : prev.freeDeliveryAbove,
               localPickupFee: typeof sData.settings.localPickupFee === 'number' ? sData.settings.localPickupFee : prev.localPickupFee,
               chattogramCityDeliveryFee: typeof sData.settings.chattogramCityDeliveryFee === 'number' ? sData.settings.chattogramCityDeliveryFee : prev.chattogramCityDeliveryFee,
+              dhakaDeliveryFee: typeof sData.settings.dhakaDeliveryFee === 'number' ? sData.settings.dhakaDeliveryFee : prev.dhakaDeliveryFee,
               nationwideCourierFee: typeof sData.settings.nationwideCourierFee === 'number' ? sData.settings.nationwideCourierFee : prev.nationwideCourierFee,
               alterationEnabled: typeof sData.settings.alterationEnabled === 'boolean' ? sData.settings.alterationEnabled : prev.alterationEnabled,
               alterationWindowDays: typeof sData.settings.alterationWindowDays === 'number' ? sData.settings.alterationWindowDays : prev.alterationWindowDays,
@@ -1401,11 +1417,19 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     navigate('/order/style');
   };
 
-  const updateMeasurement = (fieldId: string, val: number) => {
-    setMeasurements(prev => ({
-      ...prev,
-      [fieldId]: Math.max(1, Number(val.toFixed(2)))
-    }));
+  const updateMeasurement = (fieldId: string, val: number | undefined) => {
+    setMeasurements((prev) => {
+      if (val === undefined || !Number.isFinite(val)) {
+        if (!(fieldId in prev)) return prev;
+        const next = { ...prev };
+        delete next[fieldId];
+        return next;
+      }
+      return {
+        ...prev,
+        [fieldId]: Number(val.toFixed(2)),
+      };
+    });
   };
 
   const applySizePreset = (presetKey: string) => {
@@ -1793,6 +1817,12 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       customerLat: effectiveDelivery.customerLat,
       customerLng: effectiveDelivery.customerLng,
       orderSubtotal: subtotalBeforePickup,
+      orderType: isOwnFabricOrder
+        ? 'tailoring_own_fabric'
+        : isSampleRunnerActive
+        ? 'tailoring_sample_pickup'
+        : 'tailoring_shop_fabric',
+      needsTailoringPickup: needsPickup,
       settings: shopSettings,
     });
     const doorstepPickupFee = deliveryResolution.fee;
@@ -1870,17 +1900,7 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
         garmentNameEn: activeGarment.nameEn,
         garmentNameBn: activeGarment.nameBn,
         measurementsInInch: { ...measurements },
-        fields: (Array.isArray(activeGarment.measurement_schema?.fields)
-          ? activeGarment.measurement_schema.fields
-          : (activeGarment.measurementFields || []).map(f => ({
-              key: f.key || f.id,
-              label_en: f.nameEn,
-              label_bn: f.nameBn,
-              min: f.minInch,
-              max: f.maxInch,
-              default: f.defaultInch,
-              required: f.required !== false
-            }))),
+        fields: resolveGarmentMeasurementFields(activeGarment),
         method: measurementMethod,
         specialNotes: fabricDetails.specialInstructions
       }),
@@ -1950,6 +1970,27 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
 
   // Submit Order
   const submitOrder = async (overrides?: Partial<TailorOrder>, idempotencyKey?: string): Promise<TailorOrder> => {
+    const targetGarment = overrides?.garment || activeGarment;
+    const targetMethod = overrides?.measurementMethod || measurementMethod;
+    const targetMeasurements = overrides?.measurements || measurements;
+    const measValidation = validateGarmentMeasurements({
+      garment: targetGarment,
+      measurementMethod: targetMethod,
+      measurements: targetMeasurements,
+    });
+    if (!measValidation.valid) {
+      const firstErr = measValidation.invalidFields[0];
+      const msg = firstErr
+        ? lang === 'bn'
+          ? firstErr.errorBn
+          : firstErr.errorEn
+        : t(
+            'Please enter valid measurements within the allowed range before submitting your order.',
+            'অর্ডার নিশ্চিত করার আগে অনুগ্রহ করে সঠিক সীমার মধ্যে সকল মাপ দিন।'
+          );
+      throw new Error(msg);
+    }
+
     const key = idempotencyKey || `idemp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const newOrder = buildOrderObject({
       ...overrides,

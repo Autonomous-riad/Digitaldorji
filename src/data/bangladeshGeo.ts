@@ -1,3 +1,5 @@
+import { DELIVERY_FEE_CONFIG, calculateDeliveryCharge } from '../config/deliveryFees';
+
 export interface ThanaArea {
   id: string;
   nameEn: string;
@@ -12,7 +14,7 @@ export interface DistrictGeo {
   divisionEn: string;
   divisionBn: string;
   isDhakaCity: boolean;
-  deliveryCharge: number; // 60 for Dhaka inside, 120 for outside
+  deliveryCharge: number; // Sourced from DELIVERY_FEE_CONFIG
   thanas: ThanaArea[];
 }
 
@@ -105,7 +107,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: true,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.dhakaFee,
     thanas: [
       { id: 'dhanmondi', nameEn: 'Dhanmondi', nameBn: 'ধানমন্ডি' },
       { id: 'gulshan', nameEn: 'Gulshan 1 & 2', nameBn: 'গুলশান ১ ও ২' },
@@ -131,7 +133,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'gazipur_sadar', nameEn: 'Gazipur Sadar / Joydebpur', nameBn: 'গাজীপুর সদর / জয়দেবপুর' },
       { id: 'tongie', nameEn: 'Tongi', nameBn: 'টঙ্গী' },
@@ -147,7 +149,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'narayanganj_sadar', nameEn: 'Narayanganj Sadar', nameBn: 'নারায়ণগঞ্জ সদর' },
       { id: 'fatullah', nameEn: 'Fatullah', nameBn: 'ফতুল্লা' },
@@ -164,7 +166,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'tangail_sadar', nameEn: 'Tangail Sadar', nameBn: 'টাঙ্গাইল সদর' },
       { id: 'mirzapur', nameEn: 'Mirzapur', nameBn: 'মির্জাপুর' },
@@ -180,7 +182,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'manikganj_sadar', nameEn: 'Manikganj Sadar', nameBn: 'মানিকগঞ্জ সদর' },
       { id: 'singair', nameEn: 'Singair', nameBn: 'সিংগাইর' },
@@ -195,7 +197,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'munshiganj_sadar', nameEn: 'Munshiganj Sadar', nameBn: 'মুন্সিগঞ্জ সদর' },
       { id: 'sreenagar', nameEn: 'Sreenagar', nameBn: 'শ্রীনগর' },
@@ -211,7 +213,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'narsingdi_sadar', nameEn: 'Narsingdi Sadar', nameBn: 'নরসিংদী সদর' },
       { id: 'palash', nameEn: 'Palash', nameBn: 'পলাশ' },
@@ -227,7 +229,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'faridpur_sadar', nameEn: 'Faridpur Sadar', nameBn: 'ফরিদপুর সদর' },
       { id: 'boalmari', nameEn: 'Boalmari', nameBn: 'বোয়ালমারী' },
@@ -242,7 +244,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'gopalganj_sadar', nameEn: 'Gopalganj Sadar', nameBn: 'গোপালগঞ্জ সদর' },
       { id: 'tungipara', nameEn: 'Tungipara', nameBn: 'টুঙ্গিপাড়া' },
@@ -257,7 +259,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'madaripur_sadar', nameEn: 'Madaripur Sadar', nameBn: 'মাদারীপুর সদর' },
       { id: 'shibchar', nameEn: 'Shibchar', nameBn: 'শিবচর' },
@@ -272,7 +274,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'rajbari_sadar', nameEn: 'Rajbari Sadar', nameBn: 'রাজবাড়ী সদর' },
       { id: 'pangsha', nameEn: 'Pangsha', nameBn: 'পাংশা' },
@@ -286,7 +288,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'shariatpur_sadar', nameEn: 'Shariatpur Sadar', nameBn: 'শরীয়তপুর সদর' },
       { id: 'zajira', nameEn: 'Zajira', nameBn: 'জাজিরা' },
@@ -301,7 +303,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Dhaka',
     divisionBn: 'ঢাকা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'kishoreganj_sadar', nameEn: 'Kishoreganj Sadar', nameBn: 'কিশোরগঞ্জ সদর' },
       { id: 'bhairab', nameEn: 'Bhairab', nameBn: 'ভৈরব' },
@@ -318,7 +320,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 80,
+    deliveryCharge: DELIVERY_FEE_CONFIG.chattogramLocalFee,
     thanas: [
       { id: 'oxygen_bayazid', nameEn: 'Oxygen Mor & Bayazid Bostami (Local Workshop Zone)', nameBn: 'অক্সিজেন মোড় ও বায়েজিদ বোস্তামী (লোকাল ওয়ার্কশপ জোন)' },
       { id: 'kulgaon_baluchara', nameEn: 'Kulgaon, Baluchara & Shershah', nameBn: 'কুলগাঁও, বালুচরা ও শেরশাহ' },
@@ -342,7 +344,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'coxs_sadar', nameEn: "Cox's Bazar Sadar", nameBn: 'কক্সবাজার সদর' },
       { id: 'ramu', nameEn: 'Ramu', nameBn: 'রামু' },
@@ -358,7 +360,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'cumilla_sadar', nameEn: 'Cumilla Sadar / Kandirpar', nameBn: 'কুমিল্লা সদর / কান্দিরপাড়' },
       { id: 'laksham', nameEn: 'Laksham', nameBn: 'লাকসাম' },
@@ -374,7 +376,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'feni_sadar', nameEn: 'Feni Sadar', nameBn: 'ফেনী সদর' },
       { id: 'daganbhuiyan', nameEn: 'Daganbhuiyan', nameBn: 'দাগনভূঞা' },
@@ -389,7 +391,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'brahmanbaria_sadar', nameEn: 'Brahmanbaria Sadar', nameBn: 'ব্রাহ্মণবাড়িয়া সদর' },
       { id: 'ashuganj', nameEn: 'Ashuganj', nameBn: 'আশুগঞ্জ' },
@@ -405,7 +407,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'noakhali_sadar', nameEn: 'Noakhali Sadar / Maijdee', nameBn: 'মাইজদী সদর' },
       { id: 'begumganj', nameEn: 'Begumganj / Chowmuhani', nameBn: 'বেগমগঞ্জ / চৌমুহনী' },
@@ -420,7 +422,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'chandpur_sadar', nameEn: 'Chandpur Sadar', nameBn: 'চাঁদপুর সদর' },
       { id: 'hajiganj', nameEn: 'Hajiganj', nameBn: 'হাজীগঞ্জ' },
@@ -435,7 +437,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'lakshmipur_sadar', nameEn: 'Lakshmipur Sadar', nameBn: 'লক্ষ্মীপুর সদর' },
       { id: 'raipur', nameEn: 'Raipur', nameBn: 'রায়পুর' },
@@ -450,7 +452,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'bandarban_sadar', nameEn: 'Bandarban Sadar', nameBn: 'বান্দরবান সদর' },
       { id: 'thanchi', nameEn: 'Thanchi', nameBn: 'থানচি' },
@@ -464,7 +466,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'khagrachhari_sadar', nameEn: 'Khagrachhari Sadar', nameBn: 'খাগড়াছড়ি সদর' },
       { id: 'dighinala', nameEn: 'Dighinala', nameBn: 'দীঘিনালা' },
@@ -478,7 +480,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Chattogram',
     divisionBn: 'চট্টগ্রাম',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'rangamati_sadar', nameEn: 'Rangamati Sadar', nameBn: 'রাঙ্গামাটি সদর' },
       { id: 'kaptai', nameEn: 'Kaptai', nameBn: 'কাপ্তাই' },
@@ -494,7 +496,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rajshahi',
     divisionBn: 'রাজশাহী',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'boalia', nameEn: 'Boalia / Shaheb Bazar', nameBn: 'বোয়ালিয়া / সাহেব বাজার' },
       { id: 'motihar', nameEn: 'Motihar / RU Area', nameBn: 'মতিহার / রাবি এলাকা' },
@@ -511,7 +513,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rajshahi',
     divisionBn: 'রাজশাহী',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'bogura_sadar', nameEn: 'Bogura Sadar / Shatmatha', nameBn: 'বগুড়া সদর / সাতমাথা' },
       { id: 'shajahanpur', nameEn: 'Shajahanpur', nameBn: 'শাজাহানপুর' },
@@ -527,7 +529,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rajshahi',
     divisionBn: 'রাজশাহী',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'pabna_sadar', nameEn: 'Pabna Sadar', nameBn: 'পাবনা সদর' },
       { id: 'ishwardi', nameEn: 'Ishwardi', nameBn: 'ঈশ্বরদী' },
@@ -542,7 +544,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rajshahi',
     divisionBn: 'রাজশাহী',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'sirajganj_sadar', nameEn: 'Sirajganj Sadar', nameBn: 'সিরাজগঞ্জ সদর' },
       { id: 'shahjadpur', nameEn: 'Shahjadpur', nameBn: 'শাহজাদপুর' },
@@ -557,7 +559,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rajshahi',
     divisionBn: 'রাজশাহী',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'naogaon_sadar', nameEn: 'Naogaon Sadar', nameBn: 'নওগাঁ সদর' },
       { id: 'patnitala', nameEn: 'Patnitala', nameBn: 'পত্নীতলা' },
@@ -572,7 +574,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rajshahi',
     divisionBn: 'রাজশাহী',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'natore_sadar', nameEn: 'Natore Sadar', nameBn: 'নাটোর সদর' },
       { id: 'singra', nameEn: 'Singra', nameBn: 'সিংড়া' },
@@ -587,7 +589,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rajshahi',
     divisionBn: 'রাজশাহী',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'nawabganj_sadar', nameEn: 'Chapai Sadar', nameBn: 'চাঁপাই সদর' },
       { id: 'shibganj_cn', nameEn: 'Shibganj', nameBn: 'শিবগঞ্জ' },
@@ -601,7 +603,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rajshahi',
     divisionBn: 'রাজশাহী',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'joypurhat_sadar', nameEn: 'Joypurhat Sadar', nameBn: 'জয়পুরহাট সদর' },
       { id: 'panchbibi', nameEn: 'Panchbibi', nameBn: 'পাঁচবিবি' },
@@ -617,7 +619,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'sonadanga', nameEn: 'Sonadanga R/A', nameBn: 'সোনাডাঙ্গা আ/এ' },
       { id: 'khalishpur', nameEn: 'Khalishpur', nameBn: 'খালিশপুর' },
@@ -634,7 +636,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'jashore_sadar', nameEn: 'Jashore Sadar / Doratana', nameBn: 'যশোর সদর / দড়াটানা' },
       { id: 'jhikargachha', nameEn: 'Jhikargachha', nameBn: 'ঝিকরগাছা' },
@@ -650,7 +652,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'kushtia_sadar', nameEn: 'Kushtia Sadar', nameBn: 'কুষ্টিয়া সদর' },
       { id: 'kumarkhali', nameEn: 'Kumarkhali', nameBn: 'কুমারখালী' },
@@ -665,7 +667,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'satkhira_sadar', nameEn: 'Satkhira Sadar', nameBn: 'সাতক্ষীরা সদর' },
       { id: 'kalaroa', nameEn: 'Kalaroa', nameBn: 'কলারোয়া' },
@@ -680,7 +682,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'bagerhat_sadar', nameEn: 'Bagerhat Sadar', nameBn: 'বাগেরহাট সদর' },
       { id: 'mongla', nameEn: 'Mongla', nameBn: 'মংলা' },
@@ -695,7 +697,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'jhenaidah_sadar', nameEn: 'Jhenaidah Sadar', nameBn: 'ঝিনাইদহ সদর' },
       { id: 'kaliganj_jh', nameEn: 'Kaliganj', nameBn: 'কালীগঞ্জ' },
@@ -710,7 +712,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'chuadanga_sadar', nameEn: 'Chuadanga Sadar', nameBn: 'চুয়াডাঙ্গা সদর' },
       { id: 'alamdanga', nameEn: 'Alamdanga', nameBn: 'আলমডাঙ্গা' },
@@ -724,7 +726,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'magura_sadar', nameEn: 'Magura Sadar', nameBn: 'মাগুরা সদর' },
       { id: 'sreepur_mg', nameEn: 'Sreepur', nameBn: 'শ্রীপুর' },
@@ -738,7 +740,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'meherpur_sadar', nameEn: 'Meherpur Sadar', nameBn: 'মেহেরপুর সদর' },
       { id: 'gangni', nameEn: 'Gangni', nameBn: 'গাংনী' },
@@ -752,7 +754,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Khulna',
     divisionBn: 'খুলনা',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'narail_sadar', nameEn: 'Narail Sadar', nameBn: 'নড়াইল সদর' },
       { id: 'lohagagara', nameEn: 'Lohagara', nameBn: 'লোহাগড়া' },
@@ -768,7 +770,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Barishal',
     divisionBn: 'বরিশাল',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'barishal_sadar', nameEn: 'Barishal Sadar / Sadar Road', nameBn: 'বরিশাল সদর / সদর রোড' },
       { id: 'bakerganj', nameEn: 'Bakerganj', nameBn: 'বাকেরগঞ্জ' },
@@ -784,7 +786,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Barishal',
     divisionBn: 'বরিশাল',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'bhola_sadar', nameEn: 'Bhola Sadar', nameBn: 'ভোলা সদর' },
       { id: 'borhanuddin', nameEn: 'Borhanuddin', nameBn: 'বোরহানউদ্দিন' },
@@ -799,7 +801,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Barishal',
     divisionBn: 'বরিশাল',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'patuakhali_sadar', nameEn: 'Patuakhali Sadar', nameBn: 'পটুয়াখালী সদর' },
       { id: 'kalapara', nameEn: 'Kalapara / Kuakata', nameBn: 'কলাপাড়া / কুয়াকাটা' },
@@ -814,7 +816,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Barishal',
     divisionBn: 'বরিশাল',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'pirojpur_sadar', nameEn: 'Pirojpur Sadar', nameBn: 'পিরোজপুর সদর' },
       { id: 'mathbaria', nameEn: 'Mathbaria', nameBn: 'মঠবাড়িয়া' },
@@ -829,7 +831,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Barishal',
     divisionBn: 'বরিশাল',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'barguna_sadar', nameEn: 'Barguna Sadar', nameBn: 'বরগুনা সদর' },
       { id: 'amtali', nameEn: 'Amtali', nameBn: 'আমতলী' },
@@ -843,7 +845,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Barishal',
     divisionBn: 'বরিশাল',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'jhalokati_sadar', nameEn: 'Jhalokati Sadar', nameBn: 'ঝালকাঠি সদর' },
       { id: 'nalchity', nameEn: 'Nalchity', nameBn: 'নলছিটি' },
@@ -859,7 +861,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Sylhet',
     divisionBn: 'সিলেট',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'kotwali_sylhet', nameEn: 'Kotwali / Zindabazar', nameBn: 'কোতোয়ালী / জিন্দাবাজার' },
       { id: 'amberkhana', nameEn: 'Amberkhana & Shibganj', nameBn: 'আম্বরখানা ও শিবগঞ্জ' },
@@ -877,7 +879,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Sylhet',
     divisionBn: 'সিলেট',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'moulvibazar_sadar', nameEn: 'Moulvibazar Sadar', nameBn: 'মৌলভীবাজার সদর' },
       { id: 'sreemangal', nameEn: 'Sreemangal', nameBn: 'শ্রীমঙ্গল' },
@@ -893,7 +895,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Sylhet',
     divisionBn: 'সিলেট',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'habiganj_sadar', nameEn: 'Habiganj Sadar', nameBn: 'হবিগঞ্জ সদর' },
       { id: 'madhabpur', nameEn: 'Madhabpur', nameBn: 'মাধবপুর' },
@@ -908,7 +910,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Sylhet',
     divisionBn: 'সিলেট',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'sunamganj_sadar', nameEn: 'Sunamganj Sadar', nameBn: 'সুনামগঞ্জ সদর' },
       { id: 'chhatak', nameEn: 'Chhatak', nameBn: 'ছাতক' },
@@ -925,7 +927,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rangpur',
     divisionBn: 'রংপুর',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'rangpur_sadar', nameEn: 'Rangpur Sadar / Jahaz Company', nameBn: 'রংপুর সদর / জাহাজ কোম্পানি' },
       { id: 'mithapukur', nameEn: 'Mithapukur', nameBn: 'মিঠাপুকুর' },
@@ -941,7 +943,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rangpur',
     divisionBn: 'রংপুর',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'dinajpur_sadar', nameEn: 'Dinajpur Sadar', nameBn: 'দিনাজপুর সদর' },
       { id: 'birganj', nameEn: 'Birganj', nameBn: 'বীরগঞ্জ' },
@@ -956,7 +958,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rangpur',
     divisionBn: 'রংপুর',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'kurigram_sadar', nameEn: 'Kurigram Sadar', nameBn: 'কুড়িগ্রাম সদর' },
       { id: 'nageshwari', nameEn: 'Nageshwari', nameBn: 'নাগেশ্বরী' },
@@ -970,7 +972,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rangpur',
     divisionBn: 'রংপুর',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'gaibandha_sadar', nameEn: 'Gaibandha Sadar', nameBn: 'গাইবান্ধা সদর' },
       { id: 'govindaganj', nameEn: 'Gobindaganj', nameBn: 'গোবিন্দগঞ্জ' },
@@ -985,7 +987,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rangpur',
     divisionBn: 'রংপুর',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'nilphamari_sadar', nameEn: 'Nilphamari Sadar', nameBn: 'নীলফামারী সদর' },
       { id: 'saidpur', nameEn: 'Saidpur', nameBn: 'সৈয়দপুর' },
@@ -1000,7 +1002,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rangpur',
     divisionBn: 'রংপুর',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'panchagarh_sadar', nameEn: 'Panchagarh Sadar', nameBn: 'পঞ্চগড় সদর' },
       { id: 'tetulia', nameEn: 'Tetulia', nameBn: 'তেঁতুলিয়া' },
@@ -1014,7 +1016,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rangpur',
     divisionBn: 'রংপুর',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'thakurgaon_sadar', nameEn: 'Thakurgaon Sadar', nameBn: 'ঠাকুরগাঁও সদর' },
       { id: 'pirganj_tg', nameEn: 'Pirganj', nameBn: 'পীরগঞ্জ' },
@@ -1028,7 +1030,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Rangpur',
     divisionBn: 'রংপুর',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'lalmonirhat_sadar', nameEn: 'Lalmonirhat Sadar', nameBn: 'লালমনিরহাট সদর' },
       { id: 'patgram', nameEn: 'Patgram / Burimari', nameBn: 'পাটগ্রাম / বুড়িমারী' },
@@ -1044,7 +1046,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Mymensingh',
     divisionBn: 'ময়মনসিংহ',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'mymensingh_sadar', nameEn: 'Mymensingh Sadar / Ganginarpar', nameBn: 'ময়মনসিংহ সদর / গাঙ্গিনারপাড়' },
       { id: 'muktagachha', nameEn: 'Muktagachha', nameBn: 'মুক্তাগাছা' },
@@ -1061,7 +1063,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Mymensingh',
     divisionBn: 'ময়মনসিংহ',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'jamalpur_sadar', nameEn: 'Jamalpur Sadar', nameBn: 'জামালপুর সদর' },
       { id: 'sarishabari', nameEn: 'Sarishabari', nameBn: 'সরিষাবাড়ী' },
@@ -1076,7 +1078,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Mymensingh',
     divisionBn: 'ময়মনসিংহ',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'netrokona_sadar', nameEn: 'Netrokona Sadar', nameBn: 'নেত্রকোণা সদর' },
       { id: 'kendua', nameEn: 'Kendua', nameBn: 'কেন্দুয়া' },
@@ -1091,7 +1093,7 @@ export const BANGLADESH_64_DISTRICTS: DistrictGeo[] = [
     divisionEn: 'Mymensingh',
     divisionBn: 'ময়মনসিংহ',
     isDhakaCity: false,
-    deliveryCharge: 120,
+    deliveryCharge: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     thanas: [
       { id: 'sherpur_sadar', nameEn: 'Sherpur Sadar', nameBn: 'শেরপুর সদর' },
       { id: 'nakla', nameEn: 'Nakla', nameBn: 'নকলা' },
@@ -1111,23 +1113,24 @@ export function getDistrictById(districtId: string): DistrictGeo | undefined {
 
 export function getDeliveryChargeForDistrict(
   districtIdOrName: string,
-  distanceFromShopKm?: number | null,
-  maxRadiusKm: number = 3.0,
+  _distanceFromShopKm?: number | null,
+  _maxRadiusKm: number = 3.0,
   feeOverrides?: {
     localPickupFee?: number;
     chattogramCityDeliveryFee?: number;
+    dhakaDeliveryFee?: number;
     nationwideCourierFee?: number;
     standardPickupFee?: number;
-  }
+    freeDeliveryAbove?: number | null;
+  },
+  orderSubtotal: number = 0
 ): number {
-  if (typeof distanceFromShopKm === 'number' && !Number.isNaN(distanceFromShopKm) && distanceFromShopKm <= maxRadiusKm) {
-    return typeof feeOverrides?.localPickupFee === 'number' ? feeOverrides.localPickupFee : 0; // Within local service zone
-  }
-  const district = getDistrictById(districtIdOrName);
-  if (district?.id === 'chattogram') {
-    return typeof feeOverrides?.chattogramCityDeliveryFee === 'number' ? feeOverrides.chattogramCityDeliveryFee : 60; // Within Chattogram district outside local zone
-  }
-  return typeof feeOverrides?.nationwideCourierFee === 'number' ? feeOverrides.nationwideCourierFee : 130; // Outside Chattogram district (nationwide)
+  return calculateDeliveryCharge({
+    district: districtIdOrName,
+    subtotal: orderSubtotal,
+    orderType: 'ready_made',
+    settings: feeOverrides,
+  }).totalFee;
 }
 
 export function getThanasForDistrict(districtIdOrName: string): ThanaArea[] {

@@ -17,7 +17,6 @@ import {
 import { CustomSectionRenderer } from './homepage/CustomSectionRenderer';
 import { PromoBannerSlider } from './homepage/PromoBannerSlider';
 import { PreviewSelectableZone } from './homepage/PreviewSelectableZone';
-import { RealTrustStrip } from './homepage/RealTrustStrip';
 import {
   MeetYourTailorsSection,
   CustomerStoriesSection,
@@ -847,35 +846,13 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   };
 
-  const hasVisibleHero = hpConfig.sections.some((sec) => sec.visible && sec.type === 'hero');
-
   return (
     <div style={bodyFontStyle} className={spacingClass}>
-      {!hasVisibleHero && (
-        <RealTrustStrip
-          cardRadius={pageTheme.cardRadius}
-          headingFontStyle={headingFontStyle}
-          previewMode={previewMode}
-          onTrackOrder={() => handleNavigateTarget('track')}
-        />
-      )}
       {hpConfig.sections
         .filter((sec) => sec.visible)
         .map((sec) => {
           if (sec.type === 'promo_slider') return renderPromoSliderSection(sec.id);
-          if (sec.type === 'hero') {
-            return (
-              <React.Fragment key={sec.id}>
-                {renderHeroSection(sec.id)}
-                <RealTrustStrip
-                  cardRadius={pageTheme.cardRadius}
-                  headingFontStyle={headingFontStyle}
-                  previewMode={previewMode}
-                  onTrackOrder={() => handleNavigateTarget('track')}
-                />
-              </React.Fragment>
-            );
-          }
+          if (sec.type === 'hero') return renderHeroSection(sec.id);
           if (sec.type === 'divisions') return renderDivisionsSection(sec.id);
           if (sec.type === 'process_coverage') return renderProcessCoverageSection(sec.id);
           if (sec.type === 'custom_block') return renderCustomBlockSection(sec);

@@ -108,6 +108,42 @@ export const UI_TRANSLATIONS = {
     en: 'Payment Failed | Digital Dorji',
     bn: 'পেমেন্ট ব্যর্থ হয়েছে | ডিজিটাল দর্জি',
   },
+  'seo.notFoundTitle': {
+    en: 'Page Not Found (404) | Digital Dorji',
+    bn: 'পাতাটি পাওয়া যায়নি (৪০৪) | ডিজিটাল দর্জি',
+  },
+  'seo.notFoundDesc': {
+    en: 'The page you are looking for does not exist or may have been moved. Return to Digital Dorji Home or browse our Tailoring Catalog.',
+    bn: 'আপনি যে পাতাটি খুঁজছেন তা পাওয়া যায়নি অথবা সরিয়ে নেওয়া হয়েছে। ডিজিটাল দর্জির হোম পেজে ফিরে যান অথবা টেইলরিং ক্যাটালগ দেখুন।',
+  },
+  'notFound.code': {
+    en: '404',
+    bn: '৪০৪',
+  },
+  'notFound.badge': {
+    en: 'Error 404',
+    bn: 'ত্রুটি ৪০৪',
+  },
+  'notFound.title': {
+    en: 'Page Not Found',
+    bn: 'পাতাটি পাওয়া যায়নি',
+  },
+  'notFound.description': {
+    en: 'Sorry, the page you are looking for does not exist or may have been moved. You can head back home or explore our custom tailoring catalog.',
+    bn: 'দুঃখিত, আপনি যে পাতাটি খুঁজছেন তা পাওয়া যায়নি অথবা সরিয়ে নেওয়া হয়েছে। আপনি হোম পেজে ফিরে যেতে পারেন অথবা আমাদের কাস্টম টেইলরিং ক্যাটালগ দেখতে পারেন।',
+  },
+  'notFound.goHome': {
+    en: 'Go to Home',
+    bn: 'হোমে ফিরে যান',
+  },
+  'notFound.tailoringCatalog': {
+    en: 'Tailoring Catalog',
+    bn: 'টেইলরিং ক্যাটালগ',
+  },
+  'notFound.goBack': {
+    en: 'Go Back',
+    bn: 'আগের পাতায় যান',
+  },
   'map.searchLimitedNotice': {
     en: 'Map search is temporarily limited. You can still drag the map, use GPS, or pick your District and Thana.',
     bn: 'ম্যাপ সার্চ সাময়িকভাবে সীমিত রয়েছে। আপনি এখনো ম্যাপ সরিয়ে, জিপিএস ব্যবহার করে অথবা জেলা ও থানা বেছে ঠিকানা দিতে পারবেন।',

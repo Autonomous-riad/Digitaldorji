@@ -41,6 +41,7 @@ import {
   resolveAdvancePaymentRules,
 } from '../src/utils/shopFabricAdvance';
 import type { AlterationRequest } from '../src/utils/alterationRules';
+import { DELIVERY_FEE_CONFIG } from '../src/config/deliveryFees';
 
 export interface UserPermissions {
   canFollowUpOrders: boolean;
@@ -137,9 +138,11 @@ export interface ShopSettings {
   measurementFee?: number;
   expressMarkupPercent?: number;
   freePickupMinAmount: number;
+  freeDeliveryAbove?: number | null;
   standardPickupFee: number;
   localPickupFee?: number;
   chattogramCityDeliveryFee?: number;
+  dhakaDeliveryFee?: number;
   nationwideCourierFee?: number;
   alterationEnabled?: boolean;
   alterationWindowDays?: number;
@@ -488,11 +491,13 @@ const INITIAL_DB: DatabaseSchema = {
     urgentFee: 500,
     measurementFee: 150,
     expressMarkupPercent: 30,
-    freePickupMinAmount: 1500,
-    standardPickupFee: 60,
-    localPickupFee: 0,
-    chattogramCityDeliveryFee: 60,
-    nationwideCourierFee: 130,
+    freePickupMinAmount: DELIVERY_FEE_CONFIG.freeDeliveryAbove ?? 0,
+    freeDeliveryAbove: DELIVERY_FEE_CONFIG.freeDeliveryAbove,
+    standardPickupFee: DELIVERY_FEE_CONFIG.chattogramLocalFee,
+    localPickupFee: DELIVERY_FEE_CONFIG.tailoringPickupFee,
+    chattogramCityDeliveryFee: DELIVERY_FEE_CONFIG.chattogramLocalFee,
+    dhakaDeliveryFee: DELIVERY_FEE_CONFIG.dhakaFee,
+    nationwideCourierFee: DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee,
     activeZones: [
       'Oxygen Mor & Bayazid Bostami (0–1.5 km)',
       'Shershah Colony & Journalist Housing (0.6 km)',
@@ -843,22 +848,43 @@ class Database {
           if (typeof merged.settings.expressFee !== 'number') merged.settings.expressFee = 250;
           if (typeof merged.settings.measurementFee !== 'number') merged.settings.measurementFee = 150;
           if (typeof merged.settings.expressMarkupPercent !== 'number') merged.settings.expressMarkupPercent = 30;
-          if (typeof merged.settings.freePickupMinAmount !== 'number') merged.settings.freePickupMinAmount = 1500;
-          if (typeof merged.settings.standardPickupFee !== 'number') merged.settings.standardPickupFee = 60;
-          if (typeof merged.settings.localPickupFee !== 'number') merged.settings.localPickupFee = 0;
-          if (typeof merged.settings.chattogramCityDeliveryFee !== 'number') merged.settings.chattogramCityDeliveryFee = 60;
-          if (typeof merged.settings.nationwideCourierFee !== 'number') merged.settings.nationwideCourierFee = 130;
-          // One-time upgrade for untouched legacy seed defaults (60/80/120 -> 0/60/130)
-          if (!(merged.settings as any).deliveryTierPricingMigrated) {
+          if (typeof merged.settings.freePickupMinAmount !== 'number') {
+            merged.settings.freePickupMinAmount = DELIVERY_FEE_CONFIG.freeDeliveryAbove ?? 0;
+          }
+          if (merged.settings.freeDeliveryAbove === undefined) {
+            merged.settings.freeDeliveryAbove = DELIVERY_FEE_CONFIG.freeDeliveryAbove;
+          }
+          if (typeof merged.settings.standardPickupFee !== 'number') {
+            merged.settings.standardPickupFee = DELIVERY_FEE_CONFIG.chattogramLocalFee;
+          }
+          if (typeof merged.settings.localPickupFee !== 'number') {
+            merged.settings.localPickupFee = DELIVERY_FEE_CONFIG.tailoringPickupFee;
+          }
+          if (typeof merged.settings.chattogramCityDeliveryFee !== 'number') {
+            merged.settings.chattogramCityDeliveryFee = DELIVERY_FEE_CONFIG.chattogramLocalFee;
+          }
+          if (typeof merged.settings.dhakaDeliveryFee !== 'number') {
+            merged.settings.dhakaDeliveryFee = DELIVERY_FEE_CONFIG.dhakaFee;
+          }
+          if (typeof merged.settings.nationwideCourierFee !== 'number') {
+            merged.settings.nationwideCourierFee = DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee;
+          }
+          // One-time upgrade for legacy seeded delivery defaults so old 1500/80/120 values sync with DELIVERY_FEE_CONFIG
+          if (!(merged.settings as any).unifiedDeliveryFeeConfigV2) {
             if (
               merged.settings.localPickupFee === 60 &&
               merged.settings.chattogramCityDeliveryFee === 80 &&
               merged.settings.nationwideCourierFee === 120
             ) {
-              merged.settings.localPickupFee = 0;
-              merged.settings.chattogramCityDeliveryFee = 60;
-              merged.settings.nationwideCourierFee = 130;
-              merged.settings.standardPickupFee = 60;
+              merged.settings.localPickupFee = DELIVERY_FEE_CONFIG.tailoringPickupFee;
+              merged.settings.chattogramCityDeliveryFee = DELIVERY_FEE_CONFIG.chattogramLocalFee;
+              merged.settings.dhakaDeliveryFee = DELIVERY_FEE_CONFIG.dhakaFee;
+              merged.settings.nationwideCourierFee = DELIVERY_FEE_CONFIG.outsideDhakaChattogramFee;
+              merged.settings.standardPickupFee = DELIVERY_FEE_CONFIG.chattogramLocalFee;
+            }
+            if (merged.settings.freePickupMinAmount === 1500) {
+              merged.settings.freePickupMinAmount = DELIVERY_FEE_CONFIG.freeDeliveryAbove ?? 0;
+              merged.settings.freeDeliveryAbove = DELIVERY_FEE_CONFIG.freeDeliveryAbove;
             }
             if (Array.isArray(merged.settings.freePickupZones)) {
               merged.settings.freePickupZones = merged.settings.freePickupZones.map((z: any) => {
@@ -870,6 +896,7 @@ class Database {
               });
             }
             (merged.settings as any).deliveryTierPricingMigrated = true;
+            (merged.settings as any).unifiedDeliveryFeeConfigV2 = true;
           }
           if (!Array.isArray(merged.settings.freePickupZones)) {
             merged.settings.freePickupZones = [...(INITIAL_DB.settings.freePickupZones || [])];
@@ -1019,6 +1046,102 @@ class Database {
             }
           }
           libsAny._migrated_accessories_v1 = true;
+          accessoriesBackfilled = true;
+        }
+
+        // One-time idempotent migration to fix mismatched seeded product, garment, category, and variant images
+        if (!(merged as any)._migrated_accurate_product_images_v1) {
+          const brokenImageUrls = new Set([
+            '/images/ready-made/panjabi-detail.jpg',
+            '/images/ready-made/three-piece-detail.jpg',
+            '/images/ready-made/kurti-detail.jpg',
+            '/images/ready-made/saree-blouse-back.jpg',
+            '/images/ready-made/casual-shirt-detail.jpg',
+            '/images/ready-made/formal-pant-detail.jpg',
+            '/images/ready-made/pajama-detail.jpg',
+            '/images/ready-made/waistcoat-detail.jpg',
+            '/images/ready-made/saree-detail.jpg',
+            '/images/ready-made/hijab-dupatta-detail.jpg',
+            '/images/ready-made/kids-wear-detail.jpg',
+          ]);
+
+          if (Array.isArray(merged.product_images)) {
+            merged.product_images = merged.product_images.filter(
+              (img: any) => !brokenImageUrls.has(img?.image_url)
+            );
+            const allSeedImages = [...INITIAL_PRODUCT_IMAGES, ...INITIAL_ACCESSORY_IMAGES];
+            const seedImgById = new Map(allSeedImages.map((img) => [img.id, img]));
+            for (let i = 0; i < merged.product_images.length; i++) {
+              const existing = merged.product_images[i];
+              const seed = seedImgById.get(existing?.id);
+              if (seed) {
+                merged.product_images[i] = {
+                  ...existing,
+                  image_url:
+                    existing.image_url === '/images/ready-made/hijab-dupatta-front.jpg'
+                      ? seed.image_url
+                      : existing.image_url || seed.image_url,
+                  color: existing.color ?? seed.color,
+                  alt_en: seed.alt_en,
+                  alt_bn: seed.alt_bn,
+                  sort_order: seed.sort_order,
+                  is_primary: seed.is_primary,
+                };
+              }
+            }
+            // Insert newly added accurate variant images (e.g., Onyx Black wallet) if parent product exists
+            const existingProductIds = new Set((merged.ready_made_products || []).map((p: any) => p.id));
+            for (const seedImg of allSeedImages) {
+              if (
+                existingProductIds.has(seedImg.product_id) &&
+                !merged.product_images.some((img: any) => img.id === seedImg.id)
+              ) {
+                merged.product_images.push(seedImg);
+              }
+            }
+          }
+
+          if (Array.isArray(merged.product_variants)) {
+            const allSeedVariants = [...INITIAL_PRODUCT_VARIANTS, ...INITIAL_ACCESSORY_VARIANTS];
+            const seedVarById = new Map(allSeedVariants.map((v) => [v.id, v]));
+            for (let i = 0; i < merged.product_variants.length; i++) {
+              const existing = merged.product_variants[i];
+              const seed = seedVarById.get(existing?.id);
+              if (seed && (seed.image_url || seed.image_id)) {
+                merged.product_variants[i] = {
+                  ...existing,
+                  image_id: existing.image_id || seed.image_id,
+                  image_url: existing.image_url || seed.image_url,
+                };
+              }
+            }
+          }
+
+          if (Array.isArray(merged.garments_catalog)) {
+            for (const g of merged.garments_catalog) {
+              if (g && g.id === 'kids-festive-frock' && g.image === '/images/ready-made/kids-wear-detail.jpg') {
+                g.image = '/images/garments/kids-festive-frock.jpg';
+              }
+            }
+          }
+
+          if (Array.isArray(merged.ready_made_categories)) {
+            for (const c of merged.ready_made_categories) {
+              if (c && c.image_url === '/images/ready-made/hijab-dupatta-front.jpg') {
+                c.image_url = '/images/fabrics/chiffon-georgette.jpg';
+              }
+            }
+          }
+
+          if (Array.isArray(libsAny?.categories)) {
+            for (const c of libsAny.categories) {
+              if (c && c.image_url === '/images/ready-made/hijab-dupatta-front.jpg') {
+                c.image_url = '/images/fabrics/chiffon-georgette.jpg';
+              }
+            }
+          }
+
+          (merged as any)._migrated_accurate_product_images_v1 = true;
           accessoriesBackfilled = true;
         }
 

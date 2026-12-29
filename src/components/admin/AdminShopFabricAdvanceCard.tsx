@@ -27,6 +27,7 @@ import {
   sanitizeAdvanceFixedAmount,
   sanitizeShopFabricAdvancePercent,
 } from '../../utils/shopFabricAdvance';
+import { resolveEffectiveDeliveryConfig } from '../../config/deliveryFees';
 
 interface AdminShopFabricAdvanceCardProps {
   enabled?: boolean;
@@ -35,7 +36,9 @@ interface AdminShopFabricAdvanceCardProps {
   deliveryFees?: {
     localPickupFee?: number;
     chattogramCityDeliveryFee?: number;
+    dhakaDeliveryFee?: number;
     nationwideCourierFee?: number;
+    freeDeliveryAbove?: number | null;
     freePickupMinAmount?: number;
   };
   canEdit: boolean;
@@ -74,10 +77,12 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
 
   const activeRule = rules[activeDivision];
 
-  const localFee = Math.max(0, Number(deliveryFees?.localPickupFee ?? 0) || 0);
-  const ctgFee = Math.max(0, Number(deliveryFees?.chattogramCityDeliveryFee ?? 60) || 0);
-  const nationwideFee = Math.max(0, Number(deliveryFees?.nationwideCourierFee ?? 130) || 0);
-  const freeThreshold = Math.max(0, Number(deliveryFees?.freePickupMinAmount ?? 1500) || 0);
+  const effectiveDelivery = resolveEffectiveDeliveryConfig(deliveryFees);
+  const localFee = effectiveDelivery.tailoringPickupFee;
+  const ctgFee = effectiveDelivery.chattogramLocalFee;
+  const dhakaFee = effectiveDelivery.dhakaFee;
+  const nationwideFee = effectiveDelivery.outsideDhakaChattogramFee;
+  const freeThreshold = effectiveDelivery.freeDeliveryAbove;
 
   const emitRulesUpdate = (nextRules: AdvancePaymentRulesConfig) => {
     if (!canEdit) return;
@@ -370,37 +375,47 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
                     <div className="divide-y divide-[#DCE0E6] text-xs">
                       <div className="flex items-center justify-between py-2">
                         <span className="text-[#475569]">
-                          {t('Local Zone Pickup/Delivery', 'লোকাল জোন ডেলিভারি')}
+                          {t('Chattogram (Local)', 'চট্টগ্রাম (লোকাল)')}
+                        </span>
+                        <span className="font-bold text-[#0F172A] font-mono tabular-nums">
+                          {ctgFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : fmtMoney(ctgFee)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-2">
+                        <span className="text-[#475569]">
+                          {t('Dhaka', 'ঢাকা')}
+                        </span>
+                        <span className="font-bold text-[#0F172A] font-mono tabular-nums">
+                          {dhakaFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : fmtMoney(dhakaFee)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-2">
+                        <span className="text-[#475569]">
+                          {t('Outside Dhaka & Chattogram', 'ঢাকা ও চট্টগ্রামের বাইরে')}
+                        </span>
+                        <span className="font-bold text-[#0F172A] font-mono tabular-nums">
+                          {nationwideFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : fmtMoney(nationwideFee)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between py-2">
+                        <span className="text-[#475569]">
+                          {t('Tailoring Pickup Fee', 'টেইলারিং কাপড় পিকআপ ফি')}
                         </span>
                         <span className="font-bold text-[#0F172A] font-mono tabular-nums">
                           {localFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : fmtMoney(localFee)}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between py-2">
-                        <span className="text-[#475569]">
-                          {t('Chattogram City Delivery', 'চট্টগ্রাম সিটি ডেলিভারি')}
-                        </span>
-                        <span className="font-bold text-[#0F172A] font-mono tabular-nums">
-                          {fmtMoney(ctgFee)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between py-2">
-                        <span className="text-[#475569]">
-                          {t('Outside Chattogram Courier', 'চট্টগ্রামের বাইরে কুরিয়ার')}
-                        </span>
-                        <span className="font-bold text-[#0F172A] font-mono tabular-nums">
-                          {fmtMoney(nationwideFee)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between py-2">
-                        <span className="text-[#475569]">
-                          {t('Free Delivery Orders', 'ফ্রি ডেলিভারি অর্ডার')}
-                          {freeThreshold > 0 ? ` (≥ ${fmtMoney(freeThreshold)})` : ''}
-                        </span>
-                        <span className="font-bold text-emerald-700 font-mono tabular-nums">
-                          {t('৳0 · Full COD', '৳০ · সম্পূর্ণ COD')}
-                        </span>
-                      </div>
+                      {freeThreshold !== null && (
+                        <div className="flex items-center justify-between py-2">
+                          <span className="text-[#475569]">
+                            {t('Free Delivery Orders', 'ফ্রি ডেলিভারি অর্ডার')}
+                            {` (≥ ${fmtMoney(freeThreshold)})`}
+                          </span>
+                          <span className="font-bold text-emerald-700 font-mono tabular-nums">
+                            {t('৳0 · Full COD', '৳০ · সম্পূর্ণ COD')}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <p className="text-[11px] text-[#475569] leading-relaxed">

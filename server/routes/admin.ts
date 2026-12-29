@@ -2878,6 +2878,7 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     'freePickupMinAmount',
     'localPickupFee',
     'chattogramCityDeliveryFee',
+    'dhakaDeliveryFee',
     'nationwideCourierFee'
   ];
 
@@ -2888,6 +2889,20 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
         return res.status(400).json({ error: `Invalid value for ${field}: must be 0 or greater.` });
       }
       updates[field] = parsed;
+    }
+  }
+
+  if (updates.freeDeliveryAbove !== undefined) {
+    if (updates.freeDeliveryAbove === null || updates.freeDeliveryAbove === '' || Number(updates.freeDeliveryAbove) === 0) {
+      updates.freeDeliveryAbove = null;
+      updates.freePickupMinAmount = 0;
+    } else {
+      const parsedThreshold = Number(updates.freeDeliveryAbove);
+      if (!Number.isFinite(parsedThreshold) || parsedThreshold < 0) {
+        return res.status(400).json({ error: 'Invalid value for freeDeliveryAbove: must be 0 (never) or a positive amount.' });
+      }
+      updates.freeDeliveryAbove = parsedThreshold;
+      updates.freePickupMinAmount = parsedThreshold;
     }
   }
 

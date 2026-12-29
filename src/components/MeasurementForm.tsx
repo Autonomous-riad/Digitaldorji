@@ -2,9 +2,7 @@ import React, { Suspense, useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { lazyNamed } from '../utils/lazyWithRetry';
 import { MeasurementSchemaField, SavedMeasurementProfile } from '../types/tailor';
-import { syncMeasurementPromptsToFields } from '../utils/measurementPromptSync';
 import { ModalShell } from './common/ModalShell';
-import { NumericInput } from './common/NumericInput';
 import { ViewportPortal } from './common/ViewportPortal';
 import { 
   Ruler, 
@@ -38,10 +36,14 @@ const HowToMeasureInteractiveGuide = lazyNamed(
   () => import('./measurement/HowToMeasureInteractiveGuide'),
   'HowToMeasureInteractiveGuide'
 );
-import { 
-  inchToCm, 
-  cmToInch, 
-  validateMeasurementValue 
+import {
+  inchToCm,
+  cmToInch,
+  parseMeasurementInput,
+  resolveGarmentMeasurementFields,
+  getStoredMeasurementInch,
+  validateMeasurementRawInput,
+  validateGarmentMeasurements,
 } from '../utils/measurementConverter';
 import { toast } from 'sonner';
 
@@ -117,12 +119,43 @@ export const MeasurementForm: React.FC = () => {
   );
   const [activeInteractiveModalField, setActiveInteractiveModalField] = useState<MeasurementSchemaField | null>(null);
   const validateStepRef = useRef<() => boolean>(() => true);
+  const fieldCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const fieldInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const fmtNum = (val: number | string) => (lang === 'bn' ? toBengaliNumerals(val) : String(val));
   const fmtCurrency = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
   const unitShort = displayUnit === 'cm' ? t('cm', 'সেমি') : t('in', 'ইঞ্চি');
 
-  // Reset stale guide, modal, and local state whenever active garment changes
+  // Normalized schema fields via shared resolver
+  const schemaFields: MeasurementSchemaField[] = useMemo(
+    () => resolveGarmentMeasurementFields(activeGarment),
+    [activeGarment]
+  );
+
+  const formatInchForUnit = (inchVal: number | undefined, unit: 'inch' | 'cm'): string => {
+    if (inchVal === undefined || !Number.isFinite(inchVal)) return '';
+    return unit === 'cm' ? String(inchToCm(inchVal, 1)) : String(Number(inchVal.toFixed(2)));
+  };
+
+  const buildRawInputsMap = (
+    fields: MeasurementSchemaField[],
+    sourceMeasurements: Record<string, number>,
+    unit: 'inch' | 'cm'
+  ): Record<string, string> => {
+    const next: Record<string, string> = {};
+    fields.forEach((field) => {
+      const stored = getStoredMeasurementInch(sourceMeasurements, field);
+      next[field.key] = formatInchForUnit(stored, unit);
+    });
+    return next;
+  };
+
+  // Controlled raw text per field: preserves exact user typing ("0", "", "-5", "999", "abc") with zero silent clamping
+  const [rawInputs, setRawInputs] = useState<Record<string, string>>(() =>
+    buildRawInputsMap(schemaFields, measurements, displayUnit)
+  );
+
+  // Sync rawInputs & reset stale UI state whenever active garment changes
   useEffect(() => {
     setHoveredField(null);
     setFocusedField(null);
@@ -134,7 +167,38 @@ export const MeasurementForm: React.FC = () => {
     setPostAddSummary(null);
     setShowPresetFineTune(false);
     setAppliedProfileId(null);
-  }, [activeGarment?.id]);
+    setRawInputs(buildRawInputsMap(schemaFields, measurements, displayUnit));
+  }, [activeGarment?.id, editingCartItemId]);
+
+  // Switch display unit without wiping out empty or non-numeric user entries
+  const handleUnitChange = (nextUnit: 'inch' | 'cm') => {
+    if (nextUnit === displayUnit) return;
+    setRawInputs((prev) => {
+      const updated: Record<string, string> = {};
+      schemaFields.forEach((field) => {
+        const currentRaw = prev[field.key] ?? formatInchForUnit(getStoredMeasurementInch(measurements, field), displayUnit);
+        const parsed = parseMeasurementInput(currentRaw);
+        if (parsed.isEmpty || !parsed.isValidNumber || parsed.value === null) {
+          updated[field.key] = currentRaw;
+        } else {
+          const converted =
+            nextUnit === 'cm'
+              ? inchToCm(parsed.value, 1)
+              : cmToInch(parsed.value, 2);
+          updated[field.key] = String(converted);
+        }
+      });
+      return updated;
+    });
+    setDisplayUnit(nextUnit);
+  };
+
+  const handleSelectSizePreset = (presetKey: string) => {
+    if (!activeGarment?.sizePresets?.[presetKey]) return;
+    applySizePreset(presetKey);
+    setAppliedProfileId(null);
+    setRawInputs(buildRawInputsMap(schemaFields, activeGarment.sizePresets[presetKey], displayUnit));
+  };
 
   // Ensure a valid preset key is selected when viewing Standard Size mode
   useEffect(() => {
@@ -143,7 +207,7 @@ export const MeasurementForm: React.FC = () => {
     if (presetKeys.length === 0) return;
     if (!selectedSizePreset || !activeGarment.sizePresets[selectedSizePreset]) {
       const defaultIdx = Math.min(1, presetKeys.length - 1);
-      applySizePreset(presetKeys[defaultIdx]);
+      handleSelectSizePreset(presetKeys[defaultIdx]);
     }
   }, [measurementMethod, activeGarment?.id]);
 
@@ -151,35 +215,6 @@ export const MeasurementForm: React.FC = () => {
     registerStepValidator('measurements', () => validateStepRef.current());
     return () => registerStepValidator('measurements', null);
   }, [registerStepValidator]);
-
-  // Normalized schema fields: use synced measurement_schema.fields or measurementFields (or raw measurementSchema prompts)
-  const schemaFields: MeasurementSchemaField[] = useMemo(() => {
-    if (!activeGarment) return [];
-    const anyGarment = activeGarment as any;
-    if (Array.isArray(activeGarment.measurement_schema?.fields)) {
-      return activeGarment.measurement_schema.fields;
-    }
-    if (Array.isArray(anyGarment.measurementSchema)) {
-      return syncMeasurementPromptsToFields(
-        anyGarment.measurementSchema,
-        activeGarment.measurementFields
-      ).measurement_schema.fields;
-    }
-    return (activeGarment.measurementFields || []).map((f) => ({
-      key: f.key || f.id,
-      label_en: f.nameEn,
-      label_bn: f.nameBn,
-      required: f.required !== false,
-      min: f.minInch,
-      max: f.maxInch,
-      default: f.defaultInch,
-      diagram: f.diagram || (f.id.includes('shoulder') ? 'shoulder' : f.id.includes('chest') || f.id.includes('bust') ? 'chest' : f.id.includes('waist') ? 'waist' : f.id.includes('sleeve') ? 'sleeve' : f.id.includes('neck') ? 'neck' : f.id.includes('length') ? 'length' : 'shoulder'),
-      image: f.image,
-      step: f.step,
-      hint_en: f.hintEn || f.description,
-      hint_bn: f.hintBn
-    }));
-  }, [activeGarment]);
 
   // Prioritize saved profiles matching the active garment, then gender, then others
   const sortedSavedProfiles = useMemo(() => {
@@ -222,35 +257,76 @@ export const MeasurementForm: React.FC = () => {
     );
   }
 
-  // Helper to get raw inch value from measurements state (supporting both key or legacy aliases)
-  const getInchValue = (field: MeasurementSchemaField): number => {
-    if (measurements[field.key] !== undefined) return measurements[field.key];
-    if (field.key === 'shirt_length' && measurements['length'] !== undefined) return measurements['length'];
-    if (field.key === 'kameez_length' && measurements['length'] !== undefined) return measurements['length'];
-    if (field.key === 'length' && measurements['shirt_length'] !== undefined) return measurements['shirt_length'];
+  // Helper for numeric guides/steppers only (never used to hide missing values during validation)
+  const getGuideInchValue = (field: MeasurementSchemaField): number => {
+    const stored = getStoredMeasurementInch(measurements, field);
+    if (stored !== undefined && Number.isFinite(stored) && stored > 0) return stored;
     return field.default ?? field.min;
   };
 
-  // Helper to set raw inch value directly
+  // Current raw text value shown in a field input (preserves empty/invalid typing exactly)
+  const getRawInputText = (field: MeasurementSchemaField): string => {
+    if (Object.prototype.hasOwnProperty.call(rawInputs, field.key)) {
+      return rawInputs[field.key];
+    }
+    return formatInchForUnit(getStoredMeasurementInch(measurements, field), displayUnit);
+  };
+
+  // Helper to programmatically apply a valid inch value (from steppers, guides, presets, saved profiles)
   const setInchMeasurement = (field: MeasurementSchemaField, inchVal: number) => {
     const clean = Number(inchVal.toFixed(2));
     updateMeasurement(field.key, clean);
     if (field.key === 'shirt_length' || field.key === 'kameez_length') {
       updateMeasurement('length', clean);
     }
+    setRawInputs((prev) => ({
+      ...prev,
+      [field.key]: formatInchForUnit(clean, displayUnit),
+    }));
     setAppliedProfileId(null);
   };
 
-  // Helper to handle manual typed input based on current display unit
-  const handleValueChange = (field: MeasurementSchemaField, rawValue: number) => {
-    if (isNaN(rawValue)) return;
-    const inchVal = displayUnit === 'cm' ? cmToInch(rawValue, 2) : rawValue;
-    setInchMeasurement(field, inchVal);
+  // Direct manual input handler: NEVER clamps or alters what the user typed
+  const handleRawInputChange = (field: MeasurementSchemaField, nextRaw: string) => {
+    setRawInputs((prev) => ({
+      ...prev,
+      [field.key]: nextRaw,
+    }));
+    setAppliedProfileId(null);
+
+    const parsed = parseMeasurementInput(nextRaw);
+    if (parsed.isEmpty || !parsed.isValidNumber || parsed.value === null) {
+      // Clear stored numeric value so stale valid measurements can never slip past Continue or Review
+      updateMeasurement(field.key, undefined);
+      if (field.key === 'shirt_length' || field.key === 'kameez_length') {
+        updateMeasurement('length', undefined);
+      }
+      return;
+    }
+
+    let inchVal: number;
+    if (displayUnit === 'cm') {
+      const minCm = inchToCm(field.min, 1);
+      const maxCm = inchToCm(field.max, 1);
+      const rawInch = cmToInch(parsed.value, 2);
+      // Only absorb ±0.02" rounding drift when the typed CM value is already strictly inside [minCm, maxCm]
+      inchVal =
+        parsed.value >= minCm && parsed.value <= maxCm
+          ? Math.max(field.min, Math.min(field.max, rawInch))
+          : rawInch;
+    } else {
+      inchVal = Number(parsed.value.toFixed(2));
+    }
+
+    updateMeasurement(field.key, inchVal);
+    if (field.key === 'shirt_length' || field.key === 'kameez_length') {
+      updateMeasurement('length', inchVal);
+    }
   };
 
   // Exact unit-aware increment / decrement handler (zero rounding drift in CM mode)
   const handleStepChange = (field: MeasurementSchemaField, direction: -1 | 1, mode: 'small' | 'large') => {
-    const currentInch = getInchValue(field);
+    const currentInch = getGuideInchValue(field);
     let nextInch: number;
     if (displayUnit === 'cm') {
       const currentCm = inchToCm(currentInch, 1);
@@ -265,17 +341,44 @@ export const MeasurementForm: React.FC = () => {
     setInchMeasurement(field, clampedInch);
   };
 
+  const focusFirstInvalidField = (firstKey: string, needsExpand: boolean) => {
+    const runFocus = () => {
+      const cardEl = fieldCardRefs.current[firstKey];
+      const inputEl = fieldInputRefs.current[firstKey];
+      if (cardEl) {
+        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      if (inputEl) {
+        inputEl.focus({ preventScroll: true });
+        inputEl.select?.();
+      }
+    };
+
+    if (needsExpand) {
+      setTimeout(runFocus, 90);
+    } else {
+      requestAnimationFrame(runFocus);
+    }
+  };
+
   const handleSaveProfile = () => {
+    if (!validateMeasurementsBeforeContinue()) {
+      setShowSaveProfileModal(false);
+      return;
+    }
+
     if (!profileNameInput.trim() && !personNameInput.trim()) {
       profileNameInputRef.current?.focus();
       toast.error(t('Please enter a profile nickname or person name.', 'প্রোফাইলের নাম অথবা ব্যক্তির নাম লিখুন।'));
       return;
     }
 
-    // Build complete measurement map including defaults for untouched fields
     const completeSnapshot: Record<string, number> = { ...measurements };
     schemaFields.forEach((field) => {
-      completeSnapshot[field.key] = getInchValue(field);
+      const stored = getStoredMeasurementInch(measurements, field);
+      if (stored !== undefined && Number.isFinite(stored)) {
+        completeSnapshot[field.key] = stored;
+      }
     });
 
     saveCurrentAsProfile(
@@ -293,6 +396,7 @@ export const MeasurementForm: React.FC = () => {
   const handleApplySavedProfile = (profile: SavedMeasurementProfile) => {
     const src = profile.measurements || {};
     let appliedCount = 0;
+    const nextRawUpdates: Record<string, string> = {};
 
     schemaFields.forEach((field) => {
       let val: number | undefined = src[field.key];
@@ -320,6 +424,7 @@ export const MeasurementForm: React.FC = () => {
         if (field.key === 'shirt_length' || field.key === 'kameez_length') {
           updateMeasurement('length', clamped);
         }
+        nextRawUpdates[field.key] = formatInchForUnit(clamped, displayUnit);
         appliedCount += 1;
       }
     });
@@ -334,6 +439,7 @@ export const MeasurementForm: React.FC = () => {
       return;
     }
 
+    setRawInputs((prev) => ({ ...prev, ...nextRawUpdates }));
     setMeasurementMethod('custom_manual');
     setAppliedProfileId(profile.id);
     toast.success(
@@ -352,16 +458,44 @@ export const MeasurementForm: React.FC = () => {
   const hasPickupStep = !isShopFabric || isSampleRunnerActive;
 
   const validateMeasurementsBeforeContinue = (): boolean => {
-    if (measurementMethod === 'custom_manual' || measurementMethod === 'preset_size') {
-      const invalidFields = schemaFields.filter(f => f.required !== false && !validateMeasurementValue(getInchValue(f), f).valid);
-      if (invalidFields.length > 0) {
-        if (measurementMethod === 'preset_size') {
-          setShowPresetFineTune(true);
-        }
-        toast.error(t('Please ensure all required measurements are within valid range before continuing.', 'অনুগ্রহ করে পরবর্তী ধাপে যাওয়ার আগে সকল আবশ্যক মাপ সঠিক সীমার মধ্যে পূরণ করুন।'));
-        return false;
+    const summary = validateGarmentMeasurements({
+      garment: activeGarment,
+      measurementMethod,
+      measurements,
+      rawInputs,
+      displayUnit,
+    });
+
+    if (!summary.valid) {
+      const needsExpand = measurementMethod === 'preset_size' && !showPresetFineTune;
+      if (needsExpand) {
+        setShowPresetFineTune(true);
       }
+      if (summary.firstInvalidKey) {
+        focusFirstInvalidField(summary.firstInvalidKey, needsExpand);
+      }
+      const firstErr = summary.invalidFields[0];
+      const count = summary.invalidFields.length;
+      if (firstErr) {
+        const baseMsg = lang === 'bn' ? firstErr.errorBn : firstErr.errorEn;
+        toast.error(
+          count > 1
+            ? lang === 'bn'
+              ? `${baseMsg} (আরও ${fmtNum(count - 1)}টি মাপ ঠিক করতে হবে)`
+              : `${baseMsg} (${count - 1} more field${count - 1 > 1 ? 's' : ''} need attention)`
+            : baseMsg
+        );
+      } else {
+        toast.error(
+          t(
+            'Please ensure all required measurements are filled in within the allowed range before continuing.',
+            'পরবর্তী ধাপে যাওয়ার আগে অনুগ্রহ করে সকল আবশ্যক মাপ সঠিক সীমার মধ্যে পূরণ করুন।'
+          )
+        );
+      }
+      return false;
     }
+
     return true;
   };
   validateStepRef.current = validateMeasurementsBeforeContinue;
@@ -382,6 +516,10 @@ export const MeasurementForm: React.FC = () => {
 
   const handleConfirmQuickAddToCart = () => {
     if (!activeGarment) return;
+    if (!validateMeasurementsBeforeContinue()) {
+      setShowQuickCartModal(false);
+      return;
+    }
     const isShopFab = fabricDetails.fabricSource === 'shop_fabric' && Boolean(selectedShopFabric);
     if (fabricDetails.fabricSource === 'shop_fabric' && !selectedShopFabric) {
       setShowQuickCartModal(false);
@@ -468,7 +606,7 @@ export const MeasurementForm: React.FC = () => {
     presetKey?: string
   ) => {
     if (presetKey && activeGarment.sizePresets?.[presetKey]) {
-      applySizePreset(presetKey);
+      handleSelectSizePreset(presetKey);
     } else {
       schemaFields.forEach((field) => {
         const direct = guideMeasurements[field.key];
@@ -541,7 +679,7 @@ export const MeasurementForm: React.FC = () => {
           <div className="flex items-center bg-[#EFECE6] p-0.5 rounded-md border border-[#C5CBD4] shrink-0">
             <button
               type="button"
-              onClick={() => setDisplayUnit('inch')}
+              onClick={() => handleUnitChange('inch')}
               className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight ${
                 displayUnit === 'inch'
                   ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
@@ -552,7 +690,7 @@ export const MeasurementForm: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => setDisplayUnit('cm')}
+              onClick={() => handleUnitChange('cm')}
               className={`px-2 py-0.5 rounded text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap leading-tight ${
                 displayUnit === 'cm'
                   ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs'
@@ -568,7 +706,7 @@ export const MeasurementForm: React.FC = () => {
             categoryKey={activeGarment.id}
             label={t('Size Guide & Calculator', 'সাইজ গাইড ও ক্যালকুলেটর')}
             unit={displayUnit}
-            onUnitChange={setDisplayUnit}
+            onUnitChange={handleUnitChange}
             fitEase={fitSilhouette}
             onFitEaseChange={setFitSilhouette}
             selectedPresetKey={selectedSizePreset}
@@ -773,10 +911,7 @@ export const MeasurementForm: React.FC = () => {
                     <button
                       key={presetKey}
                       type="button"
-                      onClick={() => {
-                        applySizePreset(presetKey);
-                        setAppliedProfileId(null);
-                      }}
+                      onClick={() => handleSelectSizePreset(presetKey)}
                       className={`px-2.5 py-0.5 rounded-md text-xs leading-tight font-bold transition-all cursor-pointer shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C3A52]/30 ${
                         isSelected
                           ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs border border-[#2C3A52]'
@@ -868,9 +1003,9 @@ export const MeasurementForm: React.FC = () => {
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {schemaFields.map((field) => {
-                  const inchVal = getInchValue(field);
-                  const displayVal = displayUnit === 'cm' ? inchToCm(inchVal) : Number(inchVal.toFixed(2));
-                  const validation = validateMeasurementValue(inchVal, field);
+                  const rawText = getRawInputText(field);
+                  const validation = validateMeasurementRawInput(rawText, field, displayUnit);
+                  const hasText = rawText.trim().length > 0;
                   return (
                     <div
                       key={field.key}
@@ -882,7 +1017,9 @@ export const MeasurementForm: React.FC = () => {
                     >
                       <span className="text-xs text-[#434C5E] truncate">{t(field.label_en, field.label_bn)}</span>
                       <span className="font-mono tabular-nums font-bold shrink-0">
-                        {fmtNum(displayVal)}{displayUnit === 'inch' ? '"' : ` ${unitShort}`}
+                        {hasText
+                          ? `${fmtNum(rawText)}${displayUnit === 'inch' ? '"' : ` ${unitShort}`}`
+                          : t('Missing', 'নেই')}
                       </span>
                     </div>
                   );
@@ -940,8 +1077,8 @@ export const MeasurementForm: React.FC = () => {
                       field={activeHoveredGuideField}
                       garment={activeGarment}
                       displayUnit={displayUnit}
-                      onUnitChange={setDisplayUnit}
-                      currentValue={getInchValue(activeHoveredGuideField)}
+                      onUnitChange={handleUnitChange}
+                      currentValue={getGuideInchValue(activeHoveredGuideField)}
                       onApplyValue={(valInInch) => setInchMeasurement(activeHoveredGuideField, valInInch)}
                       isPinned={isGuidePinned}
                       onTogglePin={() => {
@@ -968,12 +1105,17 @@ export const MeasurementForm: React.FC = () => {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
                   {schemaFields.map((field) => {
-                    const inchVal = getInchValue(field);
-                    const displayVal = displayUnit === 'cm' ? inchToCm(inchVal) : Number(inchVal.toFixed(2));
+                    const rawText = getRawInputText(field);
+                    const parsedRaw = parseMeasurementInput(rawText);
                     const minDisplay = displayUnit === 'cm' ? inchToCm(field.min) : field.min;
                     const maxDisplay = displayUnit === 'cm' ? inchToCm(field.max) : field.max;
-                    const validation = validateMeasurementValue(inchVal, field);
+                    const validation = validateMeasurementRawInput(rawText, field, displayUnit);
+                    const approxInch =
+                      displayUnit === 'cm' && parsedRaw.isValidNumber && parsedRaw.value !== null && parsedRaw.value > 0
+                        ? cmToInch(parsedRaw.value, 1)
+                        : null;
                     const isGuideFocused = showLiveGuidePanel && activeHoveredGuideField?.key === field.key;
+                    const errorId = `measurement-error-${field.key}`;
                     const smallStepLabelNeg =
                       displayUnit === 'cm'
                         ? t('-0.5', '-০.৫')
@@ -988,8 +1130,11 @@ export const MeasurementForm: React.FC = () => {
                         : t('+¼"', '+¼"');
 
                     return (
-                      <div 
+                      <div
                         key={field.key}
+                        ref={(el) => {
+                          fieldCardRefs.current[field.key] = el;
+                        }}
                         onMouseEnter={() => {
                           setHoveredField(field);
                           setLastHoveredField(field);
@@ -1003,7 +1148,7 @@ export const MeasurementForm: React.FC = () => {
                         }}
                         className={`p-3.5 sm:p-4 rounded-xl border transition-all duration-150 flex flex-col justify-between gap-3 ${
                           !validation.valid
-                            ? 'border-[#F87171] bg-[#FEF2F2]/60'
+                            ? 'border-[#DC2626] bg-[#FEF2F2]/70 ring-1 ring-[#DC2626]/20'
                             : isGuideFocused
                             ? 'border-[#2C3A52] ring-1 ring-[#2C3A52]/25 bg-[#E8ECF2]/45'
                             : 'border-[#DCE0E6] bg-[#F6F4EF]/75 hover:bg-[#FCFBF8] hover:border-[#2C3A52]/50'
@@ -1021,23 +1166,26 @@ export const MeasurementForm: React.FC = () => {
                               title={t('Open 3-step measuring guide', 'চিত্রসহ মাপার নির্দেশিকা খুলুন')}
                               aria-label={t(`Open measuring guide for ${field.label_en}`, `${field.label_bn} মাপার গাইড খুলুন`)}
                             >
-                              <img 
-                                src={field.image || `/diagrams/${field.diagram || (field.key.includes('shoulder') ? 'shoulder' : field.key.includes('chest') ? 'chest' : field.key.includes('waist') ? 'waist' : field.key.includes('sleeve') ? 'sleeve' : field.key.includes('neck') ? 'neck' : 'length')}.svg`} 
-                                alt="" 
+                              <img
+                                src={field.image || `/diagrams/${field.diagram || (field.key.includes('shoulder') ? 'shoulder' : field.key.includes('chest') ? 'chest' : field.key.includes('waist') ? 'waist' : field.key.includes('sleeve') ? 'sleeve' : field.key.includes('neck') ? 'neck' : 'length')}.svg`}
+                                alt=""
                                 referrerPolicy="no-referrer"
-                                className={`w-7 h-7 ${field.image ? 'object-cover rounded' : 'object-contain'}`} 
+                                className={`w-7 h-7 ${field.image ? 'object-cover rounded' : 'object-contain'}`}
                                 onError={(e) => { (e.target as HTMLImageElement).src = '/diagrams/shoulder.svg'; }}
                               />
                             </button>
 
                             <div className="min-w-0 space-y-0.5">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <h4 className="text-sm font-bold text-[#1E2530] leading-snug">
+                                <label
+                                  htmlFor={`measurement-input-${field.key}`}
+                                  className="text-sm font-bold text-[#1E2530] leading-snug"
+                                >
                                   {t(field.label_en, field.label_bn)}
                                   {field.required !== false && (
                                     <span className="text-[#B91C1C] ml-0.5" aria-hidden="true">*</span>
                                   )}
-                                </h4>
+                                </label>
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -1060,82 +1208,102 @@ export const MeasurementForm: React.FC = () => {
                             <span className="text-xs font-mono tabular-nums text-[#434C5E] font-medium block">
                               {fmtNum(minDisplay)}–{fmtNum(maxDisplay)} {unitShort}
                             </span>
-                            {displayUnit === 'cm' && (
+                            {displayUnit === 'cm' && approxInch !== null && (
                               <span className="text-xs text-[#5C6677] font-mono tabular-nums block mt-0.5">
-                                ≈ {fmtNum(inchVal.toFixed(1))}"
+                                ≈ {fmtNum(approxInch.toFixed(1))}"
                               </span>
                             )}
                           </div>
                         </div>
 
-                        {!validation.valid && (
-                          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#B91C1C]">
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span>
-                              {lang === 'bn'
-                                ? toBengaliNumerals(validation.errorBn || 'নির্ধারিত সীমার বাইরে')
-                                : (validation.errorEn || 'Out of range')}
-                            </span>
-                          </div>
-                        )}
-
                         {/* Number Control with ± and Fraction Buttons */}
-                        <div className="flex items-center justify-between gap-1.5 sm:gap-2 pt-2.5 border-t border-[#DCE0E6]">
-                          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleStepChange(field, -1, 'large')}
-                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
-                              title={displayUnit === 'cm' ? t('-1 cm', '-১ সেমি') : t('-0.5 inch', '-০.৫ ইঞ্চি')}
-                              aria-label={displayUnit === 'cm' ? t(`Decrease ${field.label_en} by 1 cm`, `${field.label_bn} ১ সেমি কমান`) : t(`Decrease ${field.label_en} by 0.5 inch`, `${field.label_bn} ০.৫ ইঞ্চি কমান`)}
+                        <div className="space-y-2 pt-2.5 border-t border-[#DCE0E6]">
+                          <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleStepChange(field, -1, 'large')}
+                                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                                title={displayUnit === 'cm' ? t('-1 cm', '-১ সেমি') : t('-0.5 inch', '-০.৫ ইঞ্চি')}
+                                aria-label={displayUnit === 'cm' ? t(`Decrease ${field.label_en} by 1 cm`, `${field.label_bn} ১ সেমি কমান`) : t(`Decrease ${field.label_en} by 0.5 inch`, `${field.label_bn} ০.৫ ইঞ্চি কমান`)}
+                              >
+                                <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStepChange(field, -1, 'small')}
+                                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
+                                title={displayUnit === 'cm' ? t('-0.5 cm', '-০.৫ সেমি') : t(`-${field.step || 0.25} inch`, `-${fmtNum(field.step || 0.25)} ইঞ্চি`)}
+                              >
+                                {smallStepLabelNeg}
+                              </button>
+                            </div>
+
+                            {/* Central Direct Input — preserves exact typed text without clamping */}
+                            <div
+                              className={`flex items-baseline justify-center gap-1 px-2 sm:px-3 py-1.5 rounded-lg border-2 flex-1 min-w-[92px] sm:min-w-[108px] max-w-[140px] transition-colors ${
+                                !validation.valid
+                                  ? 'bg-[#FFF5F5] border-[#DC2626] focus-within:border-[#B91C1C]'
+                                  : 'bg-[#FCFBF8] border-[#2C3A52]/75 focus-within:border-[#2C3A52]'
+                              }`}
                             >
-                              <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleStepChange(field, -1, 'small')}
-                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
-                              title={displayUnit === 'cm' ? t('-0.5 cm', '-০.৫ সেমি') : t(`-${field.step || 0.25} inch`, `-${fmtNum(field.step || 0.25)} ইঞ্চি`)}
-                            >
-                              {smallStepLabelNeg}
-                            </button>
+                              <input
+                                id={`measurement-input-${field.key}`}
+                                ref={(el) => {
+                                  fieldInputRefs.current[field.key] = el;
+                                }}
+                                type="text"
+                                inputMode="decimal"
+                                autoComplete="off"
+                                spellCheck={false}
+                                value={rawText}
+                                onChange={(e) => handleRawInputChange(field, e.target.value)}
+                                aria-invalid={!validation.valid}
+                                aria-describedby={!validation.valid ? errorId : undefined}
+                                placeholder={`${minDisplay}–${maxDisplay}`}
+                                className={`w-14 sm:w-16 text-center font-bold text-base sm:text-lg bg-transparent focus:outline-none font-mono tabular-nums ${
+                                  !validation.valid ? 'text-[#991B1B]' : 'text-[#1E2530]'
+                                }`}
+                              />
+                              <span className="text-xs font-bold text-[#2C3A52] shrink-0 whitespace-nowrap">{unitShort}</span>
+                            </div>
+
+                            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleStepChange(field, 1, 'small')}
+                                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
+                                title={displayUnit === 'cm' ? t('+0.5 cm', '+০.৫ সেমি') : t(`+${field.step || 0.25} inch`, `+${fmtNum(field.step || 0.25)} ইঞ্চি`)}
+                              >
+                                {smallStepLabelPos}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleStepChange(field, 1, 'large')}
+                                className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
+                                title={displayUnit === 'cm' ? t('+1 cm', '+১ সেমি') : t('+0.5 inch', '+০.৫ ইঞ্চি')}
+                                aria-label={displayUnit === 'cm' ? t(`Increase ${field.label_en} by 1 cm`, `${field.label_bn} ১ সেমি বাড়ান`) : t(`Increase ${field.label_en} by 0.5 inch`, `${field.label_bn} ০.৫ ইঞ্চি বাড়ান`)}
+                              >
+                                <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                              </button>
+                            </div>
                           </div>
 
-                          {/* Central Display / Direct Input */}
-                          <div className="flex items-baseline justify-center gap-1 bg-[#FCFBF8] px-2 sm:px-3 py-1.5 rounded-lg border-2 border-[#2C3A52]/75 focus-within:border-[#2C3A52] flex-1 min-w-[92px] sm:min-w-[108px] max-w-[140px]">
-                            <NumericInput
-                              inputMode="decimal"
-                              step={displayUnit === 'cm' ? '0.5' : String(field.step || 0.25)}
-                              min={Number(minDisplay)}
-                              max={Number(maxDisplay)}
-                              value={displayVal}
-                              fallbackOnBlur={Number(displayVal)}
-                              commitEmptyAs={undefined}
-                              onValueChange={(val) => handleValueChange(field, val)}
-                              className="w-14 sm:w-16 text-center font-bold text-base sm:text-lg text-[#1E2530] bg-transparent focus:outline-none font-mono tabular-nums"
-                            />
-                            <span className="text-xs font-bold text-[#2C3A52] shrink-0 whitespace-nowrap">{unitShort}</span>
-                          </div>
-
-                          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleStepChange(field, 1, 'small')}
-                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] text-xs font-bold flex items-center justify-center transition-colors active:scale-95 cursor-pointer font-mono tabular-nums"
-                              title={displayUnit === 'cm' ? t('+0.5 cm', '+০.৫ সেমি') : t(`+${field.step || 0.25} inch`, `+${fmtNum(field.step || 0.25)} ইঞ্চি`)}
+                          {/* Clear bilingual error directly under this measurement field */}
+                          {!validation.valid && (
+                            <div
+                              id={errorId}
+                              role="alert"
+                              className="flex items-start gap-1.5 text-xs font-semibold text-[#B91C1C] bg-[#FEE2E2]/70 border border-[#FECACA] rounded-lg px-2.5 py-1.5"
                             >
-                              {smallStepLabelPos}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleStepChange(field, 1, 'large')}
-                              className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-[#FCFBF8] border border-[#C5CBD4] hover:bg-[#EFECE6] text-[#1E2530] flex items-center justify-center transition-colors active:scale-95 cursor-pointer"
-                              title={displayUnit === 'cm' ? t('+1 cm', '+১ সেমি') : t('+0.5 inch', '+০.৫ ইঞ্চি')}
-                              aria-label={displayUnit === 'cm' ? t(`Increase ${field.label_en} by 1 cm`, `${field.label_bn} ১ সেমি বাড়ান`) : t(`Increase ${field.label_en} by 0.5 inch`, `${field.label_bn} ০.৫ ইঞ্চি বাড়ান`)}
-                            >
-                              <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                            </button>
-                          </div>
+                              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span className="leading-snug">
+                                {lang === 'bn'
+                                  ? validation.errorBn || 'নির্ধারিত সীমার বাইরে'
+                                  : validation.errorEn || 'Out of range'}
+                              </span>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -1183,8 +1351,8 @@ export const MeasurementForm: React.FC = () => {
                   field={activeInteractiveModalField}
                   garment={activeGarment}
                   displayUnit={displayUnit}
-                  onUnitChange={setDisplayUnit}
-                  currentValue={getInchValue(activeInteractiveModalField)}
+                  onUnitChange={handleUnitChange}
+                  currentValue={getGuideInchValue(activeInteractiveModalField)}
                   onApplyValue={(valInInch) => setInchMeasurement(activeInteractiveModalField, valInInch)}
                   onClose={() => setActiveInteractiveModalField(null)}
                   variant="modal"

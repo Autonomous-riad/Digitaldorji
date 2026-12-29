@@ -461,6 +461,9 @@ export interface StoreFreeZoneMapProps {
   required?: boolean;
   /** Highlights the inline preview card when validation fails for missing pin */
   hasError?: boolean;
+  /** Optional custom validation message when hasError is true and no pin is placed */
+  errorLabelEn?: string;
+  errorLabelBn?: string;
   /** Calm single-line confirmation label when pinned outside local zone for valid nationwide/city delivery */
   outOfZoneConfirmedLabelEn?: string;
   outOfZoneConfirmedLabelBn?: string;
@@ -841,6 +844,8 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
   inZoneFeeLabelBn,
   locationTitleEn,
   locationTitleBn,
+  errorLabelEn,
+  errorLabelBn,
   pinTooltipEn,
   pinTooltipBn,
   confirmButtonLabelEn,
@@ -2130,30 +2135,30 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
           {/* Transparent Tap Overlay so vertical form scrolling is never hijacked */}
           <div className="absolute inset-0 z-10 bg-transparent group-hover:bg-[#1E2530]/5 transition-colors" />
 
-          {/* Centered Teardrop Pin & Anchor Dot */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
-          >
-            <div className="relative flex items-center justify-center">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#1E2530] border-[1.5px] border-white shadow-xs" />
-              <div className="absolute bottom-1/2 left-1/2 -translate-x-1/2 mb-1.5 flex flex-col items-center">
-                <div
-                  className={`w-7 h-7 rounded-full rounded-bl-none -rotate-45 border-2 border-white shadow-md flex items-center justify-center ${
-                    !evaluation.hasCoordinates
-                      ? 'bg-[#EA580C]'
-                      : evaluation.isInsideFreeZone
-                      ? 'bg-[#059669]'
-                      : blockOutOfZoneConfirm
-                      ? 'bg-[#DC2626]'
-                      : 'bg-[#2C3A52]'
-                  }`}
-                >
-                  <span className="w-2 h-2 rounded-full bg-white rotate-45" />
+          {/* Centered Teardrop Pin & Anchor Dot — only shown when a pin has actually been placed */}
+          {evaluation.hasCoordinates && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center"
+            >
+              <div className="relative flex items-center justify-center">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#1E2530] border-[1.5px] border-white shadow-xs" />
+                <div className="absolute bottom-1/2 left-1/2 -translate-x-1/2 mb-1.5 flex flex-col items-center">
+                  <div
+                    className={`w-7 h-7 rounded-full rounded-bl-none -rotate-45 border-2 border-white shadow-md flex items-center justify-center ${
+                      evaluation.isInsideFreeZone
+                        ? 'bg-[#059669]'
+                        : blockOutOfZoneConfirm
+                        ? 'bg-[#DC2626]'
+                        : 'bg-[#2C3A52]'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full bg-white rotate-45" />
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
+          )}
 
           <div className="pointer-events-none absolute top-2 right-2 z-20 px-2 py-0.5 rounded-md bg-[#FCFBF8]/95 border border-[#DCE0E6] shadow-2xs text-xs font-semibold text-[#1E2530]">
             {evaluation.hasCoordinates
@@ -2180,7 +2185,10 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
             {!evaluation.hasCoordinates ? (
               <p className={`text-xs font-semibold truncate ${hasError ? 'text-red-800' : 'text-[#1E2530]'}`}>
                 {hasError
-                  ? t('Please pin your location on the map', 'অনুগ্রহ করে ম্যাপে অবস্থান পিন করুন')
+                  ? t(
+                      errorLabelEn || 'Please pin your location on the map',
+                      errorLabelBn || 'অনুগ্রহ করে ম্যাপে অবস্থান পিন করুন'
+                    )
                   : required
                   ? t(
                       locationTitleEn || 'Pin delivery location · Required',

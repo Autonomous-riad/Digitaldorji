@@ -21,6 +21,10 @@ import {
   findMatchingConfiguredZone,
   resolveDeliveryPricing
 } from '../utils/geoDistance';
+import {
+  buildDeliveryPolicyText,
+  resolveEffectiveDeliveryConfig,
+} from '../config/deliveryFees';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
 import { StoreFreeZoneMap, StoreFreeZoneSelection, MapFocusTarget } from './maps/StoreFreeZoneMap';
 import {
@@ -412,6 +416,11 @@ export const FabricPickupForm: React.FC = () => {
   }, [pickupMapEval, matchedFreeZone, pickupAddress, shopLat, shopLng, storeRadiusKm, enabledAdminZones]);
 
   const currentPricing = calculatePricing();
+  const tailorOrderType = isOwnFabric
+    ? 'tailoring_own_fabric'
+    : isSampleRunnerActive
+    ? 'tailoring_sample_pickup'
+    : 'tailoring_shop_fabric';
   const deliveryPricing = useMemo(
     () =>
       resolveDeliveryPricing({
@@ -430,6 +439,8 @@ export const FabricPickupForm: React.FC = () => {
           currentPricing.customizationTotal +
           currentPricing.fabricCost +
           currentPricing.liningFee,
+        orderType: tailorOrderType,
+        needsTailoringPickup: needsPickup,
         settings: shopSettings,
       }),
     [
@@ -441,8 +452,17 @@ export const FabricPickupForm: React.FC = () => {
       currentPricing.customizationTotal,
       currentPricing.fabricCost,
       currentPricing.liningFee,
+      tailorOrderType,
+      needsPickup,
       shopSettings,
     ]
+  );
+  const deliveryPolicySummaryText = useMemo(
+    () =>
+      buildDeliveryPolicyText(lang, resolveEffectiveDeliveryConfig(shopSettings), {
+        radiusKm: storeRadiusKm,
+      }),
+    [lang, shopSettings, storeRadiusKm]
   );
   const configuredLocalFee = deliveryPricing.localFee;
   const deliveryCharge = currentPricing?.doorstepPickupFee ?? deliveryPricing.fee;
@@ -3031,23 +3051,23 @@ export const FabricPickupForm: React.FC = () => {
               </p>
             ) : (
               <p className="text-xs text-[#5C6677] mt-1 font-mono tabular-nums">
-                {t(
-                  `Local Zone: ${deliveryPricing.localFee === 0 ? 'Free (৳0)' : `৳${deliveryPricing.localFee}`} · Within Chittagong District: ৳${deliveryPricing.chattogramDistrictFee} · Outside Chittagong: ৳${deliveryPricing.outsideChattogramFee}`,
-                  `লোকাল জোন: ${deliveryPricing.localFee === 0 ? 'ফ্রি (৳০)' : formatBDT(deliveryPricing.localFee, { useBanglaNumerals: true })} · চট্টগ্রাম জেলা: ${formatBDT(deliveryPricing.chattogramDistrictFee, { useBanglaNumerals: true })} · চট্টগ্রামের বাইরে: ${formatBDT(deliveryPricing.outsideChattogramFee, { useBanglaNumerals: true })}`
-                )}
+                {deliveryPolicySummaryText.compactSummary}
               </p>
             )}
           </div>
           <span className={`text-xs font-bold font-mono tabular-nums self-start sm:self-auto shrink-0 ${
             deliveryCharge === 0 ? 'text-emerald-800' : 'text-[#2C3A52]'
           }`}>
-            {deliveryPricing.tier === 'local_zone'
-              ? deliveryCharge === 0
-                ? t('Inside Local Zone · FREE (৳0)', 'লোকাল জোনের ভেতরে · ফ্রি (৳০)')
-                : `${t('Local Zone', 'লোকাল জোন')} · ${fmtMoney(deliveryCharge)}`
-              : deliveryPricing.tier === 'chattogram_district'
-              ? `${t('Within Chittagong District', 'চট্টগ্রাম জেলার ভেতরে')} · ${fmtMoney(deliveryCharge)}`
-              : `${t(effectiveDeliveryDistrict.nameEn, effectiveDeliveryDistrict.nameBn)} (${t('Outside Chittagong', 'চট্টগ্রামের বাইরে')}) · ${fmtMoney(deliveryCharge)}`}
+            {(() => {
+              const tierLabel = deliveryPricing.isChattogramDistrict
+                ? t('Chattogram (Local)', 'চট্টগ্রাম (লোকাল)')
+                : deliveryPricing.isDhakaDistrict
+                ? t('Dhaka', 'ঢাকা')
+                : `${t(effectiveDeliveryDistrict.nameEn, effectiveDeliveryDistrict.nameBn)} (${t('Outside Dhaka & Chattogram', 'ঢাকা ও চট্টগ্রামের বাইরে')})`;
+              return deliveryCharge === 0
+                ? `${tierLabel} · ${t('FREE (৳0)', 'ফ্রি (৳০)')}`
+                : `${tierLabel} · ${fmtMoney(deliveryCharge)}`;
+            })()}
           </span>
         </div>
 

@@ -12,6 +12,10 @@ import {
 import { useTailor } from '../../../context/TailorContext';
 import { HOMEPAGE_THEME_PRESETS } from '../../../utils/surfaceStyles';
 import {
+  DELIVERY_FEE_CONFIG,
+  buildDeliveryPolicyText,
+} from '../../../config/deliveryFees';
+import {
   ColorPickerField,
   ConfirmDeleteButton,
   ImageUploadControl,
@@ -337,17 +341,24 @@ export function createCustomSectionEntry(variant: CustomBlockVariant): HomepageS
         faqs: [
           {
             id: 'f1',
-            questionEn: 'How does 3km doorstep fabric pickup work?',
-            questionBn: '৩ কি.মি. হোম পিকআপ কীভাবে কাজ করে?',
-            answerEn: 'If you are within 3km of Oxygen Moor, Chattogram, our rider picks up your fabric and optional sample garment directly from your address.',
-            answerBn: 'চট্টগ্রামের অক্সিজেন মোড় থেকে ৩ কি.মি. এরিয়ায় আমাদের রাইডার বাসা থেকে আপনার কাপড় ও নমুনা সংগ্রহ করে।',
+            questionEn: 'What are the delivery charges and free delivery threshold?',
+            questionBn: 'ডেলিভারি চার্জ কত এবং ফ্রি ডেলিভারি কীভাবে পাওয়া যাবে?',
+            answerEn: buildDeliveryPolicyText('en', DELIVERY_FEE_CONFIG).faqAnswer,
+            answerBn: buildDeliveryPolicyText('bn', DELIVERY_FEE_CONFIG).faqAnswer,
           },
           {
             id: 'f2',
+            questionEn: 'How does 3km doorstep fabric pickup work?',
+            questionBn: '৩ কি.মি. হোম পিকআপ কীভাবে কাজ করে?',
+            answerEn: buildDeliveryPolicyText('en', DELIVERY_FEE_CONFIG).tailoringPickupDesc,
+            answerBn: buildDeliveryPolicyText('bn', DELIVERY_FEE_CONFIG).tailoringPickupDesc,
+          },
+          {
+            id: 'f3',
             questionEn: 'Can I request alterations after delivery?',
             questionBn: 'ডেলিভারির পর কি ফিটিং অল্টার করা যাবে?',
             answerEn: 'Yes, every custom tailored garment includes a 7-day free fitting and alteration guarantee.',
-            answerBn: 'হ্যাঁ, প্রতিটি কাস্টম পোশাকের সাথে ৭ দিনের ফ্রি অল্টারেশন গ্যারান্টি রয়েছে।',
+            answerBn: 'হ্যাঁ, প্রতিটি কাস্টম পোশাকের সাথে ৭ দিনের ফ্রি অলটারেশন গ্যারান্টি রয়েছে।',
           },
         ],
       },

@@ -67,7 +67,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
   const isAccessory = product.department === 'accessories';
   const detailPath = isAccessory ? `/accessories/${product.slug}` : `/ready-made/${product.slug}`;
   const fallbackImage = isAccessory ? '/images/accessories/wallet.jpg' : '/images/ready-made/panjabi-front.jpg';
-  const primaryImage = product.primary_image || product.images?.[0]?.image_url || fallbackImage;
+  const primaryImageObj =
+    product.images?.find((img) => img.is_primary) || product.images?.[0];
+  const primaryImage = product.primary_image || primaryImageObj?.image_url || fallbackImage;
+  const primaryImageAlt =
+    lang === 'bn'
+      ? primaryImageObj?.alt_bn || primaryImageObj?.alt_en || product.name_bn || product.name_en
+      : primaryImageObj?.alt_en || product.name_en;
 
   const localizedCategory =
     lang === 'bn'
@@ -138,7 +144,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
       >
         <img
           src={primaryImage}
-          alt={lang === 'bn' ? product.name_bn || product.name_en : product.name_en}
+          alt={primaryImageAlt}
           loading={priority ? 'eager' : 'lazy'}
           decoding={priority ? 'sync' : 'async'}
           fetchPriority={priority ? 'high' : 'auto'}

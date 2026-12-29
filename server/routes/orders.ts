@@ -795,6 +795,12 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
     customerLat: rawDeliveryLat,
     customerLng: rawDeliveryLng,
     orderSubtotal: subtotalBeforePickup,
+    orderType: !isShopFabric
+      ? 'tailoring_own_fabric'
+      : isSampleRunnerPickup
+      ? 'tailoring_sample_pickup'
+      : 'tailoring_shop_fabric',
+    needsTailoringPickup: needsPickup,
     settings,
   });
 
