@@ -84,6 +84,7 @@ export const AdminServiceAreaControlCard: React.FC<AdminServiceAreaControlCardPr
   const [noticeOpen, setNoticeOpen] = useState(
     Boolean((disabledAreaNoticeEn || '').trim() || (disabledAreaNoticeBn || '').trim())
   );
+  const [confirmEnableAll, setConfirmEnableAll] = useState(false);
 
   const fmtNum = (n: number | string) => (isBn ? toBengaliNumerals(n) : String(n));
 
@@ -197,6 +198,7 @@ export const AdminServiceAreaControlCard: React.FC<AdminServiceAreaControlCardPr
       disabledThanas: [],
       disabledLocalZoneIds: [],
     });
+    setConfirmEnableAll(false);
   };
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -419,17 +421,43 @@ export const AdminServiceAreaControlCard: React.FC<AdminServiceAreaControlCardPr
                 )}
               </span>
             </div>
-            {canEdit && (
+            {canEdit && !confirmEnableAll && (
               <button
                 type="button"
-                onClick={handleEnableAllAreas}
-                className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white hover:bg-red-100/70 border border-red-200 text-[11px] font-bold text-red-900 flex items-center gap-1.5 cursor-pointer transition-colors"
+                onClick={() => setConfirmEnableAll(true)}
+                className="min-h-[40px] px-3 py-1.5 rounded-xl bg-white hover:bg-red-100/70 border border-red-200 text-xs font-bold text-red-900 flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                <RotateCcw className="w-3 h-3" />
+                <RotateCcw className="w-3.5 h-3.5" />
                 <span>{t('Enable All Areas', 'সব এলাকা চালু করুন')}</span>
               </button>
             )}
           </div>
+          {canEdit && confirmEnableAll && (
+            <div className="p-2.5 rounded-xl bg-white border border-red-300 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-red-950">
+                {t(
+                  `Re-enable all ${totalDisabledCount} blocked area(s) for orders?`,
+                  `বন্ধ থাকা সব ${fmtNum(totalDisabledCount)}টি এলাকায় পুনরায় অর্ডার চালু করবেন?`
+                )}
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleEnableAllAreas}
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-red-700 hover:bg-red-800 text-white text-xs font-bold cursor-pointer"
+                >
+                  {t('Yes, Enable All', 'হ্যাঁ, সব চালু করুন')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmEnableAll(false)}
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#F6F4EF] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#334155] text-xs font-semibold cursor-pointer"
+                >
+                  {t('Cancel', 'বাতিল')}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-1.5">
             {disabledSummaryItems.map((item) => (
               <span
@@ -475,7 +503,7 @@ export const AdminServiceAreaControlCard: React.FC<AdminServiceAreaControlCardPr
               'Search district, thana/upazila, or local zone (English / বাংলা)...',
               'জেলা, থানা/উপজেলা বা লোকাল জোন খুঁজুন (বাংলা / English)...'
             )}
-            className="w-full min-h-[44px] pl-9 pr-9 py-2 rounded-xl border border-[#C5CBD4] bg-white text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#1E293B]"
+            className="w-full min-h-[44px] pl-9 pr-10 py-2 rounded-xl border border-[#C5CBD4] bg-white text-sm sm:text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#1E293B]"
           />
           {searchQuery && (
             <button

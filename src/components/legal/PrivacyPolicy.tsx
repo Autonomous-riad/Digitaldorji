@@ -3,11 +3,13 @@ import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { ShieldCheck, Lock, Eye, FileText, Phone, Mail, ArrowLeft } from 'lucide-react';
 import { CustomPolicyBody, usePolicyOverride } from './CustomPolicyContent';
+import { extractLivePolicyFacts } from '../../utils/defaultPolicyContent';
 
 export const PrivacyPolicy: React.FC = () => {
-  const { t } = useTailor();
+  const { t, shopSettings } = useTailor();
   const { goBack, canGoBack } = useRouter();
   const { hasCustomBody, customTitle, paragraphs } = usePolicyOverride('privacy');
+  const f = extractLivePolicyFacts(shopSettings);
 
   return (
     <div className="max-w-4xl lg:max-w-5xl mx-auto px-4 py-8 sm:py-12">
@@ -29,7 +31,7 @@ export const PrivacyPolicy: React.FC = () => {
               {customTitle || t('Privacy Policy', 'গোপনীয়তা নীতিমালা')}
             </h1>
             <p className="text-xs lg:text-[15px] text-purple-950/65 mt-1">
-              {t('Last Updated: September 2026 • Bangladesh Digital Security & Consumer Protection Compliant', 'সর্বশেষ হালনাগাদ: সেপ্টেম্বর ২০২৬ • বাংলাদেশ ডিজিটাল আইন ও ভোক্তা অধিকার অনুযায়ী প্রযোজ্য')}
+              {t('Bangladesh Consumer Protection & Customer Privacy Standards', 'বাংলাদেশ ভোক্তা অধিকার ও গ্রাহক তথ্য সুরক্ষা অনুযায়ী প্রযোজ্য')}
             </p>
           </div>
         </div>
@@ -45,8 +47,8 @@ export const PrivacyPolicy: React.FC = () => {
             </h2>
             <p>
               {t(
-                'Digital Dorji BD ("we", "our", or "us") operates the premier doorstep bespoke tailoring platform in Bangladesh (and affiliated web and mobile portals). We respect your privacy and are committed to protecting your personal data, body measurement profiles, contact details, and doorstep delivery addresses.',
-                'ডিজিটাল দর্জি বিডি ("আমরা", "আমাদের") বাংলাদেশের শীর্ষস্থানীয় ডোরস্টেপ টেইলারিং প্ল্যাটফর্ম পরিচালনা করে। আমরা আপনার ব্যক্তিগত তথ্য, শারীরিক মাপের প্রোফাইল, মোবাইল নম্বর এবং হোম পিকআপ/ডেলিভারি ঠিকানার সর্বোচ্চ সুরক্ষা দিতে অঙ্গীকারবদ্ধ।'
+                `${f.shopName} ("we", "our", or "us") operates this online bespoke tailoring and apparel platform. We respect your privacy and are committed to protecting your personal data, body measurement profiles, contact details, and delivery addresses.`,
+                `${f.shopName} ("আমরা", "আমাদের") আপনার ব্যক্তিগত তথ্য, শারীরিক মাপের প্রোফাইল, মোবাইল নম্বর এবং ডেলিভারি ঠিকানার সর্বোচ্চ সুরক্ষা দিতে অঙ্গীকারবদ্ধ।`
               )}
             </p>
           </section>
@@ -57,10 +59,10 @@ export const PrivacyPolicy: React.FC = () => {
               {t('2. Information We Collect', '২. সংগৃহীত তথ্যাবলী')}
             </h2>
             <ul className="list-disc pl-5 space-y-1 lg:space-y-2">
-              <li><strong>{t('Identity & Contact Details:', 'পরিচয় ও যোগাযোগ তথ্য:')}</strong> {t('Name, verified Bangladesh mobile number (01X-XXXXXXXX), email address.', 'নাম, ভেরিফায়েড মোবাইল নম্বর, ইমেইল এড্রেস।')}</li>
+              <li><strong>{t('Identity & Contact Details:', 'পরিচয় ও যোগাযোগ তথ্য:')}</strong> {t('Name, verified Bangladesh mobile number (01X-XXXXXXXX), optional email address.', 'নাম, ভেরিফায়েড মোবাইল নম্বর, ঐচ্ছিক ইমেইল ঠিকানা।')}</li>
               <li><strong>{t('Bespoke Measurement Profiles:', 'টেইলারিং মাপের প্রোফাইল:')}</strong> {t('Chest, shoulder, sleeve length, collar, waist, garment lengths, and custom tailoring notes.', 'বুক, কাঁধ, হাতা, কলার, কোমর, ঝুল ও বিশেষ ফিটিং নির্দেশাবলী।')}</li>
-              <li><strong>{t('Doorstep Logistics Information:', 'ডোরস্টেপ ঠিকানা ও পিকআপ তথ্য:')}</strong> {t('Apartment number, street, area, thana, district (Dhaka, Chattogram, Sylhet, etc.), and pickup time slots.', 'বাসার নম্বর, রোড, এলাকা, থানা, জেলা এবং ফ্যাব্রিক কালেকশন টাইম স্লট।')}</li>
-              <li><strong>{t('Payment Transaction Records:', 'পেমেন্ট ট্রানজ্যাকশন ডাটা:')}</strong> {t('bKash/Nagad/Rocket transaction IDs and order invoice IDs (we do NOT store credit card CVV or mobile wallet PINs).', 'বিকাশ/নগদ/রকেট ট্রানজ্যাকশন আইডি ও ইনভয়েস নম্বর (আমরা কোনো গোপন পিন বা পাসওয়ার্ড সংরক্ষণ করি না)।')}</li>
+              <li><strong>{t('Delivery & Pickup Information:', 'পিকআপ ও ডেলিভারি ঠিকানা:')}</strong> {t('House, street, area, thana, district, and delivery map pin for accurate doorstep service.', 'বাসার নম্বর, রোড, এলাকা, থানা, জেলা এবং সঠিক ডেলিভারির জন্য ম্যাপ লোকেশন।')}</li>
+              <li><strong>{t('Payment Transaction Records:', 'পেমেন্ট ট্রানজ্যাকশন তথ্য:')}</strong> {t('Payment reference IDs and invoice numbers (we NEVER store card CVV or mobile wallet PINs).', 'পেমেন্ট ট্রানজ্যাকশন আইডি ও ইনভয়েস নম্বর (আমরা কখনো কার্ডের সিভিভি বা বিকাশ/নগদ পিন সংরক্ষণ করি না)।')}</li>
             </ul>
           </section>
 
@@ -71,8 +73,8 @@ export const PrivacyPolicy: React.FC = () => {
             </h2>
             <p>
               {t(
-                'Your information is strictly used for crafting bespoke garments, dispatching authorized delivery riders to collect cloth lengths, generating tamper-proof barcoded fabric receipts, and sending SMS updates for order milestones. We enforce Row Level Security (RLS) on PostgreSQL to ensure you only access your own records.',
-                'আপনার তথ্য শুধুমাত্র নিখুঁত পোশাক সেলাই, অনুমোদিত রাইডারের মাধ্যমে ডোরস্টেপ কাপড় সংগ্রহ, বারকোডেড ফ্যাব্রিক রিসিট প্রদান এবং এসএমএস আপডেটের কাজে ব্যবহৃত হয়। ডাটাবেজে রো-লেভেল সিকিউরিটি (RLS) নিশ্চিত করা হয়েছে যাতে কোনো তৃতীয় পক্ষ আপনার তথ্যে প্রবেশ করতে না পারে।'
+                'Your information is strictly used for crafting bespoke garments, coordinating authorized riders for fabric pickup and delivery, and sending order progress updates. Access is restricted to your own account and authorized shop staff handling your order, and we never sell customer data to third parties.',
+                'আপনার তথ্য শুধুমাত্র নিখুঁত পোশাক সেলাই, অনুমোদিত রাইডারের মাধ্যমে কাপড় সংগ্রহ ও ডেলিভারি সমন্বয় এবং অর্ডার আপডেট জানানোর কাজে ব্যবহৃত হয়। কোনো তৃতীয় পক্ষের কাছে গ্রাহকের তথ্য বিক্রি বা শেয়ার করা হয় না।'
               )}
             </p>
           </section>
@@ -80,7 +82,7 @@ export const PrivacyPolicy: React.FC = () => {
           <section className="space-y-2 lg:space-y-3">
             <h2 className="text-base sm:text-lg lg:text-xl font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Phone className="w-4 h-4 lg:w-5 lg:h-5 text-orange-600" />
-              {t('4. Contact Data Privacy Officer', '৪. যোগাযোগ ও অভিযোগ কর্মকর্তা')}
+              {t('4. Contact Data Privacy Desk', '৪. যোগাযোগ ও তথ্য সুরক্ষা ডেস্ক')}
             </h2>
             <p>
               {t(
@@ -89,10 +91,19 @@ export const PrivacyPolicy: React.FC = () => {
               )}
             </p>
             <div className="bg-purple-50 p-4 lg:p-6 rounded-2xl border border-purple-200 text-xs lg:text-[15px] space-y-1 lg:space-y-1.5">
-              <p className="font-bold text-purple-950">Digital Dorji Legal & Privacy Desk</p>
-              <p>Email: <a href="mailto:privacy@digitaldorji.com" className="text-orange-600 underline">privacy@digitaldorji.com</a></p>
-              <p>Helpline: +880 1711-002233 / 09612-445566</p>
-              <p>Atelier: Road 9/A, House 42, Dhanmondi & 114 Elephant Road, Dhaka-1205</p>
+              <p className="font-bold text-purple-950">{f.shopName}</p>
+              <p>
+                {t('Email:', 'ইমেইল:')}{' '}
+                <a href={`mailto:${f.email}`} className="text-orange-600 underline font-mono">
+                  {f.email}
+                </a>
+              </p>
+              <p className="font-mono tabular-nums">
+                {t('Hotline:', 'হটলাইন:')} {f.hotline}
+              </p>
+              <p>
+                {t('Address:', 'ঠিকানা:')} {f.address}
+              </p>
             </div>
           </section>
         </div>

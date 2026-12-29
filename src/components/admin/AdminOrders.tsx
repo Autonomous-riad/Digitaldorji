@@ -47,7 +47,7 @@ import {
   AlertTriangle,
   ShieldCheck
 } from 'lucide-react';
-import { AdminManualOrderModal } from './AdminManualOrderModal';
+import { AdminManualOrderModal, ManualOrderCustomerPrefill } from './AdminManualOrderModal';
 import { AdminJobSlipPrint } from './AdminJobSlipPrint';
 import { OrderCustomDesignSection } from './OrderCustomDesignSection';
 import { resolveOrderCustomDesign } from '../../utils/orderCustomDesign';
@@ -118,7 +118,7 @@ function isPaymentSettled(status?: string): boolean {
 export const AdminOrders: React.FC = () => {
   const { lang, t, shopSettings, garments } = useTailor();
   const { user } = useAuth();
-  const { search: routeSearch } = useRouter();
+  const { currentPath, search: routeSearch, navigate } = useRouter();
   const canFollowUp = user?.role === 'admin' || hasPermission(user, 'orders', 'edit');
   const canManageFinance = canManageOrderFinance(user);
 
@@ -174,17 +174,38 @@ export const AdminOrders: React.FC = () => {
   const [checkingRefundStatus, setCheckingRefundStatus] = useState(false);
   const [clearingRiskFlag, setClearingRiskFlag] = useState(false);
 
+  const [manualOrderPrefill, setManualOrderPrefill] = useState<ManualOrderCustomerPrefill | null>(null);
+  const canCreateOrder = user?.role === 'admin' || hasPermission(user, 'orders', 'create');
+
   useEffect(() => {
+    const params = new URLSearchParams(routeSearch || '');
     const nextType = resolveOrderTypeFromSearch(routeSearch);
     if (nextType !== 'all') setSelectedOrderType(nextType);
     const nextDate = resolveDateRangeFromSearch(routeSearch);
     if (nextDate !== 'all') setSelectedDateRange(nextDate);
-    const targetOrder =
-      resolveQueryParam(routeSearch, 'order') || resolveQueryParam(routeSearch, 'search');
+
+    if (params.get('newOrder') === '1' && canCreateOrder) {
+      const sourceParam = params.get('source');
+      setManualOrderPrefill({
+        name: params.get('name') || '',
+        phone: params.get('phone') || '',
+        address: params.get('address') || '',
+        sourceChannel:
+          sourceParam === 'phone' || sourceParam === 'whatsapp' || sourceParam === 'walk_in'
+            ? sourceParam
+            : 'walk_in',
+      });
+      setShowManualOrderModal(true);
+      navigate(currentPath.split('?')[0], { replace: true, scroll: false });
+      return;
+    }
+
+    const targetOrder = params.get('order') || params.get('search') || '';
     if (targetOrder) {
       setSearch(targetOrder);
+      fetchOrdersRef.current({ search: targetOrder });
     }
-  }, [routeSearch]);
+  }, [routeSearch, canCreateOrder]);
 
   // Note editing state
   const [editingNotes, setEditingNotes] = useState(false);
@@ -218,7 +239,6 @@ export const AdminOrders: React.FC = () => {
   const [bulkTailor, setBulkTailor] = useState('');
   const [bulkRider, setBulkRider] = useState('');
   const [applyingBulk, setApplyingBulk] = useState(false);
-  const canCreateOrder = user?.role === 'admin' || hasPermission(user, 'orders', 'create');
 
   useEffect(() => {
     let active = true;
@@ -236,21 +256,38 @@ export const AdminOrders: React.FC = () => {
     };
   }, []);
 
-  const fetchOrders = async (overrideSearch?: string, silent = false) => {
+  const fetchOrders = async (
+    overrides?:
+      | string
+      | {
+          search?: string;
+          status?: string;
+          dateRange?: string;
+          paymentStatus?: string;
+          orderType?: string;
+        },
+    silent = false
+  ) => {
     if (!silent) setLoading(true);
     try {
-      const effectiveSearch = overrideSearch !== undefined ? overrideSearch : search;
+      const ov = typeof overrides === 'string' ? { search: overrides } : overrides || {};
+      const effectiveSearch = ov.search !== undefined ? ov.search : search;
+      const effectiveStatus = ov.status !== undefined ? ov.status : selectedStatus;
+      const effectiveDateRange = ov.dateRange !== undefined ? ov.dateRange : selectedDateRange;
+      const effectivePay = ov.paymentStatus !== undefined ? ov.paymentStatus : selectedPaymentStatus;
+      const effectiveType = ov.orderType !== undefined ? ov.orderType : selectedOrderType;
+
       const res = await adminApi.getOrders({
-        status: selectedStatus !== 'all' ? selectedStatus : undefined,
-        dateRange: selectedDateRange !== 'all' ? selectedDateRange : undefined,
-        paymentStatus: selectedPaymentStatus !== 'all' ? selectedPaymentStatus : undefined,
-        orderType: selectedOrderType !== 'all' ? selectedOrderType : undefined,
+        status: effectiveStatus !== 'all' ? effectiveStatus : undefined,
+        dateRange: effectiveDateRange !== 'all' ? effectiveDateRange : undefined,
+        paymentStatus: effectivePay !== 'all' ? effectivePay : undefined,
+        orderType: effectiveType !== 'all' ? effectiveType : undefined,
         search: effectiveSearch.trim() || undefined
       });
       const loaded = res.orders || [];
       setOrders(loaded);
 
-      const targetOrderParam = resolveQueryParam(routeSearch, 'order');
+      const targetOrderParam = resolveQueryParam(routeSearch, 'order') || (ov.search ? ov.search.trim() : '');
       if (targetOrderParam) {
         const matched = loaded.find(
           (o: any) => o.orderNumber === targetOrderParam || o.id === targetOrderParam
@@ -324,13 +361,26 @@ export const AdminOrders: React.FC = () => {
   };
 
   const handleResetFilters = () => {
+    const filtersWillTriggerEffect =
+      selectedStatus !== 'all' ||
+      selectedDateRange !== 'all' ||
+      selectedPaymentStatus !== 'all' ||
+      selectedOrderType !== 'all';
     setSearch('');
     setSelectedStatus('all');
     setSelectedDateRange('all');
     setSelectedPaymentStatus('all');
     setSelectedOrderType('all');
     setMobileFiltersOpen(false);
-    fetchOrders('');
+    if (!filtersWillTriggerEffect) {
+      fetchOrders({
+        search: '',
+        status: 'all',
+        dateRange: 'all',
+        paymentStatus: 'all',
+        orderType: 'all',
+      });
+    }
   };
 
   const activeFilterCount =
@@ -1894,7 +1944,7 @@ export const AdminOrders: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {!canFollowUp && (
             <span className="px-3 py-1.5 bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E] rounded-xl text-xs font-semibold">
               {t('View Only', 'শুধুমাত্র দেখার অনুমতি')}
@@ -1903,8 +1953,11 @@ export const AdminOrders: React.FC = () => {
           {canCreateOrder && (
             <button
               type="button"
-              onClick={() => setShowManualOrderModal(true)}
-              className="min-h-[42px] lg:min-h-[36px] px-3.5 py-2 lg:py-1.5 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors whitespace-nowrap"
+              onClick={() => {
+                setManualOrderPrefill(null);
+                setShowManualOrderModal(true);
+              }}
+              className="flex-1 sm:flex-initial min-h-[44px] lg:min-h-[38px] px-3.5 py-2 lg:py-1.5 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl cursor-pointer flex items-center justify-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
               <span>{t('New Walk-In Order', 'নতুন ওয়াক-ইন অর্ডার')}</span>
@@ -1913,18 +1966,19 @@ export const AdminOrders: React.FC = () => {
           <button
             type="button"
             onClick={handleExportOrdersCsv}
-            className="min-h-[42px] lg:min-h-[36px] px-3.5 py-2 lg:py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors whitespace-nowrap"
+            className="min-h-[44px] lg:min-h-[38px] px-3.5 py-2 lg:py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{t('Export CSV', 'CSV ডাউনলোড')}</span>
+            <span className="hidden sm:inline">{t('Export CSV', 'CSV ডাউনলোড')}</span>
           </button>
           <button
             type="button"
             onClick={() => fetchOrders()}
-            className="min-h-[42px] lg:min-h-[36px] px-3.5 py-2 lg:py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors"
+            aria-label={t('Refresh', 'রিফ্রেশ')}
+            className="min-h-[44px] lg:min-h-[38px] px-3.5 py-2 lg:py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] cursor-pointer flex items-center gap-1.5 text-xs lg:text-[13px] font-semibold transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{t('Refresh', 'রিফ্রেশ')}</span>
+            <span className="hidden sm:inline">{t('Refresh', 'রিফ্রেশ')}</span>
           </button>
         </div>
       </div>
@@ -2086,24 +2140,26 @@ export const AdminOrders: React.FC = () => {
       {/* Bulk Actions Bar (appears when 1+ orders selected) */}
       {canFollowUp && selectedOrderIds.length > 0 && (
         <div className="bg-[#1E293B] text-[#FCFBF8] rounded-2xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 shadow-md">
-          <div className="flex items-center gap-2 text-xs font-semibold">
-            <CheckSquare className="w-4 h-4 text-amber-300 shrink-0" />
-            <span>
-              {fmtNum(selectedOrderIds.length)} {t('orders selected', 'টি অর্ডার নির্বাচিত')}
-            </span>
+          <div className="flex items-center justify-between lg:justify-start gap-2 text-xs font-semibold">
+            <div className="flex items-center gap-2">
+              <CheckSquare className="w-4 h-4 text-amber-300 shrink-0" />
+              <span className="tabular-nums">
+                {fmtNum(selectedOrderIds.length)} {t('orders selected', 'টি অর্ডার নির্বাচিত')}
+              </span>
+            </div>
             <button
               type="button"
               onClick={() => setSelectedOrderIds([])}
-              className="ml-2 underline text-[#CBD5E1] hover:text-white cursor-pointer"
+              className="min-h-[36px] px-2 underline text-[#CBD5E1] hover:text-white cursor-pointer"
             >
               {t('Clear', 'মুছুন')}
             </button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="grid grid-cols-2 lg:flex lg:flex-wrap items-center gap-2 text-xs">
             <select
               value={bulkStatus}
               onChange={(e) => setBulkStatus(e.target.value)}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FCFBF8] text-[#0F172A] font-medium"
+              className="min-h-[44px] lg:min-h-[38px] px-2.5 py-2 rounded-xl bg-[#FCFBF8] text-[#0F172A] font-medium"
             >
               <option value="">{t('Change Stage...', 'ধাপ পরিবর্তন...')}</option>
               {allPipelineStages
@@ -2117,7 +2173,7 @@ export const AdminOrders: React.FC = () => {
             <select
               value={bulkTailor}
               onChange={(e) => setBulkTailor(e.target.value)}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FCFBF8] text-[#0F172A] font-medium"
+              className="min-h-[44px] lg:min-h-[38px] px-2.5 py-2 rounded-xl bg-[#FCFBF8] text-[#0F172A] font-medium"
             >
               <option value="">{t('Assign Tailor...', 'কারিগর নিয়োগ...')}</option>
               {tailorsList.map((st) => (
@@ -2129,7 +2185,7 @@ export const AdminOrders: React.FC = () => {
             <select
               value={bulkRider}
               onChange={(e) => setBulkRider(e.target.value)}
-              className="min-h-[36px] px-2.5 py-1.5 rounded-lg bg-[#FCFBF8] text-[#0F172A] font-medium"
+              className="min-h-[44px] lg:min-h-[38px] px-2.5 py-2 rounded-xl bg-[#FCFBF8] text-[#0F172A] font-medium"
             >
               <option value="">{t('Assign Rider...', 'রাইডার নিয়োগ...')}</option>
               {ridersList.map((st) => (
@@ -2142,9 +2198,9 @@ export const AdminOrders: React.FC = () => {
               type="button"
               disabled={applyingBulk}
               onClick={handleBulkUpdate}
-              className="min-h-[36px] px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0F172A] font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              className="min-h-[44px] lg:min-h-[38px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-[#0F172A] font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
             >
-              {applyingBulk ? t('Applying...', 'আপডেট হচ্ছে...') : t('Apply Bulk Update', 'একসাথে আপডেট করুন')}
+              {applyingBulk ? t('Applying...', 'আপডেট হচ্ছে...') : t('Apply Update', 'একসাথে আপডেট')}
             </button>
           </div>
         </div>
@@ -2594,13 +2650,15 @@ export const AdminOrders: React.FC = () => {
               <div>
                 <div className="font-bold uppercase mb-1">{t('Delivery Address', 'ডেলিভারি ঠিকানা')}</div>
                 <div>
-                  {[
-                    (selectedOrder.deliveryAddress || selectedOrder.pickupAddress)?.streetAddress,
-                    (selectedOrder.deliveryAddress || selectedOrder.pickupAddress)?.area,
-                    (selectedOrder.deliveryAddress || selectedOrder.pickupAddress)?.division
-                  ]
-                    .filter(Boolean)
-                    .join(', ')}
+                  {(() => {
+                    const addr = selectedOrder.deliveryAddress || selectedOrder.pickupAddress || {};
+                    const parts = [
+                      addr.streetAddress || addr.street || addr.formattedAddress,
+                      addr.area,
+                      addr.division || addr.district,
+                    ].filter(Boolean);
+                    return parts.length > 0 ? parts.join(', ') : shopSettings?.address || t('Shop Counter', 'দোকানের কাউন্টার');
+                  })()}
                 </div>
               </div>
             </div>
@@ -2681,10 +2739,17 @@ export const AdminOrders: React.FC = () => {
       {showManualOrderModal && (
         <AdminManualOrderModal
           staffList={staffList}
-          onClose={() => setShowManualOrderModal(false)}
+          initialCustomer={manualOrderPrefill}
+          onClose={() => {
+            setShowManualOrderModal(false);
+            setManualOrderPrefill(null);
+          }}
           onOrderCreated={(newOrder) => {
-            setOrders((prev) => [newOrder, ...prev]);
-            setSelectedOrder(newOrder);
+            const targetNo = newOrder?.orderNumber || newOrder?.order_number || '';
+            fetchOrders({ search: '' });
+            if (targetNo) {
+              setSelectedOrder(newOrder);
+            }
           }}
         />
       )}

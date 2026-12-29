@@ -892,7 +892,7 @@ const isOrderCancelled = (o: any) => {
   return s === 'cancelled' || s === 'returned';
 };
 
-// GET /api/admin/customers - Customer list & CRM (combines bespoke tailoring + ready-made orders)
+// GET /api/admin/customers - Customer list & CRM (combines registered + guest/walk-in customers across bespoke + ready-made orders)
 adminRouter.get('/customers', requirePermission('customers', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const data = db.getData();
   const bespokeAll = data.orders || [];
@@ -900,8 +900,23 @@ adminRouter.get('/customers', requirePermission('customers', 'view'), (req: Auth
   const savedAll = data.savedMeasurements || [];
   const addressesAll = data.addresses || [];
 
-  const customers = data.users.filter(u => u.role === 'customer').map(c => {
+  const projectMeasurementSummary = (m: any) => ({
+    id: m.id,
+    profileName: m.profileName || m.garmentName || m.garmentType || 'Saved Profile',
+    personName: m.personName || m.customerName || '',
+    garmentName: m.garmentName || m.garmentType || '',
+    gender: m.gender || 'men',
+    fitPreference: m.fitPreference || m.fit || 'regular',
+    measurements: m.measurements || {},
+    notes: m.notes || '',
+  });
+
+  const registeredPhones = new Set<string>();
+  const registeredUsers = (data.users || []).filter(u => u.role === 'customer');
+
+  const registeredCustomers = registeredUsers.map(c => {
     const cPhone = normalizePhoneDigits(c.phone);
+    if (cPhone) registeredPhones.add(cPhone);
     const bespokeOrders = bespokeAll.filter(o => matchCustomerOrder(o, c));
     const rmOrders = readyMadeAll.filter(ro => matchCustomerOrder(ro, c));
 
@@ -913,7 +928,9 @@ adminRouter.get('/customers', requirePermission('customers', 'view'), (req: Auth
     const totalSpent = bespokeSpent + rmSpent;
 
     const customerMeasurements = savedAll.filter(
-      m => m.userId === c.id || (cPhone && normalizePhoneDigits(m.phone) === cPhone)
+      m =>
+        m.userId === c.id ||
+        (cPhone && (normalizePhoneDigits(m.phone) === cPhone || normalizePhoneDigits((m as any).customerPhone) === cPhone))
     );
     const customerAddresses = addressesAll.filter(a => a.customer_id === c.id);
     const primarySavedAddr = customerAddresses.find(a => a.is_default) || customerAddresses[0];
@@ -926,7 +943,9 @@ adminRouter.get('/customers', requirePermission('customers', 'view'), (req: Auth
         : '') ||
       bespokeOrders[0]?.deliveryAddress?.formattedAddress ||
       bespokeOrders[0]?.pickupAddress?.streetAddress ||
+      bespokeOrders[0]?.pickupAddress?.street ||
       rmOrders[0]?.delivery_address ||
+      (rmOrders[0] as any)?.shipping_address?.street ||
       '';
 
     const allDates = [
@@ -939,27 +958,219 @@ adminRouter.get('/customers', requirePermission('customers', 'view'), (req: Auth
     const { password: _, ...safeCustomer } = c;
     return {
       ...safeCustomer,
+      isGuest: false,
       address: resolvedAddress || safeCustomer.address || '',
       orderCount: activeBespoke.length + activeRm.length,
       bespokeOrderCount: activeBespoke.length,
       readyMadeOrderCount: activeRm.length,
       totalSpent,
       measurementCount: customerMeasurements.length,
+      savedMeasurements: customerMeasurements.map(projectMeasurementSummary),
       lastOrderDate: allDates[0] || c.createdAt
     };
   });
 
-  res.json({ customers });
+  // Aggregate Guest & Walk-In Customers from Bespoke + Ready-Made orders not linked to a registered account
+  const guestBuckets = new Map<
+    string,
+    {
+      phoneDigits: string;
+      phone: string;
+      name: string;
+      email: string;
+      address: string;
+      sourceChannel: string;
+      bespokeOrders: any[];
+      rmOrders: any[];
+      earliestDate: string;
+      latestDate: string;
+    }
+  >();
+
+  const registerGuestEntry = (
+    rawPhone: string,
+    name: string,
+    email: string,
+    address: string,
+    sourceChannel: string,
+    createdAt: string,
+    kind: 'bespoke' | 'rm',
+    orderObj: any
+  ) => {
+    const digits = normalizePhoneDigits(rawPhone);
+    if (!digits || registeredPhones.has(digits)) return;
+    // Also skip if order belongs to an existing registered user ID
+    if (orderObj.userId && registeredUsers.some(u => u.id === orderObj.userId)) return;
+    if (orderObj.customer_id && registeredUsers.some(u => u.id === orderObj.customer_id)) return;
+
+    let bucket = guestBuckets.get(digits);
+    if (!bucket) {
+      bucket = {
+        phoneDigits: digits,
+        phone: rawPhone || digits,
+        name: name || 'Walk-in Customer',
+        email: email || '',
+        address: address || '',
+        sourceChannel: sourceChannel || 'walk_in',
+        bespokeOrders: [],
+        rmOrders: [],
+        earliestDate: createdAt || '',
+        latestDate: createdAt || '',
+      };
+      guestBuckets.set(digits, bucket);
+    } else {
+      if (name && (!bucket.name || bucket.name === 'Walk-in Customer')) bucket.name = name;
+      if (email && !bucket.email) bucket.email = email;
+      if (address && !bucket.address) bucket.address = address;
+      if (createdAt) {
+        if (!bucket.earliestDate || new Date(createdAt).getTime() < new Date(bucket.earliestDate).getTime()) {
+          bucket.earliestDate = createdAt;
+        }
+        if (!bucket.latestDate || new Date(createdAt).getTime() > new Date(bucket.latestDate).getTime()) {
+          bucket.latestDate = createdAt;
+        }
+      }
+    }
+    if (kind === 'bespoke') bucket.bespokeOrders.push(orderObj);
+    else bucket.rmOrders.push(orderObj);
+  };
+
+  for (const o of bespokeAll) {
+    const rawPhone = String(o.customerPhone || o.pickupAddress?.phone || '').trim();
+    const addr =
+      o.deliveryAddress?.formattedAddress ||
+      o.deliveryAddress?.streetAddress ||
+      o.deliveryAddress?.street ||
+      o.pickupAddress?.streetAddress ||
+      o.pickupAddress?.street ||
+      '';
+    registerGuestEntry(
+      rawPhone,
+      String(o.customerName || '').trim(),
+      String(o.customerEmail || '').trim(),
+      addr,
+      String(o.sourceChannel || 'guest'),
+      String(o.createdAt || o.created_at || ''),
+      'bespoke',
+      o
+    );
+  }
+
+  for (const ro of readyMadeAll as any[]) {
+    const rawPhone = String(ro.customer_phone || ro.shipping_address?.phone || '').trim();
+    const addr =
+      ro.delivery_address ||
+      ro.shipping_address?.streetAddress ||
+      ro.shipping_address?.street ||
+      '';
+    registerGuestEntry(
+      rawPhone,
+      String(ro.customer_name || '').trim(),
+      String(ro.customer_email || '').trim(),
+      addr,
+      String(ro.source_channel || 'guest'),
+      String(ro.created_at || ''),
+      'rm',
+      ro
+    );
+  }
+
+  const guestCustomers = Array.from(guestBuckets.values()).map((g) => {
+    const activeBespoke = g.bespokeOrders.filter((o) => !isOrderCancelled(o));
+    const activeRm = g.rmOrders.filter((ro) => !isOrderCancelled(ro));
+    const bespokeSpent = activeBespoke.reduce((sum, o) => sum + Number(o.grandTotal || o.total || 0), 0);
+    const rmSpent = activeRm.reduce((sum, ro) => sum + Number(ro.total || 0), 0);
+    const guestMeasurements = savedAll.filter(
+      (m) =>
+        normalizePhoneDigits(m.phone) === g.phoneDigits ||
+        normalizePhoneDigits((m as any).customerPhone) === g.phoneDigits
+    );
+    return {
+      id: `guest_${g.phoneDigits}`,
+      name: g.name,
+      phone: g.phone,
+      email: g.email || '',
+      role: 'customer',
+      isGuest: true,
+      sourceChannel: g.sourceChannel,
+      address: g.address,
+      orderCount: activeBespoke.length + activeRm.length,
+      bespokeOrderCount: activeBespoke.length,
+      readyMadeOrderCount: activeRm.length,
+      totalSpent: bespokeSpent + rmSpent,
+      measurementCount: guestMeasurements.length,
+      savedMeasurements: guestMeasurements.map(projectMeasurementSummary),
+      lastOrderDate: g.latestDate || g.earliestDate,
+      createdAt: g.earliestDate || g.latestDate,
+    };
+  });
+
+  res.json({ customers: [...registeredCustomers, ...guestCustomers] });
 });
 
-// GET /api/admin/customers/:id - Detailed Customer Profile (bespoke + ready-made orders, measurements & addresses)
+// GET /api/admin/customers/:id - Detailed Customer Profile (registered OR guest_<digits> walk-in profile)
 adminRouter.get('/customers/:id', requirePermission('customers', 'view'), (req: AuthenticatedRequest, res: Response) => {
   const { id } = req.params;
   const data = db.getData();
-  const idPhone = normalizePhoneDigits(id);
-  const customer = data.users.find(
-    u => u.id === id || (idPhone && normalizePhoneDigits(u.phone) === idPhone)
-  );
+  const isGuestLookup = String(id).startsWith('guest_');
+  const rawIdOrPhone = isGuestLookup ? String(id).slice(6) : String(id);
+  const idPhone = normalizePhoneDigits(rawIdOrPhone);
+
+  let customer: any = !isGuestLookup
+    ? data.users.find(
+        u => u.id === id || (idPhone && normalizePhoneDigits(u.phone) === idPhone)
+      )
+    : null;
+
+  if (!customer && idPhone) {
+    // Build virtual Guest/Walk-in customer profile by normalized phone digits
+    const matchedBespoke = (data.orders || []).filter(
+      (o: any) => normalizePhoneDigits(o.customerPhone || o.pickupAddress?.phone) === idPhone
+    );
+    const matchedRm = (data.ready_made_orders || []).filter(
+      (ro: any) => normalizePhoneDigits(ro.customer_phone || ro.shipping_address?.phone) === idPhone
+    );
+    const matchedMeas = (data.savedMeasurements || []).filter(
+      (m: any) =>
+        normalizePhoneDigits(m.phone) === idPhone ||
+        normalizePhoneDigits(m.customerPhone) === idPhone
+    );
+    if (matchedBespoke.length > 0 || matchedRm.length > 0 || matchedMeas.length > 0) {
+      const latestBespoke = matchedBespoke[0];
+      const latestRm = matchedRm[0] as any;
+      const resolvedAddr =
+        latestBespoke?.deliveryAddress?.formattedAddress ||
+        latestBespoke?.deliveryAddress?.streetAddress ||
+        latestBespoke?.deliveryAddress?.street ||
+        latestBespoke?.pickupAddress?.streetAddress ||
+        latestBespoke?.pickupAddress?.street ||
+        latestRm?.delivery_address ||
+        latestRm?.shipping_address?.street ||
+        '';
+      customer = {
+        id: `guest_${idPhone}`,
+        name:
+          latestBespoke?.customerName ||
+          latestRm?.customer_name ||
+          matchedMeas[0]?.personName ||
+          'Walk-in Customer',
+        phone:
+          latestBespoke?.customerPhone ||
+          latestRm?.customer_phone ||
+          matchedMeas[0]?.phone ||
+          idPhone,
+        email: latestBespoke?.customerEmail || latestRm?.customer_email || '',
+        address: resolvedAddr,
+        isGuest: true,
+        sourceChannel: latestBespoke?.sourceChannel || latestRm?.source_channel || 'walk_in',
+        createdAt:
+          matchedBespoke[matchedBespoke.length - 1]?.createdAt ||
+          matchedRm[matchedRm.length - 1]?.created_at ||
+          matchedMeas[0]?.createdAt ||
+          '',
+      };
+    }
+  }
 
   if (!customer) {
     return res.status(404).json({ error: 'Customer profile not found' });
@@ -1002,9 +1213,13 @@ adminRouter.get('/customers/:id', requirePermission('customers', 'view'), (req: 
   );
 
   const measurements = (data.savedMeasurements || []).filter(
-    m => m.userId === customer.id || (cPhone && normalizePhoneDigits(m.phone) === cPhone)
+    m =>
+      (!customer.isGuest && m.userId === customer.id) ||
+      (cPhone && (normalizePhoneDigits(m.phone) === cPhone || normalizePhoneDigits((m as any).customerPhone) === cPhone))
   );
-  const addresses = (data.addresses || []).filter(a => a.customer_id === customer.id);
+  const addresses = customer.isGuest
+    ? []
+    : (data.addresses || []).filter(a => a.customer_id === customer.id);
 
   const activeOrders = orders.filter(o => !isOrderCancelled(o));
   const totalSpent = activeOrders.reduce((sum, o) => sum + Number(o.grandTotal || 0), 0);
@@ -1014,6 +1229,7 @@ adminRouter.get('/customers/:id', requirePermission('customers', 'view'), (req: 
   res.json({
     customer: {
       ...safeCustomer,
+      isGuest: Boolean(customer.isGuest),
       orderCount: activeOrders.length,
       bespokeOrderCount: bespokeOrders.filter(o => !isOrderCancelled(o)).length,
       readyMadeOrderCount: readyMadeOrders.filter(o => !isOrderCancelled(o)).length,
@@ -2718,45 +2934,102 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
         ? existingSettings.shopLng
         : DEFAULT_SHOP_LNG;
 
-    const sanitizedZones = updates.freePickupZones
-      .filter((z: any) => z && typeof z === 'object' && String(z.nameEn || '').trim())
-      .map((z: any, index: number) => {
-        const nameEn = String(z.nameEn).trim();
-        const nameBn = String(z.nameBn || nameEn).trim();
-        const cleanId = String(z.id || `free_zone_${index}_${nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`).trim();
-        const districtId = String(z.districtId || 'chattogram').trim();
-        const thanaId = String(z.thanaId || 'oxygen_bayazid').trim();
-        const lat = typeof z.lat === 'number' && Number.isFinite(z.lat) ? z.lat : undefined;
-        const lng = typeof z.lng === 'number' && Number.isFinite(z.lng) ? z.lng : undefined;
-        const approxDistanceKm =
-          typeof lat === 'number' && typeof lng === 'number'
-            ? calculateHaversineDistanceKm(refLat, refLng, lat, lng)
-            : typeof z.approxDistanceKm === 'number' && Number.isFinite(z.approxDistanceKm)
-            ? Math.max(0, Number(z.approxDistanceKm))
-            : undefined;
-        const customFee =
-          z.customFee !== undefined && z.customFee !== '' && z.customFee !== null && Number.isFinite(Number(z.customFee))
-            ? Math.max(0, Number(z.customFee))
-            : undefined;
-        const zoneRadiusKm =
-          z.zoneRadiusKm !== undefined && z.zoneRadiusKm !== '' && z.zoneRadiusKm !== null && Number.isFinite(Number(z.zoneRadiusKm))
-            ? Math.min(25, Math.max(0.2, Number(z.zoneRadiusKm)))
-            : 1.0;
+    const seenZoneNames = new Set<string>();
+    const sanitizedZones: any[] = [];
+    for (let index = 0; index < updates.freePickupZones.length; index++) {
+      const z = updates.freePickupZones[index];
+      if (!z || typeof z !== 'object') {
+        return res.status(400).json({
+          error: 'Each pickup zone must be a valid object.',
+          code: 'INVALID_ZONE_DATA',
+        });
+      }
+      const rawEn = String(z.nameEn || '').trim();
+      const rawBn = String(z.nameBn || '').trim();
+      if (!rawEn && !rawBn) {
+        return res.status(400).json({
+          error: 'Zone name is required.',
+          code: 'INVALID_ZONE_DATA',
+        });
+      }
+      const nameEn = (rawEn || rawBn).slice(0, 120);
+      const nameBn = (rawBn || rawEn).slice(0, 120);
+      const districtId = String(z.districtId || 'chattogram').trim().toLowerCase();
+      const thanaId = String(z.thanaId || 'oxygen_bayazid').trim();
 
-        return {
-          id: cleanId,
-          nameEn,
-          nameBn,
-          districtId,
-          thanaId,
-          enabled: z.enabled !== false,
-          ...(customFee !== undefined ? { customFee } : {}),
-          zoneRadiusKm,
-          ...(lat !== undefined ? { lat } : {}),
-          ...(lng !== undefined ? { lng } : {}),
-          ...(approxDistanceKm !== undefined ? { approxDistanceKm } : {}),
-        };
+      const enKey = `${districtId}::en::${nameEn.toLowerCase()}`;
+      const bnKey = `${districtId}::bn::${nameBn.toLowerCase()}`;
+      if (seenZoneNames.has(enKey) || seenZoneNames.has(bnKey)) {
+        return res.status(400).json({
+          error: `Duplicate zone name "${nameEn}" in the same district.`,
+          code: 'DUPLICATE_ZONE_NAME',
+        });
+      }
+      seenZoneNames.add(enKey);
+      seenZoneNames.add(bnKey);
+
+      const hasLatInput = z.lat !== undefined && z.lat !== null && String(z.lat).trim() !== '';
+      const hasLngInput = z.lng !== undefined && z.lng !== null && String(z.lng).trim() !== '';
+      if (hasLatInput !== hasLngInput) {
+        return res.status(400).json({
+          error: `Zone "${nameEn}" must include both latitude and longitude together.`,
+          code: 'INVALID_ZONE_COORDINATES',
+        });
+      }
+      let lat: number | undefined = undefined;
+      let lng: number | undefined = undefined;
+      if (hasLatInput && hasLngInput) {
+        const parsedLat = Number(z.lat);
+        const parsedLng = Number(z.lng);
+        if (
+          !Number.isFinite(parsedLat) ||
+          !Number.isFinite(parsedLng) ||
+          parsedLat < -90 ||
+          parsedLat > 90 ||
+          parsedLng < -180 ||
+          parsedLng > 180
+        ) {
+          return res.status(400).json({
+            error: `Zone "${nameEn}" has invalid GPS coordinates (lat -90..90, lng -180..180).`,
+            code: 'INVALID_ZONE_COORDINATES',
+          });
+        }
+        lat = Number(parsedLat.toFixed(6));
+        lng = Number(parsedLng.toFixed(6));
+      }
+
+      const cleanId = String(
+        z.id || `free_zone_${index}_${nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`
+      ).trim();
+      const approxDistanceKm =
+        typeof lat === 'number' && typeof lng === 'number'
+          ? calculateHaversineDistanceKm(refLat, refLng, lat, lng)
+          : typeof z.approxDistanceKm === 'number' && Number.isFinite(z.approxDistanceKm)
+          ? Math.max(0, Number(z.approxDistanceKm))
+          : undefined;
+      const customFee =
+        z.customFee !== undefined && z.customFee !== '' && z.customFee !== null && Number.isFinite(Number(z.customFee))
+          ? Math.max(0, Number(z.customFee))
+          : undefined;
+      const zoneRadiusKm =
+        z.zoneRadiusKm !== undefined && z.zoneRadiusKm !== '' && z.zoneRadiusKm !== null && Number.isFinite(Number(z.zoneRadiusKm))
+          ? Math.min(25, Math.max(0.2, Number(z.zoneRadiusKm)))
+          : 1.0;
+
+      sanitizedZones.push({
+        id: cleanId,
+        nameEn,
+        nameBn,
+        districtId,
+        thanaId,
+        enabled: z.enabled !== false,
+        ...(customFee !== undefined ? { customFee } : {}),
+        zoneRadiusKm,
+        ...(lat !== undefined ? { lat } : {}),
+        ...(lng !== undefined ? { lng } : {}),
+        ...(approxDistanceKm !== undefined ? { approxDistanceKm } : {}),
       });
+    }
 
     const effectiveLocalFee =
       typeof updates.localPickupFee === 'number'
@@ -2951,16 +3224,23 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
   if (updates.brandLogoUrl !== undefined) {
     const cleanLogo = String(updates.brandLogoUrl || '').trim();
     if (cleanLogo) {
-      const isLocalUpload = /^\/uploads\/[a-zA-Z0-9._/-]+$/.test(cleanLogo);
+      const isLocalUpload =
+        /^\/uploads\/[a-zA-Z0-9._/-]+$/.test(cleanLogo) && !cleanLogo.includes('..');
       let isHttpUrl = false;
       try {
         const parsed = new URL(cleanLogo);
-        isHttpUrl = parsed.protocol === 'https:' || parsed.protocol === 'http:';
+        isHttpUrl =
+          (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+          Boolean(parsed.hostname) &&
+          parsed.hostname.includes('.');
       } catch {
         isHttpUrl = false;
       }
       if (!isLocalUpload && !isHttpUrl) {
-        return res.status(400).json({ error: 'Invalid brandLogoUrl. Use an uploaded image or http(s) URL.' });
+        return res.status(400).json({
+          error: 'Invalid brandLogoUrl. Use an uploaded image or http(s) URL.',
+          code: 'INVALID_BRAND_LOGO_URL',
+        });
       }
     }
     updates.brandLogoUrl = cleanLogo;
@@ -2971,19 +3251,58 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
       return res.status(400).json({ error: 'socialLinks must be an object.' });
     }
     const cleanSocial: Record<string, string> = {};
+    const socialLabels: Record<string, string> = {
+      facebook: 'Facebook',
+      instagram: 'Instagram',
+      youtube: 'YouTube',
+      tiktok: 'TikTok',
+    };
     for (const key of ['facebook', 'instagram', 'youtube', 'tiktok']) {
-      const val = String(updates.socialLinks[key] || '').trim().slice(0, 300);
-      if (val) {
-        try {
-          const parsed = new URL(val);
-          if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-            cleanSocial[key] = parsed.toString();
-          }
-        } catch {
-          // Ignore invalid URL strings gracefully
-        }
-      } else {
+      const rawVal = String(updates.socialLinks[key] || '').trim().slice(0, 300);
+      if (!rawVal) {
         cleanSocial[key] = '';
+        continue;
+      }
+      if (/\s/.test(rawVal)) {
+        return res.status(400).json({
+          error: `Invalid ${socialLabels[key]} URL. Remove spaces and provide a valid https:// link.`,
+          code: 'INVALID_SOCIAL_URL',
+          field: key,
+        });
+      }
+      const schemeMatch = rawVal.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+      if (schemeMatch && !/^https?$/i.test(schemeMatch[1])) {
+        return res.status(400).json({
+          error: `Unsupported URL protocol for ${socialLabels[key]}. Only http:// and https:// links are allowed.`,
+          code: 'INVALID_SOCIAL_URL',
+          field: key,
+        });
+      }
+      const normalizedCandidate = schemeMatch ? rawVal : `https://${rawVal}`;
+      try {
+        const parsed = new URL(normalizedCandidate);
+        const host = parsed.hostname.toLowerCase();
+        const isSafeHost =
+          Boolean(host) &&
+          host.includes('.') &&
+          !host.startsWith('.') &&
+          !host.endsWith('.') &&
+          host !== 'localhost' &&
+          !/^127\./.test(host);
+        if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !isSafeHost) {
+          return res.status(400).json({
+            error: `Invalid ${socialLabels[key]} URL. Please enter a valid website link (e.g. https://facebook.com/yourpage).`,
+            code: 'INVALID_SOCIAL_URL',
+            field: key,
+          });
+        }
+        cleanSocial[key] = parsed.toString();
+      } catch {
+        return res.status(400).json({
+          error: `Invalid ${socialLabels[key]} URL. Please enter a valid website link (e.g. https://facebook.com/yourpage).`,
+          code: 'INVALID_SOCIAL_URL',
+          field: key,
+        });
       }
     }
     updates.socialLinks = cleanSocial;
@@ -2997,18 +3316,26 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
       ? { ...existingSettings.policyPages }
       : {};
     for (const pKey of ['about', 'shipping', 'refund', 'privacy', 'terms']) {
-      if (updates.policyPages[pKey] !== undefined) {
+      if (Object.prototype.hasOwnProperty.call(updates.policyPages, pKey)) {
         const entry = updates.policyPages[pKey];
         if (entry === null) {
           delete existingPolicies[pKey];
         } else if (typeof entry === 'object' && !Array.isArray(entry)) {
-          existingPolicies[pKey] = {
-            titleEn: String(entry.titleEn || '').trim().slice(0, 160),
-            titleBn: String(entry.titleBn || '').trim().slice(0, 160),
-            bodyEn: String(entry.bodyEn || '').trim().slice(0, 12000),
-            bodyBn: String(entry.bodyBn || '').trim().slice(0, 12000),
-            updatedAt: new Date().toISOString(),
-          };
+          const titleEn = String(entry.titleEn || '').trim().slice(0, 160);
+          const titleBn = String(entry.titleBn || '').trim().slice(0, 160);
+          const bodyEn = String(entry.bodyEn || '').trim().slice(0, 12000);
+          const bodyBn = String(entry.bodyBn || '').trim().slice(0, 12000);
+          if (!titleEn && !titleBn && !bodyEn && !bodyBn) {
+            delete existingPolicies[pKey];
+          } else {
+            existingPolicies[pKey] = {
+              titleEn,
+              titleBn,
+              bodyEn,
+              bodyBn,
+              updatedAt: new Date().toISOString(),
+            };
+          }
         }
       }
     }

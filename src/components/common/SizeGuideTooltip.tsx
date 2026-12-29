@@ -554,7 +554,7 @@ export const SizeGuideTooltip: React.FC<SizeGuideTooltipProps> = ({
                           unit === 'cm' ? 'bg-[#2C3A52] text-[#FCFBF8] shadow-2xs' : 'text-[#434C5E] hover:text-[#1E2530]'
                         }`}
                       >
-                        {t('CM (সেমি)', 'সেমি')}
+                        {t('CM', 'সেমি')}
                       </button>
                     </div>
                   </div>

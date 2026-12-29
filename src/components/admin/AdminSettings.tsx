@@ -243,22 +243,41 @@ export const AdminSettings: React.FC = () => {
     }
   }, [settings, savedParsed]);
 
+  const [hasUnsavedBrandPoliciesChanges, setHasUnsavedBrandPoliciesChanges] = useState(false);
+  const [hasUnsavedZonesChanges, setHasUnsavedZonesChanges] = useState(false);
+
   const hasUnsavedChanges =
     activeSetupTab === 'homepage_studio'
       ? hasUnsavedHomepageChanges
       : activeSetupTab === 'operations'
       ? hasUnsavedOperationsChanges
+      : activeSetupTab === 'brand_policies'
+      ? hasUnsavedBrandPoliciesChanges
+      : activeSetupTab === 'zones'
+      ? hasUnsavedZonesChanges
       : false;
 
   useEffect(() => {
-    if (!hasUnsavedOperationsChanges && !hasUnsavedHomepageChanges) return;
+    if (
+      !hasUnsavedOperationsChanges &&
+      !hasUnsavedHomepageChanges &&
+      !hasUnsavedBrandPoliciesChanges &&
+      !hasUnsavedZonesChanges
+    ) {
+      return;
+    }
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasUnsavedOperationsChanges, hasUnsavedHomepageChanges]);
+  }, [
+    hasUnsavedOperationsChanges,
+    hasUnsavedHomepageChanges,
+    hasUnsavedBrandPoliciesChanges,
+    hasUnsavedZonesChanges,
+  ]);
 
   const isBackupOverdue = useMemo(() => {
     if (!isMasterAdmin || !settings) return false;
@@ -547,7 +566,7 @@ export const AdminSettings: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {hasUnsavedChanges && canEdit && needsSettingsLoaded && (
+          {hasUnsavedChanges && canEdit && (needsSettingsLoaded || activeSetupTab === 'zones') && (
             <div className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl text-xs font-semibold">
               <AlertCircle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
               <span>{t('Unsaved changes', 'অসংরক্ষিত পরিবর্তন রয়েছে')}</span>
@@ -1102,6 +1121,7 @@ export const AdminSettings: React.FC = () => {
               readOnly={!canEdit}
               saving={saving}
               onSaveScoped={persistScopedSettings}
+              onDirtyChange={setHasUnsavedBrandPoliciesChanges}
             />
           )}
 
@@ -1140,6 +1160,7 @@ export const AdminSettings: React.FC = () => {
           {/* TAB 3: ZONES & FEES */}
           {activeSetupTab === 'zones' && canViewSettings && (
             <AdminLocationsZonesSettings
+              onDirtyChange={setHasUnsavedZonesChanges}
               onSettingsSaved={(saved) => {
                 setSettings((prev: any) => {
                   const next = { ...saved };

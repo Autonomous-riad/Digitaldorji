@@ -7492,6 +7492,539 @@ async function runTests() {
       revokeAllSessionsForUser(sec31AdminUser.id);
     }
 
+    // =========================================================================
+    // 32. BRAND & POLICIES HARDENING (LOGO URL, SOCIAL AUTO-HTTPS & POLICY CLEANUP)
+    // =========================================================================
+    console.log('\n🏷️ Section 32: Brand & Policies Hardening Tests');
+    const sec32AdminUser = db.getData().users.find((u: any) => u.role === 'admin')!;
+    const sec32Token = createSession(sec32AdminUser);
+    const sec32Headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sec32Token}`,
+    };
+
+    try {
+      // 32.1 brandLogoUrl rejects unsafe protocols and path traversal, accepts /uploads/... and https://...
+      const badLogoJsRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({ brandLogoUrl: 'javascript:alert(1)' }),
+      });
+      const badLogoJsJson = await badLogoJsRes.json();
+
+      const badLogoTraversalRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({ brandLogoUrl: '/uploads/../secret.png' }),
+      });
+      const badLogoTraversalJson = await badLogoTraversalRes.json();
+
+      const goodLocalLogoRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({ brandLogoUrl: '/uploads/brand-logo-test.png' }),
+      });
+      const goodLocalLogoJson = await goodLocalLogoRes.json();
+
+      const goodHttpsLogoRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({ brandLogoUrl: 'https://cdn.digitaldorji.com/logo.webp' }),
+      });
+      const goodHttpsLogoJson = await goodHttpsLogoRes.json();
+
+      assert(
+        badLogoJsRes.status === 400 &&
+          badLogoJsJson.code === 'INVALID_BRAND_LOGO_URL' &&
+          badLogoTraversalRes.status === 400 &&
+          badLogoTraversalJson.code === 'INVALID_BRAND_LOGO_URL' &&
+          goodLocalLogoRes.status === 200 &&
+          goodLocalLogoJson.settings?.brandLogoUrl === '/uploads/brand-logo-test.png' &&
+          goodHttpsLogoRes.status === 200 &&
+          goodHttpsLogoJson.settings?.brandLogoUrl === 'https://cdn.digitaldorji.com/logo.webp',
+        'PUT /api/admin/settings rejects unsafe brandLogoUrl (javascript:, path traversal) with 400 INVALID_BRAND_LOGO_URL and accepts valid upload/https URLs',
+        `js=${badLogoJsRes.status}/${badLogoJsJson.code}, trav=${badLogoTraversalRes.status}/${badLogoTraversalJson.code}, local=${goodLocalLogoRes.status}, https=${goodHttpsLogoRes.status}`
+      );
+
+      // 32.2 socialLinks auto-prepends https:// for domain-only links and rejects invalid/unsafe URLs with 400
+      const badSocialJsRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({
+          socialLinks: { facebook: 'javascript:alert(1)', instagram: '', youtube: '', tiktok: '' },
+        }),
+      });
+      const badSocialJsJson = await badSocialJsRes.json();
+
+      const badSocialLocalhostRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({
+          socialLinks: { facebook: '', instagram: 'http://localhost:3000/admin', youtube: '', tiktok: '' },
+        }),
+      });
+      const badSocialLocalhostJson = await badSocialLocalhostRes.json();
+
+      const badSocialMalformedRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({
+          socialLinks: { facebook: '', instagram: '', youtube: 'not a valid url', tiktok: '' },
+        }),
+      });
+      const badSocialMalformedJson = await badSocialMalformedRes.json();
+
+      const autoHttpsSocialRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({
+          socialLinks: {
+            facebook: 'facebook.com/digitaldorjictg',
+            instagram: 'https://instagram.com/digitaldorjictg',
+            youtube: '',
+            tiktok: 'tiktok.com/@digitaldorjictg',
+          },
+        }),
+      });
+      const autoHttpsSocialJson = await autoHttpsSocialRes.json();
+
+      assert(
+        badSocialJsRes.status === 400 &&
+          badSocialJsJson.code === 'INVALID_SOCIAL_URL' &&
+          badSocialJsJson.field === 'facebook' &&
+          badSocialLocalhostRes.status === 400 &&
+          badSocialLocalhostJson.code === 'INVALID_SOCIAL_URL' &&
+          badSocialMalformedRes.status === 400 &&
+          badSocialMalformedJson.code === 'INVALID_SOCIAL_URL' &&
+          autoHttpsSocialRes.status === 200 &&
+          autoHttpsSocialJson.settings?.socialLinks?.facebook === 'https://facebook.com/digitaldorjictg' &&
+          autoHttpsSocialJson.settings?.socialLinks?.tiktok === 'https://tiktok.com/@digitaldorjictg' &&
+          autoHttpsSocialJson.settings?.socialLinks?.youtube === '',
+        'PUT /api/admin/settings auto-normalizes domain-only socialLinks to https:// and rejects unsafe/malformed URLs with 400 INVALID_SOCIAL_URL',
+        `js=${badSocialJsRes.status}/${badSocialJsJson.code}, loc=${badSocialLocalhostRes.status}/${badSocialLocalhostJson.code}, bad=${badSocialMalformedRes.status}/${badSocialMalformedJson.code}, ok=${autoHttpsSocialRes.status}, fb=${autoHttpsSocialJson.settings?.socialLinks?.facebook}`
+      );
+
+      // 32.3 policyPages persists custom overrides, ignores unknown keys, and deletes entry when all 4 fields cleared
+      const savePolicyRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({
+          policyPages: {
+            about: {
+              titleEn: 'About Our Chattogram Atelier',
+              titleBn: 'আমাদের চট্টগ্রাম দর্জি শপ সম্পর্কে',
+              bodyEn: 'Custom tailoring from Oxygen Mor.',
+              bodyBn: 'অক্সিজেন মোড় থেকে কাস্টম টেইলারিং সেবা।',
+            },
+            injectedKey: { titleEn: 'Should Be Ignored' },
+          },
+        }),
+      });
+      const savePolicyJson = await savePolicyRes.json();
+
+      const clearPolicyRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec32Headers,
+        body: JSON.stringify({
+          policyPages: {
+            about: { titleEn: '   ', titleBn: '', bodyEn: '', bodyBn: '' },
+          },
+        }),
+      });
+      const clearPolicyJson = await clearPolicyRes.json();
+
+      assert(
+        savePolicyRes.status === 200 &&
+          savePolicyJson.settings?.policyPages?.about?.titleBn === 'আমাদের চট্টগ্রাম দর্জি শপ সম্পর্কে' &&
+          savePolicyJson.settings?.policyPages?.injectedKey === undefined &&
+          clearPolicyRes.status === 200 &&
+          clearPolicyJson.settings?.policyPages?.about === undefined,
+        'PUT /api/admin/settings persists whitelisted policyPages, strips unknown keys, and removes emptied overrides cleanly',
+        `save=${savePolicyRes.status}, titleBn=${savePolicyJson.settings?.policyPages?.about?.titleBn}, injected=${savePolicyJson.settings?.policyPages?.injectedKey}, clear=${clearPolicyRes.status}, aboutAfterClear=${JSON.stringify(clearPolicyJson.settings?.policyPages?.about)}`
+      );
+    } finally {
+      revokeAllSessionsForUser(sec32AdminUser.id);
+    }
+
+    // =========================================================================
+    // 33. ZONES & FEES AUDIT REGRESSION (DUPLICATE ZONES, COORDS, URGENT FEE/DAYS)
+    // =========================================================================
+    console.log('\n--- Section 33: Zones & Fees Validation & Urgent Pricing ---');
+    const sec33AdminUser =
+      (db.getData().users || []).find((u: any) => u.role === 'super_admin' || u.role === 'admin') ||
+      ({ id: 'sec33-admin', role: 'super_admin', email: 'sec33@test.local', name: 'Sec33 Admin' } as any);
+    const sec33Token = createSession(sec33AdminUser);
+    const sec33Headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sec33Token}`,
+    };
+
+    try {
+      // 33.1 Duplicate zone name & partial/out-of-range coordinates rejected; valid zones + address saved
+      const dupZoneRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec33Headers,
+        body: JSON.stringify({
+          freePickupZones: [
+            { id: 'z-a', nameEn: 'Oxygen Mor', nameBn: 'অক্সিজেন মোড়', district: 'Chattogram', active: true },
+            { id: 'z-b', nameEn: '  oxygen mor  ', nameBn: 'অন্য নাম', district: 'Chattogram', active: true },
+          ],
+        }),
+      });
+      const dupZoneJson = await dupZoneRes.json();
+
+      const partialCoordRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec33Headers,
+        body: JSON.stringify({
+          freePickupZones: [
+            { id: 'z-c', nameEn: 'Muradpur', nameBn: 'মুরাদপুর', district: 'Chattogram', active: true, lat: 22.3698 },
+          ],
+        }),
+      });
+      const partialCoordJson = await partialCoordRes.json();
+
+      const badRangeCoordRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec33Headers,
+        body: JSON.stringify({
+          freePickupZones: [
+            { id: 'z-d', nameEn: 'GEC Circle', nameBn: 'জিইসি মোড়', district: 'Chattogram', active: true, lat: 120.5, lng: 91.82 },
+          ],
+        }),
+      });
+      const badRangeCoordJson = await badRangeCoordRes.json();
+
+      const validZoneSaveRes = await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec33Headers,
+        body: JSON.stringify({
+          shopLat: 22.3918,
+          shopLng: 91.8215,
+          address: 'Oxygen Mor, Bayazid Bostami, Chattogram',
+          freePickupZones: [
+            {
+              id: 'oxygen_mor',
+              nameEn: 'Oxygen Mor',
+              nameBn: 'অক্সিজেন মোড়',
+              district: 'Chattogram',
+              active: true,
+              lat: 22.3918,
+              lng: 91.8215,
+              customFee: 0,
+            },
+            {
+              id: 'muradpur',
+              nameEn: 'Muradpur',
+              nameBn: 'মুরাদপুর',
+              district: 'Chattogram',
+              active: true,
+              lat: 22.3698,
+              lng: 91.8316,
+              customFee: 60,
+            },
+          ],
+        }),
+      });
+      const validZoneSaveJson = await validZoneSaveRes.json();
+
+      assert(
+        dupZoneRes.status === 400 &&
+          dupZoneJson.code === 'DUPLICATE_ZONE_NAME' &&
+          partialCoordRes.status === 400 &&
+          partialCoordJson.code === 'INVALID_ZONE_COORDINATES' &&
+          badRangeCoordRes.status === 400 &&
+          badRangeCoordJson.code === 'INVALID_ZONE_COORDINATES' &&
+          validZoneSaveRes.status === 200 &&
+          validZoneSaveJson.settings?.address === 'Oxygen Mor, Bayazid Bostami, Chattogram' &&
+          Array.isArray(validZoneSaveJson.settings?.freePickupZones) &&
+          validZoneSaveJson.settings.freePickupZones.length === 2,
+        'PUT /api/admin/settings rejects duplicate zone names and invalid/partial coordinates, and persists valid zones + synced address',
+        `dup=${dupZoneRes.status}/${dupZoneJson.code}, partial=${partialCoordRes.status}/${partialCoordJson.code}, range=${badRangeCoordRes.status}/${badRangeCoordJson.code}, ok=${validZoneSaveRes.status}, addr=${validZoneSaveJson.settings?.address}`
+      );
+
+      // 33.2 POST /api/orders honors live settings.urgentFee (custom 350 and explicit 0) and urgentDays instead of expressFee * 2
+      const sec33Garment = db.getData().garments_catalog?.[0] || GARMENTS_DATA[0];
+      const sec33Fabric = (db.getData().fabrics_catalog || []).find((f: any) => (f.stockGaz ?? 10) >= 3) || DIGITAL_FABRICS_DATA[0];
+
+      await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec33Headers,
+        body: JSON.stringify({
+          expressFee: 250,
+          expressMarkupPercent: 0,
+          urgentFee: 350,
+          expressDays: 2,
+          urgentDays: 3,
+          standardDays: 7,
+        }),
+      });
+
+      const makeUrgentPayload = () => ({
+        customerName: 'Urgent Fee Check User',
+        customerPhone: '01788223344',
+        garment: { id: sec33Garment.id, nameEn: sec33Garment.nameEn, basePrice: sec33Garment.basePrice },
+        gender: sec33Garment.gender || 'men',
+        measurementMethod: 'standard_size',
+        measurements: { chest: 40, length: 42 },
+        selectedCustomizations: {},
+        fabricDetails: {
+          fabricSource: 'shop_fabric',
+          hasFabricAtHome: false,
+          selectedShopFabricId: sec33Fabric.id,
+          fabricType: sec33Fabric.nameEn,
+          colorName: sec33Fabric.colorName,
+          lengthGaz: 2.5,
+          needLiningAstra: false,
+        },
+        pickupAddress: {
+          fullName: 'Urgent Fee Check User',
+          phone: '01788223344',
+          district: 'Chattogram',
+          thana: 'oxygen_bayazid',
+          area: 'Oxygen Mor',
+          streetAddress: 'House 5, Oxygen Mor',
+          lat: 22.3918,
+          lng: 91.8215,
+          customerLat: 22.3918,
+          customerLng: 91.8215,
+        },
+        deliveryUrgency: 'urgent',
+        paymentMethod: 'sslcommerz',
+      });
+
+      const urgentCustomRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(makeUrgentPayload()),
+      });
+      const urgentCustomJson = await urgentCustomRes.json();
+
+      // Now set urgentFee to explicit 0 and verify it stays 0 (not fallback 500)
+      await fetch(`${baseUrl}/api/admin/settings`, {
+        method: 'PUT',
+        headers: sec33Headers,
+        body: JSON.stringify({
+          expressFee: 250,
+          expressMarkupPercent: 0,
+          urgentFee: 0,
+        }),
+      });
+
+      const urgentZeroRes = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(makeUrgentPayload()),
+      });
+      const urgentZeroJson = await urgentZeroRes.json();
+
+      const estDateCustom = urgentCustomJson.order?.estimatedDeliveryDate
+        ? new Date(urgentCustomJson.order.estimatedDeliveryDate).getTime()
+        : 0;
+      const expectedMin = Date.now() + 2.5 * 86400000;
+      const expectedMax = Date.now() + 3.5 * 86400000;
+
+      assert(
+        urgentCustomRes.status === 201 &&
+          urgentCustomJson.order?.deliverySpeedFee === 350 &&
+          estDateCustom >= expectedMin &&
+          estDateCustom <= expectedMax &&
+          urgentZeroRes.status === 201 &&
+          urgentZeroJson.order?.deliverySpeedFee === 0,
+        'POST /api/orders applies configured urgentFee (including explicit ৳0) and urgentDays instead of hardcoded expressFee * 2',
+        `customStatus=${urgentCustomRes.status}, customFee=${urgentCustomJson.order?.deliverySpeedFee}, zeroStatus=${urgentZeroRes.status}, zeroFee=${urgentZeroJson.order?.deliverySpeedFee}, estDate=${urgentCustomJson.order?.estimatedDeliveryDate}`
+      );
+    } finally {
+      revokeAllSessionsForUser(sec33AdminUser.id);
+    }
+
+    // =========================================================================
+    // SECTION 34: ORDERS & CLIENTS — WALK-IN ORDERS, MEASUREMENT VAULT & GUEST CRM
+    // =========================================================================
+    console.log('\n--- Section 34: Walk-In Manual Orders, Measurement Vault & Guest CRM ---');
+
+    const sec34AdminUser =
+      (db.getData().users || []).find((u: any) => u.role === 'super_admin' || u.role === 'admin') ||
+      ({ id: 'sec34-admin', role: 'super_admin', email: 'sec34@test.local', name: 'Sec34 Admin' } as any);
+    const sec34Token = createSession(sec34AdminUser);
+    const sec34Headers = {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${sec34Token}`,
+    };
+
+    try {
+      // 34.1: Walk-in Bespoke order with shop_fabric, stock deduction, canonical Measurement Vault save, & printable address fields
+      const liveData34 = db.getData() as any;
+      const sampleGarment = (liveData34.garments_catalog || [])[0];
+      const sampleFabric = (liveData34.fabrics_catalog || []).find(
+        (f: any) => typeof f.stockGaz === 'number' && f.stockGaz >= 4
+      ) || (liveData34.fabrics_catalog || [])[0];
+      const initialFabricStock = Number(sampleFabric?.stockGaz ?? 0);
+      const walkInPhone = '01799445566';
+
+      const manualBespokeRes = await fetch(`${baseUrl}/api/admin/orders/manual`, {
+        method: 'POST',
+        headers: sec34Headers,
+        body: JSON.stringify({
+          orderMode: 'bespoke',
+          customerName: 'Walk-in Karim',
+          customerPhone: walkInPhone,
+          address: 'House 12, CDA Avenue, GEC Circle',
+          district: 'Chattogram',
+          sourceChannel: 'walk_in',
+          garmentId: sampleGarment.id,
+          fabricSource: 'shop_fabric',
+          fabricId: sampleFabric.id,
+          fabricGaz: 2.5,
+          customStitchingPrice: 1200,
+          urgency: 'urgent',
+          advancePaid: 500,
+          paymentMethod: 'cash',
+          fitPreference: 'slim',
+          measurements: { chest: 40, waist: 34, length: 42 },
+          saveMeasurementsToVault: true,
+          notes: 'Mandarin collar walk-in fitting',
+        }),
+      });
+      const manualBespokeJson = await manualBespokeRes.json();
+      const updatedFabricStock = Number(
+        (db.getData().fabrics_catalog || []).find((f: any) => f.id === sampleFabric.id)?.stockGaz ?? 0
+      );
+      const savedVaultEntry = (db.getData().savedMeasurements || []).find(
+        (m: any) => String(m.phone || '').includes('1799445566')
+      );
+
+      assert(
+        manualBespokeRes.status === 201 &&
+          manualBespokeJson.success === true &&
+          manualBespokeJson.order?.stitchingCharge === 1200 &&
+          manualBespokeJson.order?.fabricCost === Math.round((Number(sampleFabric.pricePerGaz) || 0) * 2.5) &&
+          manualBespokeJson.order?.deliveryAddress?.streetAddress === 'House 12, CDA Avenue, GEC Circle' &&
+          manualBespokeJson.order?.deliveryAddress?.district === 'Chattogram' &&
+          updatedFabricStock === Number((initialFabricStock - 2.5).toFixed(2)) &&
+          Boolean(savedVaultEntry) &&
+          savedVaultEntry?.personName === 'Walk-in Karim' &&
+          savedVaultEntry?.garmentName === sampleGarment.nameEn &&
+          savedVaultEntry?.fitPreference === 'slim' &&
+          savedVaultEntry?.measurements?.chest === 40,
+        'POST /api/admin/orders/manual (bespoke) creates order, deducts fabric stock, stores printable address, and saves canonical Measurement Vault entry',
+        `status=${manualBespokeRes.status}, fabricBefore=${initialFabricStock}, fabricAfter=${updatedFabricStock}, vault=${JSON.stringify(savedVaultEntry)}`
+      );
+
+      // 34.2: Walk-in Ready-Made order deducts variant stock and rejects invalid phone / empty items
+      const rmProduct = (liveData34.ready_made_products || []).find((p: any) =>
+        (liveData34.product_variants || []).some(
+          (v: any) => v.product_id === p.id && typeof v.stock_quantity === 'number' && v.stock_quantity >= 2
+        )
+      );
+      const rmVariant = rmProduct
+        ? (liveData34.product_variants || []).find(
+            (v: any) => v.product_id === rmProduct.id && typeof v.stock_quantity === 'number' && v.stock_quantity >= 2
+          )
+        : null;
+      const initialVariantStock = Number(rmVariant?.stock_quantity ?? 0);
+
+      const manualRmRes = await fetch(`${baseUrl}/api/admin/orders/manual`, {
+        method: 'POST',
+        headers: sec34Headers,
+        body: JSON.stringify({
+          orderMode: 'ready_made',
+          customerName: 'Walk-in Karim',
+          customerPhone: walkInPhone,
+          address: 'House 12, CDA Avenue, GEC Circle',
+          district: 'Chattogram',
+          sourceChannel: 'phone',
+          items: [
+            {
+              productId: rmProduct.id,
+              variantId: rmVariant.id,
+              quantity: 2,
+            },
+          ],
+          advancePaid: 300,
+          paymentMethod: 'cash',
+        }),
+      });
+      const manualRmJson = await manualRmRes.json();
+      const afterVariantStock = Number(
+        (db.getData().product_variants || []).find((v: any) => v.id === rmVariant.id)?.stock_quantity ?? 0
+      );
+
+      const badPhoneRes = await fetch(`${baseUrl}/api/admin/orders/manual`, {
+        method: 'POST',
+        headers: sec34Headers,
+        body: JSON.stringify({
+          orderMode: 'ready_made',
+          customerName: 'Bad Phone Test',
+          customerPhone: '1234',
+          items: [{ productId: rmProduct.id, variantId: rmVariant.id, quantity: 1 }],
+        }),
+      });
+      const emptyItemsRes = await fetch(`${baseUrl}/api/admin/orders/manual`, {
+        method: 'POST',
+        headers: sec34Headers,
+        body: JSON.stringify({
+          orderMode: 'ready_made',
+          customerName: 'Empty Cart Test',
+          customerPhone: '01788112233',
+          items: [],
+        }),
+      });
+
+      assert(
+        manualRmRes.status === 201 &&
+          manualRmJson.success === true &&
+          manualRmJson.order?.items?.length === 1 &&
+          manualRmJson.order?.items?.[0]?.quantity === 2 &&
+          afterVariantStock === initialVariantStock - 2 &&
+          badPhoneRes.status === 400 &&
+          emptyItemsRes.status === 400,
+        'POST /api/admin/orders/manual (ready_made) deducts variant stock and rejects invalid phone or empty cart',
+        `rmStatus=${manualRmRes.status}, stockBefore=${initialVariantStock}, stockAfter=${afterVariantStock}, badPhone=${badPhoneRes.status}, emptyItems=${emptyItemsRes.status}`
+      );
+
+      // 34.3: GET /api/admin/customers exposes savedMeasurements AND aggregates Guest/Walk-In customers with full detail view
+      const customersRes = await fetch(`${baseUrl}/api/admin/customers`, {
+        headers: sec34Headers,
+      });
+      const customersJson = await customersRes.json();
+      const guestEntry = (customersJson.customers || []).find(
+        (c: any) => c.isGuest === true && String(c.phone || '').includes('1799445566')
+      );
+      const registeredWithArray = (customersJson.customers || []).some(
+        (c: any) => !c.isGuest && Array.isArray(c.savedMeasurements)
+      );
+
+      let guestDetailOk = false;
+      if (guestEntry?.id) {
+        const guestDetailRes = await fetch(`${baseUrl}/api/admin/customers/${encodeURIComponent(guestEntry.id)}`, {
+          headers: sec34Headers,
+        });
+        const guestDetailJson = await guestDetailRes.json();
+        guestDetailOk =
+          guestDetailRes.status === 200 &&
+          guestDetailJson.customer?.isGuest === true &&
+          Array.isArray(guestDetailJson.orders) &&
+          guestDetailJson.orders.length >= 2 &&
+          Array.isArray(guestDetailJson.measurements) &&
+          guestDetailJson.measurements.length >= 1;
+      }
+
+      assert(
+        customersRes.status === 200 &&
+          registeredWithArray &&
+          Boolean(guestEntry) &&
+          guestEntry.orderCount >= 2 &&
+          Array.isArray(guestEntry.savedMeasurements) &&
+          guestEntry.savedMeasurements.length >= 1 &&
+          guestDetailOk,
+        'GET /api/admin/customers returns savedMeasurements and aggregates Walk-In/Guest customers with full profile endpoint',
+        `status=${customersRes.status}, guestEntry=${JSON.stringify(guestEntry ? { id: guestEntry.id, orders: guestEntry.orderCount, vault: guestEntry.savedMeasurements?.length } : null)}, guestDetailOk=${guestDetailOk}`
+      );
+    } finally {
+      revokeAllSessionsForUser(sec34AdminUser.id);
+    }
+
     console.log('\n======================================================');
     console.log(`✅ TEST SUITE COMPLETED: ${totalPassed} Passed, ${totalFailed} Failed`);
     console.log('======================================================\n');

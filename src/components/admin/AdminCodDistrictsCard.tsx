@@ -19,6 +19,8 @@ import {
   AlertTriangle,
   CheckSquare,
   Square,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 
 interface AdminCodDistrictsCardProps {
@@ -51,6 +53,9 @@ export const AdminCodDistrictsCard: React.FC<AdminCodDistrictsCardProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [expandedDivisions, setExpandedDivisions] = useState<Record<string, boolean>>({
+    chattogram: true,
+  });
 
   const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
 
@@ -154,10 +159,12 @@ export const AdminCodDistrictsCard: React.FC<AdminCodDistrictsCardProps> = ({
   const isPresetActive = (presetIds: string[]) =>
     presetIds.length === enabledCount && presetIds.every((id) => allowedSet.has(id));
 
+  const autoExpandAll = normalizedQuery.length > 0 || statusFilter !== 'all';
+
   return (
     <div className="bg-[#FCFBF8] rounded-2xl border border-[#DCE0E6] p-4 sm:p-5 space-y-4">
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3.5 border-b border-[#DCE0E6]">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 pb-3.5 border-b border-[#DCE0E6]">
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold text-[#0F172A] flex items-center gap-2">
             <Banknote className="w-4 h-4 text-[#1E293B] shrink-0" />
@@ -176,15 +183,16 @@ export const AdminCodDistrictsCard: React.FC<AdminCodDistrictsCardProps> = ({
           </p>
         </div>
 
-        {/* Live Tabular KPI Counter */}
-        <div className="flex items-center gap-2 shrink-0 text-xs font-mono tabular-nums">
-          <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold whitespace-nowrap">
+        {/* Clean Zero-Pill Tabular KPI Counter */}
+        <div className="text-xs font-mono tabular-nums font-bold text-[#0F172A] shrink-0 whitespace-nowrap">
+          <span className="text-emerald-700">
             {fmtNum(enabledCount)} / {fmtNum(totalCount)} {t('Enabled', 'চালু')}
-          </div>
+          </span>
           {disabledCount > 0 && (
-            <div className="px-3 py-1.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-[#475569] font-semibold whitespace-nowrap">
+            <span className="text-[#475569] font-semibold">
+              {' · '}
               {fmtNum(disabledCount)} {t('Off', 'বন্ধ')}
-            </div>
+            </span>
           )}
         </div>
       </div>
@@ -216,22 +224,22 @@ export const AdminCodDistrictsCard: React.FC<AdminCodDistrictsCardProps> = ({
                 'Search district or division (e.g. Dhaka, চট্টগ্রাম, Sylhet)...',
                 'জেলা বা বিভাগের নাম লিখুন (যেমন: চট্টগ্রাম, ঢাকা, Sylhet)...'
               )}
-              className="w-full min-h-[42px] pl-9 pr-9 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
+              className="w-full min-h-[44px] pl-9 pr-10 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label={t('Clear search', 'সার্চ মুছুন')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-lg text-[#64748B] hover:text-[#0F172A] cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
           {/* Segmented Status Filter */}
-          <div className="inline-flex items-center bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6] text-xs shrink-0">
+          <div className="grid grid-cols-3 bg-[#EFECE6] p-1 rounded-xl border border-[#DCE0E6] text-xs shrink-0">
             {[
               { id: 'all' as const, label: `${t('All', 'সব')} (${fmtNum(totalCount)})` },
               { id: 'enabled' as const, label: `${t('COD On', 'চালু')} (${fmtNum(enabledCount)})` },
@@ -241,7 +249,7 @@ export const AdminCodDistrictsCard: React.FC<AdminCodDistrictsCardProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`min-h-[34px] px-3 py-1 rounded-lg font-semibold cursor-pointer whitespace-nowrap tabular-nums transition-colors ${
+                className={`min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-lg font-semibold cursor-pointer whitespace-nowrap tabular-nums transition-colors ${
                   statusFilter === tab.id
                     ? 'bg-[#1E293B] text-[#FCFBF8]'
                     : 'text-[#334155] hover:text-[#0F172A]'
@@ -255,61 +263,63 @@ export const AdminCodDistrictsCard: React.FC<AdminCodDistrictsCardProps> = ({
 
         {/* Quick Presets Row */}
         {canEdit && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="text-[11px] font-semibold text-[#475569] mr-1">
-              {t('Quick Presets:', 'দ্রুত নির্বাচন:')}
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-semibold text-[#475569] block">
+              {t('Quick Presets', 'দ্রুত নির্বাচন')}
             </span>
-            <button
-              type="button"
-              onClick={() => handleApplyPreset(ALL_BANGLADESH_DISTRICT_IDS)}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl border font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                isPresetActive(ALL_BANGLADESH_DISTRICT_IDS)
-                  ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
-                  : 'bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border-[#C5CBD4]'
-              }`}
-            >
-              {t('Enable All 64 Districts', 'সব ৬৪ জেলা চালু')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleApplyPreset(COD_PRESET_CHATTOGRAM_ONLY)}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl border font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                isPresetActive(COD_PRESET_CHATTOGRAM_ONLY)
-                  ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
-                  : 'bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border-[#C5CBD4]'
-              }`}
-            >
-              {t('Chattogram Only', 'শুধু চট্টগ্রাম জেলা')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleApplyPreset(COD_PRESET_MAJOR_CITIES)}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl border font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                isPresetActive(COD_PRESET_MAJOR_CITIES)
-                  ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
-                  : 'bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border-[#C5CBD4]'
-              }`}
-            >
-              {t('Major Cities (CTG, DHK, SYL)', 'প্রধান শহর (চট্টগ্রাম, ঢাকা, সিলেট)')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleApplyPreset([])}
-              className={`min-h-[36px] px-3 py-1.5 rounded-xl border font-semibold cursor-pointer transition-colors whitespace-nowrap ${
-                enabledCount === 0
-                  ? 'bg-rose-700 text-white border-rose-700'
-                  : 'bg-[#F6F4EF] hover:bg-rose-50 text-[#334155] hover:text-rose-800 border-[#C5CBD4]'
-              }`}
-            >
-              {t('Disable All (Online Only)', 'সব বন্ধ (শুধু অনলাইন)')}
-            </button>
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => handleApplyPreset(ALL_BANGLADESH_DISTRICT_IDS)}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border font-semibold cursor-pointer transition-colors text-center whitespace-nowrap ${
+                  isPresetActive(ALL_BANGLADESH_DISTRICT_IDS)
+                    ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
+                    : 'bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border-[#C5CBD4]'
+                }`}
+              >
+                {t('All 64 Districts', 'সব ৬৪ জেলা চালু')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleApplyPreset(COD_PRESET_CHATTOGRAM_ONLY)}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border font-semibold cursor-pointer transition-colors text-center whitespace-nowrap ${
+                  isPresetActive(COD_PRESET_CHATTOGRAM_ONLY)
+                    ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
+                    : 'bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border-[#C5CBD4]'
+                }`}
+              >
+                {t('Chattogram Only', 'শুধু চট্টগ্রাম জেলা')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleApplyPreset(COD_PRESET_MAJOR_CITIES)}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border font-semibold cursor-pointer transition-colors text-center whitespace-nowrap ${
+                  isPresetActive(COD_PRESET_MAJOR_CITIES)
+                    ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
+                    : 'bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] border-[#C5CBD4]'
+                }`}
+              >
+                {t('CTG, DHK, SYL', 'চট্টগ্রাম, ঢাকা, সিলেট')}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleApplyPreset([])}
+                className={`min-h-[44px] px-3 py-2 rounded-xl border font-semibold cursor-pointer transition-colors text-center whitespace-nowrap ${
+                  enabledCount === 0
+                    ? 'bg-rose-700 text-white border-rose-700'
+                    : 'bg-[#F6F4EF] hover:bg-rose-50 text-[#334155] hover:text-rose-800 border-[#C5CBD4]'
+                }`}
+              >
+                {t('Online Only', 'সব বন্ধ (শুধু অনলাইন)')}
+              </button>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Division-Grouped 64 Districts Grid */}
+      {/* Collapsible Division-Grouped 64 Districts (No nested double-scroll trap!) */}
       {filteredDivisionGroups.length === 0 ? (
-        <div className="p-6 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-center space-y-2">
+        <div className="p-6 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] text-center space-y-2.5">
           <p className="text-xs font-semibold text-[#334155]">
             {t(
               'No districts match your current search or filter.',
@@ -322,33 +332,50 @@ export const AdminCodDistrictsCard: React.FC<AdminCodDistrictsCardProps> = ({
               setSearchQuery('');
               setStatusFilter('all');
             }}
-            className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] cursor-pointer"
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] cursor-pointer"
           >
             {t('Reset Filter', 'ফিল্টার রিসেট করুন')}
           </button>
         </div>
       ) : (
-        <div className="space-y-3.5 max-h-[540px] overflow-y-auto pr-1">
+        <div className="space-y-2.5">
           {filteredDivisionGroups.map(
             ({ division, allDistricts, matchingDistricts, enabledCount: divEnabled, totalCount: divTotal }) => {
               const allDivEnabled = divEnabled === divTotal;
+              const isExpanded = autoExpandAll || Boolean(expandedDivisions[division.id]);
+
               return (
                 <div
                   key={division.id}
                   className="rounded-xl border border-[#DCE0E6] bg-[#F6F4EF]/65 overflow-hidden"
                 >
-                  {/* Division Group Header */}
-                  <div className="px-3.5 py-2.5 bg-[#EFECE6]/80 border-b border-[#DCE0E6] flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
+                  {/* Collapsible Division Group Header */}
+                  <div className="px-3 sm:px-3.5 py-2 bg-[#EFECE6]/80 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      onClick={() =>
+                        setExpandedDivisions((prev) => ({
+                          ...prev,
+                          [division.id]: !isExpanded,
+                        }))
+                      }
+                      className="flex items-center gap-2 min-w-0 flex-1 min-h-[44px] text-left cursor-pointer"
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="w-4 h-4 text-[#334155] shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-[#334155] shrink-0" />
+                      )}
                       <span className="text-xs font-bold text-[#0F172A] truncate">
                         {isBn
                           ? `${division.nameBn} বিভাগ`
                           : `${division.nameEn} Division`}
                       </span>
                       <span className="text-[11px] font-mono tabular-nums font-semibold text-[#475569] shrink-0">
-                        ({fmtNum(divEnabled)}/{fmtNum(divTotal)})
+                        · {fmtNum(divEnabled)}/{fmtNum(divTotal)}
                       </span>
-                    </div>
+                    </button>
 
                     {canEdit && (
                       <button
@@ -359,17 +386,17 @@ export const AdminCodDistrictsCard: React.FC<AdminCodDistrictsCardProps> = ({
                             allDivEnabled
                           )
                         }
-                        className="min-h-[32px] px-2.5 py-1 rounded-lg bg-[#FCFBF8] hover:bg-[#1E293B] hover:text-[#FCFBF8] border border-[#C5CBD4] text-[11px] font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                        className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#FCFBF8] hover:bg-[#1E293B] hover:text-[#FCFBF8] border border-[#C5CBD4] text-xs font-semibold text-[#334155] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
                       >
                         {allDivEnabled ? (
                           <>
                             <Square className="w-3.5 h-3.5" />
-                            <span>{t('Disable Division', 'বিভাগ বন্ধ')}</span>
+                            <span>{t('Disable', 'বন্ধ করুন')}</span>
                           </>
                         ) : (
                           <>
                             <CheckSquare className="w-3.5 h-3.5" />
-                            <span>{t('Enable Division', 'বিভাগ চালু')}</span>
+                            <span>{t('Enable', 'চালু করুন')}</span>
                           </>
                         )}
                       </button>
@@ -377,49 +404,51 @@ export const AdminCodDistrictsCard: React.FC<AdminCodDistrictsCardProps> = ({
                   </div>
 
                   {/* Districts Checkboxes Grid */}
-                  <div className="p-2.5 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-                    {matchingDistricts.map((district) => {
-                      const isEnabled = allowedSet.has(district.id);
-                      return (
-                        <button
-                          key={district.id}
-                          type="button"
-                          disabled={!canEdit}
-                          onClick={() => handleToggleDistrict(district.id)}
-                          aria-pressed={isEnabled}
-                          className={`min-h-[46px] px-3 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-colors ${
-                            canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
-                          } ${
-                            isEnabled
-                              ? 'bg-[#FCFBF8] border-emerald-300 hover:border-emerald-500 text-[#0F172A]'
-                              : 'bg-[#EFECE6]/75 border-[#DCE0E6] hover:border-[#94A3B8] text-[#64748B]'
-                          }`}
-                        >
-                          <span
-                            className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border transition-colors ${
+                  {isExpanded && (
+                    <div className="p-2.5 border-t border-[#DCE0E6] grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                      {matchingDistricts.map((district) => {
+                        const isEnabled = allowedSet.has(district.id);
+                        return (
+                          <button
+                            key={district.id}
+                            type="button"
+                            disabled={!canEdit}
+                            onClick={() => handleToggleDistrict(district.id)}
+                            aria-pressed={isEnabled}
+                            className={`min-h-[48px] px-3 py-2 rounded-xl border text-left flex items-center gap-2.5 transition-colors ${
+                              canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                            } ${
                               isEnabled
-                                ? 'bg-emerald-700 border-emerald-700 text-white'
-                                : 'bg-[#FCFBF8] border-[#94A3B8] text-transparent'
+                                ? 'bg-[#FCFBF8] border-emerald-300 hover:border-emerald-500 text-[#0F172A]'
+                                : 'bg-[#EFECE6]/75 border-[#DCE0E6] hover:border-[#94A3B8] text-[#64748B]'
                             }`}
                           >
-                            <Check className="w-3 h-3 stroke-[3]" />
-                          </span>
-                          <span className="min-w-0 flex-1">
                             <span
-                              className={`block text-xs font-semibold truncate leading-tight ${
-                                isEnabled ? 'text-[#0F172A]' : 'text-[#475569] line-through decoration-[#94A3B8]'
+                              className={`w-4 h-4 rounded flex items-center justify-center shrink-0 border transition-colors ${
+                                isEnabled
+                                  ? 'bg-emerald-700 border-emerald-700 text-white'
+                                  : 'bg-[#FCFBF8] border-[#94A3B8] text-transparent'
                               }`}
                             >
-                              {isBn ? district.nameBn : district.nameEn}
+                              <Check className="w-3 h-3 stroke-[3]" />
                             </span>
-                            <span className="block text-[10px] text-[#64748B] truncate mt-0.5">
-                              {isBn ? district.nameEn : district.nameBn}
+                            <span className="min-w-0 flex-1">
+                              <span
+                                className={`block text-xs font-semibold truncate leading-tight ${
+                                  isEnabled ? 'text-[#0F172A]' : 'text-[#475569] line-through decoration-[#94A3B8]'
+                                }`}
+                              >
+                                {isBn ? district.nameBn : district.nameEn}
+                              </span>
+                              <span className="block text-[10px] text-[#64748B] truncate mt-0.5">
+                                {isBn ? district.nameEn : district.nameBn}
+                              </span>
                             </span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             }

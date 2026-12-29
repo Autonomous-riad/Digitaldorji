@@ -59,10 +59,10 @@ export const Footer: React.FC<FooterProps> = ({
 
   const paddingClass =
     fCfg.paddingSize === 'compact'
-      ? 'pt-6 pb-5'
+      ? 'pt-6 pb-32 lg:pb-5'
       : fCfg.paddingSize === 'spacious'
-      ? 'pt-14 pb-12'
-      : 'pt-10 pb-8';
+      ? 'pt-14 pb-36 lg:pb-12'
+      : 'pt-10 pb-32 lg:pb-8';
 
   const footerElement = (
     <footer
@@ -107,7 +107,7 @@ export const Footer: React.FC<FooterProps> = ({
                   style={{ ...headingFontStyle, color: textColor }}
                   className="text-lg lg:text-xl font-extrabold tracking-tight block leading-snug"
                 >
-                  {fCfg.brandTitle || 'Digital Dorji BD'}
+                  {shopSettings?.shopName?.trim() || fCfg.brandTitle || 'Digital Dorji BD'}
                 </span>
                 <span style={{ color: mutedColor }} className="block text-xs lg:text-[14px] opacity-85 font-medium">
                   {t(fCfg.brandSubtitleEn, fCfg.brandSubtitleBn)}

@@ -30,6 +30,7 @@ import {
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { resolveFontFamilyCss } from '../utils/surfaceStyles';
+import { tr } from '../i18n/translations';
 
 type ReadyMadeGender = 'all' | 'men' | 'women' | 'kids';
 
@@ -796,7 +797,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
             <div
               className="flex items-center bg-cream-200 p-0.5 lg:p-1 rounded-lg border border-cream-300 w-full lg:w-auto gap-0.5 lg:gap-1 shrink-0 overflow-x-auto no-scrollbar"
               role="tablist"
-              aria-label="পোশাক ক্যাটাগরি ফিল্টার"
+              aria-label={tr(lang, 'catalog.filterReadyMadeCategory')}
             >
               <button
                 onClick={() => handleSelectGender('all')}
@@ -907,7 +908,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
                 <button
                   onClick={() => setSearchQuery('')}
                   className="absolute right-1 top-1/2 -translate-y-1/2 text-purple-950/40 hover:text-purple-950 p-1 cursor-pointer"
-                  aria-label="Clear search query"
+                  aria-label={tr(lang, 'common.clearSearch')}
                 >
                   <X className="w-3 h-3 lg:w-3.5 lg:h-3.5" />
                 </button>
@@ -1284,10 +1285,7 @@ export const ReadyMadeCatalogPage: React.FC<ReadyMadeCatalogPageProps> = ({
               </h3>
               <p className="text-xs text-rose-700 font-medium">{error}</p>
               <p className="text-sm text-[#434C5E] leading-relaxed max-w-md mx-auto pt-1">
-                {t(
-                  'We are unable to connect to the product inventory service right now. Please verify your connection or retry.',
-                  'এই মুহূর্তে আমাদের পণ্য সার্ভারের সাথে সংযোগ স্থাপন করা সম্ভব হয়নি। অনুগ্রহ করে পুনরায় চেষ্টা করুন।'
-                )}
+                {tr(lang, 'catalog.loadError')}
               </p>
             </div>
 

@@ -2,9 +2,10 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { FabricProduct, GarmentItem, GenderCategory } from '../types/tailor';
-import { formatBDT } from '../utils/currency';
+import { formatBDT, toBengaliNumerals } from '../utils/currency';
 import { consumeModalPopstate } from '../utils/modalStack';
 import { getFabricAvailabilityStatus } from '../utils/stockAvailability';
+import { tr, translateFabricDescriptor } from '../i18n/translations';
 import { resolveFontFamilyCss } from '../utils/surfaceStyles';
 import {
   getCompatibleGarmentsForFabric,
@@ -952,7 +953,7 @@ export const FabricCatalog: React.FC = () => {
               <Search className="w-3 h-3 lg:w-4 lg:h-4 text-purple-950/50 absolute left-2 lg:left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                aria-label="কাপড় অনুসন্ধান"
+                aria-label={tr(lang, 'catalog.searchFabrics')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t(
@@ -965,7 +966,7 @@ export const FabricCatalog: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  aria-label="Clear search"
+                  aria-label={tr(lang, 'common.clearSearch')}
                   className="absolute right-1 top-1/2 -translate-y-1/2 text-purple-950/50 hover:text-purple-950 p-1 cursor-pointer"
                 >
                   <X className="w-3 h-3 lg:w-3.5 lg:h-3.5" />
@@ -1015,7 +1016,7 @@ export const FabricCatalog: React.FC = () => {
                   ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-xs font-bold'
                   : 'bg-cream-200 text-purple-950 border-cream-300 hover:bg-cream-300'
               }`}
-              aria-label="ফিল্টার অপশন টগল"
+              aria-label={tr(lang, 'common.toggleFilters')}
             >
               <Filter className="w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0" />
               <span className="sm:hidden truncate">{t('Filters', 'ফিল্টার')}</span>
@@ -1033,7 +1034,7 @@ export const FabricCatalog: React.FC = () => {
         <div
           className="flex items-center gap-1 overflow-x-auto pb-0.5 no-scrollbar text-[11px] sm:text-xs"
           role="group"
-          aria-label="কাপড়ের উপাদান ফিল্টার"
+          aria-label={tr(lang, 'catalog.filterFabricMaterial')}
         >
           <span className="text-[11px] font-bold text-purple-950/70 uppercase tracking-wide shrink-0 mr-0.5 flex items-center gap-1">
             <SlidersHorizontal className="w-3 h-3" />
@@ -1301,9 +1302,9 @@ export const FabricCatalog: React.FC = () => {
                           type="button"
                           disabled={isZero}
                           onClick={() => setSelectedColors((prev) => toggleArrayValue(prev, c.hex))}
-                          aria-label={`রঙ ফিল্টার: ${c.label}`}
+                          aria-label={`${tr(lang, 'catalog.filterColorPrefix')}: ${c.label}`}
                           aria-pressed={isSelected}
-                          title={`${c.label} (${c.count})`}
+                          title={`${c.label} (${lang === 'bn' ? toBengaliNumerals(c.count) : c.count})`}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border transition-all min-h-[30px] ${
                             isSelected
                               ? 'bg-purple-950 text-cream-50 border-purple-950 shadow-2xs cursor-pointer'
@@ -1411,22 +1412,22 @@ export const FabricCatalog: React.FC = () => {
           icon={Layers}
           titleEn={
             selectedGender === 'kids' && genderCounts.kids === 0
-              ? 'No kids fabrics assigned yet'
+              ? tr('en', 'catalog.noKidsFabricsTitle')
               : 'No fabrics matched your criteria'
           }
           titleBn={
             selectedGender === 'kids' && genderCounts.kids === 0
-              ? 'ছোটদের জন্য এখনো কোনো কাপড় যোগ করা হয়নি'
+              ? tr('bn', 'catalog.noKidsFabricsTitle')
               : 'কোনো কাপড় পাওয়া যায়নি'
           }
           descriptionEn={
             selectedGender === 'kids' && genderCounts.kids === 0
-              ? 'Our atelier team has not assigned fabrics to Kids yet. Browse All fabrics or check back soon.'
+              ? tr('en', 'catalog.noKidsFabricsDesc')
               : 'Try removing a filter chip or searching for cotton, linen, silk, twill, or stripe.'
           }
           descriptionBn={
             selectedGender === 'kids' && genderCounts.kids === 0
-              ? 'ছোটদের জন্য কাপড় এখনো বরাদ্দ করা হয়নি। অনুগ্রহ করে সব কাপড় দেখুন।'
+              ? tr('bn', 'catalog.noKidsFabricsDesc')
               : 'কিছু ফিল্টার বাদ দিয়ে অথবা সুতি, লিনেন, সিল্ক বা টুইল লিখে অনুসন্ধান করুন।'
           }
           actionText={
@@ -1542,7 +1543,7 @@ export const FabricCatalog: React.FC = () => {
             <div className="relative h-52 sm:h-60 rounded-xl overflow-hidden border border-cream-300">
               <OptimizedImage
                 src={inspectFabric.image}
-                alt={`${inspectFabric.nameEn} - Fabric Texture`}
+                alt={`${t(inspectFabric.nameEn, inspectFabric.nameBn)} - ${tr(lang, 'card.fabricTextureSuffix')}`}
                 fallbackSrc="/images/fabrics/giza-egyptian-cotton.jpg"
                 loading="lazy"
                 className="w-full h-full object-cover"
@@ -1567,7 +1568,9 @@ export const FabricCatalog: React.FC = () => {
           <div className="border border-cream-300 rounded-xl overflow-hidden text-xs">
             <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
               <span className="text-purple-950/70">{t('Material Composition', 'উপাদান:')}</span>
-              <span className="font-bold text-purple-950">{inspectFabric.materialComposition}</span>
+              <span className="font-bold text-purple-950">
+                {translateFabricDescriptor(inspectFabric.materialComposition, lang)}
+              </span>
             </div>
             <div className="grid grid-cols-2 p-2.5 border-b border-cream-300">
               <span className="text-purple-950/70">{t('Pattern & Weave', 'প্যাটার্ন:')}</span>
@@ -1577,8 +1580,9 @@ export const FabricCatalog: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 p-2.5 bg-cream-200/60 border-b border-cream-300">
               <span className="text-purple-950/70">{t('Weight & Yarn Count', 'ওজন ও সুতা:')}</span>
-              <span className="font-bold text-purple-950">
-                {inspectFabric.weightGsm} GSM ({inspectFabric.yarnCount})
+              <span className="font-bold text-purple-950 tabular-nums">
+                {lang === 'bn' ? toBengaliNumerals(inspectFabric.weightGsm) : inspectFabric.weightGsm}{' '}
+                {tr(lang, 'unit.gsm')} ({translateFabricDescriptor(inspectFabric.yarnCount, lang)})
               </span>
             </div>
             <div className="grid grid-cols-2 p-2.5 border-b border-cream-300">

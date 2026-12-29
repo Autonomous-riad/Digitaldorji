@@ -7,6 +7,7 @@ import { resolveFontFamilyCss } from '../utils/surfaceStyles';
 import { Scissors, Heart, User, Baby } from 'lucide-react';
 import { EmptyState } from './common/EmptyState';
 import { ItemCard } from './common/ItemCard';
+import { tr } from '../i18n/translations';
 
 type TailoringGenderFilter = 'all' | GenderCategory;
 
@@ -17,7 +18,7 @@ function readGenderFromUrl(): TailoringGenderFilter {
 }
 
 export const GarmentCatalog: React.FC = () => {
-  const { t, startOrderWithGarment, garments, homepageConfig } = useTailor();
+  const { t, lang, startOrderWithGarment, garments, homepageConfig } = useTailor();
   const { replaceUrl } = useRouter();
 
   const headingFontStyle = {
@@ -112,14 +113,14 @@ export const GarmentCatalog: React.FC = () => {
           <div
             className="flex items-center bg-cream-200 p-0.5 lg:p-1.5 rounded-lg lg:rounded-xl border border-cream-300 shadow-xs w-full sm:w-fit gap-0.5 lg:gap-1.5 overflow-x-auto no-scrollbar"
             role="tablist"
-            aria-label="লিঙ্গ অনুসারে পোশাক ফিল্টার"
+            aria-label={tr(lang, 'catalog.filterByGender')}
           >
           <button
             type="button"
             onClick={() => setSelectedGender('all')}
             role="tab"
             aria-selected={selectedGender === 'all'}
-            aria-label="সব পোশাক (All garments)"
+            aria-label={tr(lang, 'catalog.allGarments')}
             className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-2 px-2 sm:px-2.5 lg:px-4.5 py-0.5 lg:py-2 lg:min-h-[38px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
               selectedGender === 'all'
                 ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
@@ -141,7 +142,7 @@ export const GarmentCatalog: React.FC = () => {
             onClick={() => setSelectedGender('men')}
             role="tab"
             aria-selected={selectedGender === 'men'}
-            aria-label="পুরুষদের পোশাক (Men garments)"
+            aria-label={tr(lang, 'catalog.menGarments')}
             className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-2 px-2 sm:px-2.5 lg:px-4.5 py-0.5 lg:py-2 lg:min-h-[38px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
               selectedGender === 'men'
                 ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
@@ -164,7 +165,7 @@ export const GarmentCatalog: React.FC = () => {
             onClick={() => setSelectedGender('women')}
             role="tab"
             aria-selected={selectedGender === 'women'}
-            aria-label="মহিলাদের পোশাক (Women garments)"
+            aria-label={tr(lang, 'catalog.womenGarments')}
             className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-2 px-2 sm:px-2.5 lg:px-4.5 py-0.5 lg:py-2 lg:min-h-[38px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
               selectedGender === 'women'
                 ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'
@@ -191,7 +192,7 @@ export const GarmentCatalog: React.FC = () => {
             onClick={() => setSelectedGender('kids')}
             role="tab"
             aria-selected={selectedGender === 'kids'}
-            aria-label="ছোটদের পোশাক (Kids garments)"
+            aria-label={tr(lang, 'catalog.kidsGarments')}
             className={`flex-auto sm:flex-initial flex items-center justify-center gap-1 lg:gap-2 px-2 sm:px-2.5 lg:px-4.5 py-0.5 lg:py-2 lg:min-h-[38px] rounded-md lg:rounded-lg text-[11px] sm:text-xs lg:text-[14.5px] leading-tight font-semibold transition-all cursor-pointer min-w-0 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-950/30 ${
               selectedGender === 'kids'
                 ? 'bg-purple-950 text-cream-50 shadow-xs font-bold'

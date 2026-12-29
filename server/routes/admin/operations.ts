@@ -60,25 +60,32 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
     requirePermission('orders', 'create'),
     (req: AuthenticatedRequest, res: Response) => {
       const body = req.body || {};
-      const orderMode = body.orderMode === 'ready_made' ? 'ready_made' : 'bespoke';
+      const orderMode =
+        body.orderMode === 'ready_made' || body.orderType === 'ready_made' ? 'ready_made' : 'bespoke';
       const customerName = String(body.customerName || '').trim();
       const customerPhoneRaw = String(body.customerPhone || '').trim();
-      const customerPhone = normalizePhoneDigits(customerPhoneRaw) || customerPhoneRaw;
+      const normalizedDigits = normalizePhoneDigits(customerPhoneRaw);
+      const customerPhone = normalizedDigits || customerPhoneRaw;
       const customerEmail = String(body.customerEmail || '').trim().toLowerCase();
-      const customerAddress = String(body.address || '').trim() || 'Walk-in Shop Counter';
+      const customerAddress =
+        String(body.address ?? body.customerAddress ?? '').trim() || 'Walk-in Shop Counter';
       const customerDistrict = String(body.district || 'Chattogram').trim();
       const customerArea = String(body.area || 'Shop Counter').trim();
-      const sourceChannel = String(body.sourceChannel || 'walk_in').trim();
+      const sourceChannel = ['walk_in', 'phone', 'whatsapp'].includes(String(body.sourceChannel || ''))
+        ? String(body.sourceChannel)
+        : 'walk_in';
       const paymentMethod = String(body.paymentMethod || 'cash').trim().toLowerCase();
       const advancePaidInput = Math.max(0, Number(body.advancePaid) || 0);
       const deliveryCharge = Math.max(0, Number(body.deliveryCharge) || 0);
       const discountAmount = Math.max(0, Number(body.discountAmount) || 0);
-      const notes = String(body.notes || '').trim().slice(0, 800);
+      const notes = String(body.notes ?? body.tailorNotes ?? '').trim().slice(0, 800);
 
       if (customerName.length < 2) {
         return res.status(400).json({ error: 'Customer name is required (at least 2 characters).' });
       }
-      if (!customerPhone || customerPhone.replace(/\D/g, '').length < 10) {
+      const phoneOnlyDigits = customerPhone.replace(/\D/g, '');
+      const isValidBdMobile = /^(?:88)?01[3-9]\d{8}$/.test(phoneOnlyDigits);
+      if (!phoneOnlyDigits || phoneOnlyDigits.length < 10 || phoneOnlyDigits.length > 15 || (phoneOnlyDigits.startsWith('01') && !isValidBdMobile)) {
         return res.status(400).json({ error: 'A valid customer phone number is required.' });
       }
 
@@ -110,6 +117,11 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             const variant =
               variants.find((v: any) => v.id === reqItem.variantId && v.product_id === product.id) ||
               variants.find((v: any) => v.product_id === product.id && v.is_active !== false);
+
+            if (variant && typeof variant.stock_quantity === 'number' && variant.stock_quantity < qty) {
+              validationError = `Insufficient stock for ${product.name_en} (${variant.size || 'Standard'}): only ${variant.stock_quantity} left.`;
+              return;
+            }
 
             const baseUnit = Number(product.sale_price ?? product.base_price ?? 0);
             const variantAdj = Number(variant?.price_adjustment ?? 0);
@@ -156,12 +168,15 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             customer_name: customerName,
             customer_phone: customerPhone,
             customer_email: customerEmail || undefined,
+            delivery_address: customerAddress,
             shipping_address: {
               full_name: customerName,
               phone: customerPhone,
               district: customerDistrict,
+              division: customerDistrict,
               area: customerArea,
               street: customerAddress,
+              streetAddress: customerAddress,
             },
             items: builtItems,
             subtotal,
@@ -215,13 +230,28 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
       }
 
       // BESPOKE CUSTOM TAILORING MANUAL ORDER
-      const garmentId = String(body.garmentId || '').trim();
-      const fabricSource = body.fabricSource === 'shop_fabric' ? 'shop_fabric' : 'own_fabric';
-      const fabricId = String(body.fabricId || '').trim();
-      const fabricGaz = Math.max(0.5, Number(body.fabricGaz) || 2.5);
+      const garmentId = String(body.garmentId || body.garment?.id || '').trim();
+      const fabricSource =
+        body.fabricSource === 'shop_fabric' || body.orderType === 'fabric_and_tailoring'
+          ? 'shop_fabric'
+          : 'own_fabric';
+      const fabricId = String(body.fabricId || body.fabricDetails?.selectedShopFabricId || '').trim();
+      const fabricGaz = Math.max(
+        0.5,
+        Math.min(50, Number(body.fabricGaz ?? body.fabricDetails?.lengthGaz) || 2.5)
+      );
+      const fabricColorName = String(body.fabricColor || body.fabricDetails?.colorName || '').trim().slice(0, 120);
+      const fabricCustomNote = String(body.fabricNote || body.fabricDetails?.fabricType || '').trim().slice(0, 160);
       const urgency = ['standard', 'express', 'urgent'].includes(body.urgency) ? body.urgency : 'standard';
       const assignedTailor = String(body.assignedTailor || '').trim();
-      const measurements = body.measurements && typeof body.measurements === 'object' ? body.measurements : {};
+      const rawMeasurements = body.measurements && typeof body.measurements === 'object' ? body.measurements : {};
+      const measurements: Record<string, number> = {};
+      for (const [k, v] of Object.entries(rawMeasurements)) {
+        const num = Number(v);
+        if (k && Number.isFinite(num) && num > 0 && num < 500) {
+          measurements[String(k).trim().slice(0, 40)] = num;
+        }
+      }
 
       let createdOrder: any = null;
       let errMsg = '';
@@ -243,15 +273,27 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             errMsg = 'Please select a shop fabric when using Shop Fabric mode.';
             return;
           }
-          fabricCost = Math.round((Number(fabricObj.pricePerGaz) || 0) * fabricGaz);
+          if (typeof fabricObj.stockGaz === 'number' && fabricObj.stockGaz < fabricGaz) {
+            errMsg = `Insufficient fabric stock for ${fabricObj.nameEn}: only ${fabricObj.stockGaz} gaz left.`;
+            return;
+          }
+          const customFabricCharge =
+            body.fabricCharge !== undefined && Number.isFinite(Number(body.fabricCharge)) && Number(body.fabricCharge) >= 0
+              ? Number(body.fabricCharge)
+              : null;
+          fabricCost =
+            customFabricCharge !== null && customFabricCharge > 0
+              ? Math.round(customFabricCharge)
+              : Math.round((Number(fabricObj.pricePerGaz) || 0) * fabricGaz);
           if (typeof fabricObj.stockGaz === 'number') {
             fabricObj.stockGaz = Math.max(0, Number((fabricObj.stockGaz - fabricGaz).toFixed(2)));
           }
         }
 
+        const rawStitchPrice = body.customStitchingPrice ?? body.tailoringCharge;
         const stitchingBase =
-          body.customStitchingPrice !== undefined && Number.isFinite(Number(body.customStitchingPrice))
-            ? Math.max(0, Number(body.customStitchingPrice))
+          rawStitchPrice !== undefined && Number.isFinite(Number(rawStitchPrice))
+            ? Math.max(0, Number(rawStitchPrice))
             : Number(garment.basePrice) || 0;
 
         const expressFlat = Number(settings.expressFee ?? 250);
@@ -294,14 +336,23 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
             ? 'pickup_scheduled'
             : 'fabric_received_at_shop';
 
+        // Link to existing customer userId if phone matches a registered customer
+        const matchedUser = (data.users || []).find(
+          (u: any) =>
+            u.role === 'customer' &&
+            normalizedDigits &&
+            normalizePhoneDigits(u.phone) === normalizedDigits
+        );
+
         const order: any = {
           id: generateId('ord'),
           orderNumber,
+          userId: matchedUser?.id || undefined,
           orderType: fabricSource === 'shop_fabric' ? 'fabric_and_tailoring' : 'custom_own_fabric',
           sourceChannel,
           customerName,
           customerPhone,
-          customerEmail: customerEmail || undefined,
+          customerEmail: customerEmail || matchedUser?.email || undefined,
           garment: {
             id: garment.id,
             nameEn: garment.nameEn,
@@ -312,8 +363,12 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
           },
           fabricDetails: {
             fabricSource,
+            fabricType: fabricObj ? fabricObj.nameEn : fabricCustomNote || 'Customer Own Fabric',
+            colorName: fabricColorName || fabricObj?.colorName || '',
+            lengthGaz: fabricGaz,
             ...(fabricObj
               ? {
+                  selectedShopFabricId: fabricObj.id,
                   fabricId: fabricObj.id,
                   fabricNameEn: fabricObj.nameEn,
                   fabricNameBn: fabricObj.nameBn,
@@ -321,12 +376,13 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
                   gaz: fabricGaz,
                   fabricCost,
                 }
-              : { note: String(body.fabricNote || 'Customer own fabric at shop').trim() }),
+              : { note: fabricCustomNote || 'Customer own fabric at shop' }),
           },
           measurements,
           measurementMethod: 'custom_manual',
           urgency,
           urgencyFee,
+          deliverySpeedFee: urgencyFee,
           stitchingCharge: stitchingBase,
           fabricCost,
           deliveryCharge,
@@ -340,18 +396,24 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
           paymentMethod,
           paymentStatus,
           pickupAddress: {
+            fullName: customerName,
             name: customerName,
             phone: customerPhone,
             street: customerAddress,
+            streetAddress: customerAddress,
             area: customerArea,
             district: customerDistrict,
+            division: customerDistrict,
           },
           deliveryAddress: {
+            fullName: customerName,
             name: customerName,
             phone: customerPhone,
             street: customerAddress,
+            streetAddress: customerAddress,
             area: customerArea,
             district: customerDistrict,
+            division: customerDistrict,
           },
           assignedTailor: assignedTailor || undefined,
           masterTailorName: assignedTailor || undefined,
@@ -375,17 +437,19 @@ export function registerAdminOperationsRoutes(adminRouter: Router) {
         data.orders.unshift(order);
         createdOrder = order;
 
-        // Save customer measurements to vault if requested
+        // Save customer measurements to vault using canonical SavedMeasurementProfile schema
         if (body.saveMeasurementsToVault && Object.keys(measurements).length > 0) {
           if (!Array.isArray(data.savedMeasurements)) data.savedMeasurements = [];
           data.savedMeasurements.unshift({
             id: generateId('meas'),
+            userId: matchedUser?.id || undefined,
             profileName: `${customerName} - ${garment.nameEn}`,
-            customerName,
-            customerPhone,
-            garmentType: garment.nameEn,
-            gender: garment.category || 'men',
-            fit: body.fitPreference || 'regular',
+            personName: customerName,
+            phone: customerPhone,
+            garmentId: garment.id,
+            garmentName: garment.nameEn,
+            gender: garment.gender || garment.category || 'men',
+            fitPreference: body.fitPreference || 'regular',
             measurements,
             notes,
             createdAt: nowIso,

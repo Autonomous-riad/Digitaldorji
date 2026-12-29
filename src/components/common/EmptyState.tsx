@@ -1,5 +1,6 @@
 import React from 'react';
 import { LucideIcon } from 'lucide-react';
+import { useTailor } from '../../context/TailorContext';
 
 interface EmptyStateProps {
   icon: LucideIcon;
@@ -24,6 +25,8 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   onAction,
   className = '',
 }) => {
+  const { t } = useTailor();
+
   return (
     <div
       className={`text-center py-12 px-4 rounded-2xl bg-cream-50 border border-cream-300 shadow-sm max-w-md mx-auto my-6 ${className}`}
@@ -32,13 +35,10 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         <Icon className="w-8 h-8 stroke-[1.5]" />
       </div>
       <h3 className="font-bold text-lg text-purple-950">
-        {titleBn} <span className="text-purple-950/70 font-normal text-sm">/ {titleEn}</span>
+        {t(titleEn, titleBn)}
       </h3>
       <p className="text-purple-950/80 text-sm mt-1.5 leading-relaxed">
-        {descriptionBn}
-      </p>
-      <p className="text-purple-950/60 text-xs mt-0.5 font-light">
-        {descriptionEn}
+        {t(descriptionEn, descriptionBn)}
       </p>
 
       {(actionText && (onAction || actionHref)) && (

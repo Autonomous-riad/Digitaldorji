@@ -50,7 +50,6 @@ const FEE_AND_DAY_FIELDS = [
   'urgentDays',
   'expressFee',
   'urgentFee',
-  'measurementFee',
   'expressMarkupPercent',
   'alterationWindowDays',
   'freePickupMinAmount',
@@ -60,13 +59,27 @@ const FEE_AND_DAY_FIELDS = [
 ] as const;
 
 type ZoneSettingsTab = 'local_zones' | 'fees' | 'availability' | 'cod';
+const VALID_ZONE_SUB_TABS: readonly ZoneSettingsTab[] = ['local_zones', 'fees', 'availability', 'cod'];
+
+function readInitialZoneSubTab(): ZoneSettingsTab {
+  if (typeof window === 'undefined') return 'local_zones';
+  try {
+    const param = new URLSearchParams(window.location.search).get('zoneTab') as ZoneSettingsTab | null;
+    if (param && VALID_ZONE_SUB_TABS.includes(param)) return param;
+  } catch {
+    // Ignore malformed query
+  }
+  return 'local_zones';
+}
 
 interface AdminLocationsZonesSettingsProps {
   onSettingsSaved?: (savedSettings: any) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsProps> = ({
   onSettingsSaved,
+  onDirtyChange,
 }) => {
   const { user } = useAuth();
   const { lang, t, updateShopSettingsState } = useTailor();
@@ -82,10 +95,24 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  // Unified 4-tab switcher & collapsible Add Zone form
-  const [activeSubTab, setActiveSubTab] = useState<ZoneSettingsTab>('local_zones');
+  // Unified 4-tab switcher (URL-synced) & collapsible forms
+  const [activeSubTab, setActiveSubTab] = useState<ZoneSettingsTab>(() => readInitialZoneSubTab());
   const [addZoneOpen, setAddZoneOpen] = useState(false);
   const [pendingDeleteZone, setPendingDeleteZone] = useState<FreePickupZone | null>(null);
+  const [confirmRestoreDefaults, setConfirmRestoreDefaults] = useState(false);
+  const [manualCoordsOpen, setManualCoordsOpen] = useState(false);
+  const [addressSyncedFromMap, setAddressSyncedFromMap] = useState(false);
+
+  const handleSwitchSubTab = (tab: ZoneSettingsTab) => {
+    setActiveSubTab(tab);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('zoneTab', tab);
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // Ignore history errors in restricted frames
+    }
+  };
 
   // Interactive coverage preview selection & inline editor state
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
@@ -108,6 +135,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     try {
       return JSON.stringify({
         shopArea: raw.shopArea ?? '',
+        address: raw.address ?? '',
         shopLat: raw.shopLat ?? DEFAULT_SHOP_LAT,
         shopLng: raw.shopLng ?? DEFAULT_SHOP_LNG,
         pickupServiceRadiusKm: raw.pickupServiceRadiusKm ?? 3.0,
@@ -116,8 +144,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
         expressDays: raw.expressDays ?? 2,
         urgentDays: raw.urgentDays ?? 1,
         expressFee: raw.expressFee ?? 250,
-        urgentFee: raw.urgentFee ?? 400,
-        measurementFee: raw.measurementFee ?? 100,
+        urgentFee: raw.urgentFee ?? 500,
         expressMarkupPercent: raw.expressMarkupPercent ?? 30,
         alterationEnabled: raw.alterationEnabled !== false,
         alterationWindowDays: raw.alterationWindowDays ?? 7,
@@ -190,6 +217,16 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     if (!settings || !savedSnapshot) return false;
     return buildSnapshotKey(settings) !== savedSnapshot;
   }, [settings, savedSnapshot]);
+
+  useEffect(() => {
+    onDirtyChange?.(hasUnsavedChanges);
+  }, [hasUnsavedChanges, onDirtyChange]);
+
+  useEffect(() => {
+    return () => {
+      onDirtyChange?.(false);
+    };
+  }, [onDirtyChange]);
 
   const shopLat =
     typeof settings?.shopLat === 'number' && Number.isFinite(settings.shopLat)
@@ -317,6 +354,9 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     const normalized = normalizeSettingsBeforeSave(raw);
     return {
       shopArea: normalized.shopArea,
+      ...(addressSyncedFromMap && typeof normalized.address === 'string' && normalized.address.trim()
+        ? { address: normalized.address.trim() }
+        : {}),
       shopLat: normalized.shopLat,
       shopLng: normalized.shopLng,
       pickupServiceRadiusKm: normalized.pickupServiceRadiusKm,
@@ -326,7 +366,6 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
       urgentDays: normalized.urgentDays,
       expressFee: normalized.expressFee,
       urgentFee: normalized.urgentFee,
-      measurementFee: normalized.measurementFee,
       expressMarkupPercent: normalized.expressMarkupPercent,
       alterationEnabled: normalized.alterationEnabled,
       alterationWindowDays: normalized.alterationWindowDays,
@@ -349,10 +388,64 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     };
   };
 
+  const validateZonesList = (zones: FreePickupZone[]): string | null => {
+    const seen = new Set<string>();
+    for (const z of zones) {
+      const en = String(z.nameEn || '').trim();
+      const bn = String(z.nameBn || '').trim();
+      if (!en && !bn) {
+        return t('Every zone must have a name.', 'প্রতিটি জোনের একটি নাম থাকা আবশ্যক।');
+      }
+      const distKey = String(z.districtId || 'chattogram').trim().toLowerCase();
+      const enKey = `${distKey}::en::${(en || bn).toLowerCase()}`;
+      const bnKey = `${distKey}::bn::${(bn || en).toLowerCase()}`;
+      if (seen.has(enKey) || seen.has(bnKey)) {
+        return t(
+          `Duplicate zone name "${en || bn}" found in the same district.`,
+          `একই জেলায় "${bn || en}" নামের জোন একাধিকবার রয়েছে।`
+        );
+      }
+      seen.add(enKey);
+      seen.add(bnKey);
+
+      const hasLat = z.lat !== undefined && z.lat !== null && String(z.lat).trim() !== '';
+      const hasLng = z.lng !== undefined && z.lng !== null && String(z.lng).trim() !== '';
+      if (hasLat !== hasLng) {
+        return t(
+          `Zone "${en || bn}" needs both latitude and longitude together.`,
+          `"${bn || en}" জোনে অক্ষাংশ ও দ্রাঘিমাংশ একসাথে দিতে হবে।`
+        );
+      }
+      if (hasLat && hasLng) {
+        const latNum = Number(z.lat);
+        const lngNum = Number(z.lng);
+        if (
+          !Number.isFinite(latNum) ||
+          !Number.isFinite(lngNum) ||
+          latNum < -90 ||
+          latNum > 90 ||
+          lngNum < -180 ||
+          lngNum > 180
+        ) {
+          return t(
+            `Zone "${en || bn}" has invalid GPS coordinates.`,
+            `"${bn || en}" জোনের অক্ষাংশ বা দ্রাঘিমাংশ সঠিক সীমায় নেই।`
+          );
+        }
+      }
+    }
+    return null;
+  };
+
   const handleSave = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!canEdit) return;
     const scopedPayload = buildScopedSavePayload(settings);
+    const zoneValidationError = validateZonesList(scopedPayload.freePickupZones || []);
+    if (zoneValidationError) {
+      toast.error(zoneValidationError);
+      return;
+    }
     setSaving(true);
     setSavedSuccess(false);
     try {
@@ -361,14 +454,15 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
       setSettings(saved);
       setSavedSettingsObj(saved);
       setSavedSnapshot(buildSnapshotKey(saved));
+      setAddressSyncedFromMap(false);
       updateShopSettingsState(saved);
       onSettingsSaved?.(saved);
       setSavedSuccess(true);
       toast.success(t('Locations, zones & delivery fees saved live.', 'লোকেশন, জোন ও ডেলিভারি চার্জ সংরক্ষিত হয়েছে।'));
       setTimeout(() => setSavedSuccess(false), 4000);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to save location & fee settings:', err);
-      toast.error(t('Failed to save location settings.', 'লোকেশন সেটিংস সংরক্ষণ করা যায়নি।'));
+      toast.error(err?.message || t('Failed to save location settings.', 'লোকেশন সেটিংস সংরক্ষণ করা যায়নি।'));
     } finally {
       setSaving(false);
     }
@@ -378,6 +472,8 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     if (!savedSettingsObj) return;
     setSettings(savedSettingsObj);
     setEditingZoneId(null);
+    setConfirmRestoreDefaults(false);
+    setAddressSyncedFromMap(false);
     toast.info(t('Unsaved changes discarded.', 'অসংরক্ষিত পরিবর্তন বাতিল করা হয়েছে।'));
   };
 
@@ -428,6 +524,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     if (!canEdit) return;
     setZoneError('');
     setEditingZoneId(null);
+    setConfirmRestoreDefaults(false);
     setSettings((prev: any) => ({ ...prev, freePickupZones: DEFAULT_FREE_PICKUP_ZONES }));
     setSelectedZoneId(DEFAULT_FREE_PICKUP_ZONES[0]?.id || null);
     toast.info(
@@ -454,8 +551,65 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     }
     const finalEn = cleanEn || cleanBn;
     const finalBn = cleanBn || cleanEn;
-    const parsedLat = newZoneLat.trim() !== '' && Number.isFinite(Number(newZoneLat)) ? Number(newZoneLat) : undefined;
-    const parsedLng = newZoneLng.trim() !== '' && Number.isFinite(Number(newZoneLng)) ? Number(newZoneLng) : undefined;
+
+    // Duplicate name check within the same district
+    const duplicate = currentFreeZones.some((z) => {
+      if ((z.districtId || 'chattogram').toLowerCase() !== newZoneDistrictId.toLowerCase()) {
+        return false;
+      }
+      return (
+        String(z.nameEn || '').trim().toLowerCase() === finalEn.toLowerCase() ||
+        String(z.nameBn || '').trim().toLowerCase() === finalBn.toLowerCase()
+      );
+    });
+    if (duplicate) {
+      setZoneError(
+        t(
+          `"${finalEn}" already exists in this district.`,
+          `এই জেলায় "${finalBn}" জোনটি ইতিমধ্যেই যুক্ত আছে।`
+        )
+      );
+      return;
+    }
+
+    // Strict paired & range-checked coordinates
+    const hasLatText = newZoneLat.trim() !== '';
+    const hasLngText = newZoneLng.trim() !== '';
+    if (hasLatText !== hasLngText) {
+      setZoneError(
+        t(
+          'Please enter both Latitude and Longitude, or leave both blank.',
+          'অক্ষাংশ ও দ্রাঘিমাংশ একসাথে দিন অথবা দুটোই খালি রাখুন।'
+        )
+      );
+      return;
+    }
+
+    let parsedLat: number | undefined = undefined;
+    let parsedLng: number | undefined = undefined;
+    if (hasLatText && hasLngText) {
+      const latNum = Number(newZoneLat.trim());
+      const lngNum = Number(newZoneLng.trim());
+      if (
+        !Number.isFinite(latNum) ||
+        !Number.isFinite(lngNum) ||
+        latNum < -90 ||
+        latNum > 90 ||
+        lngNum < -180 ||
+        lngNum > 180
+      ) {
+        setZoneError(
+          t(
+            'Enter valid coordinates (Latitude -90 to 90, Longitude -180 to 180).',
+            'সঠিক অক্ষাংশ (-৯০ থেকে ৯০) ও দ্রাঘিমাংশ (-১৮০ থেকে ১৮০) দিন।'
+          )
+        );
+        return;
+      }
+      parsedLat = Number(latNum.toFixed(6));
+      parsedLng = Number(lngNum.toFixed(6));
+    }
+
     const computedDist =
       parsedLat !== undefined && parsedLng !== undefined
         ? calculateHaversineDistanceKm(shopLat, shopLng, parsedLat, parsedLng)
@@ -504,6 +658,9 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
 
   const handleAdminMapStoreMove = (sel: StoreFreeZoneSelection) => {
     if (!canEdit) return;
+    if (sel.source === 'place_autocomplete' && sel.formattedAddress) {
+      setAddressSyncedFromMap(true);
+    }
     setSettings((prev: any) => {
       if (!prev) return prev;
       return {
@@ -530,6 +687,18 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
     }
   };
 
+  const effectiveLocalDeliveryFee = Math.max(0, Number(settings?.localPickupFee) || 0);
+
+  const getZoneEffectiveFee = (zone: FreePickupZone) => {
+    const hasCustom =
+      zone.customFee !== undefined &&
+      zone.customFee !== null &&
+      String(zone.customFee) !== '' &&
+      Number.isFinite(Number(zone.customFee));
+    const fee = hasCustom ? Math.max(0, Number(zone.customFee)) : effectiveLocalDeliveryFee;
+    return { fee, hasCustom };
+  };
+
   const selectedNode = useMemo(() => {
     const zone = currentFreeZones.find((z) => z.id === selectedZoneId) || currentFreeZones[0];
     if (!zone) return null;
@@ -539,13 +708,16 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
         : typeof zone.approxDistanceKm === 'number'
         ? zone.approxDistanceKm
         : 1.5;
+    const { fee: effectiveFee, hasCustom } = getZoneEffectiveFee(zone);
     return {
       zone,
       distKm,
       withinRadius: distKm <= serviceRadiusKm,
-      isFree: zone.enabled !== false && (zone.customFee === undefined || Number(zone.customFee) === 0),
+      effectiveFee,
+      hasCustom,
+      isFree: zone.enabled !== false && effectiveFee === 0,
     };
-  }, [currentFreeZones, selectedZoneId, shopLat, shopLng, serviceRadiusKm]);
+  }, [currentFreeZones, selectedZoneId, shopLat, shopLng, serviceRadiusKm, effectiveLocalDeliveryFee]);
 
   if (loading || !settings) {
     return (
@@ -561,10 +733,10 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
   const showCod = activeSubTab === 'cod';
 
   const freeZoneCount = currentFreeZones.filter(
-    (z) => z.enabled !== false && (!z.customFee || Number(z.customFee) === 0)
+    (z) => z.enabled !== false && getZoneEffectiveFee(z).fee === 0
   ).length;
   const customFeeZoneCount = currentFreeZones.filter(
-    (z) => z.enabled !== false && Number(z.customFee) > 0
+    (z) => z.enabled !== false && getZoneEffectiveFee(z).hasCustom
   ).length;
   const codEnabledDistrictCount = resolveEffectiveCodAllowedDistricts(settings?.codAllowedDistricts).length;
   const effectiveAreaCfg = resolveEffectiveAreaAvailabilityConfig(settings);
@@ -579,16 +751,16 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
       hintBn: 'আপনার ওয়ার্কশপের পিন, ফ্রি স্যাম্পল পিকআপ সীমা এবং লোকাল ডেলিভারি জোন এখান থেকে নির্ধারণ করুন।',
     },
     fees: {
-      hintEn: 'Control 3-tier delivery charges (applied to both Tailoring and Ready-Made) plus custom stitching turnaround and Express fees.',
-      hintBn: '৩-স্তরের ডেলিভারি চার্জ (সেলাই ও রেডিমেড উভয়ের জন্য) এবং কাস্টম সেলাইয়ের সময় ও এক্সপ্রেস চার্জ নির্ধারণ করুন।',
+      hintEn: 'Control 3-tier delivery charges (applied to both Tailoring and Ready-Made) plus custom stitching turnaround and Express/Urgent fees.',
+      hintBn: '৩-স্তরের ডেলিভারি চার্জ (সেলাই ও রেডিমেড উভয়ের জন্য) এবং কাস্টম সেলাইয়ের সময় ও এক্সপ্রেস/আর্জেন্ট চার্জ নির্ধারণ করুন।',
     },
     availability: {
       hintEn: 'Turn off any of the 64 districts, specific thanas, or local zones to completely block checkout and map pinning there.',
       hintBn: '৬৪ জেলা, নির্দিষ্ট থানা বা লোকাল জোন বন্ধ করলে সেসব এলাকায় কোনো অর্ডার বা ম্যাপ পিন করা যাবে না।',
     },
     cod: {
-      hintEn: 'Choose advance payment rules for shop-fabric orders and decide which districts allow Cash on Delivery (COD).',
-      hintBn: 'দোকানের কাপড়ে অগ্রিম পেমেন্টের নিয়ম এবং কোন কোন জেলায় ক্যাশ অন ডেলিভারি (COD) চালু থাকবে তা নির্ধারণ করুন।',
+      hintEn: 'Choose advance payment rules for orders and decide which districts allow Cash on Delivery (COD).',
+      hintBn: 'অর্ডারের অগ্রিম পেমেন্টের নিয়ম এবং কোন কোন জেলায় ক্যাশ অন ডেলিভারি (COD) চালু থাকবে তা নির্ধারণ করুন।',
     },
   };
 
@@ -606,40 +778,40 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
         </div>
       )}
 
-      {/* Clean 4-Tab Sub-Navigation (Desktop & Mobile) */}
+      {/* Clean Mobile-First 4-Tab Sub-Navigation (Zero-pill, URL-synced) */}
       <div className="bg-[#FCFBF8] p-2 rounded-2xl border border-[#DCE0E6] space-y-2.5">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5 text-xs">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
           {[
             {
               id: 'local_zones' as const,
               icon: Compass,
               label: t('Local Zones & Map', 'লোকাল জোন ও ম্যাপ'),
-              badge: fmtNum(currentFreeZones.length),
-              badgeTone: 'neutral' as const,
+              meta: t(`${currentFreeZones.length} zones`, `${fmtNum(currentFreeZones.length)}টি জোন`),
+              metaTone: 'neutral' as const,
             },
             {
               id: 'fees' as const,
               icon: Clock,
-              label: t('Delivery Fees & Times', 'ডেলিভারি চার্জ ও সময়'),
-              badge: `৳${fmtNum(settings.localPickupFee ?? 0)} / ৳${fmtNum(settings.chattogramCityDeliveryFee ?? 60)} / ৳${fmtNum(settings.nationwideCourierFee ?? 130)}`,
-              badgeTone: 'neutral' as const,
+              label: t('Delivery Fees & Times', 'চার্জ ও সময়'),
+              meta: `৳${fmtNum(settings.localPickupFee ?? 0)} · ৳${fmtNum(settings.chattogramCityDeliveryFee ?? 60)} · ৳${fmtNum(settings.nationwideCourierFee ?? 130)}`,
+              metaTone: 'neutral' as const,
             },
             {
               id: 'availability' as const,
               icon: Ban,
               label: t('Blocked Areas', 'বন্ধ এলাকা'),
-              badge:
+              meta:
                 disabledAreasTotalCount > 0
-                  ? `${fmtNum(disabledAreasTotalCount)} ${t('off', 'বন্ধ')}`
+                  ? `${fmtNum(disabledAreasTotalCount)} ${t('blocked', 'টি বন্ধ')}`
                   : t('All open', 'সব চালু'),
-              badgeTone: disabledAreasTotalCount > 0 ? ('danger' as const) : ('success' as const),
+              metaTone: disabledAreasTotalCount > 0 ? ('danger' as const) : ('success' as const),
             },
             {
               id: 'cod' as const,
               icon: CreditCard,
-              label: t('Advance & COD Rules', 'অগ্রিম ও COD নিয়ম'),
-              badge: `${fmtNum(codEnabledDistrictCount)}/${fmtNum(64)}`,
-              badgeTone: 'neutral' as const,
+              label: t('Advance & COD', 'অগ্রিম ও COD'),
+              meta: t(`${codEnabledDistrictCount}/64 COD`, `${fmtNum(codEnabledDistrictCount)}/${fmtNum(64)} চালু`),
+              metaTone: 'neutral' as const,
             },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -648,29 +820,29 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveSubTab(tab.id)}
-                className={`min-h-[48px] px-3 py-2 rounded-xl font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors text-left ${
+                onClick={() => handleSwitchSubTab(tab.id)}
+                className={`min-h-[54px] px-3 py-2 rounded-xl flex flex-col justify-center gap-0.5 cursor-pointer transition-colors text-left ${
                   isActive
                     ? 'bg-[#1E293B] text-[#FCFBF8]'
                     : 'bg-[#F6F4EF] text-[#334155] hover:bg-[#EFECE6] hover:text-[#0F172A]'
                 }`}
               >
-                <span className="flex items-center gap-2 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
+                <span className="flex items-center gap-1.5 text-xs font-bold min-w-0">
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">{tab.label}</span>
                 </span>
                 <span
-                  className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tabular-nums shrink-0 ${
+                  className={`text-[11px] font-mono tabular-nums truncate pl-5 ${
                     isActive
-                      ? 'bg-[#FCFBF8]/15 text-[#FCFBF8]'
-                      : tab.badgeTone === 'danger'
-                      ? 'bg-rose-100 text-rose-800'
-                      : tab.badgeTone === 'success'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-[#E5E2DC] text-[#334155]'
+                      ? 'text-[#CBD5E1]'
+                      : tab.metaTone === 'danger'
+                      ? 'text-rose-700 font-semibold'
+                      : tab.metaTone === 'success'
+                      ? 'text-emerald-700 font-semibold'
+                      : 'text-[#64748B]'
                   }`}
                 >
-                  {tab.badge}
+                  {tab.meta}
                 </span>
               </button>
             );
@@ -708,10 +880,10 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                 <span>{t('Saved Live', 'সংরক্ষিত হয়েছে')}</span>
               </span>
             )}
-            {canEdit && (
+            {canEdit && !confirmRestoreDefaults && (
               <button
                 type="button"
-                onClick={handleRestoreDefaultZones}
+                onClick={() => setConfirmRestoreDefaults(true)}
                 className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#EFECE6] hover:bg-[#E4E1DA] text-[#0F172A] text-xs font-semibold border border-[#C5CBD4] flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -720,6 +892,36 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
             )}
           </div>
         </div>
+
+        {canEdit && confirmRestoreDefaults && (
+          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+            <div className="flex items-start gap-2 text-amber-950 font-semibold">
+              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <span>
+                {t(
+                  'Replace your current local zones list with the default Oxygen zones? You can still Discard before saving.',
+                  'বর্তমান লোকাল জোন তালিকা বদলে অক্সিজেনের ডিফল্ট জোন বসাবেন? সংরক্ষণের আগে বাতিল করার সুযোগ থাকবে।'
+                )}
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleRestoreDefaultZones}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold cursor-pointer"
+              >
+                {t('Yes, Load Defaults', 'হ্যাঁ, ডিফল্ট লোড করুন')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmRestoreDefaults(false)}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#334155] text-xs font-semibold cursor-pointer"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* 2-Column Split: Live Google Maps Store & Radius Editor + Radius Slider & Zone Inspector */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -807,14 +1009,62 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                   />
                 </div>
                 <div className="flex flex-col justify-end">
-                  <span className="text-[11px] font-semibold text-emerald-950/80 block mb-1">
-                    {t('Store Pin Coordinates', 'স্টোর পিন কো-অর্ডিনেট')}
-                  </span>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <span className="text-[11px] font-semibold text-emerald-950/80">
+                      {t('Store Pin Coordinates', 'স্টোর পিন কো-অর্ডিনেট')}
+                    </span>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setManualCoordsOpen((v) => !v)}
+                        className="text-[11px] font-semibold text-emerald-900 underline cursor-pointer"
+                      >
+                        {manualCoordsOpen ? t('Hide', 'লুকান') : t('Edit', 'এডিট')}
+                      </button>
+                    )}
+                  </div>
                   <span className="min-h-[44px] flex items-center px-3 py-2 rounded-xl bg-[#FCFBF8] border border-emerald-200 text-[11px] font-mono text-[#334155] tabular-nums truncate">
                     {shopLat.toFixed(4)}, {shopLng.toFixed(4)}
                   </span>
                 </div>
               </div>
+
+              {canEdit && manualCoordsOpen && (
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-emerald-200/70 text-xs">
+                  <div>
+                    <label className="text-[11px] font-semibold text-[#334155] block mb-1">
+                      {t('Shop Latitude', 'দোকানের অক্ষাংশ')}
+                    </label>
+                    <NumericInput
+                      allowNegative
+                      step="0.0001"
+                      fallbackOnBlur={DEFAULT_SHOP_LAT}
+                      value={settings.shopLat ?? DEFAULT_SHOP_LAT}
+                      onValueChange={(val) => setSettings({ ...settings, shopLat: val })}
+                      className="w-full min-h-[44px] px-3 py-2 bg-[#FCFBF8] border border-emerald-300 rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold text-[#334155] block mb-1">
+                      {t('Shop Longitude', 'দোকানের দ্রাঘিমাংশ')}
+                    </label>
+                    <NumericInput
+                      allowNegative
+                      step="0.0001"
+                      fallbackOnBlur={DEFAULT_SHOP_LNG}
+                      value={settings.shopLng ?? DEFAULT_SHOP_LNG}
+                      onValueChange={(val) => setSettings({ ...settings, shopLng: val })}
+                      className="w-full min-h-[44px] px-3 py-2 bg-[#FCFBF8] border border-emerald-300 rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {addressSyncedFromMap && settings.address && (
+                <p className="text-[11px] text-emerald-900 bg-[#FCFBF8] border border-emerald-200 rounded-lg px-2.5 py-1.5 leading-relaxed">
+                  {t('Synced address from map pin:', 'ম্যাপ পিন থেকে সিঙ্ক করা ঠিকানা:')} {settings.address}
+                </p>
+              )}
             </div>
 
             {/* Summary KPI Strip */}
@@ -847,11 +1097,16 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                       {t('Selected Zone', 'নির্বাচিত জোন')} ·{' '}
                       {selectedNode.zone.enabled === false
                         ? t('Paused', 'বন্ধ')
-                        : selectedNode.isFree
+                        : selectedNode.effectiveFee === 0
                         ? t('৳0 Free Pickup & Delivery', '৳০ ফ্রি পিকআপ ও ডেলিভারি')
+                        : selectedNode.hasCustom
+                        ? t(
+                            `Custom Fee ৳${selectedNode.effectiveFee}`,
+                            `কাস্টম চার্জ ৳${fmtNum(selectedNode.effectiveFee)}`
+                          )
                         : t(
-                            `Custom Fee ৳${selectedNode.zone.customFee}`,
-                            `কাস্টম চার্জ ৳${fmtNum(selectedNode.zone.customFee ?? 0)}`
+                            `Local Tier ৳${selectedNode.effectiveFee}`,
+                            `লোকাল ফি ৳${fmtNum(selectedNode.effectiveFee)}`
                           )}
                     </div>
                     <h3 className="text-sm font-bold text-[#0F172A] mt-0.5 truncate">
@@ -867,7 +1122,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                       <button
                         type="button"
                         onClick={() => handleSelectZone(selectedNode.zone.id, true)}
-                        className="min-h-[40px] px-2.5 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <MapPin className="w-3.5 h-3.5" />
                         <span>{t('Locate', 'ম্যাপে')}</span>
@@ -878,9 +1133,9 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                         type="button"
                         onClick={() => {
                           setEditingZoneId(editingZoneId === selectedNode.zone.id ? null : selectedNode.zone.id);
-                          setActiveSubTab('local_zones');
+                          handleSwitchSubTab('local_zones');
                         }}
-                        className="min-h-[40px] px-3 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] border border-[#C5CBD4] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                         <span>{editingZoneId === selectedNode.zone.id ? t('Close', 'বন্ধ') : t('Edit', 'এডিট')}</span>
@@ -899,9 +1154,11 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                   </span>
                   <span>
                     {t('Fee:', 'চার্জ:')}{' '}
-                    {selectedNode.zone.customFee && Number(selectedNode.zone.customFee) > 0
-                      ? `৳${fmtNum(selectedNode.zone.customFee)}`
-                      : t('৳0 Free', '৳০ ফ্রি')}
+                    {selectedNode.effectiveFee === 0
+                      ? t('৳0 Free', '৳০ ফ্রি')
+                      : selectedNode.hasCustom
+                      ? `৳${fmtNum(selectedNode.effectiveFee)} (${t('Custom', 'কাস্টম')})`
+                      : `৳${fmtNum(selectedNode.effectiveFee)} (${t('Local', 'লোকাল')})`}
                   </span>
                 </div>
               </div>
@@ -1113,7 +1370,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
             const thanaObj = getThanasForDistrict(zone.districtId).find((th) => th.id === zone.thanaId);
             const isEditing = editingZoneId === zone.id;
             const isSelected = selectedZoneId === zone.id;
-            const zoneFee = Number(zone.customFee ?? 0);
+            const { fee: zoneFee, hasCustom } = getZoneEffectiveFee(zone);
 
             return (
               <div
@@ -1139,7 +1396,13 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                       {typeof zone.approxDistanceKm === 'number'
                         ? ` · ${fmtNum(zone.approxDistanceKm.toFixed(1))} ${t('km', 'কি.মি.')}`
                         : ''}
-                      {` · ${zoneFee === 0 ? t('৳0 Free', '৳০ ফ্রি') : `৳${fmtNum(zoneFee)}`}`}
+                      {` · ${
+                        zoneFee === 0
+                          ? t('৳0 Free', '৳০ ফ্রি')
+                          : hasCustom
+                          ? t(`Custom ৳${zoneFee}`, `কাস্টম ৳${fmtNum(zoneFee)}`)
+                          : t(`Local ৳${zoneFee}`, `লোকাল ৳${fmtNum(zoneFee)}`)
+                      }`}
                     </div>
                   </div>
 
@@ -1148,7 +1411,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                       <button
                         type="button"
                         onClick={() => setEditingZoneId(isEditing ? null : zone.id)}
-                        className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
+                        className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border cursor-pointer transition-colors ${
                           isEditing
                             ? 'bg-[#1E293B] text-[#FCFBF8] border-[#1E293B]'
                             : 'bg-[#FCFBF8] text-[#0F172A] border-[#C5CBD4] hover:bg-[#EFECE6]'
@@ -1159,7 +1422,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                       <button
                         type="button"
                         onClick={() => handleToggleZone(zone.id)}
-                        className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                        className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
                           zone.enabled !== false
                             ? 'bg-emerald-700 text-white border-emerald-700 hover:bg-emerald-800'
                             : 'bg-[#FCFBF8] text-[#475569] border-[#C5CBD4] hover:bg-[#EFECE6]'
@@ -1170,7 +1433,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                       <button
                         type="button"
                         onClick={() => setPendingDeleteZone(zone)}
-                        className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-rose-700 bg-[#FCFBF8] hover:bg-rose-50 border border-[#DCE0E6] hover:border-rose-200 cursor-pointer transition-colors"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-rose-700 bg-[#FCFBF8] hover:bg-rose-50 border border-[#DCE0E6] hover:border-rose-200 cursor-pointer transition-colors"
                         aria-label={t('Remove location', 'এলাকা মুছুন')}
                         title={t('Remove location', 'এলাকা মুছুন')}
                       >
@@ -1439,8 +1702,8 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-[#DCE0E6] text-xs">
-            <div className="sm:col-span-2">
+          <div className="space-y-3 pt-3 border-t border-[#DCE0E6] text-xs">
+            <div>
               <label className="block text-[#0F172A] font-semibold mb-1">
                 {t('Workshop Hub Area Label', 'ওয়ার্কশপ হাব এলাকার নাম')}
               </label>
@@ -1449,38 +1712,27 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                 disabled={!canEdit}
                 value={settings.shopArea || 'Oxygen, Chattogram'}
                 onChange={(e) => setSettings({ ...settings, shopArea: e.target.value })}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
               />
             </div>
 
-            <div>
-              <label className="block text-[#0F172A] font-semibold mb-1">
-                {t('Shop Latitude', 'দোকানের অক্ষাংশ (Latitude)')}
-              </label>
-              <NumericInput
-                allowNegative
-                step="0.0001"
-                disabled={!canEdit}
-                fallbackOnBlur={DEFAULT_SHOP_LAT}
-                value={settings.shopLat ?? DEFAULT_SHOP_LAT}
-                onValueChange={(val) => setSettings({ ...settings, shopLat: val })}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[#0F172A] font-semibold mb-1">
-                {t('Shop Longitude', 'দোকানের দ্রাঘিমাংশ (Longitude)')}
-              </label>
-              <NumericInput
-                allowNegative
-                step="0.0001"
-                disabled={!canEdit}
-                fallbackOnBlur={DEFAULT_SHOP_LNG}
-                value={settings.shopLng ?? DEFAULT_SHOP_LNG}
-                onValueChange={(val) => setSettings({ ...settings, shopLng: val })}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
+            <div className="p-3 rounded-xl bg-[#F6F4EF] border border-[#E5E2DC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <span className="text-[11px] font-semibold text-[#334155] block">
+                  {t('Synced Store Map Pin', 'সিঙ্ককৃত স্টোর ম্যাপ পিন')}
+                </span>
+                <span className="text-xs font-mono text-[#0F172A] tabular-nums">
+                  {shopLat.toFixed(4)}, {shopLng.toFixed(4)}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleSwitchSubTab('local_zones')}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>{t('Adjust Pin on Map', 'ম্যাপে পিন বদলান')}</span>
+              </button>
             </div>
           </div>
         </div>
@@ -1557,15 +1809,15 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <label className="block text-[#0F172A] font-semibold">
-                  {t('Express Flat Surcharge (৳)', 'এক্সপ্রেস ফিক্সড চার্জ (৳)')}
+                  {t('Express Flat Fee (৳)', 'এক্সপ্রেস ফিক্সড চার্জ (৳)')}
                 </label>
                 {isZeroSetting(settings.expressFee ?? 250) && (
                   <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Free (৳0)', 'ফ্রি (৳০)')}
+                    {t('Free', 'ফ্রি')}
                   </span>
                 )}
               </div>
@@ -1577,18 +1829,18 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                 value={settings.expressFee === '' ? '' : (settings.expressFee ?? 250)}
                 onChange={(e) => handleNumericDraftChange('expressFee', e.target.value)}
                 onBlur={() => handleNumericBlur('expressFee')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <label className="block text-[#0F172A] font-semibold">
-                  {t('Urgent Flat Surcharge (৳)', 'আর্জেন্ট ফিক্সড চার্জ (৳)')}
+                  {t('Urgent Flat Fee (৳)', 'আর্জেন্ট ফিক্সড চার্জ (৳)')}
                 </label>
-                {isZeroSetting(settings.urgentFee ?? 400) && (
+                {isZeroSetting(settings.urgentFee ?? 500) && (
                   <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Free (৳0)', 'ফ্রি (৳০)')}
+                    {t('Free', 'ফ্রি')}
                   </span>
                 )}
               </div>
@@ -1597,17 +1849,17 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                 min={0}
                 step={1}
                 disabled={!canEdit}
-                value={settings.urgentFee === '' ? '' : (settings.urgentFee ?? 400)}
+                value={settings.urgentFee === '' ? '' : (settings.urgentFee ?? 500)}
                 onChange={(e) => handleNumericDraftChange('urgentFee', e.target.value)}
                 onBlur={() => handleNumericBlur('urgentFee')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <label className="block text-[#0F172A] font-semibold">
-                  {t('Express Garment Markup (%)', 'এক্সপ্রেস শতকরা হার (%)')}
+                  {t('Express Markup (%)', 'এক্সপ্রেস শতকরা হার (%)')}
                 </label>
                 {isZeroSetting(settings.expressMarkupPercent ?? 30) && (
                   <span className="text-[11px] font-mono font-bold text-emerald-700">
@@ -1623,30 +1875,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                 value={settings.expressMarkupPercent === '' ? '' : (settings.expressMarkupPercent ?? 30)}
                 onChange={(e) => handleNumericDraftChange('expressMarkupPercent', e.target.value)}
                 onBlur={() => handleNumericBlur('expressMarkupPercent')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label className="block text-[#0F172A] font-semibold">
-                  {t('Home Measurement Visit Fee (৳)', 'বাসায় মাপ নেওয়ার ফি (৳)')}
-                </label>
-                {isZeroSetting(settings.measurementFee ?? 100) && (
-                  <span className="text-[11px] font-mono font-bold text-emerald-700">
-                    {t('Free (৳0)', 'ফ্রি (৳০)')}
-                  </span>
-                )}
-              </div>
-              <input
-                type="number"
-                min={0}
-                step={1}
-                disabled={!canEdit}
-                value={settings.measurementFee === '' ? '' : (settings.measurementFee ?? 100)}
-                onChange={(e) => handleNumericDraftChange('measurementFee', e.target.value)}
-                onBlur={() => handleNumericBlur('measurementFee')}
-                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+                className="w-full min-h-[44px] px-3 py-2 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
               />
             </div>
           </div>
@@ -1665,7 +1894,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                   )}
                 </p>
               </div>
-              <label className="inline-flex items-center gap-2 shrink-0 cursor-pointer">
+              <label className="inline-flex items-center gap-2 shrink-0 min-h-[44px] px-2 cursor-pointer">
                 <input
                   type="checkbox"
                   disabled={!canEdit}
@@ -1680,7 +1909,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                 </span>
               </label>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <label className="text-[#334155] font-semibold whitespace-nowrap">
                 {t('Guarantee Window (0–30 Days):', 'সময়সীমা (০–৩০ দিন):')}
               </label>
@@ -1693,7 +1922,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
                 value={settings.alterationWindowDays === '' ? '' : (settings.alterationWindowDays ?? 7)}
                 onChange={(e) => handleNumericDraftChange('alterationWindowDays', e.target.value)}
                 onBlur={() => handleNumericBlur('alterationWindowDays')}
-                className="w-24 min-h-[38px] px-3 py-1.5 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
+                className="w-24 min-h-[44px] px-3 py-2 bg-[#FCFBF8] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums focus:outline-none focus:border-[#1E293B] disabled:opacity-60"
               />
               <span className="text-[11px] text-[#64748B]">
                 {t('days after delivery', 'দিন (ডেলিভারির পর)')}
@@ -1701,24 +1930,39 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
             </div>
           </div>
 
-          {/* Live Express Formula Helper */}
-          <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1.5 text-xs">
-            <div className="font-bold text-[#0F172A]">
-              {t('How Express & Urgent fees calculate on a ৳1,000 garment:', '৳১,০০০ সেলাই পোশাকে এক্সপ্রেস ও আর্জেন্ট চার্জ যেমন হবে:')}
-            </div>
-            <div className="flex items-center justify-between text-[#334155] font-mono tabular-nums">
-              <span>{t(`Express (${settings.expressDays ?? 2}d · Flat + %)`, `এক্সপ্রেস (${fmtNum(settings.expressDays ?? 2)} দিন · ফিক্সড + %)`)}</span>
-              <span className="font-bold text-[#0F172A]">
-                +৳{fmtNum((Number(settings.expressFee) || 0) + Math.round(1000 * ((Number(settings.expressMarkupPercent) || 0) / 100)))}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-[#334155] font-mono tabular-nums">
-              <span>{t(`Urgent (${settings.urgentDays ?? 1}d · Urgent Flat + %)`, `আর্জেন্ট (${fmtNum(settings.urgentDays ?? 1)} দিন · আর্জেন্ট ফিক্সড + %)`)}</span>
-              <span className="font-bold text-[#0F172A]">
-                +৳{fmtNum((Number(settings.urgentFee) || (Number(settings.expressFee) || 0) * 2) + Math.round(1000 * ((Number(settings.expressMarkupPercent) || 0) / 100)))}
-              </span>
-            </div>
-          </div>
+          {/* Live Express & Urgent Formula Helper (100% synced with checkout & server, honoring ৳0) */}
+          {(() => {
+            const previewExpressFlat =
+              settings.expressFee !== '' && settings.expressFee !== undefined && Number.isFinite(Number(settings.expressFee))
+                ? Math.max(0, Number(settings.expressFee))
+                : 0;
+            const previewUrgentFlat =
+              settings.urgentFee !== '' && settings.urgentFee !== undefined && Number.isFinite(Number(settings.urgentFee))
+                ? Math.max(0, Number(settings.urgentFee))
+                : previewExpressFlat * 2;
+            const previewMarkup = Math.round(
+              1000 * ((Math.max(0, Number(settings.expressMarkupPercent) || 0)) / 100)
+            );
+            return (
+              <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1.5 text-xs">
+                <div className="font-bold text-[#0F172A]">
+                  {t('How Express & Urgent fees calculate on a ৳1,000 garment:', '৳১,০০০ সেলাই পোশাকে এক্সপ্রেস ও আর্জেন্ট চার্জ যেমন হবে:')}
+                </div>
+                <div className="flex items-center justify-between text-[#334155] font-mono tabular-nums">
+                  <span>{t(`Express (${settings.expressDays ?? 2}d · Flat + %)`, `এক্সপ্রেস (${fmtNum(settings.expressDays ?? 2)} দিন · ফিক্সড + %)`)}</span>
+                  <span className="font-bold text-[#0F172A]">
+                    +৳{fmtNum(previewExpressFlat + previewMarkup)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-[#334155] font-mono tabular-nums">
+                  <span>{t(`Urgent (${settings.urgentDays ?? 1}d · Urgent Flat + %)`, `আর্জেন্ট (${fmtNum(settings.urgentDays ?? 1)} দিন · আর্জেন্ট ফিক্সড + %)`)}</span>
+                  <span className="font-bold text-[#0F172A]">
+                    +৳{fmtNum(previewUrgentFlat + previewMarkup)}
+                  </span>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
       )}

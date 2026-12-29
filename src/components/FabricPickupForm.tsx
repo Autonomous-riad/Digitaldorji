@@ -1451,8 +1451,8 @@ export const FabricPickupForm: React.FC = () => {
                 `পিকআপ এরিয়ার বাইরে: আপনার পিকআপ পিন স্টোর থেকে ${toBengaliNumerals(pickupMapEval.distanceKm?.toFixed(2) || '0')} কি.মি. দূরে (সীমা: ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)। সবুজ এরিয়ার ভেতরে পিন করুন অথবা ওয়েবসাইটের কাপড় + সেলাই বেছে নিন।`
               )
             : t(
-                `Please pin your pickup location inside the green ${storeRadiusKm.toFixed(1)} km admin service area on the map first.`,
-                `অনুগ্রহ করে প্রথমে ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে আপনার পিকআপ অবস্থান পিন করুন।`
+                `Drop a pin inside our ${storeRadiusKm.toFixed(1)} km pickup area on the map so we can send the nearest master tailor or rider to you.`,
+                `আপনার কাছের মাস্টার দর্জি বা রাইডার পাঠাতে ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. পিকআপ এরিয়ার ভেতরে পিন দিন।`
               )
         );
         document.getElementById('stitch-pickup-box')?.scrollIntoView({
@@ -2312,8 +2312,8 @@ export const FabricPickupForm: React.FC = () => {
                 </h3>
                 <p className="text-xs text-[#5C6677] mt-1 tabular-nums">
                   {t(
-                    `Pin your cloth pickup spot inside our ${storeRadiusKm.toFixed(1)} km admin service area · Required`,
-                    `আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে কাপড় পিকআপের অবস্থান পিন করুন · আবশ্যক`
+                    `Drop a pin inside our ${storeRadiusKm.toFixed(1)} km pickup area so we can send the nearest master tailor or rider to you · Required`,
+                    `আপনার কাছের মাস্টার দর্জি বা রাইডার পাঠাতে ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. পিকআপ এরিয়ার ভেতরে পিন দিন · আবশ্যক`
                   )}
                 </p>
               </div>
@@ -2369,7 +2369,7 @@ export const FabricPickupForm: React.FC = () => {
               legendCircleLabelBn={`পিকআপ সার্ভিস এরিয়া (${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)`}
               emptyHintEn={`Tap the map or use GPS to pin your pickup spot inside our ${storeRadiusKm.toFixed(1)} km service area.`}
               emptyHintBn={`আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে পিন করতে ম্যাপে ট্যাপ করুন বা জিপিএস ব্যবহার করুন।`}
-              inZoneLabelEn="Inside Admin Pickup Area"
+              inZoneLabelEn="Inside Local Pickup Area"
               inZoneLabelBn="পিকআপ সার্ভিস এরিয়ার ভেতরে"
               inZoneFeeLabelEn={
                 configuredLocalFee === 0
@@ -2710,8 +2710,8 @@ export const FabricPickupForm: React.FC = () => {
                     </h3>
                     <p className="text-xs text-[#5C6677] mt-1 tabular-nums">
                       {t(
-                        `Pin your garment delivery spot inside our ${storeRadiusKm.toFixed(1)} km admin service area · Required`,
-                        `আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে ডেলিভারির অবস্থান পিন করুন · আবশ্যক`
+                        `Drop a pin inside our ${storeRadiusKm.toFixed(1)} km delivery area so we can deliver right to your door · Required`,
+                        `সরাসরি আপনার দরজায় ডেলিভারি পৌঁছে দিতে ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. ডেলিভারি এরিয়ার ভেতরে পিন দিন · আবশ্যক`
                       )}
                     </p>
                   </div>
@@ -2771,7 +2771,7 @@ export const FabricPickupForm: React.FC = () => {
                   legendCircleLabelBn={`ডেলিভারি সার্ভিস এরিয়া (${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি.)`}
                   emptyHintEn={`Tap the map or use GPS to pin your delivery spot inside our ${storeRadiusKm.toFixed(1)} km service area.`}
                   emptyHintBn={`আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে ডেলিভারি পিন করতে ম্যাপে ট্যাপ করুন বা জিপিএস ব্যবহার করুন।`}
-                  inZoneLabelEn="Inside Admin Delivery Area"
+                  inZoneLabelEn="Inside Local Delivery Area"
                   inZoneLabelBn="ডেলিভারি সার্ভিস এরিয়ার ভেতরে"
                   inZoneFeeLabelEn={
                     deliveryCharge === 0
@@ -2783,7 +2783,7 @@ export const FabricPickupForm: React.FC = () => {
                       ? '৳০ ফ্রি'
                       : `লোকাল ডেলিভারি ${formatBDT(deliveryCharge, { useBanglaNumerals: true })}`
                   }
-                  outOfZoneMessageEn={`Stitch-only rider delivery is limited to our ${storeRadiusKm.toFixed(1)} km admin service area. Move your pin inside the green circle or tick "Same as Pickup" above.`}
+                  outOfZoneMessageEn={`Stitch-only doorstep delivery is available within our ${storeRadiusKm.toFixed(1)} km local service area. Move your pin inside the green circle or tick "Same as Pickup" above.`}
                   outOfZoneMessageBn={`শুধু সেলাই অর্ডারের রাইডার ডেলিভারি আমাদের ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. সার্ভিস এরিয়ার ভেতরে সীমাবদ্ধ। সবুজ বৃত্তের ভেতরে পিন করুন অথবা উপরে "পিকআপের মতোই একই" টিক দিন।`}
                 />
 
@@ -3025,8 +3025,8 @@ export const FabricPickupForm: React.FC = () => {
             {needsPickup ? (
               <p className="text-xs text-[#434C5E] mt-1">
                 {t(
-                  `Step 1: Pin your pickup spot inside the green ${storeRadiusKm.toFixed(1)} km circle on the map. Step 2: Enter your doorstep contact and house details.`,
-                  `ধাপ ১: ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. বৃত্তের ভেতরে আপনার পিকআপ অবস্থান পিন করুন। ধাপ ২: যোগাযোগ ও বাসার বিস্তারিত ঠিকানা লিখুন।`
+                  `Drop a pin inside the green ${storeRadiusKm.toFixed(1)} km circle so we can send the nearest master tailor or rider to you, then enter your doorstep address.`,
+                  `আপনার কাছের মাস্টার দর্জি বা রাইডার পাঠাতে ম্যাপে সবুজ ${toBengaliNumerals(storeRadiusKm.toFixed(1))} কি.মি. বৃত্তের ভেতরে পিন দিন, তারপর ঠিকানা লিখুন।`
                 )}
               </p>
             ) : (

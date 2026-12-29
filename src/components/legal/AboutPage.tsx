@@ -1,34 +1,51 @@
 import React from 'react';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
-import { Scissors, Award, Users, Sparkles, MapPin, CheckCircle, ArrowLeft } from 'lucide-react';
+import {
+  Scissors,
+  Sparkles,
+  MapPin,
+  ArrowLeft,
+  Banknote,
+  PackageSearch,
+  Clock,
+  Truck,
+} from 'lucide-react';
 import { CustomPolicyBody, usePolicyOverride } from './CustomPolicyContent';
+import { extractLivePolicyFacts, toBanglaNumber } from '../../utils/defaultPolicyContent';
 
 export const AboutPage: React.FC = () => {
-  const { t } = useTailor();
-  const { goBack, canGoBack } = useRouter();
+  const { t, shopSettings, setActiveStep } = useTailor();
+  const { goBack, canGoBack, navigate } = useRouter();
   const { hasCustomBody, customTitle, paragraphs } = usePolicyOverride('about');
+  const f = extractLivePolicyFacts(shopSettings);
+
+  const handleOpenTracker = () => {
+    setActiveStep('track_orders');
+    navigate('/');
+  };
 
   return (
     <div className="max-w-4xl lg:max-w-5xl mx-auto px-4 py-8 sm:py-12">
       <button
+        type="button"
         onClick={() => goBack('/')}
-        className="inline-flex items-center gap-2 text-xs lg:text-[14px] font-semibold text-purple-900/70 hover:text-purple-950 mb-6 cursor-pointer"
+        className="inline-flex items-center gap-2 text-xs lg:text-[14px] font-semibold text-[#434C5E] hover:text-[#1E2530] mb-6 cursor-pointer min-h-[40px]"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>{canGoBack ? t('Back', 'ফিরে যান') : t('Back to Storefront', 'হোমপেজে ফিরে যান')}</span>
       </button>
 
-      <div className="bg-white rounded-3xl border border-purple-100 shadow-sm p-6 sm:p-10 lg:p-12">
+      <div className="bg-[#FCFBF8] rounded-3xl border border-[#DCE0E6] shadow-xs p-6 sm:p-10 lg:p-12">
         <div className="flex items-center gap-3 lg:gap-4 mb-6 lg:mb-8">
-          <div className="w-12 h-12 lg:w-14 lg:h-14 rounded-2xl bg-purple-950 text-orange-400 flex items-center justify-center shrink-0 shadow-sm">
+          <div className="w-12 h-12 lg:w-14 lg:h-14 rounded-2xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0 shadow-xs">
             <Scissors className="w-6 h-6 lg:w-7 lg:h-7" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold font-serif-title text-purple-950">
-              {customTitle || t('About Digital Dorji', 'ডিজিটাল দর্জি সম্পর্কে')}
+            <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold font-serif-title text-[#1E2530]">
+              {customTitle || t(`About ${f.shopName}`, `${f.shopName} সম্পর্কে`)}
             </h1>
-            <p className="text-xs lg:text-[15px] text-purple-950/65 mt-1">
+            <p className="text-xs lg:text-[15px] text-[#434C5E] mt-1">
               {t('Modernizing Bangladesh’s Rich Tailoring Heritage Through Technology', 'ঐতিহ্যবাহী কারিগরি দক্ষতা ও আধুনিক প্রযুক্তির মেলবন্ধন')}
             </p>
           </div>
@@ -37,61 +54,117 @@ export const AboutPage: React.FC = () => {
         {hasCustomBody ? (
           <CustomPolicyBody paragraphs={paragraphs} />
         ) : (
-        <div className="prose prose-purple max-w-none text-sm lg:text-base text-purple-950/85 space-y-6 lg:space-y-8 leading-relaxed">
+        <div className="max-w-none text-sm lg:text-base text-[#334155] space-y-6 lg:space-y-8 leading-relaxed">
           <section className="space-y-3 lg:space-y-4">
-            <h2 className="text-base sm:text-lg lg:text-xl font-bold text-purple-950 font-serif-title flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-orange-600" />
+            <h2 className="text-base sm:text-lg lg:text-xl font-bold text-[#1E2530] font-serif-title flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-[#2C3A52]" />
               {t('Our Story & Vision', 'আমাদের গল্প ও লক্ষ্য')}
             </h2>
             <p>
               {t(
-                'For generations, tailoring in Bangladesh has been an art form practiced by master craftsmen ("Ostad Dorji"). Yet, busy modern lifestyles made multiple trips to crowded tailoring markets (Elephant Road, Islampur, New Market) difficult and time-consuming.',
-                'বাংলাদেশে দর্জিবিদ্যা বহু বছর ধরে এক অনন্য শিল্পকলা। কিন্তু ব্যস্ত নাগরিক জীবনে ট্রাফিকের চাপ পেরিয়ে বারবার টেইলারিং দোকানে মাপ দেওয়া ও ট্রায়ালের জন্য যাওয়া একটি বড় ভোগান্তি।'
+                'For generations, tailoring in Bangladesh has been an art form practiced by skilled craftsmen ("Ostad Dorji"). Yet, busy modern schedules make multiple trips to crowded tailoring shops difficult and time-consuming.',
+                'বাংলাদেশে দর্জিবিদ্যা বহু বছর ধরে এক অনন্য শিল্পকলা। কিন্তু ব্যস্ত নাগরিক জীবনে যানজট ও ভিড় পেরিয়ে বারবার টেইলারিং দোকানে মাপ দেওয়া ও ট্রায়ালের জন্য যাওয়া একটি বড় ভোগান্তি।'
               )}
             </p>
             <p>
               {t(
-                'Digital Dorji was born to bridge this gap: bringing master tailor expertise directly to your doorstep. We pick up your unstitched fabric from your home or office, precisely digitize your bespoke measurements, hand-cut and stitch with master artisans, and deliver perfectly tailored garments back to your hands.',
-                'ডিজিটাল দর্জি সেই সমাধান তৈরি করেছে—ঐতিহ্যবাহী সেরা কারিগরদের দক্ষতা সরাসরি আপনার দরজায় পৌঁছে দিচ্ছে। আপনার বাসা থেকে কাপড় সংগ্রহ, অনলাইন ডিজিটাল মেজারমেন্ট প্রসেসিং, মাস্টার কাটিং এবং ৪ দিনে পারফেক্ট ফিটিংসহ হোম ডেলিভারি নিশ্চিত করছি আমরা।'
+                `${f.shopName} bridges this gap by bringing workshop tailoring directly to your doorstep. We collect your unstitched fabric in our ${f.radiusKm}km local service zone, craft garments to your saved digital measurements or sample cloth, and prepare standard custom orders in ${f.standardDays} days.`,
+                `${f.shopName} সেই সমাধান তৈরি করেছে—দক্ষ কারিগরদের সেলাই সেবা সরাসরি আপনার দরজায় পৌঁছে দিচ্ছে। আমাদের লোকাল ${toBanglaNumber(f.radiusKm)} কি.মি. এলাকায় বাসা থেকে কাপড় সংগ্রহ, ডিজিটাল মাপ বা স্যাম্পল পোশাক অনুযায়ী কাটিং এবং সাধারণত ${toBanglaNumber(f.standardDays)} দিনে অর্ডার প্রস্তুত করা হয়।`
               )}
             </p>
           </section>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 lg:gap-6 my-6 lg:my-8">
-            <div className="bg-purple-50 p-4 lg:p-6 rounded-2xl border border-purple-200/80 text-center">
-              <div className="w-10 h-10 lg:w-12 lg:h-12 mx-auto rounded-xl bg-purple-950 text-white flex items-center justify-center mb-2 lg:mb-3">
-                <Users className="w-5 h-5 lg:w-6 lg:h-6" />
+          <section aria-label={t('Verified service commitments', 'আমাদের প্রকৃত সেবাসমূহ')} className="space-y-3">
+            <h2 className="text-base sm:text-lg lg:text-xl font-bold text-[#1E2530] font-serif-title">
+              {t('What You Can Expect From Our Service', 'আমাদের সেবায় যা থাকছে')}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-5">
+              <div className="bg-[#F4F1EA] p-4 lg:p-5 rounded-2xl border border-[#DCE0E6] space-y-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0">
+                    <Truck className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1E2530]">
+                    {t('Doorstep Fabric Pickup & Measurement', 'বাসা থেকে কাপড় ও মাপ সংগ্রহ')}
+                  </h3>
+                </div>
+                <p className="text-xs sm:text-sm text-[#434C5E] leading-relaxed">
+                  {t(
+                    `Direct rider pickup and delivery within our ${f.radiusKm}km service areas (${f.zoneListEn}), plus nationwide courier shipping.`,
+                    `আমাদের ${toBanglaNumber(f.radiusKm)} কি.মি. লোকাল সার্ভিস এলাকায় (${f.zoneListBn}) সরাসরি রাইডার পিকআপ ও ডেলিভারি, সাথে সারাদেশে কুরিয়ার সুবিধা।`
+                  )}
+                </p>
               </div>
-              <p className="text-lg lg:text-xl font-bold font-serif-title text-purple-950">35+ Master Dorjis</p>
-              <p className="text-xs lg:text-[14.5px] lg:leading-relaxed text-purple-950/75 lg:mt-1">{t('Veteran cutting masters & pattern makers', 'অভিজ্ঞ মাস্টার কারিগর ও কাটিং স্পেশালিস্ট')}</p>
-            </div>
 
-            <div className="bg-purple-50 p-4 lg:p-6 rounded-2xl border border-purple-200/80 text-center">
-              <div className="w-10 h-10 lg:w-12 lg:h-12 mx-auto rounded-xl bg-orange-700 text-white flex items-center justify-center mb-2 lg:mb-3">
-                <Award className="w-5 h-5 lg:w-6 lg:h-6" />
+              <div className="bg-[#F4F1EA] p-4 lg:p-5 rounded-2xl border border-[#DCE0E6] space-y-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0">
+                    <Banknote className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1E2530]">
+                    {t('Cash on Delivery & Guest Checkout', 'ক্যাশ অন ডেলিভারি ও গেস্ট চেকআউট')}
+                  </h3>
+                </div>
+                <p className="text-xs sm:text-sm text-[#434C5E] leading-relaxed">
+                  {t(
+                    'Place custom or ready-made orders without creating an account, with Cash on Delivery in eligible districts and online payment options.',
+                    'অ্যাকাউন্ট ছাড়াই সরাসরি অর্ডার করার সুবিধা, সাথে নির্বাচিত জেলায় ক্যাশ অন ডেলিভারি ও অনলাইন পেমেন্ট ব্যবস্থা।'
+                  )}
+                </p>
               </div>
-              <p className="text-lg lg:text-xl font-bold font-serif-title text-purple-950">12,500+ Garments</p>
-              <p className="text-xs lg:text-[14.5px] lg:leading-relaxed text-purple-950/75 lg:mt-1">{t('Crafted with 99.4% first-time fit satisfaction', '৯৯.৪% নিখুঁত ফিটিং সন্তুষ্টির সাথে তৈরি')}</p>
-            </div>
 
-            <div className="bg-purple-50 p-4 lg:p-6 rounded-2xl border border-purple-200/80 text-center">
-              <div className="w-10 h-10 lg:w-12 lg:h-12 mx-auto rounded-xl bg-emerald-700 text-white flex items-center justify-center mb-2 lg:mb-3">
-                <CheckCircle className="w-5 h-5 lg:w-6 lg:h-6" />
+              <div className="bg-[#F4F1EA] p-4 lg:p-5 rounded-2xl border border-[#DCE0E6] space-y-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0">
+                    <PackageSearch className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1E2530]">
+                    {t('Order Tracking Without Login', 'লগইন ছাড়াই অর্ডার ট্র্যাকিং')}
+                  </h3>
+                </div>
+                <p className="text-xs sm:text-sm text-[#434C5E] leading-relaxed">
+                  {t(
+                    'Follow every stage from fabric pickup and cutting to delivery anytime using just your order number.',
+                    'লগইন ছাড়াই শুধুমাত্র অর্ডার নম্বর দিয়ে কাপড় সংগ্রহ, কাটিং, সেলাই ও ডেলিভারির প্রতিটি ধাপ লাইভ দেখুন।'
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleOpenTracker}
+                  className="text-xs sm:text-sm font-bold text-[#2C3A52] hover:underline cursor-pointer min-h-[36px] inline-flex items-center"
+                >
+                  {t('Open Order Tracker →', 'অর্ডার ট্র্যাক করুন →')}
+                </button>
               </div>
-              <p className="text-lg lg:text-xl font-bold font-serif-title text-purple-950">100% Guaranteed</p>
-              <p className="text-xs lg:text-[14.5px] lg:leading-relaxed text-purple-950/75 lg:mt-1">{t('Free 7-day alteration at your doorstep', '৭ দিনের ফ্রি হোম অলটারেশন নিশ্চয়তা')}</p>
+
+              <div className="bg-[#F4F1EA] p-4 lg:p-5 rounded-2xl border border-[#DCE0E6] space-y-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-[#2C3A52] text-[#FCFBF8] flex items-center justify-center shrink-0">
+                    <Clock className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-sm sm:text-base font-bold text-[#1E2530]">
+                    {t('Service Hours & Alteration Policy', 'সার্ভিস সময়সূচি ও অলটারেশন নীতিমালা')}
+                  </h3>
+                </div>
+                <p className="text-xs sm:text-sm text-[#434C5E] leading-relaxed">
+                  {t(
+                    `Open ${f.hoursEn}. Standard custom orders take ${f.standardDays} days and include a ${f.alterationDays}-day free alteration request window.`,
+                    `সময়সূচি: ${f.hoursBn}। সাধারণত ${toBanglaNumber(f.standardDays)} দিনে কাস্টম অর্ডার প্রস্তুত হয় এবং ডেলিভারির পর ${toBanglaNumber(f.alterationDays)} দিনের ফ্রি অলটারেশন সুবিধা রয়েছে।`
+                  )}
+                </p>
+              </div>
             </div>
-          </div>
+          </section>
 
           <section className="space-y-3 lg:space-y-4">
-            <h2 className="text-base sm:text-lg lg:text-xl font-bold text-purple-950 font-serif-title flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-orange-600" />
-              {t('Our Central Atelier & Craftsmanship Hub', 'আমাদের কেন্দ্রীয় কারখানা ও স্টুডিও')}
+            <h2 className="text-base sm:text-lg lg:text-xl font-bold text-[#1E2530] font-serif-title flex items-center gap-2">
+              <MapPin className="w-5 h-5 text-[#2C3A52]" />
+              {t('Our Workshop & Showroom', 'আমাদের প্রধান কারখানা ও শোরুম')}
             </h2>
             <p>
               {t(
-                'Our central workshop is equipped with industrial Japanese Juki precision machines, steam-press stations, and temperature-controlled fabric storage. Located in Elephant Road and Dhanmondi, Dhaka, we invite clients to experience the next era of bespoke tailoring.',
-                'আমাদের কেন্দ্রীয় কারখানায় রয়েছে জাপানি জুকি হেভি ডিউটি মেশিন, প্রফেশনাল স্টিম-প্রেস এবং আর্দ্রতামুক্ত ফেব্রিক স্টোরেজ। এলিফ্যান্ট রোড ও ধানমন্ডি হাব থেকে আমরা পুরো ঢাকাসহ সারাদেশে সেবা দিয়ে যাচ্ছি।'
+                `Our workshop is located at ${f.address}. We provide direct rider pickup and delivery across ${f.zoneListEn} (${f.radiusKm}km local zone) and ship nationwide across Bangladesh. Visit or call us at ${f.hotline} (${f.hoursEn}).`,
+                `আমাদের প্রধান ওয়ার্কশপ ও শোরুমের ঠিকানা: ${f.address}। আমরা ${f.zoneListBn} (${toBanglaNumber(f.radiusKm)} কি.মি. লোকাল জোন)-এ নিজস্ব রাইডার দিয়ে পিকআপ-ডেলিভারি এবং সারাদেশে কুরিয়ার সেবা দিয়ে থাকি। যোগাযোগ: ${f.hotline} (${f.hoursBn})।`
               )}
             </p>
           </section>

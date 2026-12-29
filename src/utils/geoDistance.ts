@@ -711,6 +711,8 @@ export interface DeliveryPricingResolution {
  *  2) Outside Local Zone, Within Chittagong District -> chattogramCityDeliveryFee (default ৳60, always charged)
  *  3) Outside Local Zone, Outside Chittagong District -> nationwideCourierFee (default ৳130, always charged)
  */
+export const FREE_DELIVERY_ORDER_THRESHOLD = 3000;
+
 export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPricingResolution {
   const settings = input.settings;
   const localFee =
@@ -774,6 +776,10 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
   }
 
   const isChattogramDistrict = isInsideLocalZone || isChattogramDistrictValue(input.district);
+  const qualifiesForUniversalFreeDelivery =
+    typeof input.orderSubtotal === 'number' &&
+    Number.isFinite(input.orderSubtotal) &&
+    input.orderSubtotal >= FREE_DELIVERY_ORDER_THRESHOLD;
 
   if (isInsideLocalZone) {
     const baseLocalFee = matchedZone
@@ -789,13 +795,15 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
       freeMin >= 0 &&
       input.orderSubtotal >= freeMin;
 
+    const waived = qualifiesForLocalFreeMin || (baseLocalFee > 0 && qualifiesForUniversalFreeDelivery);
+
     return {
       tier: 'local_zone',
       isInsideLocalZone: true,
       isChattogramDistrict: true,
-      fee: qualifiesForLocalFreeMin ? 0 : baseLocalFee,
+      fee: waived ? 0 : baseLocalFee,
       baseTierFee: baseLocalFee,
-      waivedByFreeMin: qualifiesForLocalFreeMin,
+      waivedByFreeMin: waived,
       localFee,
       chattogramDistrictFee,
       outsideChattogramFee,
@@ -804,15 +812,14 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
     };
   }
 
-  // Outside Admin Local Delivery Zone -> ALWAYS charge applicable district/nationwide fee
   if (isChattogramDistrict) {
     return {
       tier: 'chattogram_district',
       isInsideLocalZone: false,
       isChattogramDistrict: true,
-      fee: chattogramDistrictFee,
+      fee: qualifiesForUniversalFreeDelivery ? 0 : chattogramDistrictFee,
       baseTierFee: chattogramDistrictFee,
-      waivedByFreeMin: false,
+      waivedByFreeMin: qualifiesForUniversalFreeDelivery && chattogramDistrictFee > 0,
       localFee,
       chattogramDistrictFee,
       outsideChattogramFee,
@@ -824,13 +831,166 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
     tier: 'outside_chattogram',
     isInsideLocalZone: false,
     isChattogramDistrict: false,
-    fee: outsideChattogramFee,
+    fee: qualifiesForUniversalFreeDelivery ? 0 : outsideChattogramFee,
     baseTierFee: outsideChattogramFee,
-    waivedByFreeMin: false,
+    waivedByFreeMin: qualifiesForUniversalFreeDelivery && outsideChattogramFee > 0,
     localFee,
     chattogramDistrictFee,
     outsideChattogramFee,
     distanceKm,
+  };
+}
+
+export interface CartTotalsSummaryInput {
+  itemsSubtotal: number;
+  discount?: number;
+  extraSplitFee?: number;
+  district?: string | null;
+  thana?: string | null;
+  area?: string | null;
+  freePickupZoneId?: string | null;
+  oxygenZoneId?: string | null;
+  customerLat?: number | null;
+  customerLng?: number | null;
+  settings?: DeliveryPricingInput['settings'];
+}
+
+export interface CartTotalsSummaryResult {
+  subtotal: number;
+  discount: number;
+  /** Exact delivery fee when known or free; null when delivery depends on district not yet chosen */
+  deliveryFee: number | null;
+  isFreeDelivery: boolean;
+  calculatedAtCheckout: boolean;
+  freeDeliveryThreshold: number;
+  remainingForFreeDelivery: number;
+  /** Total including deliveryFee when known, or subtotal - discount when calculatedAtCheckout */
+  total: number;
+  pricing: DeliveryPricingResolution | null;
+}
+
+/**
+ * Single shared calculator for Cart Drawer and Checkout totals so they never disagree.
+ * - Orders >= FREE_DELIVERY_ORDER_THRESHOLD (৳3,000) unlock FREE (৳0) delivery nationwide.
+ * - Below ৳3,000: if district/location is known, computes the exact tier fee via resolveDeliveryPricing;
+ *   if no district/location is selected yet (and fees vary by district), returns calculatedAtCheckout: true.
+ */
+export function calculateCartTotalsSummary(
+  input: CartTotalsSummaryInput
+): CartTotalsSummaryResult {
+  const safeSubtotal = Math.max(0, Number(input.itemsSubtotal) || 0);
+  const safeDiscount = Math.max(0, Math.min(safeSubtotal, Number(input.discount) || 0));
+  const safeSplitExtra = Math.max(0, Number(input.extraSplitFee) || 0);
+  const remainingForFreeDelivery = Math.max(0, FREE_DELIVERY_ORDER_THRESHOLD - safeSubtotal);
+
+  const hasExplicitLocation = Boolean(
+    (input.district && input.district.trim()) ||
+      (typeof input.customerLat === 'number' &&
+        Number.isFinite(input.customerLat) &&
+        typeof input.customerLng === 'number' &&
+        Number.isFinite(input.customerLng)) ||
+      (input.freePickupZoneId && input.freePickupZoneId !== '__outside_local__') ||
+      (input.oxygenZoneId && input.oxygenZoneId !== '__outside_local__')
+  );
+
+  // Universal free delivery at ৳3,000+ applies regardless of district (no extra split fee when not requested)
+  if (safeSubtotal >= FREE_DELIVERY_ORDER_THRESHOLD) {
+    const pricing = hasExplicitLocation
+      ? resolveDeliveryPricing({
+          district: input.district,
+          thana: input.thana,
+          area: input.area,
+          freePickupZoneId: input.freePickupZoneId,
+          oxygenZoneId: input.oxygenZoneId,
+          customerLat: input.customerLat,
+          customerLng: input.customerLng,
+          orderSubtotal: safeSubtotal,
+          settings: input.settings,
+        })
+      : null;
+
+    const fee = safeSplitExtra;
+    return {
+      subtotal: safeSubtotal,
+      discount: safeDiscount,
+      deliveryFee: fee,
+      isFreeDelivery: fee === 0,
+      calculatedAtCheckout: false,
+      freeDeliveryThreshold: FREE_DELIVERY_ORDER_THRESHOLD,
+      remainingForFreeDelivery: 0,
+      total: Math.max(0, safeSubtotal - safeDiscount + fee),
+      pricing,
+    };
+  }
+
+  // Below ৳3,000 and location is known -> exact tier pricing
+  if (hasExplicitLocation) {
+    const pricing = resolveDeliveryPricing({
+      district: input.district,
+      thana: input.thana,
+      area: input.area,
+      freePickupZoneId: input.freePickupZoneId,
+      oxygenZoneId: input.oxygenZoneId,
+      customerLat: input.customerLat,
+      customerLng: input.customerLng,
+      orderSubtotal: safeSubtotal,
+      settings: input.settings,
+    });
+    const fee = pricing.fee + safeSplitExtra;
+    return {
+      subtotal: safeSubtotal,
+      discount: safeDiscount,
+      deliveryFee: fee,
+      isFreeDelivery: fee === 0,
+      calculatedAtCheckout: false,
+      freeDeliveryThreshold: FREE_DELIVERY_ORDER_THRESHOLD,
+      remainingForFreeDelivery,
+      total: Math.max(0, safeSubtotal - safeDiscount + fee),
+      pricing,
+    };
+  }
+
+  // Below ৳3,000 and no district/location chosen yet:
+  // Check if all configured delivery fees happen to be identical (e.g., all ৳0); otherwise it truly depends on district.
+  const settings = input.settings;
+  const localFee =
+    typeof settings?.localPickupFee === 'number' && Number.isFinite(settings.localPickupFee) && settings.localPickupFee >= 0
+      ? settings.localPickupFee
+      : DEFAULT_LOCAL_DELIVERY_FEE;
+  const ctgFee =
+    typeof settings?.chattogramCityDeliveryFee === 'number' && Number.isFinite(settings.chattogramCityDeliveryFee) && settings.chattogramCityDeliveryFee >= 0
+      ? settings.chattogramCityDeliveryFee
+      : DEFAULT_CHATTOGRAM_DISTRICT_FEE;
+  const outFee =
+    typeof settings?.nationwideCourierFee === 'number' && Number.isFinite(settings.nationwideCourierFee) && settings.nationwideCourierFee >= 0
+      ? settings.nationwideCourierFee
+      : DEFAULT_OUTSIDE_CHATTOGRAM_FEE;
+
+  if (localFee === ctgFee && ctgFee === outFee) {
+    const fee = localFee + safeSplitExtra;
+    return {
+      subtotal: safeSubtotal,
+      discount: safeDiscount,
+      deliveryFee: fee,
+      isFreeDelivery: fee === 0,
+      calculatedAtCheckout: false,
+      freeDeliveryThreshold: FREE_DELIVERY_ORDER_THRESHOLD,
+      remainingForFreeDelivery,
+      total: Math.max(0, safeSubtotal - safeDiscount + fee),
+      pricing: null,
+    };
+  }
+
+  return {
+    subtotal: safeSubtotal,
+    discount: safeDiscount,
+    deliveryFee: null,
+    isFreeDelivery: false,
+    calculatedAtCheckout: true,
+    freeDeliveryThreshold: FREE_DELIVERY_ORDER_THRESHOLD,
+    remainingForFreeDelivery,
+    total: Math.max(0, safeSubtotal - safeDiscount),
+    pricing: null,
   };
 }
 

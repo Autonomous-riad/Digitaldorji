@@ -3,11 +3,13 @@ import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { FileCheck, Scissors, Truck, AlertTriangle, Scale, ArrowLeft } from 'lucide-react';
 import { CustomPolicyBody, usePolicyOverride } from './CustomPolicyContent';
+import { extractLivePolicyFacts, toBanglaNumber } from '../../utils/defaultPolicyContent';
 
 export const TermsOfService: React.FC = () => {
-  const { t } = useTailor();
+  const { t, shopSettings } = useTailor();
   const { goBack, canGoBack } = useRouter();
   const { hasCustomBody, customTitle, paragraphs } = usePolicyOverride('terms');
+  const f = extractLivePolicyFacts(shopSettings);
 
   return (
     <div className="max-w-4xl lg:max-w-5xl mx-auto px-4 py-8 sm:py-12">
@@ -26,10 +28,10 @@ export const TermsOfService: React.FC = () => {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold font-serif-title text-purple-950">
-              {customTitle || t('Terms & Conditions', 'সেবার শর্তাবলী')}
+              {customTitle || t('Terms & Conditions', 'ব্যবহারের শর্তাবলি')}
             </h1>
             <p className="text-xs lg:text-[15px] text-purple-950/65 mt-1">
-              {t('Bespoke Tailoring Contract & Service Rules in Bangladesh', 'বাংলাদেশের ডোরস্টেপ টেইলারিং ও সেলাই চুক্তিনামা')}
+              {t('Bespoke Tailoring Contract & Service Rules in Bangladesh', 'ডোরস্টেপ টেইলারিং ও সেলাই চুক্তিনামা')}
             </p>
           </div>
         </div>
@@ -41,12 +43,12 @@ export const TermsOfService: React.FC = () => {
           <section className="space-y-2 lg:space-y-3">
             <h2 className="text-base sm:text-lg lg:text-xl font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Scissors className="w-4 h-4 lg:w-5 lg:h-5 text-orange-600" />
-              {t('1. Bespoke Tailoring Services', '১. কাস্টম টেইলারিং সেবা')}
+              {t('1. Bespoke Tailoring & Ready-Made Services', '১. কাস্টম টেইলারিং ও রেডিমেড সেবা')}
             </h2>
             <p>
               {t(
-                'Digital Dorji provides custom artisan tailoring services for traditional and western garments, including Panjabis, suits, blazers, formal shirts, trousers, and designer three-piece kameez sets. Each order is crafted according to client-submitted measurements or verified sample garments provided during fabric pickup.',
-                'ডিজিটাল দর্জি গ্রাহকদের চাহিদা অনুযায়ী পাঞ্জাবি, শার্ট, প্যান্ট, স্যুট, শেরওয়ানি এবং থ্রি-পিস সহ সকল পোশাক হস্তনির্মিত দক্ষতায় সেলাই করে থাকে। গ্রাহকের প্রদত্ত শারীরিক মাপ অথবা স্যাম্পল কাপড়ের মাপ অনুযায়ী নিখুঁত কাটিং করা হয়।'
+                `${f.shopName} provides custom artisan tailoring services for traditional and western garments, alongside ready-made apparel. Each custom order is crafted according to client-submitted digital measurements or a verified sample garment.`,
+                `${f.shopName} গ্রাহকদের চাহিদা অনুযায়ী পাঞ্জাবি, শার্ট, প্যান্ট, স্যুট, শেরওয়ানি ও থ্রি-পিসসহ সকল পোশাক হস্তনির্মিত দক্ষতায় সেলাই এবং রেডিমেড পোশাক সরবরাহ করে। গ্রাহকের প্রদত্ত মাপ অথবা স্যাম্পল পোশাক অনুযায়ী নিখুঁত কাটিং করা হয়।`
               )}
             </p>
           </section>
@@ -54,12 +56,12 @@ export const TermsOfService: React.FC = () => {
           <section className="space-y-2 lg:space-y-3">
             <h2 className="text-base sm:text-lg lg:text-xl font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <Truck className="w-4 h-4 lg:w-5 lg:h-5 text-orange-600" />
-              {t('2. Doorstep Fabric Pickup & Custody', '২. ডোরস্টেপ ফ্যাব্রিক কালেকশন ও দায়বদ্ধতা')}
+              {t('2. Doorstep Fabric Pickup & Custody', '২. ডোরস্টেপ ফ্যাব্রিক সংগ্রহ ও দায়বদ্ধতা')}
             </h2>
             <ul className="list-disc pl-5 space-y-1 lg:space-y-2">
-              <li>{t('Our verified doorstep courier will issue an instant digital barcoded pickup receipt upon collecting your unstitched fabric.', 'আমাদের অনুমোদিত রাইডার কাপড় সংগ্রহের সাথে সাথে ডিজিটাল বারকোড স্লিপ ও এসএমএস নিশ্চয়তা প্রদান করবে।')}</li>
+              <li>{t('Our verified local rider records your fabric handover and updates your live tracking status upon collection.', 'আমাদের অনুমোদিত রাইডার কাপড় সংগ্রহের সাথে সাথে অর্ডার রেকর্ড ও লাইভ ট্র্যাকিং আপডেট নিশ্চিত করবে।')}</li>
               <li>{t('Customers are responsible for ensuring adequate fabric yardage as prescribed per garment type (e.g., 2.75 yards for standard Panjabi, 4.5 yards for Three-Piece).', 'পোশাকের ধরন অনুযায়ী প্রয়োজনীয় পরিমাণ কাপড় (যেমন পাঞ্জাবির জন্য ২.৭৫ গজ, থ্রি-পিসের জন্য ৪.৫ গজ) নিশ্চিত করা গ্রাহকের দায়িত্ব।')}</li>
-              <li>{t('Digital Dorji holds full financial insurance and responsibility for customer fabrics while in our workshop custody.', 'আমাদের কারখানায় থাকা অবস্থায় গ্রাহকের কাপড়ের শতভাগ সুরক্ষা ও দায়ভার ডিজিটাল দর্জি বহন করে।')}</li>
+              <li>{t(`${f.shopName} takes full care and responsibility for customer fabrics while in our workshop custody.`, `আমাদের কারখানায় থাকা অবস্থায় গ্রাহকের কাপড়ের সুরক্ষা ও দায়ভার ${f.shopName} বহন করে।`)}</li>
             </ul>
           </section>
 
@@ -70,8 +72,8 @@ export const TermsOfService: React.FC = () => {
             </h2>
             <p>
               {t(
-                'Standard delivery is completed within 4 business days from the date of fabric receipt at our central atelier. Express VIP 48-hour delivery is available for eligible districts with a prioritized cutting surcharge.',
-                'আমাদের কেন্দ্রীয় কারখানায় কাপড় পৌঁছানোর পর থেকে ৪ কার্যদিবসের মধ্যে স্ট্যান্ডার্ড ডেলিভারি নিশ্চিত করা হয়। জরুরি প্রয়োজনে ৪৮ ঘণ্টার এক্সপ্রেস ডেলিভারি সেবা প্রযোজ্য।'
+                `Standard tailoring is completed within ${f.standardDays} days from fabric receipt at our workshop (${f.address}). Delivery timing for districts outside Chattogram includes standard nationwide courier transit.`,
+                `আমাদের ওয়ার্কশপে (${f.address}) কাপড় পৌঁছানোর পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে স্ট্যান্ডার্ড ডেলিভারি প্রস্তুত হয়। চট্টগ্রামের বাইরের জেলাগুলোতে কুরিয়ারের সাধারণ সময় যুক্ত হয়।`
               )}
             </p>
           </section>
@@ -83,8 +85,8 @@ export const TermsOfService: React.FC = () => {
             </h2>
             <p>
               {t(
-                'Payments are accepted through Cash on Delivery (COD), bKash Merchant Checkout, Nagad, and Rocket. Orders may be modified or cancelled without penalty prior to fabric cutting.',
-                'ক্যাশ অন ডেলিভারি (COD), বিকাশ, নগদ ও রকেটের মাধ্যমে পেমেন্ট পরিশোধ করা যায়। কাটিং শুরু হওয়ার পূর্বে যেকোনো অর্ডার বিনামূল্যে বাতিল বা পরিবর্তনযোগ্য।'
+                `Payments are accepted via Cash on Delivery (in eligible districts) and online payment (bKash, Nagad, cards). Shop-Fabric orders require a ${f.advancePercent}% online advance (or full online payment outside COD zones) to begin cutting. Orders may be modified or cancelled without penalty prior to fabric cutting. Support: ${f.hotline} (${f.hoursEn}).`,
+                `নির্ধারিত জেলায় ক্যাশ অন ডেলিভারি (COD) এবং অনলাইন পেমেন্টের (বিকাশ, নগদ, কার্ড) মাধ্যমে বিল পরিশোধ করা যায়। শপ ফ্যাব্রিক অর্ডারে কাটিং শুরুর জন্য ${toBanglaNumber(f.advancePercent)}% অগ্রিম অনলাইন পেমেন্ট প্রযোজ্য। কাটিং শুরু হওয়ার পূর্বে যেকোনো অর্ডার বিনামূল্যে বাতিল বা পরিবর্তনযোগ্য। সহায়তা: ${f.hotline} (${f.hoursBn})।`
               )}
             </p>
           </section>

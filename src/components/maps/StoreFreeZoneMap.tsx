@@ -2337,8 +2337,8 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                     <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                     <span className="leading-snug">
                       {t(
-                        `Free fallback mode active (resets ${quotaResetsAtBst}). Drag the map, tap GPS, or confirm with District / Thana.`,
-                        `ফ্রি ফলব্যাক মোড চালু (${quotaResetsAtBst}-এ রিসেট)। ম্যাপ সরান, জিপিএস চাপুন, অথবা জেলা / থানা নিশ্চিত করুন।`
+                        `Quick map search is paused (resumes ${quotaResetsAtBst}). Drag the map, tap GPS, or confirm with District / Thana.`,
+                        `ম্যাপ সার্চ সাময়িকভাবে বন্ধ আছে (${quotaResetsAtBst}-এ চালু হবে)। ম্যাপ সরান, জিপিএস চাপুন, অথবা জেলা / থানা নিশ্চিত করুন।`
                       )}
                     </span>
                   </div>
@@ -2370,7 +2370,7 @@ const CustomerMobileMapPicker: React.FC<StoreFreeZoneMapProps> = ({
                   type="button"
                   onClick={() => setGpsError(null)}
                   className="text-amber-800 hover:text-amber-950 p-1 cursor-pointer"
-                  aria-label="Dismiss error"
+                  aria-label={t('Dismiss message', 'বার্তা বন্ধ করুন')}
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -3038,16 +3038,17 @@ const StoreFreeZoneMapAdminInner: React.FC<StoreFreeZoneMapProps> = ({
             const pinBg = isPaused ? '#64748B' : isCustomFee ? '#4F46E5' : '#059669';
             const borderCol = isSelected ? '#F59E0B' : '#FFFFFF';
             const feeTag = isPaused
-              ? 'Paused'
+              ? t('Paused', 'বন্ধ')
               : isCustomFee
               ? `৳${zone.customFee}`
-              : 'Free (৳0)';
+              : t('Free (৳0)', 'ফ্রি (৳০)');
+            const localizedZoneTitle = t(zone.nameEn, zone.nameBn || zone.nameEn);
 
             return (
               <AdvancedMarker
                 key={zone.id}
                 position={{ lat: zone.lat as number, lng: zone.lng as number }}
-                title={`${zone.nameEn} · ${feeTag}`}
+                title={`${localizedZoneTitle} · ${feeTag}`}
                 zIndex={isSelected ? 25 : 15}
                 onClick={() => onSelectZone?.(zone.id)}
               >

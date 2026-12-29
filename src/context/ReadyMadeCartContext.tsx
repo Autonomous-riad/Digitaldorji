@@ -240,6 +240,7 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
 
     let fee = resolved.fee;
     if (
+      !resolved.waivedByFreeMin &&
       isLocalZone === true &&
       !resolved.isInsideLocalZone &&
       typeof locationDetails?.customerLat !== 'number'

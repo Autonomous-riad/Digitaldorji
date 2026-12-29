@@ -5,23 +5,49 @@ import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
 import { useAuth } from '../context/AuthContext';
 import { CustomIconName, NavTargetType } from '../data/defaultHomepageConfig';
 import { renderCustomIcon } from './Header';
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight, Scissors, X } from 'lucide-react';
 import { ViewportPortal } from './common/ViewportPortal';
+import { tr } from '../i18n/translations';
+
+const RESUME_BANNER_SESSION_KEY = 'dd_resume_order_banner_dismissed';
+
+function readSessionDismissed(): boolean {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      return window.sessionStorage.getItem(RESUME_BANNER_SESSION_KEY) === '1';
+    }
+  } catch {
+    // ignore sessionStorage errors
+  }
+  return false;
+}
 
 export const MobileBottomNav: React.FC = () => {
-  const { 
-    activeStep, 
-    setActiveStep, 
+  const {
+    activeStep,
+    setActiveStep,
     lastWizardStep,
-    t, 
+    t,
+    lang,
     activeGarment,
     isPickingFabricForOrder,
-    homepageConfig
+    homepageConfig,
   } = useTailor();
   const { currentPath, search, navigate, getCatalogUrl } = useRouter();
-  const { setIsCartOpen } = useReadyMadeCart();
+  const { isCartOpen, isCheckoutOpen, setIsCartOpen } = useReadyMadeCart();
   const { user } = useAuth();
-  const [dismissedGarmentId, setDismissedGarmentId] = useState<string | null>(null);
+  const [dismissedForSession, setDismissedForSession] = useState<boolean>(readSessionDismissed);
+
+  const handleDismissResumePill = () => {
+    setDismissedForSession(true);
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.setItem(RESUME_BANNER_SESSION_KEY, '1');
+      }
+    } catch {
+      // ignore sessionStorage errors
+    }
+  };
 
   const hCfg = homepageConfig.header;
   const normalizedVisibleTabs = hCfg.navTabs
@@ -68,12 +94,18 @@ export const MobileBottomNav: React.FC = () => {
 
   const cleanPath = currentPath.split('?')[0];
 
-  // Hide bottom nav only inside admin/staff portals or active 4-step tailoring wizard routes
+  // Hide bottom nav inside admin/staff portals or active 4-step tailoring wizard routes
   const isOrderingFlow =
     cleanPath === '/order/style' ||
     cleanPath === '/order/fit' ||
     cleanPath === '/order/pickup' ||
-    cleanPath === '/order/review';
+    cleanPath === '/order/review' ||
+    cleanPath === '/customize' ||
+    activeStep === 'customize' ||
+    activeStep === 'measurements' ||
+    activeStep === 'pickup_details' ||
+    activeStep === 'checkout';
+
   if (
     cleanPath.startsWith('/admin') ||
     cleanPath.startsWith('/staff') ||
@@ -186,34 +218,32 @@ export const MobileBottomNav: React.FC = () => {
     (cleanPath.startsWith('/ready-made/') && cleanPath !== '/ready-made/') ||
     (cleanPath.startsWith('/accessories/') && cleanPath !== '/accessories/');
 
-  const showResumeBanner =
+  const isCartOrCheckoutOrOrderRoute =
+    isCartOpen ||
+    isCheckoutOpen ||
+    cleanPath.startsWith('/order') ||
+    cleanPath.startsWith('/cart') ||
+    cleanPath.startsWith('/checkout');
+
+  const showResumePill =
     Boolean(activeGarment) &&
+    !dismissedForSession &&
     !isPickingFabricForOrder &&
     !isProductDetail &&
+    !isCartOrCheckoutOrOrderRoute &&
     activeStep !== 'catalog' &&
-    activeStep !== 'order_success' &&
-    !cleanPath.startsWith('/order/') &&
-    dismissedGarmentId !== activeGarment?.id;
+    activeStep !== 'order_success';
 
   return (
     <ViewportPortal lockScroll={false}>
-      <div
-      style={{
-        backgroundColor: hCfg.bgColor,
-        borderColor: hCfg.borderColor,
-      }}
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-[45] bg-[#FCFBF8]/96 backdrop-blur-lg border-t border-[#DCE0E6] px-2 md:px-6 py-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(30,37,48,0.06)]"
-    >
-      {/* If customer has an active garment in progress but navigated away to fabrics or ready-made */}
-      {showResumeBanner && activeGarment && (
-        <div className="mb-1.5 -mx-1 px-3 py-1.5 bg-[#2C3A52] text-[#FCFBF8] rounded-xl flex items-center justify-between shadow-xs border border-[#9BA3B0] animate-fadeIn">
-          <div className="flex items-center gap-2 min-w-0 pr-2">
-            <span className="text-xs font-semibold text-[#E8ECF2] truncate">
-              {t('Continue Order:', 'অর্ডার চালু রাখুন:')}{' '}
-              <strong className="text-white font-bold">{t(activeGarment.nameEn, activeGarment.nameBn)}</strong>
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+      {/* Compact, floating, session-dismissible Continue Order pill */}
+      {showResumePill && activeGarment && (
+        <div
+          role="region"
+          aria-label={tr(lang, 'resumeBar.continueOrder')}
+          className="lg:hidden fixed left-1/2 -translate-x-1/2 bottom-[calc(4.15rem+env(safe-area-inset-bottom))] z-[44] max-w-[calc(100vw-1.5rem)] pointer-events-auto animate-fadeIn"
+        >
+          <div className="inline-flex items-center gap-1.5 pl-3 pr-1 py-1 rounded-full bg-[#2C3A52]/95 backdrop-blur-md text-[#FCFBF8] border border-[#FCFBF8]/15 shadow-lg max-w-full">
             <button
               type="button"
               onClick={() => {
@@ -221,17 +251,23 @@ export const MobileBottomNav: React.FC = () => {
                 const resumeStep = lastWizardStep || 'customize';
                 setActiveStep(resumeStep);
               }}
-              className="flex items-center gap-1 text-xs font-bold text-[#1E2530] bg-[#FCFBF8] hover:bg-[#EFECE6] px-2.5 py-1 rounded-lg active:scale-95 transition-transform shrink-0 cursor-pointer min-h-[32px] shadow-xs whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-[36px] min-w-0 pr-1.5 text-left cursor-pointer active:scale-[0.98] transition-transform"
             >
-              <span>{t('Resume', 'চালান')}</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#2C3A52]" />
+              <Scissors className="w-3.5 h-3.5 text-[#E8ECF2] shrink-0" />
+              <span className="text-xs font-semibold text-[#E8ECF2] truncate max-w-[140px] sm:max-w-[200px]">
+                {t(activeGarment.nameEn, activeGarment.nameBn)}
+              </span>
+              <span className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-full bg-[#FCFBF8] text-[#1E2530] text-[11px] font-bold shrink-0 whitespace-nowrap shadow-2xs">
+                <span>{tr(lang, 'resumeBar.resume')}</span>
+                <ArrowRight className="w-3 h-3 text-[#2C3A52]" />
+              </span>
             </button>
             <button
               type="button"
-              onClick={() => setDismissedGarmentId(activeGarment.id)}
-              className="p-1 text-[#E8ECF2] hover:text-white hover:bg-white/10 rounded-md transition-colors cursor-pointer min-h-[32px] min-w-[32px] flex items-center justify-center"
-              aria-label={t('Dismiss reminder', 'রিমাইন্ডার বন্ধ করুন')}
-              title={t('Dismiss', 'বন্ধ')}
+              onClick={handleDismissResumePill}
+              className="w-9 h-9 rounded-full text-[#E8ECF2] hover:text-white hover:bg-white/15 transition-colors cursor-pointer flex items-center justify-center shrink-0"
+              aria-label={tr(lang, 'resumeBar.dismiss')}
+              title={tr(lang, 'resumeBar.dismiss')}
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -239,44 +275,51 @@ export const MobileBottomNav: React.FC = () => {
         </div>
       )}
 
-      {/* Core Tab Buttons matching the Main Header */}
+      {/* Slim Bottom Navigation Bar */}
       <div
         style={{
-          gridTemplateColumns: `repeat(${Math.min(visibleTabs.length, 6)}, minmax(0, 1fr))`,
+          backgroundColor: hCfg.bgColor,
+          borderColor: hCfg.borderColor,
         }}
-        className="grid gap-1 md:gap-2 max-w-2xl mx-auto"
-        role="navigation"
-        aria-label="মোবাইল নেভিগেশন (Mobile Navigation)"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-[45] bg-[#FCFBF8]/96 backdrop-blur-lg border-t border-[#DCE0E6] px-2 md:px-6 py-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(30,37,48,0.06)]"
       >
-        {visibleTabs.slice(0, 6).map((tab) => {
-          const isActive = activeTab === tab.targetType;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleNavClick(tab.targetType, tab.customUrl)}
-              aria-label={t(tab.labelEn, tab.labelBn)}
-              className={`flex flex-col items-center justify-center py-1.5 px-0.5 rounded-xl transition-all cursor-pointer min-h-[42px] focus-visible:ring-2 focus-visible:ring-[#2C3A52] ${
-                isActive
-                  ? 'bg-[#E8ECF2] text-[#1E2530] font-bold shadow-2xs border border-[#C5CBD4]'
-                  : 'text-[#5C6677] hover:text-[#1E2530] active:scale-95'
-              }`}
-            >
-              <div className="relative">
-                {renderCustomIcon(
-                  tab.icon,
-                  `w-4 h-4 transition-transform ${
-                    isActive ? 'text-[#2C3A52] scale-110' : 'text-[#5C6677]'
-                  }`
-                )}
-              </div>
-              <span className="text-xs mt-0.5 font-semibold leading-tight tracking-tight truncate max-w-full">
-                {t(tab.labelEn, tab.labelBn)}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+        <div
+          style={{
+            gridTemplateColumns: `repeat(${Math.min(visibleTabs.length, 6)}, minmax(0, 1fr))`,
+          }}
+          className="grid gap-1 md:gap-2 max-w-2xl mx-auto"
+          role="navigation"
+          aria-label={tr(lang, 'nav.mobileNavigation')}
+        >
+          {visibleTabs.slice(0, 6).map((tab) => {
+            const isActive = activeTab === tab.targetType;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => handleNavClick(tab.targetType, tab.customUrl)}
+                aria-label={t(tab.labelEn, tab.labelBn)}
+                className={`flex flex-col items-center justify-center py-1.5 px-0.5 rounded-xl transition-all cursor-pointer min-h-[44px] focus-visible:ring-2 focus-visible:ring-[#2C3A52] ${
+                  isActive
+                    ? 'bg-[#E8ECF2] text-[#1E2530] font-bold shadow-2xs border border-[#C5CBD4]'
+                    : 'text-[#5C6677] hover:text-[#1E2530] active:scale-95'
+                }`}
+              >
+                <div className="relative">
+                  {renderCustomIcon(
+                    tab.icon,
+                    `w-4 h-4 transition-transform ${
+                      isActive ? 'text-[#2C3A52] scale-110' : 'text-[#5C6677]'
+                    }`
+                  )}
+                </div>
+                <span className="text-xs mt-0.5 font-semibold leading-tight tracking-tight truncate max-w-full">
+                  {t(tab.labelEn, tab.labelBn)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </ViewportPortal>
   );

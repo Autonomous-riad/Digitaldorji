@@ -759,10 +759,21 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
     : orderData.deliveryUrgency === 'express'
     ? 'express'
     : 'standard';
-  const expressFlat = Math.max(0, typeof settings.expressFee === 'number' ? settings.expressFee : 0);
+  const expressFlat = Math.max(
+    0,
+    typeof settings.expressFee === 'number' && Number.isFinite(settings.expressFee)
+      ? settings.expressFee
+      : 0
+  );
+  const urgentFlat = Math.max(
+    0,
+    typeof settings.urgentFee === 'number' && Number.isFinite(settings.urgentFee)
+      ? settings.urgentFee
+      : expressFlat * 2
+  );
   const expressMarkup = Math.round(resolvedBasePrice * (Math.max(0, Number(settings.expressMarkupPercent) || 0) / 100));
   const resolvedDeliverySpeedFee = urgency === 'urgent'
-    ? (expressFlat * 2) + expressMarkup
+    ? urgentFlat + expressMarkup
     : urgency === 'express'
     ? expressFlat + expressMarkup
     : 0;

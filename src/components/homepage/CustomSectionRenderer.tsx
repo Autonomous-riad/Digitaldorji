@@ -395,7 +395,23 @@ export const CustomSectionRenderer: React.FC<CustomSectionRendererProps> = ({
   }
 
   if (block.variant === 'testimonials') {
-    const testimonials = block.testimonials || [];
+    const testimonials = (block.testimonials || []).filter(
+      (item) => Boolean(item?.name?.trim() && (item?.quoteEn?.trim() || item?.quoteBn?.trim()))
+    );
+    if (testimonials.length === 0) {
+      if (!previewMode) return null;
+      return (
+        <section
+          style={{ ...surfaceStyle, color: textColor, borderColor }}
+          className={`${radiusClass} border border-dashed ${paddingClass} text-center text-xs font-medium opacity-80`}
+        >
+          {t(
+            'Testimonials block is hidden on the storefront until real customer reviews are added.',
+            'আসল গ্রাহকের মতামত যোগ না করা পর্যন্ত এই সেকশনটি ওয়েবসাইটে লুকানো থাকবে।'
+          )}
+        </section>
+      );
+    }
     return (
       <section
         style={{ ...surfaceStyle, color: textColor, borderColor }}

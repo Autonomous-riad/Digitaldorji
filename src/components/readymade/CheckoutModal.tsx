@@ -35,6 +35,7 @@ import {
   validatePickupEligibility,
   resolveConfiguredFreePickupZones,
   resolveDeliveryPricing,
+  calculateCartTotalsSummary,
   evaluateAdminServiceArea,
   resolveMixedDeliverySplitPolicy,
   resolveEstimatedDeliveryDays
@@ -924,14 +925,25 @@ export const CheckoutModal: React.FC = () => {
         eligible: deliveryPricing.isInsideLocalZone || deliveryZoneCheck.eligible,
       };
 
-  const standardDeliveryFee = getDeliveryFee(
+  const checkoutTotalsSummary = calculateCartTotalsSummary({
+    itemsSubtotal: subtotal + customizationSubtotal,
+    discount: couponDiscount,
+    extraSplitFee: splitPolicy.extraSplitFee,
     district,
-    false,
-    deliveryPricing.isInsideLocalZone,
-    deliveryLocationDetails
-  );
-  const deliveryFee = standardDeliveryFee + splitPolicy.extraSplitFee;
-  const grandTotal = Math.max(0, subtotal + customizationSubtotal + deliveryFee - couponDiscount);
+    thana: effectiveThanaPayload,
+    area: area.trim(),
+    freePickupZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
+    oxygenZoneId: district === 'Chattogram' ? oxygenZoneId : undefined,
+    customerLat: deliveryLat,
+    customerLng: deliveryLng,
+    settings: shopSettings,
+  });
+  const standardDeliveryFee =
+    checkoutTotalsSummary.pricing?.fee ??
+    (checkoutTotalsSummary.isFreeDelivery ? 0 : deliveryPricing.fee);
+  const deliveryFee =
+    checkoutTotalsSummary.deliveryFee ?? standardDeliveryFee + splitPolicy.extraSplitFee;
+  const grandTotal = checkoutTotalsSummary.total;
   const advanceCalc = calculateCartShopFabricAdvance({
     items: cart,
     grandTotal,

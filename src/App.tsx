@@ -8,6 +8,7 @@ import { Toaster } from 'sonner';
 import { RealtimeToastBanner } from './components/notifications/RealtimeToastBanner';
 import { lazyNamed } from './utils/lazyWithRetry';
 import { resolveSafeAuthRedirect } from './utils/validation';
+import { getSavedLanguage, tr } from './i18n/translations';
 
 // Core UI & Layout Components (Eager for immediate homepage paint)
 import { Header } from './components/Header';
@@ -114,6 +115,7 @@ const AppRouterContent: React.FC = () => {
   const { currentPath, search, previousUrl, navigate } = useRouter();
   const { user, isLoading } = useAuth();
   const {
+    lang,
     activeStep,
     syncActiveStepFromRoute,
     activeGarment,
@@ -451,9 +453,9 @@ const AppRouterContent: React.FC = () => {
       const orderNum = pathParts[2] || 'success';
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead title="অর্ডার কনফার্মেশন (Order Confirmed) | Digital Dorji" />
+          <SEOHead title={tr(lang, 'seo.orderConfirmed')} />
           <Header />
-          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-28 lg:pb-14">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <OrderPaymentSuccess orderNumber={orderNum} />
             </Suspense>
@@ -468,9 +470,9 @@ const AppRouterContent: React.FC = () => {
       const orderNum = pathParts[2] || '';
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
-          <SEOHead title="পেমেন্ট ব্যর্থ হয়েছে (Payment Failed) | Digital Dorji" />
+          <SEOHead title={tr(lang, 'seo.paymentFailed')} />
           <Header />
-          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-28 lg:pb-14">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <OrderPaymentFailed orderNumber={orderNum} />
             </Suspense>
@@ -496,7 +498,7 @@ const AppRouterContent: React.FC = () => {
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
-          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-28 lg:pb-14">
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               {(currentPath === '/privacy-policy' || currentPath === '/legal/privacy') && <PrivacyPolicy />}
               {(currentPath === '/terms' || currentPath === '/legal/terms') && <TermsOfService />}
@@ -516,7 +518,7 @@ const AppRouterContent: React.FC = () => {
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
-          <main className="flex-1 w-full">
+          <main className="flex-1 w-full pb-36 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <ReadyMadeCatalogPage key="ready_made" department="ready_made" />
             </Suspense>
@@ -531,7 +533,7 @@ const AppRouterContent: React.FC = () => {
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
-          <main className="flex-1 w-full">
+          <main className="flex-1 w-full pb-28 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <ReadyMadeDetailPage />
             </Suspense>
@@ -546,7 +548,7 @@ const AppRouterContent: React.FC = () => {
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
-          <main className="flex-1 w-full">
+          <main className="flex-1 w-full pb-36 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <ReadyMadeCatalogPage key="accessories" department="accessories" />
             </Suspense>
@@ -561,7 +563,7 @@ const AppRouterContent: React.FC = () => {
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} />
           <Header />
-          <main className="flex-1 w-full">
+          <main className="flex-1 w-full pb-28 lg:pb-12">
             <Suspense fallback={<StorefrontLoadingFallback />}>
               <ReadyMadeDetailPage />
             </Suspense>
@@ -590,7 +592,7 @@ const AppRouterContent: React.FC = () => {
         <SEOHead {...seo} />
         <Header />
 
-        <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-8 lg:py-8 pb-28 lg:pb-14`}>
+        <main className={`flex-1 ${hpConfig.pageTheme.containerWidth || 'max-w-7xl'} w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-4 sm:py-8 lg:py-8 pb-36 lg:pb-14`}>
           <MobileOrderStepBar />
           <div key={activeStep} className="animate-stepFadeIn">
             {activeStep === 'home' && <HomePage />}
@@ -653,17 +655,7 @@ export default function App() {
           role="alert"
           className="sticky top-0 z-50 bg-amber-100 border-b border-amber-300 px-4 py-2 text-sm text-amber-900 flex items-center justify-between gap-2"
         >
-          <span>
-            Google Maps demo key quota reached. Switch to your own Google Cloud API key to continue:{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold"
-            >
-              How to switch keys
-            </a>
-          </span>
+          <span>{tr(getSavedLanguage(), 'map.searchLimitedNotice')}</span>
         </div>
       )}
       <AuthProvider>

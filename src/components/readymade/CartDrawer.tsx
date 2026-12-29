@@ -22,6 +22,8 @@ import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
+import { calculateCartTotalsSummary } from '../../utils/geoDistance';
+import { tr } from '../../i18n/translations';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -35,10 +37,12 @@ export const CartDrawer: React.FC = () => {
     clearCart,
     subtotal,
     customizationSubtotal,
+    couponDiscount,
+    appliedCoupon,
     hasOwnFabricOrSampleInCart
   } = useReadyMadeCart();
 
-  const { t, lang, loadTailoredItemForEdit } = useTailor();
+  const { t, lang, loadTailoredItemForEdit, shopSettings } = useTailor();
   const { navigate } = useRouter();
 
   const [stockNotice, setStockNotice] = useState<string | null>(null);
@@ -377,7 +381,7 @@ export const CartDrawer: React.FC = () => {
                           >
                             <img
                               src={item.product_image}
-                              alt={item.product_name_en}
+                              alt={itemDisplayName}
                               className="w-16 h-20 object-cover rounded-xl border border-[#DCE0E6] bg-[#EFECE6] hover:opacity-90 transition-opacity"
                               referrerPolicy="no-referrer"
                               onError={(e) => {
@@ -388,7 +392,7 @@ export const CartDrawer: React.FC = () => {
                         ) : (
                           <img
                             src={item.product_image}
-                            alt={item.product_name_en}
+                            alt={itemDisplayName}
                             className="w-16 h-20 object-cover rounded-xl border border-[#DCE0E6] shrink-0 bg-[#EFECE6] self-start"
                             referrerPolicy="no-referrer"
                             onError={(e) => {
@@ -744,31 +748,110 @@ export const CartDrawer: React.FC = () => {
               )}
             </div>
 
-            {/* Minimal Footer: Subtotal & Proceed to Checkout Only */}
-            {cart.length > 0 && (
-              <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-3">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-sm font-semibold text-[#434C5E]">
-                    {t('Subtotal', 'সর্বমোট মূল্য')}
-                  </span>
-                  <span className="text-lg font-mono font-extrabold text-[#1E2530] tabular-nums">
-                    {formatPrice(cartSubtotal)}
-                  </span>
-                </div>
+            {/* Live Totals Footer: Subtotal, Delivery Charge & Total via Shared Rule */}
+            {cart.length > 0 && (() => {
+              const totalsSummary = calculateCartTotalsSummary({
+                itemsSubtotal: cartSubtotal,
+                discount: couponDiscount,
+                settings: shopSettings,
+              });
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsCartOpen(false);
-                    setIsCheckoutOpen(true);
-                  }}
-                  className="w-full min-h-[48px] py-3 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#172030] text-[#FCFBF8] rounded-xl text-sm font-bold shadow-sm transition-colors flex items-center justify-center gap-2 group cursor-pointer"
-                >
-                  <span>{t('Proceed to Checkout', 'চেকআউটে এগিয়ে যান')}</span>
-                  <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
-                </button>
-              </div>
-            )}
+              return (
+                <div className="p-4 sm:p-5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#DCE0E6] bg-[#F6F4EF] space-y-3">
+                  {/* Live Free-Delivery Progress / Unlocked Note */}
+                  <div
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold tabular-nums ${
+                      totalsSummary.isFreeDelivery
+                        ? 'bg-[#EDF7F0] border-[#B8E1C6] text-[#166534]'
+                        : 'bg-[#FCFBF8] border-[#DCE0E6] text-[#434C5E]'
+                    }`}
+                  >
+                    <Truck
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        totalsSummary.isFreeDelivery ? 'text-[#166534]' : 'text-[#2C3A52]'
+                      }`}
+                    />
+                    <span className="leading-snug">
+                      {totalsSummary.isFreeDelivery
+                        ? tr(lang, 'cart.freeDeliveryUnlocked')
+                        : t(
+                            `Add ${formatPrice(totalsSummary.remainingForFreeDelivery)} more for FREE delivery`,
+                            `ফ্রি ডেলিভারির জন্য আরও ${formatPrice(totalsSummary.remainingForFreeDelivery)} যোগ করুন`
+                          )}
+                    </span>
+                  </div>
+
+                  {/* Subtotal, Delivery Charge & Total Breakdown */}
+                  <div className="space-y-1.5 text-sm tabular-nums">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[#434C5E] font-medium">
+                        {tr(lang, 'cart.subtotal')}
+                      </span>
+                      <span className="font-mono font-semibold text-[#1E2530]">
+                        {formatPrice(totalsSummary.subtotal)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="text-[#434C5E] font-medium">
+                        {tr(lang, 'cart.deliveryCharge')}
+                      </span>
+                      {totalsSummary.calculatedAtCheckout ? (
+                        <span className="text-xs font-semibold text-[#5C6677] text-right">
+                          {tr(lang, 'cart.calculatedAtCheckout')}
+                        </span>
+                      ) : totalsSummary.isFreeDelivery ? (
+                        <span className="font-mono font-bold text-[#166534]">
+                          {tr(lang, 'cart.freeDelivery')}
+                        </span>
+                      ) : (
+                        <span className="font-mono font-semibold text-[#1E2530]">
+                          {formatPrice(totalsSummary.deliveryFee ?? 0)}
+                        </span>
+                      )}
+                    </div>
+
+                    {totalsSummary.discount > 0 && (
+                      <div className="flex items-baseline justify-between gap-3 text-xs font-semibold text-[#166534]">
+                        <span>
+                          {t('Coupon Discount', 'কুপন ছাড়')}
+                          {appliedCoupon?.code ? ` (${appliedCoupon.code})` : ''}
+                        </span>
+                        <span className="font-mono">-{formatPrice(totalsSummary.discount)}</span>
+                      </div>
+                    )}
+
+                    <div className="pt-2 border-t border-[#DCE0E6] flex items-baseline justify-between gap-3">
+                      <div className="flex items-baseline gap-1.5 min-w-0">
+                        <span className="text-sm font-bold text-[#1E2530]">
+                          {tr(lang, 'cart.total')}
+                        </span>
+                        {totalsSummary.calculatedAtCheckout && (
+                          <span className="text-[11px] font-medium text-[#5C6677] truncate">
+                            ({tr(lang, 'cart.exclDeliveryNote')})
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-lg font-mono font-extrabold text-[#1E2530] shrink-0">
+                        {formatPrice(totalsSummary.total)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCartOpen(false);
+                      setIsCheckoutOpen(true);
+                    }}
+                    className="w-full min-h-[48px] py-3 px-4 bg-[#2C3A52] hover:bg-[#1F2A3D] active:bg-[#172030] text-[#FCFBF8] rounded-xl text-sm font-bold shadow-sm transition-colors flex items-center justify-center gap-2 group cursor-pointer"
+                  >
+                    <span>{tr(lang, 'cart.proceedToCheckout')}</span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         </div>
       </div>

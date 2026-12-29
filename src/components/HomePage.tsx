@@ -17,6 +17,11 @@ import {
 import { CustomSectionRenderer } from './homepage/CustomSectionRenderer';
 import { PromoBannerSlider } from './homepage/PromoBannerSlider';
 import { PreviewSelectableZone } from './homepage/PreviewSelectableZone';
+import { RealTrustStrip } from './homepage/RealTrustStrip';
+import {
+  MeetYourTailorsSection,
+  CustomerStoriesSection,
+} from './homepage/VerifiedSocialProofSections';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -53,6 +58,11 @@ export const HomePage: React.FC<HomePageProps> = ({
     shopSettings.pickupServiceRadiusKm > 0
       ? shopSettings.pickupServiceRadiusKm
       : 3;
+  const liveAlterationDays =
+    typeof shopSettings?.alterationWindowDays === 'number' &&
+    shopSettings.alterationWindowDays > 0
+      ? shopSettings.alterationWindowDays
+      : 7;
   const liveShopName = shopSettings?.shopName?.trim() || '';
   const liveHotline = shopSettings?.hotline?.trim() || '';
   const liveAddress = shopSettings?.address?.trim() || '';
@@ -437,8 +447,11 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <ShieldCheck className="w-3.5 h-3.5 lg:w-4.5 lg:h-4.5 shrink-0" />
                 {t(hero.shopCard.guaranteeTextEn, hero.shopCard.guaranteeTextBn)}
               </span>
-              <span className="font-bold shrink-0">
-                {hero.shopCard.guaranteeRightBadge}
+              <span className="font-bold shrink-0 font-mono tabular-nums">
+                {!hero.shopCard.guaranteeRightBadge ||
+                /^100%\s*fit$/i.test(hero.shopCard.guaranteeRightBadge.trim())
+                  ? t(`${liveAlterationDays}-Day Policy`, `${toBanglaDigits(liveAlterationDays)} দিন নীতিমালা`)
+                  : hero.shopCard.guaranteeRightBadge}
               </span>
             </div>
           )}
@@ -834,18 +847,48 @@ export const HomePage: React.FC<HomePageProps> = ({
     );
   };
 
+  const hasVisibleHero = hpConfig.sections.some((sec) => sec.visible && sec.type === 'hero');
+
   return (
     <div style={bodyFontStyle} className={spacingClass}>
+      {!hasVisibleHero && (
+        <RealTrustStrip
+          cardRadius={pageTheme.cardRadius}
+          headingFontStyle={headingFontStyle}
+          previewMode={previewMode}
+          onTrackOrder={() => handleNavigateTarget('track')}
+        />
+      )}
       {hpConfig.sections
         .filter((sec) => sec.visible)
         .map((sec) => {
           if (sec.type === 'promo_slider') return renderPromoSliderSection(sec.id);
-          if (sec.type === 'hero') return renderHeroSection(sec.id);
+          if (sec.type === 'hero') {
+            return (
+              <React.Fragment key={sec.id}>
+                {renderHeroSection(sec.id)}
+                <RealTrustStrip
+                  cardRadius={pageTheme.cardRadius}
+                  headingFontStyle={headingFontStyle}
+                  previewMode={previewMode}
+                  onTrackOrder={() => handleNavigateTarget('track')}
+                />
+              </React.Fragment>
+            );
+          }
           if (sec.type === 'divisions') return renderDivisionsSection(sec.id);
           if (sec.type === 'process_coverage') return renderProcessCoverageSection(sec.id);
           if (sec.type === 'custom_block') return renderCustomBlockSection(sec);
           return null;
         })}
+      <MeetYourTailorsSection
+        cardRadius={pageTheme.cardRadius}
+        headingFontStyle={headingFontStyle}
+      />
+      <CustomerStoriesSection
+        cardRadius={pageTheme.cardRadius}
+        headingFontStyle={headingFontStyle}
+      />
       {renderBottomShopCardSection()}
     </div>
   );

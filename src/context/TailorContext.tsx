@@ -1734,16 +1734,41 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     const liningFee = fabricDetails.needLiningAstra ? 150 : 0;
 
     const speedOpt = DELIVERY_SPEED_OPTIONS.find(s => s.id === deliveryUrgency);
-    const expressFlat = Math.max(0, shopSettings.expressFee ?? 0);
-    const expressMarkup = Math.round(activeGarment.basePrice * (Math.max(0, shopSettings.expressMarkupPercent ?? 0) / 100));
+    const expressFlat = Math.max(
+      0,
+      typeof shopSettings.expressFee === 'number' && Number.isFinite(shopSettings.expressFee)
+        ? shopSettings.expressFee
+        : 0
+    );
+    const urgentFlat = Math.max(
+      0,
+      typeof shopSettings.urgentFee === 'number' && Number.isFinite(shopSettings.urgentFee)
+        ? shopSettings.urgentFee
+        : expressFlat * 2
+    );
+    const expressMarkup = Math.round(
+      activeGarment.basePrice * (Math.max(0, shopSettings.expressMarkupPercent ?? 0) / 100)
+    );
     const deliverySpeedFee = deliveryUrgency === 'urgent'
-      ? (expressFlat * 2) + expressMarkup
+      ? urgentFlat + expressMarkup
       : deliveryUrgency === 'express'
       ? expressFlat + expressMarkup
       : 0;
-    const estimatedDays = deliveryUrgency === 'standard'
-      ? Math.max(0, shopSettings.standardDays ?? 4)
-      : (speedOpt ? speedOpt.days : 4);
+    const estimatedDays = deliveryUrgency === 'urgent'
+      ? Math.max(
+          0,
+          typeof shopSettings.urgentDays === 'number' && Number.isFinite(shopSettings.urgentDays)
+            ? shopSettings.urgentDays
+            : (speedOpt?.days ?? 1)
+        )
+      : deliveryUrgency === 'express'
+      ? Math.max(
+          0,
+          typeof shopSettings.expressDays === 'number' && Number.isFinite(shopSettings.expressDays)
+            ? shopSettings.expressDays
+            : (speedOpt?.days ?? 2)
+        )
+      : Math.max(0, shopSettings.standardDays ?? 4);
 
     const isSampleRunnerActive =
       measurementMethod === 'reference_sample' &&

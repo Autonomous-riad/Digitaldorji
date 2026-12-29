@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { contactApi } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useTailor } from '../../context/TailorContext';
+import { useRouter } from '../../context/RouterContext';
 import { hasPermission } from '../../utils/permissions';
 import { toBengaliNumerals } from '../../utils/currency';
 import { AdminOrdersHubBar } from './AdminOrdersHubBar';
@@ -19,7 +20,9 @@ import {
   CheckCircle2,
   Clock,
   Save,
-  ChevronRight
+  ChevronRight,
+  Plus,
+  Users
 } from 'lucide-react';
 
 type InquiryStatus = 'new' | 'in_progress' | 'replied' | 'resolved' | 'closed';
@@ -86,10 +89,13 @@ const normalizePhoneForWhatsApp = (rawPhone: string): string => {
 export const AdminInquiries: React.FC = () => {
   const { user } = useAuth();
   const { lang, t, shopSettings } = useTailor();
+  const { navigate } = useRouter();
   const isBn = lang === 'bn';
   const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
 
   const canEdit = hasPermission(user, 'orders', 'edit');
+  const canCreateOrder = user?.role === 'admin' || hasPermission(user, 'orders', 'create');
+  const canViewCustomers = user?.role === 'admin' || hasPermission(user, 'customers', 'view');
   const canDelete = hasPermission(user, 'orders', 'delete');
 
   const [inquiries, setInquiries] = useState<ContactInquiryItem[]>([]);
@@ -137,7 +143,11 @@ export const AdminInquiries: React.FC = () => {
   const filteredInquiries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return inquiries.filter((item) => {
-      if (statusFilter !== 'all' && item.status !== statusFilter) return false;
+      if (statusFilter === 'resolved') {
+        if (item.status !== 'resolved' && item.status !== 'closed') return false;
+      } else if (statusFilter !== 'all' && item.status !== statusFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         String(item.ticketNumber || '').toLowerCase().includes(q) ||
@@ -237,7 +247,7 @@ export const AdminInquiries: React.FC = () => {
         <button
           type="button"
           onClick={loadInquiries}
-          className="self-start sm:self-auto min-h-[40px] lg:min-h-[38px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] text-xs lg:text-[13.5px] font-semibold flex items-center gap-2 cursor-pointer transition-colors"
+          className="self-start sm:self-auto min-h-[44px] lg:min-h-[38px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] text-[#0F172A] rounded-xl border border-[#C5CBD4] text-xs lg:text-[13.5px] font-semibold flex items-center gap-2 cursor-pointer transition-colors"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           <span>{t('Refresh', 'রিফ্রেশ')}</span>
@@ -254,7 +264,7 @@ export const AdminInquiries: React.FC = () => {
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`min-h-[38px] lg:min-h-[36px] px-3 py-1.5 rounded-xl text-xs lg:text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
+                className={`min-h-[44px] lg:min-h-[38px] px-3 py-2 lg:py-1.5 rounded-xl text-xs lg:text-[13px] font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${
                   active
                     ? 'bg-[#1E293B] text-[#FCFBF8]'
                     : 'bg-[#F6F4EF] text-[#334155] hover:bg-[#EFECE6]'
@@ -262,11 +272,11 @@ export const AdminInquiries: React.FC = () => {
               >
                 <span>{t(tab.labelEn, tab.labelBn)}</span>
                 <span
-                  className={`font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded-md ${
-                    active ? 'bg-[#FCFBF8]/20 text-[#FCFBF8]' : 'bg-[#FCFBF8] text-[#475569]'
+                  className={`font-mono tabular-nums text-[11px] font-bold ${
+                    active ? 'text-[#FCFBF8]/85' : 'text-[#475569]'
                   }`}
                 >
-                  {fmtNum(tab.count)}
+                  ({fmtNum(tab.count)})
                 </span>
               </button>
             );
@@ -280,7 +290,7 @@ export const AdminInquiries: React.FC = () => {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={t('Search ticket, name, phone...', 'টিকিট, নাম বা ফোন খুঁজুন...')}
-            className="w-full min-h-[40px] lg:min-h-[38px] pl-9 pr-3 py-2 bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl text-xs lg:text-[13.5px] text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#1E293B]"
+            className="w-full min-h-[44px] lg:min-h-[38px] pl-9 pr-3 py-2 bg-[#F6F4EF] border border-[#DCE0E6] rounded-xl text-sm sm:text-xs lg:text-[13.5px] text-[#0F172A] placeholder:text-[#64748B] focus:outline-none focus:border-[#1E293B]"
           />
         </div>
       </div>
@@ -436,7 +446,7 @@ export const AdminInquiries: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSelected(null)}
-                  className="w-9 h-9 rounded-xl flex items-center justify-center text-[#334155] hover:bg-[#EFECE6] cursor-pointer shrink-0"
+                  className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#334155] hover:bg-[#EFECE6] cursor-pointer shrink-0"
                   aria-label={t('Close', 'বন্ধ করুন')}
                 >
                   <X className="w-5 h-5" />
@@ -466,7 +476,7 @@ export const AdminInquiries: React.FC = () => {
                   <div className="flex flex-wrap gap-2 pt-1">
                     <a
                       href={`tel:${selected.phone}`}
-                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5"
                     >
                       <Phone className="w-3.5 h-3.5" />
                       <span>{t('Call', 'কল করুন')}</span>
@@ -476,16 +486,50 @@ export const AdminInquiries: React.FC = () => {
                         href={buildWhatsAppLink(selected)}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        <span>{t('Reply via WhatsApp', 'হোয়াটসঅ্যাপে উত্তর দিন')}</span>
+                        <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
                       </a>
+                    )}
+                    {canCreateOrder && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = selected;
+                          setSelected(null);
+                          const params = new URLSearchParams({
+                            newOrder: '1',
+                            name: target.name || '',
+                            phone: target.phone || '',
+                            source: 'phone',
+                          });
+                          navigate(`/admin/orders?${params.toString()}`);
+                        }}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{t('Create Order', 'অর্ডার নিন')}</span>
+                      </button>
+                    )}
+                    {canViewCustomers && selected.phone && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const phone = selected.phone;
+                          setSelected(null);
+                          navigate(`/admin/customers?search=${encodeURIComponent(phone)}`);
+                        }}
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Users className="w-3.5 h-3.5" />
+                        <span>{t('Find Customer', 'গ্রাহক খুঁজুন')}</span>
+                      </button>
                     )}
                     {selected.email && (
                       <a
                         href={`mailto:${selected.email}?subject=${encodeURIComponent(`Re: ${selected.subject} (${selected.ticketNumber})`)}`}
-                        className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-xs font-semibold text-[#0F172A] inline-flex items-center gap-1.5"
                       >
                         <Mail className="w-3.5 h-3.5" />
                         <span>{t('Email', 'ইমেইল')}</span>
@@ -562,14 +606,14 @@ export const AdminInquiries: React.FC = () => {
                         type="button"
                         disabled={saving}
                         onClick={() => handleDelete(selected.id)}
-                        className="min-h-[38px] px-3 py-1.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold cursor-pointer"
+                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold cursor-pointer"
                       >
                         {t('Confirm Delete', 'নিশ্চিত মুছুন')}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#FCFBF8] border border-[#C5CBD4] text-xs font-semibold text-[#334155] cursor-pointer"
+                        className="min-h-[44px] px-3 py-2 rounded-xl bg-[#FCFBF8] border border-[#C5CBD4] text-xs font-semibold text-[#334155] cursor-pointer"
                       >
                         {t('Cancel', 'বাতিল')}
                       </button>
@@ -578,7 +622,7 @@ export const AdminInquiries: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setConfirmDeleteId(selected.id)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl text-rose-700 hover:bg-rose-50 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                       <span>{t('Delete', 'মুছুন')}</span>
@@ -593,7 +637,7 @@ export const AdminInquiries: React.FC = () => {
                     type="button"
                     disabled={saving}
                     onClick={handleSave}
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                   >
                     <Save className="w-4 h-4" />
                     <span>{saving ? t('Saving...', 'সংরক্ষণ হচ্ছে...') : t('Save Changes', 'সংরক্ষণ করুন')}</span>

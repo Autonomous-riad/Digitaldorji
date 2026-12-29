@@ -1,6 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { ViewportPortal } from './ViewportPortal';
+import { getSavedLanguage, tr } from '../../i18n/translations';
 
 export interface ModalShellProps {
   onClose: () => void;
@@ -94,7 +95,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close modal"
+                aria-label={tr(getSavedLanguage(), 'common.closeModal')}
                 className={`shrink-0 p-1.5 rounded-lg transition-colors cursor-pointer ${closeButtonClassName}`}
               >
                 <X className="w-5 h-5" />

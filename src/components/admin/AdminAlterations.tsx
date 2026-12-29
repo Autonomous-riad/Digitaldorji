@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Scissors,
   Search,
   RefreshCw,
   Phone,
@@ -14,11 +13,15 @@ import {
   Loader2,
   Image as ImageIcon,
   Lock,
+  ExternalLink,
+  Wrench,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminApi, alterationsApi } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
+import { useRouter } from '../../context/RouterContext';
+import { ViewportPortal } from '../common/ViewportPortal';
 import {
   hasPermission,
   isDeliveryStaffUser,
@@ -62,7 +65,9 @@ const cleanTel = (phone?: string) => (phone || '').replace(/[^+\d]/g, '');
 export const AdminAlterations: React.FC = () => {
   const { lang, t, shopSettings } = useTailor();
   const { user } = useAuth();
+  const { currentPath, navigate } = useRouter();
   const isBn = lang === 'bn';
+  const isStaffPortal = currentPath.startsWith('/staff');
   const isDeliveryOnly = isDeliveryStaffUser(user);
   const canEditAlterations = user?.role === 'admin' || hasPermission(user, 'orders', 'edit');
   const alterationWindowDays =
@@ -243,7 +248,7 @@ export const AdminAlterations: React.FC = () => {
       <div className="bg-[#FCFBF8] border border-[#DCE0E6] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 className="text-base sm:text-lg font-bold text-[#0F172A] flex items-center gap-2">
-            <Scissors className="w-5 h-5 text-[#1E293B]" />
+            <Wrench className="w-5 h-5 text-[#1E293B]" />
             <span>
               {t(
                 `${alterationWindowDays}-Day Free Alterations`,
@@ -264,22 +269,22 @@ export const AdminAlterations: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <div className="relative w-full sm:w-56">
+        <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-56">
             <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={t('Ticket, order, phone...', 'টিকিট, অর্ডার, ফোন...')}
-              className="w-full min-h-[40px] pl-8 pr-3 py-1.5 rounded-xl border border-[#C5CBD4] bg-white text-xs text-[#0F172A] outline-none focus:border-[#1E293B]"
+              className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-xl border border-[#C5CBD4] bg-white text-sm sm:text-xs text-[#0F172A] outline-none focus:border-[#1E293B]"
             />
           </div>
           <button
             type="button"
             onClick={() => loadQueue(false)}
             disabled={loading}
-            className="min-h-[40px] min-w-[40px] rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] flex items-center justify-center cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-xl border border-[#C5CBD4] bg-[#F6F4EF] hover:bg-[#EFECE6] text-[#0F172A] flex items-center justify-center cursor-pointer"
             title={t('Refresh', 'রিফ্রেশ')}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -296,7 +301,7 @@ export const AdminAlterations: React.FC = () => {
               key={tab.key}
               type="button"
               onClick={() => setStatusFilter(tab.key)}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`min-h-[44px] lg:min-h-[38px] px-3 py-2 lg:py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 flex items-center gap-1.5 transition-colors cursor-pointer ${
                 active
                   ? 'bg-[#1E293B] text-[#FCFBF8]'
                   : 'text-[#334155] hover:bg-[#EFECE6] hover:text-[#0F172A]'
@@ -304,7 +309,7 @@ export const AdminAlterations: React.FC = () => {
             >
               <span>{t(tab.labelEn, tab.labelBn)}</span>
               <span className={`font-mono tabular-nums text-[11px] ${active ? 'opacity-80' : 'text-[#64748B]'}`}>
-                {tab.count}
+                {isBn ? toBengaliNumerals(tab.count) : tab.count}
               </span>
             </button>
           );
@@ -325,8 +330,8 @@ export const AdminAlterations: React.FC = () => {
             </p>
             <p className="text-xs text-[#64748B]">
               {t(
-                'When customers submit a 7-day free alteration from Account or Order Tracking, it will appear here.',
-                'গ্রাহক অ্যাকাউন্ট বা অর্ডার ট্র্যাকিং থেকে ফ্রি অলটারেশনের আবেদন করলে এখানে দেখা যাবে।'
+                `When customers submit a ${alterationWindowDays}-day free alteration from Account or Order Tracking, it will appear here.`,
+                `গ্রাহক অ্যাকাউন্ট বা অর্ডার ট্র্যাকিং থেকে ${toBengaliNumerals(alterationWindowDays)} দিনের ফ্রি অলটারেশনের আবেদন করলে এখানে দেখা যাবে।`
               )}
             </p>
           </div>
@@ -448,7 +453,7 @@ export const AdminAlterations: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => openDrawer(req)}
-                        className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#1E293B] text-[#FCFBF8] text-xs font-semibold cursor-pointer"
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E293B] text-[#FCFBF8] text-xs font-semibold cursor-pointer"
                       >
                         {canEditAlterations ? t('Manage', 'পরিচালনা') : t('View', 'দেখুন')}
                       </button>
@@ -492,62 +497,83 @@ export const AdminAlterations: React.FC = () => {
         const waCustomer = buildWhatsAppOrderUrl(selected.customerPhone, waMessage);
 
         return (
-          <div
-            className="fixed inset-0 z-50 flex justify-end bg-[#0F172A]/50 backdrop-blur-xs"
-            onClick={(e) => {
-              if (e.target === e.currentTarget && !saving) setSelected(null);
-            }}
-          >
-            <div className="w-full max-w-md bg-[#FCFBF8] h-full flex flex-col border-l border-[#DCE0E6] shadow-2xl">
-              {/* Drawer Header */}
-              <div className="px-5 py-4 border-b border-[#DCE0E6] bg-[#F6F4EF] flex items-start justify-between gap-3 shrink-0">
-                <div>
-                  <h2 className="text-sm font-bold font-mono tabular-nums text-[#0F172A]">
-                    {selected.ticketNumber}
-                  </h2>
-                  <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
-                    #{selected.orderNumber} · {t('Free Alteration (৳0)', 'ফ্রি অলটারেশন (৳০)')}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelected(null)}
-                  className="h-9 w-9 rounded-lg flex items-center justify-center text-[#475569] hover:bg-white cursor-pointer"
-                  aria-label={t('Close', 'বন্ধ করুন')}
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              {/* Drawer Body */}
-              <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
-                {/* Customer Contact */}
-                <div className="space-y-2 pb-4 border-b border-[#E5E2DC]">
-                  <div className="font-bold text-sm text-[#0F172A]">{selected.customerName}</div>
-                  <div className="text-[#475569] font-mono tabular-nums">{selected.customerPhone}</div>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {cleanTel(selected.customerPhone) && (
-                      <a
-                        href={`tel:${cleanTel(selected.customerPhone)}`}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#F6F4EF] font-semibold text-[#0F172A]"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                        <span>{t('Call', 'কল')}</span>
-                      </a>
-                    )}
-                    {waCustomer && (
-                      <a
-                        href={waCustomer}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex min-h-[38px] items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#F6F4EF] font-semibold text-emerald-700"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5" />
-                        <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
-                      </a>
-                    )}
+          <ViewportPortal onClose={() => !saving && setSelected(null)}>
+            <div
+              className="fixed inset-0 z-[70] flex justify-end bg-[#0F172A]/50 backdrop-blur-xs"
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => {
+                if (e.target === e.currentTarget && !saving) setSelected(null);
+              }}
+            >
+              <div className="w-full max-w-md bg-[#FCFBF8] h-full flex flex-col border-l border-[#DCE0E6] shadow-2xl">
+                {/* Drawer Header */}
+                <div className="px-5 py-4 border-b border-[#DCE0E6] bg-[#F6F4EF] flex items-start justify-between gap-3 shrink-0">
+                  <div>
+                    <h2 className="text-sm font-bold font-mono tabular-nums text-[#0F172A]">
+                      {selected.ticketNumber}
+                    </h2>
+                    <p className="text-xs text-[#475569] mt-0.5 tabular-nums">
+                      #{selected.orderNumber} · {t('Free Alteration (৳0)', 'ফ্রি অলটারেশন (৳০)')}
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelected(null)}
+                    className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#475569] hover:bg-white cursor-pointer"
+                    aria-label={t('Close', 'বন্ধ করুন')}
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
+
+                {/* Drawer Body */}
+                <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+                  {/* Customer Contact & Original Order Jump */}
+                  <div className="space-y-2 pb-4 border-b border-[#E5E2DC]">
+                    <div className="font-bold text-sm text-[#0F172A]">{selected.customerName}</div>
+                    <div className="text-[#475569] font-mono tabular-nums">{selected.customerPhone}</div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {cleanTel(selected.customerPhone) && (
+                        <a
+                          href={`tel:${cleanTel(selected.customerPhone)}`}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#F6F4EF] font-semibold text-[#0F172A]"
+                        >
+                          <Phone className="w-3.5 h-3.5" />
+                          <span>{t('Call', 'কল')}</span>
+                        </a>
+                      )}
+                      {waCustomer && (
+                        <a
+                          href={waCustomer}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#F6F4EF] font-semibold text-emerald-700"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
+                        </a>
+                      )}
+                      {!isDeliveryOnly && selected.orderNumber && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const orderNo = selected.orderNumber;
+                            setSelected(null);
+                            navigate(
+                              `${isStaffPortal ? '/staff/orders' : '/admin/orders'}?order=${encodeURIComponent(
+                                orderNo
+                              )}`
+                            );
+                          }}
+                          className="inline-flex min-h-[44px] items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#1E293B] bg-[#1E293B] hover:bg-[#0F172A] font-semibold text-[#FCFBF8] cursor-pointer"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>{t('View Original Order', 'মূল অর্ডার দেখুন')}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
                 {/* Fit Issues & Notes */}
                 <div className="space-y-2 pb-4 border-b border-[#E5E2DC]">
@@ -725,68 +751,71 @@ export const AdminAlterations: React.FC = () => {
                 )}
               </div>
 
-              {/* Drawer Footer */}
-              <div className="px-5 py-3.5 border-t border-[#DCE0E6] bg-[#F6F4EF] flex flex-col gap-2 shrink-0">
-                {canEditAlterations ? (
-                  <>
-                    {canUseNextStage && nextStage && nextMeta && (
+                {/* Drawer Footer */}
+                <div className="px-5 py-3.5 border-t border-[#DCE0E6] bg-[#F6F4EF] flex flex-col gap-2 shrink-0">
+                  {canEditAlterations ? (
+                    <>
+                      {canUseNextStage && nextStage && nextMeta && (
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => handleSaveChanges(nextStage)}
+                          className="min-h-[44px] w-full rounded-xl bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                          <span>
+                            {t(`Mark as ${nextMeta.labelEn}`, `পরবর্তী ধাপ: ${nextMeta.labelBn}`)}
+                          </span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={saving}
-                        onClick={() => handleSaveChanges(nextStage)}
-                        className="min-h-[42px] w-full rounded-xl bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-60 text-[#FCFBF8] text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+                        onClick={() => handleSaveChanges()}
+                        className="min-h-[44px] w-full rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#EFECE6] disabled:opacity-60 text-[#0F172A] text-xs font-semibold cursor-pointer"
                       >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>
-                          {t(`Mark as ${nextMeta.labelEn}`, `পরবর্তী ধাপ: ${nextMeta.labelBn}`)}
-                        </span>
+                        {saving ? t('Saving...', 'সংরক্ষণ হচ্ছে...') : t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন')}
                       </button>
-                    )}
+                    </>
+                  ) : (
                     <button
                       type="button"
-                      disabled={saving}
-                      onClick={() => handleSaveChanges()}
-                      className="min-h-[40px] w-full rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#EFECE6] disabled:opacity-60 text-[#0F172A] text-xs font-semibold cursor-pointer"
+                      onClick={() => setSelected(null)}
+                      className="min-h-[44px] w-full rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#EFECE6] text-[#0F172A] text-xs font-semibold cursor-pointer"
                     >
-                      {saving ? t('Saving...', 'সংরক্ষণ হচ্ছে...') : t('Save Changes', 'পরিবর্তন সংরক্ষণ করুন')}
+                      {t('Close', 'বন্ধ করুন')}
                     </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setSelected(null)}
-                    className="min-h-[40px] w-full rounded-xl border border-[#C5CBD4] bg-white hover:bg-[#EFECE6] text-[#0F172A] text-xs font-semibold cursor-pointer"
-                  >
-                    {t('Close', 'বন্ধ করুন')}
-                  </button>
-                )}
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+          </ViewportPortal>
         );
       })()}
 
       {/* Photo Lightbox */}
       {lightboxUrl && (
-        <div
-          className="fixed inset-0 z-[60] bg-[#0F172A]/85 flex items-center justify-center p-4"
-          onClick={() => setLightboxUrl(null)}
-        >
-          <button
-            type="button"
+        <ViewportPortal onClose={() => setLightboxUrl(null)}>
+          <div
+            className="fixed inset-0 z-[80] bg-[#0F172A]/85 flex items-center justify-center p-4"
             onClick={() => setLightboxUrl(null)}
-            className="absolute top-4 right-4 h-10 w-10 rounded-full bg-white/15 text-white flex items-center justify-center hover:bg-white/25 cursor-pointer"
-            aria-label={t('Close preview', 'বন্ধ করুন')}
           >
-            <X className="w-5 h-5" />
-          </button>
-          <img
-            src={lightboxUrl}
-            alt="Alteration photo full preview"
-            referrerPolicy="no-referrer"
-            className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain"
-          />
-        </div>
+            <button
+              type="button"
+              onClick={() => setLightboxUrl(null)}
+              className="absolute top-4 right-4 min-h-[44px] min-w-[44px] rounded-full bg-white/15 text-white flex items-center justify-center hover:bg-white/25 cursor-pointer"
+              aria-label={t('Close preview', 'বন্ধ করুন')}
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <img
+              src={lightboxUrl}
+              alt="Alteration photo full preview"
+              referrerPolicy="no-referrer"
+              className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain"
+            />
+          </div>
+        </ViewportPortal>
       )}
     </div>
   );

@@ -203,24 +203,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
             </div>
           </div>
 
-          {/* Bilingual Title Area */}
+          {/* Title Area (active language only) */}
           <div className="flex flex-col justify-start lg:gap-0.5">
             <h3 
               onClick={() => navigate(detailPath)}
               className="font-bold text-xs sm:text-sm lg:text-[17px] font-serif-title text-purple-950 leading-tight lg:leading-snug line-clamp-2 cursor-pointer group-hover:text-purple-800 transition-colors"
             >
-              {lang === 'bn' ? product.name_bn : product.name_en}
+              {lang === 'bn' ? product.name_bn || product.name_en : product.name_en}
             </h3>
-            {lang === 'en' && product.name_bn && (
-              <span className="text-[11px] lg:text-[14px] text-[#3B4454] font-medium line-clamp-1 leading-tight lg:leading-snug font-bengali">
-                {product.name_bn}
-              </span>
-            )}
-            {lang === 'bn' && product.name_en && (
-              <span className="text-[11px] lg:text-[14px] text-[#3B4454] font-medium line-clamp-1 leading-tight lg:leading-snug">
-                {product.name_en}
-              </span>
-            )}
           </div>
 
           {/* Description */}

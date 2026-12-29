@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react';
 import { clearAppCaches, isChunkLoadError } from '../../utils/lazyWithRetry';
+import { getSavedLanguage, tr } from '../../i18n/translations';
 
 interface Props {
   children: ReactNode;
@@ -49,6 +50,7 @@ export class ErrorBoundary extends Component<Props, State> {
   public override render() {
     if (this.state.hasError) {
       const chunkError = isChunkLoadError(this.state.error);
+      const lang = getSavedLanguage();
 
       return (
         <div className="min-h-[400px] flex items-center justify-center p-4 sm:p-6 bg-cream-100">
@@ -58,13 +60,12 @@ export class ErrorBoundary extends Component<Props, State> {
             </div>
 
             <h2 className="text-xl font-bold text-purple-950 mb-1">
-              {this.props.fallbackTitle || (chunkError ? 'নতুন আপডেট পাওয়া গেছে' : 'কিছু একটা সমস্যা হয়েছে')}
+              {this.props.fallbackTitle ||
+                tr(lang, chunkError ? 'error.newUpdateTitle' : 'error.genericTitle')}
             </h2>
             <p className="text-sm text-purple-600 mb-6">
               {this.props.fallbackMessage ||
-                (chunkError
-                  ? 'অ্যাপ্লিকেশনটির নতুন সংস্করণ আপডেট হয়েছে অথবা সংযোগে সাময়িক সমস্যা দেখা দিয়েছে। রিলোড দিয়ে সর্বশেষ সংস্করণ চালু করুন।'
-                  : 'দুঃখিত! অ্যাপ্লিকেশনটি লোড করার সময় একটি ত্রুটি দেখা দিয়েছে। পৃষ্ঠাটি রিলোড করে পুনরায় চেষ্টা করুন।')}
+                tr(lang, chunkError ? 'error.newUpdateDesc' : 'error.genericDesc')}
             </p>
 
             {this.state.error && (
@@ -75,18 +76,20 @@ export class ErrorBoundary extends Component<Props, State> {
 
             <div className="flex flex-wrap gap-3 justify-center">
               <button
+                type="button"
                 onClick={this.handleReset}
-                className="inline-flex items-center justify-center gap-2 whitespace-nowrap px-5 py-2.5 rounded-full bg-orange-700 hover:bg-orange-800 text-white font-medium text-sm transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 whitespace-nowrap px-5 py-2.5 min-h-[44px] rounded-full bg-orange-700 hover:bg-orange-800 text-white font-medium text-sm transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-4 h-4 shrink-0" />
-                রিলোড দিন
+                {tr(lang, 'common.reload')}
               </button>
               <button
+                type="button"
                 onClick={this.handleGoHome}
-                className="inline-flex items-center justify-center gap-2 whitespace-nowrap px-5 py-2.5 rounded-full bg-purple-100 hover:bg-purple-200 text-purple-800 font-medium text-sm transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 whitespace-nowrap px-5 py-2.5 min-h-[44px] rounded-full bg-purple-100 hover:bg-purple-200 text-purple-800 font-medium text-sm transition-colors cursor-pointer"
               >
                 <Home className="w-4 h-4 shrink-0" />
-                হোমে ফিরে যান
+                {tr(lang, 'common.backHome')}
               </button>
             </div>
           </div>

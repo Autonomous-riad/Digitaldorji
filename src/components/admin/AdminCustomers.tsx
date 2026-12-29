@@ -36,7 +36,7 @@ import {
 import { ModalShell } from '../common/ModalShell';
 import { downloadCsvFile } from '../../utils/csvExport';
 
-type CustomerFilter = 'all' | 'regular' | 'with_measurements' | 'with_orders';
+type CustomerFilter = 'all' | 'regular' | 'guest' | 'with_measurements' | 'with_orders';
 type CustomerSort = 'recent' | 'spent' | 'orders' | 'name';
 
 const STAGE_LABEL_BN: Record<string, string> = {
@@ -65,6 +65,8 @@ export const AdminCustomers: React.FC = () => {
     user?.role === 'admin' ||
     hasPermission(user, 'customers', 'edit') ||
     hasPermission(user, 'orders', 'edit');
+  const canCreateOrder = user?.role === 'admin' || hasPermission(user, 'orders', 'create');
+  const isStaffPortal = currentPath.startsWith('/staff');
 
   const isBn = lang === 'bn';
   const fmtNum = (val: number | string) => (isBn ? toBengaliNumerals(val) : String(val));
@@ -193,6 +195,7 @@ export const AdminCustomers: React.FC = () => {
     const q = search.trim().toLowerCase();
     const list = customers.filter((c) => {
       if (customerFilter === 'regular' && Number(c.orderCount || 0) < 2) return false;
+      if (customerFilter === 'guest' && !c.isGuest) return false;
       if (customerFilter === 'with_measurements' && Number(c.measurementCount || 0) === 0) return false;
       if (customerFilter === 'with_orders' && Number(c.orderCount || 0) === 0) return false;
 
@@ -510,6 +513,7 @@ export const AdminCustomers: React.FC = () => {
               >
                 <option value="all">{t('All Customers', 'সকল গ্রাহক')}</option>
                 <option value="regular">{t('Regular Customers (2+ Orders)', 'নিয়মিত গ্রাহক (২+ অর্ডার)')}</option>
+                <option value="guest">{t('Walk-in / Guest Customers', 'ওয়াক-ইন / গেস্ট গ্রাহক')}</option>
                 <option value="with_measurements">{t('With Saved Measurements', 'মাপ সংরক্ষিত আছে')}</option>
                 <option value="with_orders">{t('With Active Orders', 'অর্ডার আছে এমন গ্রাহক')}</option>
               </select>
@@ -580,16 +584,22 @@ export const AdminCustomers: React.FC = () => {
                         {renderAvatar(customer)}
                         <div className="min-w-0">
                           <h3 className="text-sm font-bold text-[#0F172A] truncate">{customer.name}</h3>
-                          <span className="text-xs text-[#475569] font-mono block truncate">{customer.email}</span>
+                          <span className="text-xs text-[#475569] font-mono block truncate">
+                            {customer.email || (customer.isGuest ? t('Walk-in / Guest', 'ওয়াক-ইন / গেস্ট') : '—')}
+                          </span>
                         </div>
                       </div>
 
-                      {customer.orderCount > 1 && (
-                        <span className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[#EFECE6] text-[#0F172A] border border-[#DCE0E6] flex items-center gap-1 shrink-0">
+                      {customer.isGuest ? (
+                        <span className="text-[11px] font-semibold text-[#475569] shrink-0">
+                          {t('Walk-in', 'ওয়াক-ইন')}
+                        </span>
+                      ) : customer.orderCount > 1 ? (
+                        <span className="text-[11px] font-semibold text-[#1E293B] flex items-center gap-1 shrink-0">
                           <Award className="w-3 h-3 text-[#1E293B]" />
                           {t('Regular', 'নিয়মিত')}
                         </span>
-                      )}
+                      ) : null}
                     </div>
 
                     <div className="space-y-1.5 text-xs">
@@ -671,6 +681,28 @@ export const AdminCustomers: React.FC = () => {
               footer={
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2">
+                    {canCreateOrder && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = activeCustomerObj;
+                          setSelectedCustomer(null);
+                          const params = new URLSearchParams({
+                            newOrder: '1',
+                            name: target?.name || '',
+                            phone: target?.phone || '',
+                            address: target?.address || '',
+                            source: 'walk_in',
+                          });
+                          navigate(`${isStaffPortal ? '/staff/orders' : '/admin/orders'}?${params.toString()}`);
+                        }}
+                        className="min-h-[44px] px-4 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>{t('New Order', 'নতুন অর্ডার নিন')}</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => {
@@ -678,11 +710,10 @@ export const AdminCustomers: React.FC = () => {
                         setSelectedCustomer(null);
                         handleSelectTab('measurements', filterKey);
                       }}
-                      className="min-h-[44px] px-4 py-2 bg-[#1E293B] hover:bg-[#0F172A] text-[#FCFBF8] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                      className="min-h-[44px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                     >
                       <Ruler className="w-3.5 h-3.5" />
-                      <span>{t('Open in Measurement Vault', 'মাপের ভল্টে দেখুন')}</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
+                      <span>{t('Measurement Vault', 'মাপের ভল্ট')}</span>
                     </button>
 
                     {canEditMeasurements && (
@@ -692,7 +723,7 @@ export const AdminCustomers: React.FC = () => {
                           const target = activeCustomerObj;
                           setSelectedCustomer(null);
                           setAddMeasurementPrefill({
-                            id: target?.id,
+                            id: target?.isGuest ? undefined : target?.id,
                             name: target?.name || '',
                             phone: target?.phone || '',
                             gender: target?.gender || 'men',
@@ -702,7 +733,7 @@ export const AdminCustomers: React.FC = () => {
                         className="min-h-[44px] px-3.5 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        <span>{t('Add Sizing', 'নতুন মাপ যোগ')}</span>
+                        <span>{t('Add Sizing', 'নতুন মাপ')}</span>
                       </button>
                     )}
                   </div>
@@ -835,9 +866,9 @@ export const AdminCustomers: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => handleCopyProfileMeasurements(profile, activeCustomerObj)}
-                                  className="min-h-[38px] px-2.5 py-1.5 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                                  className="min-h-[44px] px-3 py-2 bg-[#FCFBF8] hover:bg-[#EFECE6] border border-[#C5CBD4] text-[#0F172A] rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                                 >
-                                  <Copy className="w-3 h-3" />
+                                  <Copy className="w-3.5 h-3.5" />
                                   <span>{t('Copy', 'কপি')}</span>
                                 </button>
                               </div>
@@ -879,9 +910,18 @@ export const AdminCustomers: React.FC = () => {
                     ) : (
                       <div className="space-y-2">
                         {customerDetail.orders.map((ord: any) => (
-                          <div
+                          <button
                             key={`${ord.isReadyMade ? 'rm' : 'bs'}-${ord.id}`}
-                            className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                            type="button"
+                            onClick={() => {
+                              setSelectedCustomer(null);
+                              navigate(
+                                `${isStaffPortal ? '/staff/orders' : '/admin/orders'}?order=${encodeURIComponent(
+                                  ord.orderNumber
+                                )}`
+                              );
+                            }}
+                            className="w-full text-left p-3.5 bg-[#F6F4EF] hover:bg-[#EFECE6] rounded-xl border border-[#DCE0E6] hover:border-[#94A3B8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs transition-colors cursor-pointer"
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -899,17 +939,16 @@ export const AdminCustomers: React.FC = () => {
                                 {isBn ? ord.garmentNameBn || ord.garmentNameEn : ord.garmentNameEn}
                               </p>
                             </div>
-                            <div className="text-left sm:text-right shrink-0">
+                            <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
                               <div className="font-mono font-bold text-[#0F172A] tabular-nums">
                                 {fmtMoney(ord.grandTotal)}
                               </div>
-                              {ord.createdAt && (
-                                <div className="text-[10px] font-mono text-[#475569]">
-                                  {new Date(ord.createdAt).toLocaleDateString()}
-                                </div>
-                              )}
+                              <div className="text-[11px] font-semibold text-[#1E293B] inline-flex items-center gap-1">
+                                <span>{t('Open', 'দেখুন')}</span>
+                                <ArrowRight className="w-3 h-3" />
+                              </div>
                             </div>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     )}
