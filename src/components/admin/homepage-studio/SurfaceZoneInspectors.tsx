@@ -6,6 +6,7 @@ import {
   NavTargetType,
 } from '../../../data/defaultHomepageConfig';
 import { useTailor } from '../../../context/TailorContext';
+import { resolveShopContact } from '../../../config/contactInfo';
 import {
   ColorPickerField,
   ConfirmDeleteButton,
@@ -1644,7 +1645,7 @@ export const FooterInspector: React.FC<{
   shopSettings,
   onNavigateTab,
 }) => {
-  const { t } = useTailor();
+  const { t, lang } = useTailor();
   const f = config.footer;
   const updateFooter = (patch: Partial<HomepageCustomizationConfig['footer']>) => {
     updateConfig((prev) => ({
@@ -1654,26 +1655,25 @@ export const FooterInspector: React.FC<{
   };
 
   const syncedLogoUrl = shopSettings?.brandLogoUrl?.trim() || '';
+  const contact = resolveShopContact(shopSettings, lang);
   const syncedContactPreview = [
     {
       label: t('Hotline Phone', 'হটলাইন ফোন'),
-      value: shopSettings?.hotline?.trim() || f.phone || '—',
+      value: contact.phoneDisplay || '—',
     },
     {
       label: t('Support Email', 'সাপোর্ট ইমেইল'),
-      value: shopSettings?.email?.trim() || f.email || '—',
+      value: contact.email || '—',
     },
     {
-      label: t('Shop Address', 'দোকানের ঠিকানা'),
-      value: shopSettings?.address?.trim() || t(f.addressEn, f.addressBn) || '—',
+      label: contact.hasSeparateShowroom
+        ? t('Workshop & Shop Addresses', 'কারখানা ও শপের ঠিকানা')
+        : t('Workshop & Shop Address', 'কারখানা ও শপের ঠিকানা'),
+      value: t(contact.inlineAddressEn, contact.inlineAddressBn) || '—',
     },
     {
       label: t('Business Hours', 'দোকানের সময়সূচি'),
-      value:
-        t(
-          shopSettings?.businessHoursEn?.trim() || f.hoursEn,
-          shopSettings?.businessHoursBn?.trim() || f.hoursBn
-        ) || '—',
+      value: t(contact.hoursEn, contact.hoursBn) || '—',
     },
   ];
 

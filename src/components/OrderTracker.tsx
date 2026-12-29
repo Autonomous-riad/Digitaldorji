@@ -27,6 +27,7 @@ import {
 } from '../utils/alterationRules';
 import { CancelOrderModal } from './common/CancelOrderModal';
 import { RequestAlterationModal } from './common/RequestAlterationModal';
+import { resolveShopContact } from '../config/contactInfo';
 import { toast } from 'sonner';
 import {
   Truck,
@@ -923,16 +924,13 @@ export const OrderTracker: React.FC = () => {
       : formatShortDate(currentOrder.estimatedDeliveryDate, lang)
     : '';
 
-  const shopHelplineNumber =
-    shopSettings?.hotline?.trim() ||
-    shopSettings?.whatsappNumber?.trim() ||
-    '+880 1700-824567';
-  const shopHelplineDial = shopHelplineNumber.replace(/[^+\d]/g, '');
-  const shopWhatsappDigits = (shopSettings?.whatsappNumber || shopHelplineNumber).replace(/\D/g, '');
+  const shopContact = resolveShopContact(shopSettings, lang);
+  const shopHelplineNumber = shopContact.phoneDisplay;
+  const shopHelplineHref = shopContact.phoneTelHref;
   const shopWhatsappLink = currentOrder
-    ? `https://wa.me/${shopWhatsappDigits.startsWith('01') ? '88' + shopWhatsappDigits : shopWhatsappDigits}?text=${encodeURIComponent(
+    ? shopContact.buildWhatsappLink(
         `Hello, I need help with my order #${currentOrder.orderNumber}.`
-      )}`
+      )
     : '';
 
   const cancelEligibility = useMemo(
@@ -1352,7 +1350,7 @@ export const OrderTracker: React.FC = () => {
               alterationEligibility.reasonCode !== 'NOT_TAILORING' &&
               alterationEligibility.reasonCode !== 'NOT_DELIVERED' && (() => {
                 const latestAlt = orderAlterations[0];
-                const shopWa = shopSettings?.whatsappNumber || shopSettings?.hotline || shopHelplineNumber;
+                const shopWa = shopContact.whatsappDisplay;
                 const altWaUrl = buildAlterationWhatsAppUrl(shopWa, {
                   orderNumber: currentOrder.orderNumber,
                   garmentName: t(
@@ -2260,7 +2258,7 @@ export const OrderTracker: React.FC = () => {
                   }`}
                 >
                   <a
-                    href={`tel:${shopHelplineDial}`}
+                    href={shopHelplineHref}
                     className="min-h-[42px] lg:min-h-[44px] px-3.5 py-2 rounded-xl bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] text-sm lg:text-[15px] font-bold flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                   >
                     <Phone className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0" />
@@ -2335,7 +2333,7 @@ export const OrderTracker: React.FC = () => {
             currentOrder.pickupAddress?.phone ||
             ''
           }
-          shopWhatsappPhone={shopSettings?.whatsappNumber || shopSettings?.hotline || shopHelplineNumber}
+          shopWhatsappPhone={shopContact.whatsappDisplay}
           daysRemaining={alterationEligibility?.daysRemaining}
           onSubmitted={(created) => {
             setOrderAlterations((prev) => [created, ...prev]);

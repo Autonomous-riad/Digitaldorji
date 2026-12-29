@@ -22,6 +22,7 @@ import { ModalShell } from '../common/ModalShell';
 import { NumericInput } from '../common/NumericInput';
 import { CancelOrderModal } from '../common/CancelOrderModal';
 import { RequestAlterationModal } from '../common/RequestAlterationModal';
+import { resolveShopContact } from '../../config/contactInfo';
 import { toast } from 'sonner';
 import { 
   User, 
@@ -1029,7 +1030,7 @@ export const AccountPage: React.FC = () => {
                         if (altElig.reasonCode === 'NOT_TAILORING' || altElig.reasonCode === 'NOT_DELIVERED') {
                           return null;
                         }
-                        const shopWa = shopSettings?.whatsappNumber || shopSettings?.hotline || '+8801700824567';
+                        const shopWa = resolveShopContact(shopSettings, lang).whatsappDisplay;
                         const waExpiredUrl = buildAlterationWhatsAppUrl(shopWa, {
                           orderNumber: ord.orderNumber,
                           garmentName: t(ord.garment?.nameEn || 'Custom Garment', ord.garment?.nameBn || ord.garment?.nameEn || 'কাস্টম পোশাক'),
@@ -1850,7 +1851,7 @@ export const AccountPage: React.FC = () => {
           order={alterationTargetOrder}
           lang={lang}
           isAuthenticatedCustomer={Boolean(user && user.role === 'customer')}
-          shopWhatsappPhone={shopSettings?.whatsappNumber || shopSettings?.hotline || '+8801700824567'}
+          shopWhatsappPhone={resolveShopContact(shopSettings, lang).whatsappDisplay}
           daysRemaining={evaluateAlterationEligibility(alterationTargetOrder, alterationRequests).daysRemaining}
           onSubmitted={(created) => {
             setAlterationRequests((prev) => [created, ...prev]);

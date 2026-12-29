@@ -43,6 +43,12 @@ import {
   DEFAULT_ORDER_MESSAGE_TEMPLATES,
   OrderMessageTemplateKey,
 } from '../../utils/orderMessageTemplates';
+import {
+  buildTelHref,
+  buildWhatsAppHref,
+  CONTACT_INFO_CONFIG,
+  resolveShopContact,
+} from '../../config/contactInfo';
 
 const DEFAULT_SMS_TEMPLATES = DEFAULT_ORDER_MESSAGE_TEMPLATES;
 
@@ -62,6 +68,9 @@ const SHOP_AND_MESSAGES_FIELDS = [
   'whatsappNumber',
   'email',
   'address',
+  'addressBn',
+  'showroomAddress',
+  'showroomAddressBn',
   'businessHoursEn',
   'businessHoursBn',
   'smsTemplateConfirmation',
@@ -89,14 +98,17 @@ const SMS_VARIABLES = [
   { token: '{orderNumber}', labelEn: 'Order No.', labelBn: 'অর্ডার নং' },
   { token: '{amount}', labelEn: 'Amount', labelBn: 'মোট বিল' },
   { token: '{stage}', labelEn: 'Stage', labelBn: 'ধাপ' },
+  { token: '{hotline}', labelEn: 'Hotline', labelBn: 'হটলাইন' },
 ];
 
-const renderSampleSmsPreview = (templateText: string, stageBn: string): string => {
+const renderSampleSmsPreview = (templateText: string, stageBn: string, hotlinePreview?: string): string => {
+  const resolvedHotline = hotlinePreview?.trim() || CONTACT_INFO_CONFIG.phone;
   return (templateText || '')
     .replace(/\{customerName\}/g, 'রহিম উদ্দিন')
     .replace(/\{orderNumber\}/g, 'DD-2026-1042')
     .replace(/\{amount\}/g, '১,৮৫০')
-    .replace(/\{stage\}/g, stageBn);
+    .replace(/\{stage\}/g, stageBn)
+    .replace(/\{hotline\}/g, resolvedHotline);
 };
 
 const validatePhoneInput = (raw: string): { valid: boolean; digits: string } => {
@@ -111,24 +123,19 @@ const validatePhoneInput = (raw: string): { valid: boolean; digits: string } => 
 };
 
 const buildSafeTelHref = (raw: string): string => {
-  const { valid, digits } = validatePhoneInput(raw);
-  if (!valid || !digits) return '';
-  const trimmed = String(raw || '').trim();
-  return `tel:${trimmed.startsWith('+') ? '+' : ''}${digits}`;
+  const { valid } = validatePhoneInput(raw);
+  if (!valid) return '';
+  return buildTelHref(raw);
 };
 
 const buildSafeWhatsAppTestHref = (raw: string, shopName?: string): string => {
-  const { valid, digits } = validatePhoneInput(raw);
-  if (!valid || !digits) return '';
-  const normalized =
-    digits.startsWith('01') && digits.length === 11
-      ? `88${digits}`
-      : digits;
+  const { valid } = validatePhoneInput(raw);
+  if (!valid) return '';
   const label = (shopName || 'Digital Dorji').trim();
-  const sampleText = encodeURIComponent(
+  return buildWhatsAppHref(
+    raw,
     `আসসালামু আলাইকুম, ${label}-এর হোয়াটসঅ্যাপ নম্বর যাচাই বার্তা।`
   );
-  return `https://wa.me/${normalized}?text=${sampleText}`;
 };
 
 export const AdminSettings: React.FC = () => {
@@ -714,7 +721,7 @@ export const AdminSettings: React.FC = () => {
                         disabled={!canEdit}
                         value={settings.hotline || ''}
                         onChange={(e) => setSettings({ ...settings, hotline: e.target.value })}
-                        placeholder="+880 1700-824567"
+                        placeholder={CONTACT_INFO_CONFIG.phone}
                         aria-invalid={!hotlineValidation.valid}
                         className={`w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums focus:outline-none focus:bg-[#FCFBF8] disabled:opacity-65 ${
                           hotlineValidation.valid
@@ -727,8 +734,8 @@ export const AdminSettings: React.FC = () => {
                           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {t(
-                              'Use 7–15 digits without letters (e.g. +880 1700-824567).',
-                              'অক্ষর ছাড়া ৭–১৫টি সংখ্যার সঠিক নম্বর দিন (যেমন: +880 1700-824567)।'
+                              `Use 7–15 digits without letters (e.g. ${CONTACT_INFO_CONFIG.phone}).`,
+                              `অক্ষর ছাড়া ৭–১৫টি সংখ্যার সঠিক নম্বর দিন (যেমন: ${CONTACT_INFO_CONFIG.phone})।`
                             )}
                           </span>
                         </p>
@@ -759,7 +766,7 @@ export const AdminSettings: React.FC = () => {
                         disabled={!canEdit}
                         value={settings.whatsappNumber || ''}
                         onChange={(e) => setSettings({ ...settings, whatsappNumber: e.target.value })}
-                        placeholder="+8801700824567"
+                        placeholder={CONTACT_INFO_CONFIG.whatsapp}
                         aria-invalid={!whatsappValidation.valid}
                         className={`w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono tabular-nums focus:outline-none focus:bg-[#FCFBF8] disabled:opacity-65 ${
                           whatsappValidation.valid
@@ -772,7 +779,7 @@ export const AdminSettings: React.FC = () => {
                           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                           <span>
                             {t(
-                              'Use 7–15 digits without letters (e.g. +8801700824567).',
+                              `Use 7–15 digits without letters (e.g. ${CONTACT_INFO_CONFIG.whatsapp}).`,
                               'অক্ষর ছাড়া ৭–১৫টি সংখ্যার সঠিক হোয়াটসঅ্যাপ নম্বর দিন।'
                             )}
                           </span>
@@ -789,7 +796,7 @@ export const AdminSettings: React.FC = () => {
                         disabled={!canEdit}
                         value={settings.email || ''}
                         onChange={(e) => setSettings({ ...settings, email: e.target.value })}
-                        placeholder="atelier@digitaldorji.com"
+                        placeholder={CONTACT_INFO_CONFIG.email}
                         aria-invalid={isEmailInvalid}
                         className={`w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border rounded-xl text-sm sm:text-xs text-[#0F172A] font-mono focus:outline-none focus:bg-[#FCFBF8] disabled:opacity-65 ${
                           isEmailInvalid
@@ -837,16 +844,33 @@ export const AdminSettings: React.FC = () => {
 
                     <div className="md:col-span-2">
                       <label className="block text-[#0F172A] font-semibold mb-1.5">
-                        {t('Workshop / Showroom Address', 'প্রধান কারখানা বা শোরুমের ঠিকানা')}
+                        {t('Workshop Address (Matches Map Hub)', 'কারখানার ঠিকানা (ম্যাপ হাব অনুযায়ী)')}
                       </label>
                       <input
                         type="text"
                         disabled={!canEdit}
                         value={settings.address || ''}
                         onChange={(e) => setSettings({ ...settings, address: e.target.value })}
+                        placeholder={CONTACT_INFO_CONFIG.workshopAddressEn}
+                        className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
+                      />
+                    </div>
+
+                    <div className="md:col-span-2">
+                      <label className="block text-[#0F172A] font-semibold mb-1">
+                        {t(
+                          'Shop / Showroom Address (Optional — leave blank if same as workshop)',
+                          'শপ / শোরুমের ঠিকানা (ঐচ্ছিক — কারখানার সাথে একই হলে খালি রাখুন)'
+                        )}
+                      </label>
+                      <input
+                        type="text"
+                        disabled={!canEdit}
+                        value={settings.showroomAddress || ''}
+                        onChange={(e) => setSettings({ ...settings, showroomAddress: e.target.value })}
                         placeholder={t(
-                          'e.g. Oxygen Mor, Bayazid Bostami Road, Chattogram',
-                          'যেমন: অক্সিজেন মোড়, বায়েজিদ বোস্তামী রোড, চট্টগ্রাম'
+                          'Leave blank if same as workshop; if different, both will be labeled separately everywhere.',
+                          'একই ঠিকানা হলে খালি রাখুন; ভিন্ন হলে সাইট জুড়ে "কারখানা" ও "শপ" আলাদাভাবে দেখাবে।'
                         )}
                         className="w-full min-h-[44px] px-3 py-2.5 bg-[#F6F4EF] border border-[#C5CBD4] rounded-xl text-sm sm:text-xs text-[#0F172A] focus:outline-none focus:bg-[#FCFBF8] focus:border-[#1E293B] disabled:opacity-65"
                       />
@@ -945,7 +969,11 @@ export const AdminSettings: React.FC = () => {
                       const currentVal = String(settings[cfg.key] ?? DEFAULT_SMS_TEMPLATES[cfg.key]);
                       const isCustom = currentVal.trim() !== DEFAULT_SMS_TEMPLATES[cfg.key].trim();
                       const isOpen = openTemplateKey === cfg.key;
-                      const previewText = renderSampleSmsPreview(currentVal, cfg.stageBn);
+                      const previewText = renderSampleSmsPreview(
+                        currentVal,
+                        cfg.stageBn,
+                        resolveShopContact(settings).phoneDisplay
+                      );
 
                       return (
                         <div key={cfg.key} className={isOpen ? 'bg-[#F6F4EF]/70' : 'bg-[#FCFBF8]'}>

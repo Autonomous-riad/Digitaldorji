@@ -1,3 +1,10 @@
+import {
+  buildWhatsAppHref,
+  getWhatsAppDigits,
+  resolveShopContact,
+  ShopSettingsContactLike,
+} from '../config/contactInfo';
+
 export const DEFAULT_ORDER_MESSAGE_TEMPLATES = {
   smsTemplateConfirmation:
     'প্রিয় {customerName}, আপনার ডিজিটাল দর্জি সেলাই অর্ডার {orderNumber} সফলভাবে গৃহীত হয়েছে। মোট বিল ৳{amount}। ধন্যবাদ!',
@@ -12,7 +19,7 @@ export const DEFAULT_ORDER_MESSAGE_TEMPLATES = {
   smsTemplateDelivered:
     'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} সফলভাবে ডেলিভারি সম্পন্ন হয়েছে! ফিট সংক্রান্ত যেকোনো পরিবর্তনে আমাদের ফ্রি অলটারেশন সুবিধা রয়েছে। ধন্যবাদ!',
   smsTemplateCancelled:
-    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} বাতিল করা হয়েছে। কোনো প্রশ্ন থাকলে আমাদের হটলাইনে যোগাযোগ করুন।',
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} বাতিল করা হয়েছে। কোনো প্রশ্ন থাকলে আমাদের হটলাইনে ({hotline}) যোগাযোগ করুন।',
   smsTemplateAlterationUpdate:
     'প্রিয় {customerName}, আপনার অর্ডার {orderNumber}-এর ফ্রি অলটারেশনের সর্বশেষ ধাপ: {stage}। আমাদের সাথে থাকার জন্য ধন্যবাদ।',
 } as const;
@@ -102,7 +109,7 @@ export function resolveOrderTemplateKeyForStage(stage: string): OrderMessageTemp
 }
 
 export function renderCustomerOrderMessage(
-  templates: Partial<Record<OrderMessageTemplateKey, string>> | null | undefined,
+  templates: (Partial<Record<OrderMessageTemplateKey, string>> & ShopSettingsContactLike) | null | undefined,
   stage: string,
   vars: {
     customerName?: string;
@@ -110,6 +117,8 @@ export function renderCustomerOrderMessage(
     amount?: number | string;
     stageLabel?: string;
     isReadyMade?: boolean;
+    hotline?: string;
+    shopAddress?: string;
   }
 ): string {
   const normalized = String(stage || '').toLowerCase().trim();
@@ -150,12 +159,17 @@ export function renderCustomerOrderMessage(
   const amount = Number.isFinite(amountNum)
     ? Math.round(amountNum).toLocaleString('en-US')
     : String(vars.amount ?? '0');
+  const resolvedContact = resolveShopContact(templates, 'bn');
+  const hotline = String(vars.hotline || resolvedContact.phoneDisplay).trim();
+  const shopAddress = String(vars.shopAddress || resolvedContact.inlineAddressBn).trim();
 
   return rawTemplate
     .replace(/\{customerName\}/g, customerName)
     .replace(/\{orderNumber\}/g, orderNumber)
     .replace(/\{amount\}/g, amount)
-    .replace(/\{stage\}/g, stageDisplay);
+    .replace(/\{stage\}/g, stageDisplay)
+    .replace(/\{hotline\}/g, hotline)
+    .replace(/\{shopAddress\}/g, shopAddress);
 }
 
 /**
@@ -163,17 +177,10 @@ export function renderCustomerOrderMessage(
  * Examples: "01712-345678" -> "8801712345678", "+8801712345678" -> "8801712345678".
  */
 export function formatBangladeshWhatsAppPhone(phone?: string | null): string {
-  const digits = String(phone || '').replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.startsWith('880') && digits.length >= 13) return digits;
-  if (digits.startsWith('01') && digits.length === 11) return `88${digits}`;
-  if (digits.startsWith('1') && digits.length === 10) return `880${digits}`;
-  return digits.length >= 10 ? digits : '';
+  return getWhatsAppDigits(phone);
 }
 
 export function buildWhatsAppOrderUrl(phone?: string | null, message?: string): string | null {
-  const waPhone = formatBangladeshWhatsAppPhone(phone);
-  if (!waPhone) return null;
-  const encoded = encodeURIComponent(String(message || '').trim());
-  return `https://wa.me/${waPhone}${encoded ? `?text=${encoded}` : ''}`;
+  const url = buildWhatsAppHref(phone, message);
+  return url || null;
 }

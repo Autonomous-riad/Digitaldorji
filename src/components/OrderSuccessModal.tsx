@@ -3,6 +3,7 @@ import { useTailor } from '../context/TailorContext';
 import { useAuth } from '../context/AuthContext';
 import { lazyNamed } from '../utils/lazyWithRetry';
 import { saveRecentGuestOrder } from '../utils/guestOrders';
+import { resolveShopContact } from '../config/contactInfo';
 import { 
   CheckCircle, 
   Truck, 
@@ -16,7 +17,8 @@ import {
   PackageCheck, 
   Receipt,
   Sparkles,
-  KeyRound
+  KeyRound,
+  MessageCircle
 } from 'lucide-react';
 
 const CustomerAuthModal = lazyNamed(
@@ -25,7 +27,8 @@ const CustomerAuthModal = lazyNamed(
 );
 
 export const OrderSuccessModal: React.FC = () => {
-  const { t, orders, latestCreatedOrder, setActiveStep, setActiveTrackingId } = useTailor();
+  const { t, lang, orders, latestCreatedOrder, shopSettings, setActiveStep, setActiveTrackingId } = useTailor();
+  const shopContact = resolveShopContact(shopSettings, lang);
   const { isLoggedInCustomer } = useAuth();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [loadedOrder, setLoadedOrder] = useState<any>(null);
@@ -273,6 +276,35 @@ export const OrderSuccessModal: React.FC = () => {
               <span>{t('Track Live Progress', 'লাইভ অগ্রগতি দেখুন')}</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#FCFBF8]" />
             </button>
+          </div>
+        </div>
+
+        {/* Support Contact Line (Single Source of Truth) */}
+        <div className="pt-3 border-t border-[#DCE0E6] flex flex-wrap items-center justify-between gap-2 text-xs text-[#434C5E]">
+          <span>{t('Need help with this order?', 'এই অর্ডার নিয়ে সহায়তা প্রয়োজন?')}</span>
+          <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+            {shopContact.phoneTelHref && (
+              <a
+                href={shopContact.phoneTelHref}
+                className="inline-flex items-center gap-1 font-semibold text-[#2C3A52] hover:underline"
+              >
+                <Phone className="w-3.5 h-3.5" />
+                <span>{shopContact.phoneDisplay}</span>
+              </a>
+            )}
+            {shopContact.whatsappHref && (
+              <a
+                href={shopContact.buildWhatsappLink(
+                  `Hello ${shopContact.shopName}, I have a question about order #${activeOrder.orderNumber || activeOrder.order_number || ''}.`
+                )}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
+              </a>
+            )}
           </div>
         </div>
       </div>

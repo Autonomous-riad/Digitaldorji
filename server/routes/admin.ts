@@ -2820,6 +2820,9 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     whatsappNumber: 40,
     email: 120,
     address: 280,
+    addressBn: 280,
+    showroomAddress: 280,
+    showroomAddressBn: 280,
     businessHoursEn: 120,
     businessHoursBn: 120,
     shopCity: 80,
@@ -2852,7 +2855,7 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     const hotlineDigits = updates.hotline.replace(/\D/g, '');
     if (!/^[+\d\s\-()]+$/.test(updates.hotline) || hotlineDigits.length < 7 || hotlineDigits.length > 15) {
       return res.status(400).json({
-        error: 'Invalid hotline phone number. Use 7 to 15 digits (e.g. +880 1700-824567 or 01700-824567).',
+        error: 'Invalid hotline phone number. Use 7 to 15 digits without letters (e.g. +880 17XXXXXXXX or 017XXXXXXXX).',
       });
     }
   }
@@ -2861,7 +2864,7 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     const waDigits = updates.whatsappNumber.replace(/\D/g, '');
     if (!/^[+\d\s\-()]+$/.test(updates.whatsappNumber) || waDigits.length < 7 || waDigits.length > 15) {
       return res.status(400).json({
-        error: 'Invalid WhatsApp phone number. Use 7 to 15 digits (e.g. +8801700824567 or 01700824567).',
+        error: 'Invalid WhatsApp phone number. Use 7 to 15 digits without letters (e.g. +880 17XXXXXXXX or 017XXXXXXXX).',
       });
     }
   }

@@ -1,3 +1,5 @@
+import { resolveShopContact } from '../../src/config/contactInfo';
+
 export const DEFAULT_SMS_TEMPLATES = {
   smsTemplateConfirmation:
     'প্রিয় {customerName}, আপনার ডিজিটাল দর্জি সেলাই অর্ডার {orderNumber} সফলভাবে গৃহীত হয়েছে। মোট বিল ৳{amount}। ধন্যবাদ!',
@@ -10,11 +12,11 @@ export const DEFAULT_SMS_TEMPLATES = {
   smsTemplateOutForDelivery:
     'প্রিয় {customerName}, আপনার তৈরি পোশাক (অর্ডার {orderNumber}) মান যাচাইয়ের পর ডেলিভারির জন্য রওয়ানা হয়েছে।',
   smsTemplateDelivered:
-    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} সফলভাবে ডেলিভারি সম্পন্ন হয়েছে। আমাদের সাথে থাকার জন্য ধন্যবাদ! প্রয়োজনে ৭ দিনের ফ্রি অল্টারেশন সুবিধা রয়েছে।',
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} সফলভাবে ডেলিভারি সম্পন্ন হয়েছে। আমাদের সাথে থাকার জন্য ধন্যবাদ! প্রয়োজনে ৭ দিনের ফ্রি অলটারেশন সুবিধা রয়েছে।',
   smsTemplateCancelled:
-    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} বাতিল করা হয়েছে। কোনো প্রশ্ন বা রিফান্ড সংক্রান্ত তথ্যের জন্য আমাদের হটলাইনে যোগাযোগ করুন।',
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber} বাতিল করা হয়েছে। কোনো প্রশ্ন বা রিফান্ড সংক্রান্ত তথ্যের জন্য আমাদের হটলাইনে ({hotline}) যোগাযোগ করুন।',
   smsTemplateAlterationUpdate:
-    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber}-এর ফ্রি অল্টারেশন অনুরোধের বর্তমান অবস্থা: {stage}। ধন্যবাদ!',
+    'প্রিয় {customerName}, আপনার অর্ডার {orderNumber}-এর ফ্রি অলটারেশন অনুরোধের বর্তমান অবস্থা: {stage}। ধন্যবাদ!',
 } as const;
 
 export type SmsTemplateField = keyof typeof DEFAULT_SMS_TEMPLATES;
@@ -139,12 +141,15 @@ export function renderSmsTemplate(
   const customerName = String(vars.customerName || 'গ্রাহক').trim();
   const orderNumber = String(vars.orderNumber || '').trim();
   const amount = vars.amount !== undefined && vars.amount !== null ? String(vars.amount) : '0';
+  const contact = resolveShopContact(settings, 'bn');
 
   return rawTemplate
     .replace(/\{customerName\}/g, customerName)
     .replace(/\{orderNumber\}/g, orderNumber)
     .replace(/\{amount\}/g, amount)
-    .replace(/\{stage\}/g, stageDisplay);
+    .replace(/\{stage\}/g, stageDisplay)
+    .replace(/\{hotline\}/g, contact.phoneDisplay)
+    .replace(/\{shopAddress\}/g, contact.inlineAddressBn);
 }
 
 /**

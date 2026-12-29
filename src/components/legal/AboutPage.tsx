@@ -159,13 +159,23 @@ export const AboutPage: React.FC = () => {
           <section className="space-y-3 lg:space-y-4">
             <h2 className="text-base sm:text-lg lg:text-xl font-bold text-[#1E2530] font-serif-title flex items-center gap-2">
               <MapPin className="w-5 h-5 text-[#2C3A52]" />
-              {t('Our Workshop & Showroom', 'আমাদের প্রধান কারখানা ও শোরুম')}
+              {f.contact.hasSeparateShowroom
+                ? t('Our Workshop & Shop Locations', 'আমাদের কারখানা ও শপের ঠিকানা')
+                : t('Our Workshop & Shop', 'আমাদের কারখানা ও শপ')}
             </h2>
             <p>
               {t(
-                `Our workshop is located at ${f.address}. We provide direct rider pickup and delivery across ${f.zoneListEn} (${f.radiusKm}km local zone) and ship nationwide across Bangladesh. Visit or call us at ${f.hotline} (${f.hoursEn}).`,
-                `আমাদের প্রধান ওয়ার্কশপ ও শোরুমের ঠিকানা: ${f.address}। আমরা ${f.zoneListBn} (${toBanglaNumber(f.radiusKm)} কি.মি. লোকাল জোন)-এ নিজস্ব রাইডার দিয়ে পিকআপ-ডেলিভারি এবং সারাদেশে কুরিয়ার সেবা দিয়ে থাকি। যোগাযোগ: ${f.hotline} (${f.hoursBn})।`
+                `${f.contact.hasSeparateShowroom ? f.address : `Our workshop is located at ${f.address}`}. We provide direct rider pickup and delivery across ${f.zoneListEn} (${f.radiusKm}km local zone) and ship nationwide across Bangladesh. Visit or call us at `,
+                `${f.contact.hasSeparateShowroom ? f.addressBn : `আমাদের ঠিকানা: ${f.addressBn}`}। আমরা ${f.zoneListBn} (${toBanglaNumber(f.radiusKm)} কি.মি. লোকাল জোন)-এ নিজস্ব রাইডার দিয়ে পিকআপ-ডেলিভারি এবং সারাদেশে কুরিয়ার সেবা দিয়ে থাকি। যোগাযোগ: `
               )}
+              {f.contact.phoneTelHref ? (
+                <a href={f.contact.phoneTelHref} className="font-mono font-bold text-[#2C3A52] underline tabular-nums">
+                  {f.hotline}
+                </a>
+              ) : (
+                <span className="font-mono font-bold tabular-nums">{f.hotline}</span>
+              )}
+              {` (${t(f.hoursEn, f.hoursBn)}).`}
             </p>
           </section>
         </div>

@@ -21,6 +21,7 @@ import {
   MeetYourTailorsSection,
   CustomerStoriesSection,
 } from './homepage/VerifiedSocialProofSections';
+import { resolveShopContact } from '../config/contactInfo';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -41,7 +42,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   selectedZone,
   onSelectZone,
 }) => {
-  const { t, setActiveStep, updateFabricDetails, shopSettings, homepageConfig } = useTailor();
+  const { t, lang, setActiveStep, updateFabricDetails, shopSettings, homepageConfig } = useTailor();
   const { navigate } = useRouter();
   const { user } = useAuth();
 
@@ -62,11 +63,12 @@ export const HomePage: React.FC<HomePageProps> = ({
     shopSettings.alterationWindowDays > 0
       ? shopSettings.alterationWindowDays
       : 7;
-  const liveShopName = shopSettings?.shopName?.trim() || '';
-  const liveHotline = shopSettings?.hotline?.trim() || '';
-  const liveAddress = shopSettings?.address?.trim() || '';
-  const liveHoursEn = shopSettings?.businessHoursEn?.trim() || '';
-  const liveHoursBn = shopSettings?.businessHoursBn?.trim() || '';
+  const contact = resolveShopContact(shopSettings, lang);
+  const liveShopName = contact.shopName;
+  const liveHotline = contact.phoneDisplay;
+  const liveAddress = t(contact.inlineAddressEn, contact.inlineAddressBn);
+  const liveHoursEn = contact.hoursEn;
+  const liveHoursBn = contact.hoursBn;
 
   const toBanglaDigits = (value: number | string) =>
     String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]);
@@ -76,11 +78,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const formatRadiusBn = (text: string) =>
     text.replace(/৩(\s*কি\.মি\.)/g, `${toBanglaDigits(liveRadiusKm)}$1`);
-
-  const sanitizeTelHref = (phone: string) => {
-    const cleaned = phone.replace(/[^+\d]/g, '');
-    return cleaned ? `tel:${cleaned}` : '';
-  };
 
   const handleNavigateTarget = (targetType: NavTargetType, customUrl?: string) => {
     if (previewMode) return;
@@ -342,8 +339,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 }
 
                 if (isPhoneRow) {
-                  subtitleText = liveHotline || t(row.subtitleEn, row.subtitleBn);
-                  telHref = sanitizeTelHref(subtitleText);
+                  subtitleText = liveHotline;
+                  telHref = contact.phoneTelHref;
                 }
 
                 return { titleText, subtitleText, telHref };

@@ -1,3 +1,5 @@
+import { CONTACT_INFO_CONFIG } from '../config/contactInfo';
+
 export type NavTargetType =
   | 'home'
   | 'tailoring'
@@ -818,8 +820,8 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
         {
           id: 'row_location',
           icon: 'map_pin',
-          titleEn: 'Oxygen, Chattogram, Bangladesh',
-          titleBn: 'অক্সিজেন মোড়, বায়েজিদ বোস্তামী, চট্টগ্রাম',
+          titleEn: CONTACT_INFO_CONFIG.workshopAddressEn,
+          titleBn: CONTACT_INFO_CONFIG.workshopAddressBn,
           subtitleEn: 'Doorstep Fabric Pickup within 3 km radius of Oxygen',
           subtitleBn: 'অক্সিজেন থেকে ৩ কি.মি. ব্যাসার্ধের মধ্যে বাসা থেকে কাপড় পিকআপ ও ডেলিভারি',
           bgColor: '#F4F1EA',
@@ -830,8 +832,8 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
           icon: 'clock',
           titleEn: 'Atelier Hours',
           titleBn: 'দোকানের সময়সূচি',
-          subtitleEn: 'Sat – Thu: 10 AM – 9 PM',
-          subtitleBn: 'শনি – বৃহস্পতি: সকাল ১০টা – রাত ৯টা',
+          subtitleEn: CONTACT_INFO_CONFIG.businessHoursEn,
+          subtitleBn: CONTACT_INFO_CONFIG.businessHoursBn,
           bgColor: '#F4F1EA',
           visible: true,
         },
@@ -840,8 +842,8 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
           icon: 'phone',
           titleEn: 'Direct Support',
           titleBn: 'হেল্পলাইন ও হোয়াটসঅ্যাপ',
-          subtitleEn: '+880 1800-000000',
-          subtitleBn: '+880 1800-000000',
+          subtitleEn: CONTACT_INFO_CONFIG.phone,
+          subtitleBn: CONTACT_INFO_CONFIG.phone,
           bgColor: '#F4F1EA',
           visible: true,
         },
@@ -1124,12 +1126,12 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCustomizationConfig = {
     showHotlineCol: true,
     hotlineTitleEn: 'Atelier & Hotline',
     hotlineTitleBn: 'কারখানা ও হটলাইন',
-    addressEn: 'Oxygen Moor, Bayazid Bostami, Chattogram, Bangladesh',
-    addressBn: 'অক্সিজেন মোড়, বায়েজিদ বোস্তামী, চট্টগ্রাম, বাংলাদেশ',
-    phone: '+880 1800-000000',
-    email: 'contact@digitaldorji.com',
-    hoursEn: 'Sat - Thu: 10:00 AM - 9:00 PM',
-    hoursBn: 'শনি - বৃহস্পতি: সকাল ১০টা - রাত ৯টা',
+    addressEn: CONTACT_INFO_CONFIG.workshopAddressEn,
+    addressBn: CONTACT_INFO_CONFIG.workshopAddressBn,
+    phone: CONTACT_INFO_CONFIG.phone,
+    email: CONTACT_INFO_CONFIG.email,
+    hoursEn: CONTACT_INFO_CONFIG.businessHoursEn,
+    hoursBn: CONTACT_INFO_CONFIG.businessHoursBn,
     copyrightEn: 'All rights reserved.',
     copyrightBn: 'সর্বস্বত্ব সংরক্ষিত।',
   },

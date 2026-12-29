@@ -42,6 +42,11 @@ import {
 } from '../src/utils/shopFabricAdvance';
 import type { AlterationRequest } from '../src/utils/alterationRules';
 import { DELIVERY_FEE_CONFIG } from '../src/config/deliveryFees';
+import {
+  CONTACT_INFO_CONFIG,
+  extractCanonicalPhone,
+  formatSafeDisplayPhone,
+} from '../src/config/contactInfo';
 
 export interface UserPermissions {
   canFollowUpOrders: boolean;
@@ -123,6 +128,9 @@ export interface ShopSettings {
   whatsappNumber?: string;
   email: string;
   address: string;
+  addressBn?: string;
+  showroomAddress?: string;
+  showroomAddressBn?: string;
   businessHoursEn?: string;
   businessHoursBn?: string;
   shopCity?: string;
@@ -472,17 +480,20 @@ const INITIAL_DB: DatabaseSchema = {
   ],
   staff: [],
   settings: {
-    shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
-    hotline: '+880 1700-824567',
-    whatsappNumber: '+8801700824567',
-    email: 'atelier@digitaldorji.com',
-    address: 'Oxygen Mor, Bayazid Bostami Road, Chattogram-4211, Bangladesh',
-    businessHoursEn: 'Sat–Thu: 10:00 AM – 9:00 PM',
-    businessHoursBn: 'শনি–বৃহঃ সকাল ১০টা – রাত ৯টা',
-    shopCity: 'Chattogram',
-    shopArea: 'Oxygen, Chattogram',
-    shopLat: 22.3918,
-    shopLng: 91.8215,
+    shopName: CONTACT_INFO_CONFIG.shopName,
+    hotline: CONTACT_INFO_CONFIG.phone,
+    whatsappNumber: CONTACT_INFO_CONFIG.whatsapp,
+    email: CONTACT_INFO_CONFIG.email,
+    address: CONTACT_INFO_CONFIG.workshopAddressEn,
+    addressBn: CONTACT_INFO_CONFIG.workshopAddressBn,
+    showroomAddress: CONTACT_INFO_CONFIG.showroomAddressEn,
+    showroomAddressBn: CONTACT_INFO_CONFIG.showroomAddressBn,
+    businessHoursEn: CONTACT_INFO_CONFIG.businessHoursEn,
+    businessHoursBn: CONTACT_INFO_CONFIG.businessHoursBn,
+    shopCity: CONTACT_INFO_CONFIG.hubCity,
+    shopArea: CONTACT_INFO_CONFIG.hubArea,
+    shopLat: CONTACT_INFO_CONFIG.hubLat,
+    shopLng: CONTACT_INFO_CONFIG.hubLng,
     pickupServiceRadiusKm: 3.0,
     standardDays: 4,
     expressDays: 2,
@@ -835,14 +846,48 @@ class Database {
         if (!merged.settings) {
           merged.settings = { ...INITIAL_DB.settings };
         } else {
-          if (merged.settings.address?.includes('Elephant Road & Dhanmondi')) {
-            merged.settings.address = INITIAL_DB.settings.address;
+          if (
+            merged.settings.address?.includes('Elephant Road & Dhanmondi') ||
+            /\bagrabad\b/i.test(merged.settings.address || '')
+          ) {
+            merged.settings.address = CONTACT_INFO_CONFIG.workshopAddressEn;
+            merged.settings.addressBn = CONTACT_INFO_CONFIG.workshopAddressBn;
             merged.settings.activeZones = INITIAL_DB.settings.activeZones;
           }
-          if (!merged.settings.shopCity) merged.settings.shopCity = 'Chattogram';
-          if (!merged.settings.shopArea) merged.settings.shopArea = 'Oxygen, Chattogram';
-          if (typeof merged.settings.shopLat !== 'number') merged.settings.shopLat = 22.3918;
-          if (typeof merged.settings.shopLng !== 'number') merged.settings.shopLng = 91.8215;
+          if (!merged.settings.address?.trim()) {
+            merged.settings.address = CONTACT_INFO_CONFIG.workshopAddressEn;
+          }
+          if (merged.settings.addressBn === undefined) {
+            merged.settings.addressBn =
+              merged.settings.address === CONTACT_INFO_CONFIG.workshopAddressEn
+                ? CONTACT_INFO_CONFIG.workshopAddressBn
+                : '';
+          }
+          if (merged.settings.showroomAddress === undefined) {
+            merged.settings.showroomAddress = CONTACT_INFO_CONFIG.showroomAddressEn;
+          }
+          if (merged.settings.showroomAddressBn === undefined) {
+            merged.settings.showroomAddressBn = CONTACT_INFO_CONFIG.showroomAddressBn;
+          }
+          if (!merged.settings.hotline?.trim() || /[a-zA-Z]/.test(merged.settings.hotline)) {
+            const parsedHotline = extractCanonicalPhone(merged.settings.hotline);
+            merged.settings.hotline = parsedHotline.valid
+              ? formatSafeDisplayPhone(merged.settings.hotline)
+              : CONTACT_INFO_CONFIG.phone;
+          }
+          if (!merged.settings.whatsappNumber?.trim() || /[a-zA-Z]/.test(merged.settings.whatsappNumber)) {
+            const parsedWa = extractCanonicalPhone(merged.settings.whatsappNumber || merged.settings.hotline);
+            merged.settings.whatsappNumber = parsedWa.valid
+              ? parsedWa.displayPlain
+              : CONTACT_INFO_CONFIG.whatsapp;
+          }
+          if (!merged.settings.email?.trim()) {
+            merged.settings.email = CONTACT_INFO_CONFIG.email;
+          }
+          if (!merged.settings.shopCity) merged.settings.shopCity = CONTACT_INFO_CONFIG.hubCity;
+          if (!merged.settings.shopArea) merged.settings.shopArea = CONTACT_INFO_CONFIG.hubArea;
+          if (typeof merged.settings.shopLat !== 'number') merged.settings.shopLat = CONTACT_INFO_CONFIG.hubLat;
+          if (typeof merged.settings.shopLng !== 'number') merged.settings.shopLng = CONTACT_INFO_CONFIG.hubLng;
           if (typeof merged.settings.pickupServiceRadiusKm !== 'number') merged.settings.pickupServiceRadiusKm = 3.0;
           if (typeof merged.settings.standardDays !== 'number') merged.settings.standardDays = 4;
           if (typeof merged.settings.expressFee !== 'number') merged.settings.expressFee = 250;

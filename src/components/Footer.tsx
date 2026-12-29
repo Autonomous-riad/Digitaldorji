@@ -7,6 +7,7 @@ import {
 } from '../data/defaultHomepageConfig';
 import { resolveFontFamilyCss, resolveSurfaceStyle } from '../utils/surfaceStyles';
 import { PreviewSelectableZone } from './homepage/PreviewSelectableZone';
+import { resolveShopContact } from '../config/contactInfo';
 import { Scissors, MapPin, Phone, Mail, Clock, MessageCircle } from 'lucide-react';
 
 interface FooterProps {
@@ -22,7 +23,7 @@ export const Footer: React.FC<FooterProps> = ({
   selectedZone,
   onSelectZone,
 }) => {
-  const { t, homepageConfig, shopSettings } = useTailor();
+  const { t, lang, homepageConfig, shopSettings } = useTailor();
   const { navigate } = useRouter();
 
   const hpConfig = configOverride || homepageConfig;
@@ -32,23 +33,10 @@ export const Footer: React.FC<FooterProps> = ({
     return null;
   }
 
-  const liveHotline = shopSettings?.hotline?.trim() || '';
-  const liveWhatsapp = shopSettings?.whatsappNumber?.trim() || '';
-  const liveAddress = shopSettings?.address?.trim() || '';
-  const liveEmail = shopSettings?.email?.trim() || '';
-  const liveHoursEn = shopSettings?.businessHoursEn?.trim() || '';
-  const liveHoursBn = shopSettings?.businessHoursBn?.trim() || '';
-
-  const resolvedPhone = liveHotline || fCfg.phone;
-  const resolvedAddress = liveAddress || t(fCfg.addressEn, fCfg.addressBn);
-  const resolvedEmail = liveEmail || fCfg.email;
-  const resolvedHours =
-    liveHoursEn || liveHoursBn
-      ? t(liveHoursEn || fCfg.hoursEn, liveHoursBn || fCfg.hoursBn)
-      : t(fCfg.hoursEn, fCfg.hoursBn);
-  const cleanTelDigits = (resolvedPhone || '').replace(/[^+\d]/g, '');
-  const cleanWaDigits = liveWhatsapp.replace(/\D/g, '');
-  const waIntlDigits = cleanWaDigits.startsWith('01') ? `88${cleanWaDigits}` : cleanWaDigits;
+  const contact = resolveShopContact(shopSettings, lang);
+  const resolvedPhone = contact.phoneDisplay;
+  const resolvedEmail = contact.email;
+  const resolvedHours = t(contact.hoursEn, contact.hoursBn);
 
   const footerSurfaceStyle = resolveSurfaceStyle(fCfg.surfaceBackground, fCfg.bgColor);
   const textColor = fCfg.textColor || '#1E2530';
@@ -258,15 +246,24 @@ export const Footer: React.FC<FooterProps> = ({
                 {t(fCfg.hotlineTitleEn, fCfg.hotlineTitleBn)}
               </h4>
               <div style={{ color: mutedColor }} className="space-y-2 lg:space-y-2.5 text-sm lg:text-[15px]">
-                <p className="flex items-start gap-2">
-                  <MapPin className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0 mt-0.5 opacity-80" />
-                  <span>{resolvedAddress}</span>
-                </p>
+                {contact.addressEntries.map((entry) => (
+                  <p key={entry.kind} className="flex items-start gap-2">
+                    <MapPin className="w-3.5 h-3.5 lg:w-4 lg:h-4 shrink-0 mt-0.5 opacity-80" />
+                    <span>
+                      {contact.hasSeparateShowroom && (
+                        <strong style={{ color: textColor }} className="font-semibold">
+                          {t(`${entry.labelEn}: `, `${entry.labelBn}: `)}
+                        </strong>
+                      )}
+                      {entry.value}
+                    </span>
+                  </p>
+                ))}
                 <p style={{ color: textColor }} className="flex items-center gap-2 font-bold font-mono tabular-nums">
                   <Phone className="w-3.5 h-3.5 shrink-0 opacity-85" />
-                  {cleanTelDigits ? (
+                  {contact.phoneTelHref ? (
                     <a
-                      href={`tel:${cleanTelDigits}`}
+                      href={contact.phoneTelHref}
                       onClick={(e) => {
                         if (previewMode) e.preventDefault();
                       }}
@@ -281,31 +278,35 @@ export const Footer: React.FC<FooterProps> = ({
                 </p>
                 <p className="flex items-center gap-2">
                   <Mail className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                  <a
-                    href={`mailto:${resolvedEmail}`}
-                    onClick={(e) => {
-                      if (previewMode) e.preventDefault();
-                    }}
-                    style={{ color: textColor }}
-                    className="hover:underline"
-                  >
-                    {resolvedEmail}
-                  </a>
+                  {contact.mailtoHref ? (
+                    <a
+                      href={contact.mailtoHref}
+                      onClick={(e) => {
+                        if (previewMode) e.preventDefault();
+                      }}
+                      style={{ color: textColor }}
+                      className="hover:underline"
+                    >
+                      {resolvedEmail}
+                    </a>
+                  ) : (
+                    <span>{resolvedEmail}</span>
+                  )}
                 </p>
-                {waIntlDigits && (
+                {contact.whatsappHref && (
                   <p className="flex items-center gap-2">
                     <MessageCircle className="w-3.5 h-3.5 shrink-0 opacity-85" />
                     <a
-                      href={`https://wa.me/${waIntlDigits}`}
+                      href={contact.whatsappHref}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       onClick={(e) => {
                         if (previewMode) e.preventDefault();
                       }}
                       style={{ color: textColor }}
                       className="hover:underline font-mono tabular-nums"
                     >
-                      WhatsApp: {liveWhatsapp}
+                      {t('WhatsApp:', 'হোয়াটসঅ্যাপ:')} {contact.whatsappDisplay}
                     </a>
                   </p>
                 )}

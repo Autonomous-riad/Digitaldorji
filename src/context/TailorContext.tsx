@@ -26,6 +26,7 @@ import {
   resolveDeliveryPricing
 } from '../utils/geoDistance';
 import { DELIVERY_FEE_CONFIG } from '../config/deliveryFees';
+import { CONTACT_INFO_CONFIG } from '../config/contactInfo';
 import { ordersApi, adminApi } from '../services/api';
 import {
   createMeasurementsSnapshot,
@@ -131,6 +132,9 @@ interface TailorContextType {
   shopSettings: {
     shopName?: string;
     address?: string;
+    addressBn?: string;
+    showroomAddress?: string;
+    showroomAddressBn?: string;
     hotline?: string;
     whatsappNumber?: string;
     email?: string;
@@ -566,6 +570,9 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
   const [shopSettings, setShopSettings] = useState<{
     shopName?: string;
     address?: string;
+    addressBn?: string;
+    showroomAddress?: string;
+    showroomAddressBn?: string;
     hotline?: string;
     whatsappNumber?: string;
     email?: string;
@@ -626,16 +633,20 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     mapsDailyPerUserLimit?: number;
     homepageCustomization?: HomepageCustomizationConfig;
   }>({
-    shopName: 'Digital Dorji BD - Bespoke Tailoring & Clothing Atelier',
-    address: 'Oxygen Mor, Bayazid Bostami Road, Chattogram-4211, Bangladesh',
-    hotline: '+880 1700-824567',
-    whatsappNumber: '+8801700824567',
-    businessHoursEn: 'Sat–Thu: 10:00 AM – 9:00 PM',
-    businessHoursBn: 'শনি–বৃহঃ সকাল ১০টা – রাত ৯টা',
-    shopCity: 'Chattogram',
-    shopArea: 'Oxygen, Chattogram',
-    shopLat: 22.3918,
-    shopLng: 91.8215,
+    shopName: CONTACT_INFO_CONFIG.shopName,
+    address: CONTACT_INFO_CONFIG.workshopAddressEn,
+    addressBn: CONTACT_INFO_CONFIG.workshopAddressBn,
+    showroomAddress: CONTACT_INFO_CONFIG.showroomAddressEn,
+    showroomAddressBn: CONTACT_INFO_CONFIG.showroomAddressBn,
+    hotline: CONTACT_INFO_CONFIG.phone,
+    whatsappNumber: CONTACT_INFO_CONFIG.whatsapp,
+    email: CONTACT_INFO_CONFIG.email,
+    businessHoursEn: CONTACT_INFO_CONFIG.businessHoursEn,
+    businessHoursBn: CONTACT_INFO_CONFIG.businessHoursBn,
+    shopCity: CONTACT_INFO_CONFIG.hubCity,
+    shopArea: CONTACT_INFO_CONFIG.hubArea,
+    shopLat: CONTACT_INFO_CONFIG.hubLat,
+    shopLng: CONTACT_INFO_CONFIG.hubLng,
     pickupServiceRadiusKm: 3.0,
     standardDays: 4,
     expressDays: 2,

@@ -12,7 +12,8 @@ import {
   Calendar,
   Scissors,
   Shirt,
-  Briefcase
+  Briefcase,
+  MessageCircle
 } from 'lucide-react';
 import { ReadyMadeOrder } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
@@ -24,6 +25,7 @@ import {
   resolveDeliveryPricing,
   resolveEstimatedDeliveryDays
 } from '../../utils/geoDistance';
+import { resolveShopContact } from '../../config/contactInfo';
 
 interface OrderSuccessModalProps {
   order: ReadyMadeOrder | null;
@@ -33,6 +35,7 @@ interface OrderSuccessModalProps {
 export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onClose }) => {
   const { t, lang, shopSettings } = useTailor();
   const { navigate } = useRouter();
+  const shopContact = resolveShopContact(shopSettings, lang);
   const [copied, setCopied] = React.useState(false);
 
   if (!order) return null;
@@ -420,6 +423,35 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Support Contact Line */}
+            <div className="bg-[#FCFBF8] rounded-xl border border-[#DCE0E6] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#434C5E]">
+              <span>{t('Need help with this order?', 'অর্ডার নিয়ে সহায়তা প্রয়োজন?')}</span>
+              <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+                {shopContact.phoneTelHref && (
+                  <a
+                    href={shopContact.phoneTelHref}
+                    className="inline-flex items-center gap-1 font-semibold text-[#2C3A52] hover:underline"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    <span>{shopContact.phoneDisplay}</span>
+                  </a>
+                )}
+                {shopContact.whatsappHref && (
+                  <a
+                    href={shopContact.buildWhatsappLink(
+                      `Hello ${shopContact.shopName}, I have a question about order #${order.order_number}.`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>{t('WhatsApp', 'হোয়াটসঅ্যাপ')}</span>
+                  </a>
+                )}
+              </div>
             </div>
           </div>
 

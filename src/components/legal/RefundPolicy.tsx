@@ -12,21 +12,13 @@ export const RefundPolicy: React.FC = () => {
   const f = extractLivePolicyFacts(shopSettings);
   const altDaysBn = toBanglaNumber(f.alterationDays);
 
-  const rawContact = (shopSettings?.whatsappNumber || shopSettings?.hotline || '+8801700824567').trim();
-  const digitsOnly = rawContact.replace(/[^\d]/g, '');
-  const waPhone = digitsOnly.startsWith('0')
-    ? `88${digitsOnly}`
-    : digitsOnly.startsWith('880')
-    ? digitsOnly
-    : digitsOnly.length === 10
-    ? `880${digitsOnly}`
-    : '8801700824567';
-  const waHref = `https://wa.me/${waPhone}?text=${encodeURIComponent(
+  const rawContact = f.contact.whatsappDisplay;
+  const waHref = f.contact.buildWhatsappLink(
     t(
       `Hello ${f.shopName}, I have a question about a ${f.alterationDays}-day free alteration for my custom tailoring order.`,
       `হ্যালো ${f.shopName}, আমার কাস্টম টেইলারিং অর্ডারের ${altDaysBn} দিনের ফ্রি অলটারেশন সম্পর্কে জানতে চাই।`
     )
-  )}`;
+  );
 
   return (
     <div className="max-w-4xl lg:max-w-5xl mx-auto px-4 py-8 sm:py-12">

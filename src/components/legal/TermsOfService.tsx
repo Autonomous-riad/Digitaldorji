@@ -72,8 +72,8 @@ export const TermsOfService: React.FC = () => {
             </h2>
             <p>
               {t(
-                `Standard tailoring is completed within ${f.standardDays} days from fabric receipt at our workshop (${f.address}). Delivery timing for districts outside Chattogram includes standard nationwide courier transit.`,
-                `আমাদের ওয়ার্কশপে (${f.address}) কাপড় পৌঁছানোর পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে স্ট্যান্ডার্ড ডেলিভারি প্রস্তুত হয়। চট্টগ্রামের বাইরের জেলাগুলোতে কুরিয়ারের সাধারণ সময় যুক্ত হয়।`
+                `Standard tailoring is completed within ${f.standardDays} days from fabric receipt at our workshop (${f.contact.workshopAddressEn}). Delivery timing for districts outside Chattogram includes standard nationwide courier transit.`,
+                `আমাদের ওয়ার্কশপে (${f.contact.workshopAddressBn}) কাপড় পৌঁছানোর পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে স্ট্যান্ডার্ড ডেলিভারি প্রস্তুত হয়। চট্টগ্রামের বাইরের জেলাগুলোতে কুরিয়ারের সাধারণ সময় যুক্ত হয়।`
               )}
             </p>
           </section>
@@ -85,9 +85,17 @@ export const TermsOfService: React.FC = () => {
             </h2>
             <p>
               {t(
-                `Payments are accepted via Cash on Delivery (in eligible districts) and online payment (bKash, Nagad, cards). Shop-Fabric orders require a ${f.advancePercent}% online advance (or full online payment outside COD zones) to begin cutting. Orders may be modified or cancelled without penalty prior to fabric cutting. Support: ${f.hotline} (${f.hoursEn}).`,
-                `নির্ধারিত জেলায় ক্যাশ অন ডেলিভারি (COD) এবং অনলাইন পেমেন্টের (বিকাশ, নগদ, কার্ড) মাধ্যমে বিল পরিশোধ করা যায়। শপ ফ্যাব্রিক অর্ডারে কাটিং শুরুর জন্য ${toBanglaNumber(f.advancePercent)}% অগ্রিম অনলাইন পেমেন্ট প্রযোজ্য। কাটিং শুরু হওয়ার পূর্বে যেকোনো অর্ডার বিনামূল্যে বাতিল বা পরিবর্তনযোগ্য। সহায়তা: ${f.hotline} (${f.hoursBn})।`
+                `Payments are accepted via Cash on Delivery (in eligible districts) and online payment (bKash, Nagad, cards). Shop-Fabric orders require a ${f.advancePercent}% online advance (or full online payment outside COD zones) to begin cutting. Orders may be modified or cancelled without penalty prior to fabric cutting. Support: `,
+                `নির্ধারিত জেলায় ক্যাশ অন ডেলিভারি (COD) এবং অনলাইন পেমেন্টের (বিকাশ, নগদ, কার্ড) মাধ্যমে বিল পরিশোধ করা যায়। শপ ফ্যাব্রিক অর্ডারে কাটিং শুরুর জন্য ${toBanglaNumber(f.advancePercent)}% অগ্রিম অনলাইন পেমেন্ট প্রযোজ্য। কাটিং শুরু হওয়ার পূর্বে যেকোনো অর্ডার বিনামূল্যে বাতিল বা পরিবর্তনযোগ্য। সহায়তা: `
               )}
+              {f.contact.phoneTelHref ? (
+                <a href={f.contact.phoneTelHref} className="font-mono font-semibold text-purple-950 underline tabular-nums">
+                  {f.hotline}
+                </a>
+              ) : (
+                <span className="font-mono tabular-nums">{f.hotline}</span>
+              )}
+              {` (${t(f.hoursEn, f.hoursBn)}).`}
             </p>
           </section>
         </div>

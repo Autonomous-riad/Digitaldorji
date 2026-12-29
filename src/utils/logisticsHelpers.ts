@@ -1,5 +1,6 @@
 import { UserProfile } from '../types/auth';
 import { formatBDT } from './currency';
+import { buildWhatsAppHref, getWhatsAppDigits } from '../config/contactInfo';
 
 const DHAKA_OFFSET_MS = 6 * 60 * 60 * 1000;
 
@@ -128,12 +129,7 @@ export function isStopAssignedToUser(item: any, user?: UserProfile | null): bool
  * Formats a Bangladesh phone number for WhatsApp `wa.me` links.
  */
 export function formatPhoneForWhatsApp(phone?: string | null): string {
-  const digits = String(phone || '').replace(/\D+/g, '');
-  if (!digits) return '';
-  if (digits.startsWith('880')) return digits;
-  if (digits.startsWith('0')) return `88${digits}`;
-  if (digits.length === 10) return `880${digits}`;
-  return digits;
+  return getWhatsAppDigits(phone);
 }
 
 /**
@@ -179,7 +175,8 @@ export function buildRiderWhatsAppUrl(params: {
     }
   }
 
-  return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
+  const url = buildWhatsAppHref(params.phone, text);
+  return url || null;
 }
 
 export interface DeliveryParcelLineItem {

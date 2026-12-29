@@ -3,6 +3,7 @@ import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { contactApi } from '../../services/api';
+import { resolveShopContact } from '../../config/contactInfo';
 import { toast } from 'sonner';
 import {
   Phone,
@@ -19,7 +20,7 @@ import {
 } from 'lucide-react';
 
 export const ContactPage: React.FC = () => {
-  const { t, shopSettings } = useTailor();
+  const { t, lang, shopSettings } = useTailor();
   const { user } = useAuth();
   const { goBack, canGoBack } = useRouter();
 
@@ -34,31 +35,15 @@ export const ContactPage: React.FC = () => {
     message: '',
   });
 
-  const shopName = shopSettings?.shopName?.trim() || 'Digital Dorji Atelier';
-  const shopAddress =
-    shopSettings?.address?.trim() ||
-    'Oxygen Moor, Bayazid Bostami, Chattogram, Bangladesh';
-  const shopHotline =
-    shopSettings?.hotline?.trim() ||
-    shopSettings?.whatsappNumber?.trim() ||
-    '+880 1700-824567';
-  const shopWhatsapp = shopSettings?.whatsappNumber?.trim() || shopHotline;
-  const shopEmail = shopSettings?.email?.trim() || 'contact@digitaldorji.com';
-  const liveHoursEn = shopSettings?.businessHoursEn?.trim() || '';
-  const liveHoursBn = shopSettings?.businessHoursBn?.trim() || '';
-  const shopHours =
-    t(liveHoursEn || liveHoursBn, liveHoursBn || liveHoursEn) ||
-    (shopSettings as any)?.businessHours?.trim() ||
-    (shopSettings as any)?.openingHours?.trim() ||
-    '';
-
-  const whatsappDigits = shopWhatsapp.replace(/\D/g, '');
-  const normalizedWa = whatsappDigits.startsWith('01')
-    ? `88${whatsappDigits}`
-    : whatsappDigits;
-  const whatsappHref = `https://wa.me/${normalizedWa}?text=${encodeURIComponent(
+  const contact = resolveShopContact(shopSettings, lang);
+  const shopName = contact.shopName;
+  const shopHotline = contact.phoneDisplay;
+  const shopWhatsapp = contact.whatsappDisplay;
+  const shopEmail = contact.email;
+  const shopHours = t(contact.hoursEn, contact.hoursBn);
+  const whatsappHref = contact.buildWhatsappLink(
     `Hello ${shopName}, I would like to inquire about your tailoring services.`
-  )}`;
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -128,11 +113,26 @@ export const ContactPage: React.FC = () => {
                 <div className="w-9 h-9 lg:w-10 lg:h-10 rounded-xl bg-[#EFECE6] text-[#2C3A52] flex items-center justify-center shrink-0">
                   <MapPin className="w-4 h-4 lg:w-5 lg:h-5" />
                 </div>
-                <div>
-                  <p className="font-bold text-[#1E2530]">
-                    {t('Atelier & Workshop Address:', 'কারখানা ও শপের ঠিকানা:')}
-                  </p>
-                  <p className="mt-0.5 leading-relaxed lg:text-[14.5px]">{shopAddress}</p>
+                <div className="space-y-1.5">
+                  {contact.hasSeparateShowroom ? (
+                    contact.addressEntries.map((entry) => (
+                      <div key={entry.kind}>
+                        <p className="font-bold text-[#1E2530]">
+                          {t(`${entry.labelEn}:`, `${entry.labelBn}:`)}
+                        </p>
+                        <p className="mt-0.5 leading-relaxed lg:text-[14.5px]">{entry.value}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <>
+                      <p className="font-bold text-[#1E2530]">
+                        {t('Workshop & Shop Address:', 'কারখানা ও শপের ঠিকানা:')}
+                      </p>
+                      <p className="mt-0.5 leading-relaxed lg:text-[14.5px]">
+                        {contact.addressEntries[0]?.value}
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -142,15 +142,21 @@ export const ContactPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="font-bold text-[#1E2530]">{t('Phone Hotline:', 'হটলাইন নম্বর:')}</p>
-                  <a
-                    href={`tel:${shopHotline.replace(/[^+\d]/g, '')}`}
-                    className="text-sm lg:text-base font-bold text-[#2C3A52] font-mono tabular-nums hover:underline block mt-0.5"
-                  >
-                    {shopHotline}
-                  </a>
-                  {shopWhatsapp !== shopHotline && (
+                  {contact.phoneTelHref ? (
+                    <a
+                      href={contact.phoneTelHref}
+                      className="text-sm lg:text-base font-bold text-[#2C3A52] font-mono tabular-nums hover:underline block mt-0.5"
+                    >
+                      {shopHotline}
+                    </a>
+                  ) : (
+                    <p className="text-sm lg:text-base font-bold text-[#2C3A52] font-mono tabular-nums mt-0.5">
+                      {shopHotline}
+                    </p>
+                  )}
+                  {!contact.isSamePhoneAndWhatsapp && (
                     <p className="text-xs lg:text-[14px] text-[#434C5E] font-mono tabular-nums mt-0.5">
-                      WhatsApp: {shopWhatsapp}
+                      {t('WhatsApp:', 'হোয়াটসঅ্যাপ:')} {shopWhatsapp}
                     </p>
                   )}
                 </div>
@@ -163,7 +169,7 @@ export const ContactPage: React.FC = () => {
                 <div>
                   <p className="font-bold text-[#1E2530]">{t('Email Support:', 'ইমেইল সাপোর্ট:')}</p>
                   <a
-                    href={`mailto:${shopEmail}`}
+                    href={contact.mailtoHref}
                     className="hover:underline text-[#2C3A52] font-medium block mt-0.5 lg:text-[14.5px]"
                   >
                     {shopEmail}
@@ -247,9 +253,9 @@ export const ContactPage: React.FC = () => {
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
                   <a
-                    href={`https://wa.me/${normalizedWa}?text=${encodeURIComponent(
+                    href={contact.buildWhatsappLink(
                       `Hello ${shopName}, following up on my inquiry (${ticketNumber}).`
-                    )}`}
+                    )}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold inline-flex items-center gap-2 transition-colors"

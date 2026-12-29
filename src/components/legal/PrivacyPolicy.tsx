@@ -94,15 +94,22 @@ export const PrivacyPolicy: React.FC = () => {
               <p className="font-bold text-purple-950">{f.shopName}</p>
               <p>
                 {t('Email:', 'ইমেইল:')}{' '}
-                <a href={`mailto:${f.email}`} className="text-orange-600 underline font-mono">
+                <a href={f.contact.mailtoHref} className="text-orange-600 underline font-mono">
                   {f.email}
                 </a>
               </p>
               <p className="font-mono tabular-nums">
-                {t('Hotline:', 'হটলাইন:')} {f.hotline}
+                {t('Hotline:', 'হটলাইন:')}{' '}
+                {f.contact.phoneTelHref ? (
+                  <a href={f.contact.phoneTelHref} className="text-orange-600 underline">
+                    {f.hotline}
+                  </a>
+                ) : (
+                  f.hotline
+                )}
               </p>
               <p>
-                {t('Address:', 'ঠিকানা:')} {f.address}
+                {t('Address:', 'ঠিকানা:')} {t(f.address, f.addressBn)}
               </p>
             </div>
           </section>

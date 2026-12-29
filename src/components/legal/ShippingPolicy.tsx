@@ -113,8 +113,8 @@ export const ShippingPolicy: React.FC = () => {
               <li>
                 <strong>{t('Custom Tailoring:', 'কাস্টম টেইলারিং:')}</strong>{' '}
                 {t(
-                  `Standard stitching and finishing takes ${f.standardDays} days from fabric receipt at our workshop (${f.address}).`,
-                  `আমাদের ওয়ার্কশপে (${f.address}) কাপড় পৌঁছানোর পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে তৈরি পোশাক ডেলিভারি প্রস্তুত হয়।`
+                  `Standard stitching and finishing takes ${f.standardDays} days from fabric receipt at our workshop (${f.contact.workshopAddressEn}).`,
+                  `আমাদের ওয়ার্কশপে (${f.contact.workshopAddressBn}) কাপড় পৌঁছানোর পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে তৈরি পোশাক ডেলিভারি প্রস্তুত হয়।`
                 )}
               </li>
               <li>
@@ -138,9 +138,33 @@ export const ShippingPolicy: React.FC = () => {
             </h2>
             <p>
               {t(
-                `Every fabric pickup and finished garment is tagged with your order number and tracked step by step. For delivery support, message us on WhatsApp (${f.whatsapp}) or call ${f.hotline}.`,
-                `কাপড় সংগ্রহ থেকে ডেলিভারি পর্যন্ত প্রতিটি অর্ডার নম্বর দিয়ে ট্যাগ করা থাকে এবং ধাপে ধাপে আপডেট পাওয়া যায়। যেকোনো ডেলিভারি সহায়তায় হোয়াটসঅ্যাপ (${f.whatsapp}) অথবা হটলাইনে (${f.hotline}) যোগাযোগ করুন।`
+                'Every fabric pickup and finished garment is tagged with your order number and tracked step by step. For delivery support, message us on ',
+                'কাপড় সংগ্রহ থেকে ডেলিভারি পর্যন্ত প্রতিটি অর্ডার নম্বর দিয়ে ট্যাগ করা থাকে এবং ধাপে ধাপে আপডেট পাওয়া যায়। যেকোনো ডেলিভারি সহায়তায় '
               )}
+              {f.contact.whatsappHref ? (
+                <a
+                  href={f.contact.whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono font-semibold text-emerald-700 underline tabular-nums"
+                >
+                  {t(`WhatsApp (${f.whatsapp})`, `হোয়াটসঅ্যাপ (${f.whatsapp})`)}
+                </a>
+              ) : (
+                <span>{t(`WhatsApp (${f.whatsapp})`, `হোয়াটসঅ্যাপ (${f.whatsapp})`)}</span>
+              )}
+              {t(' or call ', ' অথবা হটলাইনে ')}
+              {f.contact.phoneTelHref ? (
+                <a
+                  href={f.contact.phoneTelHref}
+                  className="font-mono font-semibold text-purple-950 underline tabular-nums"
+                >
+                  {f.hotline}
+                </a>
+              ) : (
+                <span className="font-mono tabular-nums">{f.hotline}</span>
+              )}
+              {t('.', ' যোগাযোগ করুন।')}
             </p>
           </section>
         </div>
