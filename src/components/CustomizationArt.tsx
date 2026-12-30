@@ -1427,6 +1427,353 @@ export const CustomizationOptionArt: React.FC<CustomizationArtProps> = ({
           </svg>
         );
 
+      case 'slim_piping':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M55 18 L145 18 L145 92 L55 92 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M76 18 Q100 44 124 18" fill="none" stroke={stroke} strokeWidth="2" />
+            <path d="M78 18 Q100 41 122 18" fill="none" stroke={isSelected ? '#DC4D05' : '#B45309'} strokeWidth="2.4" />
+            <line x1="100" y1="33" x2="100" y2="85" stroke={isSelected ? '#DC4D05' : '#B45309'} strokeWidth="2.2" />
+            <circle cx="100" cy="48" r="2.2" fill={pearlButton} stroke={buttonBorder} strokeWidth="0.8" />
+            <circle cx="100" cy="62" r="2.2" fill={pearlButton} stroke={buttonBorder} strokeWidth="0.8" />
+            <g transform="translate(100, 114)">
+              <rect x="-48" y="-9" width="96" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Slim Contrast Piping</text>
+            </g>
+          </svg>
+        );
+
+      case 'angrakha_overlap':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M52 18 L148 18 L148 92 L52 92 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M80 18 L128 62 L128 92" fill="none" stroke={stroke} strokeWidth="2" />
+            <path d="M120 18 L98 40" fill="none" stroke={accent} strokeWidth="1.6" />
+            <path d="M128 62 L140 56 M128 62 L139 68" stroke={isSelected ? '#DC4D05' : '#B45309'} strokeWidth="1.8" strokeLinecap="round" />
+            <circle cx="141" cy="56" r="2.2" fill={isSelected ? '#DC4D05' : '#B45309'} />
+            <circle cx="140" cy="68" r="2.2" fill={isSelected ? '#DC4D05' : '#B45309'} />
+            <g transform="translate(100, 114)">
+              <rect x="-48" y="-9" width="96" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Angrakha Overlap Tie</text>
+            </g>
+          </svg>
+        );
+
+      case 'three_quarter_sleeve':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M62 20 L122 20 L114 70 L70 70 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.6" />
+            <rect x="70" y="64" width="44" height="7" fill={clothShade} stroke={stroke} strokeWidth="1.2" />
+            <line x1="128" y1="20" x2="128" y2="70" stroke={isSelected ? '#DC4D05' : '#64748B'} strokeWidth="1.2" strokeDasharray="3 2" />
+            <text x="148" y="48" textAnchor="middle" fontSize="8" fill="#475569" fontWeight="bold">3/4 Len</text>
+            <g transform="translate(100, 114)">
+              <rect x="-48" y="-9" width="96" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">3/4 Mid-Forearm</text>
+            </g>
+          </svg>
+        );
+
+      case 'sleeveless':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M68 20 L84 20 Q100 36 116 20 L132 20 Q124 44 134 58 L134 90 L66 90 L66 58 Q76 44 68 20 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.6" />
+            <path d="M68 20 Q76 44 66 58" fill="none" stroke={isSelected ? '#DC4D05' : '#B45309'} strokeWidth="2.2" />
+            <path d="M132 20 Q124 44 134 58" fill="none" stroke={isSelected ? '#DC4D05' : '#B45309'} strokeWidth="2.2" />
+            <g transform="translate(100, 114)">
+              <rect x="-48" y="-9" width="96" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Clean Sleeveless Cut</text>
+            </g>
+          </svg>
+        );
+
+      case 'elastic_ruched_cuff':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M65 18 L135 18 C142 46 136 66 122 74 L78 74 C64 66 58 46 65 18 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.6" />
+            <rect x="78" y="72" width="44" height="12" rx="3" fill={clothShade} stroke={stroke} strokeWidth="1.5" />
+            <path d="M84 72 L84 84 M92 72 L92 84 M100 72 L100 84 M108 72 L108 84 M116 72 L116 84" stroke={accent} strokeWidth="1.2" />
+            <g transform="translate(100, 114)">
+              <rect x="-50" y="-9" width="100" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Elastic Ruched Cuff</text>
+            </g>
+          </svg>
+        );
+
+      case 'button_cuff_lace':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M68 18 L132 18 L124 70 L76 70 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <rect x="74" y="70" width="52" height="16" rx="2" fill="#FFFFFF" stroke={stroke} strokeWidth="1.6" />
+            <path d="M74 86 Q80 92 86 86 Q93 92 100 86 Q107 92 114 86 Q120 92 126 86" fill="none" stroke={isSelected ? '#DC4D05' : '#B45309'} strokeWidth="1.6" />
+            <circle cx="114" cy="78" r="2.8" fill={pearlButton} stroke={buttonBorder} strokeWidth="1" />
+            <g transform="translate(100, 114)">
+              <rect x="-50" y="-9" width="100" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Button Cuff + Lace</text>
+            </g>
+          </svg>
+        );
+
+      case 'both_side_deep':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M58 18 L142 18 L146 92 L54 92 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M56 42 L56 76 C68 76 72 68 72 56 L72 42 Z" fill={clothShade} stroke={isSelected ? '#DC4D05' : stroke} strokeWidth="1.6" strokeDasharray="3 2" />
+            <path d="M144 42 L144 76 C132 76 128 68 128 56 L128 42 Z" fill={clothShade} stroke={isSelected ? '#DC4D05' : stroke} strokeWidth="1.6" strokeDasharray="3 2" />
+            <line x1="56" y1="45" x2="56" y2="68" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2.8" />
+            <line x1="144" y1="45" x2="144" y2="68" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2.8" />
+            <g transform="translate(100, 114)">
+              <rect x="-52" y="-9" width="104" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Dual Deep Side Pockets</text>
+            </g>
+          </svg>
+        );
+
+      case 'side_and_front':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M58 18 L142 18 L146 92 L54 92 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <rect x="108" y="30" width="22" height="24" rx="2" fill={clothShade} stroke={isSelected ? '#DC4D05' : stroke} strokeWidth="1.6" />
+            <line x1="56" y1="54" x2="56" y2="76" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2.8" />
+            <line x1="144" y1="54" x2="144" y2="76" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2.8" />
+            <g transform="translate(100, 114)">
+              <rect x="-52" y="-9" width="104" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Side + Chest Pocket</text>
+            </g>
+          </svg>
+        );
+
+      case 'hidden_zipper':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M58 18 L142 18 L142 92 L58 92 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <line x1="100" y1="30" x2="100" y2="76" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2" strokeDasharray="2 2" />
+            <rect x="97" y="36" width="6" height="9" rx="1.5" fill={isSelected ? '#DC4D05' : '#475569'} />
+            <path d="M76 40 C76 74 84 82 100 82" fill="none" stroke={accent} strokeWidth="1.4" strokeDasharray="3 2" />
+            <g transform="translate(100, 114)">
+              <rect x="-52" y="-9" width="104" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Concealed Zip Security</text>
+            </g>
+          </svg>
+        );
+
+      case 'one_side_pocket':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M58 18 L142 18 L146 92 L54 92 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M144 44 L144 76 C132 76 128 68 128 58 L128 44 Z" fill={clothShade} stroke={isSelected ? '#DC4D05' : stroke} strokeWidth="1.6" strokeDasharray="3 2" />
+            <line x1="144" y1="46" x2="144" y2="70" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2.8" />
+            <g transform="translate(100, 114)">
+              <rect x="-50" y="-9" width="100" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Right-Side Seam Pocket</text>
+            </g>
+          </svg>
+        );
+
+      case 'cross_slant_pocket':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <rect x="50" y="18" width="100" height="14" rx="2" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M50 32 L62 92 L95 92 L100 56 L105 92 L138 92 L150 32 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <line x1="65" y1="32" x2="54" y2="62" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2.4" />
+            <line x1="135" y1="32" x2="146" y2="62" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2.4" />
+            <g transform="translate(100, 114)">
+              <rect x="-48" y="-9" width="96" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Angled Cross Pocket</text>
+            </g>
+          </svg>
+        );
+
+      case 'straight_side':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <rect x="50" y="18" width="100" height="14" rx="2" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M50 32 L60 92 L95 92 L100 56 L105 92 L140 92 L150 32 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <line x1="53" y1="36" x2="56" y2="66" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2.6" />
+            <line x1="147" y1="36" x2="144" y2="66" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="2.6" />
+            <g transform="translate(100, 114)">
+              <rect x="-52" y="-9" width="104" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Vertical On-Seam Pocket</text>
+            </g>
+          </svg>
+        );
+
+      case 'coin_pocket_extra':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <rect x="50" y="18" width="100" height="14" rx="2" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M50 32 L62 92 L95 92 L100 56 L105 92 L138 92 L150 32 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <line x1="65" y1="32" x2="55" y2="60" stroke={stroke} strokeWidth="2" />
+            <line x1="135" y1="32" x2="145" y2="60" stroke={stroke} strokeWidth="2" />
+            <rect x="114" y="34" width="16" height="10" rx="1.5" fill={clothShade} stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="1.8" />
+            <g transform="translate(100, 114)">
+              <rect x="-50" y="-9" width="100" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">With Watch Coin Pocket</text>
+            </g>
+          </svg>
+        );
+
+      case 'two_welts_buttons':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <rect x="46" y="18" width="108" height="13" rx="2" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M46 31 L154 31 L148 92 L52 92 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <line x1="100" y1="31" x2="100" y2="92" stroke={accent} strokeWidth="1.2" />
+            <rect x="58" y="48" width="32" height="5" rx="1" fill={clothShade} stroke={stroke} strokeWidth="1.4" />
+            <circle cx="74" cy="50.5" r="2.2" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+            <rect x="110" y="48" width="32" height="5" rx="1" fill={clothShade} stroke={stroke} strokeWidth="1.4" />
+            <circle cx="126" cy="50.5" r="2.2" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+            <g transform="translate(100, 114)">
+              <rect x="-52" y="-9" width="104" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Dual Button Back Welts</text>
+            </g>
+          </svg>
+        );
+
+      case 'single_right_pocket':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <rect x="46" y="18" width="108" height="13" rx="2" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M46 31 L154 31 L148 92 L52 92 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <line x1="100" y1="31" x2="100" y2="92" stroke={accent} strokeWidth="1.2" />
+            <rect x="110" y="48" width="32" height="5" rx="1" fill={clothShade} stroke={stroke} strokeWidth="1.4" />
+            <circle cx="126" cy="50.5" r="2.2" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+            <g transform="translate(100, 114)">
+              <rect x="-50" y="-9" width="100" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Single Right Back Welt</text>
+            </g>
+          </svg>
+        );
+
+      case 'tone_on_tone_matching':
+      case 'contrasting_white_thread':
+      case 'contrasting_navy_thread':
+      case 'contrasting_gold_thread': {
+        const swatchBg =
+          optionId === 'contrasting_white_thread'
+            ? '#1E293B'
+            : optionId === 'contrasting_navy_thread'
+            ? '#F8FAFC'
+            : optionId === 'contrasting_gold_thread'
+            ? '#1E1B4B'
+            : '#E2E8F0';
+        const threadColor =
+          optionId === 'contrasting_white_thread'
+            ? '#FFFFFF'
+            : optionId === 'contrasting_navy_thread'
+            ? '#1E3A8A'
+            : optionId === 'contrasting_gold_thread'
+            ? '#EAB308'
+            : '#64748B';
+        const label =
+          optionId === 'contrasting_white_thread'
+            ? 'Crisp White Thread'
+            : optionId === 'contrasting_navy_thread'
+            ? 'Royal Navy Thread'
+            : optionId === 'contrasting_gold_thread'
+            ? 'Antique Gold Thread'
+            : 'Tone-on-Tone Matching';
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <rect x="44" y="20" width="112" height="68" rx="6" fill={swatchBg} stroke={stroke} strokeWidth="1.5" />
+            <line x1="56" y1="42" x2="144" y2="42" stroke={threadColor} strokeWidth="2.4" strokeDasharray="6 4" strokeLinecap="round" />
+            <line x1="56" y1="64" x2="144" y2="64" stroke={threadColor} strokeWidth="2.4" strokeDasharray="6 4" strokeLinecap="round" />
+            <g transform="translate(100, 114)">
+              <rect x="-52" y="-9" width="104" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">{label}</text>
+            </g>
+          </svg>
+        );
+      }
+
+      case 'traditional_4dart':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M55 20 L82 20 Q100 38 118 20 L145 20 L142 88 L58 88 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.6" />
+            {/* 4-dart contour lines */}
+            <line x1="80" y1="88" x2="84" y2="56" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="1.8" />
+            <line x1="120" y1="88" x2="116" y2="56" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="1.8" />
+            <line x1="58" y1="54" x2="78" y2="54" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="1.5" />
+            <line x1="142" y1="54" x2="122" y2="54" stroke={isSelected ? '#DC4D05' : '#1E293B'} strokeWidth="1.5" />
+            <g transform="translate(100, 114)">
+              <rect x="-50" y="-9" width="100" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Classic 4-Dart Contour</text>
+            </g>
+          </svg>
+        );
+
+      case 'padded_cups_premium':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M55 20 L82 20 Q100 38 118 20 L145 20 L142 88 L58 88 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.6" />
+            <circle cx="80" cy="56" r="14" fill={clothShade} stroke={isSelected ? '#DC4D05' : stroke} strokeWidth="1.6" strokeDasharray="3 2" />
+            <circle cx="120" cy="56" r="14" fill={clothShade} stroke={isSelected ? '#DC4D05' : stroke} strokeWidth="1.6" strokeDasharray="3 2" />
+            <g transform="translate(100, 114)">
+              <rect x="-52" y="-9" width="104" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Structured Padded Fit</text>
+            </g>
+          </svg>
+        );
+
+      case 'keyhole_cutout':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M52 18 L148 18 L144 90 L56 90 Z" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <path d="M74 18 Q100 34 126 18" fill={clothShade} stroke={stroke} strokeWidth="1.6" />
+            <circle cx="100" cy="30" r="2.2" fill={pearlButton} stroke={buttonBorder} strokeWidth="0.9" />
+            <path d="M100 36 C110 46 110 64 100 72 C90 64 90 46 100 36 Z" fill={clothShade} stroke={isSelected ? '#DC4D05' : stroke} strokeWidth="1.8" />
+            <g transform="translate(100, 114)">
+              <rect x="-48" y="-9" width="96" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Back Keyhole Cutout</text>
+            </g>
+          </svg>
+        );
+
+      case 'astra_soft_voile':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <rect x="48" y="22" width="92" height="58" rx="4" fill="#FFFFFF" stroke={stroke} strokeWidth="1.5" />
+            <rect x="60" y="32" width="92" height="58" rx="4" fill="#F8FAFC" stroke={isSelected ? '#DC4D05' : '#64748B'} strokeWidth="1.6" strokeDasharray="3 2" />
+            <text x="106" y="64" textAnchor="middle" fontSize="8.5" fill="#475569" fontWeight="bold">Breathable Cotton Voile</text>
+            <g transform="translate(100, 114)">
+              <rect x="-50" y="-9" width="100" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Soft Cotton Voile Astra</text>
+            </g>
+          </svg>
+        );
+
+      case 'astra_separate_camisole':
+        return (
+          <svg viewBox="0 0 200 125" className="w-full h-full drop-shadow-xs" xmlns="http://www.w3.org/2000/svg">
+            <rect width="200" height="125" rx="8" fill={clothBase} />
+            <path d="M74 20 L74 36 M126 20 L126 36" stroke={stroke} strokeWidth="2.2" />
+            <path d="M68 36 Q100 46 132 36 L136 88 L64 88 Z" fill="#FFFFFF" stroke={isSelected ? '#DC4D05' : stroke} strokeWidth="1.7" />
+            <g transform="translate(100, 114)">
+              <rect x="-54" y="-9" width="108" height="15" rx="7.5" fill={isSelected ? '#DC4D05' : '#1E293B'} />
+              <text x="0" y="2" textAnchor="middle" fontSize="8" fill="#FFFFFF" fontWeight="bold">Separate Slip Camisole</text>
+            </g>
+          </svg>
+        );
+
       // Default Fallback: Detailed Technical Silhouette
       default:
         return (

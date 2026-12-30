@@ -15,6 +15,11 @@ import { evaluateAreaServiceability } from '../utils/areaAvailability';
 import { AreaUnavailableBanner } from './common/AreaUnavailableBanner';
 import { calculateDirectShopFabricAdvance } from '../utils/shopFabricAdvance';
 import {
+  ManualAdvanceFallbackPanel,
+  type ManualAdvanceConfig,
+  type PendingGatewayFallbackState,
+} from './payment/ManualAdvanceFallbackPanel';
+import {
   getStoredMeasurementInch,
   resolveGarmentMeasurementFields,
   validateGarmentMeasurements,
@@ -106,6 +111,30 @@ export const CheckoutReview: React.FC = () => {
   const promoInputRef = useRef<HTMLInputElement>(null);
   const [promoFeedback, setPromoFeedback] = useState<{ success: boolean; message: string } | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [paymentConfig, setPaymentConfig] = useState<{
+    onlineGatewayAvailable: boolean;
+    manualAdvance: ManualAdvanceConfig;
+  } | null>(null);
+  const [gatewayFallback, setGatewayFallback] = useState<PendingGatewayFallbackState | null>(null);
+  const [preferManualAdvance, setPreferManualAdvance] = useState(false);
+  const pendingOrderRef = useRef<any>(null);
+
+  useEffect(() => {
+    let active = true;
+    paymentApi
+      .getConfig()
+      .then((cfg) => {
+        if (!active) return;
+        setPaymentConfig({
+          onlineGatewayAvailable: cfg.onlineGatewayAvailable,
+          manualAdvance: cfg.manualAdvance,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const isPhotoOnlySample =
     measurementMethod === 'reference_sample' &&
@@ -506,29 +535,55 @@ export const CheckoutReview: React.FC = () => {
         return;
       }
 
-      // 2. SSLCommerz Online Payment flow (Advance + COD or 100% Full Online)
-      const createdOrder = await submitOrder(
-        {
-          paymentMethod:
-            paymentMethod === 'bkash' || paymentMethod === 'nagad' || paymentMethod === 'rocket'
-              ? paymentMethod
-              : 'sslcommerz',
-          paymentStatus: 'pending',
-          advanceOption: effectiveAdvanceOption,
-          advancePercent: advanceCalc.advanceRequired ? advanceCalc.percent : undefined,
+      // 2. Online Payment or Manual bKash/Nagad Advance flow — reuse existing pending order on retry so no duplicates are created
+      let createdOrder = pendingOrderRef.current;
+      if (!createdOrder) {
+        createdOrder = await submitOrder(
+          {
+            paymentMethod:
+              preferManualAdvance
+                ? 'manual_mfs'
+                : paymentMethod === 'bkash' || paymentMethod === 'nagad' || paymentMethod === 'rocket'
+                ? paymentMethod
+                : 'sslcommerz',
+            paymentStatus: 'pending',
+            advanceOption: effectiveAdvanceOption,
+            advancePercent: advanceCalc.advanceRequired ? advanceCalc.percent : undefined,
+            payableAmount: payableNow,
+            advancePaid: 0,
+            balanceDue: pricing.grandTotal,
+          },
+          idempotencyKey
+        );
+        pendingOrderRef.current = createdOrder;
+      }
+
+      const orderPhone = createdOrder.customerPhone || pickupAddress.phone || '';
+
+      // If customer explicitly chose Manual bKash/Nagad Advance (when configured by admin), open TrxID submission directly
+      if (preferManualAdvance && paymentConfig?.manualAdvance?.enabled) {
+        setGatewayFallback({
+          orderId: createdOrder.id,
+          orderNumber: createdOrder.orderNumber,
+          orderType: 'tailoring',
           payableAmount: payableNow,
-          advancePaid: 0,
-          balanceDue: pricing.grandTotal,
-        },
-        idempotencyKey
-      );
+          advanceType: effectiveAdvanceOption,
+          customerPhone: orderPhone,
+          trackToken: createdOrder.trackToken,
+          messageEn: 'Complete your advance payment via bKash or Nagad below and submit your TrxID.',
+          messageBn: 'নিচের বিকাশ বা নগদ নম্বরে অগ্রিম টাকা পাঠিয়ে আপনার TrxID জমা দিন।',
+          canUseCodFallback: !advanceCalc.advanceRequired && isCodAllowed,
+          manualAdvance: paymentConfig.manualAdvance,
+        });
+        return;
+      }
 
       const initResponse = await paymentApi.initiatePayment({
         order_id: createdOrder.id,
         orderNumber: createdOrder.orderNumber,
         order_data: createdOrder,
         advance_type: effectiveAdvanceOption,
-        phone: createdOrder.customerPhone || pickupAddress.phone || undefined,
+        phone: orderPhone || undefined,
       });
 
       if (initResponse.status === 'SUCCESS' && initResponse.GatewayPageURL) {
@@ -538,22 +593,97 @@ export const CheckoutReview: React.FC = () => {
           activeGarment?.nameEn || 'Garment',
           paymentMethod
         );
+        setGatewayFallback(null);
         toast.info(t('Redirecting to online payment gateway...', 'অনলাইন পেমেন্ট গেটওয়েতে নেওয়া হচ্ছে...'));
         window.location.href = initResponse.GatewayPageURL;
       } else {
-        throw new Error(initResponse.error || t('Failed to initialize payment gateway.', 'পেমেন্ট গেটওয়ে চালু করা যায়নি।'));
+        setGatewayFallback({
+          orderId: createdOrder.id,
+          orderNumber: createdOrder.orderNumber,
+          orderType: 'tailoring',
+          payableAmount: Number(initResponse.payableAmount || payableNow),
+          advanceType: effectiveAdvanceOption,
+          customerPhone: orderPhone,
+          retryToken: initResponse.retryToken,
+          trackToken: initResponse.trackToken || createdOrder.trackToken,
+          messageEn:
+            initResponse.error ||
+            'Online payment is temporarily unavailable. You can retry, submit manual bKash/Nagad TrxID, or contact our helpline.',
+          messageBn:
+            initResponse.errorBn ||
+            'অনলাইন পেমেন্ট এই মুহূর্তে চালু নেই। আপনি পুনরায় চেষ্টা করতে পারেন অথবা আমাদের হেল্পলাইনে যোগাযোগ করতে পারেন।',
+          canUseCodFallback: Boolean(initResponse.canUseCodFallback && !advanceCalc.advanceRequired && isCodAllowed),
+          manualAdvance: initResponse.manualAdvance || paymentConfig?.manualAdvance,
+          paymentExpiresAt: initResponse.paymentExpiresAt,
+        });
       }
     } catch (err: any) {
-      if (!err?.status || err.status >= 500) {
-        console.error('Order initiation failed:', err);
+      const errData = err?.data || {};
+      const errCode = errData.errorCode || errData.code || err?.code;
+      const existingPending = pendingOrderRef.current;
+
+      if (errCode === 'GATEWAY_UNAVAILABLE' || existingPending) {
+        const orderId = errData.orderId || existingPending?.id || '';
+        const orderNum = errData.orderNumber || existingPending?.orderNumber || '';
+        if (orderId && orderNum) {
+          setGatewayFallback({
+            orderId,
+            orderNumber: orderNum,
+            orderType: 'tailoring',
+            payableAmount: Number(errData.payableAmount || payableNow),
+            advanceType: effectiveAdvanceOption,
+            customerPhone: existingPending?.customerPhone || pickupAddress.phone || '',
+            retryToken: errData.retryToken,
+            trackToken: errData.trackToken || existingPending?.trackToken,
+            messageEn:
+              errData.error ||
+              'Online payment is temporarily unavailable. Your order is saved as Payment Pending — you can retry or contact support.',
+            messageBn:
+              errData.errorBn ||
+              'অনলাইন পেমেন্ট এই মুহূর্তে চালু নেই। আপনার অর্ডারটি পেমেন্ট বাকি হিসেবে সংরক্ষিত আছে — অনুগ্রহ করে পুনরায় চেষ্টা করুন অথবা যোগাযোগ করুন।',
+            canUseCodFallback: Boolean(errData.canUseCodFallback && !advanceCalc.advanceRequired && isCodAllowed),
+            manualAdvance: errData.manualAdvance || paymentConfig?.manualAdvance,
+            paymentExpiresAt: errData.paymentExpiresAt,
+          });
+          return;
+        }
       }
-      toast.error(
-        err.message ||
-          t(
-            'Error processing payment request. Please try again.',
-            'পেমেন্ট অনুরোধ প্রক্রিয়া করতে ত্রুটি হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।'
-          )
-      );
+
+      const safeMsg =
+        (lang === 'bn' ? errData.errorBn : errData.error) ||
+        t(
+          'Online payment could not be started right now. Please try again or contact our support team.',
+          'এই মুহূর্তে অনলাইন পেমেন্ট শুরু করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন অথবা আমাদের সাপোর্টে যোগাযোগ করুন।'
+        );
+      toast.error(safeMsg);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleFallbackSwitchToCod = async () => {
+    if (!gatewayFallback || isProcessing) return;
+    setIsProcessing(true);
+    try {
+      const res = await paymentApi.initiatePayment({
+        order_id: gatewayFallback.orderId,
+        orderNumber: gatewayFallback.orderNumber,
+        payment_method: 'cod',
+        phone: gatewayFallback.customerPhone || undefined,
+        retry_token: gatewayFallback.retryToken || undefined,
+      });
+      pendingOrderRef.current = null;
+      setGatewayFallback(null);
+      if (res.redirectUrl) {
+        navigate(res.redirectUrl, { replace: true });
+      } else {
+        navigate(`/order/${gatewayFallback.orderNumber}/success?method=cod`, { replace: true });
+      }
+    } catch (err: any) {
+      const msg =
+        (lang === 'bn' ? err?.data?.errorBn : err?.data?.error) ||
+        t('Could not switch to Cash on Delivery.', 'ক্যাশ অন ডেলিভারিতে পরিবর্তন করা যায়নি।');
+      toast.error(msg);
     } finally {
       setIsProcessing(false);
     }
@@ -1563,6 +1693,55 @@ export const CheckoutReview: React.FC = () => {
                     </span>
                   </div>
                 )}
+              </div>
+            )}
+
+            {/* Direct Manual bKash/Nagad Advance Toggle (visible ONLY when Admin configures numbers) */}
+            {paymentConfig?.manualAdvance?.enabled && (advanceCalc.advanceRequired || paymentMethod !== 'cod') && (
+              <div className="mt-2.5 pt-2.5 border-t border-[#DCE0E6]">
+                <label className="flex items-start gap-2.5 p-2.5 rounded-lg border border-[#DCE0E6] bg-[#F6F4EF] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={preferManualAdvance}
+                    onChange={(e) => setPreferManualAdvance(e.target.checked)}
+                    className="w-4 h-4 mt-0.5 rounded border-[#C5CBD4] accent-[#2C3A52]"
+                  />
+                  <div className="text-xs leading-snug">
+                    <span className="font-bold text-[#1E2530] block">
+                      {t(
+                        'Pay manually via bKash / Nagad Send Money (Enter TrxID)',
+                        'বিকাশ / নগদ নম্বরে সরাসরি টাকা পাঠিয়ে TrxID জমা দিন'
+                      )}
+                    </span>
+                    <span className="text-[11px] text-[#5C6677]">
+                      {t(
+                        'Send advance directly to our official bKash/Nagad number and enter your TrxID — our team verifies and confirms your order promptly.',
+                        'আমাদের অফিসিয়াল বিকাশ/নগদ নম্বরে অগ্রিম পাঠিয়ে TrxID দিন — আমাদের টিম দ্রুত যাচাই করে অর্ডার নিশ্চিত করবে।'
+                      )}
+                    </span>
+                  </div>
+                </label>
+              </div>
+            )}
+
+            {/* Friendly Gateway Unavailable / Manual bKash-Nagad Advance Fallback Panel */}
+            {gatewayFallback && (
+              <div className="mt-3">
+                <ManualAdvanceFallbackPanel
+                  fallback={gatewayFallback}
+                  mode={preferManualAdvance ? 'direct_manual' : 'gateway_error'}
+                  isBusy={isProcessing}
+                  onRetryOnline={() => {
+                    setPreferManualAdvance(false);
+                    handlePlaceOrder();
+                  }}
+                  onSwitchToCod={gatewayFallback.canUseCodFallback ? handleFallbackSwitchToCod : undefined}
+                  onManualSubmitted={(res) => {
+                    pendingOrderRef.current = null;
+                    setGatewayFallback(null);
+                    navigate(res.redirectUrl, { replace: true });
+                  }}
+                />
               </div>
             )}
           </div>

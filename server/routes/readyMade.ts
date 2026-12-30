@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { db, restoreReadyMadeOrderInventory } from '../db';
 import { requirePermission, getStaffRoleTier } from '../lib/permissions';
 import { AuthenticatedRequest, optionalAuth } from '../auth';
-import { phonesMatchStrict, generateId } from '../lib/security';
+import { phonesMatchStrict, generateId, signOrderTrackToken, validatePickupDateNotPast } from '../lib/security';
 import {
   ProductDepartment,
   ReadyMadeProduct,
@@ -451,33 +451,65 @@ router.get('/products/:slug/related', optionalAuth, (req: AuthenticatedRequest, 
   }
 });
 
-// 6. GET /api/ready-made/coupons/validate
-router.get('/coupons/validate', (req: Request, res: Response) => {
+// 6. GET & POST /api/ready-made/coupons/validate
+export function handleCouponValidation(req: Request, res: Response) {
   try {
-    const { code, amount } = req.query;
-    if (!code || typeof code !== 'string') {
-      return res.status(400).json({ success: false, message: 'Coupon code is required' });
+    const rawCode = req.method === 'POST' ? req.body?.code ?? req.query?.code : req.query?.code;
+    const rawAmount =
+      req.method === 'POST'
+        ? req.body?.subtotal ?? req.body?.amount ?? req.query?.subtotal ?? req.query?.amount
+        : req.query?.amount ?? req.query?.subtotal;
+
+    if (!rawCode || typeof rawCode !== 'string' || !rawCode.trim()) {
+      return res.status(400).json({
+        success: false,
+        code: 'COUPON_REQUIRED',
+        message: 'Please enter a coupon code.',
+        messageBn: 'অনুগ্রহ করে একটি কুপন কোড লিখুন।',
+      });
     }
 
-    const orderAmount = Number(amount) || 0;
-    const coupon = db.getCoupons().find(c => c.code.toUpperCase() === code.trim().toUpperCase() && c.active);
+    const normalizedCode = rawCode.trim().toUpperCase();
+    const orderAmount = Math.max(0, Number(rawAmount) || 0);
+    const coupon = db.getCoupons().find((c) => c.code.toUpperCase() === normalizedCode);
 
-    if (!coupon) {
-      return res.status(400).json({ success: false, message: 'Invalid or inactive coupon code' });
+    if (!coupon || !coupon.active) {
+      return res.status(400).json({
+        success: false,
+        code: 'COUPON_INVALID',
+        message: `Coupon code "${normalizedCode}" is invalid or no longer active.`,
+        messageBn: `"${normalizedCode}" কুপন কোডটি সঠিক নয় অথবা বর্তমানে সক্রিয় নেই।`,
+      });
     }
 
     if (coupon.expires_at && new Date(coupon.expires_at) < new Date()) {
-      return res.status(400).json({ success: false, message: 'Coupon has expired' });
+      return res.status(400).json({
+        success: false,
+        code: 'COUPON_EXPIRED',
+        message: `Coupon "${coupon.code}" has expired.`,
+        messageBn: `"${coupon.code}" কুপনটির মেয়াদ শেষ হয়ে গেছে।`,
+      });
     }
 
     if ((coupon as any).usage_limit && ((coupon as any).used_count || 0) >= (coupon as any).usage_limit) {
-      return res.status(400).json({ success: false, message: 'Coupon usage limit has been reached' });
-    }
-
-    if (orderAmount < coupon.min_order_amount) {
       return res.status(400).json({
         success: false,
-        message: `Minimum order amount of ৳${coupon.min_order_amount} required for this coupon`
+        code: 'COUPON_LIMIT_REACHED',
+        message: `Coupon "${coupon.code}" has reached its maximum usage limit.`,
+        messageBn: `"${coupon.code}" কুপনটির ব্যবহারের সীমা শেষ হয়ে গেছে।`,
+      });
+    }
+
+    const minOrderAmount = Number(coupon.min_order_amount) || 0;
+    if (orderAmount < minOrderAmount) {
+      const remaining = Math.max(1, Math.ceil(minOrderAmount - orderAmount));
+      return res.status(400).json({
+        success: false,
+        code: 'COUPON_MIN_NOT_MET',
+        min_order_amount: minOrderAmount,
+        remaining_amount: remaining,
+        message: `Minimum order of ৳${minOrderAmount} required for "${coupon.code}". Add ৳${remaining} more to apply.`,
+        messageBn: `"${coupon.code}" কুপন ব্যবহার করতে ন্যূনতম ৳${minOrderAmount} অর্ডার প্রয়োজন। আরও ৳${remaining} যোগ করুন।`,
       });
     }
 
@@ -492,21 +524,46 @@ router.get('/coupons/validate', (req: Request, res: Response) => {
     }
     discount = Math.max(0, Math.min(orderAmount, discount));
 
-    res.json({
+    const labelEn =
+      coupon.discount_type === 'percentage'
+        ? `${coupon.discount_value}% off${coupon.max_discount ? ` (up to ৳${coupon.max_discount})` : ''}`
+        : `৳${coupon.discount_value} flat discount`;
+    const labelBn =
+      coupon.discount_type === 'percentage'
+        ? `${coupon.discount_value}% ছাড়${coupon.max_discount ? ` (সর্বোচ্চ ৳${coupon.max_discount})` : ''}`
+        : `৳${coupon.discount_value} ফ্ল্যাট ছাড়`;
+
+    return res.json({
       success: true,
+      valid: true,
+      discount,
+      code: coupon.code,
+      message: `Coupon "${coupon.code}" applied (${labelEn}) — you save ৳${discount}.`,
+      messageBn: `"${coupon.code}" কুপন প্রয়োগ হয়েছে (${labelBn}) — ৳${discount} ছাড় পেলেন।`,
       data: {
         code: coupon.code,
         discount_type: coupon.discount_type,
         discount_value: coupon.discount_value,
         discount_amount: discount,
-        min_order_amount: coupon.min_order_amount || 0,
-        max_discount: coupon.max_discount
-      }
+        min_order_amount: minOrderAmount,
+        max_discount: coupon.max_discount,
+        label_en: labelEn,
+        label_bn: labelBn,
+      },
     });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message });
+    console.error('Coupon validation error:', error);
+    return res.status(500).json({
+      success: false,
+      code: 'COUPON_ERROR',
+      message: 'Could not verify coupon right now. Please try again.',
+      messageBn: 'এই মুহূর্তে কুপন যাচাই করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।',
+    });
   }
-});
+}
+
+router.get('/coupons/validate', handleCouponValidation);
+router.post('/coupons/validate', handleCouponValidation);
 
 // 7. POST /api/ready-made/orders (Place ready-made or unified mixed cart order)
 router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
@@ -651,8 +708,23 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
         if (!resolvedPickupArea) resolvedPickupArea = pickupGeoCheck.thana.nameEn;
       }
 
+      const rawPickupDateStr = pickup_schedule.pickupDate ? String(pickup_schedule.pickupDate).slice(0, 20) : '';
+      if (rawPickupDateStr) {
+        const pickupDateCheck = validatePickupDateNotPast(rawPickupDateStr);
+        if (!pickupDateCheck.valid) {
+          return res.status(400).json({
+            success: false,
+            code: 'PAST_PICKUP_DATE',
+            message: pickupDateCheck.errorEn,
+            messageBn: pickupDateCheck.errorBn,
+            error: pickupDateCheck.errorEn,
+            errorBn: pickupDateCheck.errorBn,
+          });
+        }
+      }
+
       sanitizedPickupSchedule = {
-        pickupDate: String(pickup_schedule.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0]).slice(0, 20),
+        pickupDate: rawPickupDateStr || new Date(Date.now() + 86400000).toISOString().split('T')[0],
         pickupSlot: (['morning', 'afternoon', 'evening'].includes(pickup_schedule.pickupSlot)
           ? pickup_schedule.pickupSlot
           : 'morning') as 'morning' | 'afternoon' | 'evening',
@@ -1727,11 +1799,14 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
       });
     });
 
+    const trackToken = signOrderTrackToken(newOrder.order_number, newOrder.customer_phone);
     res.json({
       success: true,
       message: 'Order created successfully',
+      trackToken,
       data: {
         ...stripPublicOrderCosts(newOrder),
+        trackToken,
         childTailoringOrders: createdChildSummaries
       }
     });

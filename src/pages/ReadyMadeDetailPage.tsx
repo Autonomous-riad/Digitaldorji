@@ -16,12 +16,14 @@ import {
   ZoomIn,
   X,
   ArrowLeft,
+  Heart,
 } from 'lucide-react';
 import {
   ReadyMadeProduct,
   ProductVariant,
 } from '../types/readyMade';
 import { useReadyMadeCart } from '../context/ReadyMadeCartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useTailor } from '../context/TailorContext';
 import { useRouter } from '../context/RouterContext';
 import { SizeChartModal } from '../components/readymade/SizeChartModal';
@@ -62,6 +64,34 @@ function getVariantAvailableStock(variant?: ProductVariant | null): number {
   if (!variant) return 0;
   return Math.max(0, (variant.stock_quantity || 0) - (variant.reserved_quantity || 0));
 }
+
+const WishlistDetailButton: React.FC<{ product: ReadyMadeProduct }> = ({ product }) => {
+  const { isWishlisted, toggleWishlist } = useWishlist();
+  const { t } = useTailor();
+  const saved = isWishlisted(product.id);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        const added = toggleWishlist(product);
+        toast.success(
+          added
+            ? t('Saved to wishlist', 'উইশলিস্টে সংরক্ষিত হয়েছে')
+            : t('Removed from wishlist', 'উইশলিস্ট থেকে সরানো হয়েছে')
+        );
+      }}
+      aria-label={saved ? t('Remove from wishlist', 'উইশলিস্ট থেকে সরান') : t('Save to wishlist', 'উইশলিস্টে রাখুন')}
+      title={saved ? t('Saved in wishlist', 'উইশলিস্টে আছে') : t('Save to wishlist', 'উইশলিস্টে রাখুন')}
+      className={`shrink-0 w-10 h-10 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+        saved
+          ? 'bg-rose-50 border-rose-300 text-rose-600'
+          : 'bg-cream-100 hover:bg-cream-200 border-cream-300 text-purple-950/75 hover:text-rose-600'
+      }`}
+    >
+      <Heart className={`w-5 h-5 ${saved ? 'fill-rose-600' : ''}`} />
+    </button>
+  );
+};
 
 export const ReadyMadeDetailPage: React.FC = () => {
   const { currentPath, navigate, goBack, getCatalogUrl } = useRouter();
@@ -120,14 +150,22 @@ export const ReadyMadeDetailPage: React.FC = () => {
         const prod: ReadyMadeProduct = data.data;
         setProduct(prod);
 
-        // Pre-select first available size and color (preferring a variant with a matching photo)
+        // Pre-select first available size and color (preferring a variant with a matching photo by image_url/image_id OR product_images color tag)
         let initialVariant: ProductVariant | undefined;
         if (prod.variants && prod.variants.length > 0) {
+          const imageColors = new Set(
+            (prod.images || [])
+              .map((img) => (img.color || '').trim().toLowerCase())
+              .filter(Boolean)
+          );
+          const hasMatchingPhoto = (v: ProductVariant) =>
+            Boolean(v.image_url || v.image_id) ||
+            (Boolean(v.color) && imageColors.has(v.color.trim().toLowerCase()));
+
           initialVariant =
-            prod.variants.find(
-              (v) => getVariantAvailableStock(v) > 0 && Boolean(v.image_url || v.image_id)
-            ) ||
+            prod.variants.find((v) => getVariantAvailableStock(v) > 0 && hasMatchingPhoto(v)) ||
             prod.variants.find((v) => getVariantAvailableStock(v) > 0) ||
+            prod.variants.find((v) => hasMatchingPhoto(v)) ||
             prod.variants[0];
           setSelectedSize(initialVariant.size);
           setSelectedColor(initialVariant.color);
@@ -870,9 +908,12 @@ export const ReadyMadeDetailPage: React.FC = () => {
                 )}
               </div>
 
-              <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-purple-950 font-serif-title leading-tight">
-                {lang === 'bn' ? product.name_bn : product.name_en}
-              </h1>
+              <div className="flex items-start justify-between gap-3">
+                <h1 className="text-xl sm:text-2xl lg:text-3xl font-extrabold text-purple-950 font-serif-title leading-tight">
+                  {lang === 'bn' ? product.name_bn : product.name_en}
+                </h1>
+                <WishlistDetailButton product={product} />
+              </div>
 
               <p className="text-sm lg:text-base text-purple-950/75 leading-relaxed">
                 {lang === 'bn' ? product.description_bn : product.description_en}
@@ -1234,15 +1275,10 @@ export const ReadyMadeDetailPage: React.FC = () => {
                       {lang === 'bn' ? product.return_policy_bn : product.return_policy_en}
                     </p>
                     <p>
-                      {isAccessoryRoute
-                        ? t(
-                            'Every item is inspected before dispatch and packed safely for doorstep delivery, with easy replacement if anything is amiss.',
-                            'প্রতিটি পণ্য ডেলিভারির আগে যাচাই করে নিরাপদ প্যাকিংয়ে পাঠানো হয় এবং প্রয়োজনে সহজ রিপ্লেসমেন্ট সুবিধা রয়েছে।'
-                          )
-                        : t(
-                            'Our doorstep exchange guarantees a risk-free experience. If the size does not fit comfortably, our courier will swap it for the right size.',
-                            'আমাদের হোম ডেলিভারিতে সাইজ পরিবর্তন সম্পূর্ণ ঝুঁকিমুক্ত। সাইজ না মিললে সহজে এক্সচেঞ্জ করা যাবে।'
-                          )}
+                      {t(
+                        'Ready-made garments and accessories are eligible for a 7-day size exchange if unworn with original tags (custom free alteration applies to custom tailoring orders only).',
+                        'রেডিমেড পোশাক ও অ্যাক্সেসরিজ অব্যবহৃত ও মূল ট্যাগ অক্ষত থাকলে ৭ দিনের মধ্যে সাইজ এক্সচেঞ্জ করা যাবে (ফ্রি অলটারেশন শুধু কাস্টম টেইলারিং অর্ডারের জন্য প্রযোজ্য)।'
+                      )}
                     </p>
                   </div>
                 )}

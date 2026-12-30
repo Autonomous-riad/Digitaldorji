@@ -4,12 +4,17 @@ import { useRouter } from '../../context/RouterContext';
 import { FileCheck, Scissors, Truck, AlertTriangle, Scale, ArrowLeft } from 'lucide-react';
 import { CustomPolicyBody, usePolicyOverride } from './CustomPolicyContent';
 import { extractLivePolicyFacts, toBanglaNumber } from '../../utils/defaultPolicyContent';
+import { buildUnifiedStorePolicies } from '../../config/storePolicies';
 
 export const TermsOfService: React.FC = () => {
-  const { t, shopSettings } = useTailor();
+  const { t, lang, shopSettings } = useTailor();
   const { goBack, canGoBack } = useRouter();
   const { hasCustomBody, customTitle, paragraphs } = usePolicyOverride('terms');
   const f = extractLivePolicyFacts(shopSettings);
+  const unifiedPolicy = buildUnifiedStorePolicies(lang, f.deliveryConfig, {
+    radiusKm: f.radiusKm,
+    alterationDays: f.alterationDays,
+  });
 
   return (
     <div className="max-w-4xl lg:max-w-5xl mx-auto px-4 py-8 sm:py-12">
@@ -85,9 +90,11 @@ export const TermsOfService: React.FC = () => {
             </h2>
             <p>
               {t(
-                `Payments are accepted via Cash on Delivery (in eligible districts) and online payment (bKash, Nagad, cards). Shop-Fabric orders require a ${f.advancePercent}% online advance (or full online payment outside COD zones) to begin cutting. Orders may be modified or cancelled without penalty prior to fabric cutting. Support: `,
-                `নির্ধারিত জেলায় ক্যাশ অন ডেলিভারি (COD) এবং অনলাইন পেমেন্টের (বিকাশ, নগদ, কার্ড) মাধ্যমে বিল পরিশোধ করা যায়। শপ ফ্যাব্রিক অর্ডারে কাটিং শুরুর জন্য ${toBanglaNumber(f.advancePercent)}% অগ্রিম অনলাইন পেমেন্ট প্রযোজ্য। কাটিং শুরু হওয়ার পূর্বে যেকোনো অর্ডার বিনামূল্যে বাতিল বা পরিবর্তনযোগ্য। সহায়তা: `
+                `Payments are accepted via Cash on Delivery (in eligible districts) and online payment (bKash, Nagad, cards) or verified manual bKash/Nagad advance when enabled. Shop-Fabric orders require a ${f.advancePercent}% advance (or full online payment outside COD zones) to begin cutting. `,
+                `নির্ধারিত জেলায় ক্যাশ অন ডেলিভারি (COD), অনলাইন পেমেন্ট (বিকাশ, নগদ, কার্ড) এবং চালু থাকলে যাচাইকৃত ম্যানুয়াল বিকাশ/নগদ অগ্রিমের মাধ্যমে বিল পরিশোধ করা যায়। শপ ফ্যাব্রিক অর্ডারে কাটিং শুরুর জন্য ${toBanglaNumber(f.advancePercent)}% অগ্রিম পেমেন্ট প্রযোজ্য। `
               )}
+              {unifiedPolicy.cancellationFull} {unifiedPolicy.prepaidRefundFull} {unifiedPolicy.customAlterationShort}. {unifiedPolicy.readyMadeExchangeShort}.{' '}
+              {t('Support: ', 'সহায়তা: ')}
               {f.contact.phoneTelHref ? (
                 <a href={f.contact.phoneTelHref} className="font-mono font-semibold text-purple-950 underline tabular-nums">
                   {f.hotline}

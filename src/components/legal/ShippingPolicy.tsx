@@ -8,6 +8,7 @@ import {
   buildDeliveryPolicyText,
   resolveEffectiveDeliveryConfig,
 } from '../../config/deliveryFees';
+import { buildUnifiedStorePolicies } from '../../config/storePolicies';
 
 export const ShippingPolicy: React.FC = () => {
   const { t, lang, shopSettings } = useTailor();
@@ -19,6 +20,10 @@ export const ShippingPolicy: React.FC = () => {
     radiusKm: f.radiusKm,
     zoneListEn: f.zoneListEn,
     zoneListBn: f.zoneListBn,
+  });
+  const unifiedPolicy = buildUnifiedStorePolicies(lang, deliveryConfig, {
+    radiusKm: f.radiusKm,
+    alterationDays: f.alterationDays,
   });
 
   return (
@@ -118,8 +123,12 @@ export const ShippingPolicy: React.FC = () => {
                 )}
               </li>
               <li>
-                <strong>{t('Own-Fabric Doorstep Pickup:', 'নিজস্ব কাপড় পিকআপ:')}</strong>{' '}
-                {deliveryPolicy.tailoringPickupDesc}
+                <strong>{t('Own-Fabric 3km Local Zone:', 'নিজস্ব কাপড় (লোকাল ৩ কি.মি. জোন):')}</strong>{' '}
+                {unifiedPolicy.ownFabricLocalZoneFull}
+              </li>
+              <li>
+                <strong>{t('Mixed & Split Delivery:', 'মিক্সড ও স্প্লিট ডেলিভারি:')}</strong>{' '}
+                {unifiedPolicy.splitDeliveryFull}
               </li>
               <li>
                 <strong>{t('Ready-Made Orders:', 'রেডিমেড অর্ডার:')}</strong>{' '}

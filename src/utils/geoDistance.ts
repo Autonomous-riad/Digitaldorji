@@ -786,6 +786,7 @@ export function resolveDeliveryPricing(input: DeliveryPricingInput): DeliveryPri
     subtotal: input.orderSubtotal ?? 0,
     orderType: input.orderType,
     needsTailoringPickup: input.needsTailoringPickup,
+    isInsideLocalZone,
     settings,
   });
 
@@ -1004,10 +1005,10 @@ export interface MixedDeliverySplitPolicyResult {
 
 /**
  * Authoritative mixed-order (Ready-Made + Tailoring) split delivery policy:
- * - Allowed ONLY inside Admin Local Delivery Zone OR Chattogram City/District.
+ * - Allowed inside Chattogram District (including the 3km local zone).
  * - Outside Chattogram District -> always forced to 'combined' (no split option shown or accepted).
- * - Inside Admin Local Zone -> no extra split delivery fee (0 extra).
- * - Outside Admin Local Zone within Chattogram District -> designated Chattogram District fee applies for the extra first dispatch.
+ * - Combined delivery is FREE over ৳3,000 (or standard zone fee below ৳3,000).
+ * - Split delivery charges the second parcel at the zone fee (৳60 in Chattogram District).
  */
 export function resolveMixedDeliverySplitPolicy(
   input: MixedDeliverySplitPolicyInput
@@ -1025,10 +1026,7 @@ export function resolveMixedDeliverySplitPolicy(
       ? input.chattogramDistrictFee
       : DEFAULT_CHATTOGRAM_DISTRICT_FEE;
 
-  const extraSplitFee =
-    effectivePreference === 'split' && !input.isInsideLocalZone && input.isChattogramDistrict
-      ? districtFee
-      : 0;
+  const extraSplitFee = effectivePreference === 'split' ? districtFee : 0;
 
   return {
     canSplitReadyMadeFirst,

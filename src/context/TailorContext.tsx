@@ -1704,7 +1704,10 @@ export const TailorProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       if (!res.ok || !data.success || !data.data) {
         return {
           success: false,
-          message: data.message || t('Invalid or expired coupon code.', 'ভুল বা মেয়াদোত্তীর্ণ কুপন কোড।')
+          message:
+            (lang === 'bn' ? data.messageBn : data.message) ||
+            data.message ||
+            t('Invalid or expired coupon code.', 'ভুল বা মেয়াদোত্তীর্ণ কুপন কোড।')
         };
       }
 

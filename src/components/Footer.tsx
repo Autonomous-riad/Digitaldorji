@@ -225,6 +225,26 @@ export const Footer: React.FC<FooterProps> = ({
                 <li>
                   <button
                     type="button"
+                    onClick={() => !previewMode && navigate('/faq')}
+                    style={{ color: mutedColor }}
+                    className="opacity-85 hover:opacity-100 hover:underline transition-opacity cursor-pointer text-left"
+                  >
+                    {t('FAQ & Help Center', 'সাধারণ জিজ্ঞাসা (FAQ)')}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => !previewMode && navigate('/wishlist')}
+                    style={{ color: mutedColor }}
+                    className="opacity-85 hover:opacity-100 hover:underline transition-opacity cursor-pointer text-left"
+                  >
+                    {t('Saved Wishlist', 'উইশলিস্ট')}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
                     onClick={() => !previewMode && navigate('/Autonomous')}
                     style={{ color: mutedColor }}
                     className="opacity-85 hover:opacity-100 hover:underline transition-opacity cursor-pointer text-left"

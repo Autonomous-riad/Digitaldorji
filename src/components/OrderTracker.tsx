@@ -28,6 +28,7 @@ import {
 import { CancelOrderModal } from './common/CancelOrderModal';
 import { RequestAlterationModal } from './common/RequestAlterationModal';
 import { resolveShopContact } from '../config/contactInfo';
+import { consumePendingTrackContext } from '../utils/trackingNavigation';
 import { toast } from 'sonner';
 import {
   Truck,
@@ -141,6 +142,7 @@ export const OrderTracker: React.FC = () => {
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
   const [alterationModalOpen, setAlterationModalOpen] = useState(false);
   const [orderAlterations, setOrderAlterations] = useState<AlterationRequest[]>([]);
+  const [activeTrackToken, setActiveTrackToken] = useState<string>('');
 
   // Mobile compact timeline & collapsible section states
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({});
@@ -239,41 +241,70 @@ export const OrderTracker: React.FC = () => {
     );
   }, [customerOrders, orders]);
 
-  // Auto-fill and auto-track from URL parameters (reacts to live query changes too)
+  // Auto-fill and auto-track from safe URL token or sessionStorage handoff (never keeping ?phone= in URL)
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(search || window.location.search);
     const orderIdParam = (params.get('orderId') || params.get('orderNumber') || '').trim();
-    const phoneParam = (params.get('phone') || '').trim();
+    const trackTokenParam = (params.get('track_token') || '').trim();
+    const legacyPhoneParam = (params.get('phone') || '').trim();
+
+    // Immediately strip any legacy ?phone= query param from the address bar for customer privacy
+    if (legacyPhoneParam) {
+      params.delete('phone');
+      const cleanedQs = params.toString();
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${cleanedQs ? `?${cleanedQs}` : ''}`
+      );
+    }
 
     if (!orderIdParam) return;
+
+    const sessionCtx = consumePendingTrackContext(orderIdParam);
+    const resolvedToken = trackTokenParam || sessionCtx?.trackToken || '';
+    const resolvedPhone = legacyPhoneParam || sessionCtx?.phone || '';
 
     let cancelled = false;
     setSearchError(null);
     setSearchOrderId(orderIdParam);
+    if (resolvedToken) setActiveTrackToken(resolvedToken);
 
-    if (phoneParam) {
-      setSearchPhone(formatBDPhoneInput(phoneParam) || phoneParam);
+    if (resolvedToken || resolvedPhone) {
+      if (resolvedPhone) {
+        setSearchPhone(formatBDPhoneInput(resolvedPhone) || resolvedPhone);
+      }
       setIsSearching(true);
       ordersApi
-        .trackOrder(orderIdParam, phoneParam)
+        .trackOrder(orderIdParam, resolvedPhone || undefined, resolvedToken || undefined)
         .then((res) => {
           if (cancelled) return;
           if (res?.order) {
             setSearchedOrder(res.order);
+            if (res.order.trackToken) {
+              setActiveTrackToken(res.order.trackToken);
+            }
             setIsSearchExpanded(false);
-            if (!user) {
+            const knownPhone =
+              resolvedPhone ||
+              res.order.customerPhone ||
+              res.order.pickupAddress?.phone ||
+              '';
+            if (!user && knownPhone) {
               saveRecentGuestOrder({
                 orderNumber: res.order.orderNumber || orderIdParam,
-                phone: phoneParam,
+                phone: knownPhone,
                 garmentSummary: res.order.garment?.nameEn,
                 total: Number(res.order.grandTotal ?? res.order.total ?? 0) || undefined,
               });
             }
-            realtimeNotificationService.setTrackedOrder(
-              res.order.orderNumber || orderIdParam,
-              phoneParam
-            );
+            if (knownPhone) {
+              realtimeNotificationService.setTrackedOrder(
+                res.order.orderNumber || orderIdParam,
+                knownPhone
+              );
+            }
           }
         })
         .catch((err: any) => {
@@ -468,13 +499,19 @@ export const OrderTracker: React.FC = () => {
     if (!currentOrder || isRefreshing) return;
     const phone =
       currentOrder.customerPhone || currentOrder.pickupAddress?.phone || searchPhone || user?.phone || '';
-    if (!phone || !currentOrder.orderNumber) return;
+    const token = activeTrackToken || (currentOrder as any).trackToken || '';
+    if ((!phone && !token) || !currentOrder.orderNumber) return;
 
     setIsRefreshing(true);
     try {
-      const res = await ordersApi.trackOrder(currentOrder.orderNumber, phone);
+      const res = await ordersApi.trackOrder(
+        currentOrder.orderNumber,
+        phone || undefined,
+        token || undefined
+      );
       if (res?.order) {
         setSearchedOrder(res.order);
+        if (res.order.trackToken) setActiveTrackToken(res.order.trackToken);
         setCustomerOrders((prev) =>
           prev.map((o) =>
             o.orderNumber === res.order.orderNumber ? res.order : o
@@ -825,7 +862,7 @@ export const OrderTracker: React.FC = () => {
     }
   };
 
-  // Payment & Balance derivations
+  // Payment & Balance derivations (truthful for cancelled, unpaid, verification-pending, partial, paid & refunded)
   const paymentInfo = useMemo(() => {
     if (!currentOrder) return null;
     const grandTotal = Number(currentOrder.grandTotal || 0);
@@ -836,44 +873,86 @@ export const OrderTracker: React.FC = () => {
     const isCod = pMethod === 'cod';
 
     const paidAmount =
-      typeof currentOrder.advancePaid === 'number'
-        ? currentOrder.advancePaid
-        : typeof currentOrder.paidAmount === 'number'
-        ? currentOrder.paidAmount
+      typeof currentOrder.paidAmount === 'number'
+        ? Math.max(0, currentOrder.paidAmount)
+        : typeof currentOrder.advancePaid === 'number'
+        ? Math.max(0, currentOrder.advancePaid)
         : pStatus === 'paid' || pStatus === 'cod_collected'
         ? grandTotal
         : pStatus === 'advance_paid' || pStatus === 'partial'
         ? Math.round(grandTotal * 0.5)
         : 0;
 
-    const balanceDue =
-      typeof currentOrder.balanceDue === 'number'
-        ? Math.max(0, currentOrder.balanceDue)
-        : typeof currentOrder.dueAmount === 'number'
-        ? Math.max(0, currentOrder.dueAmount)
-        : Math.max(0, grandTotal - paidAmount);
+    const balanceDue = isCancelledOrder
+      ? 0
+      : typeof currentOrder.balanceDue === 'number'
+      ? Math.max(0, currentOrder.balanceDue)
+      : typeof currentOrder.dueAmount === 'number'
+      ? Math.max(0, currentOrder.dueAmount)
+      : Math.max(0, grandTotal - paidAmount);
+
+    const isActuallyPaid =
+      !isCancelledOrder &&
+      (pStatus === 'paid' || pStatus === 'cod_collected') &&
+      paidAmount > 0 &&
+      balanceDue === 0;
+
+    const isAdvanceVerificationPending =
+      !isCancelledOrder && pStatus === 'advance_verification_pending';
+
+    const isPartiallyPaid =
+      !isCancelledOrder &&
+      (pStatus === 'advance_paid' || pStatus === 'partial' || (paidAmount > 0 && balanceDue > 0));
 
     const canRetryOnline =
       !isCancelledOrder &&
       !isCod &&
-      (pStatus === 'pending' || pStatus === 'failed') &&
+      !isAdvanceVerificationPending &&
+      (pStatus === 'pending' || pStatus === 'payment_pending' || pStatus === 'failed' || pStatus === 'unpaid') &&
       balanceDue > 0;
 
     const statusLabel =
-      pStatus === 'paid' || pStatus === 'cod_collected'
+      pStatus === 'refunded'
+        ? { en: 'Refunded', bn: 'রিফান্ড সম্পন্ন', tone: 'text-[#434C5E]' }
+        : isCancelledOrder
+        ? paidAmount > 0
+          ? { en: 'Refund Pending (Cancelled)', bn: 'রিফান্ড প্রক্রিয়াধীন (বাতিল)', tone: 'text-[#92400E]' }
+          : { en: 'Unpaid', bn: 'অপরিশোধিত', tone: 'text-[#991B1B]' }
+        : isActuallyPaid
         ? { en: 'Paid', bn: 'পরিশোধিত', tone: 'text-[#166534]' }
-        : pStatus === 'advance_paid' || pStatus === 'partial'
-        ? { en: 'Advance Paid · Remaining COD', bn: 'অ্যাডভান্স পরিশোধিত · বাকি ক্যাশ অন ডেলিভারি', tone: 'text-[#2C3A52]' }
+        : isAdvanceVerificationPending
+        ? { en: 'Advance Verification Pending', bn: 'অগ্রিম যাচাই বাকি', tone: 'text-[#92400E]' }
+        : isPartiallyPaid
+        ? { en: 'Partially Paid · Remaining COD', bn: 'আংশিক পরিশোধিত · বাকি COD', tone: 'text-[#2C3A52]' }
         : isCod || pStatus === 'pay_on_delivery' || pStatus === 'cod_pending'
-        ? { en: 'Cash on Delivery', bn: 'ক্যাশ অন ডেলিভারি', tone: 'text-[#2C3A52]' }
+        ? { en: 'Unpaid (Cash on Delivery)', bn: 'অপরিশোধিত (ক্যাশ অন ডেলিভারি)', tone: 'text-[#2C3A52]' }
         : pStatus === 'failed'
         ? { en: 'Payment Failed', bn: 'পেমেন্ট ব্যর্থ হয়েছে', tone: 'text-[#991B1B]' }
-        : pStatus === 'refunded'
-        ? { en: 'Refunded', bn: 'রিফান্ড সম্পন্ন', tone: 'text-[#434C5E]' }
+        : pStatus === 'unpaid'
+        ? { en: 'Unpaid', bn: 'অপরিশোধিত', tone: 'text-[#991B1B]' }
         : { en: 'Payment Pending', bn: 'পেমেন্ট বাকি আছে', tone: 'text-[#92400E]' };
 
+    const shortBadgeLabel =
+      pStatus === 'refunded'
+        ? { en: 'Refunded', bn: 'রিফান্ড সম্পন্ন', tone: 'text-[#434C5E]' }
+        : isCancelledOrder
+        ? paidAmount > 0
+          ? { en: 'Refund Pending', bn: 'রিফান্ড বাকি', tone: 'text-[#92400E]' }
+          : { en: 'Unpaid', bn: 'অপরিশোধিত', tone: 'text-[#991B1B]' }
+        : isActuallyPaid
+        ? { en: 'Paid', bn: 'পরিশোধিত', tone: 'text-[#166534]' }
+        : isAdvanceVerificationPending
+        ? { en: 'Verification Pending', bn: 'যাচাই বাকি', tone: 'text-[#92400E]' }
+        : isPartiallyPaid
+        ? { en: 'Partially Paid', bn: 'আংশিক পরিশোধিত', tone: 'text-[#2C3A52]' }
+        : pStatus === 'failed'
+        ? { en: 'Payment Failed', bn: 'পেমেন্ট ব্যর্থ', tone: 'text-[#991B1B]' }
+        : { en: 'Unpaid', bn: 'অপরিশোধিত', tone: 'text-[#2C3A52]' };
+
     const methodLabel =
-      pMethod === 'bkash'
+      pMethod === 'manual_mfs'
+        ? t('Manual bKash / Nagad', 'ম্যানুয়াল বিকাশ / নগদ')
+        : pMethod === 'bkash'
         ? 'bKash'
         : pMethod === 'nagad'
         ? 'Nagad'
@@ -889,10 +968,17 @@ export const OrderTracker: React.FC = () => {
       discountAmount,
       paidAmount,
       balanceDue,
+      isActuallyPaid,
+      isAdvanceVerificationPending,
+      isPartiallyPaid,
       canRetryOnline,
       statusLabel,
+      shortBadgeLabel,
       methodLabel,
-      payableNow: Number(currentOrder.payableAmount ?? (balanceDue > 0 ? balanceDue : grandTotal)),
+      manualPaymentProof: (currentOrder as any).manualPaymentProof || null,
+      payableNow: isCancelledOrder
+        ? 0
+        : Number(currentOrder.payableAmount ?? (balanceDue > 0 ? balanceDue : grandTotal)),
     };
   }, [currentOrder, isCancelledOrder, t]);
 
@@ -995,13 +1081,24 @@ export const OrderTracker: React.FC = () => {
           (o.orderNumber && o.orderNumber === currentOrder.orderNumber)
       );
 
+    const trackTokenForCancel = activeTrackToken || (currentOrder as any).trackToken || '';
+
     const res = isCustomerOwnAccountOrder
       ? await customerApi.cancelOrder(currentOrder.id || currentOrder.orderNumber, reason)
-      : await ordersApi.cancelTrackedOrder(currentOrder.orderNumber, phoneForCancel, reason);
+      : await ordersApi.cancelTrackedOrder(
+          currentOrder.orderNumber,
+          phoneForCancel,
+          reason,
+          trackTokenForCancel || undefined
+        );
 
     const updatedCancelled: TailorOrder = {
       ...currentOrder,
       currentStage: 'cancelled' as any,
+      paymentStatus:
+        (paymentInfo?.paidAmount || 0) > 0
+          ? currentOrder.paymentStatus
+          : ('unpaid' as any),
       statusHistory: [
         ...(currentOrder.statusHistory || []),
         {
@@ -1028,8 +1125,8 @@ export const OrderTracker: React.FC = () => {
     toast.success(
       res.refundRequired
         ? t(
-            'Order cancelled. Our team will process your online payment refund within 3–5 business days.',
-            'অর্ডার বাতিল হয়েছে। ৩–৫ কর্মদিবসের মধ্যে আপনার অনলাইন পেমেন্ট রিফান্ড করা হবে।'
+            'Order cancelled. Our team will process your prepaid refund within 3–7 business days.',
+            'অর্ডার বাতিল হয়েছে। ৩–৭ কর্মদিবসের মধ্যে আপনার অগ্রিম পেমেন্ট রিফান্ড করা হবে।'
           )
         : t('Order cancelled successfully.', 'অর্ডার সফলভাবে বাতিল করা হয়েছে।')
     );
@@ -1076,17 +1173,21 @@ export const OrderTracker: React.FC = () => {
     : t('Confirmed', 'নিশ্চিত');
 
   const quickSummaryPaymentText = paymentInfo
-    ? paymentInfo.balanceDue === 0
-      ? t('Paid', 'পরিশোধিত')
-      : formatPrice(paymentInfo.canRetryOnline ? paymentInfo.payableNow : paymentInfo.balanceDue)
+    ? isCancelledOrder || paymentInfo.isActuallyPaid || paymentInfo.isAdvanceVerificationPending
+      ? t(paymentInfo.shortBadgeLabel.en, paymentInfo.shortBadgeLabel.bn)
+      : paymentInfo.balanceDue > 0
+      ? formatPrice(paymentInfo.canRetryOnline ? paymentInfo.payableNow : paymentInfo.balanceDue)
+      : t(paymentInfo.shortBadgeLabel.en, paymentInfo.shortBadgeLabel.bn)
     : '';
 
   const quickSummaryPaymentLabel = paymentInfo
-    ? paymentInfo.balanceDue === 0
+    ? isCancelledOrder || paymentInfo.isActuallyPaid || paymentInfo.isAdvanceVerificationPending
       ? t('Payment', 'পেমেন্ট')
       : paymentInfo.canRetryOnline
       ? t('Payable Now', 'এখন প্রদেয়')
-      : t('Balance Due', 'বকেয়া')
+      : paymentInfo.balanceDue > 0
+      ? t('Balance Due', 'বকেয়া')
+      : t('Payment', 'পেমেন্ট')
     : t('Payment', 'পেমেন্ট');
 
   return (
@@ -1446,7 +1547,11 @@ export const OrderTracker: React.FC = () => {
                 </p>
                 <p
                   className={`text-xs lg:text-[15.5px] font-bold font-mono truncate mt-0.5 lg:mt-1 tabular-nums ${
-                    paymentInfo?.balanceDue === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                    paymentInfo?.isActuallyPaid
+                      ? 'text-[#166534]'
+                      : isCancelledOrder || paymentInfo?.isAdvanceVerificationPending
+                      ? paymentInfo?.shortBadgeLabel.tone || 'text-[#991B1B]'
+                      : 'text-[#2C3A52]'
                   }`}
                 >
                   {quickSummaryPaymentText || '—'}
@@ -1568,111 +1673,197 @@ export const OrderTracker: React.FC = () => {
                   </div>
                 )}
 
-                {/* Vertical Milestone List (active step always expanded; non-active steps compact & tappable on mobile) */}
-                <ol className="relative pl-7 sm:pl-9 space-y-2.5 sm:space-y-3.5 before:absolute before:left-[11px] sm:before:left-[15px] before:top-3 before:bottom-3 before:w-px before:bg-[#C5CBD4]">
-                  {stagesMeta.map((meta, idx) => {
-                    const isPassed = idx < currentStageIndex;
-                    const isCurrent = idx === currentStageIndex;
-                    const StageIcon = meta.icon;
-                    const latestHistory = getLatestStageHistory(meta.stage);
-                    const isMobileExpanded = isCurrent || Boolean(expandedStages[meta.stage]);
+                {/* Vertical Milestone List: Cancelled orders show actual recorded history ending in Cancelled (never active upcoming steps) */}
+                {isCancelledOrder ? (
+                  <ol className="relative pl-7 sm:pl-9 space-y-2.5 sm:space-y-3.5 before:absolute before:left-[11px] sm:before:left-[15px] before:top-3 before:bottom-3 before:w-px before:bg-red-200">
+                    {(() => {
+                      const history = Array.isArray(currentOrder.statusHistory)
+                        ? currentOrder.statusHistory
+                        : [];
+                      const hasCancelEntry = history.some(
+                        (h) => normalizeCanonicalStage(h.stage) === 'cancelled'
+                      );
+                      const timelineEntries = hasCancelEntry
+                        ? history
+                        : [
+                            ...history,
+                            {
+                              stage: 'cancelled' as OrderStage,
+                              timestamp:
+                                (currentOrder as any).cancelledAt ||
+                                currentOrder.updatedAt ||
+                                currentOrder.createdAt,
+                              noteEn: 'Order cancelled',
+                              noteBn: 'অর্ডার বাতিল করা হয়েছে',
+                            },
+                          ];
 
-                    return (
-                      <li key={meta.stage} className="relative">
-                        {/* Step Node */}
-                        <span
-                          className={`absolute -left-7 sm:-left-9 top-1.5 w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border transition-colors ${
-                            isPassed
-                              ? 'bg-[#166534] border-[#166534] text-white'
-                              : isCurrent
-                              ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8] ring-4 ring-[#2C3A52]/15'
-                              : 'bg-[#F6F4EF] border-[#C5CBD4] text-[#64748B]'
-                          }`}
-                        >
-                          {isPassed ? (
-                            <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                          ) : (
-                            <StageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                          )}
-                        </span>
-
-                        {/* Step Body */}
-                        <div
-                          className={`rounded-xl border transition-colors ${
-                            isCurrent
-                              ? 'bg-[#F6F4EF] border-[#2C3A52]/35 px-3 py-2.5 sm:px-3.5 sm:py-3 lg:px-4 lg:py-3.5'
-                              : isPassed
-                              ? 'bg-white border-[#DCE0E6] px-3 py-2 sm:px-3.5 sm:py-3 lg:px-4 lg:py-3.5'
-                              : 'bg-transparent border-transparent px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 lg:px-4 lg:py-3 opacity-70'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!isCurrent) toggleStageDetail(meta.stage);
-                            }}
-                            aria-expanded={isMobileExpanded}
-                            className={`w-full flex items-center justify-between gap-2 text-left ${
-                              !isCurrent ? 'cursor-pointer sm:cursor-default' : 'cursor-default'
-                            }`}
-                          >
-                            <h4
-                              className={`text-sm lg:text-[15.5px] font-bold leading-snug ${
-                                isCurrent || isPassed ? 'text-[#1E2530]' : 'text-[#5C6677]'
+                      return timelineEntries.map((entry, idx) => {
+                        const norm = normalizeCanonicalStage(entry.stage);
+                        const isCancelStep = norm === 'cancelled';
+                        const meta = getStageMeta(norm);
+                        return (
+                          <li key={`${entry.stage}-${idx}`} className="relative">
+                            <span
+                              className={`absolute -left-7 sm:-left-9 top-1.5 w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border ${
+                                isCancelStep
+                                  ? 'bg-[#991B1B] border-[#991B1B] text-white ring-4 ring-red-100'
+                                  : 'bg-[#F6F4EF] border-[#C5CBD4] text-[#434C5E]'
                               }`}
                             >
-                              {t(meta.labelEn, meta.labelBn)}
-                            </h4>
-                            <span className="flex items-center gap-1 shrink-0">
-                              <span
-                                className={`text-xs lg:text-[13.5px] font-semibold whitespace-nowrap ${
-                                  isCurrent
-                                    ? 'text-[#2C3A52]'
-                                    : isPassed
-                                    ? 'text-[#166534]'
-                                    : 'text-[#64748B]'
-                                }`}
-                              >
-                                {isCurrent
-                                  ? t('In Progress', 'চলমান')
-                                  : isPassed
-                                  ? t('Done', 'সম্পন্ন')
-                                  : t('Upcoming', 'পরবর্তী')}
-                              </span>
-                              {!isCurrent && (
-                                <ChevronDown
-                                  className={`w-3.5 h-3.5 text-[#64748B] sm:hidden transition-transform ${
-                                    isMobileExpanded ? 'rotate-180' : ''
-                                  }`}
-                                />
+                              {isCancelStep ? (
+                                <XCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                               )}
                             </span>
-                          </button>
-
-                          <div className={isMobileExpanded ? 'block' : 'hidden sm:block'}>
-                            <p className="text-xs lg:text-[14.5px] text-[#434C5E] mt-1 lg:mt-1.5 leading-relaxed">
-                              {t(meta.descEn, meta.descBn)}
-                            </p>
-
-                            {latestHistory && (
-                              <div className="mt-2 pt-2 border-t border-[#DCE0E6]/80 flex flex-wrap items-center justify-between gap-2 text-xs lg:text-[13.5px] text-[#434C5E]">
-                                <span className="min-w-0 break-words">
-                                  {t(
-                                    latestHistory.noteEn || '',
-                                    latestHistory.noteBn || latestHistory.noteEn || ''
-                                  )}
-                                </span>
-                                <span className="font-mono tabular-nums text-xs lg:text-[13px] text-[#5C6677] shrink-0 whitespace-nowrap">
-                                  {formatHistoryDateTime(latestHistory.timestamp, lang)}
+                            <div
+                              className={`rounded-xl border px-3 py-2.5 sm:px-3.5 sm:py-3 ${
+                                isCancelStep
+                                  ? 'bg-red-50/70 border-red-200'
+                                  : 'bg-white border-[#DCE0E6]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <h4
+                                  className={`text-sm font-bold ${
+                                    isCancelStep ? 'text-[#991B1B]' : 'text-[#1E2530]'
+                                  }`}
+                                >
+                                  {isCancelStep
+                                    ? t('Order Cancelled', 'অর্ডার বাতিল')
+                                    : t(meta.stageTitleEn, meta.stageTitleBn)}
+                                </h4>
+                                <span
+                                  className={`text-xs font-semibold ${
+                                    isCancelStep ? 'text-[#991B1B]' : 'text-[#5C6677]'
+                                  }`}
+                                >
+                                  {isCancelStep ? t('Cancelled', 'বাতিল') : t('Recorded', 'সম্পন্ন')}
                                 </span>
                               </div>
+                              {(entry.noteEn || entry.noteBn) && (
+                                <p className="text-xs text-[#434C5E] mt-1">
+                                  {t(entry.noteEn || '', entry.noteBn || entry.noteEn || '')}
+                                </p>
+                              )}
+                              {entry.timestamp && (
+                                <p className="text-[11px] font-mono tabular-nums text-[#5C6677] mt-1">
+                                  {formatHistoryDateTime(entry.timestamp, lang)}
+                                </p>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      });
+                    })()}
+                  </ol>
+                ) : (
+                  <ol className="relative pl-7 sm:pl-9 space-y-2.5 sm:space-y-3.5 before:absolute before:left-[11px] sm:before:left-[15px] before:top-3 before:bottom-3 before:w-px before:bg-[#C5CBD4]">
+                    {stagesMeta.map((meta, idx) => {
+                      const isPassed = idx < currentStageIndex;
+                      const isCurrent = idx === currentStageIndex;
+                      const StageIcon = meta.icon;
+                      const latestHistory = getLatestStageHistory(meta.stage);
+                      const isMobileExpanded = isCurrent || Boolean(expandedStages[meta.stage]);
+
+                      return (
+                        <li key={meta.stage} className="relative">
+                          {/* Step Node */}
+                          <span
+                            className={`absolute -left-7 sm:-left-9 top-1.5 w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center border transition-colors ${
+                              isPassed
+                                ? 'bg-[#166534] border-[#166534] text-white'
+                                : isCurrent
+                                ? 'bg-[#2C3A52] border-[#2C3A52] text-[#FCFBF8] ring-4 ring-[#2C3A52]/15'
+                                : 'bg-[#F6F4EF] border-[#C5CBD4] text-[#64748B]'
+                            }`}
+                          >
+                            {isPassed ? (
+                              <Check className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                            ) : (
+                              <StageIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                             )}
+                          </span>
+
+                          {/* Step Body */}
+                          <div
+                            className={`rounded-xl border transition-colors ${
+                              isCurrent
+                                ? 'bg-[#F6F4EF] border-[#2C3A52]/35 px-3 py-2.5 sm:px-3.5 sm:py-3 lg:px-4 lg:py-3.5'
+                                : isPassed
+                                ? 'bg-white border-[#DCE0E6] px-3 py-2 sm:px-3.5 sm:py-3 lg:px-4 lg:py-3.5'
+                                : 'bg-transparent border-transparent px-2.5 py-1.5 sm:px-3.5 sm:py-2.5 lg:px-4 lg:py-3 opacity-70'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!isCurrent) toggleStageDetail(meta.stage);
+                              }}
+                              aria-expanded={isMobileExpanded}
+                              className={`w-full flex items-center justify-between gap-2 text-left ${
+                                !isCurrent ? 'cursor-pointer sm:cursor-default' : 'cursor-default'
+                              }`}
+                            >
+                              <h4
+                                className={`text-sm lg:text-[15.5px] font-bold leading-snug ${
+                                  isCurrent || isPassed ? 'text-[#1E2530]' : 'text-[#5C6677]'
+                                }`}
+                              >
+                                {t(meta.labelEn, meta.labelBn)}
+                              </h4>
+                              <span className="flex items-center gap-1 shrink-0">
+                                <span
+                                  className={`text-xs lg:text-[13.5px] font-semibold whitespace-nowrap ${
+                                    isCurrent
+                                      ? 'text-[#2C3A52]'
+                                      : isPassed
+                                      ? 'text-[#166534]'
+                                      : 'text-[#64748B]'
+                                  }`}
+                                >
+                                  {isCurrent
+                                    ? t('In Progress', 'চলমান')
+                                    : isPassed
+                                    ? t('Done', 'সম্পন্ন')
+                                    : t('Upcoming', 'পরবর্তী')}
+                                </span>
+                                {!isCurrent && (
+                                  <ChevronDown
+                                    className={`w-3.5 h-3.5 text-[#64748B] sm:hidden transition-transform ${
+                                      isMobileExpanded ? 'rotate-180' : ''
+                                    }`}
+                                  />
+                                )}
+                              </span>
+                            </button>
+
+                            <div className={isMobileExpanded ? 'block' : 'hidden sm:block'}>
+                              <p className="text-xs lg:text-[14.5px] text-[#434C5E] mt-1 lg:mt-1.5 leading-relaxed">
+                                {t(meta.descEn, meta.descBn)}
+                              </p>
+
+                              {latestHistory && (
+                                <div className="mt-2 pt-2 border-t border-[#DCE0E6]/80 flex flex-wrap items-center justify-between gap-2 text-xs lg:text-[13.5px] text-[#434C5E]">
+                                  <span className="min-w-0 break-words">
+                                    {t(
+                                      latestHistory.noteEn || '',
+                                      latestHistory.noteBn || latestHistory.noteEn || ''
+                                    )}
+                                  </span>
+                                  <span className="font-mono tabular-nums text-xs lg:text-[13px] text-[#5C6677] shrink-0 whitespace-nowrap">
+                                    {formatHistoryDateTime(latestHistory.timestamp, lang)}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
               </div>
 
               {/* Order Items Card (Collapsible on mobile, expanded on lg desktop) */}
@@ -1878,16 +2069,22 @@ export const OrderTracker: React.FC = () => {
                     <div className="flex items-center gap-2 shrink-0">
                       <span
                         className={`text-xs lg:text-[14px] font-bold font-mono tabular-nums ${
-                          paymentInfo.balanceDue === 0 ? 'text-[#166534]' : 'text-[#2C3A52]'
+                          paymentInfo.isActuallyPaid
+                            ? 'text-[#166534]'
+                            : isCancelledOrder || paymentInfo.isAdvanceVerificationPending
+                            ? paymentInfo.shortBadgeLabel.tone
+                            : 'text-[#2C3A52]'
                         }`}
                       >
-                        {paymentInfo.balanceDue === 0
-                          ? t('Paid', 'পরিশোধিত')
-                          : `${t('Due', 'বকেয়া')} ${formatPrice(
+                        {isCancelledOrder || paymentInfo.isActuallyPaid || paymentInfo.isAdvanceVerificationPending
+                          ? t(paymentInfo.shortBadgeLabel.en, paymentInfo.shortBadgeLabel.bn)
+                          : paymentInfo.balanceDue > 0
+                          ? `${t('Due', 'বকেয়া')} ${formatPrice(
                               paymentInfo.canRetryOnline
                                 ? paymentInfo.payableNow
                                 : paymentInfo.balanceDue
-                            )}`}
+                            )}`
+                          : t(paymentInfo.shortBadgeLabel.en, paymentInfo.shortBadgeLabel.bn)}
                       </span>
                       <ChevronDown
                         className={`w-4 h-4 text-[#434C5E] lg:hidden transition-transform ${
@@ -1910,6 +2107,17 @@ export const OrderTracker: React.FC = () => {
                         {paymentInfo.methodLabel}
                       </span>
                     </div>
+
+                    {paymentInfo.manualPaymentProof && (
+                      <div className="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200 text-xs space-y-0.5 text-[#1E2530]">
+                        <p className="font-semibold">
+                          {t('Submitted Mobile Payment Proof:', 'জমাকৃত মোবাইল পেমেন্ট তথ্য:')}
+                        </p>
+                        <p className="font-mono text-[11px] text-[#434C5E]">
+                          {String(paymentInfo.manualPaymentProof.provider || '').toUpperCase()} · TrxID: {paymentInfo.manualPaymentProof.trxId} · {paymentInfo.manualPaymentProof.senderPhone}
+                        </p>
+                      </div>
+                    )}
 
                     <div className="space-y-1.5 tabular-nums">
                       <div className="flex items-center justify-between gap-2">
@@ -1941,17 +2149,19 @@ export const OrderTracker: React.FC = () => {
                           </span>
                         </div>
                       )}
-                      {paymentInfo.paidAmount > 0 && (
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-[#434C5E]">{t('Paid Online', 'পরিশোধিত')}</span>
-                          <span className="font-mono font-semibold text-[#166534]">
-                            {formatPrice(paymentInfo.paidAmount)}
-                          </span>
-                        </div>
-                      )}
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[#434C5E]">{t('Paid Amount', 'পরিশোধিত টাকা')}</span>
+                        <span
+                          className={`font-mono font-semibold ${
+                            paymentInfo.paidAmount > 0 ? 'text-[#166534]' : 'text-[#434C5E]'
+                          }`}
+                        >
+                          {formatPrice(paymentInfo.paidAmount)}
+                        </span>
+                      </div>
                       <div className="pt-2 border-t border-[#DCE0E6] flex items-center justify-between gap-2 text-sm">
                         <span className="font-bold text-[#1E2530]">
-                          {paymentInfo.balanceDue === 0
+                          {isCancelledOrder || paymentInfo.balanceDue === 0
                             ? t('Balance Due', 'বকেয়া')
                             : paymentInfo.canRetryOnline
                             ? t('Payable Now', 'এখন প্রদেয়')
@@ -1959,7 +2169,9 @@ export const OrderTracker: React.FC = () => {
                         </span>
                         <span className="font-mono font-bold text-[#2C3A52]">
                           {formatPrice(
-                            paymentInfo.canRetryOnline
+                            isCancelledOrder
+                              ? 0
+                              : paymentInfo.canRetryOnline
                               ? paymentInfo.payableNow
                               : paymentInfo.balanceDue
                           )}
@@ -2168,6 +2380,17 @@ export const OrderTracker: React.FC = () => {
                           </button>
                         )}
                       </div>
+                    </div>
+                  )}
+
+                  {(currentOrder.tailorNotes || (currentOrder as any).notes) && (
+                    <div className="pt-2.5 border-t border-[#DCE0E6] space-y-1">
+                      <span className="text-xs font-semibold text-[#434C5E] block">
+                        {t('Order Note / Instructions', 'অর্ডার নোট / নির্দেশনা')}
+                      </span>
+                      <p className="text-[#1E2530] whitespace-pre-line leading-relaxed">
+                        {String(currentOrder.tailorNotes || (currentOrder as any).notes).trim()}
+                      </p>
                     </div>
                   )}
 

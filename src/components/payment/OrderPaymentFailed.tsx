@@ -26,7 +26,8 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
   const reason = query.get('reason') || 'payment_declined';
   const rawErrorMsg = query.get('error') || '';
   const retryToken = query.get('retry_token') || '';
-  const orderPhone = query.get('phone') || pickupAddress?.phone || '';
+  const trackToken = query.get('track_token') || '';
+  const orderPhone = pickupAddress?.phone || '';
   const queryDistrict = query.get('district') || '';
 
   const [isSwitchingCod, setIsSwitchingCod] = useState(false);
@@ -86,7 +87,7 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
       );
     }
 
-    if (rawErrorMsg && !isBn) {
+    if (rawErrorMsg && !isBn && !/SSLCOMMERZ|ENV|STORE_ID|PASSWD|DATABASE|STACK|ECONN/i.test(rawErrorMsg)) {
       return rawErrorMsg;
     }
 
@@ -106,11 +107,12 @@ export const OrderPaymentFailed: React.FC<OrderPaymentFailedProps> = ({ orderNum
         payment_method: 'cod',
         phone: orderPhone || undefined,
         retry_token: retryToken || undefined,
-      });
+        ...(trackToken ? { track_token: trackToken } : {}),
+      } as any);
       if (res.redirectUrl) {
         navigate(res.redirectUrl);
       } else {
-        navigate(`/order/${orderNumber}/success?method=cod`);
+        navigate(`/order/${orderNumber}/success?method=cod${trackToken ? `&track_token=${encodeURIComponent(trackToken)}` : ''}`);
       }
     } catch (err: any) {
       if (!err?.status || err.status >= 500) {

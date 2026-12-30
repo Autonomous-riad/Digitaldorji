@@ -10,18 +10,56 @@ import {
   Lock,
   ChevronDown,
 } from 'lucide-react';
-import { paymentApi, SSLCommerzGatewayStatusResponse } from '../../services/api';
+import { adminApi, paymentApi, SSLCommerzGatewayStatusResponse } from '../../services/api';
 import { useTailor } from '../../context/TailorContext';
 import { toast } from 'sonner';
 
 export const AdminSSLCommerzStatusCard: React.FC = () => {
-  const { t } = useTailor();
+  const { t, shopSettings, refreshCatalog } = useTailor();
   const [status, setStatus] = useState<SSLCommerzGatewayStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [probing, setProbing] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showAllCallbacks, setShowAllCallbacks] = useState(false);
   const [expanded, setExpanded] = useState(false);
+
+  const [manualBkashNumber, setManualBkashNumber] = useState(String((shopSettings as any)?.manualBkashNumber || ''));
+  const [manualNagadNumber, setManualNagadNumber] = useState(String((shopSettings as any)?.manualNagadNumber || ''));
+  const [manualBkashAccountType, setManualBkashAccountType] = useState(String((shopSettings as any)?.manualBkashAccountType || 'Personal'));
+  const [manualNagadAccountType, setManualNagadAccountType] = useState(String((shopSettings as any)?.manualNagadAccountType || 'Personal'));
+  const [savingManualMfs, setSavingManualMfs] = useState(false);
+
+  useEffect(() => {
+    setManualBkashNumber(String((shopSettings as any)?.manualBkashNumber || ''));
+    setManualNagadNumber(String((shopSettings as any)?.manualNagadNumber || ''));
+    setManualBkashAccountType(String((shopSettings as any)?.manualBkashAccountType || 'Personal'));
+    setManualNagadAccountType(String((shopSettings as any)?.manualNagadAccountType || 'Personal'));
+  }, [shopSettings]);
+
+  const handleSaveManualMfs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingManualMfs) return;
+    setSavingManualMfs(true);
+    try {
+      await adminApi.updateSettings({
+        manualBkashNumber: manualBkashNumber.trim(),
+        manualNagadNumber: manualNagadNumber.trim(),
+        manualBkashAccountType: manualBkashAccountType.trim() || 'Personal',
+        manualNagadAccountType: manualNagadAccountType.trim() || 'Personal',
+      });
+      await refreshCatalog();
+      toast.success(
+        t(
+          'Manual bKash/Nagad advance settings saved.',
+          'ম্যানুয়াল বিকাশ/নগদ অগ্রিম সেটিংস সংরক্ষিত হয়েছে।'
+        )
+      );
+    } catch (err: any) {
+      toast.error(err?.message || t('Failed to save manual advance numbers.', 'নম্বর সংরক্ষণ করা যায়নি।'));
+    } finally {
+      setSavingManualMfs(false);
+    }
+  };
 
   const loadStatus = async (probe = false) => {
     if (probe) {
@@ -340,6 +378,86 @@ export const AdminSSLCommerzStatusCard: React.FC = () => {
                   )}
                 </p>
               </div>
+
+              {/* Manual bKash / Nagad Advance Numbers (Hidden on checkout until configured) */}
+              <form
+                onSubmit={handleSaveManualMfs}
+                className="pt-4 mt-4 border-t border-[#DCE0E6] space-y-3"
+              >
+                <div>
+                  <h3 className="text-xs font-bold text-[#0F172A]">
+                    {t('Manual bKash / Nagad Advance Numbers (Optional)', 'ম্যানুয়াল বিকাশ / নগদ অগ্রিম নম্বর (ঐচ্ছিক)')}
+                  </h3>
+                  <p className="text-xs text-[#475569] mt-0.5">
+                    {t(
+                      'Leave blank to hide manual TrxID submission on checkout. When filled, customers can send advance directly and enter their TrxID for Admin verification in Payments.',
+                      'ফাঁকা রাখলে চেকআউটে ম্যানুয়াল TrxID অপশন লুকানো থাকবে। নম্বর যোগ করলে গ্রাহকরা সরাসরি অগ্রিম পাঠিয়ে TrxID জমা দিতে পারবেন এবং অ্যাডমিন পেমেন্টস ট্যাবে যাচাই করতে পারবেন।'
+                    )}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#334155]">
+                      {t('Official bKash Number', 'অফিসিয়াল বিকাশ নম্বর')}
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="tel"
+                        value={manualBkashNumber}
+                        onChange={(e) => setManualBkashNumber(e.target.value)}
+                        placeholder="01XXXXXXXXX"
+                        className="flex-1 min-h-[40px] px-3 rounded-xl border border-[#CBD5E1] bg-white text-xs font-mono"
+                      />
+                      <select
+                        value={manualBkashAccountType}
+                        onChange={(e) => setManualBkashAccountType(e.target.value)}
+                        className="min-h-[40px] px-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold"
+                      >
+                        <option value="Personal">Personal</option>
+                        <option value="Merchant">Merchant</option>
+                        <option value="Agent">Agent</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-[#334155]">
+                      {t('Official Nagad Number', 'অফিসিয়াল নগদ নম্বর')}
+                    </label>
+                    <div className="flex gap-2">
+                      <input
+                        type="tel"
+                        value={manualNagadNumber}
+                        onChange={(e) => setManualNagadNumber(e.target.value)}
+                        placeholder="01XXXXXXXXX"
+                        className="flex-1 min-h-[40px] px-3 rounded-xl border border-[#CBD5E1] bg-white text-xs font-mono"
+                      />
+                      <select
+                        value={manualNagadAccountType}
+                        onChange={(e) => setManualNagadAccountType(e.target.value)}
+                        className="min-h-[40px] px-2.5 rounded-xl border border-[#CBD5E1] bg-white text-xs font-semibold"
+                      >
+                        <option value="Personal">Personal</option>
+                        <option value="Merchant">Merchant</option>
+                        <option value="Agent">Agent</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingManualMfs}
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1E293B] hover:bg-[#0F172A] text-white text-xs font-semibold cursor-pointer disabled:opacity-55"
+                  >
+                    {savingManualMfs
+                      ? t('Saving...', 'সংরক্ষণ হচ্ছে...')
+                      : t('Save Manual Advance Numbers', 'ম্যানুয়াল অগ্রিম নম্বর সংরক্ষণ করুন')}
+                  </button>
+                </div>
+              </form>
             </>
           )}
         </div>

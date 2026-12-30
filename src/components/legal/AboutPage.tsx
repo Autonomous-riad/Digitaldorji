@@ -13,12 +13,17 @@ import {
 } from 'lucide-react';
 import { CustomPolicyBody, usePolicyOverride } from './CustomPolicyContent';
 import { extractLivePolicyFacts, toBanglaNumber } from '../../utils/defaultPolicyContent';
+import { buildUnifiedStorePolicies } from '../../config/storePolicies';
 
 export const AboutPage: React.FC = () => {
-  const { t, shopSettings, setActiveStep } = useTailor();
+  const { t, lang, shopSettings, setActiveStep } = useTailor();
   const { goBack, canGoBack, navigate } = useRouter();
   const { hasCustomBody, customTitle, paragraphs } = usePolicyOverride('about');
   const f = extractLivePolicyFacts(shopSettings);
+  const unifiedPolicy = buildUnifiedStorePolicies(lang, f.deliveryConfig, {
+    radiusKm: f.radiusKm,
+    alterationDays: f.alterationDays,
+  });
 
   const handleOpenTracker = () => {
     setActiveStep('track_orders');
@@ -89,10 +94,8 @@ export const AboutPage: React.FC = () => {
                   </h3>
                 </div>
                 <p className="text-xs sm:text-sm text-[#434C5E] leading-relaxed">
-                  {t(
-                    `Direct rider pickup and delivery within our ${f.radiusKm}km service areas (${f.zoneListEn}), plus nationwide courier shipping.`,
-                    `আমাদের ${toBanglaNumber(f.radiusKm)} কি.মি. লোকাল সার্ভিস এলাকায় (${f.zoneListBn}) সরাসরি রাইডার পিকআপ ও ডেলিভারি, সাথে সারাদেশে কুরিয়ার সুবিধা।`
-                  )}
+                  {unifiedPolicy.ownFabricLocalZoneFull}{' '}
+                  {t(`(${f.zoneListEn}), plus nationwide courier shipping.`, `(${f.zoneListBn}), সাথে সারাদেশে কুরিয়ার সুবিধা।`)}
                 </p>
               </div>
 
@@ -148,8 +151,8 @@ export const AboutPage: React.FC = () => {
                 </div>
                 <p className="text-xs sm:text-sm text-[#434C5E] leading-relaxed">
                   {t(
-                    `Open ${f.hoursEn}. Standard custom orders take ${f.standardDays} days and include a ${f.alterationDays}-day free alteration request window.`,
-                    `সময়সূচি: ${f.hoursBn}। সাধারণত ${toBanglaNumber(f.standardDays)} দিনে কাস্টম অর্ডার প্রস্তুত হয় এবং ডেলিভারির পর ${toBanglaNumber(f.alterationDays)} দিনের ফ্রি অলটারেশন সুবিধা রয়েছে।`
+                    `Open ${f.hoursEn}. Standard custom orders take ${f.standardDays} days. ${unifiedPolicy.customAlterationShort}. ${unifiedPolicy.readyMadeExchangeShort}.`,
+                    `সময়সূচি: ${f.hoursBn}। সাধারণত ${toBanglaNumber(f.standardDays)} দিনে কাস্টম অর্ডার প্রস্তুত হয়। ${unifiedPolicy.customAlterationShort}। ${unifiedPolicy.readyMadeExchangeShort}।`
                   )}
                 </p>
               </div>

@@ -13,7 +13,13 @@ import {
 } from '../db';
 import { sslcommerz } from '../sslcommerz';
 import { AuthenticatedRequest, optionalAuth } from '../auth';
-import { phonesMatchStrict, generateId } from '../lib/security';
+import {
+  phonesMatchStrict,
+  generateId,
+  normalizePhoneDigits,
+  signOrderTrackToken,
+  verifyOrderTrackToken,
+} from '../lib/security';
 import {
   requirePermission,
   requireAdminOrManager,
@@ -117,19 +123,120 @@ export const SSLCOMMERZ_TEST_CREDENTIALS = {
   },
 };
 
+const PAYMENT_PENDING_TTL_MS = 45 * 60 * 1000; // 45 minutes
+
+export function getManualAdvanceConfig(settings?: any) {
+  const s = settings || db.getData().settings || {};
+  const bkashNumber = String(s.manualBkashNumber || process.env.MANUAL_BKASH_NUMBER || '').trim();
+  const nagadNumber = String(s.manualNagadNumber || process.env.MANUAL_NAGAD_NUMBER || '').trim();
+  const bkashType = String(s.manualBkashAccountType || 'Personal / Merchant').trim();
+  const nagadType = String(s.manualNagadAccountType || 'Personal / Merchant').trim();
+  const enabled = Boolean(bkashNumber || nagadNumber);
+  return {
+    enabled,
+    bkashNumber,
+    nagadNumber,
+    bkashType,
+    nagadType,
+  };
+}
+
+/**
+ * Auto-expires unpaid pre-redirect gateway orders past their 45-minute window,
+ * restoring reserved stock cleanly and marking them Expired/Cancelled.
+ */
+export function expireStalePendingPayments(): number {
+  const nowMs = Date.now();
+  let expiredCount = 0;
+  db.mutate((d) => {
+    const nowIso = new Date(nowMs).toISOString();
+    for (const o of d.orders || []) {
+      const stage = String(o.currentStage || '').toLowerCase();
+      const pStatus = String(o.paymentStatus || '').toLowerCase();
+      const expiresAt = o.paymentExpiresAt ? new Date(o.paymentExpiresAt).getTime() : 0;
+      if (
+        (stage === 'payment_pending' || (pStatus === 'pending' && expiresAt > 0)) &&
+        !isFinalizedPaymentStatus(pStatus) &&
+        pStatus !== 'advance_verification_pending' &&
+        pStatus !== 'cod_pending' &&
+        expiresAt > 0 &&
+        expiresAt <= nowMs
+      ) {
+        o.currentStage = 'cancelled';
+        o.status = 'cancelled';
+        o.paymentStatus = 'expired';
+        o.balanceDue = 0;
+        o.dueAmount = 0;
+        restoreBespokeOrderInventory(d, o, 'Unpaid Gateway Order Expired');
+        if (!o.statusHistory) o.statusHistory = [];
+        o.statusHistory.push({
+          stage: 'cancelled',
+          timestamp: nowIso,
+          noteEn: 'Unpaid online payment session expired after 45 minutes. Order auto-cancelled and inventory restored.',
+          noteBn: '৪৫ মিনিটের মধ্যে অনলাইন পেমেন্ট সম্পন্ন না হওয়ায় অর্ডারটি স্বয়ংক্রিয়ভাবে বাতিল হয়েছে ও স্টক পুনরুদ্ধার করা হয়েছে।',
+        });
+        expiredCount++;
+      }
+    }
+
+    for (const rmo of d.ready_made_orders || []) {
+      const statusNorm = String(rmo.order_status || '').toLowerCase();
+      const pStatus = String(rmo.payment_status || '').toLowerCase();
+      const expiresAt = (rmo as any).payment_expires_at ? new Date((rmo as any).payment_expires_at).getTime() : 0;
+      if (
+        (statusNorm === 'payment pending' || statusNorm === 'payment_pending' || (pStatus === 'pending' && expiresAt > 0)) &&
+        !isFinalizedPaymentStatus(pStatus) &&
+        pStatus !== 'advance_verification_pending' &&
+        rmo.payment_method !== 'cod' &&
+        expiresAt > 0 &&
+        expiresAt <= nowMs
+      ) {
+        rmo.order_status = 'Cancelled';
+        rmo.payment_status = 'failed';
+        rmo.balance_due = 0;
+        restoreReadyMadeOrderInventory(d, rmo, 'Unpaid Gateway Order Expired');
+        rmo.status_history = rmo.status_history || [];
+        rmo.status_history.push({
+          status: 'Cancelled',
+          timestamp: nowIso,
+          note: 'Unpaid online payment session expired after 45 minutes. Order auto-cancelled and stock restored.',
+        });
+        for (const childOrder of d.orders || []) {
+          if (childOrder.parentCartOrderNumber === rmo.order_number) {
+            childOrder.currentStage = 'cancelled';
+            childOrder.status = 'cancelled';
+            childOrder.paymentStatus = 'expired';
+            childOrder.balanceDue = 0;
+            restoreBespokeOrderInventory(d, childOrder, 'Parent Cart Unpaid Gateway Order Expired');
+          }
+        }
+        expiredCount++;
+      }
+    }
+  });
+  return expiredCount;
+}
+
 /**
  * GET /api/payment/config
- * Exposes sandbox mode status & test card credentials for easy testing.
+ * Exposes gateway availability, sandbox test helpers, and configured manual bKash/Nagad advance info.
  */
 paymentRouter.get('/config', (req: Request, res: Response) => {
   const config = sslcommerz.getConfig();
+  const readiness = sslcommerz.getGatewayReadiness(getAppBaseUrl(req));
+  const onlineGatewayAvailable = Boolean(config.hasExternalGateway || readiness.simulatedAllowed);
   const isProd = process.env.NODE_ENV === 'production' && !config.isSandbox;
+  const manualAdvance = getManualAdvanceConfig();
   res.json({
     storeId: isProd ? '[REDACTED]' : config.storeId,
     isSandbox: config.isSandbox,
     isLive: config.isLive,
     hasExternalGateway: config.hasExternalGateway,
-    testCredentials: isProd ? null : SSLCOMMERZ_TEST_CREDENTIALS,
+    onlineGatewayAvailable,
+    isSimulatedSandbox: Boolean(!config.hasExternalGateway && readiness.simulatedAllowed),
+    manualAdvance,
+    pendingPaymentTtlMinutes: Math.round(PAYMENT_PENDING_TTL_MS / 60000),
+    testCredentials: isProd || !onlineGatewayAvailable ? null : SSLCOMMERZ_TEST_CREDENTIALS,
   });
 });
 
@@ -187,13 +294,16 @@ function isOrderOwnershipAuthorized(req: AuthenticatedRequest, order: any, order
       ''
   );
   const retryToken = String(req.body?.retry_token || req.body?.retryToken || '');
+  const trackToken = String(req.body?.track_token || req.body?.trackToken || '');
   const isStaffOrAdmin = Boolean(req.user && (req.user.role === 'admin' || req.user.role === 'staff'));
   const isOwner = Boolean(req.user && order.userId && req.user.id === order.userId);
   const phoneAuthorized =
     phonesMatchStrict(req.user?.phone, orderPhone) ||
     phonesMatchStrict(suppliedPhone, orderPhone);
   const retryTokenAuthorized = verifyPaymentRetryToken(retryToken, order);
-  return isStaffOrAdmin || isOwner || phoneAuthorized || retryTokenAuthorized;
+  const trackCheck = trackToken ? verifyOrderTrackToken(trackToken, order.orderNumber || order.order_number) : { valid: false };
+  const trackTokenAuthorized = Boolean(trackCheck.valid && phonesMatchStrict(trackCheck.phone, orderPhone));
+  return isStaffOrAdmin || isOwner || phoneAuthorized || retryTokenAuthorized || trackTokenAuthorized;
 }
 
 /**
@@ -399,13 +509,15 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
     }
 
     const codPhone = order.customerPhone || order.pickupAddress?.phone || '';
+    const codTrackToken = codPhone ? signOrderTrackToken(order.orderNumber, codPhone) : '';
     return res.json({
       status: 'COD_SELECTED',
       message: 'Cash on delivery selected. Payment status set to cod_pending.',
       orderNumber: order.orderNumber,
       orderId: order.id,
       paymentStatus: 'cod_pending',
-      redirectUrl: `/order/${order.orderNumber}/success?method=cod${codPhone ? `&phone=${encodeURIComponent(codPhone)}` : ''}`,
+      trackToken: codTrackToken,
+      redirectUrl: `/order/${order.orderNumber}/success?method=cod${codTrackToken ? `&track_token=${encodeURIComponent(codTrackToken)}` : ''}`,
     });
   }
 
@@ -541,8 +653,11 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
       value_d: String(payableAmount),
     });
 
+    const expiresAtIso = new Date(Date.now() + PAYMENT_PENDING_TTL_MS).toISOString();
+    const orderTrackToken = customerPhone ? signOrderTrackToken(order.orderNumber, customerPhone) : '';
+
     if (initResult.status === 'SUCCESS' && initResult.GatewayPageURL) {
-      // Record transaction metadata on order or ready-made order
+      // Record transaction metadata & payment_pending expiry window on order or ready-made order
       db.mutate(d => {
         const o = d.orders.find(item => item.id === order.id);
         if (o) {
@@ -553,6 +668,14 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
           }
           o.payableAmount = payableAmount;
           o.paymentMethod = 'sslcommerz';
+          o.paymentExpiresAt = expiresAtIso;
+          if (!isFinalizedPaymentStatus(o.paymentStatus)) {
+            o.paymentStatus = 'pending';
+            if (!o.prePaymentStage && o.currentStage !== 'payment_pending' && o.currentStage !== 'cancelled') {
+              o.prePaymentStage = o.currentStage;
+            }
+            o.currentStage = 'payment_pending';
+          }
         }
         const rmo = (d.ready_made_orders || []).find(item => item.id === order.id || item.order_number === order.orderNumber);
         if (rmo) {
@@ -562,6 +685,11 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
             rmo.advance_percent = onlineAdvanceCalc.percent;
           }
           rmo.payable_amount = payableAmount;
+          (rmo as any).payment_expires_at = expiresAtIso;
+          if (!isFinalizedPaymentStatus(rmo.payment_status)) {
+            rmo.payment_status = 'pending';
+            rmo.order_status = 'Payment Pending';
+          }
         }
       });
 
@@ -571,6 +699,8 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
         tran_id,
         orderNumber: order.orderNumber,
         orderId: order.id,
+        trackToken: orderTrackToken,
+        paymentExpiresAt: expiresAtIso,
         payableAmount,
         totalAmount,
         remainingCodAmount,
@@ -580,16 +710,58 @@ paymentRouter.post('/initiate', optionalAuth, async (req: AuthenticatedRequest, 
       });
     }
 
-    return res.status(400).json({
+    // Gateway unavailable / failed to start: mark order clearly as Payment Pending (never phantom/duplicate)
+    db.mutate((d) => {
+      const o = d.orders.find((item) => item.id === order.id);
+      if (o && !isFinalizedPaymentStatus(o.paymentStatus)) {
+        o.paymentStatus = 'pending';
+        o.paymentExpiresAt = expiresAtIso;
+        if (!o.prePaymentStage && o.currentStage !== 'payment_pending' && o.currentStage !== 'cancelled') {
+          o.prePaymentStage = o.currentStage;
+        }
+        o.currentStage = 'payment_pending';
+      }
+      const rmo = (d.ready_made_orders || []).find(
+        (item) => item.id === order.id || item.order_number === order.orderNumber
+      );
+      if (rmo && !isFinalizedPaymentStatus(rmo.payment_status)) {
+        rmo.payment_status = 'pending';
+        rmo.order_status = 'Payment Pending';
+        (rmo as any).payment_expires_at = expiresAtIso;
+      }
+    });
+
+    const manualCfg = getManualAdvanceConfig();
+    const retryToken = customerPhone ? issuePaymentRetryToken(order.orderNumber, customerPhone) : '';
+    const safeErrorEn =
+      initResult.failedreason ||
+      'Online payment is temporarily unavailable. Please retry, use manual bKash/Nagad advance, Cash on Delivery (where eligible), or contact our helpline.';
+    const safeErrorBn =
+      initResult.failedreasonBn ||
+      'অনলাইন পেমেন্ট এই মুহূর্তে অনুপলব্ধ। অনুগ্রহ করে আবার চেষ্টা করুন, ম্যানুয়াল বিকাশ/নগদ অগ্রিম ব্যবহার করুন, ক্যাশ অন ডেলিভারি নির্বাচন করুন অথবা আমাদের হেল্পলাইনে যোগাযোগ করুন।';
+
+    return res.status(503).json({
       status: 'FAILED',
-      error: initResult.failedreason || 'Failed to initialize SSLCommerz gateway session.',
-      raw: initResult.raw,
+      code: initResult.errorCode || 'GATEWAY_UNAVAILABLE',
+      error: safeErrorEn,
+      errorBn: safeErrorBn,
+      orderNumber: order.orderNumber,
+      orderId: order.id,
+      trackToken: orderTrackToken,
+      retryToken,
+      paymentExpiresAt: expiresAtIso,
+      manualAdvance: manualCfg,
+      canUseCodFallback: !onlineAdvanceCalc.advanceRequired && onlineCodCheck.allowed,
     });
   } catch (err: any) {
     console.error('Error initiating payment:', err);
-    return res.status(500).json({
-      status: 'ERROR',
-      error: err.message || 'Internal server error during payment initiation.',
+    return res.status(503).json({
+      status: 'FAILED',
+      code: 'GATEWAY_UNAVAILABLE',
+      error:
+        'Online payment is temporarily unavailable. Please try again, use manual bKash/Nagad advance, Cash on Delivery (where eligible), or contact our helpline.',
+      errorBn:
+        'অনলাইন পেমেন্ট এই মুহূর্তে অনুপলব্ধ। অনুগ্রহ করে আবার চেষ্টা করুন, ম্যানুয়াল বিকাশ/নগদ অগ্রিম ব্যবহার করুন, ক্যাশ অন ডেলিভারি নির্বাচন করুন অথবা আমাদের হেল্পলাইনে যোগাযোগ করুন।',
     });
   }
 });
@@ -733,11 +905,23 @@ function finalizeValidatedOrderPayment(params: {
         matchedOrder.paymentRiskTitle = riskTitle;
       }
 
-      // Reactivate order if retrying after a previous failed/cancelled attempt
+      // Reactivate order if completing from payment_pending or retrying after a failed/cancelled attempt
       const isShopFabricOrder =
         matchedOrder.fabricSource === 'shop_fabric' || matchedOrder.fabricDetails?.fabricSource === 'shop_fabric';
-      if (matchedOrder.currentStage === 'cancelled' || matchedOrder.status === 'cancelled') {
-        matchedOrder.currentStage = isShopFabricOrder ? 'cutting_in_progress' : 'pickup_scheduled';
+      delete matchedOrder.paymentExpiresAt;
+      if (
+        matchedOrder.currentStage === 'payment_pending' ||
+        matchedOrder.status === 'payment_pending' ||
+        matchedOrder.currentStage === 'cancelled' ||
+        matchedOrder.status === 'cancelled'
+      ) {
+        const restoredStage =
+          matchedOrder.prePaymentStage && matchedOrder.prePaymentStage !== 'payment_pending' && matchedOrder.prePaymentStage !== 'cancelled'
+            ? matchedOrder.prePaymentStage
+            : isShopFabricOrder
+            ? 'cutting_in_progress'
+            : 'pickup_scheduled';
+        matchedOrder.currentStage = restoredStage;
         matchedOrder.status = isShopFabricOrder ? 'cutting_in_progress' : 'active';
       } else if (
         isShopFabricOrder &&
@@ -815,6 +999,7 @@ function finalizeValidatedOrderPayment(params: {
       matchedReadyMadeOrder.balance_due = nextBalance;
       matchedReadyMadeOrder.advance_option = isPartialAdvance ? 'advance' : 'full';
       matchedReadyMadeOrder.order_status = 'Confirmed';
+      delete (matchedReadyMadeOrder as any).paymentExpiresAt;
       const resolvedGatewayCardType =
         rawPayload.card_type && (!valData.card_type || valData.card_type === 'SSLCommerz Sandbox Test Gateway')
           ? rawPayload.card_type
@@ -843,7 +1028,13 @@ function finalizeValidatedOrderPayment(params: {
         if (childOrder.parentCartOrderNumber === matchedReadyMadeOrder.order_number) {
           const isChildShopFab =
             childOrder.fabricSource === 'shop_fabric' || childOrder.fabricDetails?.fabricSource === 'shop_fabric';
-          if (childOrder.currentStage === 'cancelled' || childOrder.status === 'cancelled') {
+          delete childOrder.paymentExpiresAt;
+          if (
+            childOrder.currentStage === 'payment_pending' ||
+            childOrder.status === 'payment_pending' ||
+            childOrder.currentStage === 'cancelled' ||
+            childOrder.status === 'cancelled'
+          ) {
             childOrder.currentStage = isChildShopFab ? 'cutting_in_progress' : 'pickup_scheduled';
             childOrder.status = isChildShopFab ? 'cutting_in_progress' : 'active';
           }
@@ -1026,7 +1217,13 @@ async function processSuccessfulPayment(payload: any, res: Response) {
       ? outcome.matchedOrder?.deliveryAddress?.district
       : outcome.matchedOrder?.pickupAddress?.district) ||
     '';
-  const failedExtraQuery = `${failedRedirectPhone ? `&phone=${encodeURIComponent(failedRedirectPhone)}` : ''}${failedRedirectDistrict ? `&district=${encodeURIComponent(failedRedirectDistrict)}` : ''}`;
+  const failedTrackToken = failedRedirectPhone
+    ? signOrderTrackToken(failedRedirectNum, failedRedirectPhone)
+    : '';
+  const failedRetryToken = failedRedirectPhone
+    ? issuePaymentRetryToken(failedRedirectNum, failedRedirectPhone)
+    : '';
+  const failedExtraQuery = `${failedTrackToken ? `&track_token=${encodeURIComponent(failedTrackToken)}` : ''}${failedRetryToken ? `&retry_token=${encodeURIComponent(failedRetryToken)}` : ''}${failedRedirectDistrict ? `&district=${encodeURIComponent(failedRedirectDistrict)}` : ''}`;
 
   if (outcome.amountMismatch) {
     console.error('Payment amount mismatch rejected for order:', failedRedirectNum, 'verifiedAmount:', outcome.verifiedAmount);
@@ -1050,9 +1247,12 @@ async function processSuccessfulPayment(payload: any, res: Response) {
     outcome.matchedOrder?.customerPhone ||
     outcome.matchedOrder?.pickupAddress?.phone ||
     '';
+  const successTrackToken = redirectPhone
+    ? signOrderTrackToken(redirectOrderNumber, redirectPhone)
+    : '';
   const advanceQuery = outcome.wasAdvancePaid ? `&advance_type=advance&balance_due=${outcome.finalBalanceDue}` : '';
   return res.redirect(
-    `/order/${safeSuccessSegment}/success?tran_id=${encodeURIComponent(outcome.effectiveTrxId)}&amount=${outcome.verifiedAmount}${advanceQuery}${redirectPhone ? `&phone=${encodeURIComponent(redirectPhone)}` : ''}`
+    `/order/${safeSuccessSegment}/success?tran_id=${encodeURIComponent(outcome.effectiveTrxId)}&amount=${outcome.verifiedAmount}${advanceQuery}${successTrackToken ? `&track_token=${encodeURIComponent(successTrackToken)}` : ''}`
   );
 }
 
@@ -1173,10 +1373,12 @@ paymentRouter.post('/fail', (req: Request, res: Response) => {
   const redirectNumber = orderNumber || (tran_id ? String(tran_id).split('-')[0] : 'failed');
   const safeSegment = encodeSafeRedirectSegment(redirectNumber, 'failed');
   const retryToken = failPhone ? issuePaymentRetryToken(redirectNumber, failPhone) : '';
+  const trackToken = failPhone ? signOrderTrackToken(redirectNumber, failPhone) : '';
   const queryParts = [
     `reason=payment_failed`,
     `error=${encodeURIComponent(error || 'Transaction Declined')}`,
     ...(retryToken ? [`retry_token=${encodeURIComponent(retryToken)}`] : []),
+    ...(trackToken ? [`track_token=${encodeURIComponent(trackToken)}`] : []),
     ...(failDistrict ? [`district=${encodeURIComponent(failDistrict)}`] : []),
     ...(failAdvanceType ? [`advance_type=${encodeURIComponent(failAdvanceType)}`] : []),
   ];
@@ -1281,9 +1483,11 @@ paymentRouter.post('/cancel', (req: Request, res: Response) => {
   const redirectNumber = orderNumber || (tran_id ? String(tran_id).split('-')[0] : 'cancelled');
   const safeSegment = encodeSafeRedirectSegment(redirectNumber, 'cancelled');
   const retryToken = cancelPhone ? issuePaymentRetryToken(redirectNumber, cancelPhone) : '';
+  const trackToken = cancelPhone ? signOrderTrackToken(redirectNumber, cancelPhone) : '';
   const queryParts = [
     `reason=payment_cancelled`,
     ...(retryToken ? [`retry_token=${encodeURIComponent(retryToken)}`] : []),
+    ...(trackToken ? [`track_token=${encodeURIComponent(trackToken)}`] : []),
     ...(cancelDistrict ? [`district=${encodeURIComponent(cancelDistrict)}`] : []),
     ...(cancelAdvanceType ? [`advance_type=${encodeURIComponent(cancelAdvanceType)}`] : []),
   ];
@@ -2296,3 +2500,702 @@ paymentRouter.post(
     order: updatedOrder,
   });
 });
+
+// ============================================================================
+// MANUAL bKash / Nagad ADVANCE PAYMENT SUBMISSION & ADMIN VERIFICATION QUEUE
+// ============================================================================
+
+/**
+ * POST /api/payment/manual-advance
+ * Customer submits TrxID + sender mobile number after sending manual bKash/Nagad advance.
+ * Marks the order as "advance_verification_pending" so Admin can verify or reject.
+ */
+paymentRouter.post('/manual-advance', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
+  const {
+    order_id,
+    orderId,
+    orderNumber,
+    order_number,
+    provider,
+    senderNumber,
+    sender_number,
+    senderPhone,
+    sender_phone,
+    trxId,
+    trx_id,
+    amount,
+    amountPaid,
+    amount_paid,
+    advance_type,
+    advanceType,
+  } = req.body || {};
+
+  const targetId = String(order_id || orderId || orderNumber || order_number || '').trim();
+  const normProvider = String(provider || '').trim().toLowerCase();
+  const cleanSender = normalizePhoneDigits(senderNumber || sender_number || senderPhone || sender_phone);
+  const cleanTrxId = String(trxId || trx_id || '').trim().toUpperCase();
+
+  if (!targetId) {
+    return res.status(400).json({
+      success: false,
+      code: 'ORDER_REQUIRED',
+      error: 'Order ID or Order Number is required.',
+      errorBn: 'অর্ডার নম্বর প্রয়োজন।',
+    });
+  }
+
+  if (normProvider !== 'bkash' && normProvider !== 'nagad') {
+    return res.status(400).json({
+      success: false,
+      code: 'INVALID_PROVIDER',
+      error: 'Please select bKash or Nagad for manual advance payment.',
+      errorBn: 'ম্যানুয়াল অগ্রিম পেমেন্টের জন্য বিকাশ বা নগদ নির্বাচন করুন।',
+    });
+  }
+
+  const manualCfg = getManualAdvanceConfig();
+  const targetMerchantNumber = normProvider === 'bkash' ? manualCfg.bkashNumber : manualCfg.nagadNumber;
+  if (!targetMerchantNumber) {
+    return res.status(400).json({
+      success: false,
+      code: 'MANUAL_NUMBER_NOT_CONFIGURED',
+      error: `Manual ${normProvider === 'bkash' ? 'bKash' : 'Nagad'} advance is not enabled right now.`,
+      errorBn: `ম্যানুয়াল ${normProvider === 'bkash' ? 'বিকাশ' : 'নগদ'} অগ্রিম পেমেন্ট বর্তমানে চালু নেই।`,
+    });
+  }
+
+  if (!/^01[3-9]\d{8}$/.test(cleanSender)) {
+    return res.status(400).json({
+      success: false,
+      code: 'INVALID_SENDER_PHONE',
+      error: 'Please enter a valid 11-digit Bangladeshi sender mobile number (e.g., 017XXXXXXXX).',
+      errorBn: 'অনুগ্রহ করে ১১ ডিজিটের সঠিক প্রেরক মোবাইল নম্বর লিখুন (যেমন: ০১৭XXXXXXXX)।',
+    });
+  }
+
+  if (!/^[A-Z0-9-]{6,32}$/.test(cleanTrxId)) {
+    return res.status(400).json({
+      success: false,
+      code: 'INVALID_TRX_ID',
+      error: 'Please enter a valid Transaction ID (TrxID, 6–32 letters/numbers).',
+      errorBn: 'অনুগ্রহ করে সঠিক ট্রানজেকশন আইডি (TrxID, ৬–৩২ অক্ষর/সংখ্যা) লিখুন।',
+    });
+  }
+
+  const data = db.getData();
+  let bespokeOrder = data.orders.find(
+    (o) => o.id === targetId || o.orderNumber.toLowerCase() === targetId.toLowerCase()
+  );
+  let rmOrder = !bespokeOrder
+    ? (data.ready_made_orders || []).find(
+        (r) => r.id === targetId || r.order_number.toLowerCase() === targetId.toLowerCase()
+      )
+    : undefined;
+
+  const targetOrder = bespokeOrder || rmOrder;
+  if (!targetOrder) {
+    return res.status(404).json({
+      success: false,
+      code: 'ORDER_NOT_FOUND',
+      error: 'Order not found.',
+      errorBn: 'অর্ডারটি খুঁজে পাওয়া যায়নি।',
+    });
+  }
+
+  if (!isOrderOwnershipAuthorized(req, targetOrder)) {
+    return res.status(403).json({
+      success: false,
+      code: 'UNAUTHORIZED',
+      error: 'You are not authorized to submit payment proof for this order.',
+      errorBn: 'এই অর্ডারের পেমেন্ট তথ্য জমা দেওয়ার অনুমতি আপনার নেই।',
+    });
+  }
+
+  const isRm = Boolean(rmOrder);
+  const currentPayStatus = String(
+    isRm ? rmOrder!.payment_status : bespokeOrder!.paymentStatus || ''
+  ).toLowerCase();
+  if (isFinalizedPaymentStatus(currentPayStatus)) {
+    return res.status(409).json({
+      success: false,
+      code: 'ALREADY_PAID',
+      error: 'This order payment is already verified.',
+      errorBn: 'এই অর্ডারের পেমেন্ট ইতিমধ্যেই যাচাই হয়ে গেছে।',
+    });
+  }
+
+  const grandTotal = Number(isRm ? rmOrder!.total : bespokeOrder!.grandTotal || 0);
+  const requestedAdv = String(advance_type || advanceType || (isRm ? rmOrder!.advance_option : bespokeOrder!.advanceOption) || 'advance');
+  const expectedPayable = Number(
+    (isRm ? rmOrder!.payable_amount : bespokeOrder!.payableAmount) ||
+      (requestedAdv === 'advance' ? Math.round(grandTotal * 0.5) : grandTotal)
+  );
+  const rawSubmittedAmt = Number(amount ?? amountPaid ?? amount_paid);
+  const submittedAmount =
+    Number.isFinite(rawSubmittedAmt) && rawSubmittedAmt > 0
+      ? Math.min(grandTotal, Math.round(rawSubmittedAmt))
+      : expectedPayable;
+  const nowIso = new Date().toISOString();
+  const orderNumberVal = isRm ? rmOrder!.order_number : bespokeOrder!.orderNumber;
+  const customerPhoneVal =
+    (isRm ? rmOrder!.customer_phone : bespokeOrder!.customerPhone || bespokeOrder!.pickupAddress?.phone) || '';
+  const resolvedAdvanceOption: 'advance' | 'full' = submittedAmount < grandTotal ? 'advance' : 'full';
+
+  const proof = {
+    provider: normProvider as 'bkash' | 'nagad',
+    senderNumber: cleanSender,
+    senderPhone: cleanSender,
+    trxId: cleanTrxId,
+    amount: submittedAmount,
+    amountDeclared: submittedAmount,
+    expectedAmount: expectedPayable,
+    targetMerchantNumber,
+    receiverNumber: targetMerchantNumber,
+    advanceOption: resolvedAdvanceOption,
+    advanceType: resolvedAdvanceOption,
+    submittedAt: nowIso,
+    status: 'pending_verification' as const,
+  };
+
+  let updatedOrder: any = null;
+  db.mutate((d) => {
+    if (isRm) {
+      const target = (d.ready_made_orders || []).find((r) => r.id === rmOrder!.id);
+      if (!target) return;
+      target.payment_method = normProvider;
+      target.payment_status = 'advance_verification_pending';
+      (target as any).payment_trx_id = cleanTrxId;
+      (target as any).manual_payment_proof = proof;
+      target.payable_amount = submittedAmount;
+      target.advance_option = proof.advanceOption;
+      if (String(target.order_status || '').toLowerCase() === 'payment pending') {
+        target.order_status = 'Pending';
+      }
+      target.status_history = target.status_history || [];
+      target.status_history.push({
+        status: target.order_status || 'Pending',
+        timestamp: nowIso,
+        note: `Manual ${normProvider.toUpperCase()} advance submitted (৳${submittedAmount}, TrxID: ${cleanTrxId}, From: ${cleanSender}). Awaiting admin verification.`,
+      });
+      target.updated_at = nowIso;
+
+      for (const child of d.orders || []) {
+        if (child.parentCartOrderNumber === target.order_number) {
+          child.paymentMethod = normProvider;
+          child.paymentStatus = 'advance_verification_pending';
+          child.paymentTrxId = cleanTrxId;
+          (child as any).manualPaymentProof = proof;
+          if (child.currentStage === 'payment_pending') {
+            child.currentStage =
+              child.prePaymentStage ||
+              (child.fabricSource === 'shop_fabric' ? 'fabric_received_at_shop' : 'pickup_scheduled');
+          }
+        }
+      }
+
+      d.payments.unshift({
+        id: generateId('pay'),
+        order_id: target.id,
+        provider: normProvider,
+        provider_txn_id: cleanTrxId,
+        amount: submittedAmount,
+        status: 'pending_verification',
+        raw_response: proof,
+        created_at: nowIso,
+      });
+      updatedOrder = target;
+    } else {
+      const target = d.orders.find((o) => o.id === bespokeOrder!.id);
+      if (!target) return;
+      target.paymentMethod = normProvider;
+      target.paymentStatus = 'advance_verification_pending';
+      target.paymentTrxId = cleanTrxId;
+      (target as any).manualPaymentProof = proof;
+      target.payableAmount = submittedAmount;
+      target.advanceOption = proof.advanceOption;
+      if (target.currentStage === 'payment_pending' || target.currentStage === 'cancelled') {
+        target.currentStage =
+          target.prePaymentStage ||
+          (target.fabricSource === 'shop_fabric' ? 'fabric_received_at_shop' : 'pickup_scheduled');
+        target.status = 'active';
+      }
+      target.statusHistory = target.statusHistory || [];
+      target.statusHistory.push({
+        stage: target.currentStage,
+        timestamp: nowIso,
+        noteEn: `Manual ${normProvider.toUpperCase()} advance submitted (৳${submittedAmount}, TrxID: ${cleanTrxId}, Sender: ${cleanSender}). Advance verification pending.`,
+        noteBn: `ম্যানুয়াল ${normProvider === 'bkash' ? 'বিকাশ' : 'নগদ'} অগ্রিম জমা হয়েছে (৳${submittedAmount}, TrxID: ${cleanTrxId})। অ্যাডমিন যাচাই অপেক্ষমাণ।`,
+      });
+      d.payments.unshift({
+        id: generateId('pay'),
+        order_id: target.id,
+        provider: normProvider,
+        provider_txn_id: cleanTrxId,
+        amount: submittedAmount,
+        status: 'pending_verification',
+        raw_response: proof,
+        created_at: nowIso,
+      });
+      updatedOrder = target;
+    }
+  });
+
+  broadcastServerNotification(
+    {
+      id: generateId('notif'),
+      orderId: targetOrder.id,
+      orderNumber: orderNumberVal,
+      targetRole: 'admin',
+      titleEn: `Manual ${normProvider === 'bkash' ? 'bKash' : 'Nagad'} Advance Submitted`,
+      titleBn: `ম্যানুয়াল ${normProvider === 'bkash' ? 'বিকাশ' : 'নগদ'} অগ্রিম জমা`,
+      messageEn: `Order #${orderNumberVal}: ৳${submittedAmount} via ${normProvider.toUpperCase()} (TrxID: ${cleanTrxId}, From: ${cleanSender}). Verify in Admin Payments.`,
+      messageBn: `অর্ডার #${orderNumberVal}: ৳${submittedAmount} (${normProvider === 'bkash' ? 'বিকাশ' : 'নগদ'}, TrxID: ${cleanTrxId})। অ্যাডমিন পেমেন্টস থেকে যাচাই করুন।`,
+      timestamp: nowIso,
+      read: false,
+      iconType: 'info',
+    },
+    updatedOrder
+  );
+
+  const trackToken = customerPhoneVal ? signOrderTrackToken(orderNumberVal, customerPhoneVal) : '';
+  const redirectUrl = `/order/${encodeURIComponent(orderNumberVal)}/success?payment=manual_pending${
+    trackToken ? `&track_token=${encodeURIComponent(trackToken)}` : ''
+  }`;
+  return res.json({
+    success: true,
+    orderId: targetOrder.id,
+    orderNumber: orderNumberVal,
+    orderType: isRm ? 'ready_made' : 'tailoring',
+    paymentStatus: 'advance_verification_pending',
+    expectedAmount: expectedPayable,
+    proof,
+    trackToken,
+    redirectUrl,
+    message: 'Advance payment proof submitted. Our team will verify your TrxID shortly.',
+    messageBn: 'আপনার অগ্রিম পেমেন্টের তথ্য জমা হয়েছে। আমাদের টিম দ্রুত TrxID যাচাই করে নিশ্চিত করবে।',
+  });
+});
+
+/**
+ * GET /api/payment/manual-advance/queue
+ * Admin/Manager queue of orders awaiting manual bKash/Nagad advance verification.
+ */
+paymentRouter.get('/manual-advance/queue', requireAdminOrManager, (_req: AuthenticatedRequest, res: Response) => {
+  const data = db.getData();
+  const items: any[] = [];
+
+  for (const o of data.orders || []) {
+    if (o.parentCartOrderNumber) continue;
+    if (String(o.paymentStatus || '').toLowerCase() === 'advance_verification_pending') {
+      const rawProof = (o as any).manualPaymentProof || {};
+      const expectedAmt = Number(rawProof.expectedAmount || o.payableAmount || o.grandTotal || 0);
+      const normalizedProof = {
+        provider: rawProof.provider || o.paymentMethod || 'bkash',
+        receiverNumber: rawProof.receiverNumber || rawProof.targetMerchantNumber || '',
+        senderPhone: rawProof.senderPhone || rawProof.senderNumber || '',
+        senderNumber: rawProof.senderNumber || rawProof.senderPhone || '',
+        trxId: rawProof.trxId || o.paymentTrxId || '',
+        amountDeclared: Number(rawProof.amountDeclared || rawProof.amount || o.payableAmount || 0),
+        expectedAmount: expectedAmt,
+        advanceType: rawProof.advanceType || rawProof.advanceOption || o.advanceOption || 'advance',
+        submittedAt: rawProof.submittedAt || o.createdAt,
+        status: rawProof.status || 'pending_verification',
+        verifiedAt: rawProof.verifiedAt,
+        verifiedBy: rawProof.verifiedBy,
+        rejectedAt: rawProof.rejectedAt,
+        rejectedBy: rawProof.rejectedBy,
+        rejectionReason: rawProof.rejectionReason,
+      };
+      items.push({
+        id: o.id,
+        orderId: o.id,
+        orderNumber: o.orderNumber,
+        orderType: 'tailoring',
+        isReadyMade: false,
+        customerName: o.customerName || o.pickupAddress?.fullName || 'Customer',
+        customerPhone: o.customerPhone || o.pickupAddress?.phone || '',
+        grandTotal: Number(o.grandTotal || 0),
+        expectedAmount: expectedAmt,
+        advanceType: normalizedProof.advanceType,
+        paymentStatus: o.paymentStatus,
+        stage: o.currentStage,
+        currentStage: o.currentStage,
+        manualPaymentProof: normalizedProof,
+        proof: normalizedProof,
+        createdAt: o.createdAt,
+      });
+    }
+  }
+
+  for (const rmo of data.ready_made_orders || []) {
+    if (String(rmo.payment_status || '').toLowerCase() === 'advance_verification_pending') {
+      const rawProof = (rmo as any).manual_payment_proof || {};
+      const expectedAmt = Number(rawProof.expectedAmount || rmo.payable_amount || rmo.total || 0);
+      const normalizedProof = {
+        provider: rawProof.provider || rmo.payment_method || 'bkash',
+        receiverNumber: rawProof.receiverNumber || rawProof.targetMerchantNumber || '',
+        senderPhone: rawProof.senderPhone || rawProof.senderNumber || '',
+        senderNumber: rawProof.senderNumber || rawProof.senderPhone || '',
+        trxId: rawProof.trxId || (rmo as any).payment_trx_id || '',
+        amountDeclared: Number(rawProof.amountDeclared || rawProof.amount || rmo.payable_amount || 0),
+        expectedAmount: expectedAmt,
+        advanceType: rawProof.advanceType || rawProof.advanceOption || rmo.advance_option || 'advance',
+        submittedAt: rawProof.submittedAt || rmo.created_at,
+        status: rawProof.status || 'pending_verification',
+        verifiedAt: rawProof.verifiedAt,
+        verifiedBy: rawProof.verifiedBy,
+        rejectedAt: rawProof.rejectedAt,
+        rejectedBy: rawProof.rejectedBy,
+        rejectionReason: rawProof.rejectionReason,
+      };
+      items.push({
+        id: rmo.id,
+        orderId: rmo.id,
+        orderNumber: rmo.order_number,
+        orderType: 'ready_made',
+        isReadyMade: true,
+        customerName: rmo.customer_name || 'Customer',
+        customerPhone: rmo.customer_phone || '',
+        grandTotal: Number(rmo.total || 0),
+        expectedAmount: expectedAmt,
+        advanceType: normalizedProof.advanceType,
+        paymentStatus: rmo.payment_status,
+        stage: rmo.order_status,
+        currentStage: rmo.order_status,
+        manualPaymentProof: normalizedProof,
+        proof: normalizedProof,
+        createdAt: rmo.created_at,
+      });
+    }
+  }
+
+  items.sort((a, b) => new Date(b.proof?.submittedAt || b.createdAt || 0).getTime() - new Date(a.proof?.submittedAt || a.createdAt || 0).getTime());
+  return res.json({ success: true, queue: items, count: items.length, pendingCount: items.length });
+});
+
+/**
+ * POST /api/payment/manual-advance/:orderId/verify
+ * Admin/Manager approves a pending manual bKash/Nagad advance payment.
+ * Updates canonical payment state + writes audit log.
+ */
+paymentRouter.post('/manual-advance/:orderId/verify', requireAdminOrManager, (req: AuthenticatedRequest, res: Response) => {
+  const { orderId } = req.params;
+  const note = String(req.body?.note || '').trim();
+  const actorName = req.user?.name || req.user?.email || 'Admin';
+  const nowIso = new Date().toISOString();
+
+  let rejection: { status: number; error: string; code: string } | null = null;
+  let updatedOrder: any = null;
+  let nextState: any = null;
+  let orderNumber = '';
+  let verifiedAmount = 0;
+
+  db.mutate((d) => {
+    let target: any = d.orders.find((o) => o.id === orderId || o.orderNumber === orderId);
+    let isRm = false;
+    if (!target && d.ready_made_orders) {
+      target = d.ready_made_orders.find((r) => r.id === orderId || r.order_number === orderId);
+      isRm = Boolean(target);
+    }
+    if (!target) {
+      rejection = { status: 404, error: 'Order not found.', code: 'ORDER_NOT_FOUND' };
+      return;
+    }
+
+    const beforeState = resolveCanonicalOrderState(target, isRm);
+    orderNumber = isRm ? target.order_number : target.orderNumber;
+    const rawStatus = String(isRm ? target.payment_status : target.paymentStatus || '').toLowerCase();
+    if (isFinalizedPaymentStatus(rawStatus)) {
+      updatedOrder = target;
+      nextState = beforeState;
+      return;
+    }
+    if (rawStatus !== 'advance_verification_pending') {
+      rejection = {
+        status: 400,
+        error: 'This order is not awaiting manual advance verification.',
+        code: 'NOT_PENDING_VERIFICATION',
+      };
+      return;
+    }
+
+    const proof = isRm ? target.manual_payment_proof : target.manualPaymentProof;
+    const grandTotal = Number(isRm ? target.total : target.grandTotal || 0);
+    verifiedAmount = Math.min(
+      grandTotal,
+      Math.max(1, Number(req.body?.verifiedAmount || proof?.amount || (isRm ? target.payable_amount : target.payableAmount) || grandTotal))
+    );
+    const dueAmount = Math.max(0, Math.round(grandTotal - verifiedAmount));
+    const finalPaymentStatus = dueAmount > 0 ? 'advance_paid' : 'paid';
+
+    const resolvedMethod = proof?.provider || (isRm ? target.payment_method : target.paymentMethod) || 'bkash';
+    if (isRm) target.payment_method = resolvedMethod;
+    else target.paymentMethod = resolvedMethod;
+
+    applyCanonicalPaymentFields(target, isRm, {
+      paymentStatus: finalPaymentStatus,
+      paidAmount: verifiedAmount,
+      dueAmount,
+      trxId: proof?.trxId || (isRm ? target.payment_trx_id : target.paymentTrxId),
+    });
+
+    if (proof) {
+      proof.status = 'verified';
+      proof.verifiedBy = actorName;
+      proof.verifiedAt = nowIso;
+      if (note) proof.adminNote = note;
+    }
+
+    if (isRm) {
+      if (String(target.order_status || '').toLowerCase() === 'pending' || String(target.order_status || '').toLowerCase() === 'payment pending') {
+        target.order_status = 'Confirmed';
+      }
+      target.status_history = target.status_history || [];
+      target.status_history.push({
+        status: target.order_status,
+        timestamp: nowIso,
+        note: `Manual ${String(proof?.provider || 'mobile').toUpperCase()} advance of ৳${verifiedAmount} verified by ${actorName} (TrxID: ${proof?.trxId || 'N/A'}).${dueAmount > 0 ? ` Remaining COD: ৳${dueAmount}.` : ' Paid in full.'}`,
+      });
+      target.updated_at = nowIso;
+      for (const child of d.orders || []) {
+        if (child.parentCartOrderNumber === target.order_number) {
+          child.paymentMethod = proof?.provider || target.payment_method;
+          applyCanonicalPaymentFields(child, false, {
+            paymentStatus: finalPaymentStatus,
+            paidAmount: Math.min(Number(child.grandTotal || 0), verifiedAmount),
+            dueAmount: Math.max(0, Number(child.grandTotal || 0) - verifiedAmount),
+            trxId: proof?.trxId,
+          });
+        }
+      }
+    } else {
+      if (target.currentStage === 'payment_pending') {
+        applyCanonicalStageFields(
+          target,
+          false,
+          target.prePaymentStage || (target.fabricSource === 'shop_fabric' ? 'fabric_received_at_shop' : 'pickup_scheduled')
+        );
+      }
+      target.statusHistory = target.statusHistory || [];
+      target.statusHistory.push({
+        stage: target.currentStage,
+        timestamp: nowIso,
+        noteEn: `Manual ${String(proof?.provider || 'mobile').toUpperCase()} advance of ৳${verifiedAmount} verified by ${actorName} (TrxID: ${proof?.trxId || 'N/A'}).${dueAmount > 0 ? ` Balance due on delivery: ৳${dueAmount}.` : ' Paid in full.'}`,
+        noteBn: `${actorName} কর্তৃক ম্যানুয়াল অগ্রিম ৳${verifiedAmount} যাচাই হয়েছে (TrxID: ${proof?.trxId || 'N/A'})।`,
+      });
+    }
+
+    const matchingPay = d.payments.find(
+      (p) => p.order_id === target.id && p.provider_txn_id === (proof?.trxId || '')
+    );
+    if (matchingPay) {
+      matchingPay.status = 'completed';
+    }
+
+    const afterState = resolveCanonicalOrderState(target, isRm);
+    appendAuditLog(d, {
+      category: 'payment',
+      action: 'manual_advance_verified',
+      targetId: target.id,
+      targetLabel: orderNumber,
+      orderNumber,
+      summary: `Verified manual ${String(proof?.provider || 'mobile').toUpperCase()} advance of ৳${verifiedAmount} (TrxID: ${proof?.trxId || 'N/A'}) on ${orderNumber}`,
+      actorId: req.user?.id,
+      actorName,
+      actorRole: req.user?.role,
+      before: {
+        paymentStatus: beforeState.paymentStatus,
+        paidAmount: beforeState.paidAmount,
+        dueAmount: beforeState.dueAmount,
+      },
+      after: {
+        paymentStatus: afterState.paymentStatus,
+        paidAmount: afterState.paidAmount,
+        dueAmount: afterState.dueAmount,
+        trxId: proof?.trxId,
+        provider: proof?.provider,
+      },
+    });
+
+    updatedOrder = target;
+    nextState = afterState;
+  });
+
+  if (rejection) {
+    return res.status((rejection as any).status).json({ success: false, ...(rejection as any) });
+  }
+
+  if (updatedOrder) {
+    broadcastServerNotification(
+      {
+        id: generateId('notif'),
+        orderId: updatedOrder.id,
+        orderNumber,
+        targetRole: 'customer',
+        titleEn: 'Advance Payment Verified',
+        titleBn: 'অগ্রিম পেমেন্ট যাচাই সম্পন্ন',
+        messageEn: `Your advance payment of ৳${verifiedAmount} for order #${orderNumber} has been verified. Production is now confirmed.`,
+        messageBn: `অর্ডার #${orderNumber}-এর জন্য আপনার ৳${verifiedAmount} অগ্রিম পেমেন্ট যাচাই সম্পন্ন হয়েছে।`,
+        timestamp: nowIso,
+        read: false,
+        iconType: 'ready',
+      },
+      updatedOrder
+    );
+  }
+
+  return res.json({
+    success: true,
+    message: 'Manual advance payment verified.',
+    messageBn: 'ম্যানুয়াল অগ্রিম পেমেন্ট যাচাই হয়েছে।',
+    paymentStatus: nextState?.paymentStatus,
+    paidAmount: nextState?.paidAmount,
+    dueAmount: nextState?.dueAmount,
+    order: updatedOrder,
+  });
+});
+
+/**
+ * POST /api/payment/manual-advance/:orderId/reject
+ * Admin/Manager rejects an unverified manual bKash/Nagad advance proof.
+ * Writes audit log and notifies customer.
+ */
+paymentRouter.post('/manual-advance/:orderId/reject', requireAdminOrManager, (req: AuthenticatedRequest, res: Response) => {
+  const { orderId } = req.params;
+  const reason = String(req.body?.reason || 'Transaction ID could not be matched').trim();
+  const actorName = req.user?.name || req.user?.email || 'Admin';
+  const nowIso = new Date().toISOString();
+
+  let rejection: { status: number; error: string; code: string } | null = null;
+  let updatedOrder: any = null;
+  let nextState: any = null;
+  let orderNumber = '';
+
+  db.mutate((d) => {
+    let target: any = d.orders.find((o) => o.id === orderId || o.orderNumber === orderId);
+    let isRm = false;
+    if (!target && d.ready_made_orders) {
+      target = d.ready_made_orders.find((r) => r.id === orderId || r.order_number === orderId);
+      isRm = Boolean(target);
+    }
+    if (!target) {
+      rejection = { status: 404, error: 'Order not found.', code: 'ORDER_NOT_FOUND' };
+      return;
+    }
+
+    const beforeState = resolveCanonicalOrderState(target, isRm);
+    orderNumber = isRm ? target.order_number : target.orderNumber;
+    const proof = isRm ? target.manual_payment_proof : target.manualPaymentProof;
+    const grandTotal = Number(isRm ? target.total : target.grandTotal || 0);
+
+    applyCanonicalPaymentFields(target, isRm, {
+      paymentStatus: 'failed',
+      paidAmount: 0,
+      dueAmount: grandTotal,
+    });
+
+    if (proof) {
+      proof.status = 'rejected';
+      proof.rejectedBy = actorName;
+      proof.rejectedAt = nowIso;
+      proof.rejectionReason = reason;
+    }
+
+    if (isRm) {
+      target.order_status = 'Payment Pending';
+      target.status_history = target.status_history || [];
+      target.status_history.push({
+        status: 'Payment Pending',
+        timestamp: nowIso,
+        note: `Manual advance rejected by ${actorName}: ${reason}.`,
+      });
+      target.updated_at = nowIso;
+      for (const child of d.orders || []) {
+        if (child.parentCartOrderNumber === target.order_number) {
+          applyCanonicalPaymentFields(child, false, {
+            paymentStatus: 'failed',
+            paidAmount: 0,
+            dueAmount: Number(child.grandTotal || 0),
+          });
+        }
+      }
+    } else {
+      target.currentStage = 'payment_pending';
+      target.statusHistory = target.statusHistory || [];
+      target.statusHistory.push({
+        stage: 'payment_pending',
+        timestamp: nowIso,
+        noteEn: `Manual advance proof rejected by ${actorName}: ${reason}. Please resubmit a valid TrxID or pay online.`,
+        noteBn: `ম্যানুয়াল অগ্রিম পেমেন্ট যাচাই ব্যর্থ হয়েছে (${reason})। অনুগ্রহ করে সঠিক TrxID আবার জমা দিন।`,
+      });
+    }
+
+    const matchingPay = d.payments.find(
+      (p) => p.order_id === target.id && p.provider_txn_id === (proof?.trxId || '')
+    );
+    if (matchingPay) {
+      matchingPay.status = 'failed';
+    }
+
+    const afterState = resolveCanonicalOrderState(target, isRm);
+    appendAuditLog(d, {
+      category: 'payment',
+      action: 'manual_advance_rejected',
+      targetId: target.id,
+      targetLabel: orderNumber,
+      orderNumber,
+      summary: `Rejected manual advance on ${orderNumber}: ${reason}`,
+      actorId: req.user?.id,
+      actorName,
+      actorRole: req.user?.role,
+      before: {
+        paymentStatus: beforeState.paymentStatus,
+        paidAmount: beforeState.paidAmount,
+        dueAmount: beforeState.dueAmount,
+      },
+      after: {
+        paymentStatus: afterState.paymentStatus,
+        paidAmount: afterState.paidAmount,
+        dueAmount: afterState.dueAmount,
+        reason,
+      },
+    });
+
+    updatedOrder = target;
+    nextState = afterState;
+  });
+
+  if (rejection) {
+    return res.status((rejection as any).status).json({ success: false, ...(rejection as any) });
+  }
+
+  if (updatedOrder) {
+    broadcastServerNotification(
+      {
+        id: generateId('notif'),
+        orderId: updatedOrder.id,
+        orderNumber,
+        targetRole: 'customer',
+        titleEn: 'Advance Payment Needs Attention',
+        titleBn: 'অগ্রিম পেমেন্ট পুনরায় যাচাই প্রয়োজন',
+        messageEn: `Your manual advance for order #${orderNumber} could not be verified (${reason}). Please contact us or resubmit TrxID.`,
+        messageBn: `অর্ডার #${orderNumber}-এর ম্যানুয়াল অগ্রিম যাচাই করা যায়নি (${reason})। অনুগ্রহ করে যোগাযোগ করুন বা সঠিক TrxID দিন।`,
+        timestamp: nowIso,
+        read: false,
+        iconType: 'alert',
+      },
+      updatedOrder
+    );
+  }
+
+  return res.json({
+    success: true,
+    message: 'Manual advance payment rejected.',
+    messageBn: 'ম্যানুয়াল অগ্রিম পেমেন্ট বাতিল/প্রত্যাখ্যান করা হয়েছে।',
+    paymentStatus: nextState?.paymentStatus,
+    paidAmount: nextState?.paidAmount,
+    dueAmount: nextState?.dueAmount,
+    order: updatedOrder,
+  });
+});
+

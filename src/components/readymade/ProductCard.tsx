@@ -8,12 +8,14 @@ import {
   AlertTriangle,
   SlidersHorizontal,
   ShoppingBag,
-  Plus
+  Plus,
+  Heart
 } from 'lucide-react';
 import { ReadyMadeProduct } from '../../types/readyMade';
 import { useTailor } from '../../context/TailorContext';
 import { useRouter } from '../../context/RouterContext';
 import { useReadyMadeCart } from '../../context/ReadyMadeCartContext';
+import { useWishlist } from '../../context/WishlistContext';
 import { formatBDT } from '../../utils/currency';
 import { getReadyMadeAvailabilityStatus } from '../../utils/stockAvailability';
 
@@ -46,6 +48,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
   const { t, lang } = useTailor();
   const { navigate } = useRouter();
   const { addToCart } = useReadyMadeCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
+  const savedInWishlist = isWishlisted(product.id);
   const [justAdded, setJustAdded] = useState(false);
   const addedTimerRef = useRef<number | null>(null);
 
@@ -194,6 +198,33 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, priority = fa
             </span>
           )}
         </div>
+
+        {/* Wishlist Heart Toggle (Bottom-right of image stage) */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            const added = toggleWishlist(product);
+            toast.success(
+              added
+                ? t('Saved to wishlist', 'উইশলিস্টে সংরক্ষিত হয়েছে')
+                : t('Removed from wishlist', 'উইশলিস্ট থেকে সরানো হয়েছে')
+            );
+          }}
+          aria-label={
+            savedInWishlist
+              ? t(`Remove ${product.name_en} from wishlist`, `${product.name_bn || product.name_en} উইশলিস্ট থেকে সরান`)
+              : t(`Save ${product.name_en} to wishlist`, `${product.name_bn || product.name_en} উইশলিস্টে রাখুন`)
+          }
+          title={savedInWishlist ? t('Saved in wishlist', 'উইশলিস্টে আছে') : t('Save to wishlist', 'উইশলিস্টে রাখুন')}
+          className={`absolute bottom-2 right-2 sm:bottom-2.5 sm:right-2.5 z-10 w-8 h-8 rounded-full border shadow-xs flex items-center justify-center transition-colors cursor-pointer ${
+            savedInWishlist
+              ? 'bg-rose-50 border-rose-300 text-rose-600'
+              : 'bg-cream-50/90 hover:bg-cream-50 border-cream-300 text-purple-950/75 hover:text-rose-600'
+          }`}
+        >
+          <Heart className={`w-4 h-4 ${savedInWishlist ? 'fill-rose-600' : ''}`} />
+        </button>
       </div>
 
       {/* Product Body: flex-1 column with compact padding matching ItemCard */}

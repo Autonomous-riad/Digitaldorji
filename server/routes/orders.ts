@@ -1,7 +1,14 @@
 import { Router, Request, Response } from 'express';
 import { db, RelationalOrder } from '../db';
 import { optionalAuth, AuthenticatedRequest } from '../auth';
-import { phonesMatchStrict, generateId } from '../lib/security';
+import {
+  phonesMatchStrict,
+  generateId,
+  signOrderTrackToken,
+  verifyOrderTrackToken,
+  validatePickupDateNotPast,
+} from '../lib/security';
+import { resolveCanonicalOrderState } from '../lib/orderIntegrity';
 import {
   evaluateStoreFreeZone,
   evaluateAdminServiceArea,
@@ -643,6 +650,13 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
       : rawSlot === 'evening'
       ? 'evening'
       : 'afternoon';
+    const rawPickupDate = orderData.pickupAddress?.pickupDate;
+    if (needsPickup && rawPickupDate) {
+      const dateCheck = validatePickupDateNotPast(rawPickupDate);
+      if (!dateCheck.valid) {
+        return { __pastDateError: dateCheck } as any;
+      }
+    }
     return {
       fullName,
       phone,
@@ -653,7 +667,7 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
       streetAddress,
       apartmentFloor: orderData.pickupAddress?.apartmentFloor || '',
       landmark: orderData.pickupAddress?.landmark || '',
-      pickupDate: orderData.pickupAddress?.pickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0],
+      pickupDate: rawPickupDate || new Date(Date.now() + 86400000).toISOString().split('T')[0],
       pickupSlot: normalizedSlot,
       pickupTimeSlot: normalizedSlot,
       oxygenZoneId: orderData.pickupAddress?.oxygenZoneId,
@@ -665,6 +679,15 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
       routeSummary: pickupRouteSummary,
     };
   })();
+
+  if ((normalizedPickupAddress as any).__pastDateError) {
+    const err = (normalizedPickupAddress as any).__pastDateError;
+    return res.status(400).json({
+      error: err.errorEn,
+      errorBn: err.errorBn,
+      code: 'PAST_PICKUP_DATE',
+    });
+  }
 
   const separateDeliveryFormattedAddress = sanitizeFormattedAddress(effectiveDeliveryInput?.formattedAddress, [
     effectiveDeliveryInput?.streetAddress,
@@ -832,7 +855,7 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
     subtotalBeforePickup + resolvedDeliverySpeedFee + resolvedDoorstepPickupFee - resolvedDiscountAmount
   );
 
-  const allowedPaymentMethods = new Set(['cod', 'pay_after_pickup', 'sslcommerz', 'bkash', 'nagad', 'rocket', 'card']);
+  const allowedPaymentMethods = new Set(['cod', 'pay_after_pickup', 'sslcommerz', 'bkash', 'nagad', 'rocket', 'card', 'manual_mfs']);
   const resolvedPaymentMethod = allowedPaymentMethods.has(orderData.paymentMethod) ? orderData.paymentMethod : 'cod';
 
   // Authoritative Advance Payment Enforcement (Delivery Charge, Percentage, or Fixed Amount)
@@ -1212,11 +1235,13 @@ export async function handleCreateOrder(req: AuthenticatedRequest, res: Response
     }
   });
 
+  const trackToken = signOrderTrackToken(newOrder.orderNumber, newOrder.customerPhone);
   res.status(201).json({
     message: 'Tailoring order placed successfully',
     orderNumber: newOrder.orderNumber,
     orderId: newOrder.id,
-    order: stripPublicOrderCosts(newOrder),
+    trackToken,
+    order: { ...stripPublicOrderCosts(newOrder), trackToken },
     isGuest
   });
 }
@@ -1229,10 +1254,11 @@ ordersRouter.post('/', optionalAuth, handleCreateOrder);
  * Does NOT require login or account creation.
  */
 function handleTrackOrder(req: Request, res: Response) {
-  const orderIdQuery = (req.query.orderId || req.query.orderNumber || req.body.orderId || req.body.orderNumber || '') as string;
-  const phoneQuery = (req.query.phone || req.query.customerPhone || req.body.phone || req.body.customerPhone || '') as string;
+  const orderIdQuery = String(req.body?.orderId || req.body?.orderNumber || req.query.orderId || req.query.orderNumber || '').trim();
+  const phoneQuery = String(req.body?.phone || req.body?.customerPhone || req.query.phone || req.query.customerPhone || '').trim();
+  const trackTokenQuery = String(req.body?.trackToken || req.body?.track_token || req.query.trackToken || req.query.track_token || '').trim();
 
-  if (!orderIdQuery.trim() || !phoneQuery.trim()) {
+  if (!orderIdQuery || (!phoneQuery && !trackTokenQuery)) {
     return res.status(400).json({
       error: 'Both Order ID / Number and Customer Phone Number are required to track an order.',
       errorBn: 'অর্ডার ট্র্যাক করতে অর্ডার নম্বর এবং মোবাইল নম্বর উভয়ই প্রয়োজন।',
@@ -1240,7 +1266,7 @@ function handleTrackOrder(req: Request, res: Response) {
     });
   }
 
-  const cleanOrderId = orderIdQuery.trim().toLowerCase();
+  const cleanOrderId = orderIdQuery.toLowerCase();
 
   const orders = db.getData().orders;
   const readyMadeOrders = db.getReadyMadeOrders();
@@ -1264,7 +1290,10 @@ function handleTrackOrder(req: Request, res: Response) {
     const matchedRM = exactRM;
 
     if (matchedRM) {
-      const phoneMatches = phonesMatchStrict(phoneQuery, matchedRM.customer_phone);
+      const tokenAuthorized = trackTokenQuery
+        ? verifyOrderTrackToken(trackTokenQuery, matchedRM.order_number, matchedRM.customer_phone).valid
+        : false;
+      const phoneMatches = tokenAuthorized || (phoneQuery ? phonesMatchStrict(phoneQuery, matchedRM.customer_phone) : false);
       if (!phoneMatches) {
         return res.status(403).json({
           error: 'Security Verification Failed: The phone number entered does not match the contact number for this Order ID.',
@@ -1378,22 +1407,14 @@ function handleTrackOrder(req: Request, res: Response) {
         stitchingDays: settings?.standardDays,
       });
 
-      const grandTotal = Number(matchedRM.total || 0);
-      const pStatus = String(matchedRM.payment_status || 'pending').toLowerCase();
-      const rawPaid =
-        typeof (matchedRM as any).advance_paid === 'number'
-          ? Number((matchedRM as any).advance_paid)
-          : typeof (matchedRM as any).paid_amount === 'number'
-          ? Number((matchedRM as any).paid_amount)
-          : pStatus === 'paid' || pStatus === 'cod_collected'
-          ? grandTotal
-          : pStatus === 'advance_paid' || pStatus === 'partial'
-          ? Math.round(grandTotal * 0.5)
-          : 0;
-      const rawDue =
-        typeof (matchedRM as any).balance_due === 'number'
-          ? Math.max(0, Number((matchedRM as any).balance_due))
-          : Math.max(0, grandTotal - rawPaid);
+      const canonicalRM = resolveCanonicalOrderState(matchedRM, true);
+      const grandTotal = canonicalRM.totalAmount;
+      const rawPaid = canonicalRM.paidAmount;
+      const rawDue = canonicalRM.dueAmount;
+      const resolvedTrackPayStatus =
+        canonicalRM.isCancelled && rawPaid === 0 && !canonicalRM.isRefunded
+          ? 'unpaid'
+          : canonicalRM.paymentStatus;
 
       matchedOrder = {
         id: matchedRM.id,
@@ -1446,16 +1467,25 @@ function handleTrackOrder(req: Request, res: Response) {
         doorstepPickupFee: Number(matchedRM.delivery_fee ?? 0),
         discountAmount: Number(matchedRM.discount ?? 0),
         appliedPromoCode: matchedRM.coupon_code || undefined,
+        notes: matchedRM.notes || '',
         grandTotal,
         paidAmount: rawPaid,
         advancePaid: rawPaid,
         balanceDue: rawDue,
         dueAmount: rawDue,
+        refundAmount: canonicalRM.refundAmount,
+        isCancelled: canonicalRM.isCancelled,
+        isRefunded: canonicalRM.isRefunded,
         advanceOption: (matchedRM as any).advance_option || 'full',
         payableAmount: Number((matchedRM as any).payable_amount ?? (rawDue > 0 ? rawDue : grandTotal)),
         paymentMethod: matchedRM.payment_method,
-        paymentStatus: matchedRM.payment_status,
-        currentStage: mapReadyMadeStatusToStage(matchedRM.order_status),
+        paymentStatus: resolvedTrackPayStatus,
+        manualPaymentProof: (matchedRM as any).manualPaymentProof || undefined,
+        paymentExpiresAt: (matchedRM as any).paymentExpiresAt || undefined,
+        currentStage:
+          String(matchedRM.order_status || '').toLowerCase() === 'payment pending'
+            ? 'payment_pending'
+            : mapReadyMadeStatusToStage(matchedRM.order_status),
         rawOrderStatus: matchedRM.order_status,
         isReadyMade: true,
         statusHistory: matchedRM.status_history?.map(h => ({
@@ -1491,10 +1521,17 @@ function handleTrackOrder(req: Request, res: Response) {
       : 'custom_own_fabric';
   }
 
-  // Verify customer phone number strictly (min 10 normalized digits)
+  // Verify customer phone number strictly OR valid HMAC trackToken
+  const targetPhoneForAuth = matchedOrder.customerPhone || matchedOrder.pickupAddress?.phone || '';
+  const tokenMatches = trackTokenQuery
+    ? verifyOrderTrackToken(trackTokenQuery, matchedOrder.orderNumber, targetPhoneForAuth).valid
+    : false;
   const phoneMatches =
-    phonesMatchStrict(phoneQuery, matchedOrder.customerPhone) ||
-    phonesMatchStrict(phoneQuery, matchedOrder.pickupAddress?.phone);
+    tokenMatches ||
+    (phoneQuery
+      ? phonesMatchStrict(phoneQuery, matchedOrder.customerPhone) ||
+        phonesMatchStrict(phoneQuery, matchedOrder.pickupAddress?.phone)
+      : false);
 
   if (!phoneMatches) {
     return res.status(403).json({
@@ -1528,22 +1565,13 @@ function handleTrackOrder(req: Request, res: Response) {
       tier: pricingInfo.tier,
       stitchingDays: settings?.standardDays,
     });
-    const grandTotal = Number(matchedOrder.grandTotal || 0);
-    const pStatus = String(matchedOrder.paymentStatus || 'pending').toLowerCase();
-    const paidAmt =
-      typeof matchedOrder.advancePaid === 'number'
-        ? matchedOrder.advancePaid
-        : typeof matchedOrder.paidAmount === 'number'
-        ? matchedOrder.paidAmount
-        : pStatus === 'paid' || pStatus === 'cod_collected'
-        ? grandTotal
-        : pStatus === 'advance_paid' || pStatus === 'partial'
-        ? Math.round(grandTotal * 0.5)
-        : 0;
-    const dueAmt =
-      typeof matchedOrder.balanceDue === 'number'
-        ? Math.max(0, matchedOrder.balanceDue)
-        : Math.max(0, grandTotal - paidAmt);
+    const canonicalBespoke = resolveCanonicalOrderState(matchedOrder, false);
+    const paidAmt = canonicalBespoke.paidAmount;
+    const dueAmt = canonicalBespoke.dueAmount;
+    const resolvedTrackPayStatus =
+      canonicalBespoke.isCancelled && paidAmt === 0 && !canonicalBespoke.isRefunded
+        ? 'unpaid'
+        : canonicalBespoke.paymentStatus;
 
     matchedOrder = {
       ...matchedOrder,
@@ -1553,14 +1581,24 @@ function handleTrackOrder(req: Request, res: Response) {
       advancePaid: paidAmt,
       balanceDue: dueAmt,
       dueAmount: dueAmt,
+      refundAmount: canonicalBespoke.refundAmount,
+      isCancelled: canonicalBespoke.isCancelled,
+      isRefunded: canonicalBespoke.isRefunded,
+      paymentStatus: resolvedTrackPayStatus,
+      notes: matchedOrder.tailorNotes || matchedOrder.fabricDetails?.specialInstructions || matchedOrder.notes || '',
       estimatedDeliveryLabelEn: matchedOrder.estimatedDeliveryLabelEn || deliveryEst.labelEn,
       estimatedDeliveryLabelBn: matchedOrder.estimatedDeliveryLabelBn || deliveryEst.labelBn,
     };
   }
 
+  const freshTrackToken = targetPhoneForAuth
+    ? signOrderTrackToken(matchedOrder.orderNumber, targetPhoneForAuth)
+    : undefined;
+
   // Return tracked order details with current stage, milestone history, and concierge info
   res.json({
     found: true,
+    trackToken: freshTrackToken,
     order: stripPublicOrderCosts(matchedOrder)
   });
 }
@@ -1570,12 +1608,31 @@ ordersRouter.post('/track', handleTrackOrder);
 
 /**
  * POST /api/orders/track/cancel
- * Guest & Customer self-service order cancellation verified by Order ID + Phone Number.
+ * Guest & Customer self-service order cancellation verified by Order ID + Phone Number or signed trackToken.
  */
 ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res: Response) => {
   const orderIdQuery = String(req.body?.orderId || req.body?.orderNumber || '').trim();
-  const phoneQuery = String(req.body?.phone || req.body?.customerPhone || '').trim();
+  let phoneQuery = String(req.body?.phone || req.body?.customerPhone || '').trim();
+  const trackTokenQuery = String(req.body?.trackToken || req.body?.track_token || '').trim();
   const reason = req.body?.reason;
+
+  // If guest authenticated via signed trackToken instead of typing phone, resolve authoritative phone after verifying HMAC
+  if (!phoneQuery && trackTokenQuery && orderIdQuery) {
+    const cleanId = orderIdQuery.toLowerCase();
+    const foundRM = db.getReadyMadeOrders().find(
+      ro => (ro.order_number || '').toLowerCase() === cleanId || (ro.id || '').toLowerCase() === cleanId
+    );
+    const foundBespoke = !foundRM
+      ? db.getData().orders.find(
+          o => (o.orderNumber || '').toLowerCase() === cleanId || (o.id || '').toLowerCase() === cleanId
+        )
+      : null;
+    const candidatePhone = foundRM?.customer_phone || foundBespoke?.customerPhone || foundBespoke?.pickupAddress?.phone || '';
+    const candidateNum = foundRM?.order_number || foundBespoke?.orderNumber || orderIdQuery;
+    if (candidatePhone && verifyOrderTrackToken(trackTokenQuery, candidateNum, candidatePhone).valid) {
+      phoneQuery = candidatePhone;
+    }
+  }
 
   if (!orderIdQuery || (!phoneQuery && !req.user)) {
     return res.status(400).json({
@@ -1610,7 +1667,7 @@ ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res
 });
 
 // GET /api/orders/:orderNumber
-// Strictly protected: Requires authentication (admin/staff or order owner) or phone verification for guests.
+// Strictly protected: Requires authentication (admin/staff or order owner) or signed track_token / phone verification for guests.
 ordersRouter.get('/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res: Response, next) => {
   const { orderNumber } = req.params;
   if (!orderNumber || orderNumber === 'track') return next();
@@ -1650,17 +1707,23 @@ ordersRouter.get('/:orderNumber', optionalAuth, (req: AuthenticatedRequest, res:
 
   // 4. Authenticated customer whose registered phone matches
   const targetPhone = targetOrder.customerPhone || targetOrder.pickupAddress?.phone || targetOrder.customer_phone || '';
+  const targetOrderNum = targetOrder.orderNumber || targetOrder.order_number || orderNumber;
   if (req.user && req.user.phone && phonesMatchStrict(req.user.phone, targetPhone)) {
     return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isReadyMade: !!rmOrder });
   }
 
-  // 5. Unauthenticated guest or phone-based verification (strict full phone match)
-  const providedPhone = String(req.query.phone || req.headers['x-order-phone'] || '');
+  // 5. Signed track_token (no phone in URL) or phone header verification
+  const providedTrackToken = String(req.query.track_token || req.query.trackToken || req.headers['x-track-token'] || '');
+  if (providedTrackToken && verifyOrderTrackToken(providedTrackToken, targetOrderNum, targetPhone).valid) {
+    return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isReadyMade: !!rmOrder });
+  }
+
+  const providedPhone = String(req.headers['x-order-phone'] || req.query.phone || '');
   if (phonesMatchStrict(providedPhone, targetPhone)) {
     return res.json({ success: true, order: stripPublicOrderCosts(targetOrder), isReadyMade: !!rmOrder });
   }
 
-  // Privacy protection: Unauthenticated guest without valid matching phone is blocked!
+  // Privacy protection: Unauthenticated guest without valid matching token/phone is blocked!
   return res.status(403).json({
     error: 'Access Denied: Authentication or customer phone verification is required to view order details.',
     code: 'UNAUTHORIZED_ACCESS'

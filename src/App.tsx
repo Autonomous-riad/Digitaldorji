@@ -40,12 +40,15 @@ const RefundPolicy = lazyNamed(() => import('./components/legal/RefundPolicy'), 
 const ShippingPolicy = lazyNamed(() => import('./components/legal/ShippingPolicy'), 'ShippingPolicy');
 const AboutPage = lazyNamed(() => import('./components/legal/AboutPage'), 'AboutPage');
 const ContactPage = lazyNamed(() => import('./components/legal/ContactPage'), 'ContactPage');
+const FaqPage = lazyNamed(() => import('./pages/FaqPage'), 'FaqPage');
+const WishlistPage = lazyNamed(() => import('./pages/WishlistPage'), 'WishlistPage');
 
 // Lazy-Loaded Unified Customer Account Portal
 const AccountPage = lazyNamed(() => import('./components/customer/AccountPage'), 'AccountPage');
 
-// Ready-Made Commerce (Provider stays eager for cart count; pages & modals lazy-loaded)
+// Ready-Made Commerce & Wishlist (Providers stay eager for header counts; pages & modals lazy-loaded)
 import { ReadyMadeCartProvider, useReadyMadeCart } from './context/ReadyMadeCartContext';
+import { WishlistProvider } from './context/WishlistContext';
 const CartDrawer = lazyNamed(() => import('./components/readymade/CartDrawer'), 'CartDrawer');
 const CheckoutModal = lazyNamed(() => import('./components/readymade/CheckoutModal'), 'CheckoutModal');
 const ReadyMadeCatalogPage = lazyNamed(() => import('./pages/ReadyMadeCatalogPage'), 'ReadyMadeCatalogPage');
@@ -110,6 +113,14 @@ const StorefrontLoadingFallback = () => (
         <Skeleton key={i} className="h-64 rounded-2xl" />
       ))}
     </div>
+  </div>
+);
+
+const PageLoadingFallback = () => (
+  <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 space-y-5">
+    <Skeleton className="w-64 h-8 rounded-xl" />
+    <Skeleton className="w-full h-24 rounded-2xl" />
+    <Skeleton className="w-full h-44 rounded-2xl" />
   </div>
 );
 
@@ -291,6 +302,24 @@ const AppRouterContent: React.FC = () => {
         description: tr(lang, 'seo.shippingDesc'),
       };
     }
+    if (normalizedPath === '/faq') {
+      return {
+        title: lang === 'bn' ? 'সাধারণ জিজ্ঞাসা (FAQ) | ডিজিটাল দর্জি' : 'FAQ & Help Center | Digital Dorji',
+        description:
+          lang === 'bn'
+            ? 'ডিজিটাল দর্জির কাস্টম টেইলারিং, রেডিমেড সাইজ, ডেলিভারি চার্জ, পেমেন্ট ও এক্সচেঞ্জ নীতিমালা সম্পর্কিত সাধারণ প্রশ্নোত্তর।'
+            : 'Frequently asked questions about Digital Dorji custom tailoring, ready-made sizing, delivery fees, payments, and returns.',
+      };
+    }
+    if (normalizedPath === '/wishlist') {
+      return {
+        title: lang === 'bn' ? 'আমার উইশলিস্ট | ডিজিটাল দর্জি' : 'My Wishlist | Digital Dorji',
+        description:
+          lang === 'bn'
+            ? 'আপনার সংরক্ষিত পছন্দের রেডিমেড পোশাক ও অ্যাক্সেসরিজ।'
+            : 'Your saved ready-made garments and accessories at Digital Dorji.',
+      };
+    }
     return {
       title: tr(lang, 'seo.homeTitle'),
       description: tr(lang, 'seo.homeDesc'),
@@ -308,7 +337,7 @@ const AppRouterContent: React.FC = () => {
       return <Navigate to={target} replace />;
     }
     return (
-      <Suspense fallback={<StorefrontLoadingFallback />}>
+      <Suspense fallback={<PageLoadingFallback />}>
         <SEOHead
           title={tr(lang, 'seo.loginTitle')}
           description={tr(lang, 'seo.loginDesc')}
@@ -325,7 +354,7 @@ const AppRouterContent: React.FC = () => {
       return <Navigate to={target} replace />;
     }
     return (
-      <Suspense fallback={<StorefrontLoadingFallback />}>
+      <Suspense fallback={<PageLoadingFallback />}>
         <SEOHead
           title={tr(lang, 'seo.signupTitle')}
           description={tr(lang, 'seo.signupDesc')}
@@ -481,7 +510,7 @@ const AppRouterContent: React.FC = () => {
   // ==========================================
   if (normalizedPath === '/sandbox/sslcommerz' || normalizedPath === '/payment/sandbox') {
     return (
-      <Suspense fallback={<StorefrontLoadingFallback />}>
+      <Suspense fallback={<PageLoadingFallback />}>
         <SEOHead
           title={tr(lang, 'seo.paymentSandboxTitle')}
           description={tr(lang, 'seo.homeDesc')}
@@ -542,7 +571,7 @@ const AppRouterContent: React.FC = () => {
           />
           <Header />
           <main className="flex-1 w-full pb-20 lg:pb-14">
-            <Suspense fallback={<StorefrontLoadingFallback />}>
+            <Suspense fallback={<PageLoadingFallback />}>
               <AccountPage />
             </Suspense>
           </main>
@@ -559,7 +588,7 @@ const AppRouterContent: React.FC = () => {
           <SEOHead title={tr(lang, 'seo.orderConfirmed')} lang={lang} />
           <Header />
           <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
-            <Suspense fallback={<StorefrontLoadingFallback />}>
+            <Suspense fallback={<PageLoadingFallback />}>
               <OrderPaymentSuccess orderNumber={orderNum} />
             </Suspense>
           </main>
@@ -576,8 +605,23 @@ const AppRouterContent: React.FC = () => {
           <SEOHead title={tr(lang, 'seo.paymentFailed')} lang={lang} />
           <Header />
           <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
-            <Suspense fallback={<StorefrontLoadingFallback />}>
+            <Suspense fallback={<PageLoadingFallback />}>
               <OrderPaymentFailed orderNumber={orderNum} />
+            </Suspense>
+          </main>
+          <MobileBottomNav />
+        </div>
+      );
+    }
+
+    if (normalizedPath === '/wishlist') {
+      return (
+        <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
+          <SEOHead {...seo} lang={lang} />
+          <Header />
+          <main className="flex-1 w-full pb-36 lg:pb-14">
+            <Suspense fallback={<StorefrontLoadingFallback />}>
+              <WishlistPage />
             </Suspense>
           </main>
           <MobileBottomNav />
@@ -595,20 +639,22 @@ const AppRouterContent: React.FC = () => {
       normalizedPath === '/legal/refund' ||
       normalizedPath === '/legal/shipping' ||
       normalizedPath === '/about' ||
-      normalizedPath === '/contact'
+      normalizedPath === '/contact' ||
+      normalizedPath === '/faq'
     ) {
       return (
         <div className="desktop-storefront-shell min-h-screen bg-cream flex flex-col font-sans text-[#1E2530] selection:bg-[#DCE0E6] selection:text-[#1E2530]">
           <SEOHead {...seo} lang={lang} />
           <Header />
           <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 py-6 lg:py-8 pb-36 lg:pb-14">
-            <Suspense fallback={<StorefrontLoadingFallback />}>
+            <Suspense fallback={<PageLoadingFallback />}>
               {(normalizedPath === '/privacy-policy' || normalizedPath === '/legal/privacy') && <PrivacyPolicy />}
               {(normalizedPath === '/terms' || normalizedPath === '/legal/terms') && <TermsOfService />}
               {(normalizedPath === '/refund-policy' || normalizedPath === '/legal/refund') && <RefundPolicy />}
               {(normalizedPath === '/shipping-policy' || normalizedPath === '/legal/shipping') && <ShippingPolicy />}
               {normalizedPath === '/about' && <AboutPage />}
               {normalizedPath === '/contact' && <ContactPage />}
+              {normalizedPath === '/faq' && <FaqPage />}
             </Suspense>
           </main>
           <MobileBottomNav />
@@ -718,7 +764,15 @@ const AppRouterContent: React.FC = () => {
           <div key={effectiveStep} className="animate-stepFadeIn">
             {effectiveStep === 'home' && <HomePage />}
             {effectiveStep !== 'home' && (
-              <Suspense fallback={<StorefrontLoadingFallback />}>
+              <Suspense
+                fallback={
+                  effectiveStep === 'catalog' || effectiveStep === 'fabric_catalog' ? (
+                    <StorefrontLoadingFallback />
+                  ) : (
+                    <PageLoadingFallback />
+                  )
+                }
+              >
                 {effectiveStep === 'catalog' && <GarmentCatalog />}
                 {effectiveStep === 'fabric_catalog' && <FabricCatalog />}
                 {effectiveStep === 'customize' && <CustomizerForm />}
@@ -783,11 +837,13 @@ export default function App() {
         <RouterProvider>
           <TailorProvider>
             <ReadyMadeCartProvider>
-              <NotificationProvider>
-                <Toaster richColors position="top-center" duration={3500} />
-                <RealtimeToastBanner />
-                <AppRouterContent />
-              </NotificationProvider>
+              <WishlistProvider>
+                <NotificationProvider>
+                  <Toaster richColors position="top-center" duration={3500} />
+                  <RealtimeToastBanner />
+                  <AppRouterContent />
+                </NotificationProvider>
+              </WishlistProvider>
             </ReadyMadeCartProvider>
           </TailorProvider>
         </RouterProvider>

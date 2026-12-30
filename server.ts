@@ -8,11 +8,11 @@ import { customerRouter } from './server/routes/customer';
 import { adminRouter } from './server/routes/admin';
 import { ordersRouter } from './server/routes/orders';
 import { schemaRouter } from './server/routes/schema';
-import { paymentRouter } from './server/routes/payment';
+import { paymentRouter, expireStalePendingPayments } from './server/routes/payment';
 import { uploadRouter } from './server/routes/upload';
 import { seoRouter } from './server/routes/seo';
 import { realtimeRouter } from './server/routes/realtime';
-import readyMadeRouter from './server/routes/readyMade';
+import readyMadeRouter, { handleCouponValidation } from './server/routes/readyMade';
 import { productLibrariesRouter } from './server/routes/productLibraries';
 import { mapsRouter } from './server/routes/maps';
 import { contactRouter } from './server/routes/contact';
@@ -131,8 +131,19 @@ async function startServer() {
   app.use('/api/upload', uploadRouter);
   app.use('/api/realtime', realtimeRouter);
   app.use('/api/ready-made', readyMadeRouter);
+  app.get('/api/coupons/validate', handleCouponValidation);
+  app.post('/api/coupons/validate', handleCouponValidation);
   app.use('/api/maps', mapsRouter);
   app.use('/api/contact', contactRouter);
+
+  // Auto-expire stale unpaid gateway orders every 5 minutes (45-min TTL)
+  setInterval(() => {
+    try {
+      expireStalePendingPayments();
+    } catch (err) {
+      console.error('[PaymentExpiry] Sweep error:', err);
+    }
+  }, 5 * 60 * 1000);
 
   // 404 Handler for undefined API routes - MUST return JSON 404, never index.html!
   app.all('/api/*', (req, res) => {

@@ -517,6 +517,17 @@ export const FabricPickupForm: React.FC = () => {
   const handlePickupDateChange = (newDate: string) => {
     updatePickupAddress({ pickupDate: newDate });
     syncSamplePickupAddress({ pickupDate: newDate });
+    if (newDate && newDate < todayISO) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        pickupDate: t(
+          'Pickup date cannot be in the past. Please choose today or a future date.',
+          'অতীতের তারিখ নির্বাচন করা যাবে না। অনুগ্রহ করে আজ বা পরবর্তী কোনো তারিখ বেছে নিন।'
+        ),
+      }));
+    } else if (fieldErrors.pickupDate) {
+      setFieldErrors((prev) => ({ ...prev, pickupDate: '' }));
+    }
   };
 
   const handlePickupSlotChange = (newSlot: 'morning' | 'afternoon' | 'evening') => {
@@ -1822,6 +1833,20 @@ export const FabricPickupForm: React.FC = () => {
       pickupTimeSlot: pickupAddress.pickupSlot || 'morning',
     };
 
+    if (needsPickup && validationData.pickupDate < todayISO) {
+      const pastDateErr = t(
+        'Pickup date cannot be in the past. Please choose today or a future date.',
+        'অতীতের তারিখ নির্বাচন করা যাবে না। অনুগ্রহ করে আজ বা পরবর্তী কোনো তারিখ বেছে নিন।'
+      );
+      setFieldErrors((prev) => ({ ...prev, pickupDate: pastDateErr }));
+      toast.error(pastDateErr);
+      document.getElementById('pickup-delivery-location-section')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+      return false;
+    }
+
     const parseResult = PickupAddressSchema.safeParse(validationData);
     if (!parseResult.success) {
       const errors = formatZodErrors(parseResult.error);
@@ -2219,9 +2244,14 @@ export const FabricPickupForm: React.FC = () => {
                         min={todayISO}
                         value={pickupAddress.pickupDate || tomorrowISO}
                         onChange={(e) => handlePickupDateChange(e.target.value)}
-                        className="w-full pl-7 pr-2 py-1 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                        className={`w-full pl-7 pr-2 py-1 text-xs rounded-lg border bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 ${
+                          fieldErrors.pickupDate ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
+                        }`}
                       />
                     </div>
+                    {fieldErrors.pickupDate && (
+                      <p className="text-[11px] font-medium text-[#991B1B] mt-1">{fieldErrors.pickupDate}</p>
+                    )}
                   </div>
 
                   <div>
@@ -2323,9 +2353,14 @@ export const FabricPickupForm: React.FC = () => {
                     min={todayISO}
                     value={pickupAddress.pickupDate || tomorrowISO}
                     onChange={(e) => handlePickupDateChange(e.target.value)}
-                    className="w-full pl-7 pr-2 py-1 text-xs rounded-lg border border-[#C5CBD4] bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20"
+                    className={`w-full pl-7 pr-2 py-1 text-xs rounded-lg border bg-[#FCFBF8] text-[#1E2530] font-mono tabular-nums leading-tight focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/20 ${
+                      fieldErrors.pickupDate ? 'border-red-500 ring-1 ring-red-500/20' : 'border-[#C5CBD4]'
+                    }`}
                   />
                 </div>
+                {fieldErrors.pickupDate && (
+                  <p className="text-[11px] font-medium text-[#991B1B] mt-1">{fieldErrors.pickupDate}</p>
+                )}
               </div>
 
               <div>

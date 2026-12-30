@@ -295,7 +295,7 @@ export interface DeliverySpeedOption {
   badge?: string;
 }
 
-export type PaymentMethod = 'sslcommerz' | 'bkash' | 'nagad' | 'rocket' | 'cod' | 'pay_after_pickup';
+export type PaymentMethod = 'sslcommerz' | 'bkash' | 'nagad' | 'rocket' | 'manual_mfs' | 'cod' | 'pay_after_pickup';
 
 export type OrderStage = 
   | 'pickup_scheduled'
@@ -330,6 +330,7 @@ export interface TailorOrder {
   isDemo?: boolean;
   isFictionalDemo?: boolean;
   createdAt: string;
+  updatedAt?: string;
   garment: GarmentItem;
   gender: GenderCategory;
   measurementMethod: MeasurementMethod;

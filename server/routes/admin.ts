@@ -3512,6 +3512,10 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
     smsTemplateCancelled: 500,
     smsTemplateAlterationUpdate: 500,
     brandLogoUrl: 600,
+    manualBkashNumber: 30,
+    manualNagadNumber: 30,
+    manualBkashAccountType: 40,
+    manualNagadAccountType: 40,
   };
 
   for (const [field, maxLen] of Object.entries(stringFieldMaxLengths)) {
@@ -3520,6 +3524,17 @@ adminRouter.put('/settings', requirePermission('settings', 'edit'), (req: Authen
         return res.status(400).json({ error: `Invalid value for ${field}: must be text.` });
       }
       updates[field] = updates[field].trim().slice(0, maxLen);
+    }
+  }
+
+  for (const mfsField of ['manualBkashNumber', 'manualNagadNumber'] as const) {
+    if (updates[mfsField]) {
+      const mfsDigits = updates[mfsField].replace(/\D/g, '');
+      if (!/^[+\d\s\-()]+$/.test(updates[mfsField]) || mfsDigits.length < 11 || mfsDigits.length > 14) {
+        return res.status(400).json({
+          error: `Invalid ${mfsField === 'manualBkashNumber' ? 'bKash' : 'Nagad'} number. Use a valid Bangladeshi mobile number (e.g. 017XXXXXXXX) or leave blank to hide.`,
+        });
+      }
     }
   }
 

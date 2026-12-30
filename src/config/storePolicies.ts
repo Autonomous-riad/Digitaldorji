@@ -1,0 +1,94 @@
+/**
+ * SINGLE SOURCE OF TRUTH — Store Policies (Alteration, Exchange, Cancellation, Refunds, Split Delivery)
+ *
+ * All product pages, cart/checkout notices, legal pages (Refund, Shipping, Terms, About),
+ * and FAQ read from these shared helpers so customer-facing copy never contradicts itself.
+ */
+
+import { DeliveryFeeConfig, formatDeliveryMoney } from './deliveryFees';
+
+export interface UnifiedPolicyCopy {
+  /** Custom tailoring 7-day free doorstep alteration */
+  customAlterationShort: string;
+  customAlterationFull: string;
+  /** Ready-made 7-day size exchange if unworn with original tags */
+  readyMadeExchangeShort: string;
+  readyMadeExchangeFull: string;
+  /** Cancellation before cutting / dispatch */
+  cancellationShort: string;
+  cancellationFull: string;
+  /** Prepaid refunds within 3-7 business days */
+  prepaidRefundShort: string;
+  prepaidRefundFull: string;
+  /** Own-fabric 3km local zone: both pickup and delivery FREE */
+  ownFabricLocalZoneShort: string;
+  ownFabricLocalZoneFull: string;
+  /** Split delivery vs combined delivery */
+  splitDeliveryShort: string;
+  splitDeliveryFull: string;
+}
+
+const BN_DIGITS = ['০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯'];
+function toBn(val: number | string): string {
+  return String(val).replace(/\d/g, (d) => BN_DIGITS[Number(d)] ?? d);
+}
+
+export function buildUnifiedStorePolicies(
+  lang: 'en' | 'bn',
+  config: DeliveryFeeConfig,
+  options?: { radiusKm?: number; alterationDays?: number }
+): UnifiedPolicyCopy {
+  const radiusKm = options?.radiusKm ?? 3;
+  const altDays = options?.alterationDays ?? 7;
+  const ctgFeeStr = formatDeliveryMoney(config.chattogramLocalFee, lang);
+  const freeAboveStr =
+    config.freeDeliveryAbove !== null
+      ? formatDeliveryMoney(config.freeDeliveryAbove, lang)
+      : null;
+
+  if (lang === 'bn') {
+    const rBn = toBn(radiusKm);
+    const dBn = toBn(altDays);
+    return {
+      customAlterationShort: `কাস্টম টেইলারিং অর্ডারে ডেলিভারির ${dBn} দিনের মধ্যে ফ্রি ডোরস্টেপ অলটারেশন`,
+      customAlterationFull: `শুধুমাত্র কাস্টম টেইলারিং অর্ডারের (নিজস্ব কাপড় ও শপ ফ্যাব্রিক উভয়ই) ক্ষেত্রে ডেলিভারির ${dBn} দিনের মধ্যে ফিটিং সমন্বয়ের জন্য ফ্রি ডোরস্টেপ পিকআপ ও অলটারেশন সুবিধা প্রযোজ্য। রেডিমেড পোশাক ও অ্যাক্সেসরিজে ফ্রি অলটারেশন প্রযোজ্য নয়।`,
+      readyMadeExchangeShort: `অব্যবহৃত ও মূল ট্যাগ অক্ষত থাকলে ${dBn} দিনের মধ্যে সাইজ এক্সচেঞ্জ`,
+      readyMadeExchangeFull: `রেডিমেড পোশাক ও অ্যাক্সেসরিজ অব্যবহৃত অবস্থায় ও মূল ট্যাগ অক্ষত থাকলে ডেলিভারির ${dBn} দিনের মধ্যে সাইজ পরিবর্তন (এক্সচেঞ্জ) করা যাবে।`,
+      cancellationShort: 'কাটিং (টেইলারিং) বা ডিসপ্যাচ (রেডিমেড) শুরুর আগে সম্পূর্ণ ফ্রি বাতিল',
+      cancellationFull:
+        'কাস্টম টেইলারিংয়ে কাপড় কাটিং শুরু হওয়ার আগে এবং রেডিমেড অর্ডারে ডিসপ্যাচ হওয়ার আগে যেকোনো সময় কোনো চার্জ ছাড়াই অর্ডার বাতিল করা যাবে।',
+      prepaidRefundShort: 'অগ্রিম পেমেন্টের রিফান্ড ৩–৭ কর্মদিবসের মধ্যে',
+      prepaidRefundFull:
+        'বাতিলকৃত অর্ডারে কোনো অগ্রিম অনলাইন পেমেন্ট থাকলে ৩–৭ কর্মদিবসের মধ্যে মূল পেমেন্ট মাধ্যমে (বিকাশ/নগদ/কার্ড) সম্পূর্ণ রিফান্ড করা হবে।',
+      ownFabricLocalZoneShort: `নিজস্ব কাপড়ে সেলাইয়ে লোকাল ${rBn} কি.মি. এলাকায় পিকআপ ও ডেলিভারি উভয়ই ফ্রি (৳০)`,
+      ownFabricLocalZoneFull: `নিজস্ব কাপড়ে কাস্টম টেইলারিং অর্ডারে আমাদের লোকাল ${rBn} কি.মি. সার্ভিস জোনের ভেতরে কাপড় পিকআপ এবং তৈরি পোশাক ডেলিভারি—উভয়ই সম্পূর্ণ ফ্রি (৳০)।`,
+      splitDeliveryShort: freeAboveStr
+        ? `একসাথে ডেলিভারি ${freeAboveStr}+ অর্ডারে ফ্রি; আলাদা (স্প্লিট) ডেলিভারিতে ২য় পার্সেলে ${ctgFeeStr} প্রযোজ্য`
+        : `আলাদা (স্প্লিট) ডেলিভারিতে ২য় পার্সেলে জোন ফি (${ctgFeeStr}) প্রযোজ্য`,
+      splitDeliveryFull: freeAboveStr
+        ? `মিক্সড অর্ডারে (রেডিমেড + টেইলারিং) সব আইটেম একসাথে নিলে ${freeAboveStr} বা তার বেশি অর্ডারে ডেলিভারি সম্পূর্ণ ফ্রি (৳০) এবং এর নিচে নির্ধারিত জোন ফি প্রযোজ্য। আর রেডিমেড পণ্য আগে আলাদা পার্সেলে (স্প্লিট ডেলিভারি) নিলে ২য় পার্সেলের জন্য জোন ফি (+${ctgFeeStr}) যুক্ত হবে।`
+        : `মিক্সড অর্ডারে সব আইটেম একসাথে নিলে একবারই জোন ফি প্রযোজ্য। আলাদা পার্সেলে (স্প্লিট ডেলিভারি) নিলে ২য় পার্সেলের জন্য জোন ফি (+${ctgFeeStr}) যুক্ত হবে।`,
+    };
+  }
+
+  return {
+    customAlterationShort: `Free ${altDays}-day doorstep alteration for custom tailoring orders only`,
+    customAlterationFull: `For custom tailoring orders (both own-fabric and shop-fabric), we provide complimentary doorstep pickup and alteration within ${altDays} days of delivery. Free alteration applies to custom tailoring only and does not cover ready-made garments or accessories.`,
+    readyMadeExchangeShort: `${altDays}-day size exchange if unworn with original tags`,
+    readyMadeExchangeFull: `Ready-made garments and accessories are eligible for a size exchange within ${altDays} days of delivery provided the item is unworn, unwashed, and has all original tags attached.`,
+    cancellationShort: 'Free cancellation before cutting (tailoring) or dispatch (ready-made)',
+    cancellationFull:
+      'Orders can be cancelled free of charge at any time before fabric cutting begins (for custom tailoring) or before dispatch (for ready-made items).',
+    prepaidRefundShort: 'Prepaid refunds processed within 3–7 business days',
+    prepaidRefundFull:
+      'For cancelled orders with an online or manual advance payment, full refunds are processed back to the original payment method within 3–7 business days.',
+    ownFabricLocalZoneShort: `Own-fabric tailoring inside our ${radiusKm}km local zone: FREE pickup & FREE delivery (৳0)`,
+    ownFabricLocalZoneFull: `For own-fabric custom tailoring orders inside our ${radiusKm}km local service zone, both doorstep fabric pickup and finished garment delivery are FREE (৳0).`,
+    splitDeliveryShort: freeAboveStr
+      ? `Combined delivery is FREE over ${freeAboveStr} (or zone fee below); split delivery adds ${ctgFeeStr} for the 2nd parcel`
+      : `Split delivery charges the 2nd parcel at the zone fee (+${ctgFeeStr})`,
+    splitDeliveryFull: freeAboveStr
+      ? `For mixed orders (ready-made + tailoring), combined delivery is FREE (৳0) on orders of ${freeAboveStr} or more (or the standard zone fee below ${freeAboveStr}). Choosing split delivery (ready-made shipped first) charges the second parcel at the zone fee (+${ctgFeeStr} in Chattogram District).`
+      : `For mixed orders (ready-made + tailoring), combined delivery charges a single zone fee. Choosing split delivery charges the second parcel at the zone fee (+${ctgFeeStr} in Chattogram District).`,
+  };
+}

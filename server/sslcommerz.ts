@@ -381,7 +381,9 @@ export class SSLCommerzService {
     status: 'SUCCESS' | 'FAILED';
     GatewayPageURL?: string;
     sessionkey?: string;
+    errorCode?: string;
     failedreason?: string;
+    failedreasonBn?: string;
     raw?: any;
     isSimulated?: boolean;
   }> {
@@ -444,9 +446,14 @@ export class SSLCommerzService {
       });
 
       if (!result.json) {
+        console.error('[SSLCommerz] Session init network/parse error:', result.error);
         return {
           status: 'FAILED',
-          failedreason: result.error || 'SSLCommerz session initialization failed.',
+          errorCode: 'GATEWAY_UNAVAILABLE',
+          failedreason:
+            'Online payment gateway is temporarily unavailable. Please try again, use manual bKash/Nagad advance, Cash on Delivery (where eligible), or contact our helpline.',
+          failedreasonBn:
+            'অনলাইন পেমেন্ট গেটওয়ে এই মুহূর্তে অনুপলব্ধ। অনুগ্রহ করে আবার চেষ্টা করুন, ম্যানুয়াল বিকাশ/নগদ অগ্রিম ব্যবহার করুন, ক্যাশ অন ডেলিভারি বেছে নিন অথবা আমাদের হেল্পলাইনে যোগাযোগ করুন।',
           isSimulated: false,
         };
       }
@@ -461,19 +468,27 @@ export class SSLCommerzService {
           isSimulated: false,
         };
       }
+      console.error('[SSLCommerz] Session init failed:', json?.failedreason || 'Unknown gateway error');
       return {
         status: 'FAILED',
-        failedreason: json?.failedreason || 'SSLCommerz session initialization failed.',
-        raw: json,
+        errorCode: 'GATEWAY_UNAVAILABLE',
+        failedreason:
+          'Unable to start online payment right now. Please try again, choose manual bKash/Nagad advance, Cash on Delivery (where eligible), or contact our helpline.',
+        failedreasonBn:
+          'এই মুহূর্তে অনলাইন পেমেন্ট শুরু করা যাচ্ছে না। অনুগ্রহ করে আবার চেষ্টা করুন, ম্যানুয়াল বিকাশ/নগদ অগ্রিম বেছে নিন, ক্যাশ অন ডেলিভারি ব্যবহার করুন অথবা আমাদের হেল্পলাইনে যোগাযোগ করুন।',
         isSimulated: false,
       };
     }
 
     if (!this.isSimulatedSandboxAllowed()) {
+      console.error('[SSLCommerz] Online payment gateway credentials are not configured in production.');
       return {
         status: 'FAILED',
+        errorCode: 'GATEWAY_UNAVAILABLE',
         failedreason:
-          'Online payment gateway (SSLCommerz) is not configured in production. Please configure SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASSWD.',
+          'Online payment is temporarily unavailable. Please try again later, pay via manual bKash/Nagad advance, select Cash on Delivery (where eligible), or contact our helpline.',
+        failedreasonBn:
+          'অনলাইন পেমেন্ট এই মুহূর্তে অনুপলব্ধ। অনুগ্রহ করে পরে আবার চেষ্টা করুন, ম্যানুয়াল বিকাশ/নগদ অগ্রিম ব্যবহার করুন, ক্যাশ অন ডেলিভারি নির্বাচন করুন অথবা আমাদের হেল্পলাইনে যোগাযোগ করুন।',
         isSimulated: false,
       };
     }
@@ -487,7 +502,7 @@ export class SSLCommerzService {
       createdAt: Date.now(),
     });
 
-    const simulatedUrl = `/sandbox/sslcommerz?tran_id=${encodeURIComponent(params.tran_id)}&amount=${encodeURIComponent(String(params.total_amount))}&order_number=${encodeURIComponent(params.value_a || '')}&order_id=${encodeURIComponent(params.value_b || '')}&advance_type=${encodeURIComponent(params.value_c || 'full')}&customer_name=${encodeURIComponent(params.cus_name)}&phone=${encodeURIComponent(params.cus_phone)}`;
+    const simulatedUrl = `/sandbox/sslcommerz?tran_id=${encodeURIComponent(params.tran_id)}&amount=${encodeURIComponent(String(params.total_amount))}&order_number=${encodeURIComponent(params.value_a || '')}&order_id=${encodeURIComponent(params.value_b || '')}&advance_type=${encodeURIComponent(params.value_c || 'full')}&customer_name=${encodeURIComponent(params.cus_name)}`;
     return {
       status: 'SUCCESS',
       GatewayPageURL: simulatedUrl,

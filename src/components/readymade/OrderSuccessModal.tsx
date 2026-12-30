@@ -26,6 +26,12 @@ import {
   resolveEstimatedDeliveryDays
 } from '../../utils/geoDistance';
 import { resolveShopContact } from '../../config/contactInfo';
+import {
+  buildTrackingUrl,
+  formatEstimatedCalendarDateRange,
+  resolveDeliveryDayWindow,
+  storePendingTrackContext,
+} from '../../utils/trackingNavigation';
 
 interface OrderSuccessModalProps {
   order: ReadyMadeOrder | null;
@@ -158,9 +164,12 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   const formatPaymentStatus = (status?: string, method?: string) => {
     switch (status) {
       case 'paid':
+      case 'cod_collected':
         return t('Paid', 'পরিশোধিত');
       case 'advance_paid':
         return t('Advance Paid', 'অ্যাডভান্স পরিশোধিত');
+      case 'advance_verification_pending':
+        return t('Advance Verification Pending', 'অগ্রিম যাচাই বাকি');
       case 'failed':
         return t('Payment Failed', 'পেমেন্ট ব্যর্থ');
       case 'refunded':
@@ -172,6 +181,24 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
           : t('Payment Pending', 'পেমেন্ট অপেক্ষমাণ');
     }
   };
+
+  const orderStatusDisplay =
+    order.payment_status === 'advance_verification_pending'
+      ? t('Advance Verification Pending', 'অগ্রিম যাচাই বাকি')
+      : String(order.order_status || '').toLowerCase() === 'cancelled'
+      ? t('Cancelled', 'বাতিল')
+      : t('Confirmed & Preparing', 'নিশ্চিত ও প্রস্তুতি চলছে');
+
+  const dayWindow = resolveDeliveryDayWindow({
+    district: order.district,
+    isReadyMadeOnly: !hasTailored,
+  });
+  const estimatedCalendarDate = formatEstimatedCalendarDateRange({
+    baseDate: order.created_at,
+    minDays: dayWindow.minDays,
+    maxDays: dayWindow.maxDays,
+    lang,
+  });
 
   const formatPrice = (amount: number) => formatBDT(amount, { useBanglaNumerals: lang === 'bn' });
 
@@ -254,6 +281,10 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                 </p>
                 <p className="text-[#1E2530] font-mono tabular-nums">{order.customer_phone}</p>
                 <p className="mt-1">
+                  <span>{t('Order Status:', 'অর্ডার স্ট্যাটাস:')}</span>{' '}
+                  <strong className="text-[#1E2530]">{orderStatusDisplay}</strong>
+                </p>
+                <p>
                   <span>{t('Payment:', 'পেমেন্ট:')}</span>{' '}
                   <strong className="text-[#1E2530]">{formatPaymentMethod(order.payment_method)}</strong> ·{' '}
                   <span className="font-medium text-[#2C3A52]">
@@ -261,9 +292,9 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                   </span>
                 </p>
                 <p>
-                  <span>{t('Delivery:', 'ডেলিভারি:')}</span>{' '}
+                  <span>{t('Est. Delivery Date:', 'সম্ভাব্য ডেলিভারি তারিখ:')}</span>{' '}
                   <span className="font-semibold text-[#2C3A52]">
-                    {t('Estimated', 'সম্ভাব্য')} · {t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)}
+                    {estimatedCalendarDate} ({t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)})
                   </span>
                 </p>
                 {isMixed && order.delivery_preference === 'split' && (
@@ -280,6 +311,15 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
                 )}
               </div>
             </div>
+
+            {order.notes && order.notes.trim() && (
+              <div className="p-3.5 rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] space-y-1">
+                <p className="font-bold text-[#1E2530]">
+                  {t('Order Note / Instructions', 'অর্ডার নোট / নির্দেশনা')}
+                </p>
+                <p className="text-[#434C5E] whitespace-pre-line leading-relaxed">{order.notes.trim()}</p>
+              </div>
+            )}
 
             {/* Pickup Schedule Summary (if present) */}
             {order.pickup_schedule && (
@@ -470,12 +510,14 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
               <button
                 type="button"
                 onClick={() => {
+                  const trackToken = (order as any).trackToken || undefined;
+                  storePendingTrackContext({
+                    orderId: order.order_number,
+                    phone: order.customer_phone,
+                    trackToken,
+                  });
                   onClose();
-                  navigate(
-                    `/track-orders?orderId=${encodeURIComponent(order.order_number)}&phone=${encodeURIComponent(
-                      order.customer_phone
-                    )}`
-                  );
+                  navigate(buildTrackingUrl(order.order_number, trackToken));
                 }}
                 className="min-h-[44px] flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#2C3A52] hover:bg-[#1F2A3D] text-[#FCFBF8] rounded-xl text-sm font-bold transition-colors shadow-2xs cursor-pointer"
               >

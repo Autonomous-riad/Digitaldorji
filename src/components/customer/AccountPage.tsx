@@ -23,6 +23,7 @@ import { NumericInput } from '../common/NumericInput';
 import { CancelOrderModal } from '../common/CancelOrderModal';
 import { RequestAlterationModal } from '../common/RequestAlterationModal';
 import { resolveShopContact } from '../../config/contactInfo';
+import { buildTrackingUrl, storePendingTrackContext } from '../../utils/trackingNavigation';
 import { toast } from 'sonner';
 import { 
   User, 
@@ -1005,12 +1006,13 @@ export const AccountPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => {
-                              const phoneQuery = ord.customerPhone || ord.pickupAddress?.phone || user?.phone || '';
-                              navigate(
-                                `/track-orders?orderId=${encodeURIComponent(ord.orderNumber)}${
-                                  phoneQuery ? `&phone=${encodeURIComponent(phoneQuery)}` : ''
-                                }`
-                              );
+                              const phoneVal = ord.customerPhone || ord.pickupAddress?.phone || user?.phone || '';
+                              storePendingTrackContext({
+                                orderId: ord.orderNumber,
+                                phone: phoneVal || undefined,
+                                trackToken: (ord as any).trackToken || undefined,
+                              });
+                              navigate(buildTrackingUrl(ord.orderNumber, (ord as any).trackToken));
                             }}
                             className="text-xs font-bold text-[#2C3A52] hover:underline flex items-center gap-1 cursor-pointer whitespace-nowrap"
                           >

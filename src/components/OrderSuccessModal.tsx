@@ -4,6 +4,12 @@ import { useAuth } from '../context/AuthContext';
 import { lazyNamed } from '../utils/lazyWithRetry';
 import { saveRecentGuestOrder } from '../utils/guestOrders';
 import { resolveShopContact } from '../config/contactInfo';
+import { ordersApi } from '../services/api';
+import {
+  formatEstimatedCalendarDateRange,
+  resolveDeliveryDayWindow,
+  storePendingTrackContext,
+} from '../utils/trackingNavigation';
 import { 
   CheckCircle, 
   Truck, 
@@ -61,22 +67,36 @@ export const OrderSuccessModal: React.FC = () => {
       setLoadedOrder(localMatch);
     }
 
-    const phoneParam = params.get('phone') || localMatch?.customerPhone || localMatch?.pickupAddress?.phone || '';
-    const querySuffix = phoneParam ? `?phone=${encodeURIComponent(phoneParam)}` : '';
+    const trackTokenParam = params.get('track_token') || (localMatch as any)?.trackToken || '';
+    const phoneParam = localMatch?.customerPhone || localMatch?.pickupAddress?.phone || '';
 
-    fetch(`/api/orders/${encodeURIComponent(orderNum)}${querySuffix}`)
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.order) {
-          setLoadedOrder(data.order);
-        }
-      })
-      .catch(err => {
-        console.warn('Failed to load order for confirmation view:', err);
-      })
-      .finally(() => {
-        setIsLoadingOrder(false);
-      });
+    if (typeof window !== 'undefined' && window.location.search.includes('phone=')) {
+      const cleaned = new URLSearchParams(window.location.search);
+      cleaned.delete('phone');
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${cleaned.toString() ? `?${cleaned.toString()}` : ''}`
+      );
+    }
+
+    if (trackTokenParam || phoneParam) {
+      ordersApi
+        .trackOrder(orderNum, phoneParam || undefined, trackTokenParam || undefined)
+        .then((data) => {
+          if (data?.order) {
+            setLoadedOrder(data.order);
+          }
+        })
+        .catch((err) => {
+          console.warn('Failed to load order for confirmation view:', err);
+        })
+        .finally(() => {
+          setIsLoadingOrder(false);
+        });
+    } else {
+      setIsLoadingOrder(false);
+    }
   }, [latestCreatedOrder, orders]);
 
   const activeOrder = latestCreatedOrder || loadedOrder;
@@ -124,6 +144,19 @@ export const OrderSuccessModal: React.FC = () => {
   }
 
   const handleGoToTracking = () => {
+    const orderNum = activeOrder.orderNumber || activeOrder.order_number;
+    const phoneVal =
+      activeOrder.pickupAddress?.phone ||
+      activeOrder.customerPhone ||
+      activeOrder.customer_phone ||
+      '';
+    if (orderNum) {
+      storePendingTrackContext({
+        orderId: orderNum,
+        phone: phoneVal || undefined,
+        trackToken: activeOrder.trackToken || undefined,
+      });
+    }
     setActiveTrackingId(activeOrder.id);
     setActiveStep('track_orders');
   };
@@ -131,6 +164,27 @@ export const OrderSuccessModal: React.FC = () => {
   const handlePrintSlip = () => {
     window.print();
   };
+
+  const deliveryWindow = resolveDeliveryDayWindow({
+    division: activeOrder.deliveryAddress?.division || activeOrder.pickupAddress?.division,
+    district: activeOrder.deliveryAddress?.district || activeOrder.pickupAddress?.district || activeOrder.district,
+    serviceTier: activeOrder.serviceTier,
+    isReadyMadeOnly: false,
+  });
+  const estimatedCalendarDate = formatEstimatedCalendarDateRange({
+    baseDate: activeOrder.createdAt || activeOrder.created_at,
+    explicitDate: activeOrder.estimatedDeliveryDate,
+    minDays: deliveryWindow.minDays,
+    maxDays: deliveryWindow.maxDays,
+    lang,
+  });
+  const explicitOrderStatus =
+    activeOrder.paymentStatus === 'advance_verification_pending'
+      ? t('Advance Verification Pending', 'অগ্রিম যাচাই বাকি')
+      : activeOrder.currentStage === 'order_placed'
+      ? t('Order Confirmed', 'অর্ডার নিশ্চিত')
+      : t('Confirmed & Scheduled', 'নিশ্চিত ও নির্ধারিত');
+  const orderNoteText = String(activeOrder.tailorNotes || activeOrder.notes || '').trim();
 
   return (
     <div className="max-w-3xl mx-auto space-y-6 pb-12 animate-modalPop">
@@ -142,7 +196,7 @@ export const OrderSuccessModal: React.FC = () => {
 
         <div>
           <span className="text-xs font-bold text-[#E8ECF2] bg-[#1E2530]/60 px-3.5 py-1 rounded-full border border-[#9BA3B0]/50 uppercase tracking-wider">
-            {t('Digital Dorji Atelier Order Confirmed', 'ডিজিটাল দর্জি আটেলিয়ার অর্ডার নিশ্চিত হয়েছে')}
+            {explicitOrderStatus}
           </span>
           <h2 className="text-xl sm:text-2xl font-bold text-[#FCFBF8] mt-2 font-serif-title">
             {t('Your Tailoring Order is Scheduled!', 'আপনার সেলাই অর্ডারের শিডিউল সম্পন্ন!')}
@@ -165,11 +219,14 @@ export const OrderSuccessModal: React.FC = () => {
           </div>
           <div className="hidden sm:block w-px h-8 bg-[#9BA3B0]/40"></div>
           <div>
-            <span className="text-xs text-[#C5CBD4] block">{t('Estimated Ready & Delivery:', 'সম্ভাব্য হোম ডেলিভারি:')}</span>
+            <span className="text-xs text-[#C5CBD4] block">{t('Order Status:', 'অর্ডার স্ট্যাটাস:')}</span>
+            <span className="text-sm font-bold text-[#FCFBF8]">{explicitOrderStatus}</span>
+          </div>
+          <div className="hidden sm:block w-px h-8 bg-[#9BA3B0]/40"></div>
+          <div>
+            <span className="text-xs text-[#C5CBD4] block">{t('Estimated Delivery Date:', 'সম্ভাব্য ডেলিভারি তারিখ:')}</span>
             <span className="text-sm font-bold text-[#FCFBF8]">
-              {activeOrder.estimatedDeliveryDate 
-                ? new Date(activeOrder.estimatedDeliveryDate).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
-                : '3-5 Business Days'}
+              {estimatedCalendarDate}
             </span>
           </div>
         </div>
@@ -249,6 +306,15 @@ export const OrderSuccessModal: React.FC = () => {
             </div>
           </div>
         </div>
+
+        {orderNoteText && (
+          <div className="p-4 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-xs space-y-1">
+            <h4 className="font-bold text-[#1E2530]">
+              {t('Order Note / Tailor Instructions', 'অর্ডার নোট / দর্জির নির্দেশনা')}
+            </h4>
+            <p className="text-[#434C5E] whitespace-pre-line leading-relaxed">{orderNoteText}</p>
+          </div>
+        )}
 
         {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#DCE0E6]">

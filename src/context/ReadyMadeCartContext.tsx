@@ -108,7 +108,7 @@ const CART_STORAGE_KEY = 'digital_dorji_ready_made_cart';
 const COUPON_STORAGE_KEY = 'digital_dorji_ready_made_coupon';
 
 export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { shopSettings, fabrics } = useTailor();
+  const { shopSettings, fabrics, lang } = useTailor();
   const [cart, setCart] = useState<ReadyMadeCartItem[]>(() => {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
@@ -149,6 +149,28 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
       console.error('Failed to save coupon to localStorage', e);
     }
   }, [appliedCoupon]);
+
+  // Cross-tab cart & coupon synchronization so header badges update live across tabs
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === CART_STORAGE_KEY) {
+        try {
+          setCart(e.newValue ? JSON.parse(e.newValue) : []);
+        } catch {
+          setCart([]);
+        }
+      } else if (e.key === COUPON_STORAGE_KEY) {
+        try {
+          setAppliedCoupon(e.newValue ? JSON.parse(e.newValue) : null);
+        } catch {
+          setAppliedCoupon(null);
+        }
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    return () => window.removeEventListener('storage', handleStorageSync);
+  }, []);
 
   const cartCount = useMemo(
     () => cart.reduce((total, item) => total + item.quantity, 0),
@@ -636,13 +658,26 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const applyCoupon = async (code: string): Promise<boolean> => {
     setCouponError(null);
+    const trimmed = code.trim().toUpperCase();
+    if (!trimmed) {
+      setCouponError(lang === 'bn' ? 'অনুগ্রহ করে একটি কুপন কোড লিখুন।' : 'Please enter a coupon code.');
+      return false;
+    }
     try {
       const currentTotal = subtotal + customizationSubtotal;
-      const res = await fetch(`/api/ready-made/coupons/validate?code=${encodeURIComponent(code)}&amount=${currentTotal}`);
+      const res = await fetch('/api/ready-made/coupons/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: trimmed, amount: currentTotal, subtotal: currentTotal }),
+      });
       const data = await res.json();
 
-      if (!res.ok || !data.success) {
-        setCouponError(data.message || 'Invalid coupon code');
+      if (!res.ok || !data.success || !data.data) {
+        const errMsg =
+          (lang === 'bn' ? data.messageBn : data.message) ||
+          data.message ||
+          (lang === 'bn' ? 'কুপন কোডটি সঠিক নয়।' : 'Invalid coupon code.');
+        setCouponError(errMsg);
         return false;
       }
 
@@ -654,11 +689,15 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
         min_order_amount: Number(data.data.min_order_amount) || 0,
         max_discount: typeof data.data.max_discount === 'number' ? data.data.max_discount : undefined,
         active: true,
-        expires_at: ''
+        expires_at: data.data.expires_at || ''
       });
       return true;
     } catch {
-      setCouponError('Failed to validate coupon');
+      setCouponError(
+        lang === 'bn'
+          ? 'এই মুহূর্তে কুপন যাচাই করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
+          : 'Could not validate coupon right now. Please try again.'
+      );
       return false;
     }
   };

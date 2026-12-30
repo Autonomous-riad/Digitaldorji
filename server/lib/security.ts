@@ -243,3 +243,115 @@ export function securityHeadersMiddleware(_req: Request, res: Response, next: Ne
   }
   next();
 }
+
+// ==========================================
+// 4. HMAC-SIGNED ORDER TRACKING TOKENS
+// Replaces raw phone numbers in tracking & redirect URLs
+// ==========================================
+const TRACK_TOKEN_SECRET =
+  process.env.ORDER_TRACK_SECRET ||
+  process.env.JWT_SECRET ||
+  'digital_dorji_track_token_hmac_v1_secret_2026';
+
+export function signOrderTrackToken(
+  orderNumber: string,
+  phone: string,
+  ttlSeconds: number = 60 * 60 * 24 * 14
+): string {
+  const normOrder = String(orderNumber || '').trim().toUpperCase();
+  const normPhone = normalizePhoneDigits(phone);
+  if (!normOrder || normPhone.length < 10) return '';
+  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  const payload = Buffer.from(
+    JSON.stringify({ o: normOrder, p: normPhone, e: exp }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', TRACK_TOKEN_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyOrderTrackToken(
+  token: string,
+  expectedOrderNumber?: string,
+  expectedPhone?: string
+): { valid: boolean; orderNumber?: string; phone?: string } {
+  if (!token || typeof token !== 'string') return { valid: false };
+  const parts = token.trim().split('.');
+  if (parts.length !== 2) return { valid: false };
+  const [payload, sig] = parts;
+  if (!payload || !sig) return { valid: false };
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', TRACK_TOKEN_SECRET)
+      .update(payload)
+      .digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expectedSig);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return { valid: false };
+    }
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed !== 'object') return { valid: false };
+    if (typeof parsed.e !== 'number' || parsed.e < Math.floor(Date.now() / 1000)) {
+      return { valid: false };
+    }
+    const orderNum = String(parsed.o || '').trim().toUpperCase();
+    const phone = normalizePhoneDigits(parsed.p);
+    if (!orderNum || phone.length < 10) return { valid: false };
+    if (expectedOrderNumber && orderNum !== String(expectedOrderNumber).trim().toUpperCase()) {
+      return { valid: false };
+    }
+    if (expectedPhone && !phonesMatchStrict(phone, expectedPhone)) {
+      return { valid: false };
+    }
+    return { valid: true, orderNumber: orderNum, phone };
+  } catch {
+    return { valid: false };
+  }
+}
+
+// ==========================================
+// 5. PICKUP DATE VALIDATION (BANGLADESH TIMEZONE)
+// ==========================================
+export function getBangladeshTodayIso(): string {
+  // Asia/Dhaka is UTC+6 year-round (no DST)
+  const nowUtcMs = Date.now();
+  const dhakaMs = nowUtcMs + 6 * 60 * 60 * 1000;
+  const d = new Date(dhakaMs);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function validatePickupDateNotPast(rawDate?: string | null): {
+  valid: boolean;
+  todayIso: string;
+  errorEn?: string;
+  errorBn?: string;
+} {
+  const todayIso = getBangladeshTodayIso();
+  const str = String(rawDate || '').trim();
+  if (!str) return { valid: true, todayIso };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return {
+      valid: false,
+      todayIso,
+      errorEn: 'Please choose a valid pickup date.',
+      errorBn: 'অনুগ্রহ করে একটি সঠিক পিকআপের তারিখ নির্বাচন করুন।',
+    };
+  }
+  if (str < todayIso) {
+    return {
+      valid: false,
+      todayIso,
+      errorEn: `Pickup date (${str}) cannot be in the past. Please choose today (${todayIso}) or a future date.`,
+      errorBn: `অতীতের তারিখ (${str}) পিকআপের জন্য নির্বাচন করা যাবে না। অনুগ্রহ করে আজ (${todayIso}) বা পরবর্তী কোনো তারিখ বেছে নিন।`,
+    };
+  }
+  return { valid: true, todayIso };
+}
+

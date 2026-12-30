@@ -119,6 +119,15 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
     nextStatus?: string;
   } | null>(null);
 
+  // Manual bKash / Nagad Advance Verification Queue
+  const [manualQueue, setManualQueue] = useState<any[]>([]);
+  const [manualQueueActionTarget, setManualQueueActionTarget] = useState<{
+    mode: 'verify' | 'reject';
+    entry: any;
+  } | null>(null);
+  const [manualRejectReason, setManualRejectReason] = useState('');
+  const [processingManualQueue, setProcessingManualQueue] = useState(false);
+
   const normalizePayment = (p: any): PaymentItem => {
     const amount = Math.max(0, Number(p.amount) || 0);
     const status = String(p.paymentStatus || p.status || 'pending').toLowerCase();
@@ -176,6 +185,7 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
     const s = String(item.status || 'pending').toLowerCase();
     if (isVerifiedStatus(s)) return t('Verified', 'অনুমোদিত');
     if (s === 'refunded') return t('Refunded', 'রিফান্ড');
+    if (s === 'advance_verification_pending') return t('Advance Verification Pending', 'অগ্রিম যাচাই বাকি');
     if (item.advancePaid > 0 && item.balanceDue > 0) return t('Partial / Advance', 'আংশিক / অগ্রিম');
     if (s === 'cod_pending') return t('COD Due', 'সিওডি বকেয়া');
     return t('Pending', 'অপেক্ষমাণ');
@@ -204,8 +214,12 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await adminApi.getPayments();
+      const [res, queueRes] = await Promise.all([
+        adminApi.getPayments(),
+        paymentApi.getManualAdvanceQueue().catch(() => ({ queue: [], count: 0, pendingCount: 0 })),
+      ]);
       setPayments((res.payments || []).map(normalizePayment));
+      setManualQueue(queueRes.queue || []);
     } catch (err: any) {
       setErrorMsg(err.message || t('Failed to load payments', 'পেমেন্ট তালিকা লোড করা যায়নি'));
     } finally {
@@ -570,6 +584,184 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
             {t('Retry', 'আবার চেষ্টা করুন')}
           </button>
         </div>
+      )}
+
+      {/* Manual bKash / Nagad Advance Verification Queue */}
+      {manualQueue.filter((q) => q.manualPaymentProof?.status === 'pending_verification').length > 0 && (
+        <section className="rounded-2xl border border-amber-300 bg-[#FFFDF7] p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <h3 className="text-sm font-bold text-[#1E293B]">
+                {t('Manual bKash / Nagad Advance Verification Queue', 'ম্যানুয়াল বিকাশ / নগদ অগ্রিম যাচাই তালিকা')}
+              </h3>
+              <p className="text-xs text-[#475569]">
+                {t(
+                  'Verify received TrxID in your bKash/Nagad statement before approving. Every verification or rejection is written to the audit log.',
+                  'অনুমোদনের আগে আপনার বিকাশ/নগদ স্টেটমেন্টে TrxID মিলিয়ে নিন। প্রতিটি যাচাই বা বাতিল অডিট লগে সংরক্ষিত হয়।'
+                )}
+              </p>
+            </div>
+            <span className="text-xs font-mono tabular-nums font-bold text-amber-800">
+              {fmtNum(manualQueue.filter((q) => q.manualPaymentProof?.status === 'pending_verification').length)}{' '}
+              {t('awaiting review', 'টি যাচাই বাকি')}
+            </span>
+          </div>
+
+          <div className="space-y-2.5">
+            {manualQueue
+              .filter((q) => q.manualPaymentProof?.status === 'pending_verification')
+              .map((entry) => (
+                <div
+                  key={entry.orderId}
+                  className="rounded-xl border border-[#DCE0E6] bg-white p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1 min-w-0 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold text-[#0F172A]">#{entry.orderNumber}</span>
+                      <span className="font-semibold uppercase text-[#2C3A52]">
+                        {entry.manualPaymentProof?.provider}
+                      </span>
+                      <span className="font-mono tabular-nums font-bold text-emerald-700">
+                        {fmtMoney(entry.expectedAmount)}
+                      </span>
+                      <span className="text-[#475569]">
+                        ({entry.advanceType === 'advance' ? t('Advance', 'অগ্রিম') : t('Full', 'সম্পূর্ণ')})
+                      </span>
+                    </div>
+                    <p className="text-[#334155]">
+                      <strong>TrxID:</strong>{' '}
+                      <span className="font-mono font-bold text-[#0F172A]">{entry.manualPaymentProof?.trxId}</span>
+                      {' · '}
+                      <strong>{t('Sender:', 'প্রেরক:')}</strong>{' '}
+                      <span className="font-mono tabular-nums">{entry.manualPaymentProof?.senderPhone}</span>
+                      {' · '}
+                      <span>{entry.customerName}</span>
+                    </p>
+                  </div>
+
+                  {canVerifyPayment && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setManualQueueActionTarget({ mode: 'verify', entry })}
+                        className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+                      >
+                        {t('Verify & Confirm', 'যাচাই ও নিশ্চিত করুন')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualRejectReason('');
+                          setManualQueueActionTarget({ mode: 'reject', entry });
+                        }}
+                        className="min-h-[38px] px-3 py-1.5 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-800 text-xs font-bold cursor-pointer"
+                      >
+                        {t('Reject', 'প্রত্যাখ্যান')}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
+
+      {/* Manual Advance Verify / Reject Confirmation Modal */}
+      {manualQueueActionTarget && (
+        <ModalShell
+          onClose={() => !processingManualQueue && setManualQueueActionTarget(null)}
+          title={
+            manualQueueActionTarget.mode === 'verify'
+              ? t('Confirm Manual Advance Verification', 'অগ্রিম পেমেন্ট যাচাই নিশ্চিত করুন')
+              : t('Reject Manual Payment Proof', 'পেমেন্ট তথ্য প্রত্যাখ্যান করুন')
+          }
+          maxWidthClass="max-w-md"
+        >
+          <div className="space-y-4 text-sm text-[#334155]">
+            <div className="rounded-xl bg-[#F6F4EF] border border-[#DCE0E6] p-3 text-xs space-y-1">
+              <p>
+                <strong>{t('Order:', 'অর্ডার:')}</strong>{' '}
+                <span className="font-mono font-bold">#{manualQueueActionTarget.entry.orderNumber}</span>
+              </p>
+              <p>
+                <strong>{t('Amount:', 'পরিমাণ:')}</strong>{' '}
+                <span className="font-mono font-bold tabular-nums">
+                  {fmtMoney(manualQueueActionTarget.entry.expectedAmount)}
+                </span>
+              </p>
+              <p>
+                <strong>TrxID:</strong>{' '}
+                <span className="font-mono font-bold">{manualQueueActionTarget.entry.manualPaymentProof?.trxId}</span>
+              </p>
+            </div>
+
+            {manualQueueActionTarget.mode === 'reject' && (
+              <div>
+                <label className="block text-xs font-bold text-[#1E293B] mb-1">
+                  {t('Rejection Reason *', 'প্রত্যাখ্যানের কারণ *')}
+                </label>
+                <textarea
+                  rows={2}
+                  value={manualRejectReason}
+                  onChange={(e) => setManualRejectReason(e.target.value)}
+                  placeholder={t('e.g. TrxID not found in bKash statement', 'যেমন: বিকাশ স্টেটমেন্টে TrxID পাওয়া যায়নি')}
+                  className="w-full px-3 py-2 rounded-xl border border-[#CBD5E1] text-xs"
+                />
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={processingManualQueue}
+                onClick={() => setManualQueueActionTarget(null)}
+                className="min-h-[40px] px-4 rounded-xl border border-[#CBD5E1] text-xs font-semibold cursor-pointer"
+              >
+                {t('Cancel', 'বাতিল')}
+              </button>
+              <button
+                type="button"
+                disabled={processingManualQueue}
+                onClick={async () => {
+                  const target = manualQueueActionTarget;
+                  if (target.mode === 'reject' && manualRejectReason.trim().length < 3) {
+                    toast.error(t('Please enter a brief rejection reason.', 'প্রত্যাখ্যানের কারণ লিখুন।'));
+                    return;
+                  }
+                  setProcessingManualQueue(true);
+                  try {
+                    if (target.mode === 'verify') {
+                      const res = await paymentApi.verifyManualAdvance(target.entry.orderId);
+                      toast.success(isBn ? res.messageBn : res.message);
+                    } else {
+                      const res = await paymentApi.rejectManualAdvance(target.entry.orderId, manualRejectReason.trim());
+                      toast.success(isBn ? res.messageBn : res.message);
+                    }
+                    setManualQueueActionTarget(null);
+                    await fetchPayments();
+                    onPaymentUpdated?.();
+                    window.dispatchEvent(new Event(ADMIN_COUNTS_CHANGED_EVENT));
+                  } catch (err: any) {
+                    toast.error(err?.message || t('Action failed.', 'কাজটি সম্পন্ন করা যায়নি।'));
+                  } finally {
+                    setProcessingManualQueue(false);
+                  }
+                }}
+                className={`min-h-[40px] px-4 rounded-xl text-white text-xs font-bold cursor-pointer disabled:opacity-55 ${
+                  manualQueueActionTarget.mode === 'verify'
+                    ? 'bg-emerald-700 hover:bg-emerald-800'
+                    : 'bg-rose-700 hover:bg-rose-800'
+                }`}
+              >
+                {processingManualQueue
+                  ? t('Processing...', 'অপেক্ষা করুন...')
+                  : manualQueueActionTarget.mode === 'verify'
+                  ? t('Confirm Verification', 'যাচাই নিশ্চিত করুন')
+                  : t('Confirm Rejection', 'প্রত্যাখ্যান নিশ্চিত করুন')}
+              </button>
+            </div>
+          </div>
+        </ModalShell>
       )}
 
       {/* 3 Clickable Financial Summary Cards */}

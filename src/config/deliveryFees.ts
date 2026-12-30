@@ -193,6 +193,8 @@ export interface DeliveryChargeInput {
   subtotal: number;
   orderType?: DeliveryOrderType;
   needsTailoringPickup?: boolean;
+  /** True when the address is inside the workshop's configured 3km local service zone */
+  isInsideLocalZone?: boolean;
   settings?: DeliveryFeeSettingsOverrides | null;
 }
 
@@ -203,7 +205,7 @@ export interface DeliveryChargeResult {
   isOutsideDhakaChattogram: boolean;
   /** Base tier delivery fee before free-delivery threshold */
   baseDeliveryFee: number;
-  /** Delivery charge after free-delivery threshold */
+  /** Delivery charge after free-delivery threshold / local own-fabric waiver */
   deliveryFee: number;
   /** Tailoring doorstep pickup fee (0 unless order requires doorstep fabric/sample pickup) */
   pickupFee: number;
@@ -213,6 +215,8 @@ export interface DeliveryChargeResult {
   isFreeDelivery: boolean;
   /** True when freeDeliveryAbove waived a non-zero baseDeliveryFee */
   waivedByFreeThreshold: boolean;
+  /** True when own-fabric tailoring inside the 3km local zone waived both pickup & delivery */
+  waivedByLocalOwnFabric: boolean;
   /** Active free-delivery threshold, or null if disabled ("never") */
   freeDeliveryAbove: number | null;
   /** Remaining BDT required to unlock free delivery, or null if threshold is disabled */
@@ -223,7 +227,8 @@ export interface DeliveryChargeResult {
 
 /**
  * Shared authoritative delivery charge calculator.
- * Computes delivery & tailoring pickup charges strictly from district + subtotal + orderType.
+ * Computes delivery & tailoring pickup charges strictly from district + subtotal + orderType + local zone.
+ * Policy rule: Own-fabric tailoring inside the 3km local zone gets FREE pickup AND FREE delivery (৳0).
  */
 export function calculateDeliveryCharge(input: DeliveryChargeInput): DeliveryChargeResult {
   const config = resolveEffectiveDeliveryConfig(input.settings);
@@ -237,11 +242,16 @@ export function calculateDeliveryCharge(input: DeliveryChargeInput): DeliveryCha
       ? config.dhakaFee
       : config.outsideDhakaChattogramFee;
 
+  const isLocalOwnFabricFree =
+    input.orderType === 'tailoring_own_fabric' && Boolean(input.isInsideLocalZone);
+
   const qualifiesForFreeDelivery =
     config.freeDeliveryAbove !== null && safeSubtotal >= config.freeDeliveryAbove;
 
-  const deliveryFee = qualifiesForFreeDelivery ? 0 : baseDeliveryFee;
-  const pickupFee = orderRequiresTailoringPickup(input.orderType, input.needsTailoringPickup)
+  const deliveryFee = isLocalOwnFabricFree || qualifiesForFreeDelivery ? 0 : baseDeliveryFee;
+  const pickupFee = isLocalOwnFabricFree
+    ? 0
+    : orderRequiresTailoringPickup(input.orderType, input.needsTailoringPickup)
     ? config.tailoringPickupFee
     : 0;
   const totalFee = deliveryFee + pickupFee;
@@ -261,7 +271,8 @@ export function calculateDeliveryCharge(input: DeliveryChargeInput): DeliveryCha
     pickupFee,
     totalFee,
     isFreeDelivery: deliveryFee === 0,
-    waivedByFreeThreshold: baseDeliveryFee > 0 && deliveryFee === 0,
+    waivedByFreeThreshold: !isLocalOwnFabricFree && baseDeliveryFee > 0 && deliveryFee === 0,
+    waivedByLocalOwnFabric: isLocalOwnFabricFree,
     freeDeliveryAbove: config.freeDeliveryAbove,
     remainingForFreeDelivery,
     config,
@@ -420,15 +431,12 @@ export function buildDeliveryPolicyText(
     const freeDeliveryDesc = freeThresholdStr
       ? `সারাদেশে যেকোনো জেলায় ${freeThresholdStr} বা তার বেশি অর্ডারে ডেলিভারি চার্জ সম্পূর্ণ ফ্রি (৳০)।`
       : 'সকল অর্ডারে এলাকা অনুযায়ী নির্ধারিত ডেলিভারি চার্জ প্রযোজ্য।';
-    const tailoringPickupLabel = `টেইলারিং কাপড় পিকআপ ফি · ${pickupFeeStr}`;
-    const tailoringPickupDesc =
-      config.tailoringPickupFee === 0
-        ? `আমাদের লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড় বা স্যাম্পল সংগ্রহ সম্পূর্ণ ফ্রি (৳০)।`
-        : `আমাদের লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড় বা স্যাম্পল সংগ্রহের জন্য ${pickupFeeStr} পিকআপ ফি প্রযোজ্য।`;
+    const tailoringPickupLabel = `নিজস্ব কাপড়ে লোকাল ${radiusBn} কি.মি. জোন · ফ্রি (৳০)`;
+    const tailoringPickupDesc = `আমাদের লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড়ে কাস্টম সেলাই অর্ডারে কাপড় পিকআপ ও তৈরি পোশাক ডেলিভারি—উভয়ই সম্পূর্ণ ফ্রি (৳০)।`;
 
     const faqAnswer = freeThresholdStr
-      ? `ডেলিভারি চার্জ: চট্টগ্রাম জেলা ${ctgFeeStr}, ঢাকা ${dhakaFeeStr}, এবং ঢাকা ও চট্টগ্রামের বাইরে ${outsideFeeStr}। ${freeThresholdStr} বা তার বেশি অর্ডারে সারাদেশে ফ্রি ডেলিভারি (৳০)। লোকাল ${radiusBn} কি.মি. এলাকায় টেইলারিং কাপড় পিকআপ ফি ${pickupFeeStr}।`
-      : `ডেলিভারি চার্জ: চট্টগ্রাম জেলা ${ctgFeeStr}, ঢাকা ${dhakaFeeStr}, এবং ঢাকা ও চট্টগ্রামের বাইরে ${outsideFeeStr}। লোকাল ${radiusBn} কি.মি. এলাকায় টেইলারিং কাপড় পিকআপ ফি ${pickupFeeStr}।`;
+      ? `ডেলিভারি চার্জ: চট্টগ্রাম জেলা ${ctgFeeStr}, ঢাকা ${dhakaFeeStr}, এবং ঢাকা ও চট্টগ্রামের বাইরে ${outsideFeeStr}। ${freeThresholdStr} বা তার বেশি অর্ডারে সারাদেশে ফ্রি ডেলিভারি (৳০)। লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড়ে টেইলারিং অর্ডারে পিকআপ ও ডেলিভারি উভয়ই ফ্রি (৳০)। মিক্সড অর্ডারে আলাদা (স্প্লিট) ডেলিভারি নিলে ২য় পার্সেলে ${ctgFeeStr} জোন ফি প্রযোজ্য।`
+      : `ডেলিভারি চার্জ: চট্টগ্রাম জেলা ${ctgFeeStr}, ঢাকা ${dhakaFeeStr}, এবং ঢাকা ও চট্টগ্রামের বাইরে ${outsideFeeStr}। লোকাল ${radiusBn} কি.মি. এলাকায় নিজস্ব কাপড়ে টেইলারিং অর্ডারে পিকআপ ও ডেলিভারি উভয়ই ফ্রি (৳০)।`;
 
     return {
       chattogramTitle: `চট্টগ্রাম জেলা · ${ctgFeeStr}`,
@@ -453,15 +461,12 @@ export function buildDeliveryPolicyText(
   const freeDeliveryDesc = freeThresholdStr
     ? `Orders of ${freeThresholdStr} or more automatically qualify for FREE (৳0) delivery nationwide.`
     : 'Standard district-based delivery rates apply to all orders.';
-  const tailoringPickupLabel = `Tailoring Fabric Pickup Fee · ${pickupFeeStr}`;
-  const tailoringPickupDesc =
-    config.tailoringPickupFee === 0
-      ? `Doorstep fabric and sample garment pickup inside our ${radiusKm}km local service zone is Free (৳0).`
-      : `Doorstep fabric and sample garment pickup inside our ${radiusKm}km local service zone is ${pickupFeeStr}.`;
+  const tailoringPickupLabel = `Own-Fabric ${radiusKm}km Local Zone · FREE (৳0)`;
+  const tailoringPickupDesc = `For own-fabric custom tailoring orders inside our ${radiusKm}km local service zone, both doorstep fabric pickup and finished garment delivery are FREE (৳0).`;
 
   const faqAnswer = freeThresholdStr
-    ? `Delivery charges are ${ctgFeeStr} in Chattogram District, ${dhakaFeeStr} in Dhaka, and ${outsideFeeStr} outside Dhaka & Chattogram. Orders of ${freeThresholdStr} or more get FREE (৳0) delivery nationwide. Tailoring doorstep fabric pickup within our ${radiusKm}km local zone is ${pickupFeeStr}.`
-    : `Delivery charges are ${ctgFeeStr} in Chattogram District, ${dhakaFeeStr} in Dhaka, and ${outsideFeeStr} outside Dhaka & Chattogram. Tailoring doorstep fabric pickup within our ${radiusKm}km local zone is ${pickupFeeStr}.`;
+    ? `Delivery charges are ${ctgFeeStr} in Chattogram District, ${dhakaFeeStr} in Dhaka, and ${outsideFeeStr} outside Dhaka & Chattogram. Orders of ${freeThresholdStr} or more get FREE (৳0) delivery nationwide. For own-fabric tailoring inside our ${radiusKm}km local zone, both pickup and delivery are FREE (৳0). On mixed orders, choosing split delivery charges the second parcel at the zone fee (${ctgFeeStr} in Chattogram District).`
+    : `Delivery charges are ${ctgFeeStr} in Chattogram District, ${dhakaFeeStr} in Dhaka, and ${outsideFeeStr} outside Dhaka & Chattogram. For own-fabric tailoring inside our ${radiusKm}km local zone, both pickup and delivery are FREE (৳0).`;
 
   return {
     chattogramTitle: `Chattogram District · ${ctgFeeStr}`,

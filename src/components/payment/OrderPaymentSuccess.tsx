@@ -5,6 +5,13 @@ import { useAuth } from '../../context/AuthContext';
 import { formatBDT } from '../../utils/currency';
 import { saveRecentGuestOrder } from '../../utils/guestOrders';
 import { lazyNamed } from '../../utils/lazyWithRetry';
+import { ordersApi } from '../../services/api';
+import {
+  buildTrackingUrl,
+  formatEstimatedCalendarDateRange,
+  resolveDeliveryDayWindow,
+  storePendingTrackContext,
+} from '../../utils/trackingNavigation';
 import {
   CheckCircle2,
   Package,
@@ -37,10 +44,11 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
   const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
   const tranId = query.get('tran_id') || '';
   const queryAmount = query.get('amount');
-  const queryPhone = query.get('phone') || '';
+  const queryTrackToken = query.get('track_token') || '';
   const queryAdvanceType = query.get('advance_type') || '';
   const queryBalanceDue = query.get('balance_due');
   const isCod = query.get('method') === 'cod';
+  const isManualSubmitted = query.get('manual_submitted') === '1';
 
   const localOrder =
     latestCreatedOrder && (latestCreatedOrder.orderNumber === orderNumber || latestCreatedOrder.id === orderNumber)
@@ -50,6 +58,14 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
   const [order, setOrder] = useState<any | null>(localOrder || null);
 
   useEffect(() => {
+    // Strip any legacy ?phone= query param from the address bar immediately for privacy
+    if (typeof window !== 'undefined' && window.location.search.includes('phone=')) {
+      const cleaned = new URLSearchParams(window.location.search);
+      cleaned.delete('phone');
+      const nextUrl = `${window.location.pathname}${cleaned.toString() ? `?${cleaned.toString()}` : ''}`;
+      window.history.replaceState(null, '', nextUrl);
+    }
+
     // Launch celebratory confetti unless user prefers reduced motion
     if (typeof window === 'undefined' || !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       import('canvas-confetti')
@@ -63,36 +79,42 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
         .catch(() => {});
     }
 
-    // Fetch order details from tracking API only when a verified phone number is available
-    const resolvedPhone = queryPhone || localOrder?.customerPhone || localOrder?.pickupAddress?.phone || '';
-    if (orderNumber && orderNumber !== 'success' && resolvedPhone) {
-      fetch(`/api/orders/track?orderNumber=${encodeURIComponent(orderNumber)}&phone=${encodeURIComponent(resolvedPhone)}`)
-        .then((res) => res.json())
+    // Fetch order details via POST /api/orders/track (never putting phone in URL)
+    const resolvedPhone = localOrder?.customerPhone || localOrder?.pickupAddress?.phone || '';
+    const resolvedToken = queryTrackToken || (localOrder as any)?.trackToken || '';
+    if (orderNumber && orderNumber !== 'success' && (resolvedToken || resolvedPhone)) {
+      ordersApi
+        .trackOrder(orderNumber, resolvedPhone || undefined, resolvedToken || undefined)
         .then((data) => {
-          if (data.order) {
+          if (data?.order) {
             setOrder(data.order);
           }
         })
         .catch((err) => console.warn('Could not load order tracking data:', err));
     }
-  }, [orderNumber, queryPhone]);
+  }, [orderNumber, queryTrackToken]);
 
   const displayOrderNum = order?.orderNumber || order?.order_number || orderNumber;
+  const resolvedPaymentStatus = String(order?.paymentStatus || order?.payment_status || '').toLowerCase();
+  const isAdvanceVerificationPending =
+    isManualSubmitted || resolvedPaymentStatus === 'advance_verification_pending';
   const isAdvancePaid =
     !isCod &&
-    (order?.paymentStatus === 'advance_paid' ||
-      order?.payment_status === 'advance_paid' ||
-      queryAdvanceType === 'advance');
+    !isAdvanceVerificationPending &&
+    (resolvedPaymentStatus === 'advance_paid' || queryAdvanceType === 'advance');
 
   const rawGrandTotal = Number(order?.grandTotal ?? order?.total ?? 0) || 0;
-  const paidAmount = isCod
-    ? 0
-    : Number(
-        order?.advancePaid ??
-          order?.advance_paid ??
-          (queryAmount ? Number(queryAmount) : rawGrandTotal)
-      ) || 0;
+  const paidAmount =
+    isCod || isAdvanceVerificationPending
+      ? 0
+      : Number(
+          order?.advancePaid ??
+            order?.advance_paid ??
+            (queryAmount ? Number(queryAmount) : rawGrandTotal)
+        ) || 0;
   const balanceDue = isCod
+    ? rawGrandTotal
+    : isAdvanceVerificationPending
     ? rawGrandTotal
     : isAdvancePaid
     ? Math.max(
@@ -107,13 +129,13 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
       )
     : 0;
   const grandTotal = rawGrandTotal > 0 ? rawGrandTotal : paidAmount + balanceDue;
-  const displayAmount = isCod ? grandTotal : paidAmount;
+  const displayAmount = isCod ? grandTotal : isAdvanceVerificationPending ? Number(queryAmount || order?.payableAmount || grandTotal) : paidAmount;
   const formattedAmount = formatBDT(displayAmount, { useBanglaNumerals: isBn });
   const formattedGrandTotal = formatBDT(grandTotal, { useBanglaNumerals: isBn });
   const formattedBalanceDue = formatBDT(balanceDue, { useBanglaNumerals: isBn });
 
   const customerPhone =
-    order?.customerPhone || order?.customer_phone || order?.pickupAddress?.phone || queryPhone || '';
+    order?.customerPhone || order?.customer_phone || order?.pickupAddress?.phone || '';
   const customerName =
     order?.customerName || order?.customer_name || order?.pickupAddress?.fullName || '';
 
@@ -177,7 +199,36 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
       : '';
 
   const displayTrxId =
-    tranId || order?.paymentTrxId || order?.payment_trx_id || (isCod ? t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি') : t('Verified', 'যাচাইকৃত'));
+    tranId ||
+    order?.manualPaymentProof?.trxId ||
+    order?.paymentTrxId ||
+    order?.payment_trx_id ||
+    (isCod ? t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি') : t('Verified', 'যাচাইকৃত'));
+
+  const deliveryDayWindow = resolveDeliveryDayWindow({
+    division: order?.deliveryAddress?.division || order?.pickupAddress?.division,
+    district: order?.deliveryAddress?.district || order?.pickupAddress?.district || order?.district,
+    serviceTier: order?.serviceTier,
+    isReadyMadeOnly: isReadyMadeOrder,
+  });
+
+  const estimatedCalendarDate = formatEstimatedCalendarDateRange({
+    baseDate: order?.createdAt || order?.created_at,
+    explicitDate: order?.estimatedDeliveryDate || order?.estimated_delivery_date,
+    minDays: deliveryDayWindow.minDays,
+    maxDays: deliveryDayWindow.maxDays,
+    lang,
+  });
+
+  const orderStatusLabel = isAdvanceVerificationPending
+    ? t('Advance Verification Pending', 'অগ্রিম পেমেন্ট যাচাই বাকি')
+    : isReadyMadeOrder
+    ? t('Order Confirmed', 'অর্ডার নিশ্চিত')
+    : isShopFabric
+    ? t('Order Confirmed · Fabric Allocated', 'অর্ডার নিশ্চিত · কাপড় বরাদ্দ')
+    : t('Order Confirmed · Pickup Scheduled', 'অর্ডার নিশ্চিত · পিকআপ নির্ধারিত');
+
+  const orderCustomerNote = String(order?.tailorNotes || order?.notes || '').trim();
 
   const handleTrack = () => {
     if (order?.id) {
@@ -185,15 +236,18 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
     }
     const targetOrderNum = displayOrderNum && displayOrderNum !== 'success' ? displayOrderNum : '';
     const targetPhone =
-      queryPhone ||
       order?.customerPhone ||
       order?.customer_phone ||
       order?.pickupAddress?.phone ||
       '';
+    const targetTrackToken = queryTrackToken || order?.trackToken || '';
     if (targetOrderNum) {
-      const qs = new URLSearchParams({ orderId: targetOrderNum });
-      if (targetPhone) qs.set('phone', targetPhone);
-      navigate(`/track-orders?${qs.toString()}`);
+      storePendingTrackContext({
+        orderId: targetOrderNum,
+        phone: targetPhone || undefined,
+        trackToken: targetTrackToken || undefined,
+      });
+      navigate(buildTrackingUrl(targetOrderNum, targetTrackToken || undefined));
       return;
     }
     navigate('/track-orders');
@@ -209,7 +263,9 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
 
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-            {isCod
+            {isAdvanceVerificationPending
+              ? t('Manual Advance Submitted · Verification Pending', 'অগ্রিম পেমেন্ট জমা হয়েছে · যাচাই অপেক্ষমাণ')
+              : isCod
               ? t('Cash on Delivery Confirmed', 'ক্যাশ অন ডেলিভারি অর্ডার নিশ্চিত')
               : isAdvancePaid
               ? t('Advance Payment Confirmed via SSLCommerz', 'এসএসএলকমার্জ অ্যাডভান্স পেমেন্ট সফল')
@@ -217,13 +273,20 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
           </p>
 
           <h1 className="text-xl sm:text-2xl font-bold font-serif-title text-[#1E2530]">
-            {isReadyMadeOrder
+            {isAdvanceVerificationPending
+              ? t('Order Received — Advance Verification Pending', 'অর্ডার গৃহীত — অগ্রিম যাচাই বাকি')
+              : isReadyMadeOrder
               ? t('Thank You! Your Order is Confirmed', 'ধন্যবাদ! আপনার অর্ডারটি নিশ্চিত হয়েছে')
               : t('Thank You! Your Tailoring Order is Placed', 'ধন্যবাদ! আপনার টেইলারিং অর্ডার গৃহীত হয়েছে')}
           </h1>
 
           <p className="text-xs sm:text-sm text-[#434C5E] max-w-lg mx-auto leading-relaxed">
-            {isReadyMadeOrder
+            {isAdvanceVerificationPending
+              ? t(
+                  'We received your bKash/Nagad transaction details. Our team will verify your advance payment shortly and start processing your order.',
+                  'আমরা আপনার বিকাশ/নগদ ট্রানজেকশন তথ্য পেয়েছি। আমাদের টিম শিগগিরই অগ্রিম পেমেন্ট যাচাই করে অর্ডার প্রসেসিং শুরু করবে।'
+                )
+              : isReadyMadeOrder
               ? t(
                   'We have received your order and begun preparing your items for doorstep delivery.',
                   'আমরা আপনার অর্ডারটি পেয়েছি এবং দ্রুত ডেলিভারির জন্য প্রস্তুত করা শুরু করেছি।'
@@ -240,8 +303,8 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
           </p>
         </div>
 
-        {/* 4-Cell Receipt Metadata Grid */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-left pt-4 border-t border-[#DCE0E6]">
+        {/* Receipt Metadata Grid (includes explicit Order Status & Estimated Delivery Calendar Date) */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-left pt-4 border-t border-[#DCE0E6]">
           <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
             <span className="text-xs text-[#5A6475] block font-medium">
               {t('Order Number', 'অর্ডার নম্বর')}
@@ -253,10 +316,30 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
 
           <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
             <span className="text-xs text-[#5A6475] block font-medium">
+              {t('Order Status', 'অর্ডার স্ট্যাটাস')}
+            </span>
+            <span className="text-xs sm:text-sm font-bold text-[#2C3A52] block mt-0.5">
+              {orderStatusLabel}
+            </span>
+          </div>
+
+          <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
+            <span className="text-xs text-[#5A6475] block font-medium">
+              {t('Est. Delivery Date', 'সম্ভাব্য ডেলিভারি তারিখ')}
+            </span>
+            <span className="text-xs sm:text-sm font-bold text-[#1E2530] block mt-0.5">
+              {estimatedCalendarDate}
+            </span>
+          </div>
+
+          <div className="p-3 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6]">
+            <span className="text-xs text-[#5A6475] block font-medium">
               {t('Payment Status', 'পেমেন্ট স্ট্যাটাস')}
             </span>
-            <span className="text-xs sm:text-sm font-bold text-emerald-700 block mt-0.5">
-              {isCod
+            <span className={`text-xs sm:text-sm font-bold block mt-0.5 ${isAdvanceVerificationPending ? 'text-amber-800' : 'text-emerald-700'}`}>
+              {isAdvanceVerificationPending
+                ? t('Advance Verification Pending', 'অগ্রিম যাচাই বাকি')
+                : isCod
                 ? t('Pay on Delivery', 'ডেলিভারিতে পরিশোধ')
                 : isAdvancePaid
                 ? t('Advance Paid (COD Due)', 'অ্যাডভান্স পরিশোধিত (বাকি COD)')
@@ -268,6 +351,8 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
             <span className="text-xs text-[#5A6475] block font-medium">
               {isCod
                 ? t('Payable Amount', 'পরিশোধযোগ্য টাকা')
+                : isAdvanceVerificationPending
+                ? t('Submitted Advance', 'জমাকৃত অগ্রিম')
                 : isAdvancePaid
                 ? t('Advance Paid Online', 'অনলাইনে অ্যাডভান্স')
                 : t('Amount Paid', 'পরিশোধিত টাকা')}
@@ -396,6 +481,15 @@ export const OrderPaymentSuccess: React.FC<OrderPaymentSuccessProps> = ({ orderN
             )}
           </div>
         </div>
+
+        {orderCustomerNote && (
+          <div className="p-3.5 bg-[#F6F4EF] rounded-xl border border-[#DCE0E6] text-xs space-y-1">
+            <span className="font-semibold text-[#1E2530] block">
+              {t('Order Note / Instructions', 'অর্ডার নোট / নির্দেশনা')}
+            </span>
+            <p className="text-[#434C5E] whitespace-pre-line leading-relaxed">{orderCustomerNote}</p>
+          </div>
+        )}
       </div>
 
       {/* Optional Guest Account Prompt */}

@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { NotificationIconType } from '../../types/notifications';
 import { ViewportPortal } from '../common/ViewportPortal';
+import { buildTrackingUrl, storePendingTrackContext } from '../../utils/trackingNavigation';
 
 export const RealtimeToastBanner: React.FC = () => {
   const { activeToast, dismissToast, markAsRead } = useNotifications();
@@ -52,9 +53,12 @@ export const RealtimeToastBanner: React.FC = () => {
       return;
     }
     if (activeToast.orderNumber || activeToast.orderId) {
-      navigate(
-        `/track-orders?orderId=${encodeURIComponent(activeToast.orderNumber || activeToast.orderId)}&phone=${encodeURIComponent(activeToast.customerPhone || '')}`
-      );
+      const targetId = activeToast.orderNumber || activeToast.orderId;
+      storePendingTrackContext({
+        orderId: targetId,
+        phone: activeToast.customerPhone || undefined,
+      });
+      navigate(buildTrackingUrl(targetId));
     }
   };
 

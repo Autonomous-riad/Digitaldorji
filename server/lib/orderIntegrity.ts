@@ -11,6 +11,7 @@ import { roundMoney } from './costAccounting';
 export type CanonicalPaymentStatus =
   | 'pending'
   | 'cod_pending'
+  | 'advance_verification_pending'
   | 'advance_paid'
   | 'paid'
   | 'cod_collected'
@@ -175,6 +176,11 @@ export function resolveCanonicalOrderState(
       dueAmount = totalAmount;
       isSettled = false;
     }
+  } else if (rawPayStatus === 'advance_verification_pending') {
+    paymentStatus = 'advance_verification_pending';
+    paidAmount = 0;
+    dueAmount = totalAmount;
+    isSettled = false;
   } else {
     // pending / cod_pending / failed / cancelled-payment-on-active-order
     if (clampedRawPaid >= totalAmount && totalAmount > 0) {

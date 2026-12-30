@@ -3,6 +3,7 @@ import {
   resolveEffectiveDeliveryConfig,
 } from '../config/deliveryFees';
 import { resolveShopContact } from '../config/contactInfo';
+import { buildUnifiedStorePolicies } from '../config/storePolicies';
 
 export type PolicyPageKey = 'about' | 'shipping' | 'refund' | 'privacy' | 'terms';
 
@@ -96,6 +97,14 @@ export function buildDefaultPolicyContent(
     zoneListEn: f.zoneListEn,
     zoneListBn: f.zoneListBn,
   });
+  const unifiedEn = buildUnifiedStorePolicies('en', f.deliveryConfig, {
+    radiusKm: f.radiusKm,
+    alterationDays: f.alterationDays,
+  });
+  const unifiedBn = buildUnifiedStorePolicies('bn', f.deliveryConfig, {
+    radiusKm: f.radiusKm,
+    alterationDays: f.alterationDays,
+  });
 
   switch (pageKey) {
     case 'about':
@@ -105,14 +114,14 @@ export function buildDefaultPolicyContent(
         bodyEn: [
           `${f.shopName} brings experienced master tailors and modern online convenience together. Instead of making multiple crowded shop visits, you can order bespoke tailoring or ready-made outfits from home with doorstep pickup and delivery.`,
           `Our workshop is located at ${f.address}. Every custom garment is cut and stitched by skilled master tailors according to your saved digital measurements or sample garment, with standard turnaround in ${f.standardDays} days.`,
-          `Within our ${f.radiusKm}km local service zone (${f.zoneListEn}), our rider handles fabric collection and doorstep delivery directly. We also ship nationwide across Bangladesh via trusted courier partners.`,
-          `Every custom-tailored order includes a ${f.alterationDays}-day free alteration guarantee so you always get the right fit. For inquiries, call ${f.hotline} or visit us during business hours (${f.hoursEn}).`,
+          `${unifiedEn.ownFabricLocalZoneFull} (${f.zoneListEn}). We also ship nationwide across Bangladesh via trusted courier partners.`,
+          `${unifiedEn.customAlterationFull} ${unifiedEn.readyMadeExchangeFull} For inquiries, call ${f.hotline} or visit us during business hours (${f.hoursEn}).`,
         ].join('\n\n'),
         bodyBn: [
           `${f.shopName} ঐতিহ্যবাহী দক্ষ কারিগরদের সেলাই ও আধুনিক অনলাইন সুবিধার একটি সমন্বিত সেবা। ভিড়ের মধ্যে বারবার দর্জির দোকানে না গিয়েই এখন বাসা থেকে কাস্টম টেইলারিং ও রেডিমেড পোশাক অর্ডার করতে পারবেন।`,
           `আমাদের ঠিকানা: ${f.addressBn}। আপনার দেওয়া ডিজিটাল মাপ অথবা স্যাম্পল পোশাক অনুযায়ী অভিজ্ঞ মাস্টার টেইলররা প্রতিটি পোশাক যত্নসহকারে তৈরি করেন এবং সাধারণত ${toBanglaNumber(f.standardDays)} দিনে ডেলিভারি প্রস্তুত হয়।`,
-          `আমাদের লোকাল ${toBanglaNumber(f.radiusKm)} কি.মি. সার্ভিস জোন (${f.zoneListBn})-এ নিজস্ব রাইডার দিয়ে কাপড় সংগ্রহ ও ডোরস্টেপ ডেলিভারি দেওয়া হয়, এবং সারাদেশে নির্ভরযোগ্য কুরিয়ারে ডেলিভারি করা হয়।`,
-          `প্রতিটি কাস্টম টেইলারিং অর্ডারে থাকছে ${toBanglaNumber(f.alterationDays)} দিনের ফ্রি অলটারেশন নিশ্চয়তা। যেকোনো প্রয়োজনে কল করুন ${f.hotline} অথবা যোগাযোগ করুন (${f.hoursBn})।`,
+          `${unifiedBn.ownFabricLocalZoneFull} (${f.zoneListBn})। পাশাপাশি সারাদেশে নির্ভরযোগ্য কুরিয়ারে ডেলিভারি করা হয়।`,
+          `${unifiedBn.customAlterationFull} ${unifiedBn.readyMadeExchangeFull} যেকোনো প্রয়োজনে কল করুন ${f.hotline} অথবা যোগাযোগ করুন (${f.hoursBn})।`,
         ].join('\n\n'),
       };
 
@@ -125,34 +134,38 @@ export function buildDefaultPolicyContent(
           `2. ${shippingTextEn.dhakaTitle}: ${shippingTextEn.dhakaDesc}`,
           `3. ${shippingTextEn.outsideTitle}: ${shippingTextEn.outsideDesc}`,
           `4. ${shippingTextEn.freeDeliveryLabel}: ${shippingTextEn.freeDeliveryDesc}`,
-          `5. ${shippingTextEn.tailoringPickupLabel}: ${shippingTextEn.tailoringPickupDesc} (${f.zoneListEn}).`,
-          `6. Turnaround & Handover: Custom tailoring typically takes ${f.standardDays} days after fabric confirmation. Your fabric is tagged securely upon pickup, and live order updates are shared via your tracking page and WhatsApp (${f.whatsapp}).`,
+          `5. ${shippingTextEn.tailoringPickupLabel}: ${unifiedEn.ownFabricLocalZoneFull} (${f.zoneListEn}).`,
+          `6. Mixed & Split Delivery: ${unifiedEn.splitDeliveryFull}`,
+          `7. Turnaround & Handover: Custom tailoring typically takes ${f.standardDays} days after fabric confirmation. Your fabric is tagged securely upon pickup, and live order updates are shared via your tracking page and WhatsApp (${f.whatsapp}).`,
         ].join('\n\n'),
         bodyBn: [
           `১. ${shippingTextBn.chattogramTitle}: ${shippingTextBn.chattogramDesc}`,
           `২. ${shippingTextBn.dhakaTitle}: ${shippingTextBn.dhakaDesc}`,
           `৩. ${shippingTextBn.outsideTitle}: ${shippingTextBn.outsideDesc}`,
           `৪. ${shippingTextBn.freeDeliveryLabel}: ${shippingTextBn.freeDeliveryDesc}`,
-          `৫. ${shippingTextBn.tailoringPickupLabel}: ${shippingTextBn.tailoringPickupDesc} (${f.zoneListBn})।`,
-          `৬. ডেলিভারি সময় ও নিরাপত্তা: কাপড় নিশ্চিত হওয়ার পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে কাস্টম পোশাক প্রস্তুত হয়। প্রতিটি ধাপের আপডেট অর্ডার ট্র্যাকিং পেজ ও হোয়াটসঅ্যাপে (${f.whatsapp}) জানানো হয়।`,
+          `৫. ${shippingTextBn.tailoringPickupLabel}: ${unifiedBn.ownFabricLocalZoneFull} (${f.zoneListBn})।`,
+          `৬. মিক্সড ও স্প্লিট ডেলিভারি: ${unifiedBn.splitDeliveryFull}`,
+          `৭. ডেলিভারি সময় ও নিরাপত্তা: কাপড় নিশ্চিত হওয়ার পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে কাস্টম পোশাক প্রস্তুত হয়। প্রতিটি ধাপের আপডেট অর্ডার ট্র্যাকিং পেজ ও হোয়াটসঅ্যাপে (${f.whatsapp}) জানানো হয়।`,
         ].join('\n\n'),
       };
 
     case 'refund':
       return {
-        titleEn: 'Refund & Fit Alteration Policy',
-        titleBn: 'রিফান্ড ও ফ্রি অলটারেশন নীতিমালা',
+        titleEn: 'Alteration, Exchange, Cancellation & Refund Policy',
+        titleBn: 'অলটারেশন, এক্সচেঞ্জ, বাতিল ও রিফান্ড নীতিমালা',
         bodyEn: [
-          `1. ${f.alterationDays}-Day Free Alteration Guarantee: For custom tailoring orders, if you need fitting adjustments (tightening, loosening, sleeve, or length), request a free alteration within ${f.alterationDays} days of delivery from your Account or Order Tracking page. Ready-made garments and accessories are excluded.`,
-          `2. Fabric Safety & Reimbursement: If an accidental cutting error or a major measurement deviation occurs in our workshop, ${f.shopName} will refund 100% of the stitching charge within 48 hours or compensate the verified fabric value.`,
-          `3. Order Cancellation: Orders can be cancelled without penalty before fabric cutting begins. For online advance payments on cancelled orders prior to cutting, refunds are processed promptly via bKash/Nagad/original method.`,
-          `4. Need Help? Contact our support team on WhatsApp at ${f.whatsapp} or hotline ${f.hotline} with your order number.`,
+          `1. Custom Tailoring (${f.alterationDays}-Day Free Doorstep Alteration): ${unifiedEn.customAlterationFull}`,
+          `2. Ready-Made & Accessories (${f.alterationDays}-Day Size Exchange): ${unifiedEn.readyMadeExchangeFull}`,
+          `3. Order Cancellation: ${unifiedEn.cancellationFull}`,
+          `4. Prepaid Refunds: ${unifiedEn.prepaidRefundFull}`,
+          `5. Need Help? Contact our support team on WhatsApp at ${f.whatsapp} or hotline ${f.hotline} with your order number.`,
         ].join('\n\n'),
         bodyBn: [
-          `১. ${toBanglaNumber(f.alterationDays)} দিনের ফ্রি অলটারেশন গ্যারান্টি: ডেলিভারিকৃত কাস্টম টেইলারিং পোশাকে মাপ বা ফিটিং সমন্বয়ের প্রয়োজন হলে ডেলিভারির ${toBanglaNumber(f.alterationDays)} দিনের মধ্যে আপনার অ্যাকাউন্ট বা অর্ডার ট্র্যাকিং পেজ থেকে সম্পূর্ণ ফ্রি অলটারেশন আবেদন করতে পারবেন। রেডিমেড ও অ্যাক্সেসরিজ এর আওতাভুক্ত নয়।`,
-          `২. কাপড়ের সুরক্ষা ও ক্ষতিপূরণ: আমাদের ওয়ার্কশপে কাটিংয়ের কোনো অনাকাঙ্ক্ষিত ত্রুটি বা বড় মাপের অসঙ্গতি হলে ${f.shopName} ৪৮ ঘণ্টার মধ্যে ১০০% সেলাই চার্জ রিফান্ড অথবা কাপড়ের ন্যায্য ক্ষতিপূরণ প্রদান করবে।`,
-          `৩. অর্ডার বাতিল: কাপড় কাটিং শুরু হওয়ার আগে যেকোনো অর্ডার বিনামূল্যে বাতিল করা যাবে এবং অগ্রিম পেমেন্ট থাকলে দ্রুত ফেরত দেওয়া হবে।`,
-          `৪. যোগাযোগ: যেকোনো সহায়তার জন্য অর্ডার নম্বরসহ হোয়াটসঅ্যাপ (${f.whatsapp}) বা হটলাইনে (${f.hotline}) যোগাযোগ করুন।`,
+          `১. কাস্টম টেইলারিং (${toBanglaNumber(f.alterationDays)} দিনের ফ্রি ডোরস্টেপ অলটারেশন): ${unifiedBn.customAlterationFull}`,
+          `২. রেডিমেড ও অ্যাক্সেসরিজ (${toBanglaNumber(f.alterationDays)} দিনের সাইজ এক্সচেঞ্জ): ${unifiedBn.readyMadeExchangeFull}`,
+          `৩. অর্ডার বাতিল: ${unifiedBn.cancellationFull}`,
+          `৪. অগ্রিম পেমেন্ট রিফান্ড: ${unifiedBn.prepaidRefundFull}`,
+          `৫. যোগাযোগ: যেকোনো সহায়তার জন্য অর্ডার নম্বরসহ হোয়াটসঅ্যাপ (${f.whatsapp}) বা হটলাইনে (${f.hotline}) যোগাযোগ করুন।`,
         ].join('\n\n'),
       };
 
@@ -181,14 +194,14 @@ export function buildDefaultPolicyContent(
         bodyEn: [
           `1. Tailoring & Ready-Made Orders: ${f.shopName} crafts custom garments based on customer-submitted measurements or verified sample garments, alongside ready-made apparel.`,
           `2. Fabric Custody & Measurements: When our rider collects your unstitched fabric, an order record is created immediately. Please ensure sufficient fabric length for your chosen garment style.`,
-          `3. Delivery & Payments: Standard tailoring turnaround is ${f.standardDays} days from fabric receipt. For Shop-Fabric orders, a ${f.advancePercent}% online advance (or full online payment outside COD districts) confirms cutting. Eligible local orders support Cash on Delivery (COD) and online payment.`,
-          `4. Modifications & Support: Orders may be modified or cancelled free of charge before cutting starts. For any questions, contact ${f.hotline} (${f.hoursEn}).`,
+          `3. Delivery & Payments: Standard tailoring turnaround is ${f.standardDays} days from fabric receipt. ${unifiedEn.ownFabricLocalZoneFull} For Shop-Fabric orders, a ${f.advancePercent}% advance (or full online payment outside COD districts) confirms cutting.`,
+          `4. Cancellation, Exchange, Alteration & Refunds: ${unifiedEn.cancellationFull} ${unifiedEn.prepaidRefundFull} ${unifiedEn.customAlterationShort}. ${unifiedEn.readyMadeExchangeShort}. For any questions, contact ${f.hotline} (${f.hoursEn}).`,
         ].join('\n\n'),
         bodyBn: [
           `১. কাস্টম টেইলারিং ও রেডিমেড সেবা: ${f.shopName} গ্রাহকের প্রদত্ত ডিজিটাল মাপ বা স্যাম্পল পোশাক অনুযায়ী কাস্টম পোশাক সেলাই এবং রেডিমেড পোশাক সরবরাহ করে।`,
           `২. কাপড় সংগ্রহ ও দায়িত্ব: আমাদের রাইডার কাপড় সংগ্রহ করার সাথে সাথে অর্ডার রেকর্ড তৈরি হয়। পোশাকের ধরন অনুযায়ী পর্যাপ্ত গজ কাপড় নিশ্চিত করা গ্রাহকের দায়িত্ব এবং ওয়ার্কশপে থাকাকালীন কাপড়ের সুরক্ষা আমাদের।`,
-          `৩. ডেলিভারি ও পেমেন্ট: কাপড় পাওয়ার পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে স্ট্যান্ডার্ড ডেলিভারি সম্পন্ন হয়। শপ ফ্যাব্রিক অর্ডারে ${toBanglaNumber(f.advancePercent)}% অগ্রিম অনলাইন পেমেন্টে কাটিং নিশ্চিত হয়। নির্ধারিত জেলায় ক্যাশ অন ডেলিভারি (COD) ও অনলাইন পেমেন্ট চালু রয়েছে।`,
-          `৪. পরিবর্তন ও সহায়তা: কাটিং শুরু হওয়ার আগে অর্ডার পরিবর্তন বা বাতিল করা যাবে। যেকোনো প্রয়োজনে কল করুন ${f.hotline} (${f.hoursBn})।`,
+          `৩. ডেলিভারি ও পেমেন্ট: কাপড় পাওয়ার পর সাধারণত ${toBanglaNumber(f.standardDays)} দিনে স্ট্যান্ডার্ড ডেলিভারি সম্পন্ন হয়। ${unifiedBn.ownFabricLocalZoneFull} শপ ফ্যাব্রিক অর্ডারে ${toBanglaNumber(f.advancePercent)}% অগ্রিম পেমেন্টে কাটিং নিশ্চিত হয়।`,
+          `৪. বাতিল, এক্সচেঞ্জ, অলটারেশন ও রিফান্ড: ${unifiedBn.cancellationFull} ${unifiedBn.prepaidRefundFull} ${unifiedBn.customAlterationShort}। ${unifiedBn.readyMadeExchangeShort}। যেকোনো প্রয়োজনে কল করুন ${f.hotline} (${f.hoursBn})।`,
         ].join('\n\n'),
       };
   }

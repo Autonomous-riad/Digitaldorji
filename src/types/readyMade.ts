@@ -240,8 +240,16 @@ export type ReadyMadeOrderStatus =
   | 'Returned'
   | 'Cancelled';
 
-export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'card';
-export type PaymentStatus = 'pending' | 'paid' | 'advance_paid' | 'failed' | 'cancelled' | 'refunded';
+export type PaymentMethod = 'cod' | 'bkash' | 'nagad' | 'card' | 'manual_mfs';
+export type PaymentStatus =
+  | 'pending'
+  | 'unpaid'
+  | 'paid'
+  | 'advance_paid'
+  | 'advance_verification_pending'
+  | 'failed'
+  | 'cancelled'
+  | 'refunded';
 
 export type DeliveryPreference = 'combined' | 'split';
 

@@ -48,7 +48,13 @@ import {
   validateDistrictAndThana,
   formatDistrictThanaLabel,
 } from '../../utils/bangladeshGeoResolver';
-import { getStoredToken } from '../../services/api';
+import { useRouter } from '../../context/RouterContext';
+import { getStoredToken, paymentApi } from '../../services/api';
+import {
+  ManualAdvanceFallbackPanel,
+  type ManualAdvanceConfig,
+  type PendingGatewayFallbackState,
+} from '../payment/ManualAdvanceFallbackPanel';
 import { ViewportPortal } from '../common/ViewportPortal';
 import { formatBDT, toBengaliNumerals } from '../../utils/currency';
 import { evaluateCodEligibility } from '../../utils/codEligibility';
@@ -267,13 +273,41 @@ export const CheckoutModal: React.FC = () => {
   // Submission State & Focus Refs
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [pickupDateError, setPickupDateError] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<ReadyMadeOrder | null>(null);
+  const [paymentConfig, setPaymentConfig] = useState<{
+    onlineGatewayAvailable: boolean;
+    manualAdvance: ManualAdvanceConfig;
+  } | null>(null);
+  const [preferManualAdvance, setPreferManualAdvance] = useState(false);
+  const [gatewayFallback, setGatewayFallback] = useState<PendingGatewayFallbackState | null>(null);
+  const pendingReadyMadeOrderRef = useRef<any>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
   const thanaSelectRef = useRef<HTMLSelectElement>(null);
   const addressInputRef = useRef<HTMLTextAreaElement>(null);
   const deliveryMapSectionRef = useRef<HTMLDivElement>(null);
+
+  const { navigate } = useRouter();
+
+  useEffect(() => {
+    if (!isCheckoutOpen) return;
+    let active = true;
+    paymentApi
+      .getConfig()
+      .then((cfg) => {
+        if (!active) return;
+        setPaymentConfig({
+          onlineGatewayAvailable: cfg.onlineGatewayAvailable,
+          manualAdvance: cfg.manualAdvance,
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isCheckoutOpen]);
 
   const selectedDistrictGeo = useMemo(
     () => findDistrictGeo(district) || BANGLADESH_64_DISTRICTS[0],
@@ -1279,9 +1313,21 @@ export const CheckoutModal: React.FC = () => {
     let pickupGeoCheck: ReturnType<typeof validateDistrictAndThana> | null = null;
     if (hasOwnFabricOrSampleInCart) {
       if (!pickupDate) {
-        showFormError(t('Please select a pickup date for your fabric/sample', 'কাপড় বা স্যাম্পল পিকআপের তারিখ নির্বাচন করুন'));
+        const msg = t('Please select a pickup date for your fabric/sample', 'কাপড় বা স্যাম্পল পিকআপের তারিখ নির্বাচন করুন');
+        setPickupDateError(msg);
+        showFormError(msg);
         return;
       }
+      if (pickupDate < getTodayDateStr()) {
+        const msg = t(
+          'Pickup date cannot be in the past. Please choose today or a future date.',
+          'পিকআপের তারিখ অতীতের হতে পারবে না। অনুগ্রহ করে আজ বা পরবর্তী কোনো তারিখ নির্বাচন করুন।'
+        );
+        setPickupDateError(msg);
+        showFormError(msg);
+        return;
+      }
+      setPickupDateError(null);
       if (differentPickupAddress) {
         pickupGeoCheck = validateDistrictAndThana({
           district: 'Chattogram',
@@ -1401,52 +1447,102 @@ export const CheckoutModal: React.FC = () => {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      const res = await fetch('/api/ready-made/orders', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(payload)
-      });
+      let createdRmOrder = pendingReadyMadeOrderRef.current;
 
-      const data = await res.json();
+      if (!createdRmOrder) {
+        const res = await fetch('/api/ready-made/orders', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload)
+        });
 
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || t('Failed to place order', 'অর্ডার সম্পন্ন করতে সমস্যা হয়েছে'));
+        const data = await res.json();
+
+        if (!res.ok || !data.success) {
+          throw new Error(
+            (lang === 'bn' ? data.messageBn : data.message) ||
+              data.message ||
+              t('Failed to place order', 'অর্ডার সম্পন্ন করতে সমস্যা হয়েছে')
+          );
+        }
+
+        createdRmOrder = { ...data.data, trackToken: data.trackToken || data.data?.trackToken };
+        if (submitPaymentMethod !== 'cod') {
+          pendingReadyMadeOrderRef.current = createdRmOrder;
+        }
       }
 
-      // Online Payment via SSLCommerz (Advance + COD or 100% Full Online)
+      // Online Payment via SSLCommerz or Manual bKash/Nagad Advance
       if (submitPaymentMethod !== 'cod') {
+        const activeAdvanceType: 'advance' | 'full' = advanceCalc.advanceRequired ? effectiveAdvanceOption : 'full';
+        const expectedPayableNow = activeAdvanceType === 'advance' ? payableOnlineNow : grandTotal;
+
+        if (preferManualAdvance && paymentConfig?.manualAdvance?.enabled) {
+          setGatewayFallback({
+            orderId: createdRmOrder.id,
+            orderNumber: createdRmOrder.order_number,
+            orderType: 'ready_made',
+            payableAmount: expectedPayableNow,
+            advanceType: activeAdvanceType,
+            customerPhone: cleanPhone,
+            trackToken: createdRmOrder.trackToken,
+            messageEn: 'Send your payment to our official bKash/Nagad number below and submit your TrxID.',
+            messageBn: 'নিচের অফিসিয়াল বিকাশ/নগদ নম্বরে টাকা পাঠিয়ে আপনার TrxID জমা দিন।',
+            canUseCodFallback: !advanceCalc.advanceRequired && isCodAllowed,
+            manualAdvance: paymentConfig.manualAdvance,
+          });
+          return;
+        }
+
         const initRes = await fetch('/api/payment/initiate', {
           method: 'POST',
           headers,
           body: JSON.stringify({
-            order_id: data.data.id,
-            orderNumber: data.data.order_number,
+            order_id: createdRmOrder.id,
+            orderNumber: createdRmOrder.order_number,
             payment_method: submitPaymentMethod,
-            advance_type: advanceCalc.advanceRequired ? effectiveAdvanceOption : 'full',
+            advance_type: activeAdvanceType,
             phone: cleanPhone
           })
         });
 
         const initData = await initRes.json();
 
-        if (initData.status === 'SUCCESS' && initData.GatewayPageURL) {
+        if (initRes.ok && initData.status === 'SUCCESS' && initData.GatewayPageURL) {
+          pendingReadyMadeOrderRef.current = null;
+          setGatewayFallback(null);
           clearCart();
           window.location.href = initData.GatewayPageURL;
           return;
-        } else {
-          throw new Error(
-            initData.error ||
-              t(
-                'Failed to connect to payment gateway. Please retry.',
-                'পেমেন্ট গেটওয়েতে সংযোগ করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।'
-              )
-          );
         }
+
+        setGatewayFallback({
+          orderId: initData.orderId || createdRmOrder.id,
+          orderNumber: initData.orderNumber || createdRmOrder.order_number,
+          orderType: 'ready_made',
+          payableAmount: Number(initData.payableAmount || expectedPayableNow),
+          advanceType: activeAdvanceType,
+          customerPhone: cleanPhone,
+          retryToken: initData.retryToken,
+          trackToken: initData.trackToken || createdRmOrder.trackToken,
+          messageEn:
+            initData.error ||
+            'Online payment is temporarily unavailable. Your order is saved as Payment Pending — you can retry, submit manual bKash/Nagad TrxID, or contact support.',
+          messageBn:
+            initData.errorBn ||
+            'অনলাইন পেমেন্ট এই মুহূর্তে চালু নেই। আপনার অর্ডারটি পেমেন্ট বাকি হিসেবে সংরক্ষিত আছে — অনুগ্রহ করে পুনরায় চেষ্টা করুন অথবা যোগাযোগ করুন।',
+          canUseCodFallback: Boolean(initData.canUseCodFallback && !advanceCalc.advanceRequired && isCodAllowed),
+          manualAdvance: initData.manualAdvance || paymentConfig?.manualAdvance,
+          paymentExpiresAt: initData.paymentExpiresAt,
+        });
+        return;
       }
 
       // Cash on Delivery flow
+      pendingReadyMadeOrderRef.current = null;
+      setGatewayFallback(null);
       clearCart();
-      setCompletedOrder(data.data);
+      setCompletedOrder(createdRmOrder);
     } catch (err: any) {
       showFormError(
         err.message ||
@@ -1454,6 +1550,36 @@ export const CheckoutModal: React.FC = () => {
             'Something went wrong. Please check your details and retry.',
             'কিছু একটা সমস্যা হয়েছে। অনুগ্রহ করে তথ্যগুলো যাচাই করে আবার চেষ্টা করুন।'
           )
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleFallbackSwitchToCod = async () => {
+    if (!gatewayFallback || isSubmitting) return;
+    setIsSubmitting(true);
+    try {
+      const res = await paymentApi.initiatePayment({
+        order_id: gatewayFallback.orderId,
+        orderNumber: gatewayFallback.orderNumber,
+        payment_method: 'cod',
+        phone: gatewayFallback.customerPhone || undefined,
+        retry_token: gatewayFallback.retryToken || undefined,
+      });
+      pendingReadyMadeOrderRef.current = null;
+      setGatewayFallback(null);
+      clearCart();
+      setIsCheckoutOpen(false);
+      if (res.redirectUrl) {
+        navigate(res.redirectUrl);
+      } else {
+        navigate(`/order/${gatewayFallback.orderNumber}/success?method=cod`);
+      }
+    } catch (err: any) {
+      showFormError(
+        (lang === 'bn' ? err?.data?.errorBn : err?.data?.error) ||
+          t('Could not switch to Cash on Delivery.', 'ক্যাশ অন ডেলিভারিতে পরিবর্তন করা যায়নি।')
       );
     } finally {
       setIsSubmitting(false);
@@ -1743,7 +1869,13 @@ export const CheckoutModal: React.FC = () => {
                       inputMode="tel"
                       autoComplete="tel"
                       value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      onChange={(e) => {
+                        const nextVal = e.target.value;
+                        setCustomerPhone(nextVal);
+                        if (errorMessage && isValidBdPhoneStr(nextVal)) {
+                          setErrorMessage(null);
+                        }
+                      }}
                       placeholder={t('01XXXXXXXXX', '০১XXXXXXXXX')}
                       className="w-full min-h-[44px] pl-9 pr-3.5 text-sm rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 font-mono tabular-nums"
                     />
@@ -2185,9 +2317,32 @@ export const CheckoutModal: React.FC = () => {
                       required
                       min={getTodayDateStr()}
                       value={pickupDate}
-                      onChange={(e) => setPickupDate(e.target.value)}
-                      className="w-full h-10 px-3 text-xs rounded-xl border border-[#C5CBD4] bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setPickupDate(val);
+                        if (val && val < getTodayDateStr()) {
+                          setPickupDateError(
+                            t(
+                              'Pickup date cannot be in the past. Please choose today or a future date.',
+                              'পিকআপের তারিখ অতীতের হতে পারবে না। অনুগ্রহ করে আজ বা পরবর্তী কোনো তারিখ নির্বাচন করুন।'
+                            )
+                          );
+                        } else {
+                          setPickupDateError(null);
+                          if (errorMessage && /pickup date|পিকআপের তারিখ/i.test(errorMessage)) {
+                            setErrorMessage(null);
+                          }
+                        }
+                      }}
+                      className={`w-full h-10 px-3 text-xs rounded-xl border bg-white text-[#1E2530] focus:outline-none focus:ring-2 focus:ring-[#2C3A52]/25 ${
+                        pickupDateError ? 'border-red-500' : 'border-[#C5CBD4]'
+                      }`}
                     />
+                    {pickupDateError && (
+                      <p role="alert" className="text-[11px] font-semibold text-[#991B1B] mt-1">
+                        {pickupDateError}
+                      </p>
+                    )}
                   </div>
 
                   <div>
@@ -2300,9 +2455,15 @@ export const CheckoutModal: React.FC = () => {
               </div>
             )}
 
-            {/* Section 2C: Ready-Made First Checkbox (Only for Mixed Orders inside Local Zone or Chattogram District) */}
+            {/* Section 2C: Split vs Combined Delivery (Clearly states second-parcel zone fee BEFORE choosing) */}
             {splitPolicy.canSplitReadyMadeFirst && (
-              <div className="pt-4 border-t border-[#DCE0E6]">
+              <div className="pt-4 border-t border-[#DCE0E6] space-y-2">
+                <p className="text-xs text-[#434C5E] leading-snug">
+                  {t(
+                    `Combined delivery (everything together when tailoring finishes) is FREE on orders ${formatPrice(deliveryPricing.freeDeliveryAbove ?? 3000)}+ (otherwise your standard zone fee). Choosing split delivery below adds ${formatPrice(deliveryPricing.chattogramDistrictFee)} for the second parcel.`,
+                    `একসাথে ডেলিভারি (সেলাই শেষ হলে সব একসাথে) ${formatPrice(deliveryPricing.freeDeliveryAbove ?? 3000)}+ অর্ডারে ফ্রি (এর নিচে নির্ধারিত জোন ফি)। নিচে আলাদা ডেলিভারি বেছে নিলে দ্বিতীয় পার্সেলের জন্য ${formatPrice(deliveryPricing.chattogramDistrictFee)} জোন ফি যুক্ত হবে।`
+                  )}
+                </p>
                 <label
                   className={`flex items-start gap-3 p-3.5 rounded-xl border transition-all cursor-pointer select-none ${
                     deliveryPreference === 'split'
@@ -2322,31 +2483,20 @@ export const CheckoutModal: React.FC = () => {
                         <Package className="w-3.5 h-3.5 text-[#2C3A52] shrink-0" />
                         <span>
                           {t(
-                            `Deliver ${readyItemsLabelEn} first`,
-                            `${readyItemsLabelBn} আগে ডেলিভারি নিন`
+                            `Split Delivery — Deliver ${readyItemsLabelEn} first`,
+                            `আলাদা ডেলিভারি — ${readyItemsLabelBn} আগে নিন`
                           )}
                         </span>
                       </span>
-                      <span
-                        className={`text-xs font-mono tabular-nums font-bold shrink-0 ${
-                          deliveryPricing.isInsideLocalZone ? 'text-[#166534]' : 'text-[#2C3A52]'
-                        }`}
-                      >
-                        {deliveryPricing.isInsideLocalZone
-                          ? t('No extra fee', 'অতিরিক্ত চার্জ নেই')
-                          : `+${formatPrice(deliveryPricing.chattogramDistrictFee)}`}
+                      <span className="text-xs font-mono tabular-nums font-bold shrink-0 text-[#2C3A52]">
+                        +{formatPrice(deliveryPricing.chattogramDistrictFee)}
                       </span>
                     </div>
                     <p className="text-xs text-[#434C5E] leading-snug">
-                      {deliveryPricing.isInsideLocalZone
-                        ? t(
-                            `Receive ${readyItemsLabelEn} in 1–2 Days; custom stitched garments will be delivered once ready.`,
-                            `${readyItemsLabelBn} ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে; সেলাই সম্পন্ন হলে কাস্টম পোশাক পরে ডেলিভারি হবে।`
-                          )
-                        : t(
-                            `Receive ${readyItemsLabelEn} in 1–2 Days. Outside our local zone in Chattogram, an extra ${formatPrice(deliveryPricing.chattogramDistrictFee)} delivery charge applies for the separate dispatch.`,
-                            `${readyItemsLabelBn} ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে। চট্টগ্রামে লোকাল জোনের বাইরে আলাদা ডেলিভারির জন্য নির্ধারিত ${formatPrice(deliveryPricing.chattogramDistrictFee)} চার্জ প্রযোজ্য হবে।`
-                          )}
+                      {t(
+                        `Receive ${readyItemsLabelEn} in 1–2 days, then your custom tailored items once ready. The second parcel is charged at the Chattogram District zone fee (${formatPrice(deliveryPricing.chattogramDistrictFee)}).`,
+                        `${readyItemsLabelBn} ১–২ দিনের মধ্যে আগে পৌঁছে দেওয়া হবে এবং সেলাই সম্পন্ন হলে কাস্টম পোশাক দ্বিতীয় পার্সেলে যাবে। দ্বিতীয় পার্সেলের জন্য চট্টগ্রাম জেলা জোন ফি (${formatPrice(deliveryPricing.chattogramDistrictFee)}) প্রযোজ্য।`
+                      )}
                     </p>
                   </div>
                 </label>
@@ -2566,6 +2716,53 @@ export const CheckoutModal: React.FC = () => {
                     </div>
                   )}
                 </>
+              )}
+
+              {/* Direct Manual bKash / Nagad Advance Option (hidden until configured in Admin Settings) */}
+              {paymentConfig?.manualAdvance?.enabled && (advanceCalc.advanceRequired || paymentMethod !== 'cod') && (
+                <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[#DCE0E6] bg-[#F6F4EF] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={preferManualAdvance}
+                    onChange={(e) => setPreferManualAdvance(e.target.checked)}
+                    className="w-4 h-4 mt-0.5 rounded border-[#C5CBD4] accent-[#2C3A52]"
+                  />
+                  <div className="text-xs leading-snug">
+                    <span className="font-bold text-[#1E2530] block">
+                      {t(
+                        'Pay manually via bKash / Nagad Send Money (Enter TrxID)',
+                        'বিকাশ / নগদ নম্বরে সরাসরি টাকা পাঠিয়ে TrxID জমা দিন'
+                      )}
+                    </span>
+                    <span className="text-[11px] text-[#434C5E]">
+                      {t(
+                        'Send your advance directly to our official bKash/Nagad number and enter your TrxID — we verify and confirm your order.',
+                        'আমাদের অফিসিয়াল বিকাশ/নগদ নম্বরে অগ্রিম পাঠিয়ে TrxID দিন — আমাদের টিম যাচাই করে অর্ডার নিশ্চিত করবে।'
+                      )}
+                    </span>
+                  </div>
+                </label>
+              )}
+
+              {/* Gateway Unavailable / Manual Advance Fallback Panel */}
+              {gatewayFallback && (
+                <ManualAdvanceFallbackPanel
+                  fallback={gatewayFallback}
+                  mode={preferManualAdvance ? 'direct_manual' : 'gateway_error'}
+                  isBusy={isSubmitting}
+                  onRetryOnline={() => {
+                    setPreferManualAdvance(false);
+                    formRef.current?.requestSubmit();
+                  }}
+                  onSwitchToCod={gatewayFallback.canUseCodFallback ? handleFallbackSwitchToCod : undefined}
+                  onManualSubmitted={(res) => {
+                    pendingReadyMadeOrderRef.current = null;
+                    setGatewayFallback(null);
+                    clearCart();
+                    setIsCheckoutOpen(false);
+                    navigate(res.redirectUrl);
+                  }}
+                />
               )}
             </div>
 

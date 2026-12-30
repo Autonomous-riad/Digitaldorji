@@ -5,18 +5,24 @@ import { RefreshCw, CheckCircle2, ShieldAlert, HeartHandshake, ArrowLeft, Messag
 import { CustomPolicyBody, usePolicyOverride } from './CustomPolicyContent';
 import { extractLivePolicyFacts, toBanglaNumber } from '../../utils/defaultPolicyContent';
 
+import { buildUnifiedStorePolicies } from '../../config/storePolicies';
+
 export const RefundPolicy: React.FC = () => {
-  const { t, shopSettings } = useTailor();
+  const { t, lang, shopSettings } = useTailor();
   const { goBack, canGoBack, navigate } = useRouter();
   const { hasCustomBody, customTitle, paragraphs } = usePolicyOverride('refund');
   const f = extractLivePolicyFacts(shopSettings);
   const altDaysBn = toBanglaNumber(f.alterationDays);
+  const policy = buildUnifiedStorePolicies(lang, f.deliveryConfig, {
+    radiusKm: f.radiusKm,
+    alterationDays: f.alterationDays,
+  });
 
   const rawContact = f.contact.whatsappDisplay;
   const waHref = f.contact.buildWhatsappLink(
     t(
-      `Hello ${f.shopName}, I have a question about a ${f.alterationDays}-day free alteration for my custom tailoring order.`,
-      `হ্যালো ${f.shopName}, আমার কাস্টম টেইলারিং অর্ডারের ${altDaysBn} দিনের ফ্রি অলটারেশন সম্পর্কে জানতে চাই।`
+      `Hello ${f.shopName}, I have a question about a ${f.alterationDays}-day free alteration or size exchange for my order.`,
+      `হ্যালো ${f.shopName}, আমার অর্ডারের ${altDaysBn} দিনের ফ্রি অলটারেশন বা সাইজ এক্সচেঞ্জ সম্পর্কে জানতে চাই।`
     )
   );
 
@@ -37,12 +43,12 @@ export const RefundPolicy: React.FC = () => {
           </div>
           <div>
             <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold font-serif-title text-purple-950">
-              {customTitle || t('Alteration & Fit Guarantee Policy', 'রিফান্ড ও ফ্রি অলটারেশন নীতিমালা')}
+              {customTitle || t('Alteration, Exchange & Refund Policy', 'অলটারেশন, এক্সচেঞ্জ ও রিফান্ড নীতিমালা')}
             </h1>
             <p className="text-xs lg:text-[15px] text-purple-950/65 mt-1">
               {t(
-                `${f.alterationDays}-Day Free Alteration Policy & Bangladesh Consumer Rights Protection Act 2009 Compliant`,
-                `${altDaysBn} দিনের ফ্রি অলটারেশন নীতিমালা ও ভোক্তা অধিকার সংরক্ষণ আইন ২০০৯ অনুসারে প্রযোজ্য`
+                `${f.alterationDays}-Day Free Custom Alteration, Ready-Made Size Exchange & Cancellation Rules`,
+                `${altDaysBn} দিনের ফ্রি কাস্টম অলটারেশন, রেডিমেড সাইজ এক্সচেঞ্জ ও রিফান্ড নীতিমালা`
               )}
             </p>
           </div>
@@ -55,48 +61,39 @@ export const RefundPolicy: React.FC = () => {
           <section className="space-y-2 lg:space-y-3">
             <h2 className="text-base sm:text-lg lg:text-xl font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 lg:w-5 lg:h-5 text-emerald-600" />
-              {t(`1. ${f.alterationDays}-Day Free Doorstep Alteration Guarantee`, `১. ${altDaysBn} দিনের ফ্রি ডোরস্টেপ অলটারেশন`)}
+              {t(`1. Custom Tailoring — ${f.alterationDays}-Day Free Doorstep Alteration`, `১. কাস্টম টেইলারিং — ${altDaysBn} দিনের ফ্রি ডোরস্টেপ অলটারেশন`)}
             </h2>
-            <p>
-              {t(
-                `We take extreme pride in master craftsmanship. For delivered custom tailoring orders (both customer-provided fabric and shop fabric), if your garment requires fitting adjustments such as tightening, loosening, hem adjustment, or sleeve alignment, we provide 100% free doorstep pickup and re-alteration within ${f.alterationDays} days of delivery.`,
-                `আমাদের কারিগরদের কাটিংয়ে আমরা সম্পূর্ণ আস্থাশীল। ডেলিভারিকৃত কাস্টম টেইলারিং অর্ডারের (গ্রাহকের নিজস্ব কাপড় ও শপ ফ্যাব্রিক উভয়ই) ক্ষেত্রে মাপ বা ফিটিং সমন্বয়ের প্রয়োজন হলে ডেলিভারির ${altDaysBn} দিনের মধ্যে আমাদের রাইডার সম্পূর্ণ বিনামূল্যে বাসা থেকে পোশাক সংগ্রহ করে রি-অলটারেশন করে পৌঁছে দেবে।`
-              )}
-            </p>
-            <p className="text-xs lg:text-[14.5px] text-purple-950/70">
-              {t(
-                `Note: The ${f.alterationDays}-day free alteration request applies to custom tailoring orders only. Ready-made garments and accessories are excluded.`,
-                `দ্রষ্টব্য: ${altDaysBn} দিনের ফ্রি অলটারেশন সুবিধা শুধুমাত্র কাস্টম টেইলারিং অর্ডারের জন্য প্রযোজ্য। রেডিমেড পোশাক ও অ্যাক্সেসরিজ এর আওতাভুক্ত নয়।`
-              )}
-            </p>
+            <p>{policy.customAlterationFull}</p>
+          </section>
+
+          <section className="space-y-2 lg:space-y-3">
+            <h2 className="text-base sm:text-lg lg:text-xl font-bold text-purple-950 font-serif-title flex items-center gap-2">
+              <RefreshCw className="w-4 h-4 lg:w-5 lg:h-5 text-orange-600" />
+              {t(`2. Ready-Made & Accessories — ${f.alterationDays}-Day Size Exchange`, `২. রেডিমেড ও অ্যাক্সেসরিজ — ${altDaysBn} দিনের সাইজ এক্সচেঞ্জ`)}
+            </h2>
+            <p>{policy.readyMadeExchangeFull}</p>
           </section>
 
           <section className="space-y-2 lg:space-y-3">
             <h2 className="text-base sm:text-lg lg:text-xl font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 lg:w-5 lg:h-5 text-orange-600" />
-              {t('2. Fabric Replacement & Reimbursement', '২. ফ্যাব্রিক ক্ষতিপূরণ ও রিফান্ড গ্যারান্টি')}
+              {t('3. Order Cancellation & Prepaid Refunds', '৩. অর্ডার বাতিল ও অগ্রিম পেমেন্ট রিফান্ড')}
             </h2>
-            <p>
-              {t(
-                `In the extremely rare event of cloth damage during our atelier cutting process or a deviation from confirmed measurement specifications exceeding 1.0 inch, ${f.shopName} will:`,
-                `আমাদের কারখানায় কাটিংয়ে অনাকাঙ্ক্ষিত কোনো ক্রটি বা নির্ধারিত মাপের সাথে ১ ইঞ্চির বেশি অসঙ্গতি দেখা দিলে ${f.shopName} গ্রাহককে নিম্নোক্ত সুবিধা দেবে:`
-              )}
-            </p>
-            <ul className="list-disc pl-5 space-y-1 lg:space-y-2">
-              <li>{t('Refund 100% of the tailoring stitching charges via bKash / Nagad within 48 hours.', '৪৮ ঘণ্টার মধ্যে বিকাশ/নগদের মাধ্যমে ১০০% সেলাই চার্জ রিফান্ড।')}</li>
-              <li>{t('Compensate the verified retail market value of the customer’s unstitched fabric.', 'গ্রাহকের কাপড়ের বাজারমূল্যের পূর্ণ ক্ষতিপূরণ প্রদান।')}</li>
+            <ul className="list-disc pl-5 space-y-1.5 lg:space-y-2">
+              <li>{policy.cancellationFull}</li>
+              <li>{policy.prepaidRefundFull}</li>
             </ul>
           </section>
 
           <section className="space-y-3 lg:space-y-4">
             <h2 className="text-base sm:text-lg lg:text-xl font-bold text-purple-950 font-serif-title flex items-center gap-2">
               <HeartHandshake className="w-4 h-4 lg:w-5 lg:h-5 text-orange-600" />
-              {t('3. How to Request an Alteration', '৩. যেভাবে অলটারেশনের আবেদন করবেন')}
+              {t('4. How to Request an Alteration or Exchange', '৪. যেভাবে অলটারেশন বা এক্সচেঞ্জ আবেদন করবেন')}
             </h2>
             <p>
               {t(
-                `Open your Account (/account) or Order Tracking (/track-orders) page within ${f.alterationDays} days of delivery and click "Request Alteration" on your custom tailoring order to select fit issues, add tailor notes, and upload optional photos. You can also message our WhatsApp Helpline at ${rawContact} with your order number. Our team will dispatch a pickup rider within 24 hours.`,
-                `ডেলিভারির ${altDaysBn} দিনের মধ্যে আপনার অ্যাকাউন্ট (/account) অথবা অর্ডার ট্র্যাকিং (/track-orders) পেইজে গিয়ে কাস্টম টেইলারিং অর্ডারের পাশে "Request Alteration" বাটনে ক্লিক করুন। সেখানে ফিটিং সমস্যা নির্বাচন, নোট এবং ঐচ্ছিক ছবি যুক্ত করতে পারবেন। চাইলে আপনার অর্ডার নম্বরসহ আমাদের হোয়াটসঅ্যাপ নম্বরে (${rawContact}) মেসেজ দিতে পারেন। ২৪ ঘণ্টার মধ্যে রাইডার পাঠানো হবে।`
+                `Open your Account (/account) or Order Tracking (/track-orders) page within ${f.alterationDays} days of delivery and click "Request Alteration" on your custom tailoring order. For ready-made size exchanges or refund inquiries, message our WhatsApp Helpline at ${rawContact} with your order number.`,
+                `ডেলিভারির ${altDaysBn} দিনের মধ্যে আপনার অ্যাকাউন্ট (/account) অথবা অর্ডার ট্র্যাকিং (/track-orders) পেইজে গিয়ে কাস্টম টেইলারিং অর্ডারের পাশে "Request Alteration" বাটনে ক্লিক করুন। রেডিমেড সাইজ এক্সচেঞ্জ বা রিফান্ডের জন্য আপনার অর্ডার নম্বরসহ আমাদের হোয়াটসঅ্যাপে (${rawContact}) মেসেজ দিন।`
               )}
             </p>
             <div className="flex flex-wrap items-center gap-2.5 lg:gap-3 pt-1 not-prose">

@@ -245,17 +245,22 @@ export const authApi = {
 // Public & Universal Orders API (For Guest Checkout and Guest Tracking)
 export const ordersApi = {
   placeOrder: (orderData: any) =>
-    apiRequest<{ message: string; orderNumber: string; orderId: string; order: any; isGuest: boolean }>('/api/orders', {
+    apiRequest<{ message: string; orderNumber: string; orderId: string; order: any; isGuest: boolean; trackToken?: string }>('/api/orders', {
       method: 'POST',
       body: JSON.stringify(orderData)
     }),
 
-  trackOrder: (orderId: string, phone: string) =>
-    apiRequest<{ found: boolean; order: any }>(
-      `/api/orders/track?orderId=${encodeURIComponent(orderId)}&phone=${encodeURIComponent(phone)}`
-    ),
+  trackOrder: (orderId: string, phone?: string, trackToken?: string) =>
+    apiRequest<{ found: boolean; order: any; trackToken?: string }>('/api/orders/track', {
+      method: 'POST',
+      body: JSON.stringify({
+        orderId,
+        ...(phone ? { phone } : {}),
+        ...(trackToken ? { trackToken } : {}),
+      }),
+    }),
 
-  cancelTrackedOrder: (orderId: string, phone: string, reason?: string) =>
+  cancelTrackedOrder: (orderId: string, phone?: string, reason?: string, trackToken?: string) =>
     apiRequest<{
       success: boolean;
       message: string;
@@ -265,7 +270,12 @@ export const ordersApi = {
       refundAmount?: number;
     }>('/api/orders/track/cancel', {
       method: 'POST',
-      body: JSON.stringify({ orderId, phone, reason }),
+      body: JSON.stringify({
+        orderId,
+        ...(phone ? { phone } : {}),
+        ...(trackToken ? { trackToken } : {}),
+        reason,
+      }),
     }),
 
   updateOrderStage: (orderId: string, stage: string, note?: string) =>
@@ -988,10 +998,131 @@ export const paymentApi = {
       payableAmount?: number;
       totalAmount?: number;
       advanceType?: string;
+      trackToken?: string;
+      retryToken?: string;
+      paymentExpiresAt?: string;
+      errorCode?: string;
       error?: string;
+      errorBn?: string;
+      canUseCodFallback?: boolean;
+      manualAdvance?: {
+        enabled: boolean;
+        bkashNumber: string;
+        nagadNumber: string;
+        bkashAccountType: string;
+        nagadAccountType: string;
+      };
     }>('/api/payment/initiate', {
       method: 'POST',
       body: JSON.stringify(payload)
+    }),
+
+  getConfig: () =>
+    apiRequest<{
+      advancePercent: number;
+      isLiveGateway: boolean;
+      onlineGatewayAvailable: boolean;
+      isSimulatedSandbox: boolean;
+      pendingPaymentTtlMinutes: number;
+      manualAdvance: {
+        enabled: boolean;
+        bkashNumber: string;
+        nagadNumber: string;
+        bkashAccountType: string;
+        nagadAccountType: string;
+      };
+    }>('/api/payment/config'),
+
+  submitManualAdvance: (payload: {
+    orderId: string;
+    orderType?: 'tailoring' | 'ready_made';
+    provider: 'bkash' | 'nagad';
+    trxId: string;
+    senderPhone: string;
+    amountPaid?: number;
+    advanceType?: 'advance' | 'full';
+    customerPhone?: string;
+    retryToken?: string;
+    trackToken?: string;
+  }) =>
+    apiRequest<{
+      success: boolean;
+      orderId: string;
+      orderNumber: string;
+      orderType: 'tailoring' | 'ready_made';
+      paymentStatus: string;
+      expectedAmount: number;
+      trackToken?: string;
+      redirectUrl: string;
+      message: string;
+      messageBn: string;
+    }>('/api/payment/manual-advance', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getManualAdvanceQueue: () =>
+    apiRequest<{
+      count: number;
+      pendingCount: number;
+      queue: Array<{
+        orderId: string;
+        orderNumber: string;
+        orderType: 'tailoring' | 'ready_made';
+        customerName: string;
+        customerPhone: string;
+        grandTotal: number;
+        expectedAmount: number;
+        advanceType: 'advance' | 'full';
+        paymentStatus: string;
+        stage: string;
+        createdAt: string;
+        manualPaymentProof: {
+          provider: 'bkash' | 'nagad';
+          receiverNumber: string;
+          senderPhone: string;
+          trxId: string;
+          amountDeclared: number;
+          expectedAmount: number;
+          advanceType: 'advance' | 'full';
+          submittedAt: string;
+          status: 'pending_verification' | 'verified' | 'rejected';
+          verifiedAt?: string;
+          verifiedBy?: string;
+          rejectedAt?: string;
+          rejectedBy?: string;
+          rejectionReason?: string;
+        };
+      }>;
+    }>('/api/payment/manual-advance/queue'),
+
+  verifyManualAdvance: (orderId: string, note?: string) =>
+    apiRequest<{
+      success: boolean;
+      orderId: string;
+      orderNumber: string;
+      paymentStatus: string;
+      verifiedAmount: number;
+      balanceDue: number;
+      message: string;
+      messageBn: string;
+    }>(`/api/payment/manual-advance/${encodeURIComponent(orderId)}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ note: note || '' }),
+    }),
+
+  rejectManualAdvance: (orderId: string, reason: string) =>
+    apiRequest<{
+      success: boolean;
+      orderId: string;
+      orderNumber: string;
+      paymentStatus: string;
+      reason: string;
+      message: string;
+      messageBn: string;
+    }>(`/api/payment/manual-advance/${encodeURIComponent(orderId)}/reject`, {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
     }),
 
   reconcileOrder: (orderId: string) =>
