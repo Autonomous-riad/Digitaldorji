@@ -1368,7 +1368,7 @@ router.post('/orders', optionalAuth, async (req: AuthenticatedRequest, res: Resp
     const total = Math.max(0, itemsSubtotal + delivery_fee - discount);
 
     const now = new Date();
-    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, '');
+    const dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(now).replace(/-/g, '');
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const order_number = `RM-${dateStr}-${randomSuffix}`;
     const orderId = `rm-ord-${Date.now()}`;

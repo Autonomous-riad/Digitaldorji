@@ -1616,7 +1616,8 @@ ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res
   const trackTokenQuery = String(req.body?.trackToken || req.body?.track_token || '').trim();
   const reason = req.body?.reason;
 
-  // If guest authenticated via signed trackToken instead of typing phone, resolve authoritative phone after verifying HMAC
+  // If guest authenticated via signed opaque trackToken instead of typing phone, authorize via HMAC
+  let verifiedByTrackToken = false;
   if (!phoneQuery && trackTokenQuery && orderIdQuery) {
     const cleanId = orderIdQuery.toLowerCase();
     const foundRM = db.getReadyMadeOrders().find(
@@ -1629,12 +1630,13 @@ ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res
       : null;
     const candidatePhone = foundRM?.customer_phone || foundBespoke?.customerPhone || foundBespoke?.pickupAddress?.phone || '';
     const candidateNum = foundRM?.order_number || foundBespoke?.orderNumber || orderIdQuery;
-    if (candidatePhone && verifyOrderTrackToken(trackTokenQuery, candidateNum, candidatePhone).valid) {
-      phoneQuery = candidatePhone;
+    if (verifyOrderTrackToken(trackTokenQuery, candidateNum).valid) {
+      verifiedByTrackToken = true;
+      if (candidatePhone) phoneQuery = candidatePhone;
     }
   }
 
-  if (!orderIdQuery || (!phoneQuery && !req.user)) {
+  if (!orderIdQuery || (!phoneQuery && !verifiedByTrackToken && !req.user)) {
     return res.status(400).json({
       error: 'Both Order Number and matching Customer Phone Number are required to cancel this order.',
       code: 'MISSING_VERIFICATION',
@@ -1645,6 +1647,7 @@ ordersRouter.post('/track/cancel', optionalAuth, (req: AuthenticatedRequest, res
     orderIdOrNumber: orderIdQuery,
     customerUser: req.user?.role === 'customer' ? req.user : null,
     guestPhone: phoneQuery || undefined,
+    verifiedByTrackToken,
     reason,
   });
 

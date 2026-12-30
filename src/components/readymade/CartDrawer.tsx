@@ -943,9 +943,20 @@ export const CartDrawer: React.FC = () => {
                         {tr(lang, 'cart.subtotal')}
                       </span>
                       <span className="font-mono font-semibold text-[#1E2530]">
-                        {formatPrice(totalsSummary.subtotal)}
+                        {formatPrice(customizationSubtotal > 0 ? subtotal : totalsSummary.subtotal)}
                       </span>
                     </div>
+
+                    {customizationSubtotal > 0 && (
+                      <div className="flex items-baseline justify-between gap-3 text-xs">
+                        <span className="text-[#2C3A52] font-medium">
+                          {t('Customization Upgrades', 'কাস্টমাইজেশন চার্জ')}
+                        </span>
+                        <span className="font-mono font-semibold text-[#2C3A52]">
+                          +{formatPrice(customizationSubtotal)}
+                        </span>
+                      </div>
+                    )}
 
                     <div className="flex items-baseline justify-between gap-3">
                       <span className="text-[#434C5E] font-medium shrink-0">

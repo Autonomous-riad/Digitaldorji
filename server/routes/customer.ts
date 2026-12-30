@@ -482,6 +482,83 @@ customerRouter.post('/measurements', requireCustomer, (req: AuthenticatedRequest
   });
 });
 
+// PUT /api/customer/measurements/:id - Update an existing measurement profile owned by customer
+customerRouter.put('/measurements/:id', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
+  const profileId = req.params.id;
+  const { profileName, personName, gender, garmentName, measurements } = req.body || {};
+
+  const cleanProfileName = typeof profileName === 'string' ? profileName.trim() : '';
+  if (!cleanProfileName) {
+    return res.status(400).json({
+      error: 'Profile name is required.',
+      errorBn: 'প্রোফাইলের নাম দেওয়া আবশ্যক।',
+    });
+  }
+
+  const bounds: Record<string, { min: number; max: number; labelEn: string; labelBn: string }> = {
+    chest: { min: 20, max: 70, labelEn: 'Chest', labelBn: 'বুক' },
+    length: { min: 15, max: 65, labelEn: 'Length', labelBn: 'ঝুল' },
+    shoulder: { min: 10, max: 30, labelEn: 'Shoulder', labelBn: 'কাঁধ' },
+    sleeve: { min: 5, max: 40, labelEn: 'Sleeve', labelBn: 'হাতা' },
+    waist: { min: 18, max: 70, labelEn: 'Waist', labelBn: 'কোমর' },
+    neck: { min: 10, max: 26, labelEn: 'Neck', labelBn: 'কলার' },
+  };
+
+  const validatedMeasurements: Record<string, number> = {};
+  const inputM = measurements && typeof measurements === 'object' ? measurements : {};
+  for (const [key, rule] of Object.entries(bounds)) {
+    const raw = (inputM as any)[key];
+    const num = Number(raw);
+    if (raw === undefined || raw === null || String(raw).trim() === '' || !Number.isFinite(num) || num <= 0) {
+      return res.status(400).json({
+        error: `${rule.labelEn} measurement must be a positive number (cannot be 0 or empty).`,
+        errorBn: `${rule.labelBn}-এর মাপ অবশ্যই ০-এর বেশি সঠিক সংখ্যা হতে হবে।`,
+      });
+    }
+    if (num < rule.min || num > rule.max) {
+      return res.status(400).json({
+        error: `${rule.labelEn} must be between ${rule.min}" and ${rule.max}".`,
+        errorBn: `${rule.labelBn}-এর মাপ ${rule.min}" থেকে ${rule.max}" এর মধ্যে হতে হবে।`,
+      });
+    }
+    validatedMeasurements[key] = Number(num.toFixed(2));
+  }
+
+  let updatedProfile: any = null;
+  db.mutate(data => {
+    const target = (data.savedMeasurements || []).find(
+      m => m.id === profileId && m.userId === userId
+    );
+    if (!target) return;
+    target.profileName = cleanProfileName;
+    if (typeof personName === 'string' && personName.trim()) {
+      target.personName = personName.trim();
+    }
+    if (gender === 'men' || gender === 'women') {
+      target.gender = gender;
+    }
+    if (typeof garmentName === 'string' && garmentName.trim()) {
+      target.garmentName = garmentName.trim();
+    }
+    target.measurements = {
+      ...(target.measurements || {}),
+      ...validatedMeasurements,
+    };
+    target.updatedAt = new Date().toISOString().split('T')[0];
+    updatedProfile = target;
+  });
+
+  if (!updatedProfile) {
+    return res.status(404).json({ error: 'Measurement profile not found.' });
+  }
+
+  return res.json({
+    message: 'Measurement profile updated',
+    profile: updatedProfile,
+  });
+});
+
 // DELETE /api/customer/measurements/:id
 customerRouter.delete('/measurements/:id', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
@@ -601,6 +678,106 @@ customerRouter.post('/addresses', requireCustomer, async (req: AuthenticatedRequ
   });
 });
 
+// PUT /api/customer/addresses/:id - Update an existing saved address (including optional map pin)
+customerRouter.put('/addresses/:id', requireCustomer, async (req: AuthenticatedRequest, res: Response) => {
+  const userId = req.user!.id;
+  const addrId = req.params.id;
+  const { label, district, thana, area, street, landmark, is_default, lat, lng, formatted_address, pin_quality } = req.body || {};
+
+  if (!street || !String(street).trim()) {
+    return res.status(400).json({ error: 'Street Address is required.' });
+  }
+
+  const existing = (db.getData().addresses || []).find(
+    a => a.id === addrId && a.customer_id === userId
+  );
+  if (!existing) {
+    return res.status(404).json({ error: 'Saved address not found.' });
+  }
+
+  let validatedLat: number | undefined;
+  let validatedLng: number | undefined;
+  if (lat !== undefined || lng !== undefined) {
+    const parsedLat = typeof lat === 'number' ? lat : Number(lat);
+    const parsedLng = typeof lng === 'number' ? lng : Number(lng);
+    if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng) || !isPointInsideBangladesh(parsedLat, parsedLng)) {
+      return res.status(400).json({
+        error: 'Saved map coordinates must be inside Bangladesh.',
+        errorBn: 'সংরক্ষিত ম্যাপ অবস্থান অবশ্যই বাংলাদেশের ভেতরে হতে হবে।',
+        code: 'OUTSIDE_BANGLADESH',
+      });
+    }
+    const addrReachability = await verifyPinReachabilityOnServer(parsedLat, parsedLng, {
+      ip: extractClientIp(req),
+    });
+    if (addrReachability.status === 'blocked') {
+      return res.status(400).json({
+        error: addrReachability.messageEn,
+        errorBn: addrReachability.messageBn,
+        code: 'UNDELIVERABLE_LOCATION',
+        reasonCode: addrReachability.reasonCode,
+        zoneNameEn: addrReachability.zoneNameEn,
+        zoneNameBn: addrReachability.zoneNameBn,
+      });
+    }
+    validatedLat = Number(parsedLat.toFixed(6));
+    validatedLng = Number(parsedLng.toFixed(6));
+  }
+
+  const geoCheck = validateDistrictAndThana({
+    district: district ? String(district).trim() : '',
+    thana: thana ? String(thana).trim() : '',
+    configuredZones: db.getData().settings?.freePickupZones,
+  });
+  if (!geoCheck.ok || !geoCheck.district || !geoCheck.thana) {
+    return res.status(400).json({
+      error: geoCheck.errorEn || 'Valid District and Thana / Upazila are required.',
+      errorBn: geoCheck.errorBn || 'সঠিক জেলা এবং থানা / উপজেলা নির্বাচন আবশ্যক।',
+      code: geoCheck.code || 'THANA_REQUIRED',
+    });
+  }
+
+  const cleanArea = String(area || '').trim() || geoCheck.thana.nameEn;
+  const cleanFormattedAddress =
+    typeof formatted_address === 'string' && formatted_address.trim()
+      ? formatted_address.trim().slice(0, 400)
+      : undefined;
+
+  let updatedAddr: any = null;
+  db.mutate(data => {
+    if (!data.addresses) data.addresses = [];
+    const target = data.addresses.find(a => a.id === addrId && a.customer_id === userId);
+    if (!target) return;
+    if (Boolean(is_default)) {
+      data.addresses.forEach(a => {
+        if (a.customer_id === userId) a.is_default = false;
+      });
+      target.is_default = true;
+    }
+    target.label = (label || target.label || 'Home').trim();
+    target.district = geoCheck.district!.nameEn;
+    target.thana = geoCheck.thana!.nameEn;
+    (target as any).thana_id = geoCheck.thana!.id;
+    target.area = cleanArea;
+    target.street = String(street).trim();
+    target.landmark = (landmark || '').trim() || null;
+    if (validatedLat !== undefined && validatedLng !== undefined) {
+      target.lat = validatedLat;
+      target.lng = validatedLng;
+      if (cleanFormattedAddress) target.formatted_address = cleanFormattedAddress;
+      target.pin_quality = sanitizePinQuality(pin_quality);
+    }
+    (target as any).updated_at = new Date().toISOString();
+    updatedAddr = target;
+  });
+
+  return res.json({
+    message: 'Address updated successfully',
+    address: updatedAddr,
+    addresses: db.getData().addresses.filter(a => a.customer_id === userId),
+  });
+});
+
 // PUT /api/customer/addresses/:id/default - Mark address as default
 customerRouter.put('/addresses/:id/default', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
@@ -643,10 +820,35 @@ customerRouter.get('/profile', requireCustomer, (req: AuthenticatedRequest, res:
   res.json({ profile: safeUser });
 });
 
+// GET /api/customer/inquiries - Inquiries submitted by the signed-in customer
+customerRouter.get('/inquiries', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user!;
+  const uEmail = (user.email || '').trim().toLowerCase();
+  const uPhoneDigits = normalizeCustomerPhoneDigits(user.phone || '');
+  const list = (db.getData().contactInquiries || [])
+    .filter((inq: any) => {
+      if (inq.userId && inq.userId === user.id) return true;
+      if (uEmail && inq.email && String(inq.email).trim().toLowerCase() === uEmail) return true;
+      if (uPhoneDigits && inq.phone && normalizeCustomerPhoneDigits(String(inq.phone)) === uPhoneDigits) return true;
+      return false;
+    })
+    .map((inq: any) => ({
+      id: inq.id,
+      ticketNumber: inq.ticketNumber || inq.id,
+      subject: inq.subject || '',
+      message: inq.message || '',
+      status: inq.status || 'new',
+      adminReply: inq.adminReply || inq.reply || undefined,
+      createdAt: inq.createdAt,
+      updatedAt: inq.updatedAt,
+    }));
+  return res.json({ inquiries: list });
+});
+
 // PUT /api/customer/profile
 customerRouter.put('/profile', requireCustomer, (req: AuthenticatedRequest, res: Response) => {
   const userId = req.user!.id;
-  const { name, email, phone, address, city, gender, password } = req.body || {};
+  const { name, email, phone, address, city, gender, password, notificationPreferences } = req.body || {};
 
   const allUsers = db.getData().users;
   let validatedEmail: string | undefined;
@@ -706,6 +908,13 @@ customerRouter.put('/profile', requireCustomer, (req: AuthenticatedRequest, res:
       if (address !== undefined) user.address = String(address).trim();
       if (typeof city === 'string' && city.trim()) user.city = city.trim();
       if (gender === 'men' || gender === 'women') user.gender = gender;
+      if (notificationPreferences && typeof notificationPreferences === 'object') {
+        (user as any).notificationPreferences = {
+          orderUpdatesSms: notificationPreferences.orderUpdatesSms !== false,
+          orderUpdatesEmail: notificationPreferences.orderUpdatesEmail !== false,
+          promoOffers: Boolean(notificationPreferences.promoOffers),
+        };
+      }
       if (password && String(password).length >= 6) user.password = hashPassword(String(password));
       updatedUser = user;
     }

@@ -1478,6 +1478,7 @@ export const CheckoutModal: React.FC = () => {
         const expectedPayableNow = activeAdvanceType === 'advance' ? payableOnlineNow : grandTotal;
 
         if (preferManualAdvance && paymentConfig?.manualAdvance?.enabled) {
+          clearCart();
           setGatewayFallback({
             orderId: createdRmOrder.id,
             orderNumber: createdRmOrder.order_number,
@@ -1486,8 +1487,8 @@ export const CheckoutModal: React.FC = () => {
             advanceType: activeAdvanceType,
             customerPhone: cleanPhone,
             trackToken: createdRmOrder.trackToken,
-            messageEn: 'Send your payment to our official bKash/Nagad number below and submit your TrxID.',
-            messageBn: 'নিচের অফিসিয়াল বিকাশ/নগদ নম্বরে টাকা পাঠিয়ে আপনার TrxID জমা দিন।',
+            messageEn: `Order ${createdRmOrder.order_number} is created and awaiting payment. Send your advance to our official bKash/Nagad number below and submit your TrxID (your cart has been cleared so this order will not be duplicated).`,
+            messageBn: `আপনার অর্ডার ${createdRmOrder.order_number} তৈরি হয়েছে এবং পেমেন্ট বাকি রয়েছে। ডুপ্লিকেট অর্ডার এড়াতে কার্ট খালি করা হয়েছে — নিচের অফিসিয়াল বিকাশ/নগদ নম্বরে অগ্রিম পাঠিয়ে TrxID জমা দিন।`,
             canUseCodFallback: !advanceCalc.advanceRequired && isCodAllowed,
             manualAdvance: paymentConfig.manualAdvance,
           });
@@ -1516,6 +1517,7 @@ export const CheckoutModal: React.FC = () => {
           return;
         }
 
+        clearCart();
         setGatewayFallback({
           orderId: initData.orderId || createdRmOrder.id,
           orderNumber: initData.orderNumber || createdRmOrder.order_number,
@@ -1527,10 +1529,10 @@ export const CheckoutModal: React.FC = () => {
           trackToken: initData.trackToken || createdRmOrder.trackToken,
           messageEn:
             initData.error ||
-            'Online payment is temporarily unavailable. Your order is saved as Payment Pending — you can retry, submit manual bKash/Nagad TrxID, or contact support.',
+            `Order ${createdRmOrder.order_number} is already saved as Payment Pending (cart cleared to avoid duplicate orders). You can retry payment, submit manual bKash/Nagad TrxID, or contact support.`,
           messageBn:
             initData.errorBn ||
-            'অনলাইন পেমেন্ট এই মুহূর্তে চালু নেই। আপনার অর্ডারটি পেমেন্ট বাকি হিসেবে সংরক্ষিত আছে — অনুগ্রহ করে পুনরায় চেষ্টা করুন অথবা যোগাযোগ করুন।',
+            `আপনার অর্ডার ${createdRmOrder.order_number} পেমেন্ট বাকি হিসেবে সংরক্ষিত আছে (ডুপ্লিকেট এড়াতে কার্ট খালি করা হয়েছে)। অনুগ্রহ করে পুনরায় পেমেন্ট চেষ্টা করুন অথবা যোগাযোগ করুন।`,
           canUseCodFallback: Boolean(initData.canUseCodFallback && !advanceCalc.advanceRequired && isCodAllowed),
           manualAdvance: initData.manualAdvance || paymentConfig?.manualAdvance,
           paymentExpiresAt: initData.paymentExpiresAt,
@@ -2779,7 +2781,7 @@ export const CheckoutModal: React.FC = () => {
                         <span className="text-[#434C5E] ml-1.5 font-mono tabular-nums">
                           {couponDiscount > 0
                             ? `(-${formatPrice(couponDiscount)})`
-                            : t('Applied', 'প্রয়োগ হয়েছে')}
+                            : t('Minimum subtotal not met', 'ন্যূনতম সাবটোটাল পূরণ হয়নি')}
                         </span>
                       </div>
                     </div>

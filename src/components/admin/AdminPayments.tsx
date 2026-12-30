@@ -3,6 +3,7 @@ import { adminApi, paymentApi, ADMIN_COUNTS_CHANGED_EVENT } from '../../services
 import { useTailor } from '../../context/TailorContext';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
+import { canCollectCodAtStage } from '../../utils/orderTransitions';
 import { hasPermission } from '../../utils/permissions';
 import { formatBDT, safeFormatCount } from '../../utils/currency';
 import { ModalShell } from '../common/ModalShell';
@@ -37,6 +38,7 @@ interface PaymentItem {
   amount: number;
   advancePaid: number;
   balanceDue: number;
+  payableAmount?: number;
   refundAmount: number;
   isRefunded?: boolean;
   method: string;
@@ -987,27 +989,48 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
                   </div>
                 </div>
 
-                {/* Advance vs Due strip */}
-                {!item.isCancelled && !refunded && (
-                  <div className="flex items-center justify-between gap-3 px-3 py-2 bg-[#F6F4EF] rounded-xl text-xs">
-                    <div>
-                      <span className="text-[#475569]">{t('Paid', 'আদায়')}: </span>
-                      <span className="font-mono tabular-nums font-bold text-emerald-700">
-                        {fmtMoney(item.advancePaid)}
-                      </span>
+                {/* Advance vs Due strip (matching 3-number labels across Tracking/Account/Admin) */}
+                {!item.isCancelled && !refunded && (() => {
+                  const hasSplitAdvance =
+                    item.advancePaid === 0 &&
+                    normalizeMethodBucket(item.method) !== 'cod' &&
+                    typeof item.payableAmount === 'number' &&
+                    item.payableAmount > 0 &&
+                    item.payableAmount < item.amount;
+                  return hasSplitAdvance ? (
+                    <div className="space-y-1 px-3 py-2 bg-amber-50 border border-amber-200 rounded-xl text-xs">
+                      <div className="flex items-center justify-between gap-2 font-bold text-amber-950">
+                        <span>{t('Advance Payable Now', 'এখন প্রদেয় অগ্রিম')}</span>
+                        <span className="font-mono tabular-nums">{fmtMoney(item.payableAmount!)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 font-semibold text-amber-900">
+                        <span>{t('COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')}</span>
+                        <span className="font-mono tabular-nums">
+                          {fmtMoney(Math.max(0, item.amount - item.payableAmount!))}
+                        </span>
+                      </div>
                     </div>
-                    <div>
-                      <span className="text-[#475569]">{t('Due', 'বকেয়া')}: </span>
-                      <span
-                        className={`font-mono tabular-nums font-bold ${
-                          item.balanceDue > 0 ? 'text-[#B45309]' : 'text-[#475569]'
-                        }`}
-                      >
-                        {fmtMoney(item.balanceDue)}
-                      </span>
+                  ) : (
+                    <div className="flex items-center justify-between gap-3 px-3 py-2 bg-[#F6F4EF] rounded-xl text-xs">
+                      <div>
+                        <span className="text-[#475569]">{t('Paid', 'আদায়')}: </span>
+                        <span className="font-mono tabular-nums font-bold text-emerald-700">
+                          {fmtMoney(item.advancePaid)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#475569]">{t('COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')}: </span>
+                        <span
+                          className={`font-mono tabular-nums font-bold ${
+                            item.balanceDue > 0 ? 'text-[#B45309]' : 'text-[#475569]'
+                          }`}
+                        >
+                          {fmtMoney(item.balanceDue)}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Method & TrxID row */}
                 <div className="flex items-center justify-between gap-2 text-xs text-[#334155]">
@@ -1052,20 +1075,25 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
 
                   {canVerifyPayment && !item.isCancelled && !refunded && (
                     <>
-                      {!verified && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setConfirmAction({ type: 'approve_full', item, amount: item.amount })
-                          }
-                          disabled={verifyingId === item.orderId}
-                          className="flex-1 min-h-[44px] px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
-                        >
-                          {verifyingId === item.orderId
-                            ? t('Approving...', 'যাচাই হচ্ছে...')
-                            : t('Mark Paid', 'পরিশোধিত')}
-                        </button>
-                      )}
+                      {!verified &&
+                        (canCollectCodAtStage(item.orderStage) ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmAction({ type: 'approve_full', item, amount: item.amount })
+                            }
+                            disabled={verifyingId === item.orderId}
+                            className="flex-1 min-h-[44px] px-3.5 py-2 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer transition-colors"
+                          >
+                            {verifyingId === item.orderId
+                              ? t('Approving...', 'যাচাই হচ্ছে...')
+                              : t('Mark Paid', 'পরিশোধিত')}
+                          </button>
+                        ) : (
+                          <span className="flex-1 min-h-[44px] px-3 py-2 bg-[#EFECE6] text-[#64748B] border border-[#DCE0E6] rounded-xl text-[11px] font-medium inline-flex items-center justify-center text-center">
+                            {t('Unlocks at Out for Delivery', 'ডেলিভারির পথে গেলে চালু হবে')}
+                          </span>
+                        ))}
                       {item.advancePaid > 0 && (
                         <>
                           <button
@@ -1207,18 +1235,35 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
                     </td>
                     <td className="p-3.5 text-right font-mono tabular-nums">
                       <div className="font-bold text-[#0F172A]">{fmtMoney(item.amount)}</div>
-                      {!item.isCancelled && !refunded && (
-                        <div className="text-[11px] mt-0.5">
-                          <span className="text-emerald-700 font-semibold">
-                            {t('Paid', 'আদায়')}: {fmtMoney(item.advancePaid)}
-                          </span>
-                          {item.balanceDue > 0 && (
-                            <span className="text-[#B45309] font-semibold">
-                              {' '}· {t('Due', 'বকেয়া')}: {fmtMoney(item.balanceDue)}
+                      {!item.isCancelled && !refunded && (() => {
+                        const hasSplitAdvance =
+                          item.advancePaid === 0 &&
+                          normalizeMethodBucket(item.method) !== 'cod' &&
+                          typeof item.payableAmount === 'number' &&
+                          item.payableAmount > 0 &&
+                          item.payableAmount < item.amount;
+                        return hasSplitAdvance ? (
+                          <div className="text-[11px] mt-0.5 space-y-0.5 font-sans">
+                            <div className="text-amber-900 font-bold">
+                              {t('Advance Payable Now', 'এখন প্রদেয় অগ্রিম')}: <span className="font-mono">{fmtMoney(item.payableAmount!)}</span>
+                            </div>
+                            <div className="text-[#475569] font-semibold">
+                              {t('COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')}: <span className="font-mono">{fmtMoney(Math.max(0, item.amount - item.payableAmount!))}</span>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="text-[11px] mt-0.5">
+                            <span className="text-emerald-700 font-semibold">
+                              {t('Paid', 'আদায়')}: {fmtMoney(item.advancePaid)}
                             </span>
-                          )}
-                        </div>
-                      )}
+                            {item.balanceDue > 0 && (
+                              <span className="text-[#B45309] font-semibold">
+                                {' '}· {t('COD Due', 'বাকি COD')}: {fmtMoney(item.balanceDue)}
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="p-3.5">
                       <span className={`font-semibold ${getStatusTone(item)}`}>
@@ -1233,20 +1278,25 @@ export const AdminPayments: React.FC<{ embedded?: boolean; onPaymentUpdated?: ()
                     <td className="p-3.5 text-right">
                       {canVerifyPayment && !item.isCancelled && !refunded ? (
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          {!verified && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setConfirmAction({ type: 'approve_full', item, amount: item.amount })
-                              }
-                              disabled={verifyingId === item.orderId}
-                              className="min-h-[36px] px-3 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
-                            >
-                              {verifyingId === item.orderId
-                                ? t('Approving...', 'যাচাই হচ্ছে...')
-                                : t('Mark Paid', 'পরিশোধিত')}
-                            </button>
-                          )}
+                          {!verified &&
+                            (canCollectCodAtStage(item.orderStage) ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setConfirmAction({ type: 'approve_full', item, amount: item.amount })
+                                }
+                                disabled={verifyingId === item.orderId}
+                                className="min-h-[36px] px-3 py-1.5 bg-[#1E293B] hover:bg-[#0F172A] disabled:opacity-50 text-[#FCFBF8] rounded-xl text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap"
+                              >
+                                {verifyingId === item.orderId
+                                  ? t('Approving...', 'যাচাই হচ্ছে...')
+                                  : t('Mark Paid', 'পরিশোধিত')}
+                              </button>
+                            ) : (
+                              <span className="min-h-[36px] px-2.5 py-1.5 bg-[#EFECE6] text-[#64748B] border border-[#DCE0E6] rounded-xl text-[11px] font-medium inline-flex items-center whitespace-nowrap">
+                                {t('Pre-delivery', 'ডেলিভারি-পূর্ব')}
+                              </span>
+                            ))}
                           {item.advancePaid > 0 && (
                             <>
                               <button

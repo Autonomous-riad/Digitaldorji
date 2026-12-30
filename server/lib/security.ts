@@ -255,59 +255,47 @@ const TRACK_TOKEN_SECRET =
 
 export function signOrderTrackToken(
   orderNumber: string,
-  phone: string,
+  _phone?: string,
   ttlSeconds: number = 60 * 60 * 24 * 14
 ): string {
   const normOrder = String(orderNumber || '').trim().toUpperCase();
-  const normPhone = normalizePhoneDigits(phone);
-  if (!normOrder || normPhone.length < 10) return '';
+  if (!normOrder) return '';
+  const nonce = crypto.randomBytes(12).toString('base64url');
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const payload = Buffer.from(
-    JSON.stringify({ o: normOrder, p: normPhone, e: exp }),
-    'utf8'
-  ).toString('base64url');
   const sig = crypto
     .createHmac('sha256', TRACK_TOKEN_SECRET)
-    .update(payload)
+    .update(`v2|${normOrder}|${nonce}|${exp}`)
     .digest('base64url');
-  return `${payload}.${sig}`;
+  return `v2.${nonce}.${exp}.${sig}`;
 }
 
 export function verifyOrderTrackToken(
   token: string,
   expectedOrderNumber?: string,
-  expectedPhone?: string
+  _expectedPhone?: string
 ): { valid: boolean; orderNumber?: string; phone?: string } {
   if (!token || typeof token !== 'string') return { valid: false };
   const parts = token.trim().split('.');
-  if (parts.length !== 2) return { valid: false };
-  const [payload, sig] = parts;
-  if (!payload || !sig) return { valid: false };
+  if (parts.length !== 4 || parts[0] !== 'v2') return { valid: false };
+  const [, nonce, expRaw, sig] = parts;
+  if (!nonce || !expRaw || !sig) return { valid: false };
+  const normOrder = String(expectedOrderNumber || '').trim().toUpperCase();
+  if (!normOrder) return { valid: false };
+  const exp = Number(expRaw);
+  if (!Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) {
+    return { valid: false };
+  }
   try {
     const expectedSig = crypto
       .createHmac('sha256', TRACK_TOKEN_SECRET)
-      .update(payload)
+      .update(`v2|${normOrder}|${nonce}|${expRaw}`)
       .digest('base64url');
     const a = Buffer.from(sig);
     const b = Buffer.from(expectedSig);
     if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
       return { valid: false };
     }
-    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (!parsed || typeof parsed !== 'object') return { valid: false };
-    if (typeof parsed.e !== 'number' || parsed.e < Math.floor(Date.now() / 1000)) {
-      return { valid: false };
-    }
-    const orderNum = String(parsed.o || '').trim().toUpperCase();
-    const phone = normalizePhoneDigits(parsed.p);
-    if (!orderNum || phone.length < 10) return { valid: false };
-    if (expectedOrderNumber && orderNum !== String(expectedOrderNumber).trim().toUpperCase()) {
-      return { valid: false };
-    }
-    if (expectedPhone && !phonesMatchStrict(phone, expectedPhone)) {
-      return { valid: false };
-    }
-    return { valid: true, orderNumber: orderNum, phone };
+    return { valid: true, orderNumber: normOrder };
   } catch {
     return { valid: false };
   }

@@ -190,6 +190,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setStoredToken(null);
       setToken(null);
       setUser(null);
+      if (typeof document !== 'undefined') {
+        document.title = 'Digital Dorji — Bespoke Tailoring & Ready-Made Atelier';
+      }
     }
   };
 

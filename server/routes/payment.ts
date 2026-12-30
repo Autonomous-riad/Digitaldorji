@@ -302,7 +302,7 @@ function isOrderOwnershipAuthorized(req: AuthenticatedRequest, order: any, order
     phonesMatchStrict(suppliedPhone, orderPhone);
   const retryTokenAuthorized = verifyPaymentRetryToken(retryToken, order);
   const trackCheck = trackToken ? verifyOrderTrackToken(trackToken, order.orderNumber || order.order_number) : { valid: false };
-  const trackTokenAuthorized = Boolean(trackCheck.valid && phonesMatchStrict(trackCheck.phone, orderPhone));
+  const trackTokenAuthorized = Boolean(trackCheck.valid);
   return isStaffOrAdmin || isOwner || phoneAuthorized || retryTokenAuthorized || trackTokenAuthorized;
 }
 

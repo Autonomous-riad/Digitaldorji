@@ -28,6 +28,7 @@ export function executeCustomerOrderCancellation(params: {
   orderIdOrNumber: string;
   customerUser?: { id: string; name?: string; email?: string; phone?: string } | null;
   guestPhone?: string;
+  verifiedByTrackToken?: boolean;
   reason?: string;
 }): CustomerCancelResult {
   const cleanRef = String(params.orderIdOrNumber || '').trim();
@@ -68,8 +69,12 @@ export function executeCustomerOrderCancellation(params: {
     };
   }
 
-  // 1. Strict ownership verification (accept either authenticated owner OR verified guest phone)
+  // 1. Strict ownership verification (accept authenticated owner, signed opaque track token, OR verified guest phone)
   const isOwner = (() => {
+    if (params.verifiedByTrackToken) {
+      return true;
+    }
+
     if (params.customerUser) {
       const u = params.customerUser;
       const uEmail = (u.email || '').trim().toLowerCase();

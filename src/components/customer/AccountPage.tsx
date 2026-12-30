@@ -24,6 +24,13 @@ import { CancelOrderModal } from '../common/CancelOrderModal';
 import { RequestAlterationModal } from '../common/RequestAlterationModal';
 import { resolveShopContact } from '../../config/contactInfo';
 import { buildTrackingUrl, storePendingTrackContext } from '../../utils/trackingNavigation';
+import {
+  DEFAULT_SHOP_LAT,
+  DEFAULT_SHOP_LNG,
+  DEFAULT_SERVICE_RADIUS_KM,
+  resolveConfiguredFreePickupZones,
+} from '../../utils/geoDistance';
+import { StoreFreeZoneMap, type StoreFreeZoneSelection } from '../maps/StoreFreeZoneMap';
 import { toast } from 'sonner';
 import { 
   User, 
@@ -52,7 +59,10 @@ import {
   EyeOff,
   AlertTriangle,
   Loader2,
-  MessageCircle
+  MessageCircle,
+  Pencil,
+  Bell,
+  MessageSquare
 } from 'lucide-react';
 
 export const AccountPage: React.FC = () => {
@@ -162,11 +172,24 @@ export const AccountPage: React.FC = () => {
     label: string;
   } | null>(null);
 
-  // Saved Addresses State
+  // Saved Addresses State (with create + edit + optional map pin)
   const [addresses, setAddresses] = useState<any[]>([]);
   const [showAddressModal, setShowAddressModal] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [savingAddress, setSavingAddress] = useState(false);
-  const [newAddress, setNewAddress] = useState({
+  const [newAddress, setNewAddress] = useState<{
+    label: string;
+    district: string;
+    thana: string;
+    area: string;
+    street: string;
+    landmark: string;
+    is_default: boolean;
+    lat?: number;
+    lng?: number;
+    formatted_address?: string;
+    pin_quality?: string;
+  }>({
     label: 'Home',
     district: 'Chattogram',
     thana: '',
@@ -176,8 +199,9 @@ export const AccountPage: React.FC = () => {
     is_default: true,
   });
 
-  // New Measurement Profile Modal State
+  // Measurement Profile Modal State (create + edit)
   const [showMeasurementModal, setShowMeasurementModal] = useState(false);
+  const [editingMeasurementId, setEditingMeasurementId] = useState<string | null>(null);
   const [savingMeasurement, setSavingMeasurement] = useState(false);
   const [newProfileForm, setNewProfileForm] = useState({
     profileName: 'My Regular Fit',
@@ -192,6 +216,15 @@ export const AccountPage: React.FC = () => {
     neck: 16
   });
 
+  // Customer Inquiry History & Notification Preferences
+  const [inquiries, setInquiries] = useState<any[]>([]);
+  const [notifPrefs, setNotifPrefs] = useState({
+    orderUpdatesSms: (user as any)?.notificationPreferences?.orderUpdatesSms !== false,
+    orderUpdatesEmail: (user as any)?.notificationPreferences?.orderUpdatesEmail !== false,
+    promoOffers: Boolean((user as any)?.notificationPreferences?.promoOffers),
+  });
+  const [savingNotifPrefs, setSavingNotifPrefs] = useState(false);
+
   const isOtpOnlyAccount = Boolean(
     user?.id?.startsWith('usr-otp-') && user?.email?.toLowerCase().endsWith('@digitaldorji.client')
   );
@@ -205,9 +238,10 @@ export const AccountPage: React.FC = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [res, altRes] = await Promise.all([
+      const [res, altRes, inqRes] = await Promise.all([
         customerApi.getDashboard(),
         alterationsApi.getMyRequests().catch(() => ({ success: false, requests: [] })),
+        customerApi.getInquiries().catch(() => ({ inquiries: [] })),
       ]);
       setDashboardData(res);
       if (Array.isArray(res.addresses)) {
@@ -215,6 +249,9 @@ export const AccountPage: React.FC = () => {
       }
       if (Array.isArray(altRes?.requests)) {
         setAlterationRequests(altRes.requests);
+      }
+      if (Array.isArray(inqRes?.inquiries)) {
+        setInquiries(inqRes.inquiries);
       }
     } catch (err) {
       console.warn('Customer data load error:', err);
@@ -422,6 +459,24 @@ export const AccountPage: React.FC = () => {
     await loadData();
   };
 
+  const openEditAddressModal = (addr: any) => {
+    setEditingAddressId(addr.id);
+    setNewAddress({
+      label: addr.label || 'Home',
+      district: addr.district || 'Chattogram',
+      thana: addr.thana || '',
+      area: addr.area || '',
+      street: addr.street || '',
+      landmark: addr.landmark || '',
+      is_default: Boolean(addr.is_default),
+      lat: typeof addr.lat === 'number' ? addr.lat : undefined,
+      lng: typeof addr.lng === 'number' ? addr.lng : undefined,
+      formatted_address: addr.formatted_address || undefined,
+      pin_quality: addr.pin_quality || undefined,
+    });
+    setShowAddressModal(true);
+  };
+
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     const geoCheck = validateDistrictAndThana({
@@ -439,15 +494,31 @@ export const AccountPage: React.FC = () => {
     }
     setSavingAddress(true);
     try {
-      const res = await customerApi.addAddress({
-        ...newAddress,
+      const payload = {
+        label: newAddress.label,
         district: geoCheck.district.nameEn,
         thana: geoCheck.thana.nameEn,
-      });
+        area: newAddress.area,
+        street: newAddress.street,
+        landmark: newAddress.landmark,
+        is_default: newAddress.is_default,
+        ...(typeof newAddress.lat === 'number' && typeof newAddress.lng === 'number'
+          ? {
+              lat: newAddress.lat,
+              lng: newAddress.lng,
+              formatted_address: newAddress.formatted_address,
+              pin_quality: newAddress.pin_quality,
+            }
+          : {}),
+      };
+      const res = editingAddressId
+        ? await customerApi.updateAddress(editingAddressId, payload)
+        : await customerApi.addAddress(payload);
       if (Array.isArray(res.addresses)) {
         setAddresses(res.addresses);
       }
       setShowAddressModal(false);
+      setEditingAddressId(null);
       setNewAddress({
         label: 'Home',
         district: 'Chattogram',
@@ -457,7 +528,11 @@ export const AccountPage: React.FC = () => {
         landmark: '',
         is_default: false,
       });
-      toast.success(t('Address saved successfully', 'নতুন ঠিকানা সংরক্ষিত হয়েছে'));
+      toast.success(
+        editingAddressId
+          ? t('Address updated successfully', 'ঠিকানা সফলভাবে হালনাগাদ হয়েছে')
+          : t('Address saved successfully', 'নতুন ঠিকানা সংরক্ষিত হয়েছে')
+      );
     } catch (err: any) {
       toast.error(err.message || t('Failed to save address', 'ঠিকানা সেভ করা যায়নি'));
     } finally {
@@ -521,12 +596,91 @@ export const AccountPage: React.FC = () => {
     navigate('/catalog');
   };
 
+  const openEditMeasurementModal = (prof: any) => {
+    setEditingMeasurementId(prof.id);
+    setNewProfileForm({
+      profileName: prof.profileName || '',
+      personName: prof.personName || user?.name || '',
+      gender: (prof.gender === 'women' ? 'women' : 'men') as 'men' | 'women',
+      garmentName: prof.garmentName || 'Panjabi / Shirt',
+      chest: Number(prof.measurements?.chest ?? prof.measurements?.bust ?? 0) || 40,
+      length: Number(prof.measurements?.length ?? 0) || 42,
+      shoulder: Number(prof.measurements?.shoulder ?? 0) || 17.5,
+      sleeve: Number(prof.measurements?.sleeve ?? 0) || 24.5,
+      waist: Number(prof.measurements?.waist ?? 0) || 36,
+      neck: Number(prof.measurements?.neck ?? 0) || 16,
+    });
+    setShowMeasurementModal(true);
+  };
+
+  const handleSaveNotifPrefs = async (next: typeof notifPrefs) => {
+    setNotifPrefs(next);
+    setSavingNotifPrefs(true);
+    try {
+      await customerApi.updateProfile({ notificationPreferences: next });
+      toast.success(t('Notification preferences saved.', 'নোটিফিকেশন পছন্দ সংরক্ষিত হয়েছে।'));
+    } catch (err: any) {
+      toast.error(err?.message || t('Failed to save preferences.', 'পছন্দ সংরক্ষণ করা যায়নি।'));
+    } finally {
+      setSavingNotifPrefs(false);
+    }
+  };
+
   const handleSaveNewMeasurement = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanName = String(newProfileForm.profileName || '').trim();
+    if (!cleanName) {
+      toast.error(t('Please enter a profile name.', 'অনুগ্রহ করে প্রোফাইলের নাম লিখুন।'));
+      return;
+    }
+    const fieldChecks: Array<{ key: string; labelEn: string; labelBn: string; val: number | string; min: number; max: number }> = [
+      { key: 'chest', labelEn: 'Chest', labelBn: 'বুক', val: newProfileForm.chest, min: 20, max: 70 },
+      { key: 'length', labelEn: 'Length', labelBn: 'লম্বা', val: newProfileForm.length, min: 15, max: 65 },
+      { key: 'shoulder', labelEn: 'Shoulder', labelBn: 'কাঁধ', val: newProfileForm.shoulder, min: 10, max: 30 },
+      { key: 'sleeve', labelEn: 'Sleeve', labelBn: 'হাতা', val: newProfileForm.sleeve, min: 5, max: 40 },
+      { key: 'waist', labelEn: 'Waist', labelBn: 'কোমর', val: newProfileForm.waist, min: 18, max: 70 },
+      { key: 'neck', labelEn: 'Neck', labelBn: 'গলা', val: newProfileForm.neck, min: 10, max: 26 },
+    ];
+    for (const f of fieldChecks) {
+      const raw = String(f.val ?? '').trim();
+      const num = Number(raw);
+      if (raw === '' || !Number.isFinite(num) || num <= 0) {
+        toast.error(
+          t(
+            `${f.labelEn} measurement must be a valid positive number (cannot be 0 or empty).`,
+            `${f.labelBn}-এর মাপ অবশ্যই ০-এর বেশি সঠিক সংখ্যা হতে হবে।`
+          )
+        );
+        return;
+      }
+      if (num < f.min || num > f.max) {
+        toast.error(
+          t(
+            `${f.labelEn} must be between ${f.min}" and ${f.max}".`,
+            `${f.labelBn}-এর মাপ ${f.min}" থেকে ${f.max}" এর মধ্যে হতে হবে।`
+          )
+        );
+        return;
+      }
+    }
+    const existingProfiles: any[] = dashboardData?.measurementProfiles || [];
+    const duplicate = existingProfiles.some(
+      (m: any) =>
+        m.id !== editingMeasurementId &&
+        String(m.profileName || '').trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (duplicate) {
+      toast.warning(
+        t(
+          `A profile named "${cleanName}" already exists. Consider choosing a distinct name.`,
+          `"${cleanName}" নামে আগে থেকেই একটি প্রোফাইল আছে। ভিন্ন নাম ব্যবহার করা ভালো।`
+        )
+      );
+    }
     setSavingMeasurement(true);
     try {
-      await customerApi.saveMeasurement({
-        profileName: newProfileForm.profileName,
+      const payload = {
+        profileName: cleanName,
         personName: newProfileForm.personName || user?.name || 'Self',
         gender: newProfileForm.gender,
         garmentId: 'panjabi',
@@ -539,12 +693,22 @@ export const AccountPage: React.FC = () => {
           waist: Number(newProfileForm.waist),
           neck: Number(newProfileForm.neck)
         }
-      });
+      };
+      if (editingMeasurementId) {
+        await customerApi.updateMeasurement(editingMeasurementId, payload);
+      } else {
+        await customerApi.saveMeasurement(payload);
+      }
       setShowMeasurementModal(false);
-      toast.success(t('Measurement profile saved!', 'আপনার মাপ সফলভাবে সংরক্ষিত হয়েছে!'));
-      loadData();
+      setEditingMeasurementId(null);
+      toast.success(
+        editingMeasurementId
+          ? t('Measurement profile updated!', 'মাপের প্রোফাইল হালনাগাদ হয়েছে!')
+          : t('Measurement profile saved!', 'আপনার মাপ সফলভাবে সংরক্ষিত হয়েছে!')
+      );
+      await loadData();
     } catch (err: any) {
-      toast.error(err.message || 'Failed to save measurement profile');
+      toast.error(err.message || t('Failed to save measurement profile', 'মাপের প্রোফাইল সেভ করা যায়নি'));
     } finally {
       setSavingMeasurement(false);
     }
@@ -576,19 +740,30 @@ export const AccountPage: React.FC = () => {
   const stats = dashboardData?.stats || {};
 
   const getStageStepper = (ord: any) => {
-    if (ord.orderType === 'ready_made') {
+    const pStatus = String(ord.paymentStatus || '').toLowerCase();
+    const pMethod = String(ord.paymentMethod || 'cod').toLowerCase();
+    const canonical = normalizeCanonicalStage(ord.currentStage);
+    const isPaymentPending =
+      canonical !== 'cancelled' &&
+      pMethod !== 'cod' &&
+      (pStatus === 'pending' || pStatus === 'payment_pending' || pStatus === 'unpaid' || pStatus === 'failed' || pStatus === 'advance_verification_pending') &&
+      (!canonical || canonical === 'order_placed');
+
+    if (ord.orderType === 'ready_made' || ord.orderType === 'combined_order') {
       const rmStages = [
         { key: 'fabric_received_at_shop', labelBn: 'কনফার্মড', labelEn: 'Confirmed' },
         { key: 'quality_and_ironing', labelBn: 'প্যাকিং ও কিউসি', labelEn: 'Packing & QC' },
         { key: 'out_for_delivery', labelBn: 'কুরিয়ারে প্রেরিত', labelEn: 'Dispatched' },
         { key: 'delivered', labelBn: 'ডেলিভার্ড', labelEn: 'Delivered' },
       ];
-      const canonical = normalizeCanonicalStage(ord.currentStage);
       if (canonical === 'cancelled') {
-        return { stages: rmStages, currentIdx: -1, isCancelled: true };
+        return { stages: rmStages, currentIdx: -1, isCancelled: true, isPaymentPending: false };
+      }
+      if (isPaymentPending) {
+        return { stages: rmStages, currentIdx: -1, isCancelled: false, isPaymentPending: true };
       }
       const idx = rmStages.findIndex(s => s.key === canonical);
-      return { stages: rmStages, currentIdx: idx === -1 ? 0 : idx, isCancelled: false };
+      return { stages: rmStages, currentIdx: idx === -1 ? -1 : idx, isCancelled: false, isPaymentPending: false };
     }
     const bespokeStages = [
       ...(ord.orderType === 'custom_own_fabric'
@@ -601,13 +776,15 @@ export const AccountPage: React.FC = () => {
       { key: 'out_for_delivery', labelBn: 'ডেলিভারিতে', labelEn: 'On the Way' },
       { key: 'delivered', labelBn: 'ডেলিভার্ড', labelEn: 'Delivered' },
     ];
-    const canonical = normalizeCanonicalStage(ord.currentStage);
     if (canonical === 'cancelled') {
-      return { stages: bespokeStages, currentIdx: -1, isCancelled: true };
+      return { stages: bespokeStages, currentIdx: -1, isCancelled: true, isPaymentPending: false };
+    }
+    if (isPaymentPending) {
+      return { stages: bespokeStages, currentIdx: -1, isCancelled: false, isPaymentPending: true };
     }
     const mappedKey = canonical === 'deliveryman_enroute_pickup' ? 'pickup_scheduled' : canonical;
     const idx = bespokeStages.findIndex(s => s.key === mappedKey);
-    return { stages: bespokeStages, currentIdx: idx === -1 ? 0 : idx, isCancelled: false };
+    return { stages: bespokeStages, currentIdx: idx === -1 ? -1 : idx, isCancelled: false, isPaymentPending: false };
   };
 
   return (
@@ -652,57 +829,69 @@ export const AccountPage: React.FC = () => {
         </button>
       </div>
 
-      {/* 3 Compact Summary Stats */}
+      {/* 3 Compact Summary Stats (skeleton while loading to avoid false-zero flash) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:gap-4">
         <div className="bg-cream-50 px-4 py-3.5 lg:px-5 lg:py-4 rounded-2xl border border-cream-200">
           <span className="text-xs font-semibold text-[#475569] block">
             {t('Total Orders', 'মোট অর্ডার')}
           </span>
-          <div className="mt-1 flex items-baseline gap-2 flex-wrap">
-            <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
-              {stats.totalOrders || 0}
-            </span>
-            <span className="text-xs text-[#334155]">
-              <span aria-hidden="true" className="mr-1.5 text-[#94A3B8]">·</span>
-              {stats.activeOrders || 0} {t('active', 'চলমান')}
-            </span>
-          </div>
+          {loading && !dashboardData ? (
+            <div className="mt-2 h-6 w-28 rounded-md bg-cream-200 animate-pulse" />
+          ) : (
+            <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+              <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
+                {stats.totalOrders || 0}
+              </span>
+              <span className="text-xs text-[#334155]">
+                <span aria-hidden="true" className="mr-1.5 text-[#94A3B8]">·</span>
+                {stats.activeOrders || 0}{' '}{t('active', 'চলমান')}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="bg-cream-50 px-4 py-3.5 lg:px-5 lg:py-4 rounded-2xl border border-cream-200">
           <span className="text-xs font-semibold text-[#475569] block">
             {t('Due Balance', 'বকেয়া বিল')}
           </span>
-          <div className="mt-1 flex items-baseline gap-2 flex-wrap">
-            <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
-              {formatBDT(stats.totalDue || 0)}
-            </span>
-            <span className="text-xs text-[#334155] tabular-nums">
-              <span aria-hidden="true" className="mr-1.5 text-[#94A3B8]">·</span>
-              {t('Paid', 'পরিশোধিত')} {formatBDT(stats.totalPaid || 0)}
-            </span>
-          </div>
+          {loading && !dashboardData ? (
+            <div className="mt-2 h-6 w-32 rounded-md bg-cream-200 animate-pulse" />
+          ) : (
+            <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+              <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
+                {formatBDT(stats.totalDue || 0)}
+              </span>
+              <span className="text-xs text-[#334155] tabular-nums">
+                <span aria-hidden="true" className="mr-1.5 text-[#94A3B8]">·</span>
+                {t('Paid', 'পরিশোধিত')} {formatBDT(stats.totalPaid || 0)}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="bg-cream-50 px-4 py-3.5 lg:px-5 lg:py-4 rounded-2xl border border-cream-200">
           <span className="text-xs font-semibold text-[#475569] block">
             {t('Saved Info', 'সংরক্ষিত তথ্য')}
           </span>
-          <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-            <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
-              {measurementProfiles.length}
-            </span>
-            <span className="text-xs text-[#334155]">
-              {t('Sizes', 'মাপ')}
-            </span>
-            <span aria-hidden="true" className="text-[#94A3B8]">·</span>
-            <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
-              {addresses.length}
-            </span>
-            <span className="text-xs text-[#334155]">
-              {t('Addresses', 'ঠিকানা')}
-            </span>
-          </div>
+          {loading && !dashboardData ? (
+            <div className="mt-2 h-6 w-36 rounded-md bg-cream-200 animate-pulse" />
+          ) : (
+            <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+              <span className="text-xl lg:text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
+                {measurementProfiles.length}
+              </span>
+              <span className="text-xs text-[#334155]">
+                {t('Sizes', 'মাপ')}
+              </span>
+              <span aria-hidden="true" className="text-[#94A3B8]">·</span>
+              <span className="text-xl font-bold font-mono tabular-nums text-[#0F172A]">
+                {addresses.length}
+              </span>
+              <span className="text-xs text-[#334155]">
+                {t('Addresses', 'ঠিকানা')}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
@@ -820,8 +1009,17 @@ export const AccountPage: React.FC = () => {
           ) : (
             <div className="space-y-4">
               {allOrders.map((ord: any) => {
-                const { stages, currentIdx, isCancelled } = getStageStepper(ord);
+                const { stages, currentIdx, isCancelled, isPaymentPending } = getStageStepper(ord);
                 const hasSeparateDelivery = ord.deliverySameAsPickup === false && Boolean(ord.deliveryAddress?.streetAddress);
+                const ordTotal = Number(ord.grandTotal || 0);
+                const ordPaid = Number(ord.paidAmount || 0);
+                const ordPayableNow = Number(ord.payableAmount ?? 0);
+                const ordHasSplitAdvance =
+                  !isCancelled &&
+                  ordPaid === 0 &&
+                  String(ord.paymentMethod || 'cod').toLowerCase() !== 'cod' &&
+                  ordPayableNow > 0 &&
+                  ordPayableNow < ordTotal;
                 return (
                   <div key={ord.id} className="bg-cream-50 rounded-2xl border border-cream-200 p-4 sm:p-5 space-y-4">
                     {/* Top Row: Clean Unboxed Order Metadata */}
@@ -895,20 +1093,35 @@ export const AccountPage: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Payment Ledger Card */}
+                      {/* Payment Ledger Card (3-number consistency for advance-pending orders) */}
                       <div className="bg-cream-100 rounded-xl p-3 border border-cream-300 text-xs space-y-1">
                         <div className="flex items-center justify-between gap-2 text-purple-950/80">
-                          <span className="flex items-center gap-1 min-w-0"><CreditCard className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t('Total Bill:', 'মোট বিল:')}</span></span>
-                          <span className="font-mono tabular-nums font-bold text-purple-950 shrink-0 whitespace-nowrap">{formatBDT(ord.grandTotal || 0)}</span>
+                          <span className="flex items-center gap-1 min-w-0"><CreditCard className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t('Total:', 'মোট মূল্য:')}</span></span>
+                          <span className="font-mono tabular-nums font-bold text-purple-950 shrink-0 whitespace-nowrap">{formatBDT(ordTotal)}</span>
                         </div>
-                        <div className="flex items-center justify-between gap-2 text-emerald-800">
-                          <span className="min-w-0 truncate">{t('Paid / Advance:', 'পরিশোধিত:')}</span>
-                          <span className="font-mono tabular-nums font-bold shrink-0 whitespace-nowrap">{formatBDT(ord.paidAmount || 0)}</span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2 border-t border-cream-300 pt-1 font-bold text-purple-950">
-                          <span className="min-w-0 truncate">{t('Due Balance:', 'বকেয়া:')}</span>
-                          <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(ord.dueAmount ?? 0)}</span>
-                        </div>
+                        {ordHasSplitAdvance ? (
+                          <>
+                            <div className="flex items-center justify-between gap-2 text-[#92400E] font-bold">
+                              <span className="min-w-0 truncate">{t('Advance Payable Now:', 'এখন প্রদেয় অগ্রিম:')}</span>
+                              <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(ordPayableNow)}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 border-t border-cream-300 pt-1 font-semibold text-purple-950">
+                              <span className="min-w-0 truncate">{t('COD Due on Delivery:', 'ডেলিভারিতে বাকি (COD):')}</span>
+                              <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(Math.max(0, ordTotal - ordPayableNow))}</span>
+                            </div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="flex items-center justify-between gap-2 text-emerald-800">
+                              <span className="min-w-0 truncate">{t('Paid Amount:', 'পরিশোধিত:')}</span>
+                              <span className="font-mono tabular-nums font-bold shrink-0 whitespace-nowrap">{formatBDT(ordPaid)}</span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 border-t border-cream-300 pt-1 font-bold text-purple-950">
+                              <span className="min-w-0 truncate">{t('COD Due on Delivery:', 'ডেলিভারিতে বাকি (COD):')}</span>
+                              <span className="font-mono tabular-nums shrink-0 whitespace-nowrap">{formatBDT(isCancelled ? 0 : (ord.dueAmount ?? 0))}</span>
+                            </div>
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -1129,11 +1342,26 @@ export const AccountPage: React.FC = () => {
                             )}
                           </span>
                         </div>
+                      ) : isPaymentPending ? (
+                        <div className="p-3 rounded-lg bg-[#FFF8EB] border border-[#EBC685] text-[#7A4704] text-xs font-semibold flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-[#9A5B06] shrink-0" />
+                          <span>
+                            {String(ord.paymentStatus || '').toLowerCase() === 'advance_verification_pending'
+                              ? t(
+                                  'Advance Verification Pending — pickup and production begin after our team confirms your payment.',
+                                  'অগ্রিম পেমেন্ট যাচাই চলছে — নিশ্চিত হওয়ার পর পিকআপ ও কাজ শুরু হবে।'
+                                )
+                              : t(
+                                  'Payment Pending — nothing has been picked up or started in production yet.',
+                                  'পেমেন্ট বাকি আছে — এখনও কোনো কাপড় সংগ্রহ বা কারখানার কাজ শুরু হয়নি।'
+                                )}
+                          </span>
+                        </div>
                       ) : (
                         <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2">
                           {stages.map((st, idx) => {
-                            const isDone = idx <= currentIdx;
-                            const isCurrent = idx === currentIdx;
+                            const isDone = currentIdx >= 0 && idx <= currentIdx;
+                            const isCurrent = currentIdx >= 0 && idx === currentIdx;
                             return (
                               <div
                                 key={st.key}
@@ -1214,6 +1442,15 @@ export const AccountPage: React.FC = () => {
                       </span>
                       <button
                         type="button"
+                        onClick={() => openEditMeasurementModal(prof)}
+                        className="p-1.5 text-slate-700 hover:bg-cream-200 rounded-lg cursor-pointer"
+                        title={t('Edit profile', 'মাপ সম্পাদনা')}
+                        aria-label={t('Edit measurement profile', 'মাপ সম্পাদনা করুন')}
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
                         onClick={() =>
                           setPendingDeleteItem({
                             type: 'measurement',
@@ -1276,17 +1513,26 @@ export const AccountPage: React.FC = () => {
             </div>
           )}
 
-          {/* Add Measurement Modal */}
+          {/* Add / Edit Measurement Modal */}
           {showMeasurementModal && (
             <ModalShell
-              onClose={() => setShowMeasurementModal(false)}
+              onClose={() => {
+                setShowMeasurementModal(false);
+                setEditingMeasurementId(null);
+              }}
               onSubmit={handleSaveNewMeasurement}
               maxWidthClass="max-w-lg"
               panelClassName="bg-cream-50 border-cream-300 text-purple-950"
               headerClassName="border-cream-300 bg-cream-50"
               footerClassName="border-cream-300 bg-cream-100/70"
               closeButtonClassName="text-purple-950/60 hover:text-purple-950 hover:bg-cream-200"
-              title={<span className="font-serif-title">{t('Save Body Measurement Profile (Inches)', 'শারীরিক মাপের নতুন প্রোফাইল সংরক্ষণ (ইঞ্চি)')}</span>}
+              title={
+                <span className="font-serif-title">
+                  {editingMeasurementId
+                    ? t('Edit Measurement Profile (Inches)', 'মাপের প্রোফাইল সম্পাদনা (ইঞ্চি)')
+                    : t('Save Body Measurement Profile (Inches)', 'শারীরিক মাপের নতুন প্রোফাইল সংরক্ষণ (ইঞ্চি)')}
+                </span>
+              }
               bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
               footer={
                 <div className="flex items-center justify-end gap-2 text-sm">
@@ -1428,6 +1674,15 @@ export const AccountPage: React.FC = () => {
                         )}
                         <button
                           type="button"
+                          onClick={() => openEditAddressModal(addr)}
+                          className="p-1 text-slate-700 hover:bg-cream-200 rounded-lg cursor-pointer"
+                          title={t('Edit address', 'ঠিকানা সম্পাদনা')}
+                          aria-label={t('Edit saved address', 'ঠিকানা সম্পাদনা করুন')}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() =>
                             setPendingDeleteItem({
                               type: 'address',
@@ -1481,17 +1736,26 @@ export const AccountPage: React.FC = () => {
           </div>
           )}
 
-          {/* New Address Modal */}
+          {/* New / Edit Address Modal (with optional Map Pin) */}
           {showAddressModal && (
             <ModalShell
-              onClose={() => setShowAddressModal(false)}
+              onClose={() => {
+                setShowAddressModal(false);
+                setEditingAddressId(null);
+              }}
               onSubmit={handleAddAddress}
               maxWidthClass="max-w-lg"
               panelClassName="bg-cream-50 border-cream-300 text-purple-950"
               headerClassName="border-cream-300 bg-cream-50"
               footerClassName="border-cream-300 bg-cream-100/70"
               closeButtonClassName="text-purple-950/60 hover:text-purple-950 hover:bg-cream-200"
-              title={<span className="font-serif-title">{t('Add New Address', 'নতুন ঠিকানা যোগ করুন')}</span>}
+              title={
+                <span className="font-serif-title">
+                  {editingAddressId
+                    ? t('Edit Saved Address', 'সংরক্ষিত ঠিকানা সম্পাদনা করুন')
+                    : t('Add New Address', 'নতুন ঠিকানা যোগ করুন')}
+                </span>
+              }
               bodyClassName="p-5 sm:p-6 space-y-3.5 text-xs"
               footer={
                 <div className="flex items-center justify-end gap-2 text-sm">
@@ -1607,6 +1871,53 @@ export const AccountPage: React.FC = () => {
                   className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-cream-300 bg-white text-sm text-purple-950"
                 />
               </div>
+
+              <div className="pt-2 space-y-1.5">
+                <span className="block font-semibold text-purple-950">
+                  {t('Map Pin Location (Optional)', 'ম্যাপে অবস্থান পিন করুন (ঐচ্ছিক)')}
+                </span>
+                <StoreFreeZoneMap
+                  mode="customer"
+                  shopLat={
+                    typeof shopSettings?.shopLat === 'number' && Number.isFinite(shopSettings.shopLat)
+                      ? shopSettings.shopLat
+                      : DEFAULT_SHOP_LAT
+                  }
+                  shopLng={
+                    typeof shopSettings?.shopLng === 'number' && Number.isFinite(shopSettings.shopLng)
+                      ? shopSettings.shopLng
+                      : DEFAULT_SHOP_LNG
+                  }
+                  shopName={shopSettings?.shopName || 'Digital Dorji Workshop'}
+                  radiusKm={
+                    typeof shopSettings?.pickupServiceRadiusKm === 'number' && shopSettings.pickupServiceRadiusKm > 0
+                      ? shopSettings.pickupServiceRadiusKm
+                      : DEFAULT_SERVICE_RADIUS_KM
+                  }
+                  zones={resolveConfiguredFreePickupZones(shopSettings?.freePickupZones).filter((z) => z.enabled !== false)}
+                  selectedLat={newAddress.lat}
+                  selectedLng={newAddress.lng}
+                  selectedFormattedAddress={newAddress.formatted_address}
+                  onSelectLocation={(sel: StoreFreeZoneSelection) => {
+                    setNewAddress((prev) => ({
+                      ...prev,
+                      lat: sel.lat,
+                      lng: sel.lng,
+                      formatted_address: sel.formattedAddress || sel.displayName || undefined,
+                      pin_quality: sel.pinQuality || 'verified',
+                    }));
+                  }}
+                  t={t}
+                  required={false}
+                  blockOutOfZoneConfirm={false}
+                  locationTitleEn="Pin exact home/office location"
+                  locationTitleBn="বাসা বা অফিসের সঠিক অবস্থান পিন করুন"
+                  pinTooltipEn="Saved address location"
+                  pinTooltipBn="সংরক্ষিত ঠিকানার অবস্থান"
+                  confirmButtonLabelEn="Confirm Pin"
+                  confirmButtonLabelBn="পিন নিশ্চিত করুন"
+                />
+              </div>
             </ModalShell>
           )}
         </div>
@@ -1655,7 +1966,7 @@ export const AccountPage: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-purple-950 mb-1">
-                      {t('Phone Number (11 Digits) *', 'মোবাইল নম্বর *')}
+                      {t('Mobile Number (01XXXXXXXXX or +880…) *', 'মোবাইল নম্বর (০১XXXXXXXXX বা +880…) *')}
                     </label>
                     <input
                       type="tel"
@@ -1799,6 +2110,84 @@ export const AccountPage: React.FC = () => {
               </div>
             )}
 
+            {/* Notification Preferences Card */}
+            <div className="bg-cream-50 rounded-3xl border border-cream-300 p-6 sm:p-8 shadow-xs space-y-4">
+              <div>
+                <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
+                  <Bell className="w-5 h-5 text-purple-950" />
+                  <span>{t('Notification Preferences', 'নোটিফিকেশন পছন্দ')}</span>
+                </h2>
+                <p className="text-xs text-purple-950/70 mt-0.5">
+                  {t('Choose how you want to receive order updates and offers.', 'অর্ডার আপডেট ও অফার কীভাবে পেতে চান তা নির্বাচন করুন।')}
+                </p>
+              </div>
+              <div className="space-y-3 text-xs">
+                {[
+                  { key: 'orderUpdatesSms' as const, en: 'SMS updates for pickup, tailoring & delivery stages', bn: 'পিকআপ, সেলাই ও ডেলিভারির SMS আপডেট' },
+                  { key: 'orderUpdatesEmail' as const, en: 'Email receipts & order status alerts', bn: 'ইমেইল রসিদ ও অর্ডার স্ট্যাটাস আপডেট' },
+                  { key: 'promoOffers' as const, en: 'Seasonal offers & coupon notifications', bn: 'মৌসুমি অফার ও কুপন নোটিফিকেশন' },
+                ].map((pref) => (
+                  <label key={pref.key} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-cream-300 bg-white cursor-pointer">
+                    <span className="font-semibold text-purple-950">{t(pref.en, pref.bn)}</span>
+                    <input
+                      type="checkbox"
+                      disabled={savingNotifPrefs}
+                      checked={Boolean(notifPrefs[pref.key])}
+                      onChange={(e) => {
+                        void handleSaveNotifPrefs({ ...notifPrefs, [pref.key]: e.target.checked });
+                      }}
+                      className="w-4 h-4 accent-purple-950 cursor-pointer"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Inquiry History Card */}
+            <div className="bg-cream-50 rounded-3xl border border-cream-300 p-6 sm:p-8 shadow-xs space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-purple-950 font-serif-title flex items-center gap-2">
+                  <MessageSquare className="w-5 h-5 text-purple-950" />
+                  <span>{t('Inquiry History', 'যোগাযোগ ও বার্তার ইতিহাস')}</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('/contact')}
+                  className="text-xs font-bold text-purple-950 hover:underline cursor-pointer"
+                >
+                  {t('Send New Message', 'নতুন বার্তা পাঠান')}
+                </button>
+              </div>
+              {inquiries.length === 0 ? (
+                <p className="text-xs text-purple-950/70">
+                  {t('You have not submitted any support inquiries yet.', 'আপনি এখনো কোনো বার্তা পাঠাননি।')}
+                </p>
+              ) : (
+                <div className="space-y-2.5 text-xs">
+                  {inquiries.map((inq: any) => (
+                    <div key={inq.id} className="p-3.5 rounded-xl border border-cream-300 bg-white space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-purple-950">{inq.subject || t('General Inquiry', 'সাধারণ প্রশ্ন')}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-cream-200 text-[#0F172A] font-semibold capitalize">
+                          {String(inq.status || 'new').replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                      <p className="text-purple-950/80">{inq.message}</p>
+                      {inq.adminReply && (
+                        <div className="mt-2 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
+                          <span className="font-bold block">{t('Shop Reply:', 'দোকানের উত্তর:')}</span>
+                          <span>{inq.adminReply}</span>
+                        </div>
+                      )}
+                      <p className="text-[11px] font-mono text-purple-950/60">
+                        {inq.ticketNumber} · {formatUpdatedDate(inq.createdAt)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {/* Danger Zone: Delete Account */}
             <div className="bg-rose-50/60 rounded-3xl border border-rose-200 p-6 sm:p-8 space-y-3">
               <h2 className="text-base sm:text-lg font-bold text-rose-900 font-serif-title flex items-center gap-2">
@@ -1807,8 +2196,8 @@ export const AccountPage: React.FC = () => {
               </h2>
               <p className="text-xs text-rose-900/80 leading-relaxed">
                 {t(
-                  'Permanently delete your account, saved addresses, and body measurement profiles. If you have active orders in progress, you must wait until delivery or cancel eligible orders first. Completed order receipts are anonymized for accounting records.',
-                  'আপনার অ্যাকাউন্ট, সংরক্ষিত ঠিকানা এবং মাপের প্রোফাইল স্থায়ীভাবে মুছে যাবে। চলমান অর্ডার থাকলে আগে ডেলিভারি সম্পন্ন অথবা বাতিল করতে হবে। পূর্বের সম্পন্ন অর্ডারের ব্যক্তিগত তথ্য মুছে ফেলা হবে।'
+                  'Permanently delete your account, saved addresses, and body measurement profiles. If you have active orders in progress, you must wait until delivery or cancel eligible orders first. Completed order receipts are anonymized for accounting records — phone-based guest tracking for past orders will stop working (keep your order tracking links if you still need them).',
+                  'আপনার অ্যাকাউন্ট, সংরক্ষিত ঠিকানা এবং মাপের প্রোফাইল স্থায়ীভাবে মুছে যাবে। চলমান অর্ডার থাকলে আগে ডেলিভারি সম্পন্ন অথবা বাতিল করতে হবে। পূর্বের সম্পন্ন অর্ডারের ফোন নম্বর মুছে ফেলা হবে — তাই ফোন নম্বর দিয়ে ট্র্যাকিং বন্ধ হয়ে যাবে (প্রয়োজনে আগের ট্র্যাকিং লিংক সংরক্ষণ করুন)।'
                 )}
               </p>
               <button

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { toast } from 'sonner';
 import {
   ReadyMadeCartItem,
   ReadyMadeProduct,
@@ -231,6 +232,28 @@ export const ReadyMadeCartProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     return Math.max(0, Math.min(rawTotal, discount));
   }, [appliedCoupon, subtotal, customizationSubtotal]);
+
+  // Auto-remove coupon immediately if cart items drop below its minimum subtotal
+  useEffect(() => {
+    if (!appliedCoupon) return;
+    const rawTotal = subtotal + customizationSubtotal;
+    if (rawTotal < (Number(appliedCoupon.min_order_amount) || 0)) {
+      const removedCode = appliedCoupon.code;
+      const minAmt = Number(appliedCoupon.min_order_amount) || 0;
+      const msgEn = `Coupon "${removedCode}" was removed because your item subtotal dropped below ৳${minAmt} (excluding delivery fee).`;
+      const msgBn = `ডেলিভারি ফি ছাড়া পণ্যের সাবটোটাল ৳${minAmt}-এর নিচে নেমে যাওয়ায় "${removedCode}" কুপনটি সরিয়ে দেওয়া হয়েছে।`;
+      setAppliedCoupon(null);
+      setCouponError(lang === 'bn' ? msgBn : msgEn);
+      if (rawTotal > 0) {
+        toast.info(lang === 'bn' ? msgBn : msgEn);
+      }
+      try {
+        localStorage.removeItem(COUPON_STORAGE_KEY);
+      } catch {
+        // Ignore storage error
+      }
+    }
+  }, [appliedCoupon, subtotal, customizationSubtotal, lang]);
 
   const getDeliveryFee = (
     district: string,

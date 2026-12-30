@@ -1487,9 +1487,17 @@ export const AdminOrders: React.FC = () => {
             typeof order.payableAmount === 'number' &&
             order.payableAmount > 0 &&
             order.payableAmount < paySummary.total && (
-              <div className="flex items-center justify-between gap-2 text-[11px] px-2.5 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 font-semibold">
-                <span>{t('Advance Due Now', 'এখন অগ্রিম বকেয়া')}</span>
-                <span className="font-mono tabular-nums">{fmtMoney(order.payableAmount)}</span>
+              <div className="space-y-1 text-[11px] px-2.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-950">
+                <div className="flex items-center justify-between gap-2 font-bold">
+                  <span>{t('Advance Payable Now', 'এখন প্রদেয় অগ্রিম')}</span>
+                  <span className="font-mono tabular-nums">{fmtMoney(order.payableAmount)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 font-semibold text-amber-900/90">
+                  <span>{t('COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')}</span>
+                  <span className="font-mono tabular-nums">
+                    {fmtMoney(Math.max(0, paySummary.total - order.payableAmount))}
+                  </span>
+                </div>
               </div>
             )}
 

@@ -811,12 +811,32 @@ export const OrderTracker: React.FC = () => {
     ? normalizeCanonicalStage(currentOrder.currentStage)
     : null;
   const isCancelledOrder = normalizedCurrentStage === 'cancelled';
-  const currentStageIndex =
-    !currentOrder || isCancelledOrder
+  const rawPaymentStatusLower = String(currentOrder?.paymentStatus || 'pending').toLowerCase();
+  const rawPaymentMethodLower = String(currentOrder?.paymentMethod || 'cod').toLowerCase();
+  const isOrderAdvanceVerificationPending =
+    !isCancelledOrder && rawPaymentStatusLower === 'advance_verification_pending';
+  const isPaymentPendingOrder =
+    !isCancelledOrder &&
+    rawPaymentMethodLower !== 'cod' &&
+    (rawPaymentStatusLower === 'pending' ||
+      rawPaymentStatusLower === 'payment_pending' ||
+      rawPaymentStatusLower === 'unpaid' ||
+      rawPaymentStatusLower === 'failed' ||
+      isOrderAdvanceVerificationPending) &&
+    (!normalizedCurrentStage || normalizedCurrentStage === 'order_placed');
+
+  const rawStageIndex =
+    !currentOrder || isCancelledOrder || isPaymentPendingOrder
       ? -1
-      : Math.max(0, stageKeys.indexOf(normalizedCurrentStage as OrderStage));
+      : stageKeys.indexOf(normalizedCurrentStage as OrderStage);
+  const currentStageIndex =
+    rawStageIndex >= 0
+      ? rawStageIndex
+      : isCancelledOrder || isPaymentPendingOrder || normalizedCurrentStage === 'order_placed'
+      ? -1
+      : -1;
   const progressPercent =
-    isCancelledOrder || currentStageIndex < 0
+    isCancelledOrder || isPaymentPendingOrder || currentStageIndex < 0
       ? 0
       : Math.round(((currentStageIndex + 1) / Math.max(1, stageKeys.length)) * 100);
 
@@ -962,6 +982,22 @@ export const OrderTracker: React.FC = () => {
         ? 'SSLCommerz'
         : t('Cash on Delivery', 'ক্যাশ অন ডেলিভারি');
 
+    const explicitPayableNow =
+      isCancelledOrder || isActuallyPaid
+        ? 0
+        : Number(currentOrder.payableAmount ?? (balanceDue > 0 ? balanceDue : grandTotal));
+    const hasSplitAdvancePlan =
+      !isCancelledOrder &&
+      !isActuallyPaid &&
+      !isCod &&
+      paidAmount === 0 &&
+      explicitPayableNow > 0 &&
+      explicitPayableNow < grandTotal;
+    const advancePayableNow = hasSplitAdvancePlan ? explicitPayableNow : 0;
+    const codDueOnDelivery = hasSplitAdvancePlan
+      ? Math.max(0, grandTotal - explicitPayableNow)
+      : balanceDue;
+
     return {
       grandTotal,
       deliveryFee,
@@ -976,9 +1012,10 @@ export const OrderTracker: React.FC = () => {
       shortBadgeLabel,
       methodLabel,
       manualPaymentProof: (currentOrder as any).manualPaymentProof || null,
-      payableNow: isCancelledOrder
-        ? 0
-        : Number(currentOrder.payableAmount ?? (balanceDue > 0 ? balanceDue : grandTotal)),
+      payableNow: explicitPayableNow,
+      hasSplitAdvancePlan,
+      advancePayableNow,
+      codDueOnDelivery,
     };
   }, [currentOrder, isCancelledOrder, t]);
 
@@ -1168,25 +1205,33 @@ export const OrderTracker: React.FC = () => {
 
   const quickSummaryStatusText = isCancelledOrder
     ? t('Cancelled', 'বাতিল')
+    : isOrderAdvanceVerificationPending
+    ? t('Advance Verification Pending', 'অগ্রিম যাচাই বাকি')
+    : isPaymentPendingOrder
+    ? t('Payment Pending', 'পেমেন্ট বাকি')
     : activeStageMeta
     ? t(activeStageMeta.labelEn, activeStageMeta.labelBn)
+    : normalizedCurrentStage === 'order_placed'
+    ? t('Order Placed', 'অর্ডার গৃহীত')
     : t('Confirmed', 'নিশ্চিত');
 
   const quickSummaryPaymentText = paymentInfo
     ? isCancelledOrder || paymentInfo.isActuallyPaid || paymentInfo.isAdvanceVerificationPending
       ? t(paymentInfo.shortBadgeLabel.en, paymentInfo.shortBadgeLabel.bn)
       : paymentInfo.balanceDue > 0
-      ? formatPrice(paymentInfo.canRetryOnline ? paymentInfo.payableNow : paymentInfo.balanceDue)
+      ? formatPrice(paymentInfo.hasSplitAdvancePlan ? paymentInfo.advancePayableNow : paymentInfo.canRetryOnline ? paymentInfo.payableNow : paymentInfo.balanceDue)
       : t(paymentInfo.shortBadgeLabel.en, paymentInfo.shortBadgeLabel.bn)
     : '';
 
   const quickSummaryPaymentLabel = paymentInfo
     ? isCancelledOrder || paymentInfo.isActuallyPaid || paymentInfo.isAdvanceVerificationPending
       ? t('Payment', 'পেমেন্ট')
+      : paymentInfo.hasSplitAdvancePlan
+      ? t('Advance Payable Now', 'এখন প্রদেয় অগ্রিম')
       : paymentInfo.canRetryOnline
       ? t('Payable Now', 'এখন প্রদেয়')
       : paymentInfo.balanceDue > 0
-      ? t('Balance Due', 'বকেয়া')
+      ? t('COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')
       : t('Payment', 'পেমেন্ট')
     : t('Payment', 'পেমেন্ট');
 
@@ -1570,10 +1615,14 @@ export const OrderTracker: React.FC = () => {
                 </div>
                 <div className="flex items-center justify-between text-xs lg:text-[14px] text-[#434C5E] tabular-nums">
                   <span>
-                    {t(
-                      `Step ${currentStageIndex + 1} of ${stageKeys.length}`,
-                      `ধাপ ${fmtNum(currentStageIndex + 1)} / ${fmtNum(stageKeys.length)}`
-                    )}
+                    {isPaymentPendingOrder
+                      ? t('Awaiting payment confirmation', 'পেমেন্ট নিশ্চিতকরণের অপেক্ষায়')
+                      : currentStageIndex < 0
+                      ? t('Order received — awaiting confirmation', 'অর্ডার গৃহীত হয়েছে — নিশ্চিতকরণের অপেক্ষায়')
+                      : t(
+                          `Step ${currentStageIndex + 1} of ${stageKeys.length}`,
+                          `ধাপ ${fmtNum(currentStageIndex + 1)} / ${fmtNum(stageKeys.length)}`
+                        )}
                   </span>
                   <span className="font-semibold text-[#2C3A52]">
                     {fmtNum(progressPercent)}%
@@ -1611,6 +1660,30 @@ export const OrderTracker: React.FC = () => {
                     </button>
                   )}
                 </div>
+
+                {isPaymentPendingOrder && (
+                  <div className="p-3.5 rounded-xl bg-[#FFF8EB] border border-[#EBC685] text-[#7A4704] flex items-start gap-2.5 text-xs">
+                    <AlertCircle className="w-5 h-5 text-[#9A5B06] shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="font-bold text-sm">
+                        {isOrderAdvanceVerificationPending
+                          ? t('Advance Verification Pending', 'অগ্রিম পেমেন্ট যাচাই চলছে')
+                          : t('Payment Pending', 'পেমেন্ট বাকি আছে')}
+                      </p>
+                      <p className="leading-relaxed">
+                        {isOrderAdvanceVerificationPending
+                          ? t(
+                              'Your mobile payment reference has been submitted. Production and fabric pickup will start as soon as our team verifies it.',
+                              'আপনার মোবাইল পেমেন্টের তথ্য জমা হয়েছে। আমাদের টিম যাচাই করার সাথে সাথে কাপড় সংগ্রহ ও প্রস্তুতির কাজ শুরু হবে।'
+                            )
+                          : t(
+                              'Nothing has been picked up or sent to production yet. Please complete your advance payment to confirm this order.',
+                              'এখনও কোনো কাপড় সংগ্রহ বা কারখানার কাজ শুরু হয়নি। অর্ডারটি নিশ্চিত করতে অনুগ্রহ করে অগ্রিম পেমেন্ট সম্পন্ন করুন।'
+                            )}
+                      </p>
+                    </div>
+                  </div>
+                )}
 
                 {isCancelledOrder && (
                   <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-[#991B1B] flex items-start gap-2.5 text-xs">
@@ -2020,7 +2093,13 @@ export const OrderTracker: React.FC = () => {
                             </div>
 
                             <div className="sm:text-right shrink-0 pl-14 sm:pl-0">
-                              {isTailored && childStageMeta ? (
+                              {isPaymentPendingOrder ? (
+                                <p className="text-xs font-semibold text-[#92400E]">
+                                  {isOrderAdvanceVerificationPending
+                                    ? t('Verification Pending', 'যাচাই বাকি')
+                                    : t('Payment Pending', 'পেমেন্ট বাকি')}
+                                </p>
+                              ) : isTailored && childStageMeta ? (
                                 <div className="space-y-0.5">
                                   <p className="text-xs font-bold text-[#2C3A52]">
                                     {t(childStageMeta.stageTitleEn, childStageMeta.stageTitleBn)}
@@ -2121,7 +2200,7 @@ export const OrderTracker: React.FC = () => {
 
                     <div className="space-y-1.5 tabular-nums">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[#434C5E]">{t('Order Total', 'সর্বমোট মূল্য')}</span>
+                        <span className="text-[#434C5E]">{t('Total', 'সর্বমোট মূল্য')}</span>
                         <span className="font-mono font-bold text-[#1E2530]">
                           {formatPrice(paymentInfo.grandTotal)}
                         </span>
@@ -2159,24 +2238,45 @@ export const OrderTracker: React.FC = () => {
                           {formatPrice(paymentInfo.paidAmount)}
                         </span>
                       </div>
-                      <div className="pt-2 border-t border-[#DCE0E6] flex items-center justify-between gap-2 text-sm">
-                        <span className="font-bold text-[#1E2530]">
-                          {isCancelledOrder || paymentInfo.balanceDue === 0
-                            ? t('Balance Due', 'বকেয়া')
-                            : paymentInfo.canRetryOnline
-                            ? t('Payable Now', 'এখন প্রদেয়')
-                            : t('Due on Delivery', 'ডেলিভারিতে প্রদেয়')}
-                        </span>
-                        <span className="font-mono font-bold text-[#2C3A52]">
-                          {formatPrice(
-                            isCancelledOrder
-                              ? 0
+                      {paymentInfo.hasSplitAdvancePlan ? (
+                        <div className="pt-2 border-t border-[#DCE0E6] space-y-1.5 text-sm">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-[#92400E]">
+                              {t('Advance Payable Now', 'এখন প্রদেয় অগ্রিম')}
+                            </span>
+                            <span className="font-mono font-bold text-[#92400E]">
+                              {formatPrice(paymentInfo.advancePayableNow)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="font-semibold text-[#434C5E]">
+                              {t('COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')}
+                            </span>
+                            <span className="font-mono font-semibold text-[#1E2530]">
+                              {formatPrice(paymentInfo.codDueOnDelivery)}
+                            </span>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="pt-2 border-t border-[#DCE0E6] flex items-center justify-between gap-2 text-sm">
+                          <span className="font-bold text-[#1E2530]">
+                            {isCancelledOrder || paymentInfo.balanceDue === 0
+                              ? t('COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')
                               : paymentInfo.canRetryOnline
-                              ? paymentInfo.payableNow
-                              : paymentInfo.balanceDue
-                          )}
-                        </span>
-                      </div>
+                              ? t('Advance Payable Now', 'এখন প্রদেয় অগ্রিম')
+                              : t('COD Due on Delivery', 'ডেলিভারিতে বাকি (COD)')}
+                          </span>
+                          <span className="font-mono font-bold text-[#2C3A52]">
+                            {formatPrice(
+                              isCancelledOrder
+                                ? 0
+                                : paymentInfo.canRetryOnline
+                                ? paymentInfo.payableNow
+                                : paymentInfo.balanceDue
+                            )}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   </div>
 

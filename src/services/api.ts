@@ -412,6 +412,11 @@ export const customerApi = {
       method: 'POST',
       body: JSON.stringify(profile)
     }),
+  updateMeasurement: (id: string, profile: any) =>
+    apiRequest<{ message: string; profile: any }>(`/api/customer/measurements/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(profile)
+    }),
   deleteMeasurement: (id: string) =>
     apiRequest(`/api/customer/measurements/${id}`, { method: 'DELETE' }),
   getAddresses: () => apiRequest<{ addresses: any[] }>('/api/customer/addresses'),
@@ -432,6 +437,26 @@ export const customerApi = {
       method: 'POST',
       body: JSON.stringify(address)
     }),
+  updateAddress: (
+    id: string,
+    address: {
+      label: string;
+      district: string;
+      thana?: string;
+      area: string;
+      street: string;
+      landmark?: string;
+      is_default?: boolean;
+      lat?: number;
+      lng?: number;
+      formatted_address?: string;
+      pin_quality?: string;
+    }
+  ) =>
+    apiRequest<{ message: string; address: any; addresses: any[] }>(`/api/customer/addresses/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(address)
+    }),
   setDefaultAddress: (id: string) =>
     apiRequest<{ message: string; addresses: any[] }>(`/api/customer/addresses/${id}/default`, {
       method: 'PUT'
@@ -440,7 +465,17 @@ export const customerApi = {
     apiRequest<{ message: string; addresses: any[] }>(`/api/customer/addresses/${id}`, {
       method: 'DELETE'
     }),
-  updateProfile: (data: Partial<UserProfile> & { password?: string }) =>
+  getInquiries: () => apiRequest<{ inquiries: any[] }>('/api/customer/inquiries'),
+  updateProfile: (
+    data: Partial<UserProfile> & {
+      password?: string;
+      notificationPreferences?: {
+        orderUpdatesSms?: boolean;
+        orderUpdatesEmail?: boolean;
+        promoOffers?: boolean;
+      };
+    }
+  ) =>
     apiRequest<{ message: string; profile: UserProfile }>('/api/customer/profile', {
       method: 'PUT',
       body: JSON.stringify(data)
