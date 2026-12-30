@@ -60,7 +60,11 @@ import {
 } from '../../utils/areaAvailability';
 import { AreaUnavailableBanner } from '../common/AreaUnavailableBanner';
 import { calculateCartShopFabricAdvance } from '../../utils/shopFabricAdvance';
-import { getStoredDeliveryDistrict, setStoredDeliveryDistrict } from '../../config/deliveryFees';
+import {
+  getDeliveryTierLabel,
+  getStoredDeliveryDistrict,
+  setStoredDeliveryDistrict,
+} from '../../config/deliveryFees';
 
 const PRIORITY_DISTRICTS = ['Chattogram', 'Dhaka', 'Gazipur', 'Narayanganj', 'Sylhet', "Cox's Bazar", 'Cumilla'];
 const ORDERED_BD_DISTRICTS: DistrictGeo[] = [
@@ -1762,10 +1766,10 @@ export const CheckoutModal: React.FC = () => {
                       : t('Estimated Delivery', 'সম্ভাব্য ডেলিভারি')}{' '}
                     · {t(deliveryEstimate.labelEn, deliveryEstimate.labelBn)}
                     {deliveryPricing.isChattogramDistrict
-                      ? ` (${t('Chattogram (Local)', 'চট্টগ্রাম (লোকাল)')})`
+                      ? ` (${getDeliveryTierLabel('chattogram_local', lang)})`
                       : deliveryPricing.isDhakaDistrict
-                      ? ` (${t('Dhaka', 'ঢাকা')})`
-                      : ` (${t('Outside Dhaka & Chattogram', 'ঢাকা ও চট্টগ্রামের বাইরে')})`}
+                      ? ` (${getDeliveryTierLabel('dhaka', lang)})`
+                      : ` (${getDeliveryTierLabel('outside_dhaka_chattogram', lang)})`}
                   </p>
                 </div>
                 <span
@@ -1775,9 +1779,9 @@ export const CheckoutModal: React.FC = () => {
                 >
                   {(() => {
                     const tierLabel = deliveryPricing.isChattogramDistrict
-                      ? t('Chattogram (Local)', 'চট্টগ্রাম (লোকাল)')
+                      ? getDeliveryTierLabel('chattogram_local', lang)
                       : deliveryPricing.isDhakaDistrict
-                      ? t('Dhaka', 'ঢাকা')
+                      ? getDeliveryTierLabel('dhaka', lang)
                       : displayDistrictLabel;
                     return deliveryFee === 0
                       ? `${tierLabel} · ${t('FREE (৳0)', 'ফ্রি (৳০)')}`

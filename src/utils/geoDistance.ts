@@ -1,5 +1,6 @@
 import type { FreePickupZone } from '../types/tailor';
 import {
+  DELIVERY_ESTIMATES,
   DELIVERY_FEE_CONFIG,
   DeliveryOrderType,
   calculateDeliveryCharge,
@@ -1078,22 +1079,31 @@ export function resolveEstimatedDeliveryDays(
       ? Math.round(input.stitchingDays)
       : 4;
 
-  // Pure Ready-Made or Fabric-only orders
+  // Pure Ready-Made or Fabric-only orders — driven directly from DELIVERY_ESTIMATES
   if (!input.hasTailoredItems) {
+    if (input.tier === 'dhaka_district') {
+      return {
+        minDays: DELIVERY_ESTIMATES.dhaka.minDays,
+        maxDays: DELIVERY_ESTIMATES.dhaka.maxDays,
+        labelEn: DELIVERY_ESTIMATES.dhaka.labelEn,
+        labelBn: DELIVERY_ESTIMATES.dhaka.labelBn,
+        isReadyMadeFirst: false,
+      };
+    }
     if (input.tier === 'outside_chattogram') {
       return {
-        minDays: 3,
-        maxDays: 5,
-        labelEn: '3–5 Days',
-        labelBn: '৩–৫ দিন',
+        minDays: DELIVERY_ESTIMATES.outsideDhakaChattogram.minDays,
+        maxDays: DELIVERY_ESTIMATES.outsideDhakaChattogram.maxDays,
+        labelEn: DELIVERY_ESTIMATES.outsideDhakaChattogram.labelEn,
+        labelBn: DELIVERY_ESTIMATES.outsideDhakaChattogram.labelBn,
         isReadyMadeFirst: false,
       };
     }
     return {
-      minDays: 1,
-      maxDays: 2,
-      labelEn: '1–2 Days',
-      labelBn: '১–২ দিন',
+      minDays: DELIVERY_ESTIMATES.chattogramDistrict.minDays,
+      maxDays: DELIVERY_ESTIMATES.chattogramDistrict.maxDays,
+      labelEn: DELIVERY_ESTIMATES.chattogramDistrict.labelEn,
+      labelBn: DELIVERY_ESTIMATES.chattogramDistrict.labelBn,
       isReadyMadeFirst: false,
     };
   }

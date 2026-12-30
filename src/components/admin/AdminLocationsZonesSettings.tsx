@@ -1639,7 +1639,7 @@ export const AdminLocationsZonesSettings: React.FC<AdminLocationsZonesSettingsPr
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
               <label className="block text-[#0F172A] font-semibold mb-1">
-                {t('Chattogram (Local) (৳)', 'চট্টগ্রাম (লোকাল) (৳)')}
+                {t('Chattogram District (৳)', 'চট্টগ্রাম জেলা (৳)')}
               </label>
               <input
                 type="number"

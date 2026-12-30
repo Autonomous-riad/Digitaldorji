@@ -87,7 +87,7 @@ export const OrderSuccessModal: React.FC<OrderSuccessModalProps> = ({ order, onC
   });
   const orderTier =
     !isChattogram
-      ? 'outside_chattogram'
+      ? orderDeliveryPricing.tier
       : orderDeliveryPricing.tier === 'local_zone' ||
         (order.delivery_fee <= orderDeliveryPricing.localFee &&
           orderDeliveryPricing.localFee < orderDeliveryPricing.chattogramDistrictFee)

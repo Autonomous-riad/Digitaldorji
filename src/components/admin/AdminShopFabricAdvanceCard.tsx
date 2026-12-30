@@ -375,7 +375,7 @@ export const AdminShopFabricAdvanceCard: React.FC<AdminShopFabricAdvanceCardProp
                     <div className="divide-y divide-[#DCE0E6] text-xs">
                       <div className="flex items-center justify-between py-2">
                         <span className="text-[#475569]">
-                          {t('Chattogram (Local)', 'চট্টগ্রাম (লোকাল)')}
+                          {t('Chattogram District', 'চট্টগ্রাম জেলা')}
                         </span>
                         <span className="font-bold text-[#0F172A] font-mono tabular-nums">
                           {ctgFee === 0 ? t('FREE (৳0)', 'ফ্রি (৳০)') : fmtMoney(ctgFee)}

@@ -23,6 +23,7 @@ import {
 } from '../utils/geoDistance';
 import {
   buildDeliveryPolicyText,
+  getDeliveryTierLabel,
   resolveEffectiveDeliveryConfig,
 } from '../config/deliveryFees';
 import { MobileBottomActionBar } from './MobileBottomActionBar';
@@ -3254,10 +3255,10 @@ export const FabricPickupForm: React.FC = () => {
           }`}>
             {(() => {
               const tierLabel = deliveryPricing.isChattogramDistrict
-                ? t('Chattogram (Local)', 'চট্টগ্রাম (লোকাল)')
+                ? getDeliveryTierLabel('chattogram_local', lang)
                 : deliveryPricing.isDhakaDistrict
-                ? t('Dhaka', 'ঢাকা')
-                : `${t(effectiveDeliveryDistrict.nameEn, effectiveDeliveryDistrict.nameBn)} (${t('Outside Dhaka & Chattogram', 'ঢাকা ও চট্টগ্রামের বাইরে')})`;
+                ? getDeliveryTierLabel('dhaka', lang)
+                : `${t(effectiveDeliveryDistrict.nameEn, effectiveDeliveryDistrict.nameBn)} (${getDeliveryTierLabel('outside_dhaka_chattogram', lang)})`;
               return deliveryCharge === 0
                 ? `${tierLabel} · ${t('FREE (৳0)', 'ফ্রি (৳০)')}`
                 : `${tierLabel} · ${fmtMoney(deliveryCharge)}`;

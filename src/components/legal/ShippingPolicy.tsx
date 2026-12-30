@@ -123,10 +123,7 @@ export const ShippingPolicy: React.FC = () => {
               </li>
               <li>
                 <strong>{t('Ready-Made Orders:', 'রেডিমেড অর্ডার:')}</strong>{' '}
-                {t(
-                  'Dispatched promptly for 1–2 day Chattogram local delivery, 2–3 day Dhaka delivery, or 3–5 day nationwide courier.',
-                  'চট্টগ্রামে ১–২ দিনে, ঢাকায় ২–৩ দিনে এবং সারাদেশে ৩–৫ দিনে কুরিয়ারে ডেলিভারি করা হয়।'
-                )}
+                {deliveryPolicy.readyMadeTimelineSentence}
               </li>
             </ul>
           </section>

@@ -34,6 +34,7 @@ import { formatBDT } from '../utils/currency';
 import {
   buildDeliveryPolicyText,
   calculateDeliveryCharge,
+  formatDeliveryTimelineLine,
   resolveEffectiveDeliveryConfig,
 } from '../config/deliveryFees';
 
@@ -422,11 +423,7 @@ export const ReadyMadeDetailPage: React.FC = () => {
     settings: shopSettings,
   });
 
-  const deliveryTimeLabel =
-    lang === 'bn'
-      ? 'চট্টগ্রামে ১–২ দিন | ঢাকায় ২–৩ দিন | সারাদেশে ৩–৫ দিন'
-      : product.delivery_time_days?.replace(/Dhaka/gi, 'Chattogram') ||
-        '1–2 days in Chattogram | 2–3 days in Dhaka | 3–5 days nationwide';
+  const deliveryTimeLabel = formatDeliveryTimelineLine(lang);
 
   const availableSizes = product.available_sizes || [];
   const hideRedundantSizeSelector = isAccessoryRoute && availableSizes.length <= 1 && !hasSizeChart;
